@@ -363,7 +363,7 @@ public final class BanksTour {
         });
 
         // 5b. Plan Phase 4b's Target page: number key 4, as the operator would press it. Photographed at once, and
-        // again once the drone's shell has had time to be disclosed (ADR-0133: settled 60 ticks, then sent).
+        // again once the drone's shell has had time to be disclosed (ADR-0134: settled 60 ticks, then sent).
         add("target-page", 10, () -> {
             beat("target-page");
             pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_4);
@@ -375,7 +375,7 @@ public final class BanksTour {
             targetShape();
         });
         add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
-        // ADR-0134 Amendment 1: the scan sweep passing over the model, caught by the page's own clock.
+        // ADR-0135 Amendment 1: the scan sweep passing over the model, caught by the page's own clock.
         until("06d-target-sweep", 1, 200, () -> {
             double sweep = dev.voidcraft.client.tactical.TargetHoloMotion.sweep(net.minecraft.Util.getMillis(),
                     dev.voidcraft.client.bridge.AccessibilityConfig.defaults());
@@ -385,7 +385,7 @@ public final class BanksTour {
             grab(client, "06d-target-sweep");
             return true;
         });
-        // 5d. ADR-0134 Amendment 2: the Plot page (number key 2) and its Radar key, pressed as a mouse would. The
+        // 5d. ADR-0135 Amendment 2: the Plot page (number key 2) and its Radar key, pressed as a mouse would. The
         // drone is designated and locked, so the radar shows it ringed with a lock ring; then back to the 2D plot.
         add("plot-radar", 10, () -> {
             beat("plot-radar");
@@ -457,7 +457,7 @@ public final class BanksTour {
         });
         add("12-own-hull-in-line", 2, () -> grab(client, "12-own-hull-in-line"));
 
-        // 8. ADR-0134 Amendment 2 again, with the drone off her bow: she is yawed to port with the Helm's own
+        // 8. ADR-0135 Amendment 2 again, with the drone off her bow: she is yawed to port with the Helm's own
         // server grant, so the drone, which was dead ahead, must now stand to starboard on the radar, where the Helm's
         // NavPlot puts it.
         add("yaw", 80, () -> {
@@ -594,7 +594,7 @@ public final class BanksTour {
         }
     }
 
-    /** Logs whether the designated contact's own shell has reached this client (ADR-0133), or only its class. */
+    /** Logs whether the designated contact's own shell has reached this client (ADR-0134), or only its class. */
     private static void targetShape() {
         Optional<dev.voidcraft.model.sensor.ContactToken> designated = ScienceClientState.current()
                 .flatMap(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts().stream()
@@ -603,7 +603,7 @@ public final class BanksTour {
         LOGGER.info("{} TARGETPAGE designated={} shape={}", TAG, designated.isPresent(), designated
                 .flatMap(dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState::shown)
                 .map(shell -> "SHAPE " + shell.outline().edges() + " edges").orElse("CLASS"));
-        // ADR-0134 Amendment 1: what the page draws round the model and in large type, as the page folds it.
+        // ADR-0135 Amendment 1: what the page draws round the model and in large type, as the page folds it.
         List<dev.voidcraft.client.lock.LockIndicatorPresentation.Readout> readouts = new ArrayList<>();
         dev.voidcraft.client.lock.LockTracker locks = ScienceClientState.locks();
         for (int index = 0; index < locks.size(); index++) {

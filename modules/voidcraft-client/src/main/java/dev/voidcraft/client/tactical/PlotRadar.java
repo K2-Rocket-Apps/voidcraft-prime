@@ -19,8 +19,8 @@ import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
 /**
- * The Tactical console's radar (ADR-0134 Amendment 2): a flat disc, heading up, from this seat's own report and
- * nothing else, in the look of the cockpit's Sensor Radar (ADR-0130 Amendment 2).
+ * The Tactical console's radar (ADR-0135 Amendment 2): a flat disc, heading up, from this seat's own report and
+ * nothing else, in the look of the cockpit's Sensor Radar (ADR-0131 Amendment 2).
  *
  * <p><b>Its frame: her heading, on the world's level.</b> Up the disc is her heading, the Helm's own
  * ({@code ShipAttitude}, ADR-0062): her bow ({@code +Z}, ADR-0015) laid onto the world's horizontal plane, read off the

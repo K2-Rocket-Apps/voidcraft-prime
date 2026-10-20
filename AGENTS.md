@@ -582,7 +582,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   with a shield bubble and hull band from disclosed fields, and the lock, range and closing rate are in large type
   (`TargetPageModel` folds every value). `verification/tactical-banks/capture.sh` photographs it.
   Its Plot page's **Radar** key draws the same report on a flat, heading-up radar disc in the look of the cockpit's
-  Sensor Radar (`RadarProjector`, `PlotRadar`; ADR-0134 Amendment 2); the 2D plot stays the default.
+  Sensor Radar (`RadarProjector`, `PlotRadar`; ADR-0135 Amendment 2); the 2D plot stays the default.
 - Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
   bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
   [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its

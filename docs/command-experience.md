@@ -3,9 +3,9 @@
 A physical chair you sit in, whose holograms come on around you, and from which one player can run a whole small
 ship. The decisions are recorded in:
 
-- [ADR-0128](decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
-- [ADR-0129](decisions/0129-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0130](decisions/0130-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0129](decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
+- [ADR-0130](decisions/0130-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0131](decisions/0131-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 The program they come from is the approved command-experience master plan. This page says what exists today, what
 it shows, how to use it, and what is still to come.
@@ -73,7 +73,7 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 - **Suppressed while seated:** using or dropping items, opening the inventory, swapping hands, picking blocks,
   attacking and hotbar scrolling. Their keys fly the ship instead; standing up gives them back.
 - **Forward and sideways thrust** come from the throttle, not from keys. The seat used to strafe on W/S/A/D and fly
-  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0129 Amendment 1).
+  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0130 Amendment 1).
 - **Never suppressed:** chat, Escape and the F keys.
 - **Seat input pauses** whenever any screen is open: the stick is centred and the server told, so the ship
   does not go on accelerating or turning while chat or a menu is open. Seat keys pressed while standing are thrown
@@ -85,7 +85,7 @@ same refusals as at a console.
 ## Taking a console from the Captain's chair
 
 Seated in `voidcraft:command_chair`, the Captain can **claim** a console's controls for the chair
-([ADR-0131](decisions/0131-captain-console-claims.md)):
+([ADR-0132](decisions/0132-captain-console-claims.md)):
 
 | Key | Takes |
 |---|---|
@@ -104,7 +104,7 @@ Seated in `voidcraft:command_chair`, the Captain can **claim** a console's contr
 
 ## What the holograms show
 
-In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0130 Amendments 1 and 2).
+In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0131 Amendments 1 and 2).
 
 | Band | What it shows |
 |---|---|
@@ -135,7 +135,7 @@ fade.
 |---|---|---|
 | Left glass | Six shield faces, power served / demand / capacity, cores, hull losses and breaches, power pips, weapon banks | Your seat's `ship_systems`, `tactical_readiness` and Helm words |
 | Below it | A miniature of your own ship, in her own attitude | The MSD's own hull mesh (ADR-0084) |
-| Right glass | The target read-out every Tactical surface shows; the contact's own exterior outline once a classification scan has been sent its shell (ADR-0133), a class glyph sized by the disclosed size band until then; up to five contacts | Your seat's own sensor report, and the `voidcraft:hull_silhouette` shells it entitles you to |
+| Right glass | The target read-out every Tactical surface shows; the contact's own exterior outline once a classification scan has been sent its shell (ADR-0134), a class glyph sized by the disclosed size band until then; up to five contacts | Your seat's own sensor report, and the `voidcraft:hull_silhouette` shells it entitles you to |
 | Top strip | Mode tabs; shields, power and cooling bars; NO POWER; the ship's alerts | Same feeds |
 | Lower left and right | The focus mode's displays | Same feeds |
 | Dash | A radar globe: positioned contacts at their positions with stalks, bearing-only contacts on the equator, your target ringed | Your seat's own sensor report |
@@ -165,11 +165,11 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - fitted to the crewed bridges;
   - owner visual sign-off.
 - **The crew's view of a chair (Phase 2b).**
-- **The real 3D target hull (M-E):** done on the seat's target glass by [ADR-0133](decisions/0133-hull-silhouette-knowledge-field.md). Still missing: the Tactical console's and viewscreen's 3D viewport (P4b), orientation, and weak-point markers on the shell.
+- **The real 3D target hull (M-E):** done on the seat's target glass by [ADR-0134](decisions/0134-hull-silhouette-knowledge-field.md). Still missing: the Tactical console's and viewscreen's 3D viewport (P4b), orientation, and weak-point markers on the shell.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.
 - **Tactical targeting interface v3 on every ship (Phase 4b).** Slice 1 is built: the Tactical console's Target page
-  draws the designated target as the same hologram as the seat's target glass (ADR-0134). The relaid pages and the
+  draws the designated target as the same hologram as the seat's target glass (ADR-0135). The relaid pages and the
   other surfaces are still to come.
 - **Solo Skirmish:** the ADR-0120 amendment, measured before any match code.
 - **Chase view while seated:** Valkyrien Skies' mounted camera wins over the chase camera today.

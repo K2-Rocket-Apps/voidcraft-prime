@@ -257,7 +257,7 @@ check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
 for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
     print("info " + l)
 
-# 5d. The Plot page's radar (ADR-0134 Amendment 2), then back to the 2D plot. The RADAR line is read from the screen:
+# 5d. The Plot page's radar (ADR-0135 Amendment 2), then back to the 2D plot. The RADAR line is read from the screen:
 # its last frame's count, frame and ship, and the picture its own cache last made (the one it drew); `helm=` is where
 # the Helm's NavPlot puts the same designated contact from the same eye and heading.
 RADAR = re.compile(r"RADAR shown=(\S+) drawn=(-?\d+) up=(\S*) heading=(\S+) ship=(\S+) range=(-?\d+) "

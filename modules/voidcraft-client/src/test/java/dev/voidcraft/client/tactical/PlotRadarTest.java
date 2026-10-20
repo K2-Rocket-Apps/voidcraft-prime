@@ -26,7 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0134 Amendment 2: the Tactical console's radar is heading up on the world's level, as the Helm's own plot is,
+ * ADR-0135 Amendment 2: the Tactical console's radar is heading up on the world's level, as the Helm's own plot is,
  * and claims no distance it was not told. Every geometry case is checked against {@link NavPlot#place}, not against
  * the radar itself.
  */

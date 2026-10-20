@@ -274,7 +274,7 @@ plot for accessibility and low-end clients. This slice puts the radar on the con
 **What it replaces.** The first draft of this amendment (2026-10-14) drew a north-up 3D globe seen from above and
 behind (`PlotGlobe`, `GlobeProjector`). The owner judged it poor and pointed to his reference's SENSOR RADAR: a flat,
 nose-up disc with range rings, rim ticks, a sweep line, and contacts as small relation-coloured shapes. The cockpit HUD
-gained such a radar first (`CockpitDash.sensorRadar`, ADR-0130 Amendment 2). The globe is removed; this records the
+gained such a radar first (`CockpitDash.sensorRadar`, ADR-0131 Amendment 2). The globe is removed; this records the
 radar that replaced it. The globe's live stills stay under `verification/tactical-banks/target-page/` as
 `06d-plot-globe*.png`, as the record of what was judged.
 

@@ -13,7 +13,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * The Tactical console's radar in a rectangle of a screen (ADR-0134 Amendment 2): the cockpit's Sensor Radar
+ * The Tactical console's radar in a rectangle of a screen (ADR-0135 Amendment 2): the cockpit's Sensor Radar
  * ({@code CockpitDash}) drawn at the size of the Plot page, with the seat HUD's own pen.
  *
  * <p>It draws a {@link PlotRadar.Picture} and nothing else: four range rings, rim ticks every 10 degrees (longer every

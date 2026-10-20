@@ -58,7 +58,7 @@ class TacticalLangKeysTest {
         for (UnknownReason reason : UnknownReason.values()) {
             keys.add(reason.tagKey());
         }
-        // ADR-0134 Amendment 2: the radar's rows name every lock state but released, which is left off.
+        // ADR-0135 Amendment 2: the radar's rows name every lock state but released, which is left off.
         for (dev.voidcraft.model.lock.LockState state : dev.voidcraft.model.lock.LockState.values()) {
             if (state != dev.voidcraft.model.lock.LockState.RELEASED) {
                 keys.add(key("voidcraft.tactical.radar.lock", state));

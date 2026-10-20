@@ -1,6 +1,6 @@
 # Halcyon cockpit: real-client tour
 
-`capture.sh` is the live evidence for ADR-0130 Amendments 1 and 2:
+`capture.sh` is the live evidence for ADR-0131 Amendments 1 and 2:
 
 - the Halcyon's glazed, raised cockpit;
 - the first-person screen HUD (`SeatScreenHud`), its dash (`CockpitDash`: Shield Status, Tactical Map, Sensor Radar)

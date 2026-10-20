@@ -102,7 +102,7 @@ sends nothing.
 
 The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **Radar** key, in
 the designation row's third place, draws the same report on a flat radar disc instead
-([ADR-0134 Amendment 2](decisions/0134-tactical-v3-target-page.md#amendment-2-2026-10-16-the-plot-pages-radar)),
+([ADR-0135 Amendment 2](decisions/0135-tactical-v3-target-page.md#amendment-2-2026-10-16-the-plot-pages-radar)),
 and **2D plot** turns back. The choice is local to the screen and sends nothing. The radar has the look of the
 command seat's Sensor Radar (`CockpitDash`); it is drawn by `RadarProjector` from `PlotRadar`'s picture.
 
