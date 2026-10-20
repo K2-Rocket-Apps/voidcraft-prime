@@ -265,7 +265,7 @@ public final class SeatHoloRenderer {
             drawLenses(draw, look);
             drawRing(draw, look);
             drawBeams(draw, look);
-            // In first person the dash's Tactical Map and Sensor Radar stand where the globe would (ADR-0130
+            // In first person the dash's Tactical Map and Sensor Radar stand where the globe would (ADR-0131
             // Amendment 2), and the globe drawn through them read as clutter; it still stands on the dash for every
             // camera behind the chair.
             if (!firstPerson) {

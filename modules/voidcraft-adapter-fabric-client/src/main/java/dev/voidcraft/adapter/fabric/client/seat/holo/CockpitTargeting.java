@@ -269,7 +269,7 @@ final class CockpitTargeting {
 
     /**
      * The nose: where the chair faces, which is where her bow guns bear, projected through the camera. Since the mouse
-     * looks round the cockpit (ADR-0129 Amendment 1) the middle of the view is where the pilot looks, not where she
+     * looks round the cockpit (ADR-0130 Amendment 1) the middle of the view is where the pilot looks, not where she
      * points, so the nose is marked on its own: a bracketed cross, as the reference's boresight.
      */
     private static void nose(HudInk ink, ViewPose pose, double[] forward) {
@@ -340,7 +340,7 @@ final class CockpitTargeting {
     private static void words(HudInk ink, Optional<Long> ship, AccessibilityConfig accessibility, boolean cockpit) {
         double cx = ink.width / 2.0;
         // In the cockpit the words sit under the warning line at the top, clear of the reticle, the weapon cards and
-        // the dash (ADR-0130 Amendment 2); behind the chair, under the reticle.
+        // the dash (ADR-0131 Amendment 2); behind the chair, under the reticle.
         double base = cockpit ? ink.height * 0.25 + ink.line * 1.2 : ink.height * 0.68;
         StringBuilder denied = new StringBuilder();
         if (FRAME.interference() != dev.voidcraft.model.ewar.InterferenceBand.NONE) {
@@ -354,7 +354,7 @@ final class CockpitTargeting {
         }
         List<SeatFireGroups.Group> groups = SeatFireGroups.of(ship.flatMap(TacticalReadinessClientState::report));
         SeatFireGroups.Group group = groups.get(Math.floorMod(SeatClientState.fireGroup(), groups.size()));
-        // In the cockpit the trigger's group is named on the weapon card instead (ADR-0130 Amendment 2).
+        // In the cockpit the trigger's group is named on the weapon card instead (ADR-0131 Amendment 2).
         if (!cockpit) {
             String line = "TRIGGER  " + group.label().toUpperCase(Locale.ROOT);
             ink.textCentred(Component.literal(line), cx, base, HudInk.DIM, 0.85);

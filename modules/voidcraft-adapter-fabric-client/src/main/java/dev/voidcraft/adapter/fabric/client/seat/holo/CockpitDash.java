@@ -16,7 +16,7 @@ import java.util.Optional;
 import net.minecraft.network.chat.Component;
 
 /**
- * The cockpit's dash (ADR-0130 Amendment 2), laid out as the owner's reference lays out a fighter's: a Shield Status
+ * The cockpit's dash (ADR-0131 Amendment 2), laid out as the owner's reference lays out a fighter's: a Shield Status
  * fan on the left, a Tactical Map grid in the middle and a Sensor Radar disc on the right, along the bottom of the
  * screen. Each draws only what the seat's own reports carry: the faces from the systems report, the map and the radar
  * from the radar globe's picture (the seat's own disclosed contacts; {@link DashGeometry} says how nothing is placed at
