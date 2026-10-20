@@ -1,4 +1,4 @@
-# 4 Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0132)
+# 4 Halcyon-class solo craft on a dedicated server (plan Phase 11a, ADR-0133)
 # host: 4 CPUs, 15 GB RAM, 6.18.44-fc-v114
 # java: openjdk version "17.0.20.1" 2026-08-18
 # server heap -Xmx4G; idle 60 s; fire 30 s; forward burn 8 s
@@ -39,11 +39,11 @@ G1 pauses by window (count, total ms, longest ms):
   despawn       1      19.1     19.1
 heap: peak used 1428 MB of -Xmx4G (jstat, 5 s samples)
 
-ADR-0132 gates (decided only on the reference server and in a real-client run; this host decides nothing):
+ADR-0133 gates (decided only on the reference server and in a real-client run; this host decides nothing):
 MET     staging tick under 1,000 ms (build window max 673.92 ms)
 MET     setup at most 90 s (9.2 s)
 MET     server tick p95 at most 50 ms (worst of idle, fire, fly: 42.265 ms)
-MET     no tick over 1,000 ms (0 from the build window on; ADR-0132 asks it of a 15-minute match, and this run is a few minutes)
+MET     no tick over 1,000 ms (0 from the build window on; ADR-0133 asks it of a 15-minute match, and this run is a few minutes)
 (warmup, boot and forced chunks, not gated: 0 tick(s) over 1 s, longest 448.829 ms)
 NOT MEASURED  per-observer bandwidth: needs a client
 NOTE          every window ran on the superflat overworld's ground, not in voidcraft:space where matches are fought
