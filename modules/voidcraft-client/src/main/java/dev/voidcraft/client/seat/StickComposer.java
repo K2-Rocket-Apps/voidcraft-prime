@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat;
 
 /**
- * Turns a seated pilot's held keys into the six axis bytes the seat channel carries (ADR-0129 D4; the keys fly and
+ * Turns a seated pilot's held keys into the six axis bytes the seat channel carries (ADR-0130 D4; the keys fly and
  * the mouse looks, Amendment 1), in ship-local axes (ADR-0062: +X port, +Y up, +Z forward), with the Helm console's
  * rotation signs ({@code HelmManeuvers}): positive yaw swings the bow to port, the bow rising is a negative pitch,
  * and the port side dropping is a negative roll.
@@ -39,7 +39,7 @@ public final class StickComposer {
                 new Keys(false, false, false, false, false, false, false, false, false, false, false, false);
 
         /**
-         * The seat's own layout (ADR-0129 Amendment 1): the movement keys fly her like a stick, and the mouse is left
+         * The seat's own layout (ADR-0130 Amendment 1): the movement keys fly her like a stick, and the mouse is left
          * to the pilot's head. Forward pushes the stick, so the bow goes down; back pulls it, so the bow comes up.
          * Left and right yaw; the drop and inventory keys roll; jump and sprint lift and lower her. The Helm's own
          * arrows and roll keys still work beside them. Forward and lateral thrust come from the throttle, not keys.

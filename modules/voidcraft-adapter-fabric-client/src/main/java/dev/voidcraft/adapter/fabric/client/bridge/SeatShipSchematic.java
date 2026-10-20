@@ -15,7 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * The seated pilot's own-ship hologram on the screen HUD (ADR-0130 Amendment 1): the Master Systems Display's own
+ * The seated pilot's own-ship hologram on the screen HUD (ADR-0131 Amendment 1): the Master Systems Display's own
  * view of the hull (ADR-0084), its shield bubble charged face by face, and its damage, drawn into a rectangle of the
  * HUD.
  *

@@ -14,7 +14,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
 /**
- * The seat rig's own-ship hologram (ADR-0130 D4): the same hull the Master Systems Display draws (ADR-0084), from the
+ * The seat rig's own-ship hologram (ADR-0131 D4): the same hull the Master Systems Display draws (ADR-0084), from the
  * same kept {@link ShipHologram} and its vertex buffers, drawn in the world as a miniature of the ship standing in her
  * own cockpit.
  *

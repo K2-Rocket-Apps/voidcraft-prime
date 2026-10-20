@@ -327,7 +327,7 @@ public final class StationGateway {
     }
 
     /**
-     * Reads the Captain's console claims through this gateway (ADR-0131), once, at composition.
+     * Reads the Captain's console claims through this gateway (ADR-0132), once, at composition.
      *
      * @param composed the server's claims
      */
