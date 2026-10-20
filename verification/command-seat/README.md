@@ -2,10 +2,10 @@
 
 `capture.sh` is the live check for the Conn seat and its hologram rig:
 
-- [ADR-0128](../../docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in
+- [ADR-0129](../../docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in
   and out.
-- [ADR-0129](../../docs/decisions/0129-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0130](../../docs/decisions/0130-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0130](../../docs/decisions/0130-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0131](../../docs/decisions/0131-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 It runs in a real development client with its integrated server, under Xvfb, and the whole run is filmed.
 
@@ -98,4 +98,4 @@ Two layout faults showed in that run's frames:
 - The canopy's trigger and mouse-flight line sat over the lower focus displays. It now sits just above the hotbar,
   with the way-out hint and the hold bar above it. This move has not been re-run live yet.
 - The overlay's contact tag can cross the left glass. That is by design: the conformal overlay is drawn over the view,
-  not in the cockpit (ADR-0130 D1).
+  not in the cockpit (ADR-0131 D1).

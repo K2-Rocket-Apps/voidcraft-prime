@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * {@code /voidcraftdev scenario solo} (ADR-0129, plan §8): one player, one Halcyon-class runabout and the sandbox's
+ * {@code /voidcraftdev scenario solo} (ADR-0130, plan §8): one player, one Halcyon-class runabout and the sandbox's
  * shielded target drone off her bow.
  *
  * <p>Everything the player does goes through the Halcyon's one Conn seat and the ordinary station pipeline. The drone
