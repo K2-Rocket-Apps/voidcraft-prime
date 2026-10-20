@@ -228,7 +228,21 @@ public final class HelmFlightView {
      */
     public static Optional<ChaseCamera.Pose> camera() {
         Minecraft client = Minecraft.getInstance();
-        if (!on || !(client.screen instanceof HelmConsoleScreen) || client.player == null || client.level == null) {
+        if (!on || !(client.screen instanceof HelmConsoleScreen)) {
+            return Optional.empty();
+        }
+        return chaseOfShipCarrying(client);
+    }
+
+    /**
+     * The chase camera behind and above the ship carrying the local player: her centre, her bow and her length,
+     * from Valkyrien Skies' render transform. The Helm's flight view and a seated pilot's chase view both stand here.
+     *
+     * @param client the client
+     * @return the pose, empty when no ship carries the player or hers is not rendered
+     */
+    public static Optional<ChaseCamera.Pose> chaseOfShipCarrying(Minecraft client) {
+        if (client.player == null || client.level == null) {
             return Optional.empty();
         }
         Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
@@ -249,5 +263,15 @@ public final class HelmFlightView {
         Vector3d forward = transform.get().transformDirection(new Vector3d(0, 0, 1)).normalize();
         double length = blocks.max().z() - blocks.min().z() + 1;
         return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, length));
+    }
+
+    /**
+     * Takes one press of the flight-view key made while no screen was open, for a seated pilot's chase view: the
+     * game turns those into clicks, which only a reader that consumes them sees.
+     *
+     * @return whether the key was pressed since the last call
+     */
+    public static boolean consumeToggle() {
+        return toggle != null && toggle.consumeClick();
     }
 }

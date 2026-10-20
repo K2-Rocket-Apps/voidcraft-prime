@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -381,6 +382,26 @@ public final class CockpitTour {
         add("third-person", 20, () -> client.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         add("third-person", 2, () -> grab(client, "23-third-person-front"));
         add("first-person", 20, () -> client.options.setCameraType(CameraType.FIRST_PERSON));
+        // ADR-0129 Amendment 2: the Helm flight view's key (V) while seated puts the camera behind the ship, over
+        // Valkyrien Skies' mounted camera, and a second press brings it back to the seat.
+        add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
+        add("chase", 6, () -> chase(client, "on"));
+        add("chase", 2, () -> grab(client, "22c-chase-view"));
+        // She yaws right on the Helm's yaw key, held 60 ticks, and is sampled 40 ticks after it is let go: the first
+        // live run sampled 38 ticks into the hold and read her heading unchanged, the integrated server's lag
+        // under software rendering putting the turn later than that, and 16 ticks later she had turned 11.8 degrees.
+        add("chase", 4, () -> {
+            chaseHeading = heading(client);
+            hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT), 60);
+        });
+        // Until her heading has moved 5 degrees, up to 30 s: the integrated server has run more than 5 s behind the
+        // client under software rendering, so a fixed delay sampled her before the turn had reached it.
+        add("chase", 2, () -> hold(600, () -> Math.abs(((heading(client) - chaseHeading) % 360 + 540) % 360 - 180)
+                > 5.0));
+        add("chase", 2, () -> chase(client, "turning"));
+        add("chase", 2, () -> grab(client, "22d-chase-turning"));
+        add("chase", 10, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_V)));
+        add("chase", 6, () -> chase(client, "off"));
         // The plant fails: her three cores and her battery, two cells under the raised seat, are cut out.
         add("blackout", 4, () -> command(client, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air",
                 chair.getX() - 1, chair.getY() - 2, chair.getZ() - 14, chair.getX() + 1, chair.getY() - 2,
@@ -503,6 +524,45 @@ public final class CockpitTour {
         if (client.player != null && client.player.connection != null) {
             client.player.connection.sendCommand(command);
         }
+    }
+
+    /**
+     * Logs where this frame's camera stands against the chair it is seated in, whether it is detached, and whether
+     * the seat's screen HUD owns the screen, so the judge can tell the chase view from the seat's camera; and her
+     * heading, and how far the camera's line to the chair is off her bow, so it can tell the camera is behind her.
+     */
+    /** Her heading when the chase turn began. */
+    private static double chaseHeading;
+
+    /** Her heading in degrees, from her render transform; NaN when she is not rendered. */
+    private static double heading(Minecraft client) {
+        return VsClientShipTransforms.renderShipToWorld(client.level, shipId).map(toWorld -> {
+            Vector3d bow = toWorld.transformDirection(new Vector3d(0, 0, 1));
+            return Math.toDegrees(Math.atan2(bow.x, bow.z));
+        }).orElse(Double.NaN);
+    }
+
+    private static void chase(Minecraft client, String label) {
+        net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+        if (transform.isEmpty()) {
+            LOGGER.info("{} chase {} no transform", TAG, label);
+            return;
+        }
+        // Measured from the chair in world space: a rider's own position is in the shipyard, not the world.
+        Vector3d seat = transform.get().transformPosition(new Vector3d(chair.getX() + 0.5, chair.getY() + 0.5,
+                chair.getZ() + 0.5));
+        Vec3 at = camera.getPosition();
+        double distance = at.distanceTo(new Vec3(seat.x, seat.y, seat.z));
+        Vector3d bow = transform.get().transformDirection(new Vector3d(0, 0, 1));
+        double heading = Math.toDegrees(Math.atan2(bow.x, bow.z));
+        double toChair = Math.toDegrees(Math.atan2(seat.x - at.x, seat.z - at.z));
+        double off = Math.abs(((toChair - heading) % 360 + 540) % 360 - 180);
+        LOGGER.info("{} chase {} distance {} detached={} seated={} chaseOn={} cockpitHud={} heading {} offBow {}",
+                TAG, label, String.format(Locale.ROOT, "%.1f", distance), camera.isDetached(),
+                SeatClientState.seated(), dev.voidcraft.adapter.fabric.client.seat.SeatChaseView.on(),
+                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud(),
+                String.format(Locale.ROOT, "%.1f", heading), String.format(Locale.ROOT, "%.1f", off));
     }
 
     /** Logs where the camera stands and looks in the ship's own frame, against the chair cell. */

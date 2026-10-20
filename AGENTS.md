@@ -277,6 +277,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   hands them back ([ADR-0132](docs/decisions/0132-captain-console-claims.md), `ConsoleClaimsTest`).
   `scripts/solo-shuttle-smoke.sh` is the dedicated-server acceptance of the whole solo seat, judged from the server's
   output (`verification/solo-shuttle/`).
+  V while seated is the chase view behind the ship, over Valkyrien Skies' mounted camera (`SeatChaseView`,
+  `GameRendererSeatChaseMixin`; ADR-0129 Amendment 2).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
   In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are

@@ -126,10 +126,45 @@ shots="$(sed -n 's/^COCKPITTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt" | wc -l
 copied="$(ls "${out}"/*.png 2>/dev/null | wc -l)"
 echo "finished=${finished} shots=${shots} copied=${copied}"
 grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use|hold)" "${out}/tour.txt"
+# ADR-0129 Amendment 2: the seated chase view, decided from the client's own camera. Any FAIL fails the run.
+python3 - "${out}/tour.txt" <<'PY'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+failed = 0
+def line(label):
+    return next((l for l in lines if f"chase {label} distance" in l), None)
+def check(ok, what):
+    global failed
+    print(("PASS " if ok else "FAIL ") + what)
+    failed += 0 if ok else 1
+def number(l, name, absent=-1.0):
+    m = re.search(name + r" (-?[0-9.]+)", l or "")
+    return float(m.group(1)) if m else absent
+on, turning, off = line("on"), line("turning"), line("off")
+check(on is not None and number(on, "distance") > 8.0 and "detached=true" in on and "seated=true" in on
+      and "chaseOn=true" in on and "cockpitHud=false" in on,
+      f"V while seated put the camera more than 8 m from the chair, detached, still seated, the screen HUD given way "
+      f"({on})")
+check(0.0 <= number(on, "offBow") < 15.0,
+      f"and behind her: the camera's line to the chair is within 15 degrees of her bow ({on})")
+turned = None
+if number(on, "heading", None) is not None and number(turning, "heading", None) is not None:
+    turned = abs((number(turning, "heading") - number(on, "heading") + 540) % 360 - 180)
+check(turned is not None and turned > 5.0, f"she turned on the yaw key: heading changed {turned} degrees")
+check(turning is not None and number(turning, "distance") > 8.0 and "detached=true" in turning
+      and 0.0 <= number(turning, "offBow") < 15.0,
+      f"and the camera stayed behind her through the turn ({turning})")
+check(off is not None and 0.0 <= number(off, "distance") < 2.5 and "detached=false" in off
+      and "chaseOn=false" in off and "cockpitHud=true" in off,
+      f"a second V brought it back to the seat (within 2.5 m of the chair) and the screen HUD ({off})")
+sys.exit(1 if failed else 0)
+PY
+chase_ok=$?
 # A wait that ran out means the beat after it photographed something other than what it names.
 timed_out="$(grep -c "hold ended: timed out" "${out}/tour.txt")"
 [ "${timed_out}" -eq 0 ] || echo "FAIL: ${timed_out} wait(s) timed out"
 failed="$(grep -c "ASSERT .* FAIL" "${out}/tour.txt")"
 [ "${failed}" -eq 0 ] || echo "FAIL: ${failed} assertion(s) failed: $(grep "ASSERT .* FAIL" "${out}/tour.txt" | tr '\n' ' ')"
+[ "${chase_ok}" -eq 0 ] || echo "FAIL: the chase view checks above"
 [ "${finished}" -eq 1 ] && [ "${shots}" -gt 0 ] && [ "${shots}" -eq "${copied}" ] && [ "${timed_out}" -eq 0 ] \
-    && [ "${failed}" -eq 0 ]
+    && [ "${failed}" -eq 0 ] && [ "${chase_ok}" -eq 0 ]

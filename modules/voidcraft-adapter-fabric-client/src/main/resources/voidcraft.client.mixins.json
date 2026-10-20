@@ -20,6 +20,8 @@
     "MouseHandlerSeatMixin",
     "GuiSeatMixin",
     "GameRendererSeatHandMixin",
+    "CameraAccessor",
+    "GameRendererSeatChaseMixin",
     "LightTextureSpaceTintMixin",
     "ClientPacketListenerTransitionMixin",
     "ReceivingLevelScreenTransitionMixin"
