@@ -1,11 +1,11 @@
-# ADR-0130: The seat's hologram rig, and chair-anchored versus camera-conformal displays
+# ADR-0131: The seat's hologram rig, and chair-anchored versus camera-conformal displays
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with the command-experience pull request.
 - **Decision date:** 2026-10-14
 - **Owner's direction:** the approved command-experience master plan (Revision 2): D2, D3, D11 (T1 as the interim),
   D14 and D16, and the corrections R3 and R4.
 - **Owning issue:** a new "command chair hologram rig" issue. This record does not complete #435 (the world-space
-  ship hologram on a projector), #433 (wall displays) or #432 (ADR-0128).
+  ship hologram on a projector), #433 (wall displays) or #432 (ADR-0129).
 - **Implements part of:** [ADR-0060](0060-client-presentation-pipeline.md) D3. That decision makes every new pass a
   row in its pass table. This record adds the row for the seat rig.
 - **Amends:** [ADR-0084](0084-msd-hologram-on-the-gpu.md), which gains a world-space reader of its kept hull mesh
@@ -63,7 +63,7 @@ All of it is done in double before the cast to float, per ADR-0060 D8.
 
 `HoloRigLifecycle` is a pure state machine on the client clock. Each frame it is told only one thing: whether the rig
 should be lit. That is true while the local player rides a Voidcraft seat, the server has sent the seat's status
-(ADR-0129 D3), and the camera is in first person.
+(ADR-0130 D3), and the camera is in first person.
 
 **Boot** (milliseconds from the moment it begins):
 
@@ -153,13 +153,13 @@ capture's numbers in `docs/command-experience.md`.
 ### D8. The way out is always written
 
 While the rig is dark (not booted, shutting down, or the server's status not yet arrived) the canopy layer writes,
-at the foot of the view, which key stands the pilot up and which releases control (ADR-0128 D6). It writes them too
+at the foot of the view, which key stands the pilot up and which releases control (ADR-0129 D6). It writes them too
 while the ship reports no power, lit or not. A stand-up or release hold shows its progress there.
 
 The standing combat HUD (`ScienceHud`) and the ship alert HUD (`ShipAlertHud`) yield to the rig while it is lit: the
 seat's picture and the ship's alerts are on its glasses, and drawn again over the view they would cover the canopy.
 The canopy draws the console overlay in its compact form, without the console's text column (whose caption speaks of
-dragging to look). Above the hint line it names the fire group the trigger fires. (Until ADR-0129 Amendment 1 removed
+dragging to look). Above the hint line it names the fire group the trigger fires. (Until ADR-0130 Amendment 1 removed
 mouse flight it also said whether mouse flight was on and drew the virtual stick's ring.)
 
 ## Consequences

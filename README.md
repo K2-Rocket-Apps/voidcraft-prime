@@ -290,10 +290,19 @@ the command tree does not exist without that flag.
 
 ## Licensing
 
-License selection is deliberately deferred; the constraints on it are recorded in
-[ADR-0004](docs/decisions/0004-licensing-and-contribution-terms.md). Until it is decided, the repository is
-private, all rights are reserved, and no dependency may narrow the choice without an issue that states its
-licence first. The release workflow is an opt-in, GitHub-hosted, write-contents job guarded by its
-`github.repository` check; ADR-0004's prohibition still constrains distribution choices rather than the
-existence of that prerelease automation. Valkyrien Skies is LGPL-3.0 and is depended on rather than bundled,
-which is a constraint a future licensing issue must analyse.
+Voidcraft Prime is **free to play and closed source**. All rights are reserved under the root
+[`LICENSE`](LICENSE) (`LicenseRef-Voidcraft-Prime`); see
+[ADR-0128](docs/decisions/0128-licence-distribution-and-release-channels.md), which supersedes ADR-0004's
+deferral. Players may download the jar free of charge from an official channel and run it. During closed
+alpha, only invited testers may do so. Nobody may redistribute it, re-host it, sell it, or include it in a
+modpack or server pack.
+
+- **Official channels:** the Voidcraft website download, and later a CurseForge project page.
+- **GitHub Releases** from `release.yml` (every push to `main`, `develop` and `qa`) are an internal channel
+  for the development team. They stay internal only while this repository is private.
+- **Valkyrien Skies 2** is LGPL-3.0. It is depended on, never bundled, and `LICENSE` preserves the LGPL
+  rights to replace it and to debug the combination.
+- **Revenue** comes from the server and website store, never from the mod. ADR-0128 D6 records the Minecraft
+  EULA and Usage Guidelines limits. In particular, nothing that gives a competitive advantage may be sold.
+- **Dependencies:** no dependency may change these terms without an issue that states its licence first
+  (ADR-0004 D4).

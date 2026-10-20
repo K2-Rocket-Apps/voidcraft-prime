@@ -537,7 +537,7 @@ public sealed interface CommandPayload {
 
     /**
      * The Captain taking, or handing back, the controls of one console's role on their own ship
-     * ({@code voidcraft:command.claim_console}, ADR-0131): every command domain that role holds and the Captain
+     * ({@code voidcraft:command.claim_console}, ADR-0132): every command domain that role holds and the Captain
      * does not.
      *
      * @param console the console role whose domains are claimed or returned

@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A mesh is loaded only when an owned index names its file: {@code asset_pipeline_index.json}, which
  * {@code scripts/asset_pipeline.py} writes for the Blockbench assets, and {@code hull_shape_index.json}, which
- * {@code scripts/render-hull-shapes.py} writes for the sculpted hull's wedges (ADR-0130 Amendment 1). Each script
+ * {@code scripts/render-hull-shapes.py} writes for the sculpted hull's wedges (ADR-0131 Amendment 1). Each script
  * owns its own index, so neither's drift check sees the other's files.
  */
 public final class StaticMeshModels {

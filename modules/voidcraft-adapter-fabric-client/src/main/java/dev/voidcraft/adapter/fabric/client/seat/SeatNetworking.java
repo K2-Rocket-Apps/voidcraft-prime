@@ -12,7 +12,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** The seat channels' client ends (ADR-0129 D4, D5). */
+/** The seat channels' client ends (ADR-0130 D4, D5). */
 public final class SeatNetworking {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/seat");

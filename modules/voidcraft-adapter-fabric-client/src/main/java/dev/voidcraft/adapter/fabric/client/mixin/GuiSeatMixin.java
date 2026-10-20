@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0130 Amendment 1: while the seat's HUD is up, the cockpit owns the screen. The hotbar, the experience bar, the
+ * ADR-0131 Amendment 1: while the seat's HUD is up, the cockpit owns the screen. The hotbar, the experience bar, the
  * held item's name and the crosshair (the HUD draws its own reticle) step aside; health, air and chat stay, because
  * a seated pilot still breathes and is still talked to.
  */

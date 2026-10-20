@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The console status words a chair's occupant would see at each console whose page they work (ADR-0129 D5).
+ * The console status words a chair's occupant would see at each console whose page they work (ADR-0130 D5).
  *
  * <p>A console sends its operator these words through its menu. A chair has no menu, because its occupant keeps
  * the world in view, so the same words travel on {@code voidcraft:seat_status} instead, to that occupant alone. A
