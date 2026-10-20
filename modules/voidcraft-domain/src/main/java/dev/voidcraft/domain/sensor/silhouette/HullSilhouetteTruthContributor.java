@@ -8,7 +8,7 @@ import dev.voidcraft.model.ship.ShipKey;
 
 /**
  * Every hull has an exterior shape, so every hull's truth says {@link KnowledgeField#HULL_SILHOUETTE} exists
- * (ADR-0133). The matrix decides who is told; the shape itself is built and sent elsewhere, only for the few contacts
+ * (ADR-0134). The matrix decides who is told; the shape itself is built and sent elsewhere, only for the few contacts
  * an observer would be sent one for.
  *
  * <p>Unconditional on purpose. Saying "exists" only once a shell had been scanned would make the field's arrival time a

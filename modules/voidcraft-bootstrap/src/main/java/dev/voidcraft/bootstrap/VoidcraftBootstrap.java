@@ -1135,7 +1135,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         IffAssessor iff = new IffAssessor(knowledge, lockRegistry, targetDesignations,
                 new ScoreboardActorTeams(server), matchSides, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
-        // ADR-0133, milestone M-E: every hull has an exterior shape, which a classification scan may be told exists
+        // ADR-0134, milestone M-E: every hull has an exterior shape, which a classification scan may be told exists
         // and the silhouette channel then sends, built from the hull's own blocks for the few contacts that need it.
         dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor silhouetteTruth =
                 new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor();
@@ -1190,7 +1190,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // put projections into a store nothing reads, which is what Issue #36 shipped and said so.
         DecoyContactMerge decoyContacts = new DecoyContactMerge(
                 spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT, iff);
-        // A decoy carries the silhouette field as every hull does, and wears its launcher's shape (ADR-0133).
+        // A decoy carries the silhouette field as every hull does, and wears its launcher's shape (ADR-0134).
         decoyContacts.imitate(java.util.List.of(silhouetteTruth));
         LockSystem locks = new LockSystem(
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
@@ -1703,7 +1703,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 pointDefense::modeCounts);
         // Task #53: a server seat's report is the viewscreen's to show and no player's.
         scienceReplication.useServerSeats(sensorObservers::serverSeat);
-        // ADR-0133: contact shells beside the reports. The only place a decoy is told apart is here, server-side: the
+        // ADR-0134: contact shells beside the reports. The only place a decoy is told apart is here, server-side: the
         // shape behind one of an observer's decoys is its launcher's, read from that observer's own projections.
         scienceReplication.useSilhouettes(new ScienceReplicationHook.Silhouettes(hullSilhouettes,
                 new dev.voidcraft.replication.sensor.HullSilhouetteReplicator(hullSilhouettes),

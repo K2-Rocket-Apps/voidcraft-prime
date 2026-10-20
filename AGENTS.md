@@ -281,7 +281,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/render-hull-shapes.py` generates (ADR-0131 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
-- **Hull silhouettes** ([ADR-0133](docs/decisions/0133-hull-silhouette-knowledge-field.md), milestone M-E): a contact
+- **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)
   and chosen and rate-limited by `HullSilhouetteReplicator`. A decoy wears its launcher's shell. The seat's target glass

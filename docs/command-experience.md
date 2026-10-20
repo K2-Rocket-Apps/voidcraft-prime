@@ -133,7 +133,7 @@ fade.
 |---|---|---|
 | Left glass | Six shield faces, power served / demand / capacity, cores, hull losses and breaches, power pips, weapon banks | Your seat's `ship_systems`, `tactical_readiness` and Helm words |
 | Below it | A miniature of your own ship, in her own attitude | The MSD's own hull mesh (ADR-0084) |
-| Right glass | The target read-out every Tactical surface shows; the contact's own exterior outline once a classification scan has been sent its shell (ADR-0133), a class glyph sized by the disclosed size band until then; up to five contacts | Your seat's own sensor report, and the `voidcraft:hull_silhouette` shells it entitles you to |
+| Right glass | The target read-out every Tactical surface shows; the contact's own exterior outline once a classification scan has been sent its shell (ADR-0134), a class glyph sized by the disclosed size band until then; up to five contacts | Your seat's own sensor report, and the `voidcraft:hull_silhouette` shells it entitles you to |
 | Top strip | Mode tabs; shields, power and cooling bars; NO POWER; the ship's alerts | Same feeds |
 | Lower left and right | The focus mode's displays | Same feeds |
 | Dash | A radar globe: positioned contacts at their positions with stalks, bearing-only contacts on the equator, your target ringed | Your seat's own sensor report |
@@ -163,7 +163,7 @@ Each of these is a defined milestone of the master plan, not a gap papered over:
   - fitted to the crewed bridges;
   - owner visual sign-off.
 - **The crew's view of a chair (Phase 2b).**
-- **The real 3D target hull (M-E):** done on the seat's target glass by [ADR-0133](decisions/0133-hull-silhouette-knowledge-field.md). Still missing: the Tactical console's and viewscreen's 3D viewport (P4b), orientation, and weak-point markers on the shell.
+- **The real 3D target hull (M-E):** done on the seat's target glass by [ADR-0134](decisions/0134-hull-silhouette-knowledge-field.md). Still missing: the Tactical console's and viewscreen's 3D viewport (P4b), orientation, and weak-point markers on the shell.
 - **The Captain's chair on the crewed bridges:** claims work (above), but the Endeavour, Strake, Tempest and Cosco
   keep their Captain's console until #432 fits the chair.
 - **Tactical targeting interface v3 on every ship (Phase 4b).**

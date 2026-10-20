@@ -6,7 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Queues one reliable contact shell on Fabric's play channel (ADR-0133). */
+/** Queues one reliable contact shell on Fabric's play channel (ADR-0134). */
 public final class HullSilhouetteSend {
 
     private HullSilhouetteSend() {

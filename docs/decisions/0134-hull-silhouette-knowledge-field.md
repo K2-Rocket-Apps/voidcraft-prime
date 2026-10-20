@@ -1,4 +1,4 @@
-# ADR-0133: The hull silhouette, a disclosed exterior shape (milestone M-E)
+# ADR-0134: The hull silhouette, a disclosed exterior shape (milestone M-E)
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with its pull request.
 - **Decision date:** 2026-10-14
@@ -7,7 +7,7 @@
 - **Amends:**
   - [ADR-0031](0031-per-observer-sensor-knowledge-and-disclosure.md): the disclosure matrix gains one row.
   - [ADR-0041](0041-decoys-in-the-contact-stream-and-per-observer-jamming.md): a decoy imitates its launcher's shape.
-- **Replaces:** [ADR-0130](0130-seat-hologram-rig-and-display-classes.md)'s T1 class glyph on the seat's target glass,
+- **Replaces:** [ADR-0131](0131-seat-hologram-rig-and-display-classes.md)'s T1 class glyph on the seat's target glass,
   for every contact whose shape was disclosed. The glyph stays for the rest.
 
 ## Context
