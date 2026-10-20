@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Master plan Phase 9's live acceptance for the single-seat Halcyon (ADR-0128, ADR-0129, ADR-0130): one real
+# Master plan Phase 9's live acceptance for the single-seat Halcyon (ADR-0129, ADR-0130, ADR-0131): one real
 # development client flies, fights and leaves her Conn seat on a real dedicated server, and every beat is judged from
 # the server's own output by scripts/solo-shuttle-judge.py, PASS or FAIL per assertion.
 #
@@ -10,7 +10,7 @@
 #     harness copied into it for this run (verification/solo-shuttle/SoloPilot.java.txt) is the pilot's hands: it
 #     right-clicks the seat with MultiPlayerGameMode.useItemOn and holds and clicks keys through Minecraft's own
 #     KeyMapping, so every packet the server receives is one a player's input would have sent. No screen is ever
-#     opened: everything is the seat's own keys (ADR-0129 D6).
+#     opened: everything is the seat's own keys (ADR-0130 D6).
 #   * This script decides WHEN, by appending one action a line to the client's solo-control.txt and waiting for the
 #     harness to say it did it. The server console does what a player cannot do with keys, and what the judge needs
 #     to read: it starts the scenario as the player (`execute as Pilot`), lands one shield hit off her nose
@@ -20,11 +20,11 @@
 # THE BEATS (each a "say SOLO-..." marker in the server log)
 #
 #   seat     she is built, the pilot sits, and her one CONN station has his session and a lease;
-#   axis-*   fourteen stick axes from the seat's keys (the keys fly, ADR-0129 Amendment 1: W/S pitch, A/D yaw,
+#   axis-*   fourteen stick axes from the seat's keys (the keys fly, ADR-0130 Amendment 1: W/S pitch, A/D yaw,
 #            Q/E roll, Space/Ctrl lift and lower; and the Helm's arrows and Z C beside them): while each is held, the
 #            Helm's stick holds that axis at full deflection under his lease, and the hull's velocity or turn rate
 #            moves the way that axis says;
-#   throttle F twice then R once move the lever down and back up (F stepped it down in G's place, ADR-0129 Am. 1);
+#   throttle F twice then R once move the lever down and back up (F stepped it down in G's place, ADR-0130 Am. 1);
 #   pips     F6 puts 8 pips on her engines, F9 balances them;
 #   shields  keypad 8 focuses her forward shield: the six Engineering allocation requests go out, none is refused;
 #   lock     Y (or U) designates the drone and her lock completes;

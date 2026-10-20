@@ -1,9 +1,9 @@
 # Solo shuttle: live acceptance
 
 `scripts/solo-shuttle-smoke.sh` is master plan Phase 9's live check of the single-seat Halcyon
-([ADR-0128](../../docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md),
-[ADR-0129](../../docs/decisions/0129-conn-role-and-seat-command-channel.md),
-[ADR-0130](../../docs/decisions/0130-seat-hologram-rig-and-display-classes.md)).
+([ADR-0129](../../docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md),
+[ADR-0130](../../docs/decisions/0130-conn-role-and-seat-command-channel.md),
+[ADR-0131](../../docs/decisions/0131-seat-hologram-rig-and-display-classes.md)).
 
 One real development client, `Pilot`, joins a real dedicated server over TCP. It flies, fights and leaves the
 Halcyon's Conn seat using only the seat's own keys: no screen is ever opened. Each beat is then judged from the
@@ -54,7 +54,7 @@ and every fire result on `voidcraft/fire-result`.
 | Beat | Key or action | Judged from |
 |---|---|---|
 | seat | right-click | `Pilot sat in the conn seat`; `inspect station`'s Conn `StationLine` names one holder, a lease and a holder actor, and an open Conn `SeatLine` of that actor holds that lease; the client rides the seat. Every later "leased" beat must name the same actor; every "free" beat names no holder, lease or actor |
-| 14 axes | The seat's own keys (W/S pitch, A/D yaw, Q/E roll, Space/Ctrl lift and lower; ADR-0129 Amendment 1), then the Helm's four arrows and Z C, each held 120 ticks | `inspect flight` read once before the key goes down and twice while it is held. Line 1: full deflection on that axis alone with the Helm's own sign (`HelmManeuvers`: pitch up is `-1`), with a holder. Line 6: the physics thread applied her frame to the Valkyrien Skies ship the client rides. Line 9: a translation is judged on her velocity in her own frame between the two held readings; a turn on her attitude against the reading before the key, more than 0.5° the way the key says (pitch up raises the bow's elevation, yaw to port lowers the heading, roll to port lowers her port side) |
+| 14 axes | The seat's own keys (W/S pitch, A/D yaw, Q/E roll, Space/Ctrl lift and lower; ADR-0130 Amendment 1), then the Helm's four arrows and Z C, each held 120 ticks | `inspect flight` read once before the key goes down and twice while it is held. Line 1: full deflection on that axis alone with the Helm's own sign (`HelmManeuvers`: pitch up is `-1`), with a holder. Line 6: the physics thread applied her frame to the Valkyrien Skies ship the client rides. Line 9: a translation is judged on her velocity in her own frame between the two held readings; a turn on her attitude against the reading before the key, more than 0.5° the way the key says (pitch up raises the bow's elevation, yaw to port lowers the heading, roll to port lowers her port side) |
 | throttle | F F R | line 1a's lever goes down, then up |
 | pips | F6, F9 | line 1a `power=E8 …`, then `E4 S4 W4` |
 | shields | keypad 8 | exactly one Engineering allocation key per face with an emitter: FORWARD's high key, every other armed face's low key; none refused by the command pipeline |
@@ -88,7 +88,7 @@ and every fire result on `voidcraft/fire-result`.
 ## Last run
 
 2026-10-16, on this container (Xvfb, software rendering): **80 of 80 assertions passed**, flying the seat's new keys
-(W/S pitch, A/D yaw, Q/E roll, Space/Ctrl lift and lower; ADR-0129 Amendment 1) and the Helm's six attitude keys
+(W/S pitch, A/D yaw, Q/E roll, Space/Ctrl lift and lower; ADR-0130 Amendment 1) and the Helm's six attitude keys
 beside them, fourteen axes in all, with F stepping the throttle down. The branch carries #480 at `567465fe` (the
 second pair of down thrusters and the flank emitters standing where they serve port and starboard).
 

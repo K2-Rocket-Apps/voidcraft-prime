@@ -62,7 +62,7 @@ public final class HelmFlightView {
     }
 
     /**
-     * The Helm's attitude and stop keys as held this tick, for a seated pilot (ADR-0129 D6), who flies with the
+     * The Helm's attitude and stop keys as held this tick, for a seated pilot (ADR-0130 D6), who flies with the
      * same rebindable keys as the Helm's flight view rather than a second set bound over them. Called only with no
      * screen open.
      *

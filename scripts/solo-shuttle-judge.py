@@ -139,7 +139,7 @@ ATTITUDE = re.compile(r"9 pose: .*? heading ([-0-9.]+) pitch ([-+0-9.]+) roll ([
 # negative turn about +X, yaw to port positive, roll to port negative), and for a turn the attitude angle that must
 # move and which way: pitch is the bow's elevation (up raises it), heading is the compass bearing of the bow (0 south,
 # 90 west; a turn to port, toward +X, lowers it), roll is how far her port side has risen (a roll to port lowers it).
-# The seat's own keys (ADR-0129 Amendment 1: the keys fly, the mouse looks; no key strafes or thrusts, which is the
+# The seat's own keys (ADR-0130 Amendment 1: the keys fly, the mouse looks; no key strafes or thrusts, which is the
 # throttle's), then the Helm's attitude keys, which fly her from the seat too.
 AXES = {
     "up": (1, 1, None), "down": (1, -1, None),
