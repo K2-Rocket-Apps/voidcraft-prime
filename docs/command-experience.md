@@ -20,8 +20,19 @@ it shows, how to use it, and what is still to come.
 Both are two blocks tall: the seat, and a backrest placed over it. They face whoever placed them. Breaking either
 half breaks the chair.
 
-Their models are **interim** (`art/command-seat/author_seats.py`), within today's block-model caps. The real chair
-asset is #427's, and it needs the owner's art sign-off.
+Their models are the owner's approved design ([ADR-0129](decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md)
+Amendment 1):
+
+- an octagonal plinth with a lit floor ring and a swivel column;
+- a bolstered, quilted seat and a tall tapered back with wings, a winged headrest and two emitter lenses;
+- forward-swept arms: the Conn seat has a flight stick on the right and a throttle on the left; the command chair
+  has a keypad and a small screen on each arm.
+
+The lit trim follows the ship's alert level: cyan, amber at level 2, red at level 3.
+
+`scripts/chair_design.py` is the design and `scripts/render-command-chairs.py` makes the block models from it. Change
+the design there and re-run both that script and `python3 scripts/asset_pipeline.py export`; never edit the generated
+Blockbench files by hand. The parts are static: nothing on the chair animates yet (#431).
 
 ## Sitting down and getting up
 

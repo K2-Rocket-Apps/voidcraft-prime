@@ -8,8 +8,8 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * A chair's outline and collision, per half and facing: the plinth, the seat pan and the armrests below, the
- * backrest and headrest above. Built once; never per query.
+ * A chair's outline and collision, per half and facing: the plinth, the column, the seat pan, the armrests and the
+ * foot of the backrest below, the rest of the backrest and the headrest above. Built once; never per query.
  */
 final class SeatShapes {
 
@@ -20,16 +20,15 @@ final class SeatShapes {
 
     static {
         for (Direction facing : Direction.Plane.HORIZONTAL) {
+            // In model pixels, from the approved design's boxes (scripts/chair_design.py; ADR-0129 Amendment 1).
             LOWER.put(facing, Shapes.or(
-                    box(facing, 3, 0, 3, 13, 2, 13),
-                    box(facing, 6, 2, 6, 10, 6, 10),
-                    box(facing, 1, 6, 1, 15, 9, 14),
-                    box(facing, 0, 9, 2, 2, 13, 13),
-                    box(facing, 14, 9, 2, 16, 13, 13),
-                    box(facing, 2, 9, 12, 14, 16, 16)));
-            UPPER.put(facing, Shapes.or(
-                    box(facing, 2, 0, 12, 14, 12, 16),
-                    box(facing, 4, 12, 13, 12, 16, 16)));
+                    box(facing, 1.25, 0, 1.25, 14.75, 1, 14.75),
+                    box(facing, 6, 1, 6, 10, 5, 10),
+                    box(facing, 3, 5, 3, 13, 8, 12.5),
+                    box(facing, 0.5, 7.75, 1.25, 3, 9.75, 11.25),
+                    box(facing, 13, 7.75, 1.25, 15.5, 9.75, 11.25),
+                    box(facing, 2.5, 7, 10, 13.5, 16, 14)));
+            UPPER.put(facing, box(facing, 2.5, 0, 10, 13.5, 10, 14));
             LOWER_PICK.put(facing, box(facing, 1, 0, 1, 15, 16, 16));
             UPPER_PICK.put(facing, box(facing, 1, 0, 4, 15, 16, 16));
         }

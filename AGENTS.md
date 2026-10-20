@@ -281,6 +281,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/render-hull-shapes.py` generates (ADR-0131 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
+  Both chairs' models are generated from the approved design: `scripts/chair_design.py` is the design, and
+  `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
+  Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)

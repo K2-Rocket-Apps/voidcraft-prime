@@ -6,7 +6,7 @@
     "command_chair.png"
   ],
   "resolution": 128,
-  "quad_budget": 260,
+  "quad_budget": 303,
   "variants": {
     "alert_1": {
       "model": "command_chair_alert_1.bbmodel",

@@ -31,9 +31,9 @@ spawned in the shipyard out into the world. Only a pairing or a name match keeps
   is a real two-cell chair: the lower block holds the station and its block entity (the same
   `BridgeStationBlockEntity` a console uses, with the role the block declares), and an upper backrest block stands
   over it. Breaking either half breaks the chair. The backrest copies the seat's facing and alert level.
-- The interim models (`art/command-seat/author_seats.py`, exported by `scripts/asset_pipeline.py`) are drawn within
-  today's `java_block` caps. They are **interim art**, excluded from #427 and #432 evidence, and replaced by the real
-  chair asset. The blocks and their behaviour are not placeholders.
+- The first models were interim art, drawn within today's `java_block` caps and excluded from #427 and #432
+  evidence. Amendment 1 replaced them with the owner's approved design. The blocks and their behaviour were never
+  placeholders.
 
 ### D2. The seat entity
 
@@ -126,3 +126,63 @@ Seat-only mappings take only free keys. Item use, attack and hotbar scrolling ar
   depend on a class name.
 - **Leaving vanilla sneak-dismount on.** That puts the player at a shipyard coordinate. A client-side key filter
   cannot stop it either, because the server reads the shift packet.
+
+## Amendment 1 (2026-10-14): the approved chair design is the shipped model
+
+**Why.** D1 shipped interim models and kept the real chair behind the owner's art approval (plan §6.2, Phase 5). The
+owner reviewed the concept sheets and the in-ship photographs (`verification/chair-concepts/`) and approved the
+design. This amendment replaces the interim art with that design. The blocks, their block entities and their behaviour
+do not change. Their outline and collision shapes (`SeatShapes`) are redrawn to the new silhouette, and the rig's two
+lens glows (`SeatHoloRenderer.LENSES`) move to the new lens faces, so neither is buried in the model nor floats
+beside it.
+
+**A1. One source for the design.** `scripts/chair_design.py` is the approved box model: the octagonal plinth with its
+emissive floor ring and swivel column, the bolstered and quilted pan, the forward-swept armrests, the tall tapered
+back with its lumbar bands and wings, the winged headrest with two emitter lenses, the harness straps and the rear
+spine. The Conn seat carries a flight stick on the right arm and a throttle on the left; the command chair carries a
+keypad and a small screen on each arm. `verification/chair-concepts/concept_sheets.py` draws its sheets from the same
+module, so the approved picture and the shipped model are one design. `./gradlew checkAssetPipeline` runs
+`render-command-chairs.py --check` (task `checkCommandChairs`): it renders into a scratch folder and fails when
+`art/blockbench`'s chairs are not what the design draws. It compares the sources byte for byte and the textures pixel
+for pixel, and without Pillow it compares the geometry and says the textures were not compared.
+
+**A2. Generated, not hand-edited.** `scripts/render-command-chairs.py` turns the design into the Blockbench sources
+under `art/blockbench/{conn_seat,conn_seat_back,command_chair,command_chair_back}/`, which `scripts/asset_pipeline.py
+export` exports as usual:
+
+- each box becomes one unrotated `java_block` cube in model pixels, with the occupant looking north;
+- a box that crosses the line between the two blocks is split there, and the face on the split is left out;
+- every face another cube hides is left out by the pipeline's own occlusion proof (`asset_pipeline._hidden`), and every
+  face on the cell boundary carries its cullface;
+- each face's texels are taken from where it lies on its plane, two texels a model pixel. Two boxes whose faces share a
+  plane and a direction (the plinth's crossed slabs) then show the same texels where they overlap and cannot flicker;
+- a box that leaves the chair's two cells is an error, not clipped;
+- each asset's `quad_budget` is the count that results: Conn seat 296 lower and 100 upper, command chair 303 and 100.
+
+It also paints the 128 px atlas (brushed titanium, gunmetal with panel lines, quilted upholstery, webbing, rubber).
+The emissive strips take the alert level's colour as the consoles do: cyan at levels 0 and 1, amber at 2, red at 3.
+`art/command-seat/author_seats.py`, which drew the interim models, is removed.
+
+**A3. Inside today's format, not a raised cap.** Plan D9 proposed raising the mesh format's per-half face cap to 160.
+That was not needed: the chair is unrotated boxes, which the `java_block` format takes up to 512 elements and a
+`quad_budget` of 512. No pipeline cap changes. The mesh format's limits (112 faces, 448 vertices) are unchanged.
+
+Measured with `verification/block-render-audit/capture.sh` (Xvfb, software rendering, this container, 2026-10-14),
+which bakes every registered block in a real client: no face of either chair bakes to the missing model or sprite.
+Baked quads, interim against final:
+
+| Chair | Interim (lower + upper) | Final (lower + upper) |
+|---|---|---|
+| Conn seat | 210 + 132 = 342 | 296 + 100 = 396 |
+| Command chair | 197 + 147 = 344 | 303 + 100 = 403 |
+| Captain's console, for scale | 56 | 56 |
+
+A chair costs about 16% more to draw than the interim one, and there is one or two to a bridge. The audit's timed
+scenes hold no chair, so it gives no frame time for one, and a software renderer's frame times would not stand for a
+GPU's anyway.
+
+**A4. What this does not do.** The animated parts of plan §6.2 (emitter pods rising, the stick and throttle tilting
+with the occupant's input) need a block-entity renderer and the #431 rig. They are not in this amendment, so the
+model is static. The command chair is still not fitted to the Endeavour, Strake, Tempest or Cosco; the photographs
+place one with a harness. This amendment alone does not close #432, which also needs the crew view of the rig and
+live seating on those three ships.

@@ -1,9 +1,9 @@
 {
   "model": "command_chair",
-  "quad_budget": 260,
-  "quads": 197,
+  "quad_budget": 303,
+  "quads": 303,
   "resolution": 128,
-  "texture_png_bytes": 3959,
+  "texture_png_bytes": 6061,
   "texture_rgba_bytes": 65536,
   "textures": [
     "command_chair.png"

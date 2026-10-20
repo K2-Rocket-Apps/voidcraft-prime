@@ -59,11 +59,12 @@ ship's own frame.
 ## What it does not prove
 
 - **No frame times.** Xvfb renders in software, so the run says nothing about performance.
-- **The target hologram is T1** on this branch: a class glyph sized by the disclosed size band. The real hull is
-  milestone M-E, on its own branch.
+- **The target hologram in these runs is T1:** a class glyph sized by the disclosed size band. The real hull shape
+  (milestone M-E, ADR-0134) was not on the branch these runs were made from.
 - **The Sun's and planets' places on the radar are bearings only.** The sky gives no range, so none is drawn.
 - **Third person is limited.** With a lit rig it is only Valkyrien Skies' mounted camera.
-- **The chair model is interim** on this branch; the approved final models are on `command/p5-chair-models`.
+- **The chair in these runs is the interim model.** The approved chair replaced it afterwards (ADR-0129 Amendment 1);
+  the cockpit tour has not been re-run with it.
 
 ## Last run (2026-10-16)
 
