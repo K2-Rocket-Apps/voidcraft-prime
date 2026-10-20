@@ -264,8 +264,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
-- **Command seats** ([ADR-0128](docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md) to
-  [ADR-0130](docs/decisions/0130-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+- **Command seats** ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
   the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
   hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
@@ -273,15 +273,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
-  hands them back ([ADR-0131](docs/decisions/0131-captain-console-claims.md), `ConsoleClaimsTest`).
+  hands them back ([ADR-0132](docs/decisions/0132-captain-console-claims.md), `ConsoleClaimsTest`).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
   In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are
   hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
-  `scripts/render-hull-shapes.py` generates (ADR-0130 Amendment 1). `verification/command-cockpit/capture.sh`
+  `scripts/render-hull-shapes.py` generates (ADR-0131 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
-- **Hull silhouettes** ([ADR-0133](docs/decisions/0133-hull-silhouette-knowledge-field.md), milestone M-E): a contact
+- **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)
   and chosen and rate-limited by `HullSilhouetteReplicator`. A decoy wears its launcher's shell. The seat's target glass
@@ -577,8 +577,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The Tactical console's fourth page, **Target** (number key 4), draws the designated contact as a turning hologram:
-  its disclosed shell (ADR-0133) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
-  ([ADR-0134](docs/decisions/0134-tactical-v3-target-page.md)). Since its Amendment 1 the model fills most of the page
+  its disclosed shell (ADR-0134) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
+  ([ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)). Since its Amendment 1 the model fills most of the page
   with a shield bubble and hull band from disclosed fields, and the lock, range and closing rate are in large type
   (`TargetPageModel` folds every value). `verification/tactical-banks/capture.sh` photographs it.
   Its Plot page's **Radar** key draws the same report on a flat, heading-up radar disc in the look of the cockpit's

@@ -1,4 +1,4 @@
-# ADR-0134: Tactical targeting interface v3, slice 1: the Target page
+# ADR-0135: Tactical targeting interface v3, slice 1: the Target page
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with its pull request. The owner signs off from
   real-client stills of the page.
@@ -10,8 +10,8 @@
   - [ADR-0050](0050-tactical-console-information-design-and-readiness-channel.md) and
     [ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md): the console and its pages;
   - [ADR-0119](0119-operations-console.md): the page tabs and number keys;
-  - [ADR-0130](0130-seat-hologram-rig-and-display-classes.md): the seat HUD's pen and class glyph;
-  - [ADR-0133](0133-hull-silhouette-knowledge-field.md): the disclosed hull shell.
+  - [ADR-0131](0131-seat-hologram-rig-and-display-classes.md): the seat HUD's pen and class glyph;
+  - [ADR-0134](0134-hull-silhouette-knowledge-field.md): the disclosed hull shell.
 
 ## Context
 
@@ -20,7 +20,7 @@ too large for one reviewable change, and most of it is presentation the owner mu
 no counterpart today is the 3D target viewport: the console shows the target only as text.
 
 The seat HUD already draws the designated target as a turning hologram from disclosed data. It uses the class
-glyph, then the contact's own shell once ADR-0133 has sent it. The Tactical console reads the same report from the
+glyph, then the contact's own shell once ADR-0134 has sent it. The Tactical console reads the same report from the
 same kind of seat. The viewport can therefore be the seat HUD's drawing, given a rectangle on the console.
 
 ## Decision
@@ -178,7 +178,7 @@ a hologram's look. This amendment does all four, from disclosed fields only.
 
 - **Damage positions on the model.** `STRUCTURAL_WEAKNESS`, `WEAPON_MOUNT_CELLS` and `SUBSYSTEM_CELLS` are block
   cells in the target's own ship-local frame (`ComponentPlacement.cell`; on a Valkyrien Skies hull, shipyard
-  coordinates in the millions). The shell (ADR-0133 D2) is laid over the hull's voxel extent (`ShipBlockPort.extentOf`),
+  coordinates in the millions). The shell (ADR-0134 D2) is laid over the hull's voxel extent (`ShipBlockPort.extentOf`),
   and that extent is never disclosed: neither its corner nor its length in blocks. So a cell cannot be placed on the
   shell without inventing that mapping. The page counts the cells instead and marks none:
   - `WEAK PTS 2`;
@@ -186,13 +186,13 @@ a hologram's look. This amendment does all four, from disclosed fields only.
   - `SUBSYS 9 resolved, 2 at 0`.
 
   Disclosing the mapping would be its own disclosure decision (the extent says how many blocks long the hull is, which
-  ADR-0133 D2 withholds on purpose).
+  ADR-0134 D2 withholds on purpose).
 - **Per-face shield arcs.** As above: the region charges carry no region.
 - **Subsystem health as a percentage.** `SUBSYSTEM_HEALTH` is `ComponentHealth.current()` at exact precision, and the
   maximum is not on the wire. The page counts subsystems at zero points and claims nothing finer.
 - **Subsystems on a Tactical seat.** `SUBSYSTEM_*` and `SHIELD_REGION_CHARGE` are gated to `SENSORS`. A Tactical seat
   holds `WEAPONS`, so it reads them as UNKNOWN (role); it sees weak points and mounts at `DEEP`.
-- **Orientation** (ADR-0133 D6). The model still turns about its own vertical and points nowhere in particular.
+- **Orientation** (ADR-0134 D6). The model still turns about its own vertical and points nowhere in particular.
 - **Nothing from the client's blocks.** The model, the bubble and both gauges are drawn from the report and the
   silhouette store only.
 

@@ -555,7 +555,7 @@ unregistered, so no absolute production budget is asserted.
 
 ## Amendment (2026-10-14): `HULL_SILHOUETTE`
 
-[ADR-0133](0133-hull-silhouette-knowledge-field.md) appends one row: `HULL_SILHOUETTE`, an existence flag from
+[ADR-0134](0134-hull-silhouette-knowledge-field.md) appends one row: `HULL_SILHOUETTE`, an existence flag from
 `BETTER` up, with no role gate and one entry. It gates a separate channel that carries a contact's exterior-only
 voxel shell. The shell itself is never a contact field, because it would not fit D11's per-contact budget.
 

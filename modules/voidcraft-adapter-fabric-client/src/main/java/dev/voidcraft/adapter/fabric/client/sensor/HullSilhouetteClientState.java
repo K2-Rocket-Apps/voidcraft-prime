@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The contact shells this player was sent (ADR-0133), by their own contact token, each with its outline built once.
+ * The contact shells this player was sent (ADR-0134), by their own contact token, each with its outline built once.
  *
  * <p>Kept by token and not pruned by the report: a shell can arrive a tick or two before the report that next names
  * its contact, and a token is never reused for another contact (ADR-0031 D9), so a shell for a contact that has gone is

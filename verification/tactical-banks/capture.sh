@@ -250,10 +250,10 @@ check(any("PAGE TARGET" in l for l in tp) and any("TARGETPAGE designated=true" i
 shape = [l for l in beats.get("target-shape", []) if "TARGETPAGE" in l]
 check(any(re.search(r"shape=SHAPE \d+ edges", l) for l in shape),
       "seven seconds later the drone's own disclosed shell was in the client's store and the report entitled the page "
-      "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0133) "
+      "to draw it (HullSilhouetteClientState.shown, the page's own rule; ADR-0134) "
       f"({shape[-1] if shape else 'no line'})")
 
-# 5c. What the Target page drew round the model and in large type (ADR-0134 Amendment 1), for the record.
+# 5c. What the Target page drew round the model and in large type (ADR-0135 Amendment 1), for the record.
 for l in [l for l in beats.get("target-shape", []) if "TARGETMODEL" in l][-1:]:
     print("info " + l)
 

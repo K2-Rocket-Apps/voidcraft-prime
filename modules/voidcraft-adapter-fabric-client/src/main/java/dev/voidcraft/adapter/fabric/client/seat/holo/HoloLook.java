@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
 /**
- * How a hologram's edges are lit this frame (ADR-0134 Amendment 1): how far the model has assembled, where the scan
+ * How a hologram's edges are lit this frame (ADR-0135 Amendment 1): how far the model has assembled, where the scan
  * sweep is, and whether a soft glow pass is drawn under each edge. Presentation only; it changes no edge's place.
  *
  * @param revealY the screen row the model has assembled down to: an edge below it is not drawn yet, and one across it

@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * What the Tactical console's Target page draws (ADR-0134 Amendment 1), folded once from this seat's own report, its
+ * What the Tactical console's Target page draws (ADR-0135 Amendment 1), folded once from this seat's own report, its
  * locks and its eye, so the page decides nothing and every value it draws is a disclosed field or a function of one.
  *
  * <p>Three parts:
@@ -43,7 +43,7 @@ import java.util.OptionalInt;
  * never which face is which.
  *
  * <p><b>Damage.</b> {@code STRUCTURAL_WEAKNESS} and {@code WEAPON_MOUNT_CELLS} are counted. Their cells are in the
- * target's own block frame, and the shell (ADR-0133) is laid over an extent that is never disclosed, so a cell cannot
+ * target's own block frame, and the shell (ADR-0134) is laid over an extent that is never disclosed, so a cell cannot
  * be placed on the shell honestly; the page counts them and does not mark them. {@code SUBSYSTEM_HEALTH} carries
  * current points with no maximum, so the page counts the resolved subsystems and those at zero, never a percentage.
  *

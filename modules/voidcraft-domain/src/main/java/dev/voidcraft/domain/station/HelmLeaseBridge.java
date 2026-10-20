@@ -49,7 +49,7 @@ import java.util.Set;
 public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaims.FlightHandover {
 
     /**
-     * The roles a server grants the flight token to (ADR-0129): the Helm, and the Conn, whose one seat flies a
+     * The roles a server grants the flight token to (ADR-0130): the Helm, and the Conn, whose one seat flies a
      * single-seat craft. The first flight lease on a ship holds it.
      */
     public static final Set<StationRole> PILOT_ROLES =
@@ -60,7 +60,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
     private final Map<ShipKey, Long> controlling = new LinkedHashMap<>();
     /** Each ship's latest live flight-role lease, held or not: who the token goes back to after a claim. */
     private final Map<ShipKey, ControlLease> pilots = new LinkedHashMap<>();
-    /** Each ship whose token a Captain's FLIGHT claim holds, and the claiming lease (ADR-0131). */
+    /** Each ship whose token a Captain's FLIGHT claim holds, and the claiming lease (ADR-0132). */
     private final Map<ShipKey, Long> claimed = new LinkedHashMap<>();
     private long refusedBindings;
 
@@ -73,7 +73,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
     }
 
     /**
-     * A bridge for several flight roles: the Helm, and the single-seat Conn (ADR-0129), whose one seat
+     * A bridge for several flight roles: the Helm, and the single-seat Conn (ADR-0130), whose one seat
      * holds the stick of a ship with no Helm console. The incumbency rule is unchanged across roles: the
      * first flight lease on a ship holds the token, whichever of these roles it is.
      *
@@ -163,7 +163,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
     }
 
     /**
-     * A Captain's FLIGHT claim (ADR-0131): the token is handed from whoever holds it to the claiming lease, with the
+     * A Captain's FLIGHT claim (ADR-0132): the token is handed from whoever holds it to the claiming lease, with the
      * autopilot set aside for it as on any handover (ADR-0091).
      */
     @Override

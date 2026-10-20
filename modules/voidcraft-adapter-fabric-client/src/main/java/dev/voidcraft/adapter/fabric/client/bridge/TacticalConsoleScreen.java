@@ -125,7 +125,7 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
-    /** The Target page's projector's share of the page's width, in percent (ADR-0134 Amendment 1). */
+    /** The Target page's projector's share of the page's width, in percent (ADR-0135 Amendment 1). */
     private static final int TARGET_VIEWPORT_PERCENT = 65;
 
     /** The Plot radar's row pitch, GUI pixels. */
@@ -768,7 +768,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     }
 
     /**
-     * The Target page (plan Phase 4b, Tactical v3; ADR-0134 Amendment 1): the designated contact as a turning hologram
+     * The Target page (plan Phase 4b, Tactical v3; ADR-0135 Amendment 1): the designated contact as a turning hologram
      * across most of the page, and beside it the lock, range and closing rate in large type over the target's
      * shields, hull and damage, with the full read-out under them. Everything is this seat's own report, locks and eye,
      * folded once by {@link TargetPageModel}; the hologram is its disclosed shell or, until one is disclosed, its class

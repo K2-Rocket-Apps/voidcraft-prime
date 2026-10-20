@@ -16,7 +16,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Target page's read-out column (ADR-0134 Amendment 1), beside the projector: the three numbers an operator
+ * The Target page's read-out column (ADR-0135 Amendment 1), beside the projector: the three numbers an operator
  * fights by in large type (the lock, the range, the closing rate), the target's shields, hull and analysis one
  * labelled row each, and under a rule the full read-out every Tactical surface shows, smaller and dimmer.
  *

@@ -65,12 +65,12 @@ keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
 ## Target page
 
 Number key 4, or the fourth tab on the alert band, shows the designated target as a turning hologram
-([ADR-0134](decisions/0134-tactical-v3-target-page.md) and its Amendment 1, plan Phase 4b). Everything on the page
+([ADR-0135](decisions/0135-tactical-v3-target-page.md) and its Amendment 1, plan Phase 4b). Everything on the page
 comes from this seat's own sensor report, locks, silhouette store and eye, folded once by `TargetPageModel`; the page
 sends nothing.
 
 - **Left, 65% of the page:** the projector (`TargetProjector`, the command seat's pen).
-  - Once the server has sent the contact's own exterior shell ([ADR-0133](decisions/0133-hull-silhouette-knowledge-field.md)),
+  - Once the server has sent the contact's own exterior shell ([ADR-0134](decisions/0134-hull-silhouette-knowledge-field.md)),
     it shows that shell, captioned **SHAPE RESOLVED**.
   - Until then it shows the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**.
   - Otherwise it is empty, and the caption agrees with the read-out: **TARGET LOST**, **NO TARGET DESIGNATED** or
@@ -95,7 +95,7 @@ sends nothing.
 - **Damage is counted, not placed.** Weak points (`STRUCTURAL_WEAKNESS`), located mounts (`WEAPON_MOUNT_CELLS`) and
   resolved subsystems with how many read zero points (`SUBSYSTEM_INVENTORY`, `SUBSYSTEM_HEALTH`) are listed as counts.
   Their cells are in the target's own block frame and the shell's placement over it is not disclosed, so they are not
-  marked on the model (ADR-0134 Amendment 1). On a Tactical seat the subsystem fields are Science's and read UNKNOWN
+  marked on the model (ADR-0135 Amendment 1). On a Tactical seat the subsystem fields are Science's and read UNKNOWN
   (role).
 
 ## Plot page: 2D plot or radar

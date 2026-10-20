@@ -8,7 +8,7 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0134 Amendment 1: the projector's boot-in and scan sweep, as arithmetic of the client's clock. */
+/** ADR-0135 Amendment 1: the projector's boot-in and scan sweep, as arithmetic of the client's clock. */
 class TargetHoloMotionTest {
 
     private static final AccessibilityConfig FULL = AccessibilityConfig.defaults();

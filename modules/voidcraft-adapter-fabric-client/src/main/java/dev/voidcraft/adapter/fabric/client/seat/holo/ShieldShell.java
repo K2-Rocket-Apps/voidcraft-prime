@@ -1,12 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
 /**
- * The target's shield bubble round its hologram (ADR-0134 Amendment 1): an ellipsoid of light about the model's own
+ * The target's shield bubble round its hologram (ADR-0135 Amendment 1): an ellipsoid of light about the model's own
  * vertical, turning with it, drawn only while {@code SHIELD_PRESENCE} is disclosed and as bright as the disclosed
  * strength band allows.
  *
  * <p>It is one even shell. The bank's band is one number for every face, and the per-face charges carry no face
- * (ADR-0134 Amendment 1, from {@code ShieldTruthContributor}), so nothing here is brighter on one side than another:
+ * (ADR-0135 Amendment 1, from {@code ShieldTruthContributor}), so nothing here is brighter on one side than another:
  * the only variation is depth, nearer lines brighter, as every line of the projection is drawn.
  */
 final class ShieldShell {
