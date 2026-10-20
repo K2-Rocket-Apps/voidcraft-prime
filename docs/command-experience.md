@@ -69,7 +69,7 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 | Power pips: engines, shields, weapons, balance | F6 / F7 / F8 / F9 | `helm.set_power_distribution` |
 | Shield focus: fore, aft, port, starboard, dorsal, ventral | Numpad 8 / 2 / 4 / 6 / 9 / 3 | The Engineering console's keys |
 | Focus mode: flight, combat, power, sensors, systems | 1–5 | Client only: the lower displays |
-| Chase view on/off | The Helm flight view's key (V) | Client only: the camera behind and above the ship, as the Helm's flight view; the rig stands round the chair, as in third person ([ADR-0128 Amendment 2](decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md#amendment-2-2026-10-14-a-seated-chase-view)) |
+| Chase view on/off | The Helm flight view's key (V) | Client only: the camera behind and above the ship, as the Helm's flight view; the rig stands round the chair, as in third person ([ADR-0129 Amendment 2](decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md#amendment-2-2026-10-14-a-seated-chase-view)) |
 
 - **Suppressed while seated:** using or dropping items, opening the inventory, swapping hands, picking blocks,
   attacking and hotbar scrolling. Their keys fly the ship instead; standing up gives them back.

@@ -239,7 +239,7 @@ public final class SeatInput {
             // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
         }
-        // The Helm flight view's key, V by default: the chase camera behind the ship, and back (ADR-0128 Am. 2).
+        // The Helm flight view's key, V by default: the chase camera behind the ship, and back (ADR-0129 Am. 2).
         while (HelmFlightView.consumeToggle()) {
             SeatChaseView.toggle();
         }

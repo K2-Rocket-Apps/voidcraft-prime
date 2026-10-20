@@ -126,7 +126,7 @@ shots="$(sed -n 's/^COCKPITTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt" | wc -l
 copied="$(ls "${out}"/*.png 2>/dev/null | wc -l)"
 echo "finished=${finished} shots=${shots} copied=${copied}"
 grep -E "COCKPITTOUR (found|seated|designated|salvo|stood|use|hold)" "${out}/tour.txt"
-# ADR-0128 Amendment 2: the seated chase view, decided from the client's own camera. Any FAIL fails the run.
+# ADR-0129 Amendment 2: the seated chase view, decided from the client's own camera. Any FAIL fails the run.
 python3 - "${out}/tour.txt" <<'PY'
 import re, sys
 lines = open(sys.argv[1]).read().splitlines()

@@ -6,7 +6,7 @@ import java.util.Optional;
 import net.minecraft.client.Minecraft;
 
 /**
- * A seated pilot's chase view (ADR-0128 Amendment 2, plan §6.3): the Helm flight view's key (V by default) puts the
+ * A seated pilot's chase view (ADR-0129 Amendment 2, plan §6.3): the Helm flight view's key (V by default) puts the
  * camera behind and above the ship, as the Helm's flight view does, and a second press brings it back to the seat.
  *
  * <p>It is the camera and nothing else. The pilot stays seated, flies with the same keys and mouse, and every command

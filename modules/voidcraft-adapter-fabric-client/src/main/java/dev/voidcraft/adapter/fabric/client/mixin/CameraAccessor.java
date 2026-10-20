@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** The camera's own setters, for putting a seated pilot's chase pose back after the ship mount (ADR-0128 Am. 2). */
+/** The camera's own setters, for putting a seated pilot's chase pose back after the ship mount (ADR-0129 Am. 2). */
 @Mixin(Camera.class)
 public interface CameraAccessor {
 
