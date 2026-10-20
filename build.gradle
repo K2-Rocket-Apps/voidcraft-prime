@@ -377,6 +377,10 @@ tasks.named("jar", Jar) {
         exclude "META-INF/*.DSA"
         exclude "META-INF/*.RSA"
     }
+    // ADR-0128: every distributed jar carries the terms it is distributed under.
+    from(rootProject.file("LICENSE")) {
+        into "META-INF"
+    }
 }
 
 apply from: rootProject.file("gradle/format.gradle")

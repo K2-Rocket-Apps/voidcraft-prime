@@ -25,7 +25,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The cockpit's camera-conformal targeting marks (ADR-0130 D1 Class B, as Amendment 1 draws them in first person):
+ * The cockpit's camera-conformal targeting marks (ADR-0131 D1 Class B, as Amendment 1 draws them in first person):
  * the same marks the Tactical console's overlay computes ({@link TacticalOverlay#compute}, from the seat's own
  * report), drawn with the seated HUD's pen so they are as crisp as the rest of it: thin corner brackets in the
  * relation's colour, a designator over the selected contact, a lock diamond, the lead pip, sector strobes as faint

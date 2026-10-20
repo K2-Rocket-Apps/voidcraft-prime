@@ -344,7 +344,7 @@ final class ScenarioHarness {
     final StationRegistry stations = new StationRegistry();
     final StationProtocol stationProtocol;
     final StationCommandBus stationBus;
-    /** The Flight token's bridge, and the Captain's console claims composed on it (ADR-0131). */
+    /** The Flight token's bridge, and the Captain's console claims composed on it (ADR-0132). */
     final HelmLeaseBridge helmLeases;
     final dev.voidcraft.domain.station.ConsoleClaims consoleClaims;
     final StationTickDriver stationDriver;

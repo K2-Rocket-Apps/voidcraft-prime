@@ -3,9 +3,9 @@
 A physical chair you sit in, whose holograms come on around you, and from which one player can run a whole small
 ship. The decisions are recorded in:
 
-- [ADR-0128](decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
-- [ADR-0129](decisions/0129-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
-- [ADR-0130](decisions/0130-seat-hologram-rig-and-display-classes.md): the hologram rig.
+- [ADR-0129](decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md): the seat and getting in and out.
+- [ADR-0130](decisions/0130-conn-role-and-seat-command-channel.md): the Conn role and the seat channel.
+- [ADR-0131](decisions/0131-seat-hologram-rig-and-display-classes.md): the hologram rig.
 
 The program they come from is the approved command-experience master plan. This page says what exists today, what
 it shows, how to use it, and what is still to come.
@@ -84,7 +84,7 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 - **Suppressed while seated:** using or dropping items, opening the inventory, swapping hands, picking blocks,
   attacking and hotbar scrolling. Their keys fly the ship instead; standing up gives them back.
 - **Forward and sideways thrust** come from the throttle, not from keys. The seat used to strafe on W/S/A/D and fly
-  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0129 Amendment 1).
+  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0130 Amendment 1).
 - **Never suppressed:** chat, Escape and the F keys.
 - **Seat input pauses** whenever any screen is open: the stick is centred and the server told, so the ship
   does not go on accelerating or turning while chat or a menu is open. Seat keys pressed while standing are thrown
@@ -96,7 +96,7 @@ same refusals as at a console.
 ## Taking a console from the Captain's chair
 
 Seated in `voidcraft:command_chair`, the Captain can **claim** a console's controls for the chair
-([ADR-0131](decisions/0131-captain-console-claims.md)):
+([ADR-0132](decisions/0132-captain-console-claims.md)):
 
 | Key | Takes |
 |---|---|
@@ -115,7 +115,7 @@ Seated in `voidcraft:command_chair`, the Captain can **claim** a console's contr
 
 ## What the holograms show
 
-In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0130 Amendment 1).
+In first person, your readouts are a crisp screen HUD over the view through the canopy (ADR-0131 Amendment 1).
 
 | Band | What it shows |
 |---|---|

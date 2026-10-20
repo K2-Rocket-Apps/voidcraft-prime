@@ -48,7 +48,7 @@ public final class ShipAlertHud {
             return;
         }
         if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()) {
-            // A lit seat rig carries the same list on its status strip (ADR-0130 D8): drawn here as well it would
+            // A lit seat rig carries the same list on its status strip (ADR-0131 D8): drawn here as well it would
             // sit over the canopy's overlay.
             return;
         }

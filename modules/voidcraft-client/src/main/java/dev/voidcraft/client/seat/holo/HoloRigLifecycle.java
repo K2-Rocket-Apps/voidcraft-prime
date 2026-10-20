@@ -1,7 +1,7 @@
 package dev.voidcraft.client.seat.holo;
 
 /**
- * How a seat's hologram rig comes on and goes off (ADR-0130 D5, plan §6.4): a presentation state machine, pure, on
+ * How a seat's hologram rig comes on and goes off (ADR-0131 D5, plan §6.4): a presentation state machine, pure, on
  * the client clock.
  *
  * <p>It is told one thing a frame: whether the rig should be lit, which the renderer decides from server-confirmed

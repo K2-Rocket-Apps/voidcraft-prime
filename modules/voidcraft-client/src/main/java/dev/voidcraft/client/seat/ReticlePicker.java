@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.OptionalLong;
 
 /**
- * Which contact a seated pilot means by "the one in my reticle" (ADR-0129 D6): of the contacts the seat's own
+ * Which contact a seated pilot means by "the one in my reticle" (ADR-0130 D6): of the contacts the seat's own
  * report places, the one nearest the line of sight, inside {@link #CONE_DEGREES}. A contact with a believed position
  * inside the cone always wins over one known only by a bearing sector: a sector's candidate is drawn at the look itself
  * whenever the reticle is inside it, so by angle alone a wide sector would take every designation in its arc, even
