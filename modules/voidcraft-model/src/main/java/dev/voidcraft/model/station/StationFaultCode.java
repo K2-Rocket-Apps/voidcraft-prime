@@ -62,7 +62,7 @@ public enum StationFaultCode {
 
     /**
      * Stage 6: the command's domain is held by the Captain's claim on this ship, so a console whose role grants that
-     * domain may not use it until the Captain hands it back (ADR-0131). Named so the refused console can say who has
+     * domain may not use it until the Captain hands it back (ADR-0132). Named so the refused console can say who has
      * its controls.
      */
     DOMAIN_CLAIMED(FaultClass.DEGRADED),

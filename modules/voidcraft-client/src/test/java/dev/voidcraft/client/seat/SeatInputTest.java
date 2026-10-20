@@ -10,7 +10,7 @@ import java.util.OptionalLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** The seat's input decisions (ADR-0129 D6), without a client. */
+/** The seat's input decisions (ADR-0130 D6), without a client. */
 class SeatInputTest {
 
     @Test

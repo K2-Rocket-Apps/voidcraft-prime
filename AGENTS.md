@@ -264,8 +264,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
-- **Command seats** ([ADR-0128](docs/decisions/0128-command-seats-seat-entity-and-seated-lifecycle.md) to
-  [ADR-0130](docs/decisions/0130-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+- **Command seats** ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
   the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
   hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
@@ -273,12 +273,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
   `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
   Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
-  hands them back ([ADR-0131](docs/decisions/0131-captain-console-claims.md), `ConsoleClaimsTest`).
+  hands them back ([ADR-0132](docs/decisions/0132-captain-console-claims.md), `ConsoleClaimsTest`).
   `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
   out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
   In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are
   hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
-  `scripts/render-hull-shapes.py` generates (ADR-0130 Amendment 1). `verification/command-cockpit/capture.sh`
+  `scripts/render-hull-shapes.py` generates (ADR-0131 Amendment 1). `verification/command-cockpit/capture.sh`
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated

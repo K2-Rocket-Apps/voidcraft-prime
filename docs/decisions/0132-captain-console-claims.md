@@ -1,17 +1,17 @@
-# ADR-0131: The Captain's console claims
+# ADR-0132: The Captain's console claims
 
 - **Status:** **Proposed**, 2026-10-14, for the owner to accept with the command-experience pull request.
 - **Decision date:** 2026-10-14
 - **Owner's direction:** the approved command-experience master plan (Revision 2), decision D7 and Phase 7.
 - **Owning issue:** #436 (Captain whole-ship command policy). The claim keys are #437's Captain part.
 - **Amends:**
-  - [ADR-0002](0002-module-boundaries-and-architecture-gates.md) D5's fault taxonomy: one new code,
+  - [ADR-0002](0002-boundaries-authority-tick-thread-model.md) D5's fault taxonomy: one new code,
     `DOMAIN_CLAIMED` (class DEGRADED).
   - [ADR-0018](0018-station-sessions-leases-and-the-shared-command-surface.md)'s stage 6: a command is admitted when
     the session's role grants its domain **or** the session holds a claim on that domain, and refused
     `DOMAIN_CLAIMED` when another session holds the claim.
-- **Builds on:** [ADR-0128](0128-command-seats-seat-entity-and-seated-lifecycle.md) (the chair),
-  [ADR-0129](0129-conn-role-and-seat-command-channel.md) (the seat channel, `HelmLeaseBridge.PILOT_ROLES`), and
+- **Builds on:** [ADR-0129](0129-command-seats-seat-entity-and-seated-lifecycle.md) (the chair),
+  [ADR-0130](0130-conn-role-and-seat-command-channel.md) (the seat channel, `HelmLeaseBridge.PILOT_ROLES`), and
   [ADR-0123](0123-match-sides-crew-gated-consoles-and-side-claims.md) (which ships a match owns).
 
 ## Context
