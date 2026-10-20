@@ -86,6 +86,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
             it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
         }
+        // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
+        // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.
+        String runGcLog = System.getProperty("voidcraft.runGcLog")
+        if (runGcLog != null && runGcLog.matches("[A-Za-z0-9_./-]{1,200}\\.log")) {
+            it.jvmArgs("-Xlog:gc*:file=" + runGcLog + ":time,uptime")
+        }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {
             it.jvmArgs("-Xmx" + runHeap)
