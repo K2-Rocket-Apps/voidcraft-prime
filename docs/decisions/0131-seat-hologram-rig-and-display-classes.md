@@ -337,7 +337,7 @@ poor. The reticles drawn here are original, in that style; nothing of the refere
 - **Over the dash's middle:** two cards for the focus mode. In COMBAT they are WEAPON BANKS (each gun bank's family,
   sector, ready of its mounts and a gauge; launchers have their own card; the trigger's group beside the title) and
   TORPEDO LAUNCHER (rounds, tubes, locks).
-- **The nose:** since the mouse looks round the cockpit (ADR-0129 Amendment 1), the middle of the view is where the
+- **The nose:** since the mouse looks round the cockpit (ADR-0130 Amendment 1), the middle of the view is where the
   pilot looks, so `CockpitTargeting` marks where the chair faces (her bow guns) with a bracketed cross of its own,
   projected from the chair's forward.
 

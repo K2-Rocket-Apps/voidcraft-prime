@@ -8,7 +8,7 @@ import dev.voidcraft.model.sensor.KnowledgeField;
 import java.util.Optional;
 
 /**
- * The cockpit dash's arithmetic (ADR-0130 Amendment 2), apart from any drawing so it can be tested: where a radar
+ * The cockpit dash's arithmetic (ADR-0131 Amendment 2), apart from any drawing so it can be tested: where a radar
  * globe blip stands on the flat Tactical Map and the Sensor Radar, how many of a shield gauge's segments are lit, and
  * the target's disclosed bands for the target bar.
  *

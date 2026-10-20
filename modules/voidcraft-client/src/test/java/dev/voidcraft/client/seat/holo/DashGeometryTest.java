@@ -9,7 +9,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** The cockpit dash's arithmetic (ADR-0130 Amendment 2). */
+/** The cockpit dash's arithmetic (ADR-0131 Amendment 2). */
 class DashGeometryTest {
 
     private static RadarGlobe.Blip blip(double x, double y, double z, boolean beyond) {

@@ -129,7 +129,7 @@ public final class SeatCanopyHud {
                 : "voidcraft.seat.holo.hold.release");
         int barWidth = 120;
         int left = width / 2 - barWidth / 2;
-        // Under the reticle, above the dash's cards (ADR-0130 Amendment 2).
+        // Under the reticle, above the dash's cards (ADR-0131 Amendment 2).
         int top = cockpit ? (int) (height * 0.565) : height - 58;
         int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
         graphics.fill(left, top, left + barWidth, top + 3, 0x60000000);

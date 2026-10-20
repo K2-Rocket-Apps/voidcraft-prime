@@ -370,7 +370,7 @@ public final class CockpitTour {
         add("mode-power", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_3)));
         add("mode-power", 2, () -> grab(client, "20-mode-power"));
         add("mode-flight", 8, () -> click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_1)));
-        // A yaw to starboard on D (the keys fly, ADR-0129 Amendment 1), so the drone slides across the canopy and its
+        // A yaw to starboard on D (the keys fly, ADR-0130 Amendment 1), so the drone slides across the canopy and its
         // brackets follow it.
         add("fly", 40, () -> hold(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_D), 30));
         add("fly", 2, () -> grab(client, "21-flying"));

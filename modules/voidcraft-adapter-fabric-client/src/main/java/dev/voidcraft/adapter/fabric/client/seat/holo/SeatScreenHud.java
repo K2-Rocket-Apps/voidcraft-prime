@@ -31,7 +31,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The seated pilot's screen HUD (ADR-0130 Amendments 1 and 2): the cockpit's projections, drawn at the screen's own
+ * The seated pilot's screen HUD (ADR-0131 Amendments 1 and 2): the cockpit's projections, drawn at the screen's own
  * pixels so every line is one pixel and every glyph is whole, laid out as the owner's references lay out a fighter's
  * cockpit.
  *
@@ -213,7 +213,7 @@ final class SeatScreenHud {
             tgtX1 = w - margin;
             tgtX0 = w - margin - column;
             panelY0 = h * 0.115;
-            // The glasses stop above the dash (ADR-0130 Amendment 2), which takes the bottom of the screen.
+            // The glasses stop above the dash (ADR-0131 Amendment 2), which takes the bottom of the screen.
             panelY1 = h * 0.665;
             schematicY0 = panelY0 + h * 0.045;
             schematicY1 = schematicY0 + column * 0.58;
@@ -444,7 +444,7 @@ final class SeatScreenHud {
         ink.hair(x0, l.panelY0 + ink.line * 1.7, x1, l.panelY0 + ink.line * 1.7, HudInk.INK, 0.35);
         impacts(ink, l, nowMs, steady);
         double y = l.schematicY1 + ink.line * 0.6;
-        // Her six faces are the dash's Shield Status now (ADR-0130 Amendment 2); the glass keeps her plant.
+        // Her six faces are the dash's Shield Status now (ADR-0131 Amendment 2); the glass keeps her plant.
         ink.hair(x0, y, x1, y, HudInk.INK, 0.25);
         y += ink.line * 0.5;
         // Plant: served against demand, storage, and the hottest core, each bar starting after the widest label.
@@ -699,7 +699,7 @@ final class SeatScreenHud {
     }
 
     /**
-     * The look reticle (ADR-0130 Amendment 2), in the layered style of the owner's reference: a dashed ring turning
+     * The look reticle (ADR-0131 Amendment 2), in the layered style of the owner's reference: a dashed ring turning
      * slowly, a ring of ticks, and an outer ring of four arcs turning the other way with two red accents. It marks
      * where the pilot looks, which is what Y designates; the bow's own cross is drawn where the nose points.
      */
