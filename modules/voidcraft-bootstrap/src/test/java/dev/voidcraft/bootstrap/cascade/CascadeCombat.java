@@ -277,7 +277,7 @@ final class CascadeCombat {
         // player. Issue #31's CascadeClients waived this; the engagement does not.
         protocol = new StationProtocol(
                 stations, StationPolicy.standard(), StationPermissions.standard(), harness.world.proximity());
-        helmLeases = new HelmLeaseBridge(harness.helmCommands, StationRoles.HELM);
+        helmLeases = new HelmLeaseBridge(harness.helmCommands, HelmLeaseBridge.PILOT_ROLES);
         protocol.addLeaseListener(helmLeases);
         pointDefense = new PointDefenseSystem(
                 harness.registry, harness.allocation, harness.projectiles, harness.world.state());
@@ -360,6 +360,8 @@ final class CascadeCombat {
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));
+        dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
+                dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

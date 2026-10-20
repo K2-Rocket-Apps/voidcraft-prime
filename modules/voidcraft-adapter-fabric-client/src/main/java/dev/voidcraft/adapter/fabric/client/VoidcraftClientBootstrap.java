@@ -81,6 +81,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // Issue #37: the sky the server projects for this player in the space dimension.

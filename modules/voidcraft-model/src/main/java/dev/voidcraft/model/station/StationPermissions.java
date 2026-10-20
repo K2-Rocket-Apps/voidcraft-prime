@@ -74,8 +74,16 @@ public record StationPermissions(
         // ADR-0119: the beams' own console. Tactical keeps TRACTOR too, so its server seats (towing scenarios,
         // the dev tractor command) still work the beams.
         table.put(StationRoles.OPERATIONS, Set.of(CommandDomain.TRACTOR, CommandDomain.VIEWSCREEN));
-        return new StationPermissions(
-                table, Set.of(StationRoles.CAPTAIN), Set.of(StationRoles.DAMAGE_CONTROL));
+        // ADR-0130: the single-seat Conn holds every domain, because on a one-seat ship there is nobody else to
+        // ask. It is exterior-entitled for the same reason: her one airlock is worked from that seat. It is not
+        // a takeover role: sitting at a Conn entitles nobody to preempt a lease on another console. The domains
+        // are listed rather than taken from CommandDomain.values() so a domain added later is granted to the
+        // Conn by a decision, not by accident.
+        table.put(StationRoles.CONN, Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.WEAPONS,
+                CommandDomain.SHIELDS, CommandDomain.TRACTOR, CommandDomain.POWER, CommandDomain.SENSORS,
+                CommandDomain.DAMAGE_CONTROL, CommandDomain.VIEWSCREEN, CommandDomain.COMMAND));
+        return new StationPermissions(table, Set.of(StationRoles.CAPTAIN),
+                Set.of(StationRoles.DAMAGE_CONTROL, StationRoles.CONN));
     }
 
     /**
@@ -149,8 +157,9 @@ public record StationPermissions(
      * interlock permits precisely because the lock is empty, and then inward.
      *
      * <p><b>The shipped default is deliberately permissive.</b> {@link #standard()} entitles
-     * {@code voidcraft:damage_control}, which is also the only role holding the
-     * {@code DAMAGE_CONTROL} domain, so out of the box "whoever may work doors may work the lock".
+     * {@code voidcraft:damage_control} and the single-seat {@code voidcraft:conn} (ADR-0130), which are
+     * also the only roles holding the {@code DAMAGE_CONTROL} domain, so out of the box "whoever may work
+     * doors may work the lock".
      * Narrowing it is an operator action — {@link #withExteriorAccessRoles} takes any set,
      * including the empty one — and the separation only bites once a server has granted a second
      * role the domain. That is a starting position, not the whole answer to who may open a hull.

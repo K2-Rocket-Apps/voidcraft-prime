@@ -53,6 +53,7 @@ import java.util.Optional;
 @CalledOn(ThreadRole.GAME)
 public final class StationGateway {
 
+    private dev.voidcraft.domain.station.ConsoleClaims claims = new dev.voidcraft.domain.station.ConsoleClaims();
     private final StationRegistry stations;
     private final StationProtocol protocol;
     private final StationCommandBus bus;
@@ -323,6 +324,34 @@ public final class StationGateway {
      */
     public void useLeaseYield(LeaseYield yielding) {
         this.yielding = Objects.requireNonNull(yielding, "yielding");
+    }
+
+    /**
+     * Reads the Captain's console claims through this gateway (ADR-0132), once, at composition.
+     *
+     * @param composed the server's claims
+     */
+    public void useClaims(dev.voidcraft.domain.station.ConsoleClaims composed) {
+        this.claims = Objects.requireNonNull(composed, "composed");
+    }
+
+    /**
+     * The command domains a session holds by the Captain's claims on a ship.
+     *
+     * @param session the session
+     * @param ship the ship
+     * @return the claimed domains, empty when it holds none
+     */
+    public java.util.Set<dev.voidcraft.model.station.CommandDomain> claimsOf(SessionKey session,
+            dev.voidcraft.model.ship.ShipKey ship) {
+        java.util.Set<dev.voidcraft.model.station.CommandDomain> held =
+                java.util.EnumSet.noneOf(dev.voidcraft.model.station.CommandDomain.class);
+        for (dev.voidcraft.domain.station.ConsoleClaims.Claim claim : claims.claimsOn(ship)) {
+            if (claim.holder().equals(session)) {
+                held.add(claim.domain());
+            }
+        }
+        return held;
     }
 
     /**

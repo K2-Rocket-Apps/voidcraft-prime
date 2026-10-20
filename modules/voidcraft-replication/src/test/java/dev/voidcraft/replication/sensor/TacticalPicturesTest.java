@@ -55,6 +55,18 @@ class TacticalPicturesTest {
     }
 
     @Test
+    @DisplayName("a single-seat ship's Conn is her picture; a Tactical seat still wins where both exist")
+    void connSources() {
+        ObserverContext raiderConn = seat(3, RAIDER, StationRoles.CONN);
+        ObserverContext earlyConn = seat(1, ENDEAVOUR, StationRoles.CONN);
+        ObserverContext lateTactical = seat(8, ENDEAVOUR, StationRoles.TACTICAL);
+        Map<ShipKey, ObserverContext> sources =
+                TacticalPictures.sources(List.of(raiderConn, earlyConn, lateTactical));
+        assertEquals(raiderConn, sources.get(RAIDER), "a ship with no Tactical seat shows her Conn's picture");
+        assertEquals(lateTactical, sources.get(ENDEAVOUR), "a Tactical seat outranks a Conn seated first");
+    }
+
+    @Test
     @DisplayName("a ship shows its source's own report; a ship with no Tactical seat is unmanned")
     void pictures() {
         ObserverContext tactical = seat(4, ENDEAVOUR, StationRoles.TACTICAL);

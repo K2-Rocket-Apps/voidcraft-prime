@@ -536,6 +536,21 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The Captain taking, or handing back, the controls of one console's role on their own ship
+     * ({@code voidcraft:command.claim_console}, ADR-0132): every command domain that role holds and the Captain
+     * does not.
+     *
+     * @param console the console role whose domains are claimed or returned
+     * @param claim true to take them, false to hand them back
+     */
+    record ConsoleClaimPayload(StationRole console, boolean claim) implements CommandPayload {
+
+        public ConsoleClaimPayload {
+            Objects.requireNonNull(console, "console");
+        }
+    }
+
+    /**
      * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2): a setting, or a step from the
      * setting the emitter holds when the command is applied, as a strength step is. Only a plausible length
      * is a payload at all; the server clamps it to the emitter's own standoff and range, which the client

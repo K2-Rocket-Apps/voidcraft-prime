@@ -428,6 +428,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final java.util.Map<Long, Long> reactorTargetWatts = new java.util.HashMap<>();
     /** Which reactor or array this console commands, and its queued apply-to-all commands. */
     private final ConsoleSelection selection = new ConsoleSelection();
+    /**
+     * A single-seat Conn's second selection (ADR-0130 D3): it works the Engineering page's reactors and the Science
+     * page's arrays from one seat, so the two must not share one cursor. Every console of another role uses only
+     * {@link #selection}.
+     */
+    private final ConsoleSelection scienceSelection = new ConsoleSelection();
+    /** A chair's per-page status words (ADR-0130 D5), sent to its occupant; empty on every console. */
+    private final java.util.Map<dev.voidcraft.contract.seat.SeatPage, SimpleContainerData> seatPages =
+            new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
     /** This console's light: written on a real, lasting change only (Issue #279). */
     private final ConsoleAlertLight alertLight = new ConsoleAlertLight();
 
@@ -500,15 +509,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * most {@value ConsoleSelection#APPLY_PER_TICK} ordinary station commands, each answered on its own.
      */
     private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now) {
-        if (selection.pending() == 0) {
+        drainSelection(gateway, serverLevel, now, selection, role.equals(StationRoles.SCIENCE));
+        drainSelection(gateway, serverLevel, now, scienceSelection, true);
+    }
+
+    private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now,
+            ConsoleSelection queue, boolean sensors) {
+        if (queue.pending() == 0) {
             return;
         }
         Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
-        for (ConsoleSelection.Pending pending : selection.drain()) {
+        for (ConsoleSelection.Pending pending : queue.drain()) {
             if (handle.isEmpty() || host.station().isEmpty()) {
                 continue;
             }
-            Optional<CommandAcknowledgement> ack = role.equals(StationRoles.SCIENCE)
+            Optional<CommandAcknowledgement> ack = sensors
                     ? submitSensorMode(gateway, pending.session(), handle.get(), pending.buttonId(),
                             pending.component(), now)
                     : submitReactorCommand(gateway, pending.session(), handle.get(), pending.buttonId(),
@@ -521,13 +536,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         host.ship().ifPresentOrElse(
                 shipKey -> BridgeStationBridge.statusSource().ifPresentOrElse(source -> {
                     if (role.equals(StationRoles.ENGINEERING)) {
-                        writeEngineering(source, shipKey);
+                        writeEngineering(data, selection, source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
-                        writeHelm(source, shipKey);
+                        writeHelm(data, source, shipKey);
                     } else if (role.equals(StationRoles.TACTICAL)) {
-                        writeTactical(source, shipKey);
+                        writeTactical(data, source, shipKey);
                     } else if (role.equals(StationRoles.SCIENCE)) {
-                        writeScience(source, shipKey);
+                        writeScience(data, selection, source, shipKey);
+                    } else if (role.equals(StationRoles.CONN) || isChair()) {
+                        // ADR-0130 D5: a chair has no menu; its occupant is sent every page it works, on the seat
+                        // status channel, only while somebody sits in it.
+                        writeSeatPages(source, shipKey);
                     } else {
                         // Captain, Damage Control, and the viewscreen console carry their live detail on the
                         // voidcraft:bridge_readout channel (BridgeReadoutProjector), not a
@@ -535,7 +554,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         // block-state replication to every nearby player, crew or not.
                         updateAlertLight(source.shipAlertLevel(shipKey));
                     }
-                    writeViewer(source, shipKey);
+                    writeViewer(data, source, shipKey);
                 }, this::clearData),
                 this::clearData);
     }
@@ -623,48 +642,49 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /** The ship's main viewer, on every console (ADR-0078 D4). */
-    private void writeViewer(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeViewer(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         int[] words = new int[ViewerStatus.WORDS];
         source.viewerStatus(shipKey).write(words, 0);
         for (int index = 0; index < words.length; index++) {
-            data.set(VIEWER_IDX + index, words[index]);
+            target.set(VIEWER_IDX + index, words[index]);
         }
     }
 
-    private void writeEngineering(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeEngineering(
+            SimpleContainerData target, ConsoleSelection sel, BridgeStatusSource source, ShipKey shipKey) {
         java.util.List<Long> reactors = source.reactorComponentKeys(shipKey);
-        Optional<Long> selected = selection.selected(reactors);
+        Optional<Long> selected = sel.selected(reactors);
         Optional<int[]> status = selected.isPresent()
                 ? source.engineeringStatus(shipKey, selected.get())
                 : source.engineeringStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
         for (int index = 0; index < ENG_IDX_SELECTED; index++) {
-            data.set(index, index < values.length ? values[index] : 0);
+            target.set(index, index < values.length ? values[index] : 0);
         }
-        data.set(ENG_IDX_SELECTED, selection.index(reactors));
-        data.set(ENG_IDX_COUNT, reactors.size());
-        data.set(ENG_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
+        target.set(ENG_IDX_SELECTED, sel.index(reactors));
+        target.set(ENG_IDX_COUNT, reactors.size());
+        target.set(ENG_IDX_APPLY_ALL, sel.applyAll() ? 1 : 0);
         for (int index = ENGINEERING_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(values.length > ENG_IDX_SHIP_ALERT ? values[ENG_IDX_SHIP_ALERT] : 0);
     }
 
-    private void writeHelm(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeHelm(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.helmStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
         for (int index = 0; index < HELM_SOURCE_SIZE; index++) {
-            data.set(index, index < values.length ? values[index] : 0);
+            target.set(index, index < values.length ? values[index] : 0);
         }
-        writeKeypad();
+        writeKeypad(target);
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
     }
 
@@ -672,47 +692,48 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Science's selection (Issue #272): which array its mode keys command, of how many, and whether
      * they command every one. Its live detail still travels the bridge readout.
      */
-    private void writeScience(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeScience(
+            SimpleContainerData target, ConsoleSelection sel, BridgeStatusSource source, ShipKey shipKey) {
         java.util.List<Long> arrays = source.sensorArrayComponentKeys(shipKey);
-        data.set(IDX_PRESENT, 1);
-        data.set(SCI_IDX_SELECTED, selection.index(arrays));
-        data.set(SCI_IDX_COUNT, arrays.size());
-        data.set(SCI_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
+        target.set(IDX_PRESENT, 1);
+        target.set(SCI_IDX_SELECTED, sel.index(arrays));
+        target.set(SCI_IDX_COUNT, arrays.size());
+        target.set(SCI_IDX_APPLY_ALL, sel.applyAll() ? 1 : 0);
         for (int index = SCIENCE_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(source.shipAlertLevel(shipKey));
     }
 
     /** This console's own keypad into its menu slots: per console, so never the status source's. */
-    private void writeKeypad() {
+    private void writeKeypad(SimpleContainerData target) {
         int[] words = new int[HELM_STATUS_SIZE];
         words[HELM_IDX_KEYPAD_FLAGS] = keypad.flags();
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_X, Math.abs(keypad.value(HelmKeypad.X)));
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Y, Math.abs(keypad.value(HelmKeypad.Y)));
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Z, Math.abs(keypad.value(HelmKeypad.Z)));
         for (int index = HELM_IDX_KEYPAD_FLAGS; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, words[index]);
+            target.set(index, words[index]);
         }
     }
 
-    private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeTactical(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.tacticalStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
         for (int index = 0; index < TAC_IDX_ENGAGE && index < values.length; index++) {
-            data.set(index, values[index]);
+            target.set(index, values[index]);
         }
         int[] engage = new int[EngageAllWords.WORDS];
         source.engageStatus(shipKey).write(engage, 0);
         for (int index = 0; index < EngageAllWords.WORDS; index++) {
-            data.set(TAC_IDX_ENGAGE + index, engage[index]);
+            target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
     }
@@ -726,9 +747,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /** Bound, but the system this console reads has nothing to say yet: its light still shows the ship. */
-    private void clearData(int shipAlertLevel) {
+    private void clearData(SimpleContainerData target, int shipAlertLevel) {
         for (int index = 0; index < STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(shipAlertLevel);
     }
@@ -756,15 +777,220 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when the interaction was handled (menu opening is a side effect)
      */
     public boolean onUse(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
+        }
+        if (!seatOperator(serverPlayer).isSeated()) {
+            return false;
+        }
+        serverPlayer.openMenu(this);
+        return true;
+    }
+
+    /**
+     * A player sits down in a chair (ADR-0129): exactly the console's seating path — bind, open a PHYSICAL
+     * session, take the lease — without opening a menu, because the chair's occupant keeps the world in view.
+     * A refusal is said on the action bar exactly as a console says it.
+     *
+     * @param player the player sitting down
+     * @return true when they hold a session here, and may be put in the seat
+     */
+    public boolean sit(ServerPlayer player) {
+        return seatOperator(player).isSeated();
+    }
+
+    /**
+     * A seated chair occupant takes control again after releasing it (ADR-0129 D6): an ordinary seating attempt.
+     *
+     * @param player the seated player
+     * @return true when they hold a session here again
+     */
+    public boolean retake(ServerPlayer player) {
+        if (holdsLease(player)) {
+            // Already in control: reseating would close the live session, end the lease, and with it the flight
+            // token and the autopilot.
+            return true;
+        }
+        return seatOperator(player).isSeated();
+    }
+
+    private boolean isChair() {
+        return getBlockState().getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
+    }
+
+    /** @return the station this block is bound to, if any */
+    public Optional<dev.voidcraft.model.station.StationId> stationId() {
+        return host.station();
+    }
+
+    /**
+     * Ends a chair occupant's session and lease (ADR-0129 D6). Nothing about the ship can refuse it: it is the
+     * console's own leave path, which releases through the protocol and closes the session.
+     *
+     * @param player the occupant
+     * @return true when this chair released a session they held here
+     */
+    public boolean releaseSeat(Player player) {
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        host.sessionOf(actor).ifPresent(session -> {
+            selection.forget(session);
+            scienceSelection.forget(session);
+        });
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            host.forget(actor);
+            return false;
+        }
+        return host.leave(gateway, actor, tick(serverLevel));
+    }
+
+    /**
+     * Whether a player holds this station's control lease right now.
+     *
+     * @param player the player
+     * @return true when their session here holds a live lease on this station
+     */
+    public boolean holdsLease(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        return gateway != null && session.isPresent() && host.station().isPresent()
+                && gateway.leaseOf(session.get())
+                        .filter(lease -> lease.station().equals(host.station().orElseThrow()))
+                        .isPresent();
+    }
+
+    /**
+     * What a chair's occupant is sent on the seat status channel (ADR-0130 D5): each page this seat works that a
+     * console menu carries words for, and whether they hold the lease.
+     *
+     * @param player the occupant
+     * @return the projection
+     */
+    public dev.voidcraft.contract.seat.SeatStatusProjection seatStatus(Player player) {
+        java.util.Map<dev.voidcraft.contract.seat.SeatPage, int[]> pages =
+                new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
+        if (sessionOf(player).isEmpty()) {
+            // Words go only to the occupant who holds this chair's session (ADR-0130 D3), never to a rider who
+            // released it.
+            return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, false);
+        }
+        seatPages.forEach((page, words) -> {
+            int[] copy = new int[STATUS_SIZE];
+            for (int index = 0; index < STATUS_SIZE; index++) {
+                copy[index] = words.get(index);
+            }
+            pages.put(page, copy);
+        });
+        return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, holdsLease(player));
+    }
+
+    /**
+     * Submits one command from a chair's occupant (ADR-0130 D4): an analog stick, the throttle set outright, or a
+     * designation by token. It is the same envelope a console key builds, under this seat's own session and
+     * station, so the station pipeline decides it exactly as it decides a key; nothing here checks authority.
+     *
+     * @param player the seated player
+     * @param kind the command kind
+     * @param payload its payload
+     * @return the pipeline's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitFromSeat(
+            Player player, StationCommandKind kind, CommandPayload payload) {
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, tick(serverLevel)));
+        return Optional.of(ack);
+    }
+
+    /**
+     * The command domains this chair's occupant holds by the Captain's console claims (ADR-0132).
+     *
+     * @param player the occupant
+     * @return the claimed domains, empty when none or when the chair is not on a ship
+     */
+    public java.util.Set<dev.voidcraft.model.station.CommandDomain> claimsOf(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty() || host.ship().isEmpty()) {
+            return java.util.Set.of();
+        }
+        return gateway.claimsOf(session.get(), host.ship().get());
+    }
+
+    /**
+     * Where this chair's occupant stands up (ADR-0129 D5), through the seat gateway.
+     *
+     * @param gateway the seat gateway
+     * @param facingX the chair's facing, x
+     * @param facingZ the chair's facing, z
+     * @return where to put them, empty when the chair is no longer aboard a live ship
+     */
+    public Optional<dev.voidcraft.application.seat.SeatStand> standUp(
+            dev.voidcraft.application.seat.SeatGateway gateway, int facingX, int facingZ) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        return gateway.standFrom(dimensionOf(level), cellOf(worldPosition), facingX, facingZ);
+    }
+
+    /** Each page's words for a chair with somebody in it (ADR-0130 D5); nothing at all while it is empty. */
+    private void writeSeatPages(BridgeStatusSource source, ShipKey shipKey) {
+        if (!host.hasSeated()) {
+            seatPages.clear();
+            updateAlertLight(source.shipAlertLevel(shipKey));
+            return;
+        }
+        for (dev.voidcraft.contract.seat.SeatPage page : SeatPages.statusPagesOf(role)) {
+            SimpleContainerData target = seatPages.computeIfAbsent(page, unused -> statusData());
+            switch (page) {
+                case HELM -> writeHelm(target, source, shipKey);
+                case TACTICAL -> writeTactical(target, source, shipKey);
+                case ENGINEERING -> writeEngineering(target, selection, source, shipKey);
+                case SCIENCE -> writeScience(target, scienceSelection, source, shipKey);
+                case VIEWSCREEN -> writeViewer(target, source, shipKey);
+                default -> {
+                    // OPERATIONS carries its detail on the bridge readout, as its console does.
+                }
+            }
+        }
+    }
+
+    /** Where the Helm keypad's words go: the menu on a Helm console, the Helm page on a Conn. */
+    private SimpleContainerData helmData() {
+        return role.equals(StationRoles.CONN)
+                ? seatPages.computeIfAbsent(dev.voidcraft.contract.seat.SeatPage.HELM, unused -> statusData())
+                : data;
+    }
+
+    /**
+     * The console's seating path, shared by a console opening its menu and a chair seating its occupant.
+     *
+     * @param serverPlayer the player
+     * @return what the seating attempt produced; refused ones are already said to the player
+     */
+    private StationSeat seatOperator(ServerPlayer serverPlayer) {
+        Player player = serverPlayer;
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return StationSeat.refused(dev.voidcraft.model.station.StationSeatDisposition.NOT_BOUND);
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null) {
             BridgeStationDiagnostics.reportNoGateway(role, worldPosition);
             serverPlayer.displayClientMessage(
                     Component.translatable("message.voidcraft.console.no_runtime"), true);
-            return false;
+            return StationSeat.refused(dev.voidcraft.model.station.StationSeatDisposition.NOT_BOUND);
         }
         DimensionKey dimension = dimensionOf(serverLevel);
         BlockCell placement = cellOf(worldPosition);
@@ -797,10 +1023,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // are required: a console that refuses in silence is indistinguishable from a console
             // that is broken, and that ambiguity is what made the original defect survive.
             serverPlayer.displayClientMessage(refusalMessage(seat, binding), true);
-            return false;
         }
-        serverPlayer.openMenu(this);
-        return true;
+        return seat;
     }
 
     /** Whether this seat has designated a ship it can still see: what PURSUE &amp; DESTROY chases (ADR-0106). */
@@ -865,7 +1089,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public void onMenuClosed(Player player) {
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        host.sessionOf(actor).ifPresent(selection::forget);
+        host.sessionOf(actor).ifPresent(session -> {
+            selection.forget(session);
+            scienceSelection.forget(session);
+        });
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
             // No gateway means the runtime is already down, but the seat must still be forgotten:
@@ -890,6 +1117,30 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param buttonId the button id
      */
     public void handleButton(Player player, int buttonId) {
+        handleButton(player, buttonId, role);
+    }
+
+    /**
+     * A seated chair occupant pressed a console button on one of the seat's pages (ADR-0130 D3). A Conn answers
+     * every page; any other chair answers only its own role's buttons. The press is answered by that console's
+     * own button logic, under this seat's own session and station, so the station pipeline still decides it
+     * against this seat's role and lease.
+     *
+     * @param player the seated player
+     * @param page whose button it is
+     * @param buttonId the console's button id
+     * @return false when this seat does not work that page, and nothing was submitted
+     */
+    public boolean handleSeatButton(Player player, dev.voidcraft.contract.seat.SeatPage page, int buttonId) {
+        Optional<StationRole> console = SeatPages.consoleOf(page);
+        if (console.isEmpty() || !SeatPages.works(role, page)) {
+            return false;
+        }
+        handleButton(player, buttonId, console.orElseThrow());
+        return true;
+    }
+
+    private void handleButton(Player player, int buttonId, StationRole page) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return;
         }
@@ -909,8 +1160,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // ADR-0087: a crew member at a Helm or Tactical console ENGAGE ALL has taken over presses a control:
         // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
         // Helm or Tactical role, not only the two the automation sits at.
-        boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
-        boolean pursueKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
+        boolean engageKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        boolean pursueKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
         // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
@@ -929,13 +1180,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
                             new CommandPayload.ViewerRequestPayload(viewerRequest.orElseThrow())),
                     now));
-        } else if ((role.equals(StationRoles.ENGINEERING) || role.equals(StationRoles.SCIENCE))
-                && handleSelectionButton(buttonId)) {
+        } else if ((page.equals(StationRoles.ENGINEERING) || page.equals(StationRoles.SCIENCE))
+                && handleSelectionButton(buttonId, page)) {
             // A selection key moves this console's own selection and submits nothing.
             acknowledgement = Optional.empty();
-        } else if (role.equals(StationRoles.ENGINEERING)) {
+        } else if (page.equals(StationRoles.ENGINEERING)) {
             acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
-        } else if (role.equals(StationRoles.HELM)) {
+        } else if (page.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
@@ -956,12 +1207,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             acknowledgement = Optional.of(host.pressEngageAll(gateway, session.get(), handle.get(), engageRunning,
                     dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE, NEXT_SEQUENCE.incrementAndGet(),
                     now));
-        } else if (role.equals(StationRoles.TACTICAL)) {
+        } else if (page.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
-        } else if (role.equals(StationRoles.SCIENCE)) {
+        } else if (page.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
-        } else if (role.equals(StationRoles.OPERATIONS)) {
+        } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else {
@@ -1018,21 +1269,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      *
      * @return whether {@code buttonId} was one
      */
-    private boolean handleSelectionButton(int buttonId) {
+    private boolean handleSelectionButton(int buttonId, StationRole page) {
         if (buttonId != BUTTON_SELECT_PREVIOUS && buttonId != BUTTON_SELECT_NEXT && buttonId != BUTTON_APPLY_ALL) {
             return false;
         }
+        ConsoleSelection cursor = selectionFor(page);
         if (buttonId == BUTTON_APPLY_ALL) {
-            selection.toggleApplyAll();
+            cursor.toggleApplyAll();
             return true;
         }
         java.util.List<Long> keys = BridgeStationBridge.statusSource()
-                .flatMap(source -> host.ship().map(ship -> role.equals(StationRoles.SCIENCE)
+                .flatMap(source -> host.ship().map(ship -> page.equals(StationRoles.SCIENCE)
                         ? source.sensorArrayComponentKeys(ship)
                         : source.reactorComponentKeys(ship)))
                 .orElse(java.util.List.of());
-        selection.step(keys, buttonId == BUTTON_SELECT_NEXT ? 1 : -1);
+        cursor.step(keys, buttonId == BUTTON_SELECT_NEXT ? 1 : -1);
         return true;
+    }
+
+    /** The cursor a page's selection keys move: a Conn's Science page has its own (ADR-0130 D3). */
+    private ConsoleSelection selectionFor(StationRole page) {
+        return role.equals(StationRoles.CONN) && page.equals(StationRoles.SCIENCE) ? scienceSelection : selection;
     }
 
     /** One reactor command, to one reactor. */
@@ -1180,12 +1437,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     return localHelmRefusal(player, serverLevel, "NO_POSITION", "message.voidcraft.helm.no_position");
                 }
                 keypad.mark(here.get());
-                writeKeypad();
+                writeKeypad(helmData());
                 return Optional.empty();
             }
             default -> {
                 if (HelmNavKeys.applyKeypad(buttonId, keypad)) {
-                    writeKeypad();
+                    writeKeypad(helmData());
                 }
                 return Optional.empty();
             }
@@ -1603,12 +1860,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         java.util.List<Long> arrays = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().map(source::sensorArrayComponentKeys))
                 .orElse(java.util.List.of());
-        java.util.List<Long> targets = selection.targets(arrays);
+        ConsoleSelection cursor = selectionFor(StationRoles.SCIENCE);
+        java.util.List<Long> targets = cursor.targets(arrays);
         if (targets.isEmpty()) {
             return Optional.empty();
         }
         if (targets.size() > 1) {
-            selection.enqueue(session, buttonId, targets);
+            cursor.enqueue(session, buttonId, targets);
             return Optional.empty();
         }
         return submitSensorMode(gateway, session, handle, buttonId, targets.get(0), now);

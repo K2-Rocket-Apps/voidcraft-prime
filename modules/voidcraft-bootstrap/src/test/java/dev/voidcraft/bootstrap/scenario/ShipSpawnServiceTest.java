@@ -124,6 +124,24 @@ class ShipSpawnServiceTest {
     }
 
     @Test
+    void aHalcyonIsSpawnedWithHerOneConnSeatAndNothingElseToCrew() {
+        Rig rig = new Rig();
+        int number = rig.spawn("halcyon");
+        rig.runUntilBuilt(number);
+        ScenarioShip halcyon = rig.spawns.ship(number).orElseThrow();
+        assertEquals(1, rig.harness.systems.stations().stationsOf(halcyon.key(), StationRoles.CONN).size());
+        assertTrue(rig.harness.systems.stations().stationsOf(halcyon.key(), StationRoles.HELM).isEmpty());
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertEquals(HalcyonHull.REACTORS.size(), read.reactors(halcyon.key()).size());
+        read.reactors(halcyon.key()).values().forEach(status ->
+                assertEquals(ReactorMode.RUNNING, status.state().mode(), "light cores run uncapped"));
+        assertTrue(rig.transcript().contains("[SPAWN] Halcyon spawned as ship#" + halcyon.key().value()),
+                rig.transcript());
+        List<String> lines = rig.spawns.despawn(Integer.toString(number));
+        assertTrue(lines.get(0).contains("given back"), lines.toString());
+    }
+
+    @Test
     void aDroneIsSpawnedAndALostOneGivesBackWhatItHeld() {
         Rig rig = new Rig();
         int pads = rig.stage.padsStanding();
@@ -154,6 +172,7 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
         marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
         marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
+        marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
                 "a build marker for every kind the service spawns");
@@ -164,7 +183,7 @@ class ShipSpawnServiceTest {
         ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
         harness.spawns = spawns;
         harness.step(null);
-        assertEquals(List.of("endeavour", "drone", "strake", "tempest"), spawns.kinds());
+        assertEquals(List.of("endeavour", "drone", "strake", "halcyon", "tempest"), spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
             int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
@@ -213,7 +232,7 @@ class ShipSpawnServiceTest {
 
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
-        assertTrue(unknown.getMessage().contains("endeavour, drone, strake, tempest"), unknown.getMessage());
+        assertTrue(unknown.getMessage().contains("endeavour, drone, strake, halcyon, tempest"), unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
         DevCommandException busy = assertThrows(DevCommandException.class,

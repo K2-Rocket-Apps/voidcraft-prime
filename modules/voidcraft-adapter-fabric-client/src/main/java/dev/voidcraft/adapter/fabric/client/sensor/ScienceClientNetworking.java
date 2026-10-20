@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.sensor;
 
+import dev.voidcraft.adapter.fabric.sensor.HullSilhouettePacket;
 import dev.voidcraft.adapter.fabric.sensor.ScienceReportPacket;
+import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -23,9 +25,27 @@ public final class ScienceClientNetworking {
                     }
                     client.execute(() -> ScienceClientState.accept(report));
                 });
+        // ADR-0134: a contact's exterior shell, sent once per change for the few contacts that warrant one.
+        ClientPlayNetworking.registerGlobalReceiver(
+                HullSilhouettePacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    HullSilhouetteProjection silhouette;
+                    try {
+                        silhouette = HullSilhouettePacket.read(buf);
+                    } catch (RuntimeException malformed) {
+                        return;
+                    }
+                    client.execute(() -> HullSilhouetteClientState.accept(silhouette));
+                });
         ClientPlayConnectionEvents.JOIN.register(
-                (handler, sender, client) -> client.execute(ScienceClientState::reset));
+                (handler, sender, client) -> client.execute(() -> {
+                    ScienceClientState.reset();
+                    HullSilhouetteClientState.reset();
+                }));
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> client.execute(ScienceClientState::reset));
+                (handler, client) -> client.execute(() -> {
+                    ScienceClientState.reset();
+                    HullSilhouetteClientState.reset();
+                }));
     }
 }

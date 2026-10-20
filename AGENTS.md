@@ -56,6 +56,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/space-content-r710-run.sh` | Issue #38 slice 4's measurement of the framework on the reference server ([ADR-0109](docs/decisions/0109-space-content-framework.md) "Slice 4 as built"): a dedicated server in a directory and on a port of its own on the Proxmox VM, one real client under Xvfb `:96`, and the stats of every stage saved: idle, 32 and 64 active objects while building (sampled **a second at a time**) and standing, 24 fresh rocks built at each of four values of `realization_blocks_per_tick`, a flight of 100 m jumps a second, leaving, and what 8 and 32 standing vessels cost. It reads `space stats`' `server whole tick` line, the tick wall time to the end of Voidcraft's end-of-tick work (vanilla's own `server:` tally ends before it), and the G1 log, so a tick over 50 ms can be matched to a collection. Evidence in `verification/issue-38-space-content/pr4/r710/` (the framework and the old vessel stage) and `pr4/r710-vessels/` (the vessel sweep), every number of it printed by `pr4/analyze-r710.py`; it exits non-zero when a wait timed out or ADR-0003's network limits are exceeded, and notes where its whole-server tick targets are not met. `R710_STAGES` picks `framework`, `vessels` or `sweep`. |
   | `scripts/space-renderer-matrix.sh` | Issue #38 slice 4's renderer matrix on this machine's **real GPU display** (`:0`: windows open on the desktop for about 40 minutes): vanilla, Sodium, Sodium with Iris with shaders off, and Iris with one named shader pack as an observation (ADR-0060 claims no shader pack). Mods and the pack are fetched into a scratch directory (`MATRIX_MODS`), never committed. For each: the loader's mod list and the GL renderer, the sky, a rock realized, the station, the ion current, fast and fancy graphics, render distances 2 and 32, a resource reload, two window sizes, x = 2,000,000, z = 2,000,000 and x = 29,999,000, with a lit-pixel count and a framebuffer hash at 12 of the steps and a frame time over 6 to 10 s at four of them. `MATRIX_EVIDENCE=1` keeps eight key frames of each as JPEG and every witness line in `verification/issue-38-space-content/pr4/matrix/`; the script exits non-zero when a variant's server did not exit cleanly, its client reported fewer than 12 pixel counts or no frame time, or a step failed. |
   | `scripts/vessel-spawn-smoke.sh` | Issue #414's live acceptance for production vessel spawning ([ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md)), on a dedicated server with one real client under Xvfb (display `:100`), judged by `scripts/vessel-spawn-oracle.py` with PASS/FAIL per assertion across ten boots: a declared vessel appears once at its place holding the template's block count and the plate's; a graceful restart builds nothing and leaves the ledger byte for byte; a hit's holes stay open across a restart; a `kill -KILL` the moment a second vessel's intent is written ends with two ships (one each, none duplicated) and the first untouched; the keys survive a hard stop; five malformed declarations are refused by name beside two good ones; a despawn is refused with a player aboard and works once they leave. |
+  | `scripts/solo-shuttle-smoke.sh` | Master plan Phase 9's live acceptance for the single-seat Halcyon ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): a dedicated server and one real client under Xvfb (`:94`) whose harness only presses the seat's keys. Judged by `scripts/solo-shuttle-judge.py` with PASS/FAIL per assertion from the server's own `inspect` output and seat and fire-result logs: sitting takes the Conn lease; all twelve stick axes; throttle, pips and shield focus; a lock, a bank salvo and a torpedo; a shield hit seen on the server and on the pilot's client; release and retake; standing up within 20 ticks with her plant dead; and a dimension change, a death and a kick each freeing the station. See [`verification/solo-shuttle/README.md`](verification/solo-shuttle/README.md) |
+  | `scripts/solo-skirmish-measure.sh <2-6>` | plan Phase 11a ([ADR-0133](docs/decisions/0133-adr-0120-amendment-1-solo-skirmish-proposed.md)): what N Halcyon solo craft cost a headless dedicated server. It reports per-spawn setup and, for the build, idle, fire, fly and despawn windows, tick p50/p95/p99/max, ticks over 1 s, G1 pauses per window and the heap peak, and prints ADR-0133's gates as MET or NOT MET; they are decided only on the R710 and in a real-client run. Not part of `build`. `SKIRMISH_REPORT_ONLY=1` rewrites a summary from a finished run. Container numbers and caveats are in `verification/alpha-roster/solo/` |
   | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcmatch start 1 20` at the console, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
   | `scripts/arena-crash-recovery-smoke.sh` | Issue #315's live acceptance for the fixed match arena ([ADR-0124](docs/decisions/0124-fixed-match-arena-reset-and-crash-sweep.md)), judged by `scripts/arena-crash-recovery-judge.py`: a match in `voidcraft:space` (no pads, side B turned bow-to-bow by `/vs teleport`) killed with `kill -KILL` mid-match after tagged crew stand-ins were summoned; on the next boot the crash sweep's line names both ships, the forced chunks and both stand-ins, and `forceload query`, the engine's `voidcraft-match-*` ships and the crew count are all empty; then ten matches each reset "verified clean" with the world folder's growth recorded; then (`fly`, developer flag) a ship flown out of a small play volume is warned, counted out after 10 s and the match ends on it, and #294 is re-run for a spawned Endeavour. `ARENA_PHASES` picks `crash`, `recover`, `fly`; `ARENA_CLIENT=1` adds one real client under Xvfb to the `fly` boot |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
@@ -255,7 +257,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|tempest> [x y z]` builds a whole Endeavour, the
+- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
   target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
   or the Tempest beside the player without starting, stopping or touching a running scenario or any
   ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
@@ -264,6 +266,35 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
+- **Command seats** ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to
+  [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
+  domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
+  the shipyard. `voidcraft:seat_command` and `voidcraft:seat_status` carry seated input and console words. A world-space
+  hologram rig boots round the pilot, and the canopy overlay is drawn over the view. STAND and RELEASE are lifecycle
+  requests that nothing can refuse, with a server-side failsafe of shift held 2 s. `/voidcraftdev ship spawn halcyon` and
+  `/voidcraftdev scenario solo` build the single-seat Halcyon runabout ([`docs/halcyon.md`](docs/halcyon.md)).
+  `-Dvoidcraft.bridgeDiagnostics=true` logs every seat command on `voidcraft/seat`.
+  Seated in the Captain's chair, K/N/M/. claim the Helm, Tactical, Engineering or Science console's controls and `,`
+  hands them back ([ADR-0132](docs/decisions/0132-captain-console-claims.md), `ConsoleClaimsTest`).
+  `scripts/solo-shuttle-smoke.sh` is the dedicated-server acceptance of the whole solo seat, judged from the server's
+  output (`verification/solo-shuttle/`).
+  V while seated is the chase view behind the ship, over Valkyrien Skies' mounted camera (`SeatChaseView`,
+  `GameRendererSeatChaseMixin`; ADR-0129 Amendment 2).
+  `verification/command-seat/capture.sh` is the real-client check: sit, boot, look round, designate, fire, black
+  out, stand up. See [`docs/command-experience.md`](docs/command-experience.md).
+  In first person the seat's readouts are a screen HUD (`SeatScreenHud`), and the hotbar and crosshair are
+  hidden. The Halcyon's canopy uses the `canopy_glass`/`canopy_slope`/`hull_slope` blocks, which
+  `scripts/render-hull-shapes.py` generates (ADR-0131 Amendment 1). `verification/command-cockpit/capture.sh`
+  photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
+  GUI scale 3).
+  Both chairs' models are generated from the approved design: `scripts/chair_design.py` is the design, and
+  `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
+  Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
+- **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
+  classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
+  `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)
+  and chosen and rate-limited by `HullSilhouetteReplicator`. A decoy wears its launcher's shell. The seat's target glass
+  draws it in place of the class glyph. `HullSilhouettePipelineTest` is the in-process proof.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
@@ -554,6 +585,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and the escape pod. It passed live on 2026-09-28 (40/40).
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
+- The Tactical console's fourth page, **Target** (number key 4), draws the designated contact as a turning hologram:
+  its disclosed shell (ADR-0134) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
+  ([ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)). Since its Amendment 1 the model fills most of the page
+  with a shield bubble and hull band from disclosed fields, and the lock, range and closing rate are in large type
+  (`TargetPageModel` folds every value). `verification/tactical-banks/capture.sh` photographs it.
+  Its Plot page's **Radar** key draws the same report on a flat, heading-up radar disc in the look of the cockpit's
+  Sensor Radar (`RadarProjector`, `PlotRadar`; ADR-0135 Amendment 2); the 2D plot stays the default.
 - Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented
   bars, ring gauges, lit keys; `HoloButton`/`ConsoleButton` draw every console key with it); see
   [`docs/holographic-consoles.md`](docs/holographic-consoles.md). `verification/holo-consoles/capture.sh` is its

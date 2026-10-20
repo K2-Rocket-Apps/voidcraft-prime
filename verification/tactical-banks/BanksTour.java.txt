@@ -56,7 +56,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * <p>It acts as a player on the Endeavour ({@code /voidcraftdev scenario sandbox ship endeavour}): sets
  * seven powered phaser arrays into her hull with {@code /setblock} (standard, light and capital on each
  * beam, and one on the bow) and reads them back with {@code inspect component}; sits at Tactical and
- * steps the view selector to Banks; photographs the page with no target; fires a bank along its
+ * chooses Banks with its number key; photographs the page with no target; fires a bank along its
  * facings; designates and locks the drone; fires everything bearing, a torpedo salvo and one mount
  * from the list; sets point defense off and on again across the ship; and finally sets an array
  * behind her own front wall and fires its bank, which the interlock must refuse. Every press is a
@@ -300,7 +300,7 @@ public final class BanksTour {
             command(client, "voidcraftdev inspect component here voidcraft:weapon/phaser_array");
         });
 
-        // 2. Seated at Tactical, the view selector stepped Sections -> Plot -> Banks.
+        // 2. Seated at Tactical, number keys 2 and 3 show Plot and Banks (ADR-0119).
         add("open-tactical", 40, () -> {
             beat("open-tactical");
             use(client, TACTICAL, Direction.NORTH);
@@ -311,13 +311,13 @@ public final class BanksTour {
         });
         add("selector-plot", 20, () -> {
             beat("selector-plot");
-            selector(client);
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
         });
         add("02-plot", 2, () -> grab(client, "02-plot"));
         // Long enough for this seat's readiness report to reach the page.
         add("selector-banks", 80, () -> {
             beat("selector-banks");
-            selector(client);
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3);
         });
         add("03-banks", 2, () -> grab(client, "03-banks"));
 
@@ -361,6 +361,54 @@ public final class BanksTour {
             fireKeys(client);
             grab(client, "06-target-locked");
         });
+
+        // 5b. Plan Phase 4b's Target page: number key 4, as the operator would press it. Photographed at once, and
+        // again once the drone's shell has had time to be disclosed (ADR-0134: settled 60 ticks, then sent).
+        add("target-page", 10, () -> {
+            beat("target-page");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_4);
+            targetShape();
+        });
+        add("06b-target-page", 2, () -> grab(client, "06b-target-page"));
+        add("target-shape", 140, () -> {
+            beat("target-shape");
+            targetShape();
+        });
+        add("06c-target-shape", 2, () -> grab(client, "06c-target-shape"));
+        // ADR-0135 Amendment 1: the scan sweep passing over the model, caught by the page's own clock.
+        until("06d-target-sweep", 1, 200, () -> {
+            double sweep = dev.voidcraft.client.tactical.TargetHoloMotion.sweep(net.minecraft.Util.getMillis(),
+                    dev.voidcraft.client.bridge.AccessibilityConfig.defaults());
+            if (Double.isNaN(sweep) || sweep < 0.3 || sweep > 0.6) {
+                return false;
+            }
+            grab(client, "06d-target-sweep");
+            return true;
+        });
+        // 5d. ADR-0135 Amendment 2: the Plot page (number key 2) and its Radar key, pressed as a mouse would. The
+        // drone is designated and locked, so the radar shows it ringed with a lock ring; then back to the 2D plot.
+        add("plot-radar", 10, () -> {
+            beat("plot-radar");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
+            pressKey(client, "voidcraft.tactical.radar.show");
+        });
+        // Read a few frames later: the screen records what its last frame drew, not what a press will draw.
+        add("plot-radar-drawn", 6, () -> {
+            beat("plot-radar-drawn");
+            radar(client);
+        });
+        // A step's delay runs after it: the second frame is a second later, the sweep moved on and the lock ring turned.
+        add("06e-plot-radar", 20, () -> grab(client, "06e-plot-radar"));
+        add("06f-plot-radar-sweep", 2, () -> grab(client, "06f-plot-radar-sweep"));
+        add("plot-flat", 6, () -> {
+            beat("plot-flat");
+            pressKey(client, "voidcraft.tactical.radar.flat");
+        });
+        add("plot-flat-drawn", 6, () -> {
+            beat("plot-flat-drawn");
+            radar(client);
+        });
+        add("back-to-banks", 10, () -> pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_3));
 
         // 6. Everything bearing, a torpedo salvo, one mount from the list, point defense off and on.
         add("fire-all-bearing", 80, () -> {
@@ -408,6 +456,25 @@ public final class BanksTour {
             press(client, TacticalBankButtons.bank(new WeaponBank(BankFamily.PHASER, BankSector.BOW)));
         });
         add("12-own-hull-in-line", 2, () -> grab(client, "12-own-hull-in-line"));
+
+        // 8. ADR-0135 Amendment 2 again, with the drone off her bow: she is yawed to port with the Helm's own
+        // server grant, so the drone, which was dead ahead, must now stand to starboard on the radar, where the Helm's
+        // NavPlot puts it.
+        add("yaw", 80, () -> {
+            beat("yaw");
+            command(client, "voidcraftdev helm here yawleft");
+        });
+        add("yaw-stop", 100, () -> command(client, "voidcraftdev helm here stop"));
+        add("plot-radar-yawed", 10, () -> {
+            beat("plot-radar-yawed");
+            pageKey(client, org.lwjgl.glfw.GLFW.GLFW_KEY_2);
+            pressKey(client, "voidcraft.tactical.radar.show");
+        });
+        add("plot-radar-yawed-drawn", 6, () -> {
+            beat("plot-radar-yawed-drawn");
+            radar(client);
+        });
+        add("06g-plot-radar-yawed", 2, () -> grab(client, "06g-plot-radar-yawed"));
         add("close", 10, () -> {
             beat("close");
             client.player.closeContainer();
@@ -432,30 +499,132 @@ public final class BanksTour {
 
     // ------------------------------------------------------------------ the console
 
-    /** Presses the view selector, as the mouse would, and logs what it named before and after. */
-    private static void selector(Minecraft client) {
-        Optional<Button> key = pageSelector(client);
-        if (key.isEmpty()) {
-            LOGGER.info("{} SELECTOR not found on {}", TAG, client.screen == null ? "none"
-                    : client.screen.getClass().getSimpleName());
+    /**
+     * Presses a page's number key on the open console, as ADR-0119's tabs answer it, and logs the page the screen
+     * then shows (read from the screen itself).
+     */
+    private static void pageKey(Minecraft client, int key) {
+        if (client.screen == null) {
+            LOGGER.info("{} PAGE no screen", TAG);
             return;
         }
-        String before = labelKey(key.get());
-        key.get().onPress();
-        LOGGER.info("{} SELECTOR pressed {} now {}", TAG, before, pageSelector(client).map(BanksTour::labelKey)
-                .orElse("gone"));
+        client.screen.keyPressed(key, 0, 0);
+        String shown;
+        try {
+            java.lang.reflect.Field field = client.screen.getClass().getDeclaredField("page");
+            field.setAccessible(true);
+            shown = String.valueOf(field.get(client.screen));
+        } catch (ReflectiveOperationException e) {
+            shown = "unreadable " + e;
+        }
+        LOGGER.info("{} PAGE {}", TAG, shown);
     }
 
-    private static Optional<Button> pageSelector(Minecraft client) {
-        if (client.screen == null) {
-            return Optional.empty();
+    /**
+     * Logs what the Plot page's last frame drew, read from the screen itself: whether the radar is shown, how many
+     * contacts its last frame drew ({@code radarDrawn}: -1 when it drew no radar or had no report), what was up the disc
+     * and at which heading, whose ship turned it, and, from the picture the screen's own cache last made (the one it
+     * drew), where the designated contact stood. Beside that, from the same eye and the same heading, where the Helm's
+     * own heading-up plot ({@code NavPlot.place}) puts the designated contact's believed position, so capture.sh can
+     * compare the two; and the designated contact's lock state from the client's report.
+     */
+    private static void radar(Minecraft client) {
+        Object screen = client.screen;
+        String shown = field(screen, "plotRadar");
+        String drawn = field(screen, "radarDrawn");
+        String up = field(screen, "radarUp");
+        String heading = field(screen, "radarHeading");
+        String ship = field(screen, "radarShip");
+        Optional<dev.voidcraft.client.tactical.PlotRadar.Picture> picture = Optional.empty();
+        try {
+            java.lang.reflect.Field cache = screen.getClass().getDeclaredField("radarCache");
+            cache.setAccessible(true);
+            picture = ((dev.voidcraft.client.tactical.PlotRadar.Cache) cache.get(screen)).last();
+        } catch (ReflectiveOperationException | NullPointerException | ClassCastException e) {
+            LOGGER.warn("{} radar cache unreadable: {}", TAG, e.toString());
         }
-        for (var child : client.screen.children()) {
-            if (child instanceof Button button && button.visible && labelKey(button).startsWith("voidcraft.tactical.page.")) {
-                return Optional.of(button);
-            }
+        var eye = client.gameRenderer.getMainCamera().getPosition();
+        var contacts = ScienceClientState.current()
+                .map(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts()).orElse(List.of());
+        var target = contacts.stream().filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst();
+        String selected = target.map(contact -> contact.lock().map(Enum::name).orElse("NONE")).orElse("NOT_DESIGNATED");
+        String at = picture.flatMap(p -> p.marks().stream().filter(mark -> mark.blip().selected()).findFirst())
+                .map(mark -> String.format(Locale.ROOT, "%s(%.3f,%.3f,h%.2f)", mark.kind(), mark.x(), mark.y(),
+                        mark.height()))
+                .orElse("none");
+        String helm = "none";
+        double headingDegrees = parse(heading);
+        if (picture.isPresent() && target.isPresent() && target.get().positioned() && !Double.isNaN(headingDegrees)) {
+            dev.voidcraft.client.helm.NavPlot.Mark mark = dev.voidcraft.client.helm.NavPlot.place(eye.x, eye.z,
+                    headingDegrees, target.get().positionX(), target.get().positionZ(), picture.get().rangeMetres());
+            helm = String.format(Locale.ROOT, "(%.3f,%.3f)", mark.x(), mark.y());
+        } else if (target.isPresent() && target.get().bearing() && !Double.isNaN(headingDegrees)) {
+            // Bearing only: NavPlot's direction to a point 1 m along the sector's middle, on a 1 m plot, so a unit
+            // vector to compare with the strobe's.
+            double middle = Math.toRadians((target.get().bearingFromDegrees() + target.get().bearingToDegrees()) / 2);
+            dev.voidcraft.client.helm.NavPlot.Mark mark = dev.voidcraft.client.helm.NavPlot.place(eye.x, eye.z,
+                    headingDegrees, eye.x + Math.sin(middle), eye.z - Math.cos(middle), 1.0);
+            helm = String.format(Locale.ROOT, "(%.3f,%.3f)", mark.x(), mark.y());
         }
-        return Optional.empty();
+        String attitude = Optional.ofNullable(endeavourId == 0 ? null : endeavourId)
+                .flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id))
+                .map(m -> String.format(Locale.ROOT, "%.1f",
+                        dev.voidcraft.client.helm.ShipAttitude.fromShipToWorld(m).headingDegrees()))
+                .orElse("none");
+        LOGGER.info("{} RADAR shown={} drawn={} up={} heading={} ship={} range={} selected={} at={} helm={} "
+                + "attitude={}", TAG, shown, drawn, up, heading, ship,
+                picture.map(p -> (long) p.rangeMetres()).orElse(-1L), selected, at, helm, attitude);
+    }
+
+    private static String field(Object screen, String name) {
+        try {
+            java.lang.reflect.Field field = screen.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return String.valueOf(field.get(screen));
+        } catch (ReflectiveOperationException | NullPointerException e) {
+            return "unreadable";
+        }
+    }
+
+    private static double parse(String value) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    /** Logs whether the designated contact's own shell has reached this client (ADR-0134), or only its class. */
+    private static void targetShape() {
+        Optional<dev.voidcraft.model.sensor.ContactToken> designated = ScienceClientState.current()
+                .flatMap(report -> dev.voidcraft.client.hud.OverlayContacts.of(report).contacts().stream()
+                        .filter(dev.voidcraft.client.hud.OverlayContact::selected).findFirst())
+                .map(dev.voidcraft.client.hud.OverlayContact::token);
+        LOGGER.info("{} TARGETPAGE designated={} shape={}", TAG, designated.isPresent(), designated
+                .flatMap(dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState::shown)
+                .map(shell -> "SHAPE " + shell.outline().edges() + " edges").orElse("CLASS"));
+        // ADR-0135 Amendment 1: what the page draws round the model and in large type, as the page folds it.
+        List<dev.voidcraft.client.lock.LockIndicatorPresentation.Readout> readouts = new ArrayList<>();
+        dev.voidcraft.client.lock.LockTracker locks = ScienceClientState.locks();
+        for (int index = 0; index < locks.size(); index++) {
+            readouts.add(locks.track(index).readout());
+        }
+        // From the operator's own eye, as the page measures it (TacticalConsoleScreen.drawTarget).
+        Minecraft client = Minecraft.getInstance();
+        Optional<dev.voidcraft.client.tactical.TargetStatus.Viewpoint> eye = dev.voidcraft.adapter.fabric.client.hud
+                .CameraViewPose.of(client, client.getWindow().getGuiScaledWidth(),
+                        client.getWindow().getGuiScaledHeight())
+                .map(pose -> new dev.voidcraft.client.tactical.TargetStatus.Viewpoint(pose.eyeX(), pose.eyeY(),
+                        pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(), pose.observerVelocityY(),
+                        pose.observerVelocityZ()));
+        dev.voidcraft.client.tactical.TargetPageModel.Readings readings = dev.voidcraft.client.tactical.TargetPageModel
+                .of(ScienceClientState.current(), readouts, eye, ScienceClientState.ticksSinceReport())
+                .readings();
+        LOGGER.info("{} TARGETMODEL eye={} shield={} band={}/{} faces={} hull={} damage={} lock={} range={} closing={}",
+                TAG, eye.isPresent(),
+                readings.shield().presence(), readings.shield().litSegments(), readings.shield().bandCount(),
+                readings.shield().faces().map(Object::toString).orElse("-"), readings.hull().reading(),
+                readings.damage(), readings.lock(), readings.range(), readings.closing());
     }
 
     private static List<Button> keys(Minecraft client, String labelKey) {

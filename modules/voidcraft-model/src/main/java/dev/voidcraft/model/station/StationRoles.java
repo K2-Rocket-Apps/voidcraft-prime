@@ -41,15 +41,24 @@ public final class StationRoles {
      */
     public static final StationRole OPERATIONS = new StationRole("voidcraft", "operations");
 
+    /**
+     * The Conn (ADR-0130): the one seat of a single-seat ship, holding every command domain so one person can
+     * fly, fight and run her through the ordinary station pipeline. It is a role like any other — one station,
+     * one session, one lease, one sensor observer — not a bypass: every command it sends still passes every
+     * stage of the bus, and every outcome is still decided by the domain's own handler.
+     */
+    public static final StationRole CONN = new StationRole("voidcraft", "conn");
+
     private StationRoles() {
     }
 
     /**
      * The built-in roles, in bridge order.
      *
-     * @return the six roles Issue #18 ships, and the viewer's console ADR-0078 adds
+     * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119) and
+     *     the single-seat Conn (ADR-0130)
      */
     public static List<StationRole> builtIn() {
-        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS);
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN);
     }
 }

@@ -16,6 +16,12 @@
     "GameRendererGravityMixin",
     "GuiFlightViewMixin",
     "PlayerTravelGravityMixin",
+    "MinecraftSeatMixin",
+    "MouseHandlerSeatMixin",
+    "GuiSeatMixin",
+    "GameRendererSeatHandMixin",
+    "CameraAccessor",
+    "GameRendererSeatChaseMixin",
     "LightTextureSpaceTintMixin",
     "ClientPacketListenerTransitionMixin",
     "ReceivingLevelScreenTransitionMixin"
