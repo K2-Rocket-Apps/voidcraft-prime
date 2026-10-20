@@ -47,7 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The Captain's console claims (ADR-0131): stage 6 admits the Captain in a claimed domain and refuses it to the
+ * The Captain's console claims (ADR-0132): stage 6 admits the Captain in a claimed domain and refuses it to the
  * console that lost it, the Helm's stick goes with a FLIGHT claim and comes back with its end, every claim ends with
  * the Captain's lease, and no claim is made on a match ship.
  */

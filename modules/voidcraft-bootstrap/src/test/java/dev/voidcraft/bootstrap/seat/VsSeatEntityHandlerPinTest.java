@@ -15,7 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0128 D2: Valkyrien Skies keeps an entity in the shipyard only when told to. Its default handler moves an unknown
+ * ADR-0129 D2: Valkyrien Skies keeps an entity in the shipyard only when told to. Its default handler moves an unknown
  * entity out of the shipyard into the world, and the seat a pilot rides would leave the ship's frame with it, so the
  * camera and the rider's transform would no longer be the ship's. The pairing is data, read by the entity's registry
  * name, not a class name: this pins the file, its handler, and that its name is the seat entity's own.

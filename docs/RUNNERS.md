@@ -131,7 +131,13 @@ every push to `main`, `develop`, or `qa`. Each branch is its own release channel
 `main` tags stay `v${mod_version}-build.N`; `develop` and `qa` encode the channel
 (`v${mod_version}-develop.build.N`, `v${mod_version}-qa.build.N`) so run numbers
 never collide. CI (`ci.yml`) also runs on pushes and pull requests to those three
-branches. It is the one Voidcraft workflow that departs from two rules above, and
+branches. [ADR-0128](decisions/0128-licence-distribution-and-release-channels.md) D3
+authorises these releases as an **internal channel for the development team**:
+they stay internal only while this repository is private. Testers get the jar from
+the website, not from here. No workflow may publish to CurseForge, Modrinth, or
+any other public channel until a separate issue designs that job. A publishing
+credential must run on isolated infrastructure, as described below. It is the one
+Voidcraft workflow that departs from two rules above, and
 both departures are required by the rules themselves rather than exceptions to them:
 
 - **It runs on `ubuntu-latest`, not the self-hosted pool.** The supply-chain policy
