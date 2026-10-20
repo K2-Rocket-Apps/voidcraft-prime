@@ -577,8 +577,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Reach for one when an issue says its acceptance is judged from screenshots — and read what each one
   says it does *not* prove.
 - The Tactical console's fourth page, **Target** (number key 4), draws the designated contact as a turning hologram:
-  its disclosed shell (ADR-0133) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
-  ([ADR-0134](docs/decisions/0134-tactical-v3-target-page.md)). Since its Amendment 1 the model fills most of the page
+  its disclosed shell (ADR-0134) or its class glyph, by `TargetProjector`, the seat HUD's own drawing
+  ([ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)). Since its Amendment 1 the model fills most of the page
   with a shield bubble and hull band from disclosed fields, and the lock, range and closing rate are in large type
   (`TargetPageModel` folds every value). `verification/tactical-banks/capture.sh` photographs it.
 - Every bridge console is drawn as a hologram through one class, `HoloChrome` (glass panels, cards, segmented

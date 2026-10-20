@@ -86,7 +86,7 @@ final class HudInk {
 
     /**
      * A wide soft glow along a line, with no core: the second pass under an outline that makes it read as lit from
-     * within rather than drawn (ADR-0134 Amendment 1).
+     * within rather than drawn (ADR-0135 Amendment 1).
      */
     void glow(double ax, double ay, double bx, double by, int rgb, double strength) {
         HoloDraw.line(buffer, pose, ax, ay, bx, by, 6.0 * px, colour(rgb, strength * 0.06));

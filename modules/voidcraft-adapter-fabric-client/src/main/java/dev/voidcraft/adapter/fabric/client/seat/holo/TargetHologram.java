@@ -59,7 +59,7 @@ final class TargetHologram {
     }
 
     /**
-     * As {@link #draw(HudInk, double, double, double, double, int, double)}, lit by a look (ADR-0134 Amendment 1).
+     * As {@link #draw(HudInk, double, double, double, double, int, double)}, lit by a look (ADR-0135 Amendment 1).
      *
      * @param look how the edges are lit
      */

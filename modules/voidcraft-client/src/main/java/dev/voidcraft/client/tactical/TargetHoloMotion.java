@@ -4,7 +4,7 @@ import dev.voidcraft.client.bridge.AccessibilityConfig;
 import java.util.Objects;
 
 /**
- * The Target page's projector motion (ADR-0134 Amendment 1), as pure arithmetic of the client's clock: the boot-in
+ * The Target page's projector motion (ADR-0135 Amendment 1), as pure arithmetic of the client's clock: the boot-in
  * when what is drawn changes, and the scan sweep that passes over the model. It is presentation only: it says when a
  * line is drawn, never what is known.
  *

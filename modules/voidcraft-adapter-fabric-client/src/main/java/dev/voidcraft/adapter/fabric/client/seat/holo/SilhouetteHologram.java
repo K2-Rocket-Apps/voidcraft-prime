@@ -32,7 +32,7 @@ final class SilhouetteHologram {
 
     /**
      * As {@link #draw(HudInk, double, double, double, double, int, double, SilhouetteOutline)}, lit by a look: the
-     * Target page's assembling, swept and glowing projection (ADR-0134 Amendment 1).
+     * Target page's assembling, swept and glowing projection (ADR-0135 Amendment 1).
      *
      * @param look how the edges are lit
      */

@@ -33,7 +33,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0134 Amendment 1: the Target page's values are folded from this seat's own report, locks and eye, and nothing
+ * ADR-0135 Amendment 1: the Target page's values are folded from this seat's own report, locks and eye, and nothing
  * the report did not disclose is drawn. An absent field reads as unknown with its reason, never as a default; a decoy
  * wearing a hull's fields reads exactly as that hull does.
  */
