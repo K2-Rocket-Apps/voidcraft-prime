@@ -282,7 +282,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   photographs and films her cockpit and a fight with the drone in `voidcraft:space` (`COCKPIT_SIZE=1920x1080` for
   GUI scale 3).
   Both chairs' models are generated from the approved design: `scripts/chair_design.py` is the design, and
-  `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0128
+  `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
   Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
   million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
