@@ -12,7 +12,7 @@
     "sources": "https://github.com/CrazyMan28/voidcraft-prime",
     "issues": "https://github.com/CrazyMan28/voidcraft-prime/issues"
   },
-  "license": "ARR",
+  "license": "LicenseRef-Voidcraft-Prime",
   "environment": "*",
   "entrypoints": {
     "main": [

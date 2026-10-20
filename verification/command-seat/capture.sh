@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Live evidence for the Conn seat and its hologram rig (ADR-0128 to ADR-0130), from a real development client
+# Live evidence for the Conn seat and its hologram rig (ADR-0129 to ADR-0131), from a real development client
 # with its integrated server, filmed. The harness types /voidcraftdev scenario solo, photographs the Halcyon,
 # walks into her cockpit, right-clicks her Conn seat, photographs the rig's boot and the lit rig ahead, left,
 # right and down, changes focus, designates and fires from the seat's keys, waits for the drone's fire, cuts

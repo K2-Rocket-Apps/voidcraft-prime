@@ -1,4 +1,4 @@
-# ADR-0132: ADR-0120 Amendment 1, a Solo Skirmish mode, solo craft and Captain claims in matches
+# ADR-0133: ADR-0120 Amendment 1, a Solo Skirmish mode, solo craft and Captain claims in matches
 
 - **Status:** **Proposed**, 2026-10-14. Nothing in it is accepted, and no match code changes because of it. The
   owner asked for the amendment to be drafted now (command-experience master plan, Revision 2, §10A and decision
@@ -8,8 +8,8 @@
   Phase 11).
 - **Amends, if accepted:** [ADR-0120](0120-fleet-battle-alpha-match-model.md) D1 (one mode becomes two), and its D10
   is restated, not changed.
-- **Builds on:** [ADR-0129](0129-conn-role-and-seat-command-channel.md) (the Conn role and the seat channel),
-  [ADR-0131](0131-captain-console-claims.md) (the Captain's console claims), [docs/halcyon.md](../halcyon.md) (the
+- **Builds on:** [ADR-0130](0130-conn-role-and-seat-command-channel.md) (the Conn role and the seat channel),
+  [ADR-0132](0132-captain-console-claims.md) (the Captain's console claims), [docs/halcyon.md](../halcyon.md) (the
   Halcyon-class runabout), [ADR-0122](0122-production-match-runtime.md) (the match runtime) and
   [ADR-0124](0124-fixed-match-arena-reset-and-crash-sweep.md) (the fixed arena).
 
@@ -22,7 +22,7 @@ The command-experience work adds two things the approved alpha (ADR-0120) does n
 - **The Captain's console claims.** A Captain in the command chair can take one console's controls for the chair's own
   session.
 
-ADR-0120 composes matches of crewed hulls only (D2, D3) and forbids server seats on match ships (D10). ADR-0131
+ADR-0120 composes matches of crewed hulls only (D2, D3) and forbids server seats on match ships (D10). ADR-0132
 already refuses claims on match ships until this amendment is accepted, and no match hull carries a Conn seat. This
 record proposes how both could enter matches, and states the evidence it needs first.
 
@@ -66,7 +66,7 @@ mirrored).
 
 ### A4. ADR-0120 D10 holds
 
-No server seats on match ships. ENGAGE ALL and kept courses are refused at a Conn everywhere, by name (ADR-0129 D1).
+No server seats on match ships. ENGAGE ALL and kept courses are refused at a Conn everywhere, by name (ADR-0130 D1).
 
 ### A5. Captain claims in matches
 
