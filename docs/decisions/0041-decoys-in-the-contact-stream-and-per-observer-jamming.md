@@ -216,9 +216,9 @@ that every reason is uninformative. `RATE_LIMITED` is in any case exactly what a
 
 ## Amendment (2026-10-14): a decoy wears its launcher's shape
 
-[ADR-0133](0133-hull-silhouette-knowledge-field.md) D5:
+[ADR-0134](0134-hull-silhouette-knowledge-field.md) D5:
 - `DecoyContactMerge.imitate` gives a decoy the `HULL_SILHOUETTE` field every hull carries.
 - The silhouette replication sends the shell of the decoy's launcher, read server-side from the observer's own
   projections.
 - A decoy's shell is therefore its launcher's, byte for byte, and adds no tell of its own. A classified decoy still
-  lacks the component, shield and combat-status fields a classified hull carries (#220); ADR-0133 D5 says so.
+  lacks the component, shield and combat-status fields a classified hull carries (#220); ADR-0134 D5 says so.

@@ -225,7 +225,7 @@ public final class ScienceReplicationHook {
      * @return this hook
      */
     /**
-     * ADR-0133: the contact shells sent beside the reports, and how a ship is mapped to the hull whose shape it wears.
+     * ADR-0134: the contact shells sent beside the reports, and how a ship is mapped to the hull whose shape it wears.
      *
      * @param service every hull's shell, scanned on demand
      * @param replicator which shells each observer is owed, and when
@@ -248,7 +248,7 @@ public final class ScienceReplicationHook {
     private Optional<Silhouettes> silhouettes = Optional.empty();
 
     /**
-     * Sends contact shells (ADR-0133) beside the reports from now on.
+     * Sends contact shells (ADR-0134) beside the reports from now on.
      *
      * @param silhouettes the shell service, its replication and the decoy mapping
      * @return this hook

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0133: a hull's silhouette is its exterior shell, never its interior. */
+/** ADR-0134: a hull's silhouette is its exterior shell, never its interior. */
 class HullOccupancyTest {
 
     private static final BlockRegion BOX = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(9, 5, 31));

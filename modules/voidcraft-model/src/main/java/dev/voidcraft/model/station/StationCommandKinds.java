@@ -309,7 +309,7 @@ public final class StationCommandKinds {
             "voidcraft", "tractor.release_target", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
 
     /**
-     * The Captain taking or handing back a console's controls (ADR-0131): one claim per call, every domain of the
+     * The Captain taking or handing back a console's controls (ADR-0132): one claim per call, every domain of the
      * named console's role the Captain lacks, all or none. COMMAND domain, so only a role holding it can ask.
      */
     public static final StationCommandKind COMMAND_CLAIM_CONSOLE = new StationCommandKind(

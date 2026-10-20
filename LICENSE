@@ -1,0 +1,79 @@
+Voidcraft Prime Licence
+SPDX-License-Identifier: LicenseRef-Voidcraft-Prime
+
+Copyright (c) 2026 the Voidcraft Prime owner. All rights reserved.
+
+This licence covers the Voidcraft Prime mod jar and every file in this
+repository. The reasoning behind it is recorded in
+docs/decisions/0128-licence-distribution-and-release-channels.md (ADR-0128).
+It is not legal advice and was not written by counsel.
+
+1. Permission to play
+
+   You may download the Voidcraft Prime mod jar from an official channel
+   (section 2), free of charge, and install and run it on your own Minecraft:
+   Java Edition client or server, to play Voidcraft Prime. While the project is
+   in closed alpha, this permission is granted only to testers the owner has
+   invited, and ends for a tester when the owner withdraws the invitation.
+
+2. Official channels
+
+   The only official channels are:
+   - the download offered by the Voidcraft Prime website; and
+   - the Voidcraft Prime project page on CurseForge, once the owner publishes
+     one.
+
+   GitHub Releases in the private source repository are an internal channel
+   for the development team, not a public download.
+
+3. What you may not do
+
+   Unless the owner gives you written permission, you may not:
+   - redistribute, re-host, mirror or re-upload the jar, in whole or in part,
+     including inside a modpack, server pack, launcher profile or installer;
+   - sell the jar or charge anyone for access to it;
+   - modify the jar and distribute the result;
+   - access, copy, publish or distribute the source code, except as a member
+     of the development team; or
+   - use the Voidcraft Prime name, logo or art in a way that suggests your
+     project is official.
+
+   A modpack may tell players to download Voidcraft Prime from an official
+   channel. It may not include the jar itself.
+
+4. Libraries you install separately
+
+   Voidcraft Prime requires Valkyrien Skies 2, which is licensed under the GNU
+   Lesser General Public License v3.0 and is not included in the jar. You
+   install it yourself, under its own licence. Nothing in this licence
+   restricts your rights under the LGPL. In particular, you may replace
+   Valkyrien Skies with a modified version, and you may reverse engineer the
+   combination of Voidcraft Prime and Valkyrien Skies to debug such a
+   modification. Fabric Loader, Fabric API and Minecraft are likewise
+   installed separately, under their own terms.
+
+5. Minecraft
+
+   Voidcraft Prime is not an official Minecraft product. It is not approved by
+   or associated with Mojang or Microsoft. Your use of Minecraft remains
+   governed by the Minecraft End User License Agreement and the Minecraft
+   Usage Guidelines.
+
+6. Contributions
+
+   Contributions are accepted only from the owner and the project's
+   development team and agents. Anything they contribute is licensed to the
+   owner under these same terms, and the owner may relicense it.
+
+7. No warranty
+
+   Voidcraft Prime is alpha software, provided "as is", without warranty of
+   any kind. It may corrupt worlds, crash, or change in incompatible ways.
+   In no event shall the owner or contributors be liable for any claim,
+   damages or other liability arising from it or from its use.
+
+8. Changes
+
+   The owner may change these terms for future versions. A version you
+   already obtained stays under the terms that came with it, except that
+   closed-alpha permission ends as section 1 describes.

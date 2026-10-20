@@ -31,7 +31,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Decides which contact shells one observer is sent, and when (ADR-0133).
+ * Decides which contact shells one observer is sent, and when (ADR-0134).
  *
  * <p><b>Gated by the report, not beside it.</b> Only a contact the observer's own report carries with
  * {@link KnowledgeField#HULL_SILHOUETTE} is a candidate, so the disclosure matrix alone decides who may be told; the

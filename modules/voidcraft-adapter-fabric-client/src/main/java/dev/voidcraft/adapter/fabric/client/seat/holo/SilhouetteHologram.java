@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.seat.holo;
 import dev.voidcraft.client.hud.SilhouetteOutline;
 
 /**
- * The target glass's hologram once the contact's own shell was disclosed (ADR-0133, milestone M-E, T2): its real
+ * The target glass's hologram once the contact's own shell was disclosed (ADR-0134, milestone M-E, T2): its real
  * exterior outline, turning, in place of {@link TargetHologram}'s class shape. Drawn the way the class shape is, with
  * the same tilt and depth shading, so the swap reads as the scan resolving rather than as a different display. No
  * orientation is disclosed, so it turns about its own vertical like the class shape and points nowhere in particular.

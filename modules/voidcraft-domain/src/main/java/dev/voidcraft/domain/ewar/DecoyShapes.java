@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Whose hull shape a ship behind an observer's contact wears (ADR-0133 D5): a hull wears its own; a decoy wears its
+ * Whose hull shape a ship behind an observer's contact wears (ADR-0134 D5): a hull wears its own; a decoy wears its
  * launcher's, read from the projection this observer holds of it. The one server-side place a decoy is told apart for
  * the silhouette channel; nothing it answers reaches a client.
  */

@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * Which cells of a coarse grid over a hull's extent hold any block, accumulated one section at a time, and the
- * exterior shell that follows from it (ADR-0133).
+ * exterior shell that follows from it (ADR-0134).
  *
  * <p>The grid's longest axis is always exactly {@code resolution} cells, so the grid says nothing about how long the
  * hull is in blocks (the size band says how big); a cell is that many blocks on every side, a fraction when the hull
@@ -102,7 +102,7 @@ public final class HullOccupancy {
 
     /**
      * Marks every cell one section's blocks fall in. A section entry the Ship API reports as not solid is left out;
-     * both adapters report every block that is not air as solid, so in practice any block counts (ADR-0133 D2).
+     * both adapters report every block that is not air as solid, so in practice any block counts (ADR-0134 D2).
      *
      * @param section a section of the hull, as {@code ShipBlockPort.readSection} read it
      */

@@ -8,7 +8,7 @@ import dev.voidcraft.model.sensor.ContactToken;
 import java.util.BitSet;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0133: a disclosed shell is drawn as its corners, not as a grid of cells. */
+/** ADR-0134: a disclosed shell is drawn as its corners, not as a grid of cells. */
 class SilhouetteOutlineTest {
 
     private static HullSilhouetteProjection solid(int x, int y, int z) {

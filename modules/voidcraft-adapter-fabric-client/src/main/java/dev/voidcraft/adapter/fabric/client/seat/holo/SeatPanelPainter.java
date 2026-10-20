@@ -30,7 +30,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * Paints the content of a seat rig's sheets (ADR-0130 D6) into their textures, with the consoles' own holographic
+ * Paints the content of a seat rig's sheets (ADR-0131 D6) into their textures, with the consoles' own holographic
  * chrome ({@link HoloChrome}). Every value painted is a field of {@link Inputs}, which is the seat's own reports;
  * a report that has not arrived is painted as {@code NO FEED}, never as zero.
  *
@@ -73,7 +73,7 @@ final class SeatPanelPainter {
 
         /**
          * A hash of everything the sheets paint, by value: equal content hashes equal, so an unchanged sheet is not
-         * repainted (ADR-0130 D7). The target read-out is hashed by what is painted of it (its source, lines and
+         * repainted (ADR-0131 D7). The target read-out is hashed by what is painted of it (its source, lines and
          * contact count), because its record carries arrays; the Helm words by their serial, because they are read
          * through a function.
          *
@@ -413,7 +413,7 @@ final class SeatPanelPainter {
 
     /**
      * Whether the feed a focus display shows in a mode has arrived, so its title reads LIVE only when it is live and
-     * NO FEED otherwise (ADR-0130 D5: never a zero for a value that has not come).
+     * NO FEED otherwise (ADR-0131 D5: never a zero for a value that has not come).
      */
     private static boolean modeFeed(Inputs in, boolean left) {
         return switch (in.mode()) {

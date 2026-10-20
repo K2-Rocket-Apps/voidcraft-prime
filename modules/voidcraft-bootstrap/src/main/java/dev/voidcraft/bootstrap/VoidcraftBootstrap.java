@@ -505,7 +505,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
-        // ADR-0128/0129: the physical chairs, their seat entity and the seat channel.
+        // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
@@ -548,7 +548,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            // ADR-0128: a seated player stands up before anything below closes their station, so they come back on
+            // ADR-0129: a seated player stands up before anything below closes their station, so they come back on
             // the deck, and the seat (never saved) cannot outlive them.
             dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
@@ -1135,7 +1135,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         IffAssessor iff = new IffAssessor(knowledge, lockRegistry, targetDesignations,
                 new ScoreboardActorTeams(server), matchSides, IffTuning.DEFAULTS);
         damage.addSubmitObserver(iff);
-        // ADR-0133, milestone M-E: every hull has an exterior shape, which a classification scan may be told exists
+        // ADR-0134, milestone M-E: every hull has an exterior shape, which a classification scan may be told exists
         // and the silhouette channel then sends, built from the hull's own blocks for the few contacts that need it.
         dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor silhouetteTruth =
                 new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor();
@@ -1190,7 +1190,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // put projections into a store nothing reads, which is what Issue #36 shipped and said so.
         DecoyContactMerge decoyContacts = new DecoyContactMerge(
                 spoofProjections, knowledge, sensorWorld, sensorEnvelopeOf, ScanThresholds.DEFAULT, iff);
-        // A decoy carries the silhouette field as every hull does, and wears its launcher's shape (ADR-0133).
+        // A decoy carries the silhouette field as every hull does, and wears its launcher's shape (ADR-0134).
         decoyContacts.imitate(java.util.List.of(silhouetteTruth));
         LockSystem locks = new LockSystem(
                 knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
@@ -1300,7 +1300,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server, ships, damage, registry, stationProtocol, HullImpactFeedbackTuning.defaults());
         ships.lifecycle().addLifecycleListener(hullImpactReplication);
         HelmCommands helmCommands = new HelmCommands(helm);
-        // ADR-0129: a single-seat ship's Conn holds the stick as a Helm does.
+        // ADR-0130: a single-seat ship's Conn holds the stick as a Helm does.
         HelmLeaseBridge helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
         stationProtocol.addLeaseListener(helmLeases);
         PowerCommands powerCommands =
@@ -1381,7 +1381,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
-        // ADR-0131: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
+        // ADR-0132: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
         dev.voidcraft.domain.station.ConsoleClaims consoleClaims =
                 dev.voidcraft.domain.station.ConsoleClaims.composeOn(stationProtocol, stationBus, helmLeases,
                         matchSides);
@@ -1617,7 +1617,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
                 (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
-        // ADR-0128 D5: a player stood up from a chair is put on the deck through her live frame, and told the
+        // ADR-0129 D5: a player stood up from a chair is put on the deck through her live frame, and told the
         // ship-frame point exactly as a turbolift arrival is.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.install(
                 new dev.voidcraft.application.seat.SeatGateway(ships.locator(), ships.state(), ships.blocks()),
@@ -1703,7 +1703,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 pointDefense::modeCounts);
         // Task #53: a server seat's report is the viewscreen's to show and no player's.
         scienceReplication.useServerSeats(sensorObservers::serverSeat);
-        // ADR-0133: contact shells beside the reports. The only place a decoy is told apart is here, server-side: the
+        // ADR-0134: contact shells beside the reports. The only place a decoy is told apart is here, server-side: the
         // shape behind one of an observer's decoys is its launcher's, read from that observer's own projections.
         scienceReplication.useSilhouettes(new ScienceReplicationHook.Silhouettes(hullSilhouettes,
                 new dev.voidcraft.replication.sensor.HullSilhouetteReplicator(hullSilhouettes),
@@ -2394,7 +2394,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (active == null || active.server() != server) {
             return;
         }
-        // ADR-0128: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
+        // ADR-0129: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
         // seat's failsafe never wait for a slowed simulation.
         dev.voidcraft.adapter.fabric.seat.SeatService.tick(server);
         // Every server tick, ahead of the slow-motion gate: players move at full speed under
@@ -2659,7 +2659,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         try {
             // Seated players stand first, while the station gateway and the seat gateway are still installed: the
             // player list is saved after SERVER_STOPPING, and a player saved in a seat that is not persisted would
-            // come back wherever the seat entity was rather than on the deck (ADR-0128 D4).
+            // come back wherever the seat entity was rather than on the deck (ADR-0129 D4).
             try {
                 dev.voidcraft.adapter.fabric.seat.SeatService.standAll(server, "the server is stopping");
             } catch (RuntimeException failed) {
