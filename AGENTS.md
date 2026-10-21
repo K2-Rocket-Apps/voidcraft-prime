@@ -86,6 +86,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 - Update architecture or technology documentation when a boundary, dependency, data model, or invariant changes.
 - Update `VISION.md` only when merged work changes project status, a milestone, a major decision, or a blocker.
+- Update `README.md` in the same change that makes it stale. The README is the public summary of where the mod is: the status paragraph, the system table, the snapshot counts (commits, ADRs, Java files, tests, blocks, channels, verification directories, scripts), the release channels, the licence line and the roadmap. Take each claim from `VISION.md`, the ADRs and the code rather than from memory. Where the README and `VISION.md` disagree, `VISION.md` wins and the README is the thing to fix. Refresh the snapshot counts when they drift, and do not add a README claim that no code, script, or ADR backs.
 - Check a roadmap box only when its stated outcome is complete and verified.
 - Link material decisions to the implementing issue and pull request. Prefer a small architecture decision record when a choice is difficult to reverse.
 - Keep the GitHub issue's dependency relationships accurate; do not use a stale `blocked` label as a substitute for native dependencies.

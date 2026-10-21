@@ -9,16 +9,30 @@ armour, removes hull blocks, opens a compartment to vacuum, severs a conduit, de
 thruster, changes the ship's real force and torque envelope, raises local alarms, and gives Damage Control a
 physical repair task. The bridge reports those real failures to the crew.
 
-> **Current status — Phase 11 complete in the live tick; Phase 12 space is an uncomposed prototype.** Ships
-> fly, power runs, shields absorb and collapse, weapons fire and destroy blocks, airlocks cycle, sensors find
-> contacts, and two ships can fight a whole engagement with a real client connected. Space, planets, warp, NPC
-> crew, and enemy AI are **not** built. `VISION.md` is the canonical progress tracker and its per-system
-> checkbox is the authority on what is implemented, partial, or planned; this README summarises it.
+> **Current status (snapshot of `develop`, 2026-10-20).** Phases 0–11 are complete in the live server tick, and
+> Phase 12 is composed and populated: `voidcraft:space` is a zero-gravity dimension with a per-player sky,
+> data-driven content, and hulls that fly under the Helm. Ships fly, power runs, shields absorb and collapse,
+> weapons fire and destroy blocks, airlocks cycle, sensors find contacts, and one real client can fight a whole
+> two-ship engagement. Crew sit in command chairs or fly the single-seat Halcyon, and an operator can run a
+> two-side match with `/vcmatch`. Enemy crews are scripted developer seats, not AI. Planets, warp, NPC crew, and
+> enemy AI (Phases 13–16) are **not** built. `VISION.md` is the canonical progress tracker, and its checkboxes
+> are the authority on what is implemented, partial, or planned; this README summarises it.
 
 ## What exists today
 
-Roughly 530 commits, 110 architecture decision records, 2,756 Java files under `modules/`, 843 test classes,
-95 registered `voidcraft:` blocks with their client assets, and 18 named server-to-client replication channels.
+Snapshot counts from `develop` on 2026-10-20. They drift, so refresh them when merged work moves them
+(the rule is in [`AGENTS.md`](AGENTS.md)):
+
+| Measure | Count |
+|---|---|
+| Commits on `develop` | 681 |
+| ADR files | 139, numbered 0001–0135. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,276 production and 1,140 test-source |
+| Test classes (files containing `@Test`) | 1,035 |
+| Block definitions with blockstates | 104. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 23 |
+| Directories under `verification/` | 111 |
+| Scripts under `scripts/` | 80 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -28,14 +42,16 @@ Roughly 530 commits, 110 architecture decision records, 2,756 Java files under `
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; the full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 |
-| Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented, with a shared session/lease/permission protocol | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
+| Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
+| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. ADR-0129 to ADR-0135 are still Proposed, awaiting the owner's acceptance | ADR-0129 to ADR-0132; `scripts/solo-shuttle-smoke.sh`; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md) |
+| Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |
 | Guided torpedoes, magazines, launchers, point defense | Implemented; an unpowered tube still launches (#239, named gap) | ADR-0037/0049; `scripts/torpedo-cascade-smoke.sh` |
 | Physical damage, layered armour, block/component destruction | Implemented, with bounded mutation budgets | ADR-0020/0027/0054 |
-| Vanilla explosion ingress (TNT, creepers) against shields and hull | Implemented; live two-ship acceptance passes | `0064-generalized-shield-damage-boundary.md`; `scripts/shield-boundary-tnt-smoke.sh`, run in CI |
+| Vanilla explosion ingress (TNT, creepers) against shields and hull | Implemented; live two-ship acceptance passes | `0064-generalized-shield-damage-boundary.md`; `scripts/shield-boundary-tnt-smoke.sh`, run in CI for internal pull requests |
 | Atmosphere: compartments, pressure, oxygen, life support, breaches | Implemented and composed | ADR-0032/0033/0034 |
 | Decompression forces, powered bulkheads, airlocks and pressure interlocks | Implemented; live residual client verification for the placed doors is still pending | ADR-0035/0049 |
-| Damage control: fires/hazards, physical repair, emergency cabling | Implemented; no authoritative attacker claim provider yet, so combat repair fails closed as `PROTECTION_UNCONFIGURED` | ADR-0036/0038 |
+| Damage control: fires/hazards, physical repair, emergency cabling | Implemented. Combat-created repair fails closed as `PROTECTION_UNCONFIGURED` until damage carries an attacker identity | ADR-0036/0038 |
 | Sensors, per-observer knowledge, locks, EWAR, jamming, decoys | Implemented | ADR-0031/0039/0040/0041; `scripts/block-built-sensor-smoke.sh` |
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
@@ -43,10 +59,18 @@ Roughly 530 commits, 110 architecture decision records, 2,756 Java files under `
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
-| Streamed capital hulls, including the ~1.18 M-block USS Cosco | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089; `docs/uss-cosco.md` |
-| Space dimension, sector lattice, celestial registry | **Prototype only.** Tested domain/persistence/replication code that nothing in `VoidcraftBootstrap` constructs, and the VS `ShipRelocationPort` is still `unsupported()` | ADR-0025 (Proposed); Issues #37/#38 |
-| Planets, orbit, warp, NPC crew, enemy AI | **Not built** | `VISION.md` Phases 13–16; Issues #39–#47 |
-| Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 accepted the repository and authority boundary plus a single-gateway experiment and the single-server Public Alpha (#335, 2026-10-04); ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
+| Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
+| Streamed capital hulls: USS Cosco (1,180,242 blocks) and USS Tempest (243,707 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
+| Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh` |
+| Space dimension, sector lattice, celestial registry, space content, vessels | **Live.** `voidcraft:space` is composed into the server as a zero-gravity dimension with a per-player sky. Content is realized when a player comes near, and vessels are built from templates. A hull cannot change sector yet, because the Valkyrien Skies `ShipRelocationPort` is `unsupported()` | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
+| Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
+| Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
+
+**Hulls you can build today.** The USS Endeavour (a bridge with every console role and a main viewscreen),
+the USS Strake (a STANDARD escort), the Halcyon (a single-seat runabout), a target drone, the Tender (a hangar
+carrier), and two capital hulls: the USS Cosco and the USS Tempest. `/voidcraftdev ship spawn
+<endeavour|drone|strake|halcyon|tempest>` and the `scenario` commands build them, and `/voidcraftdev scenario
+hangar` builds the Tender. See [`docs/dev-commands.md`](docs/dev-commands.md).
 
 Developer-only tooling — the `/voidcraftdev` command tree, the shipyard linter, and the one-command combat
 scenarios — is behind `-Dvoidcraft.devCommands=true` plus permission level 4, and is deliberately not a
@@ -133,7 +157,9 @@ budgets, fixtures, a replication contract, and a profiling policy; the machine-r
   regions, not per-tick block scans. After 25,000 block placements, `IncrementalDiscoveryBenchmarkTest` measures
   a settled hull examining **zero** cells on each of the next 100 ticks.
 - Absent a registered `ref-server`, no absolute budget may be asserted anywhere; relative budgets and
-  before/after measurements on one named host are permitted and recorded as such.
+  before/after measurements on one named host are permitted and recorded as such. The R710 VM the first public
+  server will run on is now registered as the reference server (ADR-0003 D1, amended under #37), but no scheduled
+  job asserts the absolute gates on it yet (#234).
 
 Measured costs on the four-core development VM, from ADR-0089: a capital hull's build and discovery went from
 288 s to 190 s and her server tick from 22–31 ms to 13–21 ms after three fixes (a quadratic in published power
@@ -157,10 +183,11 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 18 channels are on the wire today — `ship_alerts`, `shield_impact`, `fire_result`,
-`tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`, `weapon_fire`,
-`hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_plumes`, `point_defense_fire`,
-`tractor_beam`, `crew_gravity`, `decompression_state`, and `simulation_timescale`.
+domain truth type. 23 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
+`fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
+`weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
+`tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
+`hull_silhouette`, `match_results`, and the seat pair `seat_command` and `seat_status`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their
@@ -189,38 +216,47 @@ Beyond unit tests, this repository verifies claims it cannot settle in JUnit:
   `shipyard-lint-smoke.sh`, `station-binding-smoke.sh`, `helm-flight-smoke.sh`, `block-built-flight-smoke.sh`,
   `block-built-shield-smoke.sh`, `block-built-sensor-smoke.sh`, `block-built-tractor-smoke.sh`,
   `block-built-weapons-smoke.sh`, `power-block-flight-smoke.sh`, `torpedo-cascade-smoke.sh`,
-  `explosion-ingress-smoke.sh`, `combat-scenarios-live.sh`, `player-usability-live.sh`. The block-built smokes
-  deliberately never install a fixture and assert that they did not, so they measure the placement path rather
-  than the test rig.
+  `explosion-ingress-smoke.sh`, `crew-work-smoke.sh`, `match-loop-smoke.sh`, `arena-crash-recovery-smoke.sh`,
+  `combat-scenarios-live.sh`, `player-usability-live.sh`. The block-built smokes deliberately never install a
+  fixture and assert that they did not, so they measure the placement path rather than the test rig.
 - **Real-client scenarios** — `scripts/combat-scenario-smoke.sh` fights a whole two-ship engagement with one
   real client and asserts sixteen beats from the server's own `inspect` output and the client log;
-  `scripts/client-smoke.sh` boots a development client under Xvfb.
+  `scripts/client-smoke.sh` boots a development client under Xvfb. The live space and Public Alpha acceptance
+  scripts also drive real clients under Xvfb and judge their evidence with PASS/FAIL per assertion:
+  `scripts/solo-shuttle-smoke.sh` (the single-seat Halcyon, one client), `scripts/space-content-smoke.sh` and
+  `scripts/space-realization-smoke.sh` (one client each), `scripts/space-discovery-smoke.sh` (two clients), and
+  `scripts/vessel-spawn-smoke.sh`.
 - **Live acceptance in CI** — internal pull requests and manual dispatch additionally run Issue #267's
   two-ship, block-built TNT shield-boundary acceptance with a real client, retaining its server, client, visual,
   and accounting evidence.
-- **Client-side visual harnesses** — 88 directories under `verification/` hold capture scripts, machine-written
+- **Client-side visual harnesses** — 111 directories under `verification/` hold capture scripts, machine-written
   state records, and mostly a `.java.txt` harness copied in for the run. They photograph or film what a test
   cannot judge: shield bubbles, beam and tractor VFX, the Tactical console across six states, the tactical plot
-  and conformal overlay, the combat HUD, the viewscreen matrix, the USS Cosco tour, hangar procedures, and a
-  player-usability run driven only by keys and clicks.
+  and conformal overlay, the combat HUD, the viewscreen matrix, the USS Cosco tour, hangar procedures, the seat
+  cockpit, and a player-usability run driven only by keys and clicks.
 
 CI runs repository integrity, the full `./gradlew build`, and the dedicated-server smoke on a self-hosted pool
 where no job holds a secret. `.github/workflows/release.yml` builds the jar on GitHub-hosted infrastructure and
-publishes a **prerelease** for every merge into `main`. Full command reference:
+publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full command reference:
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Roadmap: what remains
 
-- Compose Phase 12 space into the live server (#38) — the prototype exists and is not wired.
-- Give the enemy a crew that is not a developer seat (#46, #47). The scripted scenario crews are
-  demonstrations, not AI, and deliberately use the production systems rather than a parallel simulation.
-- Planets and orbit (#39–#41), navigation and warp (#42–#43), NPC crew and automation (#44–#45).
-- Mega-scale and networking hardening (#48–#50): absolute budgets on a registered reference server (#234),
-  soak and failure injection, migration, accessibility, and release readiness.
-- Close the named in-game gaps: an unpowered tube launches (#239), reactor caps are developer commands (#241),
-  combat repair fails closed until damage admission carries an attacker identity.
-- Cluster work (ADR-0103/0104/0105, [`docs/architecture/ISSUE_GRAPH.md`](docs/architecture/ISSUE_GRAPH.md)) is
-  contract work in four repositories, not mod code yet.
+- **Enemy crew and AI (Phase 16, #46–#47).** Enemy ships are developer seats today. The scripted scenario crews
+  are demonstrations, not AI, and deliberately use the production systems rather than a parallel simulation.
+- **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
+  and an Engineering or Damage Control NPC are not built.
+- **Planets, navigation and warp (Phases 13–14, #39–#43).**
+- **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
+  sides, arena, and results in place. Its exit gate (#320: a multi-client live match with NPC crew visible) is
+  still open. M2 (closed alpha) and M3 (public alpha) follow.
+- **Mega-scale and networking hardening (Phase 17, #48–#50):** profiling and regression budgets, soak and failure
+  injection, migration, accessibility, and release readiness; absolute budgets on the reference server (#234).
+- **Named in-game gaps:** an unpowered tube still launches (#239); reactor caps are developer commands (#241);
+  combat repair fails closed until damage admission carries an attacker identity; and the Tactical console still
+  lacks multi-mount selection (#211) and Science knowledge deltas (#210).
+- **Cluster work** (ADR-0103/0104/0105, [`docs/architecture/ISSUE_GRAPH.md`](docs/architecture/ISSUE_GRAPH.md))
+  is contract work in four repositories, not mod code yet.
 
 ## Development workflow
 
@@ -238,7 +274,7 @@ and merged. Dependencies are pinned and checksum-verified: never pass `--write-l
 For an AI coding agent: read `AGENTS.md` and `VISION.md` before touching anything, treat
 `verification/issue-2-architecture/rules/module-rules.txt` as the boundary authority, prefer evidence from code,
 tests, ADRs, and merged work over prose, and do not mark work complete while a required test, doc, or acceptance
-criterion is outstanding.
+criterion is outstanding. Keep this README in step with merged work as `AGENTS.md` requires.
 
 ## Getting started
 
@@ -255,22 +291,28 @@ export JAVA_HOME=/path/to/jdk-17
 To exercise the implemented systems in game, install the published prerelease jar (or `./gradlew build` output)
 alongside Minecraft 1.20.1, Fabric Loader 0.17.2+, Fabric API `0.92.6+1.20.1`, and Valkyrien Skies 2.4.11+.
 Start the server with `-Dvoidcraft.devCommands=true` and use `/voidcraftdev` as a permission-level-4 operator;
-the command tree does not exist without that flag.
+the command tree does not exist without that flag. `/vcmatch` is not a developer command: it has its own
+permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battle.md)).
 
 - [`docs/dev-commands.md`](docs/dev-commands.md) — the full command reference, the fixture rig, and the manual
   walkthrough.
 - [`docs/quick-combat-scenarios.md`](docs/quick-combat-scenarios.md) — one-command engagements, what they
   substitute, and what they deliberately do not do.
 - [`docs/uss-cosco.md`](docs/uss-cosco.md) — the capital flagship: her decks, systems, measured flight cost.
+- [`docs/halcyon.md`](docs/halcyon.md) — the single-seat runabout and its command seat.
 
 ## Repository and release status
 
-- **Private repository.** `fabric.mod.json` declares `ARR`.
-- **Release automation** publishes a `0.1.0` SemVer prerelease per merge into `main` (when the workflow's
-  repository guard allows); the latest available is `v0.1.0-build.105`. These are development builds, not a
-  finished game, and worlds created with one are not guaranteed to survive a later one.
-- **Maturity.** Deep, heavily gated single-backend gameplay; a tested but unwired space prototype; cluster and
-  platform work as Proposed contracts; no public release, and no release-readiness gate has been passed.
+- **Private repository.** `fabric.mod.json` declares `LicenseRef-Voidcraft-Prime`; see Licensing below.
+- **Release channels.** `release.yml` publishes a `0.1.0` SemVer prerelease on every push to `main`, `develop`,
+  and `qa`, built on GitHub-hosted runners with the full `./gradlew build` gate set. Each branch has its own tag
+  series: `v0.1.0-build.N` on `main`, `v0.1.0-develop.build.N` on `develop`, and `v0.1.0-qa.build.N` on `qa`. The
+  latest tags in this checkout are `v0.1.0-develop.build.150` and `v0.1.0-build.133`. These are development
+  builds, not a finished game, and worlds created with one are not guaranteed to survive a later one.
+  GitHub Releases stay internal while the repository is private ([ADR-0128](docs/decisions/0128-licence-distribution-and-release-channels.md) D3).
+- **Maturity.** Deep, heavily gated gameplay on the qualified target (Linux x86-64, JDK 17). Space is live but
+  cannot relocate a hull yet, and the Public Alpha track is in progress at M1. No public release has been made, and
+  no release-readiness gate (#50) has been passed. Windows, macOS, and AArch64 remain unqualified.
 
 ## Documentation map
 
@@ -279,7 +321,10 @@ the command tree does not exist without that flag.
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 110 ADRs — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | 139 ADR files numbered 0001–0135 — the authority on every boundary and status claim |
+| [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
+| [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
+| [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |
 | [`docs/TECHNOLOGY.md`](docs/TECHNOLOGY.md) | Toolchain pins and VS API guidance |
 | [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md) | Boundaries, tick phases, threading, command surface |
 | [`docs/PERFORMANCE_TARGETS.md`](docs/PERFORMANCE_TARGETS.md) | Budget rationale and the per-phase gate list |
