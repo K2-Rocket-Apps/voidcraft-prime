@@ -193,6 +193,15 @@ class TacticalReadinessCodecTest {
     private static final int FIRST_TRACTOR_ROW = 4 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1;
 
     @Test
+    void sixOperationsTractorRowsRoundTrip() {
+        List<TractorEmitterReadiness> rows = java.util.stream.IntStream.rangeClosed(1, 6)
+                .mapToObj(TacticalReadinessFixtures::idleTractor).toList();
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(rows, 0);
+        assertEquals(6, codec.decode(codec.encode(report)).tractors().size());
+        assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    @Test
     @DisplayName("version 4: a tractor row is six packed bytes, and the seat's own token only when it names one")
     void tractorRowLayout() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
