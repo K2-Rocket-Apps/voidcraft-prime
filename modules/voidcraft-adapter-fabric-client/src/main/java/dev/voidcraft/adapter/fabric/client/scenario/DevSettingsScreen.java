@@ -35,13 +35,13 @@ public final class DevSettingsScreen extends AbstractContainerScreen<DevSettings
     };
 
     private final Button[] switches = new Button[LABELS.length];
-    private boolean popupEnabled;
+    /** While a request is in flight, another click must not send a duplicate toggle. */
+    private long waitingForSync = -1;
 
     public DevSettingsScreen(DevSettingsMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = WIDTH;
         imageHeight = HEIGHT;
-        popupEnabled = menu.initialPlacementPopup();
         inventoryLabelY = Integer.MIN_VALUE;
         titleLabelY = Integer.MIN_VALUE;
     }
@@ -64,12 +64,12 @@ public final class DevSettingsScreen extends AbstractContainerScreen<DevSettings
 
     private void toggle(int index) {
         if (index == 0) {
-            if (minecraft == null || minecraft.gameMode == null) {
+            if (minecraft == null || minecraft.gameMode == null || waitingForSync != -1) {
                 return;
             }
+            // No optimistic state: a refused request must not change placement behavior.
+            waitingForSync = DevUiSettings.clientSyncVersion();
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
-            popupEnabled = !popupEnabled;
-            DevUiSettings.setClientPopupEnabled(popupEnabled);
         } else {
             AccessibilityConfig old = AccessibilityHolder.get();
             AccessibilityConfig next = new AccessibilityConfig(
@@ -85,9 +85,13 @@ public final class DevSettingsScreen extends AbstractContainerScreen<DevSettings
     }
 
     private void refreshLabels() {
+        if (waitingForSync != -1 && DevUiSettings.clientSyncVersion() != waitingForSync) {
+            waitingForSync = -1;
+        }
+        switches[0].active = waitingForSync == -1;
         AccessibilityConfig access = AccessibilityHolder.get();
         boolean[] states = {
-            popupEnabled,
+            DevUiSettings.clientPlacementPopupEnabled(),
             access.motionReduced(),
             access.flashReduced(),
             access.colorSafePalette(),
@@ -100,6 +104,8 @@ public final class DevSettingsScreen extends AbstractContainerScreen<DevSettings
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        // The packet receiver changes the authoritative client state on the main thread.
+        refreshLabels();
         HoloChrome.panel(graphics, leftPos, topPos, WIDTH, HEIGHT, ACCENT);
         graphics.drawString(font, "VOIDCRAFT  /  DEVELOPER SETTINGS",
                 leftPos + 12, topPos + 11, TEXT, false);
