@@ -72,19 +72,24 @@ public final class DevSettingsMenu extends AbstractContainerMenu {
         return developerMode && operator;
     }
 
+    /** One authoritative decision point, including the correction sent for every refused click. */
+    static boolean applyButton(int id, boolean allowed, Runnable accepted, Runnable rejectedSync) {
+        if (id != 0 || !allowed) {
+            rejectedSync.run();
+            return false;
+        }
+        accepted.run();
+        return true;
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (!(player instanceof ServerPlayer server)) {
             // The client only dispatches the button to the server.
             return id == 0;
         }
-        if (id != 0 || !canToggle(DevUiSettings.developerCommandsEnabled(), server.hasPermissions(4))) {
-            // A rejected click must also repair any stale displayed client state.
-            DevUiSettings.sync(server);
-            return false;
-        }
-        DevUiSettings.togglePlacementPopup(server);
-        return true;
+        return applyButton(id, canToggle(DevUiSettings.developerCommandsEnabled(), server.hasPermissions(4)),
+                () -> DevUiSettings.togglePlacementPopup(server), () -> DevUiSettings.sync(server));
     }
 
     @Override
