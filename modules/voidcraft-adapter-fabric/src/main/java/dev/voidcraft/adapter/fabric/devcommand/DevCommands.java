@@ -87,6 +87,7 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("voidcraftdev")
                 .requires(source -> source.hasPermission(REQUIRED_PERMISSION_LEVEL))
+                .then(settingsCommands())
                 .then(shipCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
@@ -108,6 +109,23 @@ public final class DevCommands {
                 .then(scenarioCommands())
                 .then(hangarCommands())
                 .then(timescaleCommands());
+    }
+
+    // -----------------------------------------------------------------
+    // developer settings
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> settingsCommands() {
+        return Commands.literal("settings").executes(ctx -> {
+            try {
+                ServerPlayer player = ctx.getSource().getPlayerOrException();
+                player.openMenu(DevSettingsMenu.factory(player));
+                return 1;
+            } catch (CommandSyntaxException notPlayer) {
+                ctx.getSource().sendFailure(Component.literal("Open developer settings in-game."));
+                return 0;
+            }
+        });
     }
 
     // -----------------------------------------------------------------
