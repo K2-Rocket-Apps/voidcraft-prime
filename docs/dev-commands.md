@@ -138,6 +138,7 @@ each `component#N`.
 
 | Command | What it does |
 |---|---|
+| `/voidcraftdev settings` | Opens the Voidcraft-styled personal developer settings panel. The **Orientation popup on block placement** switch defaults ON; OFF places directional Voidcraft blocks normally, using the facing from the vanilla placement context. It does **not** disable the separate sneak-right-click/empty-hand editor on an already placed block. The other switches operate existing client accessibility controls: reduced motion, reduced flashing, color-safe palette, and text labels. Player popup choices persist in `<world>/voidcraft/dev-ui-settings.json` and synchronize when joining; client accessibility choices persist in `config/voidcraft-accessibility.json`. Player-only, level 4, and requires `-Dvoidcraft.devCommands=true`. |
 | `/voidcraftdev ship list` | Lists every currently active ship id. |
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
