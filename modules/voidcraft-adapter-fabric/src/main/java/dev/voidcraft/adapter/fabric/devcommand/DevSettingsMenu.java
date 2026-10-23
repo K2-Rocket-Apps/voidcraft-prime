@@ -67,15 +67,20 @@ public final class DevSettingsMenu extends AbstractContainerMenu {
         return initialPlacementPopup;
     }
 
+    /** The menu may only mutate the setting while the server's developer gate is active. */
+    static boolean canToggle(boolean developerMode, boolean operator) {
+        return developerMode && operator;
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (id != 0) {
-            return false;
-        }
         if (!(player instanceof ServerPlayer server)) {
-            return true;
+            // The client only dispatches the button to the server.
+            return id == 0;
         }
-        if (!server.hasPermissions(4)) {
+        if (id != 0 || !canToggle(DevUiSettings.developerCommandsEnabled(), server.hasPermissions(4))) {
+            // A rejected click must also repair any stale displayed client state.
+            DevUiSettings.sync(server);
             return false;
         }
         DevUiSettings.togglePlacementPopup(server);
@@ -84,7 +89,14 @@ public final class DevSettingsMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return !(player instanceof ServerPlayer server) || server.hasPermissions(4);
+        if (!(player instanceof ServerPlayer server)) {
+            return true;
+        }
+        boolean valid = canToggle(DevUiSettings.developerCommandsEnabled(), server.hasPermissions(4));
+        if (!valid) {
+            DevUiSettings.sync(server);
+        }
+        return valid;
     }
 
     @Override
