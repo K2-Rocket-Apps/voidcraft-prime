@@ -142,7 +142,7 @@ class TacticalReadinessProjectionTest {
     }
 
     @Test
-    @DisplayName("tractor rows are slots 1 up, two at most, and name the held hull only by the seat's own token")
+    @DisplayName("tractor rows are slots 1 up, six at most, and name the held hull only by the seat's own token")
     void tractorRowInvariants() {
         TractorEmitterReadiness designated = TacticalReadinessFixtures.pulling(1, FireTargetRelation.DESIGNATED, 7L);
         TractorEmitterReadiness idle = TacticalReadinessFixtures.idleTractor(2);
@@ -161,8 +161,12 @@ class TacticalReadinessProjectionTest {
                 .withTractors(List.of(designated, idle), 4, 5), "more omitted emitters holding than omitted");
         assertThrows(IllegalArgumentException.class, () -> TacticalReadinessProjection.unarmed()
                 .withTractors(List.of(designated, idle), 4, -1), "a negative holding count");
-        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessFixtures.idleTractor(3),
-                "no third row");
+        assertEquals(3, TacticalReadinessFixtures.idleTractor(3).slot(),
+                "Operations may display the third emitter");
+        assertEquals(6, TacticalReadinessFixtures.idleTractor(6).slot(),
+                "the sixth emitter is the last supported slot");
+        assertThrows(IllegalArgumentException.class, () -> TacticalReadinessFixtures.idleTractor(7),
+                "no seventh row");
         assertThrows(IllegalArgumentException.class, () -> new TractorEmitterReadiness(1, ComponentGrade.STANDARD,
                 true, false, Optional.of(TractorMode.HOLD), 500, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
                 FireTargetRelation.UNIDENTIFIED, Optional.of(new ContactToken(3L)), 10, 0, Optional.empty()),
