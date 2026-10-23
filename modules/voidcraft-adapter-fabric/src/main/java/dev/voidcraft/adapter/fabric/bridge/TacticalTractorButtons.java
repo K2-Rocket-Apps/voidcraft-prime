@@ -12,7 +12,7 @@ import java.util.Optional;
  * which emitter to hold, pull, push, let go, work weaker or harder, tow, dock, or tow shorter or longer.
  *
  * <p>The Tractor page has ten keys for each of the emitters a readiness report carries
- * ({@link TacticalReadinessProjection#MAXIMUM_TRACTORS}, T1 and T2), in the negative range the bank keys
+ * (T1 and T2), in the negative range the bank keys
  * left free below {@link TacticalBankButtons#LOWEST}. The first six of each emitter's keys are the first
  * block: T1's are {@code -109} (hold) to {@code -114} (stronger), T2's {@code -115} to {@code -120}, in
  * {@link Key} order. The last four came later (ADR-0081) and are the second block, so the first block's ids
