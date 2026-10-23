@@ -129,6 +129,28 @@ class TractorReadinessRowsTest {
     }
 
     @Test
+    void operationsCanReadSixEmittersWhileTacticalKeepsTwo() {
+        List<TractorViews.Emitter> emitters = new ArrayList<>();
+        for (long key = 40L; key < 48L; key++) {
+            Optional<TractorViews.Link> held = key == 47L
+                    ? Optional.of(link(TractorMode.HOLD, 20.0, 0.0)) : Optional.empty();
+            emitters.add(emitter(key, held, 0, 0, ThermalAlarmLevel.NOMINAL,
+                    Optional.empty(), Optional.empty()));
+        }
+        TractorReadinessRows.Rows operations = TractorReadinessRows.of(emitters,
+                ship -> { throw new AssertionError("only the unreported T8 holds anything"); }, false, 6);
+        assertEquals(List.of(1, 2, 3, 4, 5, 6),
+                operations.rows().stream().map(TractorEmitterReadiness::slot).toList());
+        assertEquals(2, operations.omitted());
+        assertEquals(1, operations.omittedHolding());
+        TractorReadinessRows.Rows tactical = TractorReadinessRows.of(emitters,
+                ship -> { throw new AssertionError("only the unreported T8 holds anything"); });
+        assertEquals(2, tactical.rows().size());
+        assertEquals(6, tactical.omitted());
+        assertEquals(1, tactical.omittedHolding());
+    }
+
+    @Test
     @DisplayName("each weapons seat gets its own rows, the same beam named by each seat's own sighting")
     void eachSeatGetsItsOwnRows() {
         TacticalArmamentFixture fixture = new TacticalArmamentFixture();
