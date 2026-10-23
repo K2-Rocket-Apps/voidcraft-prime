@@ -1,6 +1,7 @@
 # Issue #518: external Helm camera obstruction
 
 Issue: [#518](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/518). Target branch: `develop`.
+PR: [#519](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/519).
 Camera contract: [ADR-0099](../../docs/decisions/0099-helm-flight-view.md), collision correction.
 
 ## Cause and correction
@@ -99,6 +100,12 @@ comparisons in `checkAssetPipeline` and `checkBridgeScreens`. No unrelated gener
 evidence was rewritten. Linux CI remains the clean-checkout full-build check.
 Regenerating the chair manifests in a temporary directory confirms that all four equal the committed
 files after LF normalization: [`chair-baseline.txt`](chair-baseline.txt).
+
+The broad local run and live evidence describe camera commit `f8b7446e`, based on develop `e06fcfe1`.
+Develop then advanced by four unrelated settings/tractor commits to `51bd6ee7`, merged without conflicts.
+The camera source is unchanged by that integration. Focused gates are re-run on the integrated branch;
+all 30 tests, architecture, packaging, pins and evidence checks passed again
+([`integrated.txt`](integrated.txt)). Linux PR CI checks the combined tree.
 
 The final targeted command passed all 30 tests, after the client-thread disconnect correction:
 

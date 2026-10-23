@@ -30,4 +30,5 @@ and the post-mount culling hook. Keep ordinary rendering and physics unchanged.
   `GameRendererSeatChaseMixin`, preserving normal views and look-at framing.
 - [x] Run focused tests, `gradlew.bat build`, client/dedicated runtime checks and independent review.
   Re-run any corrections. Document root cause, evidence and limitations in the issue's verification folder.
-- [ ] Commit, push and open a PR against `develop`. Close #518 only after its required evidence is complete.
+- [x] Commit, push and open a PR against `develop` ([#519](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/519)).
+  Close #518 only after its required evidence is complete.

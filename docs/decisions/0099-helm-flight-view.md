@@ -63,7 +63,8 @@ half her length ahead of her (`ChaseCamera`).
   pose was right, but the pilot stands in her artificial gravity on her bridge, and the gravity view hook turned
   the view by her heading a second time.
 
-**Collision correction (Issue [#518](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/518)).** Both this
+**Collision correction (Issue [#518](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/518),
+PR [#519](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/519)).** Both this
 view and ADR-0129's seated chase view previously installed their ideal eye after vanilla/VS camera collision.
 An eye inside a foreign hollow hull saw its interior through backface-culled plating. This is a positioning bug;
 the correction changes no mesh, depth state, ship physics or culling policy.
