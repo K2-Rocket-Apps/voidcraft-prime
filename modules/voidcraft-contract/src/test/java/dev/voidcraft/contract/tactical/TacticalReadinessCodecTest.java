@@ -264,7 +264,7 @@ class TacticalReadinessCodecTest {
                 "a held hull's relation on a beam that holds nothing");
         byte[] count = encoded.clone();
         count[FIRST_TRACTOR_ROW - 2] = (byte) (TacticalReadinessProjection.MAXIMUM_TRACTORS + 1);
-        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past two rows");
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past six rows");
         byte[] omitted = encoded.clone();
         omitted[FIRST_TRACTOR_ROW - 1] = 1;
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(omitted),
