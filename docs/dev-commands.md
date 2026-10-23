@@ -47,6 +47,14 @@ Two independent gates, both required:
    ancestor's `requires` predicate to pass before a leaf is reachable, so this one check on the
    root gates every command beneath it.
 
+The optional `/voidcraftdev setting` panel stores each player's block-placement popup preference
+in the world. **The saved preference is ignored whenever developer commands are disabled**:
+the default orientation picker remains ON, even after a restart from a developer-enabled
+world where the player had switched it OFF. Switching developer commands back ON restores
+that player's saved preference. The client always waits for the server's acknowledgement
+before changing the popup switch. Rejected requests send back the effective server state;
+ordinary placement and the empty-hand sneak-right-click orientation editor remain separate.
+
 Never set `-Dvoidcraft.devCommands=true` on a server reachable by anyone other than a developer.
 The server logs a `WARN` line naming the flag on startup when it is enabled, so an operator
 reviewing logs can see it was turned on.
