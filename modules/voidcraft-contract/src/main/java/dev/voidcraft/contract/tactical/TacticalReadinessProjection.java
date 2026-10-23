@@ -102,10 +102,10 @@ public record TacticalReadinessProjection(
     public static final int DISPLAY_STEP_PERMILLE = 50;
 
     /**
-     * The most tractor rows one report carries: the emitters the Tractor page has keys for. Two, as the
-     * tractor plan's view shows, and as the armament channel's per-observer budget leaves room for.
+     * Up to six tractor rows for the Operations console. Tactical's legacy projection still
+     * carries two rows, preserving its per-observer bandwidth bound.
      */
-    public static final int MAXIMUM_TRACTORS = 2;
+    public static final int MAXIMUM_TRACTORS = 6;
 
     /** The largest omitted tractor count: the byte it rides as. */
     public static final int MAXIMUM_OMITTED_TRACTORS = 255;
@@ -128,7 +128,7 @@ public record TacticalReadinessProjection(
             }
         }
         requireRange(omittedTractors, 0, MAXIMUM_OMITTED_TRACTORS, "omittedTractors");
-        if (omittedTractors > 0 && tractors.size() < MAXIMUM_TRACTORS) {
+        if (omittedTractors > 0 && tractors.size() < 2) {
             throw new IllegalArgumentException("a list only omits rows once it is full");
         }
         requireRange(omittedTractorsHolding, 0, omittedTractors, "omittedTractorsHolding");
