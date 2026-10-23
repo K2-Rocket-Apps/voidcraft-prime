@@ -111,8 +111,10 @@ public final class DevSettingsScreen extends AbstractContainerScreen<DevSettings
             graphics.renderOutline(leftPos + 10, y, WIDTH - 20, 24, 0xFF2C4E66);
             graphics.drawString(font, LABELS[index], leftPos + 17, y + 8, TEXT, false);
         }
-        graphics.drawString(font, "OFF places directional blocks normally; sneak-right-click still turns them.",
+        graphics.drawString(font, "Popup OFF: place directional blocks normally.",
                 leftPos + 12, topPos + 201, MUTED, false);
+        graphics.drawString(font, "Sneak-right-click still opens the block orientation editor.",
+                leftPos + 12, topPos + 212, MUTED, false);
     }
 
     @Override
