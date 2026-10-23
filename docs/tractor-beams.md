@@ -140,6 +140,14 @@ press. A towing emitter reads `TOW n m`, a docking one `DOCK n m` and then `DOCK
 `HELD`, both, or `—`. See [`tactical-console.md`](tactical-console.md) ("Tractor beams") and
 [`helm-console.md`](helm-console.md).
 
+**Operations emitter pages.** NEXT EMITTERS below the first two rows cycles through
+T1-T2, T3-T4 and T5-T6, wrapping to the first pair. The page label shows the real emitter
+slot and total. The server synchronizes each player's open menu page and maps the existing
+two tractor key IDs to the selected slots, so Hold, Pull, Push, Release, Tow, Dock, strength
+and length work on the displayed pair. Tactical's original two-row report and IDs are
+unchanged. Operations receives at most six detailed rows; use the developer command below
+for any emitter after T6.
+
 The developer command uses the same pipeline from a server seat at the ship's Tactical console, and
 reaches any emitter, not only T1 and T2:
 
