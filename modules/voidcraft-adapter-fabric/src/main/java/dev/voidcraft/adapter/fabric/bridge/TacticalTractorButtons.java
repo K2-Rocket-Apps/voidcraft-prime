@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
-import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
@@ -83,7 +82,7 @@ public final class TacticalTractorButtons {
     }
 
     /** How many emitters have keys: the rows a readiness report carries. */
-    public static final int SLOTS = TacticalReadinessProjection.MAXIMUM_TRACTORS;
+    public static final int SLOTS = 2;
 
     /** How many keys each emitter has. */
     public static final int KEYS_PER_SLOT = Key.values().length;
@@ -159,14 +158,29 @@ public final class TacticalTractorButtons {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(role, "role");
+        return pressFor(buttonId, source, session, ship, role, 0);
+    }
+
+    /** Reuse the pinned T1/T2 button ids for a different Operations page on the server. */
+    public static Optional<TacticalFirePresets.Press> pressFor(
+            int buttonId, BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role,
+            int slotOffset) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        if (slotOffset < 0 || slotOffset % SLOTS != 0) {
+            throw new IllegalArgumentException("tractor page offset must be nonnegative and aligned");
+        }
         return keyOf(buttonId).map(pressed -> {
+            int slot = pressed.slot() + slotOffset;
             if (pressed.key().mode().isPresent()) {
-                return TractorPresets.mode(source, session, ship, role, pressed.slot(), pressed.key().mode().get());
+                return TractorPresets.mode(source, session, ship, role, slot, pressed.key().mode().get());
             }
             if (pressed.key().lengthStep() != 0) {
-                return TractorPresets.towLengthStep(source, ship, pressed.slot(), pressed.key().lengthStep());
+                return TractorPresets.towLengthStep(source, ship, slot, pressed.key().lengthStep());
             }
-            return TractorPresets.strengthStep(source, ship, pressed.slot(), pressed.key().step());
+            return TractorPresets.strengthStep(source, ship, slot, pressed.key().step());
         });
     }
 
