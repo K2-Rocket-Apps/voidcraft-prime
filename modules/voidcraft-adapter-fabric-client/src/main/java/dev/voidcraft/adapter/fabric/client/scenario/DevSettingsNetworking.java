@@ -15,8 +15,6 @@ public final class DevSettingsNetworking {
             boolean enabled = buf.readBoolean();
             client.execute(() -> DevUiSettings.setClientPopupEnabled(enabled));
         });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
-                client.execute(DevUiSettings::resetClient));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 client.execute(DevUiSettings::resetClient));
     }
