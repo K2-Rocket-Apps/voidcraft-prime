@@ -6,7 +6,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
-import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
@@ -48,7 +47,7 @@ public abstract class GameRendererSeatChaseMixin {
             Matrix4f projection, Operation<Void> original) {
         // The seated chase view; and the Helm flight view too, should a rider ever open it, since the mount would win
         // over it the same way.
-        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera().or(SeatChaseView::camera);
+        Optional<ChaseCamera.Pose> chase = HelmFlightView.resolvedCamera();
         if (chase.isEmpty()) {
             original.call(levelRenderer, poseStack, position, projection);
             return;

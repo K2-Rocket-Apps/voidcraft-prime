@@ -1,16 +1,24 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.ChaseCamera;
+import dev.voidcraft.client.helm.ChaseCameraBoom;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
@@ -45,12 +53,19 @@ public final class HelmFlightView {
     private static boolean on;
     /** Whether this frame's camera is the chase camera: what the view, hand and crosshair hooks read. */
     private static boolean chasing;
+    private static Optional<ChaseCamera.Pose> resolvedCamera = Optional.empty();
+    private static final ChaseCameraBoom BOOM = new ChaseCameraBoom();
+    private static Level cameraLevel;
+    private static long cameraShip;
 
     private HelmFlightView() {
     }
 
     /** Registers the view's keys; once, from the client bootstrap. */
     public static void register() {
+        // Title-screen frames no longer run Camera.setup: release the last level and chase frame on disconnect.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                client.execute(() -> resolvedCamera(Optional.empty())));
         toggle = key("key.voidcraft.helm.flight_view", GLFW.GLFW_KEY_V);
         yawLeft = key("key.voidcraft.helm.yaw_left", GLFW.GLFW_KEY_LEFT);
         yawRight = key("key.voidcraft.helm.yaw_right", GLFW.GLFW_KEY_RIGHT);
@@ -135,10 +150,20 @@ public final class HelmFlightView {
     /**
      * Records whether this frame's camera is the chase camera; the camera's own setup calls it.
      *
-     * @param value whether it is
+     * @param pose the collision-resolved pose, absent for a normal view
      */
-    public static void chasing(boolean value) {
-        chasing = value;
+    public static void resolvedCamera(Optional<ChaseCamera.Pose> pose) {
+        resolvedCamera = pose;
+        chasing = pose.isPresent();
+        if (pose.isEmpty()) {
+            BOOM.reset();
+            cameraLevel = null;
+        }
+    }
+
+    /** The setup hook's answer, reused after VS mounts the camera without a second query or smoothing step. */
+    public static Optional<ChaseCamera.Pose> resolvedCamera() {
+        return resolvedCamera;
     }
 
     /**
@@ -262,7 +287,34 @@ public final class HelmFlightView {
         // Ship-local +Z is her bow (ADR-0015), so her length is her extent along it.
         Vector3d forward = transform.get().transformDirection(new Vector3d(0, 0, 1)).normalize();
         double length = blocks.max().z() - blocks.min().z() + 1;
-        return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, length));
+        if (cameraLevel != client.level || cameraShip != ship.get()) {
+            BOOM.reset();
+            cameraLevel = client.level;
+            cameraShip = ship.get();
+        }
+        ChaseCamera.Pose ideal = ChaseCamera.behind(centre.x, centre.y, centre.z,
+                forward.x, forward.y, forward.z, length);
+        Vec3 pivot = new Vec3(centre.x, centre.y, centre.z);
+        Vec3 eye = new Vec3(ideal.x(), ideal.y(), ideal.z());
+        // GameRenderer has installed this frame's world projection before Camera.setup, including dynamic FOV.
+        double radius = CameraCollisionGeometry.nearPlaneRadius(RenderSystem.getProjectionMatrix());
+        AABB bounds = new AABB(blocks.min().x(), blocks.min().y(), blocks.min().z(),
+                (double) blocks.max().x() + 1, (double) blocks.max().y() + 1, (double) blocks.max().z() + 1);
+        double outside = CameraCollisionGeometry.exteriorFraction(pivot, eye, radius, transform.get(), bounds);
+        Vec3 anchor = pivot.lerp(eye, outside);
+        double full = Math.max(1, outside + 0.25 / pivot.distanceTo(eye));
+        eye = pivot.lerp(eye, full);
+        double clear = VsChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
+        if (clear <= 0 || !Double.isFinite(clear)) {
+            // Another hull can cover the anchor itself. Never install an embedded exterior eye in that case.
+            return Optional.empty();
+        }
+        double span = anchor.distanceTo(eye);
+        double safe = clear == 1 ? span : Math.max(0, span * clear - 0.01);
+        double extension = BOOM.update(safe, System.nanoTime() / 1e9);
+        double distance = ideal.distance() * (outside + (full - outside) * extension / span);
+        return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z,
+                forward.x, forward.y, forward.z, length, distance));
     }
 
     /**
