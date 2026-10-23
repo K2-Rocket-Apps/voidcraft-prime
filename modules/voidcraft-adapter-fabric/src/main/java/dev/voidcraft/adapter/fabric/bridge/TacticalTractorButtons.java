@@ -142,6 +142,14 @@ public final class TacticalTractorButtons {
                 Key.values()[FIRST_BLOCK_KEYS + offset % SECOND_BLOCK_KEYS]));
     }
 
+    /** The unchanged key ID, mapped to the server-synchronized Operations page. */
+    public static Optional<Pressed> pageKeyOf(int buttonId, int slotOffset) {
+        if (slotOffset < 0 || slotOffset % SLOTS != 0) {
+            throw new IllegalArgumentException("tractor page offset must be nonnegative and aligned");
+        }
+        return keyOf(buttonId).map(pressed -> new Pressed(pressed.slot() + slotOffset, pressed.key()));
+    }
+
     /**
      * The envelope body one press asks for, decided on the server.
      *
@@ -169,11 +177,8 @@ public final class TacticalTractorButtons {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(role, "role");
-        if (slotOffset < 0 || slotOffset % SLOTS != 0) {
-            throw new IllegalArgumentException("tractor page offset must be nonnegative and aligned");
-        }
-        return keyOf(buttonId).map(pressed -> {
-            int slot = pressed.slot() + slotOffset;
+        return pageKeyOf(buttonId, slotOffset).map(pressed -> {
+            int slot = pressed.slot();
             if (pressed.key().mode().isPresent()) {
                 return TractorPresets.mode(source, session, ship, role, slot, pressed.key().mode().get());
             }
