@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -8,7 +9,6 @@ import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalTractorView;
-import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.network.chat.Component;
@@ -34,8 +34,8 @@ public final class TacticalTractorPanel {
     /** The height of the page's keys, as the Banks page's. */
     public static final int KEY_HEIGHT = TacticalBanksPanel.BIG_BUTTON_HEIGHT;
 
-    /** Emitter blocks a page shows: the rows a readiness report carries. */
-    public static final int EMITTERS = TacticalReadinessProjection.MAXIMUM_TRACTORS;
+    /** Two emitter blocks per page, including when Operations receives six rows in its report. */
+    public static final int EMITTERS = TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS;
 
     static final int ROW = TacticalConsolePanel.ROW;
     static final int GAP = 4;

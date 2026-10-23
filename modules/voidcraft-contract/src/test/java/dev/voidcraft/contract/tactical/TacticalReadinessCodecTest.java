@@ -193,6 +193,15 @@ class TacticalReadinessCodecTest {
     private static final int FIRST_TRACTOR_ROW = 4 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1;
 
     @Test
+    void sixOperationsTractorRowsRoundTrip() {
+        List<TractorEmitterReadiness> rows = java.util.stream.IntStream.rangeClosed(1, 6)
+                .mapToObj(TacticalReadinessFixtures::idleTractor).toList();
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(rows, 0);
+        assertEquals(6, codec.decode(codec.encode(report)).tractors().size());
+        assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    @Test
     @DisplayName("version 4: a tractor row is six packed bytes, and the seat's own token only when it names one")
     void tractorRowLayout() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
@@ -255,7 +264,7 @@ class TacticalReadinessCodecTest {
                 "a held hull's relation on a beam that holds nothing");
         byte[] count = encoded.clone();
         count[FIRST_TRACTOR_ROW - 2] = (byte) (TacticalReadinessProjection.MAXIMUM_TRACTORS + 1);
-        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past two rows");
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past six rows");
         byte[] omitted = encoded.clone();
         omitted[FIRST_TRACTOR_ROW - 1] = 1;
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(omitted),

@@ -504,6 +504,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.devcommand.DevUiSettings.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
@@ -513,6 +514,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
         dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
+        dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.registerAll();
         LauncherRegistrations.registerAll();
         PointDefenseRegistrations.registerAll();
         TractorRegistrations.registerAll();

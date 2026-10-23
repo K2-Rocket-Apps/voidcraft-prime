@@ -47,6 +47,14 @@ Two independent gates, both required:
    ancestor's `requires` predicate to pass before a leaf is reachable, so this one check on the
    root gates every command beneath it.
 
+The optional `/voidcraftdev setting` panel stores each player's block-placement popup preference
+in the world. **The saved preference is ignored whenever developer commands are disabled**:
+the default orientation picker remains ON, even after a restart from a developer-enabled
+world where the player had switched it OFF. Switching developer commands back ON restores
+that player's saved preference. The client always waits for the server's acknowledgement
+before changing the popup switch. Rejected requests send back the effective server state;
+ordinary placement and the empty-hand sneak-right-click orientation editor remain separate.
+
 Never set `-Dvoidcraft.devCommands=true` on a server reachable by anyone other than a developer.
 The server logs a `WARN` line naming the flag on startup when it is enabled, so an operator
 reviewing logs can see it was turned on.
@@ -138,6 +146,7 @@ each `component#N`.
 
 | Command | What it does |
 |---|---|
+| `/voidcraftdev setting` (also `settings`) | Opens the Voidcraft-styled personal developer settings panel. The **Orientation popup on block placement** switch defaults ON; OFF places directional Voidcraft blocks normally, using the facing from the vanilla placement context. It does **not** disable the separate sneak-right-click/empty-hand editor on an already placed block. The other switches operate existing client accessibility controls: reduced motion, reduced flashing, color-safe palette, and text labels. Player popup choices persist in `<world>/voidcraft/dev-ui-settings.json` and synchronize when joining; client accessibility choices persist in `config/voidcraft-accessibility.json`. Player-only, level 4, and requires `-Dvoidcraft.devCommands=true`. |
 | `/voidcraftdev ship list` | Lists every currently active ship id. |
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |

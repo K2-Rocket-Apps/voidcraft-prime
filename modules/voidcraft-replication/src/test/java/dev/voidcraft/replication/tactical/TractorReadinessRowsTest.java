@@ -37,10 +37,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #276 (tractor T4): a seat's tractor rows are its hull's first two emitters in slot order, each
- * quantised to what the console shows, and a held hull goes in as a ship key and comes out only as the
- * seat's own sighting of it; the coordinator gives every weapons seat its own rows and a seat without
- * {@code WEAPONS} none.
+ * Issue #276 (tractor T4): Tactical has two rows and Operations can report six, each in slot
+ * order and quantised to what the console shows. A held hull is identified only by the seat's own
+ * sighting; the coordinator gives every weapons seat its own rows and a seat without {@code WEAPONS} none.
  */
 class TractorReadinessRowsTest {
 
@@ -120,12 +119,35 @@ class TractorReadinessRowsTest {
         TractorReadinessRows.Rows rows = TractorReadinessRows.of(emitters, ship -> {
             throw new AssertionError("an omitted beam's hull is counted, never named");
         });
-        assertEquals(TacticalReadinessProjection.MAXIMUM_TRACTORS, rows.rows().size());
+        assertEquals(TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS, rows.rows().size());
         assertEquals(List.of(1, 2), rows.rows().stream().map(TractorEmitterReadiness::slot).toList());
         assertEquals(3, rows.omitted());
         assertEquals(1, rows.omittedHolding(), "the tow on T4 still reaches the page's cue");
         assertEquals(0, TractorReadinessRows.NONE.omitted());
         assertEquals(0, TractorReadinessRows.NONE.omittedHolding());
+    }
+
+    @Test
+    void operationsCanReadSixEmittersWhileTacticalKeepsTwo() {
+        List<TractorViews.Emitter> emitters = new ArrayList<>();
+        for (long key = 40L; key < 48L; key++) {
+            Optional<TractorViews.Link> held = key == 47L
+                    ? Optional.of(link(TractorMode.HOLD, 20.0, 0.0)) : Optional.empty();
+            emitters.add(emitter(key, held, 0, 0, ThermalAlarmLevel.NOMINAL,
+                    Optional.empty(), Optional.empty()));
+        }
+        TractorReadinessRows.Rows operations = TractorReadinessRows.of(emitters,
+                ship -> { throw new AssertionError("only the unreported T8 holds anything"); }, false, 6);
+        assertEquals(TacticalReadinessProjection.MAXIMUM_TRACTORS, operations.rows().size());
+        assertEquals(List.of(1, 2, 3, 4, 5, 6),
+                operations.rows().stream().map(TractorEmitterReadiness::slot).toList());
+        assertEquals(2, operations.omitted());
+        assertEquals(1, operations.omittedHolding());
+        TractorReadinessRows.Rows tactical = TractorReadinessRows.of(emitters,
+                ship -> { throw new AssertionError("only the unreported T8 holds anything"); });
+        assertEquals(TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS, tactical.rows().size());
+        assertEquals(6, tactical.omitted());
+        assertEquals(1, tactical.omittedHolding());
     }
 
     @Test
