@@ -84,6 +84,11 @@ public final class DevUiSettings {
         clientPopupEnabled = enabled;
     }
 
+    /** The current client-side copy of the placement preference. */
+    public static boolean clientPlacementPopupEnabled() {
+        return clientPopupEnabled;
+    }
+
     /** Clears a previous server's setting before connecting to another server. */
     public static void resetClient() {
         clientPopupEnabled = true;
