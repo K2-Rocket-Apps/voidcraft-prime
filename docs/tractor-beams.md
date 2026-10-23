@@ -129,8 +129,8 @@ future crew.
 
 At the console, a beam is operated from the **Operations console** ([ADR-0119](decisions/0119-operations-console.md);
 until then it was the Tactical console's Tractor page, Tractor T4, Issue #276). Its **Next target** and **Release**
-keys set that seat's own designation, which is what an engage key aims at. It shows the hull's first
-two emitters, T1 and T2, each with its state, what it holds (by this seat's own contact token, or
+keys set that seat's own designation, which is what an engage key aims at. It shows two emitters per page (initially T1 and T2, then T3/T4 and T5/T6
+through NEXT EMITTERS), each with its state, what it holds (by this seat's own contact token, or
 `UNKNOWN (no contact)`), the beam's length, strain, strength, power, heat and the reason it last
 refused or let go, and ten keys each: **Hold**, **Pull**, **Push**, **Release**, **-10%**, **+10%**,
 and (Issue #289) **Tow**, **Dock**, **-5 m** and **+5 m**. The engage keys aim at the seat's own
