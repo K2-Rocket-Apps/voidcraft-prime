@@ -87,7 +87,8 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("voidcraftdev")
                 .requires(source -> source.hasPermission(REQUIRED_PERMISSION_LEVEL))
-                .then(settingsCommands())
+                .then(settingsCommands("setting"))
+                .then(settingsCommands("settings"))
                 .then(shipCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
@@ -115,8 +116,8 @@ public final class DevCommands {
     // developer settings
     // -----------------------------------------------------------------
 
-    private static LiteralArgumentBuilder<CommandSourceStack> settingsCommands() {
-        return Commands.literal("settings").executes(ctx -> {
+    private static LiteralArgumentBuilder<CommandSourceStack> settingsCommands(String name) {
+        return Commands.literal(name).executes(ctx -> {
             try {
                 ServerPlayer player = ctx.getSource().getPlayerOrException();
                 player.openMenu(DevSettingsMenu.factory(player));
