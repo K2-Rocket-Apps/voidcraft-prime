@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
-import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
@@ -13,7 +12,7 @@ import java.util.Optional;
  * which emitter to hold, pull, push, let go, work weaker or harder, tow, dock, or tow shorter or longer.
  *
  * <p>The Tractor page has ten keys for each of the emitters a readiness report carries
- * ({@link TacticalReadinessProjection#MAXIMUM_TRACTORS}, T1 and T2), in the negative range the bank keys
+ * (T1 and T2), in the negative range the bank keys
  * left free below {@link TacticalBankButtons#LOWEST}. The first six of each emitter's keys are the first
  * block: T1's are {@code -109} (hold) to {@code -114} (stronger), T2's {@code -115} to {@code -120}, in
  * {@link Key} order. The last four came later (ADR-0081) and are the second block, so the first block's ids
@@ -83,7 +82,7 @@ public final class TacticalTractorButtons {
     }
 
     /** How many emitters have keys: the rows a readiness report carries. */
-    public static final int SLOTS = TacticalReadinessProjection.MAXIMUM_TRACTORS;
+    public static final int SLOTS = 2;
 
     /** How many keys each emitter has. */
     public static final int KEYS_PER_SLOT = Key.values().length;
@@ -143,6 +142,14 @@ public final class TacticalTractorButtons {
                 Key.values()[FIRST_BLOCK_KEYS + offset % SECOND_BLOCK_KEYS]));
     }
 
+    /** The unchanged key ID, mapped to the server-synchronized Operations page. */
+    public static Optional<Pressed> pageKeyOf(int buttonId, int slotOffset) {
+        if (slotOffset < 0 || slotOffset % SLOTS != 0) {
+            throw new IllegalArgumentException("tractor page offset must be nonnegative and aligned");
+        }
+        return keyOf(buttonId).map(pressed -> new Pressed(pressed.slot() + slotOffset, pressed.key()));
+    }
+
     /**
      * The envelope body one press asks for, decided on the server.
      *
@@ -159,14 +166,26 @@ public final class TacticalTractorButtons {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(role, "role");
-        return keyOf(buttonId).map(pressed -> {
+        return pressFor(buttonId, source, session, ship, role, 0);
+    }
+
+    /** Reuse the pinned T1/T2 button ids for a different Operations page on the server. */
+    public static Optional<TacticalFirePresets.Press> pressFor(
+            int buttonId, BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role,
+            int slotOffset) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        return pageKeyOf(buttonId, slotOffset).map(pressed -> {
+            int slot = pressed.slot();
             if (pressed.key().mode().isPresent()) {
-                return TractorPresets.mode(source, session, ship, role, pressed.slot(), pressed.key().mode().get());
+                return TractorPresets.mode(source, session, ship, role, slot, pressed.key().mode().get());
             }
             if (pressed.key().lengthStep() != 0) {
-                return TractorPresets.towLengthStep(source, ship, pressed.slot(), pressed.key().lengthStep());
+                return TractorPresets.towLengthStep(source, ship, slot, pressed.key().lengthStep());
             }
-            return TractorPresets.strengthStep(source, ship, pressed.slot(), pressed.key().step());
+            return TractorPresets.strengthStep(source, ship, slot, pressed.key().step());
         });
     }
 

@@ -8,7 +8,6 @@ import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalTractorView;
-import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.network.chat.Component;
@@ -35,7 +34,7 @@ public final class TacticalTractorPanel {
     public static final int KEY_HEIGHT = TacticalBanksPanel.BIG_BUTTON_HEIGHT;
 
     /** Emitter blocks a page shows: the rows a readiness report carries. */
-    public static final int EMITTERS = TacticalReadinessProjection.MAXIMUM_TRACTORS;
+    public static final int EMITTERS = 2;
 
     static final int ROW = TacticalConsolePanel.ROW;
     static final int GAP = 4;

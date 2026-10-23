@@ -43,7 +43,7 @@ public final class TractorReadinessRows {
      * @return the rows, the omitted count, and how many of the omitted hold a hull
      */
     public static Rows of(List<TractorViews.Emitter> emitters, Function<ShipKey, SeatContacts.Sighting> identify) {
-        return of(emitters, identify, false);
+        return of(emitters, identify, false, 2);
     }
 
     /**
@@ -57,12 +57,21 @@ public final class TractorReadinessRows {
      */
     public static Rows of(List<TractorViews.Emitter> emitters, Function<ShipKey, SeatContacts.Sighting> identify,
             boolean aimsAtDesignation) {
+        return of(emitters, identify, aimsAtDesignation, 2);
+    }
+
+    /** Operations can page through six rows; Tactical retains its original two-row budget. */
+    public static Rows of(List<TractorViews.Emitter> emitters, Function<ShipKey, SeatContacts.Sighting> identify,
+            boolean aimsAtDesignation, int maximumRows) {
         Objects.requireNonNull(emitters, "emitters");
         Objects.requireNonNull(identify, "identify");
-        List<TractorEmitterReadiness> rows = new ArrayList<>(TacticalReadinessProjection.MAXIMUM_TRACTORS);
+        if (maximumRows < 1 || maximumRows > TacticalReadinessProjection.MAXIMUM_TRACTORS) {
+            throw new IllegalArgumentException("unsupported tractor readiness row limit");
+        }
+        List<TractorEmitterReadiness> rows = new ArrayList<>(maximumRows);
         int holding = 0;
         for (TractorViews.Emitter emitter : emitters) {
-            if (rows.size() < TacticalReadinessProjection.MAXIMUM_TRACTORS) {
+            if (rows.size() < maximumRows) {
                 rows.add(rowOf(rows.size() + 1, emitter, identify, aimsAtDesignation));
             } else if (emitter.link().isPresent()) {
                 // Counted, never named: the seat is not asked who an omitted beam holds.

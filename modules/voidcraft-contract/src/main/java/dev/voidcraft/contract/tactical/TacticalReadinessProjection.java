@@ -51,8 +51,8 @@ import java.util.Objects;
  *     every {@code bearing} flag and bank count means something (Issue #272, ADR-0071); when false
  *     nothing bears
  * <p><b>Tractor emitters</b> (version 3; Issue #276, tractor T4). The hull's first
- * {@link #MAXIMUM_TRACTORS} tractor emitters in slot order — the ones the console's Tractor page has keys
- * for — how many more it has, and how many of those hold a hull, so the page's engaged cue covers every
+ * {@link #MAXIMUM_TRACTORS} tractor emitters in slot order for Operations (or just the first two for
+ * the legacy Tactical view), how many more it has, and how many of those hold a hull, so the cue covers every
  * beam. A held hull is named only by this seat's own contact token for it, so the tractor rows, like the
  * bearings, are per seat.
  *
@@ -102,10 +102,10 @@ public record TacticalReadinessProjection(
     public static final int DISPLAY_STEP_PERMILLE = 50;
 
     /**
-     * The most tractor rows one report carries: the emitters the Tractor page has keys for. Two, as the
-     * tractor plan's view shows, and as the armament channel's per-observer budget leaves room for.
+     * Up to six tractor rows for the Operations console. Tactical's legacy projection still
+     * carries two rows, preserving its per-observer bandwidth bound.
      */
-    public static final int MAXIMUM_TRACTORS = 2;
+    public static final int MAXIMUM_TRACTORS = 6;
 
     /** The largest omitted tractor count: the byte it rides as. */
     public static final int MAXIMUM_OMITTED_TRACTORS = 255;
@@ -128,7 +128,7 @@ public record TacticalReadinessProjection(
             }
         }
         requireRange(omittedTractors, 0, MAXIMUM_OMITTED_TRACTORS, "omittedTractors");
-        if (omittedTractors > 0 && tractors.size() < MAXIMUM_TRACTORS) {
+        if (omittedTractors > 0 && tractors.size() < 2) {
             throw new IllegalArgumentException("a list only omits rows once it is full");
         }
         requireRange(omittedTractorsHolding, 0, omittedTractors, "omittedTractorsHolding");

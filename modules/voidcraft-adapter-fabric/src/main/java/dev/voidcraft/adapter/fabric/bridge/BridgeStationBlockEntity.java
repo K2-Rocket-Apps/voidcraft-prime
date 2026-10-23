@@ -1117,7 +1117,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param buttonId the button id
      */
     public void handleButton(Player player, int buttonId) {
-        handleButton(player, buttonId, role);
+        handleButton(player, buttonId, role, 0);
+    }
+
+    /** Operations reuses the two existing tractor key IDs for another pair of emitters. */
+    public void handleButton(Player player, int buttonId, int tractorSlotOffset) {
+        handleButton(player, buttonId, role, role.equals(StationRoles.OPERATIONS) ? tractorSlotOffset : 0);
+    }
+
+    /** Number of tractor emitters this console can show, from the authoritative component registry. */
+    public int tractorEmitterCount() {
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        ShipKey ship = host.ship().orElse(null);
+        if (source == null || ship == null) {
+            return 0;
+        }
+        int count = 0;
+        while (count < dev.voidcraft.contract.tactical.TacticalReadinessProjection.MAXIMUM_TRACTORS
+                && source.tractorEmitterComponentKey(ship, count + 1).isPresent()) {
+            count++;
+        }
+        return count;
     }
 
     /**
@@ -1136,11 +1156,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (console.isEmpty() || !SeatPages.works(role, page)) {
             return false;
         }
-        handleButton(player, buttonId, console.orElseThrow());
+        handleButton(player, buttonId, console.orElseThrow(), 0);
         return true;
     }
 
-    private void handleButton(Player player, int buttonId, StationRole page) {
+    private void handleButton(Player player, int buttonId, StationRole page, int tractorSlotOffset) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return;
         }
@@ -1214,7 +1234,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
-                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
         } else {
             // Captain and Damage Control are read-only consoles: their whole detail travels the
             // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
@@ -1679,13 +1699,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTractorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel, 0);
+    }
+
+    private Optional<CommandAcknowledgement> handleTractorButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel, int tractorSlotOffset) {
         BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
         Optional<ShipKey> ship = host.ship();
         if (source == null || ship.isEmpty()) {
             return Optional.empty();
         }
         TacticalFirePresets.Press press =
-                TacticalTractorButtons.pressFor(buttonId, source, session, ship.get(), role).orElseThrow();
+                TacticalTractorButtons.pressFor(buttonId, source, session, ship.get(), role, tractorSlotOffset)
+                        .orElseThrow();
         if (press instanceof TacticalFirePresets.Refused refused) {
             // Said out loud, as a fire key's is: a key for a slot the hull has no emitter in does nothing else.
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
@@ -1811,9 +1838,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     private Optional<CommandAcknowledgement> handleOperationsButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
-            Player player, ServerLevel serverLevel) {
+            Player player, ServerLevel serverLevel, int tractorSlotOffset) {
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
-            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
+            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel,
+                    tractorSlotOffset);
         }
         BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
         ShipKey ship = host.ship().orElse(null);
