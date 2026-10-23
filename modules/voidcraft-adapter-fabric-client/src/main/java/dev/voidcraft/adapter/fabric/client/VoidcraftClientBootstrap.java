@@ -80,6 +80,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.scenario.DevSettingsNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
@@ -97,6 +98,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen::new);
         ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
