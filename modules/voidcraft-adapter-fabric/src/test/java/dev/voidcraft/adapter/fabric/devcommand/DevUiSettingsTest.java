@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -53,6 +54,18 @@ class DevUiSettingsTest {
         assertFalse(DevSettingsMenu.canToggle(false, true));
         assertFalse(DevSettingsMenu.canToggle(true, false));
         assertTrue(DevSettingsMenu.canToggle(true, true));
+
+        AtomicInteger mutations = new AtomicInteger();
+        AtomicInteger corrections = new AtomicInteger();
+        Runnable mutate = mutations::incrementAndGet;
+        Runnable synchronize = corrections::incrementAndGet;
+        assertFalse(DevSettingsMenu.applyButton(0, false, mutate, synchronize));
+        assertFalse(DevSettingsMenu.applyButton(9, true, mutate, synchronize));
+        assertEquals(0, mutations.get(), "rejected buttons must never persist a preference");
+        assertEquals(2, corrections.get(), "each rejection must answer with the authoritative state");
+        assertTrue(DevSettingsMenu.applyButton(0, true, mutate, synchronize));
+        assertEquals(1, mutations.get());
+        assertEquals(2, corrections.get());
 
         UUID player = UUID.randomUUID();
         Set<UUID> disabled = Set.of(player);
