@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -45,6 +46,7 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
     private final TacticalTractorControls tractor = new TacticalTractorControls();
     private TractorInputs lastInputs;
     private TacticalTractorView lastView;
+    private Button nextEmitters;
 
     /**
      * @param menu the synced menu
@@ -75,6 +77,13 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
                 .bounds(right - 2 * TARGET_KEY_WIDTH - 4, keyY, TARGET_KEY_WIDTH, TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.operations.next_target.tooltip")))
                 .accent(ACCENT & 0xFFFFFF).build());
+        nextEmitters = addRenderableWidget(ConsoleButton.command(
+                        Component.translatable("voidcraft.operations.next_emitters"),
+                        pressed -> send(OperationsConsoleMenu.BUTTON_NEXT_EMITTERS))
+                .bounds(right - 104, topPos + TacticalTractorPanel.MORE_Y - 2, 104,
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.operations.next_emitters.tooltip")))
+                .accent(ACCENT & 0xFFFFFF).build());
     }
 
     private void send(int buttonId) {
@@ -100,6 +109,7 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
                 HEADING);
         if (!present) {
             tractor.update(TacticalTractorPresentation.viewOf(Optional.empty(), target()), false);
+            nextEmitters.visible = false;
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), x,
                     topPos + TacticalConsolePanel.COLUMNS_TOP, ConsolePalette.stateArgb(ConsoleState.DISABLED,
@@ -114,12 +124,27 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
                 ConsoleChrome.fit(font, condition, imageWidth - 2 * TARGET_KEY_WIDTH - 24 - (conditionX - leftPos)),
                 conditionX, topPos + TacticalConsolePanel.TITLE_Y, AlertPalette.levelArgb(alert, accessibility));
 
-        TacticalTractorView view = viewOf(readiness);
-        tractor.update(view, true);
+        TacticalTractorView all = viewOf(readiness);
+        int maxPage = Math.max(0, (all.emitters().size() - 1) / TacticalTractorPanel.EMITTERS);
+        int page = Math.min(menu.emitterPage(), maxPage);
+        int start = page * TacticalTractorPanel.EMITTERS;
+        int end = Math.min(all.emitters().size(), start + TacticalTractorPanel.EMITTERS);
+        TacticalTractorView visible = new TacticalTractorView(all.target(), all.targetState(), all.aim(),
+                all.emitters().subList(start, end), all.emittersEmpty(), 0, 0, all.engaged());
+        tractor.update(visible, true);
+        nextEmitters.visible = all.emitters().size() > TacticalTractorPanel.EMITTERS;
+        nextEmitters.active = nextEmitters.visible;
         TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
         surface.section(leftPos + region.x(), topPos + region.y(), region.width(), region.height(),
                 ACCENT & 0xFFFFFF);
-        TacticalTractorPanel.render(surface, leftPos, topPos, view, accessibility);
+        TacticalTractorPanel.render(surface, leftPos, topPos, visible, accessibility);
+        if (!all.emitters().isEmpty()) {
+            Component pageLabel = Component.translatable("voidcraft.operations.emitters_page", start + 1,
+                    end, all.emitters().size() + all.omitted());
+            ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT, pageLabel,
+                    leftPos + region.x(), topPos + TacticalTractorPanel.MORE_Y,
+                    ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
     }
 
     /** The page as this seat's own reports decide it, re-derived only when one of them changed. */
