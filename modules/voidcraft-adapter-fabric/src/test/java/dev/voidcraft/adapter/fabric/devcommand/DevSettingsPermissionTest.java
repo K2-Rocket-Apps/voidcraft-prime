@@ -25,10 +25,12 @@ class DevSettingsPermissionTest {
         assertTrue(denied.getContext().getNodes().isEmpty());
         assertFalse(denied.getReader().getRemaining().isEmpty());
 
-        var allowed = dispatcher.parse("voidcraftdev settings", source(4));
-        assertEquals("", allowed.getReader().getRemaining());
-        assertTrue(allowed.getExceptions().isEmpty());
-        assertNotNull(allowed.getContext().getCommand());
+        for (String command : new String[] {"voidcraftdev setting", "voidcraftdev settings"}) {
+            var allowed = dispatcher.parse(command, source(4));
+            assertEquals("", allowed.getReader().getRemaining());
+            assertTrue(allowed.getExceptions().isEmpty());
+            assertNotNull(allowed.getContext().getCommand());
+        }
     }
 
     @Test
