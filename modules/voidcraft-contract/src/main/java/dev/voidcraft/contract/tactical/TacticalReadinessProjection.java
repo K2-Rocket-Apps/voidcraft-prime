@@ -101,10 +101,10 @@ public record TacticalReadinessProjection(
     /** The step heat and capacitor charge are quantised to before publication, in permille. */
     public static final int DISPLAY_STEP_PERMILLE = 50;
 
-    /**
-     * Up to six tractor rows for the Operations console. Tactical's legacy projection still
-     * carries two rows, preserving its per-observer bandwidth bound.
-     */
+    /** Tactical carries only T1 and T2 per report, preserving the legacy seat bandwidth budget. */
+    public static final int MAXIMUM_TACTICAL_TRACTORS = 2;
+
+    /** Operations can carry up to T6 per report, paging over two emitters at a time. */
     public static final int MAXIMUM_TRACTORS = 6;
 
     /** The largest omitted tractor count: the byte it rides as. */
@@ -128,7 +128,7 @@ public record TacticalReadinessProjection(
             }
         }
         requireRange(omittedTractors, 0, MAXIMUM_OMITTED_TRACTORS, "omittedTractors");
-        if (omittedTractors > 0 && tractors.size() < 2) {
+        if (omittedTractors > 0 && tractors.size() < MAXIMUM_TACTICAL_TRACTORS) {
             throw new IllegalArgumentException("a list only omits rows once it is full");
         }
         requireRange(omittedTractorsHolding, 0, omittedTractors, "omittedTractorsHolding");
