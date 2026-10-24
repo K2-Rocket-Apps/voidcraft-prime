@@ -262,6 +262,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
   siblings, which run on every build.
+- **Scenario casts** ([ADR-0138](docs/decisions/0138-scenario-casts.md)): `tow`, `capture` and `dogfight` cast their
+  ships in parts (tower/towed/runner/shielded, capturer/captured/shielded, fighter/opponent). A player's bare command
+  opens the cast picker (one holographic dropdown a part, `HoloDropdown`); `scenario <name> cast [<role>=<ship> ...]
+  [at x y z]` names them and skips it, and a bare `cast` is the scenario as written, which scripts and harnesses type.
+  `CastHull` is the catalog of castable hulls and their builds; each scenario keeps its own refits. The default casts are
+  fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
+  `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
+  `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
 - `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
   target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
   or the Tempest beside the player without starting, stopping or touching a running scenario or any

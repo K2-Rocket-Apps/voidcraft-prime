@@ -28,13 +28,13 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 686 |
-| ADR files | 141, numbered 0001–0137. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,411 production and 1,191 test-source |
-| Test classes (files containing `@Test`) | 1,082 |
+| ADR files | 142, numbered 0001–0138. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,420 production and 1,201 test-source |
+| Test classes (files containing `@Test`) | 1,087 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 112 |
-| Scripts under `scripts/` | 84 |
+| Directories under `verification/` | 113 |
+| Scripts under `scripts/` | 83 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -330,7 +330,7 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 139 ADR files numbered 0001–0135 — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | 142 ADR files numbered 0001–0138 — the authority on every boundary and status claim |
 | [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
 | [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
 | [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |

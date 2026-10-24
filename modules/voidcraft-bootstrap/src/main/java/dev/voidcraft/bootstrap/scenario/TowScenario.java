@@ -1,13 +1,14 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
-import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -18,7 +19,6 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
-import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
@@ -75,6 +75,15 @@ public final class TowScenario implements ScenarioDefinition {
     public static final BlockCell TUG_PORT_EMITTER = new BlockCell(5, 1, 0);
 
     /**
+     * The Endeavour's tow refit (ADR-0138), plate-relative, each emitter at deck level ({@code y = 1}) beside the
+     * trunk: astern against the aft wall's conduit course, between her main engines; ahead under the nose, fed by a
+     * conduit run out from the trunk's last cell; and to port beside a cross branch amidships.
+     */
+    public static final BlockCell ENDEAVOUR_STERN_EMITTER = new BlockCell(0, 1, EndeavourHull.STERN - 1);
+    public static final BlockCell ENDEAVOUR_BOW_EMITTER = new BlockCell(0, 1, 23);
+    public static final BlockCell ENDEAVOUR_PORT_EMITTER = new BlockCell(8, 1, 2);
+
+    /**
      * The strength the forward beam holds the Corvette at: a light hold, one tenth of the emitter's
      * 1.5 MN. At full strength a standard beam holds anything a Helm stick can accelerate — its cap is
      * the lighter hull's mass at the stick's own 20 m/s² — and a runner leaves by range
@@ -114,47 +123,69 @@ public final class TowScenario implements ScenarioDefinition {
     }
 
     @Override
+    public ArenaPlan arena(ScenarioRun run) {
+        return Layout.of(Cast.of(run)).arena();
+    }
+
+    /** The tower: the ship whose three beams act on the others. */
+    static final String TOWER_ROLE = "tower";
+    /** The dead hull the stern beam holds, reels in, tows and pushes clear. */
+    static final String TOWED_ROLE = "towed";
+    /** The crewed hull ahead that runs and tears the forward beam off. */
+    static final String RUNNER_ROLE = "runner";
+    /** The shielded hull to port whose face refuses the port beam. */
+    static final String SHIELDED_ROLE = "shielded";
+
+    @Override
+    public List<ScenarioRole> roles() {
+        return List.of(
+                new ScenarioRole(TOWER_ROLE, "Tower", CastHull.options(CastHull.TUG, CastHull.ENDEAVOUR)),
+                new ScenarioRole(TOWED_ROLE, "Towed (dead)", CastHull.options(CastHull.DRONE)),
+                new ScenarioRole(RUNNER_ROLE, "Runner", CastHull.options(CastHull.CORVETTE, CastHull.ENDEAVOUR)),
+                new ScenarioRole(SHIELDED_ROLE, "Shielded target", CastHull.options(CastHull.BASTION,
+                        CastHull.HALCYON, CastHull.ENDEAVOUR, CastHull.STRAKE)));
+    }
+
+    @Override
     public List<ScenarioStep> script(ScenarioRun run) {
-        CrewedShip tug = new CrewedShip(TUG);
-        CrewedShip drone = new CrewedShip(DRONE);
-        CrewedShip corvette = new CrewedShip(CORVETTE);
-        CrewedShip bastion = new CrewedShip(BASTION);
+        Cast cast = Cast.of(run);
+        TowerFit fit = TowerFit.of(cast.tower());
+        Layout layout = Layout.of(cast);
+        List<String> names = cast.names();
+        String towerName = names.get(0);
+        String towedName = names.get(1);
+        String runnerName = names.get(2);
+        String shieldedName = names.get(3);
+        CrewedShip tug = new CrewedShip(towerName);
+        CrewedShip drone = new CrewedShip(towedName);
+        CrewedShip corvette = new CrewedShip(runnerName);
+        CrewedShip bastion = new CrewedShip(shieldedName);
         Tally tally = new Tally();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
 
         // Pads: one long lane for the Tug and the Drone it pushes astern, one for the Corvette's run
         // ahead, and the Bastion's own to port.
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "tug-pad", r -> region(r, -12, -110, 12, 24)));
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "corvette-pad", r -> region(r, -8, 26, 8, 118)));
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad",
-                r -> region(r, BASTION_DX - 10, -11, BASTION_DX + 10, 11)));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "tug-pad", r -> region(r, layout.towerPad())));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "corvette-pad", r -> region(r, layout.runnerPad())));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad", r -> region(r, layout.shieldedPad())));
 
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, TUG, r -> r.context().requireSite().cell(0, 1, 0),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> tug(),
-                ScenarioBuild.fitted(List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING),
-                        TractorTypes.EMITTER, 3, PowerTypes.GENERATOR, 2, ThrusterTypes.MANEUVERING_THRUSTER, 6,
-                        ThrusterTypes.MAIN_ENGINE, 2)));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, DRONE,
-                r -> r.context().requireSite().cell(0, 1, DRONE_DZ),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> drone(), ScenarioBuild.fitted(List.of())));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, CORVETTE,
-                r -> r.context().requireSite().cell(0, 1, CORVETTE_DZ),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> corvette(),
-                ScenarioBuild.fitted(List.of(StationRoles.HELM), ThrusterTypes.MAIN_ENGINE, 1,
-                        ThrusterTypes.MANEUVERING_THRUSTER, 2, PowerTypes.GENERATOR, 2)));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, BASTION,
-                r -> r.context().requireSite().cell(BASTION_DX, 1, 0),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> ScenarioHulls.bastion(),
-                ScenarioBuild.fitted(List.of(), PowerTypes.GENERATOR, ScenarioHulls.BASTION_GENERATORS.size(),
-                        ShieldEmitterTypes.EMITTER, 6)));
+        steps.addAll(cast.tower().build(tug, TOWER_ROLE, 0, 0, fit.blueprint(), fit.fitted(), false));
+        steps.addAll(cast.towed().build(drone, TOWED_ROLE, 0, layout.towedDz(),
+                CastHull.unshielded(cast.towed().blueprint()), CastHull.withoutShields(cast.towed().fitted()), false));
+        steps.addAll(cast.runner().build(corvette, RUNNER_ROLE, 0, layout.runnerDz(),
+                CastHull.unshielded(cast.runner().blueprint()), CastHull.withoutShields(cast.runner().fitted()),
+                false));
+        steps.addAll(cast.shielded().build(bastion, SHIELDED_ROLE, layout.shieldedDx(), layout.shieldedDz(),
+                cast.shielded().blueprint(), cast.shielded().fitted(), false));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "built", "announce the ships", r -> r.beat(
-                TUG + " built with three tractor emitters (astern, ahead, to port); " + DRONE + " dead astern, "
-                        + CORVETTE + " ahead, " + BASTION + " to port")));
+                towerName + " built with three tractor emitters (astern, ahead, to port); " + towedName
+                        + " dead astern, " + runnerName + " ahead, " + shieldedName + " to port")));
 
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "tug-board", tug,
                 EnumSet.of(CombatSteps.Station.HELM, CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "tug-cores", tug, CORE_CAP_WATTS));
+        cast.tower().capWatts().ifPresent(watts ->
+                steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "tug-cores", tug, watts)));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "corvette-board", corvette,
                 EnumSet.of(CombatSteps.Station.HELM)));
         // Who may put a beam on whom is the damage policy's question (ADR-0072 D9): the Tug's gunner owns
@@ -162,51 +193,52 @@ public final class TowScenario implements ScenarioDefinition {
         steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(drone, corvette, bastion),
                 List.of(tug)));
         steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, "bastion-shields",
-                "the Bastion's starboard face, which looks at the Tug, to charge", 1_200,
+                "the " + shieldedName + "'s starboard face, which looks at the " + towerName + ", to charge", 1_200,
                 r -> starboardUp(r.context(), bastion),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(bastion.ship(r.context()).key())));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "where", "say where to watch from", r -> {
             WorldPoint at = new ScenarioReadouts(r.context().systems()).frame(tug.ship(r.context()))
                     .map(frame -> frame.worldAnchor()).orElse(WorldPoint.ORIGIN);
             r.beat(String.format(Locale.ROOT, "%s is at %.0f %.0f %.0f. Watch from about %.0f %.0f %.0f, above"
-                    + " her port quarter.", TUG, at.x(), at.y(), at.z(), at.x() + 30, at.y() + 25, at.z() - 20));
+                    + " her port quarter.", towerName, at.x(), at.y(), at.z(), at.x() + 30, at.y() + 25,
+                    at.z() - 20));
         }));
 
         // 1. A beam does not reach through a holding face.
-        steps.add(engage("shield-refused", tug, TUG_PORT_EMITTER, "port", TractorMode.HOLD, bastion,
+        steps.add(engage("shield-refused", tug, fit.port(), "port", TractorMode.HOLD, bastion,
                 Expect.refused(TractorFaultCode.TARGET_SHIELDED), tally));
 
         // 2. A corvette that runs harder than the beam holds tears it off.
-        steps.add(strength("corvette-light", tug, TUG_BOW_EMITTER, "forward", LIGHT_HOLD_PERMILLE));
-        steps.add(engage("corvette-hold", tug, TUG_BOW_EMITTER, "forward", TractorMode.HOLD, corvette,
+        steps.add(strength("corvette-light", tug, fit.bow(), "forward", LIGHT_HOLD_PERMILLE));
+        steps.add(engage("corvette-hold", tug, fit.bow(), "forward", TractorMode.HOLD, corvette,
                 Expect.latched(), tally));
-        steps.add(flee("corvette-runs", tug, corvette, tally));
+        steps.add(flee("corvette-runs", tug, fit.bow(), corvette, tally));
         steps.add(ScenarioStep.await(ScenarioLifecycle.RUNNING, "beam-lost-alert",
-                "the Tug's crew to be told the beam was lost", 40,
+                "the " + towerName + "'s crew to be told the beam was lost", 40,
                 r -> new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())
                         .contains(ShipAlertKind.TRACTOR_LOST)
-                        && beat(r, TUG + ": TRACTOR BEAM LOST on the bridge board"),
+                        && beat(r, towerName + ": TRACTOR BEAM LOST on the bridge board"),
                 r -> "alerts " + new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())));
         steps.add(settle("corvette-stops", corvette));
         steps.add(settle("tug-steadies", tug));
 
         // 3. The tow.
-        steps.add(engage("tow-hold", tug, TUG_STERN_EMITTER, "stern", TractorMode.HOLD, drone, Expect.latched(),
+        steps.add(engage("tow-hold", tug, fit.stern(), "stern", TractorMode.HOLD, drone, Expect.latched(),
                 tally));
-        steps.add(engage("tow-pull", tug, TUG_STERN_EMITTER, "stern", TractorMode.PULL, drone,
+        steps.add(engage("tow-pull", tug, fit.stern(), "stern", TractorMode.PULL, drone,
                 Expect.link(link -> link.beamLength() <= BEHAVIOUR.minStandoffMetres() + 1.0,
                         "reeled in to the standoff"), tally));
         Mark mark = new Mark();
-        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "tow-mark", "note where the Drone is", r ->
+        steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "tow-mark", "note where the " + towedName + " is", r ->
                 mark.at = anchor(r, drone)));
         steps.add(CombatSteps.helmBurn("tow-burn", tug, TOW_BURN_METRES, 100));
-        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "tow-follows", "the Drone to follow the Tug under tow",
-                600, r -> { },
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "tow-follows",
+                "the " + towedName + " to follow the " + towerName + " under tow", 600, r -> { },
                 r -> {
-                    Optional<TractorViews.Link> link = link(r.context(), tug, TUG_STERN_EMITTER);
+                    Optional<TractorViews.Link> link = link(r.context(), tug, fit.stern());
                     if (link.isEmpty()) {
-                        return StepOutcome.fail(DRONE + " was lost during the tow: "
-                                + emitter(r.context(), tug, TUG_STERN_EMITTER).flatMap(TractorViews.Emitter::lastFault)
+                        return StepOutcome.fail(towedName + " was lost during the tow: "
+                                + emitter(r.context(), tug, fit.stern()).flatMap(TractorViews.Emitter::lastFault)
                                         .map(Enum::name).orElse("no fault recorded"));
                     }
                     double moved = CombatSteps.distance(anchor(r, drone), mark.at);
@@ -215,21 +247,145 @@ public final class TowScenario implements ScenarioDefinition {
                     }
                     tally.towedMetres = moved;
                     r.beat(String.format(Locale.ROOT, "%s: %s followed under tow, %.1f m, beam %.1f m, strain %.0f%%",
-                            TUG, DRONE, moved, link.get().beamLength(),
+                            towerName, towedName, moved, link.get().beamLength(),
                             100.0 * link.get().strain() / link.get().strainLimit()));
                     return StepOutcome.DONE;
                 },
-                r -> String.format(Locale.ROOT, "%s has moved %.1f m; %s", DRONE,
+                r -> String.format(Locale.ROOT, "%s has moved %.1f m; %s", towedName,
                         CombatSteps.distance(anchor(r, drone), mark.at),
-                        describe(r.context(), tug, TUG_STERN_EMITTER))));
-        steps.add(engage("tow-push", tug, TUG_STERN_EMITTER, "stern", TractorMode.PUSH, drone,
+                        describe(r.context(), tug, fit.stern()))));
+        steps.add(engage("tow-push", tug, fit.stern(), "stern", TractorMode.PUSH, drone,
                 Expect.ended(TractorFaultCode.PUSHED_CLEAR), tally));
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome", "tally the tow", r -> r.outcome(
                 String.format(Locale.ROOT, "TOW COMPLETE: %s refused TARGET_SHIELDED; %s broke free OVERSTRAINED at"
-                        + " %.0f m; %s held, reeled in to %.1f m, towed %.1f m and pushed clear at %.0f m", BASTION,
-                        CORVETTE, tally.brokeAtMetres, DRONE, tally.reeledToMetres, tally.towedMetres,
-                        tally.clearedAtMetres))));
+                        + " %.0f m; %s held, reeled in to %.1f m, towed %.1f m and pushed clear at %.0f m",
+                        shieldedName, runnerName, tally.brokeAtMetres, towedName, tally.reeledToMetres,
+                        tally.towedMetres, tally.clearedAtMetres))));
         return steps;
+    }
+
+    // ------------------------------------------------------------------ the cast (ADR-0138)
+
+    /**
+     * The hull in each of the tow's roles.
+     *
+     * @param tower the hull whose three beams act on the others
+     * @param towed the dead hull astern
+     * @param runner the crewed hull ahead
+     * @param shielded the shielded hull to port
+     */
+    record Cast(CastHull tower, CastHull towed, CastHull runner, CastHull shielded) {
+
+        /** The tow as it was written: the Tug, the Drone, the Corvette and the Bastion. */
+        static final Cast DEFAULT = new Cast(CastHull.TUG, CastHull.DRONE, CastHull.CORVETTE, CastHull.BASTION);
+
+        static Cast of(ScenarioRun run) {
+            return new Cast(CastHull.cast(run, TOWER_ROLE, DEFAULT.tower()),
+                    CastHull.cast(run, TOWED_ROLE, DEFAULT.towed()),
+                    CastHull.cast(run, RUNNER_ROLE, DEFAULT.runner()),
+                    CastHull.cast(run, SHIELDED_ROLE, DEFAULT.shielded()));
+        }
+
+        /** @return each hull's name in the run, in role order */
+        List<String> names() {
+            return CastHull.names(List.of(tower, towed, runner, shielded));
+        }
+    }
+
+    /**
+     * The tower as the tow builds it: where its three emitters are, plate-relative, and its blocks and fitting.
+     *
+     * @param stern the emitter looking astern ({@code -Z}), at the towed hull
+     * @param bow the emitter looking ahead ({@code +Z}), at the runner
+     * @param port the emitter looking to port ({@code +X}), at the shielded hull
+     * @param blueprint the tower's blocks, with its emitters
+     * @param fitted what discovery must author on it
+     */
+    record TowerFit(BlockCell stern, BlockCell bow, BlockCell port, Blueprint blueprint,
+            ScenarioBuild.Fitted fitted) {
+
+        static TowerFit of(CastHull tower) {
+            return switch (tower) {
+                case TUG -> new TowerFit(TUG_STERN_EMITTER, TUG_BOW_EMITTER, TUG_PORT_EMITTER, tug(),
+                        CastHull.TUG.fitted());
+                case ENDEAVOUR -> new TowerFit(ENDEAVOUR_STERN_EMITTER, ENDEAVOUR_BOW_EMITTER,
+                        ENDEAVOUR_PORT_EMITTER, towEndeavour(), refitted(CastHull.ENDEAVOUR));
+                default -> throw new ScenarioException(tower.shipName() + " cannot tow: it has no emitter refit");
+            };
+        }
+
+        private static ScenarioBuild.Fitted refitted(CastHull tower) {
+            return CastHull.plus(CastHull.plus(tower.fitted(), TractorTypes.EMITTER, 3), PowerTypes.GENERATOR, 1);
+        }
+    }
+
+    /**
+     * Where each ship and pad stands, from the arena origin (the tower's plate). Every gap is the one the tow was
+     * written with, measured from the tower's emitter to the near face of the hull it looks at, so the default cast
+     * lays out exactly as before: the Drone's plate {@value #DRONE_DZ}, the Corvette's {@value #CORVETTE_DZ} and the
+     * Bastion's {@value #BASTION_DX} east.
+     *
+     * @param towedDz the towed hull's plate, south of the origin
+     * @param runnerDz the runner's plate, south of the origin
+     * @param shieldedDx the shielded hull's plate, east of the origin
+     * @param shieldedDz the shielded hull's plate, south of the origin: level with the port emitter
+     * @param towerPad the lane the tower stands on and the towed hull is pushed down: min x, min z, max x, max z
+     * @param runnerPad the runner's lane
+     * @param shieldedPad the shielded hull's pad
+     * @param height the arena's height
+     */
+    record Layout(int towedDz, int runnerDz, int shieldedDx, int shieldedDz, int[] towerPad, int[] runnerPad,
+            int[] shieldedPad, int height) {
+
+        /** Blocks of air between the stern emitter and the towed hull's near face, as the Tug and Drone stand. */
+        static final int TOWED_GAP = 22;
+        /** Blocks between the bow emitter and the runner's near face. */
+        static final int RUNNER_GAP = 20;
+        /** Blocks between the port emitter and the shielded hull's near face. */
+        static final int SHIELDED_GAP = 22;
+        /** How far down the lane the towed hull may be pushed clear. */
+        static final int PUSH_ROOM = 79;
+        /** How far the runner's lane reaches beyond its plate. */
+        static final int RUN_ROOM = 86;
+
+        static Layout of(Cast cast) {
+            TowerFit fit = TowerFit.of(cast.tower());
+            BlockRegion tower = CastHull.boundsOf(fit.blueprint());
+            BlockRegion towed = cast.towed().bounds();
+            BlockRegion runner = cast.runner().bounds();
+            BlockRegion shielded = cast.shielded().bounds();
+            int towedDz = fit.stern().z() - TOWED_GAP - towed.max().z();
+            int runnerDz = fit.bow().z() + RUNNER_GAP - runner.min().z();
+            int shieldedDx = fit.port().x() + SHIELDED_GAP - shielded.min().x();
+            int shieldedDz = fit.port().z();
+            int[] runnerPad = {Math.min(-8, runner.min().x() - 6), runnerDz + runner.min().z() - 1,
+                Math.max(8, runner.max().x() + 6), runnerDz + RUN_ROOM};
+            int[] towerPad = {Math.min(-12, tower.min().x() - 4), towedDz + towed.min().z() - PUSH_ROOM,
+                Math.max(12, tower.max().x() + 4), runnerPad[1] - 2};
+            int[] shieldedPad = {shieldedDx + Math.min(-10, shielded.min().x() - 3),
+                shieldedDz + Math.min(-11, shielded.min().z() - 3), shieldedDx + Math.max(10, shielded.max().x() + 3),
+                shieldedDz + Math.max(11, shielded.max().z() + 3)};
+            int top = Math.max(tower.max().y(), Math.max(towed.max().y(), Math.max(runner.max().y(),
+                    shielded.max().y())));
+            return new Layout(towedDz, runnerDz, shieldedDx, shieldedDz, towerPad, runnerPad, shieldedPad,
+                    Math.max(24, top + 9));
+        }
+
+        /** @return the room every pad needs, and two blocks round them */
+        ArenaPlan arena() {
+            int[][] pads = {towerPad, runnerPad, shieldedPad};
+            int minX = Integer.MAX_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+            for (int[] pad : pads) {
+                minX = Math.min(minX, pad[0]);
+                minZ = Math.min(minZ, pad[1]);
+                maxX = Math.max(maxX, pad[2]);
+                maxZ = Math.max(maxZ, pad[3]);
+            }
+            return new ArenaPlan(minX - 2, maxX + 2, minZ - 2, maxZ + 2, height);
+        }
     }
 
     // ------------------------------------------------------------------ steps
@@ -372,11 +528,11 @@ public final class TowScenario implements ScenarioDefinition {
      * The Corvette's pilot runs at full thrust while the forward beam holds it, until the beam is torn
      * off, and then brakes.
      */
-    static ScenarioStep flee(String label, CrewedShip tug, CrewedShip corvette, Tally tally) {
+    static ScenarioStep flee(String label, CrewedShip tug, BlockCell bowEmitter, CrewedShip corvette, Tally tally) {
         ScenarioBuild.Holder<CrewAction> forward = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Long> pressedAt = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
-                corvette + "'s pilot to run at full thrust until the Tug's beam gives", 1_200,
+                corvette + "'s pilot to run at full thrust until the " + tug + "'s beam gives", 1_200,
                 r -> {
                     ScenarioContext ctx = r.context();
                     pressedAt.value = ctx.systems().now().tick();
@@ -395,7 +551,7 @@ public final class TowScenario implements ScenarioDefinition {
                     if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
                         return StepOutcome.fail(forward.value.describe() + " -> " + drained.orElseThrow().status());
                     }
-                    TractorViews.Emitter emitter = emitter(ctx, tug, TUG_BOW_EMITTER).orElse(null);
+                    TractorViews.Emitter emitter = emitter(ctx, tug, bowEmitter).orElse(null);
                     if (emitter == null) {
                         return StepOutcome.fail(tug + "'s forward emitter is gone");
                     }
@@ -417,7 +573,7 @@ public final class TowScenario implements ScenarioDefinition {
                             + " pilot presses ALL STOP", tug, corvette, tally.brokeAtMetres));
                     return StepOutcome.DONE;
                 },
-                r -> describe(r.context(), tug, TUG_BOW_EMITTER) + "; "
+                r -> describe(r.context(), tug, bowEmitter) + "; "
                         + r.context().crew().drainReport(forward.value));
     }
 
@@ -508,9 +664,9 @@ public final class TowScenario implements ScenarioDefinition {
         return true;
     }
 
-    private static BlockRegion region(ScenarioRun r, int minDx, int minDz, int maxDx, int maxDz) {
+    private static BlockRegion region(ScenarioRun r, int[] pad) {
         ArenaSite site = r.context().requireSite();
-        return BlockRegion.between(site.cell(minDx, 0, minDz), site.cell(maxDx, 0, maxDz));
+        return BlockRegion.between(site.cell(pad[0], 0, pad[1]), site.cell(pad[2], 0, pad[3]));
     }
 
     /** What the run measured, for its outcome line. */
@@ -576,6 +732,30 @@ public final class TowScenario implements ScenarioDefinition {
         ship.set(new BlockCell(-2, 2, 3), ScenarioHulls.HELM_CONSOLE);
         ship.set(new BlockCell(-2, 2, 2), ScenarioHulls.TACTICAL_CONSOLE);
         ship.set(new BlockCell(-2, 2, 1), ScenarioHulls.ENGINEERING_CONSOLE);
+        return ship;
+    }
+
+    /**
+     * The Endeavour refitted to tow (ADR-0138): {@link EndeavourHull#blueprint()} with three tractor emitters at deck
+     * level, looking astern, ahead and to port, and the capture refit's capital core in her deck beside the trunk to
+     * feed them, since her four capped warp cores have nothing to spare. The forward and port emitters are standard,
+     * as the Tug's are, so the runner and the shield meet the beams they meet from her; the stern one is capital,
+     * because a standard beam's spring is tuned to a hull of the Tug's mass, and against hers it heats past its
+     * rating reeling the Drone in off the pad. The two plating cells under the nose between the trunk and the bow
+     * emitter become conduit; nothing else of hers moves.
+     *
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint towEndeavour() {
+        Blueprint ship = EndeavourHull.blueprint();
+        for (int z = 21; z < ENDEAVOUR_BOW_EMITTER.z(); z++) {
+            ship.set(new BlockCell(0, 1, z), PowerTypes.CONDUIT_BLOCK);
+        }
+        ship.set(ENDEAVOUR_STERN_EMITTER, TractorTypes.EMITTER_CAPITAL_BLOCK, BlockFacing.NORTH);
+        ship.set(ENDEAVOUR_BOW_EMITTER, TractorTypes.EMITTER_BLOCK, BlockFacing.SOUTH);
+        ship.set(ENDEAVOUR_PORT_EMITTER, TractorTypes.EMITTER_BLOCK, BlockFacing.EAST);
+        ship.set(CaptureScenario.CAPITAL_CORE, GradedBlocks.variant(PowerTypes.REACTOR_CORE_BLOCK,
+                ComponentGrade.CAPITAL));
         return ship;
     }
 

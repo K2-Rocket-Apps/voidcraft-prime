@@ -101,6 +101,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);
         net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen::new);
         ViewscreenRenderer.registerAll();

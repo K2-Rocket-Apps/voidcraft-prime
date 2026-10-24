@@ -62,10 +62,12 @@ set -euo pipefail
 
 scenario="${1:?usage: $0 <scenario> [--stop-restart]}"
 # ADR-0074: sandbox and fleet ask a player which ship to command; name the Endeavour so the run is
-# the same one it always was, instead of stopping at the picker.
+# the same one it always was, instead of stopping at the picker. ADR-0138: tow, capture and dogfight ask
+# which ship plays each part; a bare "cast" is every part as written.
 start_args="${scenario}"
 case "${scenario}" in
     sandbox|fleet) start_args="${scenario} ship endeavour" ;;
+    tow|capture|dogfight) start_args="${scenario} cast" ;;
 esac
 stop_restart="${2:-}"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
