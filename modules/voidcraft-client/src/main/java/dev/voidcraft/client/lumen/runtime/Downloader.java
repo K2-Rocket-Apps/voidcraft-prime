@@ -62,8 +62,12 @@ public final class Downloader {
     public static final Set<String> ALLOWED_HOSTS = Set.of("github.com", "objects.githubusercontent.com",
             "release-assets.githubusercontent.com", "huggingface.co", "files.pythonhosted.org");
 
-    /** Domains any of whose subdomains a download may be redirected to (Hugging Face's content-delivery hosts). */
-    public static final List<String> ALLOWED_DOMAINS = List.of("huggingface.co", "hf.co");
+    /**
+     * Domains any of whose subdomains a download may start at or be redirected to: Hugging Face's content-delivery
+     * hosts, and ModelScope's ({@code www.modelscope.cn}, which serves the wake-word model's author's own repository
+     * and redirects its LFS files to {@code cdn-lfs-cn-1.modelscope.cn}, checked 2026-10-24; Issue #522).
+     */
+    public static final List<String> ALLOWED_DOMAINS = List.of("huggingface.co", "hf.co", "modelscope.cn");
 
     private static final Duration HEADERS_TIMEOUT = Duration.ofSeconds(60);
     private static final int CHUNK = 1 << 20;

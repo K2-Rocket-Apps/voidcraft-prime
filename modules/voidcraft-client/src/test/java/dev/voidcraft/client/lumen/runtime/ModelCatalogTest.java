@@ -22,6 +22,8 @@ class ModelCatalogTest {
     private static final long GIB = 1L << 30;
     private static final Pattern PINNED_HF =
             Pattern.compile("https://huggingface\\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/.+");
+    private static final Pattern PINNED_MODELSCOPE =
+            Pattern.compile("https://www\\.modelscope\\.cn/models/pkufool/[^/]+/resolve/[0-9a-f]{40}/.+");
 
     private static final Platform LINUX = new Platform(Platform.Os.LINUX, Platform.Arch.X64);
     private static final Platform MAC_ARM = new Platform(Platform.Os.MACOS, Platform.Arch.ARM64);
@@ -75,6 +77,9 @@ class ModelCatalogTest {
             String url = file.url().toString();
             if (file.host().equals("huggingface.co")) {
                 assertTrue(PINNED_HF.matcher(url).matches(), "a model URL names its commit: " + url);
+            } else if (file.host().equals("www.modelscope.cn")) {
+                assertTrue(PINNED_MODELSCOPE.matcher(url).matches(), "a model URL names its commit: " + url);
+                assertEquals("Apache-2.0", file.licence());
             } else if (file.host().equals("github.com")) {
                 assertTrue(url.startsWith("https://github.com/ggml-org/llama.cpp/releases/download/b11840/"), url);
                 assertEquals("MIT", file.licence());
@@ -84,7 +89,7 @@ class ModelCatalogTest {
                 assertEquals("Apache-2.0", file.licence());
             }
         }
-        assertEquals(8 + 12 + 6 + 6 + 6, urls.size());
+        assertEquals(8 + 12 + 6 + 6 + 6 + 4, urls.size());
     }
 
     @Test
@@ -109,6 +114,28 @@ class ModelCatalogTest {
         assertEquals(ModelCatalog.Kind.SPEECH_RECOGNITION, ModelCatalog.MOONSHINE.kind());
         assertEquals(Optional.of(ModelCatalog.KOKORO), ModelCatalog.model("kokoro-multi-lang-v1_0"));
         assertEquals(687L, ModelCatalog.KOKORO.file("tokens.txt").orElseThrow().sizeBytes());
+    }
+
+    @Test
+    @DisplayName("the wake word's model is the k2-fsa GigaSpeech KWS zipformer, and every sherpa build has its spotter")
+    void wakeWordModel() {
+        ModelCatalog.ModelEntry kws = ModelCatalog.KWS_GIGASPEECH;
+        assertEquals(ModelCatalog.Kind.KEYWORD_SPOTTING, kws.kind());
+        assertEquals(Optional.of(kws), ModelCatalog.model("kws-zipformer-gigaspeech-3.3m"));
+        assertEquals(List.of("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "tokens.txt"), kws.files().stream().map(ModelCatalog.CatalogFile::fileName).toList());
+        // The hashes the GitHub release archive's own copies have (checked 2026-10-24).
+        assertEquals("1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678",
+                kws.file("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").orElseThrow().sha256());
+        assertTrue(kws.downloadBytes() < 7L << 20, "a small download: " + kws.downloadBytes());
+        assertTrue(kws.weightsFile().isEmpty());
+        for (ModelCatalog.RuntimeBuild build : ModelCatalog.sherpaBuilds()) {
+            String spotter = build.program("sherpa-onnx-keyword-spotter").orElseThrow();
+            assertTrue(spotter.endsWith(build.platform().executable("sherpa-onnx-keyword-spotter")), spotter);
+            assertEquals(build.program("sherpa-onnx-offline").orElseThrow().replace("sherpa-onnx-offline",
+                    "sherpa-onnx-keyword-spotter"), spotter, "beside the recognizer, from the same wheel");
+        }
     }
 
     @Test

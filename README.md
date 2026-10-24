@@ -28,8 +28,8 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 686 |
-| ADR files | 142, numbered 0001–0138. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,420 production and 1,201 test-source |
+| ADR files | 142, numbered 0001–0137 and 0139 (0138 is held by the open scenario-casts PR, #524). Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,417 production and 1,196 test-source |
 | Test classes (files containing `@Test`) | 1,087 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
@@ -61,7 +61,7 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
-| Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice | Implemented. Every action is the speaker's own station command; nothing runs a model on the server. Not yet exercised in a real client, and the live model evaluation runs in process | ADR-0136/0137; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval` |
+| Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every action is the speaker's own station command; nothing runs a model on the server. Not yet exercised in a real client, and the live model evaluation runs in process | ADR-0136/0137/0139; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh` |
@@ -259,8 +259,10 @@ publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full co
 - **Named in-game gaps:** an unpowered tube still launches (#239); reactor caps are developer commands (#241);
   combat repair fails closed until damage admission carries an attacker identity; and the Tactical console still
   lacks multi-mount selection (#211) and Science knowledge deltas (#210).
-- **Lumen, the ship computer (ADR-0136/0137, [`docs/lumen.md`](docs/lumen.md)):**
+- **Lumen, the ship computer (ADR-0136/0137/0139, [`docs/lumen.md`](docs/lumen.md)):**
   - Not yet run in a real client, on real audio devices, or against a real OS credential store.
+  - The wake word's thresholds were chosen on synthesized voices; its real-world miss and false-wake rates are not
+    measured.
   - A course the computer sets ends when its session's lease does.
   - The default local model, Gemma 4 E2B on a CPU, reads the ship and refuses correctly but does not carry
     multi-step orders.

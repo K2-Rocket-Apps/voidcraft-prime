@@ -1,0 +1,115 @@
+package dev.voidcraft.adapter.fabric.client.computer;
+
+import dev.voidcraft.client.lumen.ChatLog;
+import dev.voidcraft.client.lumen.LumenController;
+import dev.voidcraft.client.lumen.LumenServices;
+import dev.voidcraft.contract.computer.ComputerView;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The wake word's client half (Issue #522, ADR-0139). Once a client tick it tells the voice runtime whether to listen,
+ * and it hands what the runtime heard to Lumen on the game's thread, as {@link PushToTalk} does.
+ *
+ * <p>It listens only while all of these hold: the player turned <i>Enable Wake Word</i> on in Lumen's Voice settings;
+ * this server runs the ship computer; the server says the player is aboard a ship whose computer is operational; and
+ * push-to-talk is neither held nor still transcribing, because push-to-talk then has the microphone. Otherwise the
+ * microphone is closed and nothing heard is kept. An order is checked against the same conditions when it arrives, so
+ * one heard just before the player left the ship, or the computer went down, is dropped.
+ */
+final class WakeWordClient {
+
+    private static final WakeWordClient INSTANCE = new WakeWordClient();
+
+    private LumenServices.Voice wired;
+
+    private WakeWordClient() {
+    }
+
+    static WakeWordClient get() {
+        return INSTANCE;
+    }
+
+    /**
+     * Once a client tick, before {@link PushToTalk#tick}, so the microphone is free before push-to-talk opens it.
+     *
+     * @param pushToTalkBusy whether push-to-talk is held, recording or transcribing
+     */
+    void tick(boolean pushToTalkBusy) {
+        Optional<LumenServices.Voice> voice = LumenClient.get().voice();
+        if (voice.isEmpty()) {
+            return;
+        }
+        if (wired != voice.get()) {
+            voice.get().useWakeEvents(new Relay());
+            wired = voice.get();
+        }
+        boolean enabled = LumenClient.get().controller().map(lumen -> lumen.settings().voice().wakeWord())
+                .orElse(false);
+        voice.get().wake(!pushToTalkBusy && allowed(), enabled);
+    }
+
+    /** @return whether the wake word may wake Lumen now */
+    private static boolean allowed() {
+        Optional<LumenController> controller = LumenClient.get().controller();
+        ComputerView view = LumenClient.get().view();
+        return controller.isPresent() && controller.get().settings().voice().wakeWord() && LumenClient.get().available()
+                && view.aboard() && view.operational();
+    }
+
+    private static void actionBar(String key) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(Component.translatable(key), true);
+        }
+    }
+
+    /** Hands each event to the game's thread. */
+    private static final class Relay implements LumenServices.Voice.WakeEvents {
+
+        @Override
+        public void listening() {
+            Minecraft.getInstance().execute(() -> actionBar("screen.voidcraft.lumen.wake_listening"));
+        }
+
+        @Override
+        public void woke() {
+            Minecraft.getInstance().execute(() -> {
+                if (allowed()) {
+                    actionBar("screen.voidcraft.lumen.wake_heard");
+                }
+            });
+        }
+
+        @Override
+        public void awaiting() {
+            Minecraft.getInstance().execute(() -> {
+                if (allowed()) {
+                    LumenClient.get().touch();
+                    actionBar("screen.voidcraft.lumen.wake_awaiting");
+                }
+            });
+        }
+
+        @Override
+        public void order(String text) {
+            Minecraft.getInstance().execute(() -> {
+                Optional<LumenController> controller = LumenClient.get().controller();
+                if (controller.isEmpty() || !allowed()) {
+                    return;
+                }
+                // As push-to-talk does: a new spoken order stops the last one and anything being said.
+                controller.get().cancel();
+                LumenClient.get().touch();
+                controller.get().submit(text, true);
+            });
+        }
+
+        @Override
+        public void notice(String text) {
+            Minecraft.getInstance().execute(() -> LumenClient.get().controller()
+                    .ifPresent(lumen -> lumen.log().add(ChatLog.Kind.NOTICE, text)));
+        }
+    }
+}

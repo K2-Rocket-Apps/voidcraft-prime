@@ -14,7 +14,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The ship computer's client half (ADR-0136 D7, D8, D11): its channel, the Computer Station's screen, and two keys:
- * {@code G} opens Lumen from the deck or over any console, {@code B} is push-to-talk. Both can be rebound.
+ * {@code G} opens Lumen from the deck or over any console, {@code B} is push-to-talk. Both can be rebound. The wake
+ * word (Issue #522) is ticked here too, just before push-to-talk.
  */
 public final class LumenClientRegistrations {
 
@@ -69,7 +70,10 @@ public final class LumenClientRegistrations {
             while (open.consumeClick()) {
                 LumenScreens.openOverlay();
             }
-            PushToTalk.get().tick(talk.isDown() || PushToTalk.get().heldInScreen());
+            boolean held = talk.isDown() || PushToTalk.get().heldInScreen();
+            // Issue #522: the wake word lets the microphone go before push-to-talk takes it.
+            WakeWordClient.get().tick(held || PushToTalk.get().busy());
+            PushToTalk.get().tick(held);
         });
         // Over a console the game's own key handling is the console screen's, so the open key is watched there too.
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {

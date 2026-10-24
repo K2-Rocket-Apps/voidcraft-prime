@@ -48,6 +48,11 @@ final class PushToTalk {
         return listening;
     }
 
+    /** @return whether push-to-talk is recording or still transcribing, and so owns the microphone */
+    boolean busy() {
+        return listening || transcribing;
+    }
+
     /**
      * Once a client tick, with the key's state.
      *

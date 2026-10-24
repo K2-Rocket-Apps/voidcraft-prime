@@ -269,8 +269,26 @@ sourceSets.test.runtimeClasspath += sourceSets.client.output
 // last, after the shared Test configuration above, so nothing re-selects the platform over it.
 tasks.named("test", Test) {
     useJUnitPlatform {
-        excludeTags("capital", "live")
+        excludeTags("capital", "live", "registry")
     }
+}
+
+// A test tagged "registry" reopens Minecraft's frozen built-in registries and runs Voidcraft's production registration
+// into them, so it must not share a JVM with the tests that read those registries as vanilla froze them. It runs in its
+// own task, on every build: ConsoleBlockEntityRegistrationTest fails on a console block that no registration can
+// place (`no registered bridge station block entity type for voidcraft:computer`), which `test` could not see.
+def registryTest = tasks.register("registryTest", Test) {
+    description = "Runs the tests (@Tag(\"registry\")) that register Voidcraft's blocks into the real registries."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("registry")
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+tasks.named("check") {
+    dependsOn(registryTest)
 }
 
 // ADR-0136: Lumen's live evaluation sends real requests to a model provider (or a local llama-server), so it never
