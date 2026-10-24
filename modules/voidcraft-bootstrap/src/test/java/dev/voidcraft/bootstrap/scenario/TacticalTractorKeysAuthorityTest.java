@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fabric.bridge.OperationsMasterButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets;
 import dev.voidcraft.adapter.fabric.bridge.TacticalTractorButtons;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -136,6 +137,46 @@ class TacticalTractorKeysAuthorityTest {
         assertEquals(Optional.of(TractorMode.PULL), gunnerRow.linkMode());
         assertNotEquals(FireTargetRelation.DESIGNATED, row(harness, source, contacts, second).relation(),
                 "the second seat designated nothing");
+    }
+
+    @Test
+    @DisplayName("ADR-0119 Amendment 1: a master key through the pipeline latches the emitter in position, a seat"
+            + " without the lease is refused, a client origin is refused, and Release all lets go")
+    void masterKeysThroughThePipeline() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey source = source(harness);
+        ShipKey held = target(harness);
+        SessionKey gunner = seat(harness, source, 0, 2_006L, GUNNER, true);
+        SessionKey bystander = seat(harness, source, 0, 2_007L, BYSTANDER, false);
+
+        CommandAcknowledgement refused = submit(harness, source, bystander, master(harness, bystander, source,
+                TractorMode.HOLD));
+        assertEquals(Optional.of(StationFaultCode.NO_CONTROL_LEASE), refused.reason(), refused.toString());
+        assertEquals(Optional.of(TractorFaultCode.UNAUTHORIZED_ORIGIN), harness.tractors.requestModeAll(
+                TractorCommandOrigin.CLIENT, harness.world.handleOf(source), TractorMode.HOLD, TractorAim.BORESIGHT,
+                Optional.empty(), Optional.empty(), harness.tick()).refusal());
+
+        TacticalFirePresets.Submit hold = master(harness, gunner, source, TractorMode.HOLD);
+        assertEquals(new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_MODE_ALL,
+                new CommandTarget.OnShip(source),
+                new CommandPayload.TractorModePayload(TractorMode.HOLD, TractorAim.BORESIGHT)), hold);
+        CommandAcknowledgement applied = submit(harness, source, gunner, hold);
+        assertEquals(CommandStatus.APPLIED, applied.status(), applied.toString());
+        TractorViews.Link link = latch(harness, source);
+        assertEquals(held, link.target());
+        assertEquals(TractorMode.HOLD, link.mode());
+
+        CommandAcknowledgement released = submit(harness, source, gunner, master(harness, gunner, source,
+                TractorMode.RELEASE));
+        assertEquals(CommandStatus.APPLIED, released.status(), released.toString());
+        harness.runUntil(null, 2, () -> false);
+        assertTrue(emitter(harness, source).link().isEmpty(), "Release all let go");
+    }
+
+    private static TacticalFirePresets.Submit master(ScenarioHarness harness, SessionKey seat, ShipKey ship,
+            TractorMode mode) {
+        return (TacticalFirePresets.Submit) OperationsMasterButtons.pressFor(OperationsMasterButtons.id(mode),
+                harness.bridgeStatus, seat, ship, StationRoles.TACTICAL).orElseThrow();
     }
 
     @Test

@@ -59,6 +59,17 @@ public final class TacticalTractorPanel {
     static final int[] KEY_X = {10, 56, 102, 148, 206, 246, 292, 332, 382, 422};
     static final int[] KEY_WIDTH = {42, 42, 42, 54, 36, 36, 36, 40, 36, 36};
 
+    /**
+     * The Operations console's master row (ADR-0119 Amendment 1), under the page line and its Next Emitters key:
+     * a label, then one key per master mode, each ordering every emitter aboard at once.
+     */
+    public static final int MASTER_Y = MORE_Y + TacticalConsolePanel.BUTTON_HEIGHT + 4;
+    /** How many master keys the row has. */
+    public static final int MASTER_KEYS = 6;
+    /** Where the first master key starts, relative to the page, leaving room for the row's label. */
+    public static final int MASTER_KEY_X = 96;
+    static final int MASTER_KEY_WIDTH = 54;
+
     private TacticalTractorPanel() {
     }
 
@@ -76,6 +87,18 @@ public final class TacticalTractorPanel {
         Objects.requireNonNull(kind, "kind");
         return new TacticalConsolePanel.Slot(X + KEY_X[kind.ordinal()],
                 BLOCKS_Y + emitter * BLOCK_HEIGHT + KEYS_DY, KEY_WIDTH[kind.ordinal()]);
+    }
+
+    /**
+     * One of the Operations console's master keys.
+     *
+     * @param index the key, from 0 (Hold), in {@code OperationsMasterButtons.MODES} order
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot masterKeySlot(int index) {
+        Objects.checkIndex(index, MASTER_KEYS);
+        return new TacticalConsolePanel.Slot(X + MASTER_KEY_X + index * (MASTER_KEY_WIDTH + GAP), MASTER_Y,
+                MASTER_KEY_WIDTH);
     }
 
     // -------------------------------------------------------------------------------- render

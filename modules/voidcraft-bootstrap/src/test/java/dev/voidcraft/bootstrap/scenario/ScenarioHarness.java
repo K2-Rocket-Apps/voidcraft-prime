@@ -742,6 +742,8 @@ final class ScenarioHarness {
                 registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
         stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
+                tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
         stationBus.register(new HelmPowerDistributionHandler(helmCommands));
