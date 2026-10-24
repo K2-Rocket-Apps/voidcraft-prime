@@ -61,3 +61,31 @@ viewscreen console (`EndeavourHull.OPERATIONS`), and the sandbox's fitted roles 
 `ship spawn`, monitor and asset suites, plus `checkFormat`. `verification/holo-consoles/capture.sh` opens the
 Operations console on a spawned Endeavour in a real client and presses Next target, and steps Tactical's tabs with
 the number keys.
+
+## Amendment 1: master keys (October 2026)
+
+The owner asked for a simpler way to work the beams: one Hold, Pull, Push, Tow, Dock or Release for every emitter,
+with the ship deciding which emitters can take part, rather than a key per emitter across three pages.
+
+**A1. One command for every emitter.** `tractor.set_mode_all` (TRACTOR domain, desired state) carries a
+`TractorModePayload` and targets the seat's own ship (`CommandTarget.OnShip`). `TractorModeAllHandler` resolves the
+seat's observer for a designated order, as `TractorModeHandler` does, and calls `TractorSystem.requestModeAll`.
+
+**A2. The server picks the emitters.** Release ends every link. An engage changes the mode of a link already on the
+order's target and leaves a link on another hull alone, since retargeting takes a release first. Every idle emitter
+is given the pending engage its own key would give it, tagged with the order. In P7 an engage refused for where the
+emitter is (out of range, out of arc, nothing on the line, occluded) stands by without recording a fault or a
+`REFUSED` event; when the order's last engage is decided and none latched, those that stood by record their faults
+after all, so an order nothing could carry out is never silent. Faults that are about the emitter or the target
+(power, heat, link cap, shields, protection, dock point) are recorded as they always were. A designated order
+resolves the designation once at P3 and is refused as a whole when it does not resolve.
+
+**A3. The console.** Operations' **ALL EMITTERS** row, under the emitter pages, has the six keys (button ids 1 to 6,
+`OperationsMasterButtons`). `TractorPresets.modeAll` builds the envelope; a ship with no emitter is refused locally
+as `NO_TRACTOR_EMITTER`.
+
+An engage superseded or dropped before P7 decides it never settles its order, so that order stays quiet; the cost is
+only the stand-by reasons of an order already replaced.
+
+Verified by `TractorMasterOrderTest` (a real `TractorSystem` against fake hulls), `OperationsMasterButtonsTest`,
+`TractorPresetsTest` and `TacticalTractorPanelTest.theMasterRowFits`. It has not been run in a real client yet.

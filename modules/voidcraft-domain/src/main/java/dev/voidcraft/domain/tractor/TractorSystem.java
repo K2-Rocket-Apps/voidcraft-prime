@@ -116,6 +116,9 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private final List<TractorLinkHook> hooks = new ArrayList<>();
     private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
     private TractorProtection protection = TractorProtection.DENY_ALL;
+    /** The most emitters one {@link #requestModeAll} order considers. */
+    public static final int MAXIMUM_EMITTERS_PER_ORDER = 64;
+
     private TractorDesignations designations = TractorDesignations.NONE;
     private TractorDocks docks = TractorDocks.NONE;
     private Optional<BoundedCausalJournal> journal = Optional.empty();
@@ -282,6 +285,125 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         state.pending = new Pending(mode, aim, observer, principal, ship, tick);
         return TractorCommandResult.applied();
+    }
+
+    /**
+     * Stores one desired mode for every emitter aboard a ship that can carry it out: the Operations console's
+     * master keys (ADR-0119 Amendment 1), so the crew order "hold it" once instead of once per emitter.
+     *
+     * <p>Release lets go of everything the ship holds. An engage is decided emitter by emitter, the server's
+     * choice and not the console's:
+     *
+     * <ul>
+     *   <li>an emitter already holding the order's target (any hull, for a boresight order) changes mode on that
+     *       link, as {@link #requestMode} does; one holding some other hull is left alone, since retargeting
+     *       takes a release first;
+     *   <li>an idle emitter is given a pending engage, as one key press would give it, and P7 aims it. One whose
+     *       aim turns out to be out of range, outside its cone or blocked stands by instead of failing, so only
+     *       the emitters in position latch; when none of the order's emitters latches, each says why exactly as
+     *       a single press would have.
+     * </ul>
+     *
+     * <p>A designated order whose designation does not resolve now is refused as a whole, by name, rather than
+     * queued on every emitter to fail the same way. At most {@value #MAXIMUM_EMITTERS_PER_ORDER} emitters are
+     * considered, in component-key order; the per-ship link cap still bounds what latches.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation the command was admitted for
+     * @param mode the desired mode
+     * @param aim how an engage should find its target
+     * @param observer the submitting seat's observer, for a designated engage
+     * @param principal the attacking principal the station handler minted, for the protection policy
+     * @param tick the ingesting tick
+     * @return applied when at least one emitter took the order, otherwise the first named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult requestModeAll(
+            TractorCommandOrigin origin,
+            ShipHandle ship,
+            TractorMode mode,
+            TractorAim aim,
+            Optional<ObserverId> observer,
+            Optional<DamageProvenance> principal,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(aim, "aim");
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(principal, "principal");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        if (principal.isPresent() && !principal.get().sourceShip().filter(ship.ship()::equals).isPresent()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "principal is aboard another ship");
+        }
+        observeHandle(ship);
+        if (!ship.equals(liveHandles.get(ship.ship()))) {
+            return TractorCommandResult.refused(TractorFaultCode.SOURCE_LIFECYCLE, "not the live incarnation");
+        }
+        Optional<ShipKey> designated = Optional.empty();
+        if (mode.engages() && aim == TractorAim.DESIGNATED) {
+            if (observer.isEmpty()) {
+                return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
+            }
+            TractorDesignations.Resolution resolution = designations.resolve(observer.get(), ship, tick);
+            if (resolution.refusal().isPresent()) {
+                return TractorCommandResult.refused(resolution.refusal().get(), "designation");
+            }
+            designated = resolution.target();
+        }
+        List<ComponentRecord> records =
+                new ArrayList<>(components.byCapability(ship.ship(), TractorTypes.TRACTOR_EMITTER));
+        records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
+        Volley volley = new Volley();
+        int applied = 0;
+        Optional<TractorFaultCode> first = Optional.empty();
+        for (int index = 0; index < Math.min(MAXIMUM_EMITTERS_PER_ORDER, records.size()); index++) {
+            ComponentKey emitter = records.get(index).key();
+            Optional<TractorFaultCode> unusable = unusable(emitter, ship.ship());
+            if (unusable.isPresent()) {
+                first = first.or(() -> unusable);
+                continue;
+            }
+            EmitterState state = stateOf(new EmitterId(ship.ship(), emitter));
+            Link held = state.linkId == null ? null : links.get(state.linkId);
+            if (mode == TractorMode.RELEASE) {
+                state.pending = null;
+                if (held != null) {
+                    endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
+                }
+                applied++;
+                continue;
+            }
+            if (held != null) {
+                if (designated.isPresent() && !designated.get().equals(held.target.ship())) {
+                    continue;
+                }
+                if (held.mode != mode) {
+                    Optional<TractorFaultCode> refused = changeMode(held, mode, state, tick);
+                    if (refused.isPresent()) {
+                        first = first.or(() -> refused);
+                        continue;
+                    }
+                    events.add(event(TractorLinkHook.Kind.MODE_CHANGED, held, Optional.empty(), tick));
+                }
+                applied++;
+                continue;
+            }
+            if (state.tripped) {
+                first = first.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
+                continue;
+            }
+            state.pending = new Pending(mode, aim, observer, principal, ship, tick, volley);
+            volley.outstanding++;
+            applied++;
+        }
+        if (applied > 0) {
+            return TractorCommandResult.applied();
+        }
+        return TractorCommandResult.refused(first.orElse(TractorFaultCode.NO_EMITTER), "no emitter took the order");
     }
 
     /**
@@ -1036,6 +1158,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         link.nextCheck = tick.tick() + behaviour.lineCheckIntervalTicks();
         link.beamLength = length;
         latching.add(link);
+        if (pending.volley != null) {
+            pending.volley.bore = true;
+            settle(pending.volley, tick);
+        }
         state.pending = null;
         return true;
     }
@@ -1376,10 +1502,41 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private void refuse(EmitterState state, TractorFaultCode code, TickStamp tick) {
         Pending pending = state.pending;
         state.pending = null;
+        if (pending != null && pending.volley != null) {
+            if (OUT_OF_POSITION.contains(code)) {
+                // Not in position for this order: it stands by, and says why only if nothing else latched.
+                pending.volley.satOut.add(new SatOut(state, pending.mode, code));
+            } else {
+                recordFault(state, pending.mode, code, tick);
+            }
+            settle(pending.volley, tick);
+            return;
+        }
+        recordFault(state, pending == null ? TractorMode.HOLD : pending.mode, code, tick);
+    }
+
+    /**
+     * One master order's emitter has been decided. When the last has, and none of them latched, those that
+     * stood by out of position say why after all, so an order nothing could carry out is never silent.
+     */
+    private void settle(Volley volley, TickStamp tick) {
+        volley.outstanding--;
+        if (volley.outstanding > 0) {
+            return;
+        }
+        if (!volley.bore) {
+            for (SatOut out : volley.satOut) {
+                recordFault(out.state(), out.mode(), out.code(), tick);
+            }
+        }
+        volley.satOut.clear();
+    }
+
+    private void recordFault(EmitterState state, TractorMode mode, TractorFaultCode code, TickStamp tick) {
         state.lastFault = code;
         state.lastFaultTick = tick.tick();
         events.add(new TractorLinkHook.Event(TractorLinkHook.Kind.REFUSED, 0L, state.id.ship(), state.id.emitter(),
-                Optional.empty(), pending == null ? TractorMode.HOLD : pending.mode, Optional.of(code), 0, tick));
+                Optional.empty(), mode, Optional.of(code), 0, tick));
     }
 
     private TractorLinkHook.Event event(
@@ -1508,18 +1665,46 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         final Optional<DamageProvenance> principal;
         final ShipHandle ship;
         final TickStamp requested;
+        /** The master order this engage is one of, or null for a single emitter's own key. */
+        final Volley volley;
         int underPoweredTicks;
 
         Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
                 ShipHandle ship, TickStamp requested) {
+            this(mode, aim, observer, principal, ship, requested, null);
+        }
+
+        Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
+                ShipHandle ship, TickStamp requested, Volley volley) {
             this.mode = mode;
             this.aim = aim;
             this.observer = observer;
             this.principal = principal;
             this.ship = ship;
             this.requested = requested;
+            this.volley = volley;
         }
     }
+
+    /**
+     * The engages one {@link #requestModeAll} order queued: how many are still undecided, whether any latched,
+     * and those that stood by out of position. An engage superseded or dropped before P7 decides it never
+     * settles, so its order stays quiet; that costs only the stand-by reasons of an order already replaced.
+     */
+    private static final class Volley {
+        int outstanding;
+        boolean bore;
+        final List<SatOut> satOut = new ArrayList<>();
+    }
+
+    /** One emitter of a master order that was not in position, and why. */
+    private record SatOut(EmitterState state, TractorMode mode, TractorFaultCode code) {
+    }
+
+    /** Why an emitter of a master order stands by rather than fails: where it is, not what is wrong with it. */
+    private static final Set<TractorFaultCode> OUT_OF_POSITION = java.util.EnumSet.of(
+            TractorFaultCode.OUT_OF_RANGE, TractorFaultCode.OUT_OF_ARC, TractorFaultCode.NO_HULL_ON_LINE,
+            TractorFaultCode.OWN_HULL_OCCLUDED, TractorFaultCode.LINE_OCCLUDED);
 
     /** What an emitter with something to do carries between ticks. */
     private static final class EmitterState {

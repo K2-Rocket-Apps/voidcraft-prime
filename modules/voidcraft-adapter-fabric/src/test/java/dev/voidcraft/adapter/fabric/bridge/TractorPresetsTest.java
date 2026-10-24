@@ -143,6 +143,33 @@ class TractorPresetsTest {
     }
 
     /** Answers only what the tractor keys ask; every other readout is empty. */
+    @Test
+    @DisplayName("a master key orders every emitter on the seat's own ship, aimed at its designation when it has one")
+    void aMasterKeyNamesTheShipAndTheAimOnly() {
+        Stub source = new Stub();
+        source.emitters = List.of(40L, 41L, 42L);
+        source.designated = Optional.of(ENEMY);
+
+        assertEquals(new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_MODE_ALL,
+                new CommandTarget.OnShip(SHIP),
+                new CommandPayload.TractorModePayload(TractorMode.HOLD, TractorAim.DESIGNATED)),
+                TractorPresets.modeAll(source, SESSION, SHIP, StationRoles.OPERATIONS, TractorMode.HOLD));
+        assertEquals(StationRoles.OPERATIONS, source.askedRole);
+
+        source.designated = Optional.empty();
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.DOCK, TractorAim.BORESIGHT),
+                ((TacticalFirePresets.Submit) TractorPresets.modeAll(
+                        source, SESSION, SHIP, StationRoles.OPERATIONS, TractorMode.DOCK)).payload());
+    }
+
+    @Test
+    @DisplayName("a master key on a ship with no emitter is refused by name")
+    void aMasterKeyWithNoEmitterIsRefused() {
+        assertEquals(new TacticalFirePresets.Refused(TractorPresets.NO_TRACTOR_EMITTER),
+                TractorPresets.modeAll(new Stub(), SESSION, SHIP, StationRoles.OPERATIONS, TractorMode.PULL));
+    }
+
     private static final class Stub implements BridgeStatusSource {
 
         List<Long> emitters = List.of();

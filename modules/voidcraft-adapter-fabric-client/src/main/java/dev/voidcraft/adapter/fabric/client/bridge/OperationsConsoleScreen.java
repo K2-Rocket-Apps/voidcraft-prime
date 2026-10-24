@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.OperationsMasterButtons;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -16,7 +17,9 @@ import dev.voidcraft.client.tactical.TacticalTractorView;
 import dev.voidcraft.client.tactical.TargetStatus;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
@@ -31,6 +34,10 @@ import net.minecraft.world.entity.player.Inventory;
  * Tractor page as it was ({@link TacticalTractorPanel}, {@link TacticalTractorControls}); what is new is that the
  * seat chooses what its beams hold with its own Next Target and Release keys, through the TRACTOR-domain
  * designation, and never holds WEAPONS.
+ *
+ * <p>Under the emitters, the master row (ADR-0119 Amendment 1) orders every emitter aboard at once: Hold, Pull,
+ * Push, Tow, Dock or Release. The server decides which emitters are in position to take part; those that are not
+ * stand by, and say why only when none could.
  *
  * <p>Everything it shows is this seat's own: the beams on its readiness report (tractor rows only, ADR-0119), the
  * target from its own sensor report, the ship's condition from the bridge readout.
@@ -47,6 +54,7 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
     private TractorInputs lastInputs;
     private TacticalTractorView lastView;
     private Button nextEmitters;
+    private final List<Button> masterKeys = new ArrayList<>();
 
     /**
      * @param menu the synced menu
@@ -84,6 +92,17 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.operations.next_emitters.tooltip")))
                 .accent(ACCENT & 0xFFFFFF).build());
+        masterKeys.clear();
+        for (int index = 0; index < OperationsMasterButtons.MODES.length; index++) {
+            String mode = OperationsMasterButtons.MODES[index].name().toLowerCase(Locale.ROOT);
+            int id = OperationsMasterButtons.id(OperationsMasterButtons.MODES[index]);
+            TacticalConsolePanel.Slot slot = TacticalTractorPanel.masterKeySlot(index);
+            masterKeys.add(addRenderableWidget(ConsoleButton.command(
+                            Component.translatable("voidcraft.operations.all." + mode), pressed -> send(id))
+                    .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalTractorPanel.KEY_HEIGHT)
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.operations.all." + mode + ".tooltip")))
+                    .accent(ACCENT & 0xFFFFFF).build()));
+        }
     }
 
     private void send(int buttonId) {
@@ -110,6 +129,7 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
         if (!present) {
             tractor.update(TacticalTractorPresentation.viewOf(Optional.empty(), target()), false);
             nextEmitters.visible = false;
+            masterKeys.forEach(key -> key.visible = false);
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), x,
                     topPos + TacticalConsolePanel.COLUMNS_TOP, ConsolePalette.stateArgb(ConsoleState.DISABLED,
@@ -134,6 +154,11 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
         tractor.update(visible, true);
         nextEmitters.visible = all.emitters().size() > TacticalTractorPanel.EMITTERS;
         nextEmitters.active = nextEmitters.visible;
+        boolean anyEmitter = !all.emitters().isEmpty();
+        masterKeys.forEach(key -> {
+            key.visible = anyEmitter;
+            key.active = anyEmitter;
+        });
         TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
         surface.section(leftPos + region.x(), topPos + region.y(), region.width(), region.height(),
                 ACCENT & 0xFFFFFF);
@@ -144,6 +169,10 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
             ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT, pageLabel,
                     leftPos + region.x(), topPos + TacticalTractorPanel.MORE_Y,
                     ConsolePalette.textArgb(ConsoleTypography.UNIT));
+            Component master = ConsoleChrome.fit(font, Component.translatable("voidcraft.operations.all.label"),
+                    TacticalTractorPanel.MASTER_KEY_X - 4);
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, master, leftPos + region.x(),
+                    topPos + TacticalTractorPanel.MASTER_Y + 4, HEADING);
         }
     }
 

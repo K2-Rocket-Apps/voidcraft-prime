@@ -149,6 +149,24 @@ and length work on the displayed pair. Tactical's original two-row report and ID
 unchanged. Operations receives at most six detailed rows; use the developer command below
 for any emitter after T6.
 
+**Operations master keys** ([ADR-0119](decisions/0119-operations-console.md) Amendment 1). Under the emitter
+pages, the **ALL EMITTERS** row orders every emitter aboard at once: **Hold**, **Pull**, **Push**, **Tow**, **Dock**
+and **Release**. It sends one `tractor.set_mode_all` command (TRACTOR domain), aimed at the seat's own designation
+when it has one and down each emitter's axis when it has none. The server, not the console, decides which emitters
+take part (`TractorSystem.requestModeAll`):
+
+- an emitter already holding the designated hull (any hull, for a boresight order) changes mode on that link; one
+  holding some other hull is left alone;
+- an idle emitter is given an engage exactly as its own key would give it. One whose aim turns out to be out of
+  range, outside its cone or blocked (`OUT_OF_RANGE`, `OUT_OF_ARC`, `NO_HULL_ON_LINE`, `OWN_HULL_OCCLUDED`,
+  `LINE_OCCLUDED`) **stands by**: no fault on its row and no refusal event, as long as another emitter of the same
+  order latched. When none of them latches, each says why, as a single press would;
+- **Release** lets go of everything the ship holds.
+
+A designated order whose designation does not resolve is refused as a whole by name (`NO_DESIGNATION`, `NO_LOCK`)
+and queues nothing. An order considers at most 64 emitters; the per-ship link cap still bounds what latches. A
+DOCK order leads the craft to the same dock point from every emitter that latched.
+
 The developer command uses the same pipeline from a server seat at the ship's Tactical console, and
 reaches any emitter, not only T1 and T2:
 

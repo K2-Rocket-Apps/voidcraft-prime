@@ -273,6 +273,7 @@ import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.station.StationSwitchAuthority;
+import dev.voidcraft.domain.station.TractorModeAllHandler;
 import dev.voidcraft.domain.station.TractorModeHandler;
 import dev.voidcraft.domain.station.TractorLengthHandler;
 import dev.voidcraft.domain.station.TractorStrengthHandler;
@@ -1367,6 +1368,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new TractorModeHandler(registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new TractorStrengthHandler(registry, tractors));
         stationBus.register(new TractorLengthHandler(registry, tractors));
+        // ADR-0119 Amendment 1: the Operations console's master keys, one order for every emitter in position.
+        stationBus.register(new TractorModeAllHandler(tractors, ObserverDirectory.ofLedger(knowledge)));
         // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
         // through this pipeline, read by every screen and console, forgotten when the ship retires.
         ViewerSelectionBook viewerSelections = new ViewerSelectionBook();
