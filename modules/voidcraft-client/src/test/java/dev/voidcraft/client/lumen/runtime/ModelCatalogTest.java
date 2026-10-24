@@ -45,7 +45,12 @@ class ModelCatalogTest {
                 }
                 ModelCatalog.RuntimeBuild sherpa = ModelCatalog.sherpaBuild(platform).orElseThrow();
                 assertEquals(2, sherpa.archives().size(), "the programs' wheel and the libraries' wheel");
-                assertEquals("sherpa_onnx/lib", sherpa.libraryDirectory());
+                // Issue #526: on Windows the libraries are loaded from beside the programs, where SherpaInstall puts
+                // them; elsewhere from the core wheel's lib, through the loader's search path.
+                assertEquals(os == Platform.Os.WINDOWS ? ModelCatalog.sherpaProgramDirectory(os) : "sherpa_onnx/lib",
+                        sherpa.libraryDirectory(), platform.id());
+                assertTrue(sherpa.program("sherpa-onnx-version").orElseThrow()
+                        .startsWith(ModelCatalog.sherpaProgramDirectory(os) + "/"), platform.id());
                 assertTrue(sherpa.program("sherpa-onnx-offline-tts").orElseThrow()
                         .endsWith(platform.executable("sherpa-onnx-offline-tts")));
                 assertTrue(sherpa.program("sherpa-onnx-offline").isPresent());
@@ -60,6 +65,10 @@ class ModelCatalogTest {
                         .get("llama-server"), "the Windows zips have no top folder");
         assertTrue(ModelCatalog.sherpaBuild(WINDOWS).orElseThrow().program("sherpa-onnx-offline-tts").orElseThrow()
                 .contains("/data/Scripts/"), "the Windows wheel keeps its programs under Scripts");
+        assertEquals("sherpa_onnx_core-2.0.0.data/data/Scripts",
+                ModelCatalog.sherpaCoreDataDirectory(Platform.Os.WINDOWS),
+                "where the core wheel keeps the copy of its DLLs pip installs beside the programs");
+        assertEquals("sherpa_onnx_core-2.0.0.dist-info/RECORD", ModelCatalog.sherpaCoreRecord());
     }
 
     @Test

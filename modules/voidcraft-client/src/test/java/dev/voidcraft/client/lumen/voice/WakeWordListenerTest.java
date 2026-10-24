@@ -63,7 +63,7 @@ class WakeWordListenerTest {
     }
 
     @Test
-    @DisplayName("a short utterance is spotted whole when it ends")
+    @DisplayName("a short utterance is spotted as soon as it falls quiet, and transcribed whole")
     void shortUtterance() {
         listener.update(true);
         say(join(silent(300), speech(600), silent(1_000)));
@@ -242,7 +242,9 @@ class WakeWordListenerTest {
         listener.update(true);
         assertEquals(1, microphone.starts, "not retried at once");
         assertEquals(1, heard.log.size());
-        assertTrue(heard.last().startsWith("notice:The wake word is not listening: no microphone"), heard.last());
+        assertEquals("problem:The microphone is unavailable: no microphone could be opened.", heard.last());
+        assertTrue(heard.details.get(0).contains("no microphone opened at 16, 44.1 or 48 kHz")
+                && heard.details.get(0).contains("tries again every 30 s"), heard.details.toString());
         assertTrue(listener.status().startsWith("not listening: no microphone"), listener.status());
         clock.addAndGet(WakeWordListener.RETRY_MILLIS);
         listener.update(true);
@@ -279,7 +281,7 @@ class WakeWordListenerTest {
         listener.update(true);
         assertFalse(listener.listening());
         assertEquals(1, microphone.stops);
-        assertTrue(heard.last().contains("the microphone stopped"), heard.last());
+        assertEquals("problem:The microphone is unavailable: it stopped delivering sound.", heard.last());
         listener.update(true);
         assertEquals(1, microphone.starts, "it waits before trying again");
     }
@@ -294,8 +296,10 @@ class WakeWordListenerTest {
             spotter.fail(i, new IOException("the wake-word spotter exited 1: no model"));
         }
         assertEquals(3, heard.log.size(), "the first failure and the stop are each reported once: " + heard.log);
-        assertTrue(heard.log.get(1).startsWith("notice:The wake-word spotter failed: "), heard.log.get(1));
-        assertTrue(heard.log.get(2).contains("not listening: the wake-word spotter failed 3 times"), heard.log.get(2));
+        assertEquals("problem:The wake word is unavailable: the speech runtime could not start.", heard.log.get(1));
+        assertTrue(heard.details.get(0).contains("exited 1: no model"), "the cause is kept: " + heard.details);
+        assertEquals("problem:The wake word is not listening: the wake-word spotter failed 3 times in a row.",
+                heard.log.get(2));
         assertFalse(listener.listening());
         listener.update(true);
         assertEquals(1, microphone.stops, "the capture was closed outside the listener's lock");
@@ -320,6 +324,157 @@ class WakeWordListenerTest {
         listener.update(true);
         old.frames(join(silent(300), speech(600), silent(1_000)));
         assertTrue(spotter.calls.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Issue #526: while a cue sounds the room is not heard, so the chime can neither start nor wake")
+    void cueIsNotHeard() {
+        AtomicBoolean cueing = new AtomicBoolean();
+        WakeWordListener cued = cued(cueing);
+        cued.update(true);
+        cueing.set(true);
+        say(join(silent(300), speech(600), silent(1_000)));
+        assertTrue(spotter.calls.isEmpty(), "nothing heard during the cue makes an utterance");
+        cueing.set(false);
+        say(join(silent(300), speech(600), silent(1_000)));
+        assertEquals(1, spotter.calls.size(), "the room is heard again after it");
+    }
+
+    @Test
+    @DisplayName("a chime that answers the head of a sentence does not cut off the rest of it")
+    void chimeMidSentence() {
+        AtomicBoolean cueing = new AtomicBoolean();
+        WakeWordListener cued = cued(cueing);
+        cued.update(true);
+        say(join(silent(300), speech(2_000)));
+        spotter.answer(0, true);
+        cueing.set(true);
+        say(join(speech(800), silent(1_000)));
+        cueing.set(false);
+        assertEquals(1, recognizer.calls.size(), "the whole sentence, chime and all, is transcribed");
+        assertEquals((15 + 140 + 15) * UtteranceDetector.FRAME_SAMPLES, recognizer.calls.get(0).pcm.length(),
+                "nothing of it was dropped");
+        recognizer.answer(0, "Lumen, raise shields.");
+        assertEquals("order:raise shields.", heard.last());
+    }
+
+    @Test
+    @DisplayName("the window for the order waits while the acknowledgement plays, then runs its six seconds")
+    void windowWaitsForTheAcknowledgement() {
+        AtomicBoolean cueing = new AtomicBoolean();
+        WakeWordListener cued = cued(cueing);
+        cued.update(true);
+        say(join(silent(300), speech(500), silent(1_000)));
+        spotter.answer(0, true);
+        recognizer.answer(0, "Lumen.");
+        assertEquals("awaiting", heard.last());
+        cueing.set(true);
+        say(silent((int) WakeWordListener.FOLLOW_UP_MILLIS + 1_000));
+        cueing.set(false);
+        say(silent(2_000));
+        say(join(speech(800), silent(1_000)));
+        assertEquals(1, spotter.calls.size(), "still the follow-up: not spotted");
+        assertEquals(2, recognizer.calls.size());
+        recognizer.answer(1, "Raise shields.");
+        assertEquals("order:Raise shields.", heard.last());
+    }
+
+    @Test
+    @DisplayName("the acknowledgement is not asked for when the player is already giving the order")
+    void noAwaitingWhileSpeaking() {
+        listener.update(true);
+        say(join(silent(300), speech(500), silent(1_000)));
+        spotter.answer(0, true);
+        say(join(silent(200), speech(700)));
+        recognizer.answer(0, "Lumen.");
+        assertFalse(heard.log.contains("awaiting"), "the player was speaking: " + heard.log);
+        say(join(speech(300), silent(1_000)));
+        assertEquals(2, recognizer.calls.size(), "what they were saying is the order");
+        recognizer.answer(1, "Raise shields.");
+        assertEquals("order:Raise shields.", heard.last());
+    }
+
+    @Test
+    @DisplayName("an order whose head came while the name was checked is still the order once it ends")
+    void orderBegunWhileTheNameIsChecked() {
+        listener.update(true);
+        say(join(silent(300), speech(500), silent(1_000)));
+        assertEquals(1, spotter.calls.size());
+        spotter.answer(0, true);
+        say(join(silent(200), speech(2_200)));
+        recognizer.answer(0, "Lumen.");
+        say(join(speech(500), silent(1_000)));
+        assertEquals(1, spotter.calls.size(), "the order was never given to the spotter");
+        assertEquals(2, recognizer.calls.size(), "it was transcribed as the follow-up");
+        recognizer.answer(1, "Follow that ship and raise shields.");
+        assertEquals("order:Follow that ship and raise shields.", heard.last());
+    }
+
+    @Test
+    @DisplayName("\"Okay … Lumen, set course\": a pause's early head that is not the name is spotted again, whole")
+    void earlyHeadThenTheName() {
+        listener.update(true);
+        say(join(silent(300), speech(400), silent(400)));
+        assertEquals(1, spotter.calls.size(), "\"Okay\" was spotted at the pause");
+        say(speech(300));
+        spotter.answer(0, false);
+        clock.addAndGet(WakeWordListener.MIN_SPOT_GAP_MILLIS);
+        say(join(speech(1_000), silent(1_000)));
+        assertEquals(2, spotter.calls.size(), "the whole sentence is spotted when it ends");
+        assertTrue(spotter.calls.get(1).pcm.length() > spotter.calls.get(0).pcm.length());
+        spotter.answer(1, true);
+        recognizer.answer(0, "Okay, Lumen, set course.");
+        assertEquals("order:set course.", heard.last());
+    }
+
+    @Test
+    @DisplayName("one that ended with more in it while its early head was spotted is spotted whole at once")
+    void earlyHeadOverrunByTheEnd() {
+        listener.update(true);
+        say(join(silent(300), speech(400), silent(400), speech(500), silent(1_000)));
+        assertEquals(1, spotter.calls.size());
+        spotter.answer(0, false);
+        assertEquals(2, spotter.calls.size(), "the whole, without waiting for the gap");
+        spotter.answer(1, true);
+        assertEquals(1, recognizer.calls.size());
+        recognizer.answer(0, "The luminous nebula.");
+        clock.addAndGet(WakeWordListener.MIN_SPOT_GAP_MILLIS);
+        say(join(silent(300), speech(400), silent(1_000)));
+        assertEquals(3, spotter.calls.size());
+        spotter.answer(2, false);
+        assertEquals(3, spotter.calls.size(), "an utterance that only fell quiet is not spotted twice");
+    }
+
+    @Test
+    @DisplayName("a transcription that fails is reported with its cause, not as \"could not transcribe that\"")
+    void transcriptionFailureKeepsItsCause() {
+        listener.update(true);
+        say(join(silent(300), speech(600), silent(1_000)));
+        spotter.answer(0, true);
+        recognizer.fail(0, new SherpaProcess.ProgramFailedException("the speech recognizer", 0xC0000005,
+                "The requested API version [28] is not available, only API versions [1, 17] are supported in this"
+                        + " build. Current ORT Version is: 1.17.1\n"));
+        assertEquals("problem:Voice recognition is unavailable: Windows loaded an incompatible onnxruntime.dll.",
+                heard.last());
+        assertTrue(heard.details.get(0).contains("1.17.1"), heard.details.toString());
+    }
+
+    @Test
+    @DisplayName("a capture that has heard only digital silence for a minute says so on the status line")
+    void silentMicrophoneStatus() {
+        listener.update(true);
+        say(silent(5_000));
+        assertTrue(listener.status().startsWith("listening for"), listener.status());
+        clock.addAndGet(WakeWordListener.SILENT_MICROPHONE_MILLIS);
+        say(silent(100));
+        assertTrue(listener.status().contains("heard only silence"), listener.status());
+        say(join(speech(100), silent(100)));
+        assertTrue(listener.status().startsWith("listening for"), "any sound clears it: " + listener.status());
+    }
+
+    private WakeWordListener cued(AtomicBoolean cueing) {
+        return new WakeWordListener(microphone, spotter::call, recognizer::call, speaking::get, cueing::get,
+                clock::get, heard, new UtteranceDetector());
     }
 
     /** Feeds audio in 50 ms reads, as the capture does, moving the clock with it. */
@@ -383,6 +538,7 @@ class WakeWordListenerTest {
 
     private static final class Heard implements WakeWordListener.Events {
         final List<String> log = new ArrayList<>();
+        final List<String> details = new ArrayList<>();
 
         @Override
         public void listening() {
@@ -407,6 +563,12 @@ class WakeWordListenerTest {
         @Override
         public void notice(String text) {
             log.add("notice:" + text);
+        }
+
+        @Override
+        public void problem(VoiceProblem problem) {
+            log.add("problem:" + problem.headline());
+            details.add(problem.detail());
         }
 
         String last() {

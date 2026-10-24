@@ -61,7 +61,7 @@ class SherpaKeywordSpotterTest {
         List<String> command = spec.command();
         Path wav = Path.of(command.get(command.size() - 1));
         Path model = Path.of("/models/kws");
-        assertEquals(List.of("/opt/sherpa/bin/sherpa-onnx-keyword-spotter", "--print-args=false",
+        assertEquals(List.of(Path.of("/opt/sherpa/bin/sherpa-onnx-keyword-spotter").toString(), "--print-args=false",
                 "--tokens=" + model.resolve("tokens.txt"),
                 "--encoder=" + model.resolve("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
                 "--decoder=" + model.resolve("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"),

@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
  *       of the archives downloaded from that release; each archive's {@code llama-server --version} reported build
  *       11840, commit 36e36e63a.</li>
  *   <li>sherpa-onnx 2.0.0 (Apache-2.0): the official {@code sherpa-onnx-bin} and {@code sherpa-onnx-core} wheels on
- *       PyPI. A {@code py3-none} wheel is a plain zip of native programs and libraries, so no Python is needed. URLs,
- *       sizes and hashes are PyPI's own JSON for version 2.0.0, and matched the downloaded wheels.</li>
+ *       PyPI. A {@code py3-none} wheel is a plain zip of native programs and libraries, so no Python is needed, but
+ *       unpacking one is not quite installing it: see {@link #sherpaCoreDataDirectory}. URLs, sizes and hashes are
+ *       PyPI's own JSON for version 2.0.0, and matched the downloaded wheels.</li>
  *   <li>Models: Hugging Face repositories at a pinned commit, so a later push to the repository cannot change what a
  *       URL serves. Sizes and hashes are the repository tree's LFS records at that commit; the three small files LFS
  *       does not hold were hashed after download.</li>
@@ -310,17 +311,50 @@ public final class ModelCatalog {
                 "Apache-2.0");
         CatalogFile core = new CatalogFile(coreWheel, URI.create(PYPI + corePath + "/" + coreWheel), coreSize,
                 coreSha, "Apache-2.0");
-        // The bin wheel puts its programs under data/bin on Linux and macOS and under data/Scripts on Windows; the core
-        // wheel puts the ONNX Runtime and sherpa-onnx libraries under sherpa_onnx/lib on every platform.
-        String programs = "sherpa_onnx_bin-" + SHERPA_VERSION + ".data/data/"
-                + (os == Platform.Os.WINDOWS ? "Scripts/" : "bin/");
+        String programs = sherpaProgramDirectory(os) + "/";
         Map<String, String> named = Map.of(
                 "sherpa-onnx-offline-tts", programs + platform.executable("sherpa-onnx-offline-tts"),
                 "sherpa-onnx-offline", programs + platform.executable("sherpa-onnx-offline"),
                 "sherpa-onnx-keyword-spotter", programs + platform.executable("sherpa-onnx-keyword-spotter"),
                 "sherpa-onnx-version", programs + platform.executable("sherpa-onnx-version"));
+        // On Windows the libraries are put beside the programs (SherpaInstall), so that is where they are loaded from.
+        String libraries = os == Platform.Os.WINDOWS ? sherpaProgramDirectory(os) : "sherpa_onnx/lib";
         return new RuntimeBuild("sherpa-onnx-" + SHERPA_VERSION + "-" + platform.id(), "sherpa-onnx", SHERPA_VERSION,
-                platform, Accelerator.CPU, List.of(bin, core), named, "sherpa_onnx/lib");
+                platform, Accelerator.CPU, List.of(bin, core), named, libraries);
+    }
+
+    /**
+     * Where the {@code sherpa-onnx-bin} wheel puts its programs inside an unpacked build: {@code data/bin} on Linux and
+     * macOS, {@code data/Scripts} on Windows.
+     *
+     * @param os the operating system
+     * @return the directory, relative to the build
+     */
+    public static String sherpaProgramDirectory(Platform.Os os) {
+        return "sherpa_onnx_bin-" + SHERPA_VERSION + ".data/data/" + (os == Platform.Os.WINDOWS ? "Scripts" : "bin");
+    }
+
+    /**
+     * Where the {@code sherpa-onnx-core} wheel puts the copy of its libraries that pip installs beside the programs
+     * ({@code data/Scripts} on Windows, the same folder the bin wheel's programs go to). The core wheel also carries
+     * the same libraries under {@code sherpa_onnx/lib} on every platform, where Linux and macOS load them from.
+     *
+     * <p>Unpacking a wheel is not installing it: pip merges both wheels' {@code .data/data/Scripts} into one folder,
+     * and a plain unzip leaves them apart. On Windows that matters, because a program loads a DLL from its own folder
+     * and from {@code System32} before anything on {@code PATH}, and Windows ML ships an {@code onnxruntime.dll} 1.17
+     * in {@code System32}: a sherpa-onnx program whose own 1.28 is not beside it loads that one, asks it for API
+     * version 28 and crashes (Issue #526). {@link SherpaInstall} does pip's merge.
+     *
+     * @param os the operating system
+     * @return the directory, relative to the build
+     */
+    public static String sherpaCoreDataDirectory(Platform.Os os) {
+        return "sherpa_onnx_core-" + SHERPA_VERSION + ".data/data/" + (os == Platform.Os.WINDOWS ? "Scripts" : "bin");
+    }
+
+    /** @return the {@code sherpa-onnx-core} wheel's record of every file it holds, with sizes and SHA-256 */
+    public static String sherpaCoreRecord() {
+        return "sherpa_onnx_core-" + SHERPA_VERSION + ".dist-info/RECORD";
     }
 
     // ------------------------------------------------------------------------------------------------------------

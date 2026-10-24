@@ -14,6 +14,7 @@ import dev.voidcraft.client.lumen.runtime.ModelCatalog;
 import dev.voidcraft.client.lumen.runtime.Platform;
 import dev.voidcraft.client.lumen.runtime.Recommendation;
 import dev.voidcraft.client.lumen.runtime.RuntimeLayout;
+import dev.voidcraft.client.lumen.runtime.SherpaInstall;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
 import java.io.IOException;
 import java.net.URI;
@@ -29,6 +30,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The local model runtime on the player's machine (ADR-0136 D10): what this machine can run, the exact files a model
@@ -56,6 +59,8 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     /** The context the local model runs with, in tokens. */
     public static final int CONTEXT_TOKENS = 8_192;
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen/voice");
 
     private final RuntimeLayout layout;
     private final ProcessRunner runner;
@@ -161,7 +166,41 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                 }
             }
         }
+        if (modelId.equals(SPEECH) || modelId.equals(WAKE)) {
+            // Issue #526: unpacking the two wheels is not installing them. On Windows their libraries go beside the
+            // programs, as pip would put them, or every program loads System32's older onnxruntime.dll and crashes.
+            Optional<ModelCatalog.RuntimeBuild> sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild);
+            if (sherpa.isPresent()) {
+                progress.update(1, "Installing the speech runtime's libraries...");
+                SherpaInstall.Report report = SherpaInstall.prepare(sherpa.get(), layout.build(sherpa.get()));
+                LOG.info("speech runtime after download: {}", report.detail());
+                if (!report.ready()) {
+                    throw new IOException("the speech runtime is incomplete after its download: " + report.detail());
+                }
+            }
+        }
         progress.update(1, "Done.");
+    }
+
+    /**
+     * Makes the platform's sherpa-onnx build ready to run, copying its libraries beside its programs where Windows
+     * needs them (Issue #526). An install unpacked by an earlier Lumen, which left them apart, is repaired here in
+     * place, from files it already has; nothing is downloaded.
+     *
+     * @return what was found and done
+     * @throws IOException when a library does not match the wheel's record, or a file cannot be copied
+     */
+    public SherpaInstall.Report prepareSpeechRuntime() throws IOException {
+        Optional<ModelCatalog.RuntimeBuild> sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild);
+        if (sherpa.isEmpty()) {
+            return new SherpaInstall.Report(SherpaInstall.State.MISSING, List.of(), "sherpa-onnx "
+                    + ModelCatalog.SHERPA_VERSION + " publishes no build for this operating system and processor");
+        }
+        SherpaInstall.Report report = SherpaInstall.prepare(sherpa.get(), layout.build(sherpa.get()));
+        if (report.state() == SherpaInstall.State.REPAIRED) {
+            LOG.info("repaired the speech runtime: {}", report.detail());
+        }
+        return report;
     }
 
     @Override
@@ -256,7 +295,10 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         }, work);
     }
 
-    /** @return where the speech runtime and models are, for the voice service */
+    /**
+     * @return where the speech runtime and models are, for the voice service, with the step that makes the runtime
+     *     ready to run ({@link #prepareSpeechRuntime}), which the voice service takes before its first program
+     */
     public Optional<LocalVoice.Paths> voicePaths() {
         Optional<ModelCatalog.RuntimeBuild> sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild);
         if (sherpa.isEmpty()) {
@@ -265,8 +307,9 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         ModelCatalog.RuntimeBuild build = sherpa.get();
         return Optional.of(new LocalVoice.Paths(layout.program(build, "sherpa-onnx-offline"),
                 layout.program(build, "sherpa-onnx-offline-tts"), layout.program(build, "sherpa-onnx-keyword-spotter"),
-                layout.libraries(build), layout.model(ModelCatalog.KOKORO), layout.model(ModelCatalog.MOONSHINE),
-                layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache()));
+                layout.program(build, "sherpa-onnx-version"), layout.libraries(build), layout.model(ModelCatalog.KOKORO),
+                layout.model(ModelCatalog.MOONSHINE), layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache(),
+                () -> prepareSpeechRuntime().detail()));
     }
 
     /** Stops the server; the game is closing. */
@@ -307,8 +350,12 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     }
 
     private void addBuild(List<Wanted> wanted, ModelCatalog.RuntimeBuild build) {
-        boolean installed = build.programs().keySet().stream()
-                .allMatch(program -> Files.isRegularFile(layout.program(build, program)));
+        // A sherpa-onnx build counts as installed when its programs are there and its libraries are either beside them
+        // or in the core wheel's folder, from where prepareSpeechRuntime puts them beside them without a download.
+        boolean installed = build.component().equals("sherpa-onnx")
+                ? SherpaInstall.installed(build, layout.build(build))
+                : build.programs().keySet().stream()
+                        .allMatch(program -> Files.isRegularFile(layout.program(build, program)));
         if (!installed) {
             build.archives().forEach(archive -> wanted.add(new Wanted(archive, layout.cache(), Optional.of(build))));
         }

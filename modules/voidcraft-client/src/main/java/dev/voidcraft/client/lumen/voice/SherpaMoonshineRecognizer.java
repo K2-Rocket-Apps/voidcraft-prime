@@ -77,7 +77,8 @@ public final class SherpaMoonshineRecognizer implements SpeechRecognizer {
 
         /**
          * The usual configuration: {@value #DEFAULT_THREADS} threads, {@value #DEFAULT_TIMEOUT_MILLIS} ms, and the
-         * library path this machine's loader reads pointed at sherpa-onnx's {@code lib} directory.
+         * library path this machine's loader reads pointed at sherpa-onnx's {@code lib} directory (none on Windows,
+         * where the libraries are beside the program).
          *
          * @param executable {@code sherpa-onnx-offline}
          * @param libraryDirectory the directory holding {@code libonnxruntime}
@@ -138,12 +139,8 @@ public final class SherpaMoonshineRecognizer implements SpeechRecognizer {
         Path wav = Files.createTempFile(config.tempDirectory(), "lumen-asr-", ".wav");
         try {
             WavCodec.write(pcm, wav);
-            SherpaProcess.Finished finished = SherpaProcess.run(runner, spec(wav), cancel, config.timeoutMillis(),
+            SherpaProcess.Finished finished = SherpaProcess.runOk(runner, spec(wav), cancel, config.timeoutMillis(),
                     "the speech recognizer");
-            if (finished.exitCode() != 0) {
-                throw new IOException("the speech recognizer exited " + finished.exitCode() + ": "
-                        + SherpaProcess.tail(finished.stderr()));
-            }
             return transcript(finished.stdout());
         } finally {
             Files.deleteIfExists(wav);

@@ -157,10 +157,13 @@ class SystemProcessRunnerTest {
         SystemProcessRunner.mergeEnvironment(unset, Map.of("LD_LIBRARY_PATH", "/opt/x"), ":", false);
         assertEquals("/opt/x", unset.get("LD_LIBRARY_PATH"), "nothing inherited: the caller's value alone");
 
+        // On Windows PATH is still merged, case-blind, for finding programs. It is not how a runtime's DLLs are put
+        // first: Windows searches System32 before PATH (Issue #526), so sherpa-onnx's go beside its programs and its
+        // programs get no PATH from Lumen at all (SherpaKokoroSynthesizerTest.libraryEnvironment).
         Map<String, String> windows = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         windows.put("Path", "C:\\Windows\\System32");
-        SystemProcessRunner.mergeEnvironment(windows, Map.of("PATH", "C:\\lumen\\bin"), ";", true);
-        assertEquals("C:\\lumen\\bin;C:\\Windows\\System32", windows.get("path"));
+        SystemProcessRunner.mergeEnvironment(windows, Map.of("PATH", "C:\\tools\\bin"), ";", true);
+        assertEquals("C:\\tools\\bin;C:\\Windows\\System32", windows.get("path"));
         assertFalse(SystemProcessRunner.isSearchPath("LD_LIBRARY_PATH", true), "Windows has no LD_LIBRARY_PATH");
     }
 

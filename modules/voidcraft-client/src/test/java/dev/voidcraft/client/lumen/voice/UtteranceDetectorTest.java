@@ -14,6 +14,9 @@ class UtteranceDetectorTest {
 
     private static final int RATE = 16_000;
     private static final int FRAME = UtteranceDetector.FRAME_SAMPLES;
+    /** The gate as it was before Issue #526, with no early head, for the tests of what it does besides. */
+    private static final UtteranceDetector.Config BEFORE_526 = new UtteranceDetector.Config(0.008, 3.0, 3, 35, 15, 15,
+            10, 90, 500);
 
     @Test
     @DisplayName("silence makes no utterance")
@@ -24,7 +27,7 @@ class UtteranceDetectorTest {
     @Test
     @DisplayName("a second of speech ends 700 ms after it, with 300 ms kept before and after")
     void oneUtterance() {
-        UtteranceDetector detector = new UtteranceDetector();
+        UtteranceDetector detector = new UtteranceDetector(BEFORE_526);
         List<UtteranceDetector.Event> events = feed(detector, join(silent(300), speech(1_000), silent(1_000)));
         assertEquals(1, events.size());
         UtteranceDetector.Event.Ended ended = assertInstanceOf(UtteranceDetector.Event.Ended.class, events.get(0));
@@ -40,7 +43,7 @@ class UtteranceDetectorTest {
     @Test
     @DisplayName("the pause after the wake word does not end the utterance, and the head is sent while it goes on")
     void commaPauseAndHead() {
-        List<UtteranceDetector.Event> events = feed(new UtteranceDetector(),
+        List<UtteranceDetector.Event> events = feed(new UtteranceDetector(BEFORE_526),
                 join(silent(300), speech(500), silent(400), speech(1_000), silent(1_000)));
         assertEquals(2, events.size(), "one head and one end: " + events);
         UtteranceDetector.Event.Head head = assertInstanceOf(UtteranceDetector.Event.Head.class, events.get(0));
@@ -48,6 +51,53 @@ class UtteranceDetectorTest {
         UtteranceDetector.Event.Ended ended = assertInstanceOf(UtteranceDetector.Event.Ended.class, events.get(1));
         assertTrue(ended.headSent());
         assertEquals(head.audio().sample(1_000), ended.audio().sample(1_000), "the head is the utterance's start");
+    }
+
+    @Test
+    @DisplayName("Issue #526: a short utterance is sent as an early head after 300 ms of quiet, 400 ms before its end")
+    void earlyHead() {
+        UtteranceDetector detector = new UtteranceDetector();
+        List<UtteranceDetector.Event> events = new ArrayList<>();
+        List<Integer> at = new ArrayList<>();
+        short[] audio = join(silent(300), speech(500), silent(1_000));
+        for (int offset = 0; offset < audio.length; offset += FRAME) {
+            for (UtteranceDetector.Event event : detector.accept(java.util.Arrays.copyOfRange(audio, offset,
+                    offset + FRAME))) {
+                events.add(event);
+                at.add((offset + FRAME) * 1000 / RATE);
+            }
+        }
+        assertEquals(2, events.size(), events.toString());
+        UtteranceDetector.Event.Head head = assertInstanceOf(UtteranceDetector.Event.Head.class, events.get(0));
+        UtteranceDetector.Event.Ended ended = assertInstanceOf(UtteranceDetector.Event.Ended.class, events.get(1));
+        assertTrue(head.early());
+        assertEquals(1_100, at.get(0), "300 ms after the speech ended at 800 ms");
+        assertEquals(1_500, at.get(1), "and the end 700 ms after it, as before");
+        assertEquals(ended.audio(), head.audio(), "the same clip, 400 ms sooner");
+    }
+
+    @Test
+    @DisplayName("an utterance that goes on after its early head sends nothing more until it ends")
+    void earlyHeadThenMore() {
+        List<UtteranceDetector.Event> events = feed(new UtteranceDetector(),
+                join(silent(300), speech(500), silent(400), speech(1_000), silent(1_000)));
+        assertEquals(2, events.size(), events.toString());
+        UtteranceDetector.Event.Head head = assertInstanceOf(UtteranceDetector.Event.Head.class, events.get(0));
+        assertTrue(head.early());
+        assertEquals((15 + 25 + 15) * FRAME, head.audio().length(), "the pre-roll, the word and its tail");
+        UtteranceDetector.Event.Ended ended = assertInstanceOf(UtteranceDetector.Event.Ended.class, events.get(1));
+        assertTrue(ended.audio().length() > head.audio().length() + 50 * FRAME, "the end holds what came after");
+    }
+
+    @Test
+    @DisplayName("a long utterance still sends its head at 1.8 s while it is loud, and no early head after it")
+    void longUtteranceHead() {
+        List<UtteranceDetector.Event> events = feed(new UtteranceDetector(),
+                join(silent(300), speech(2_500), silent(1_000)));
+        assertEquals(2, events.size(), events.toString());
+        UtteranceDetector.Event.Head head = assertInstanceOf(UtteranceDetector.Event.Head.class, events.get(0));
+        assertFalse(head.early());
+        assertEquals(90 * FRAME, head.audio().length());
     }
 
     @Test
@@ -78,7 +128,8 @@ class UtteranceDetectorTest {
         assertTrue(later.isEmpty(), "once learned, the hum makes no utterance: " + later);
         assertTrue(detector.noiseFloor() > 0.015, "floor " + detector.noiseFloor());
         List<UtteranceDetector.Event> spoken = feed(detector, join(speech(1_000), silent(1_000)));
-        assertEquals(1, spoken.size(), "speech over the learned hum is heard");
+        assertEquals(1, spoken.stream().filter(UtteranceDetector.Event.Ended.class::isInstance).count(),
+                "speech over the learned hum is heard: " + spoken);
     }
 
     @Test

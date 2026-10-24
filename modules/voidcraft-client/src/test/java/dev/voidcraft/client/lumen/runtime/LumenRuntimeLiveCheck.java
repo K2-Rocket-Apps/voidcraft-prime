@@ -161,25 +161,33 @@ public final class LumenRuntimeLiveCheck {
 
     private static void extract(Path llama, Path sherpaBin, Path sherpaCore, Path directory) throws Exception {
         ProcessRunner runner = new SystemProcessRunner();
+        Platform platform = Platform.current().orElseThrow();
         Path llamaRoot = directory.resolve("llama");
         Archives.Extraction unpacked = Archives.extract(llama, llamaRoot);
         System.out.println("llama: " + unpacked);
-        Path server = llamaRoot.resolve("llama-b11840").resolve("llama-server");
+        // The catalog says where this platform's archive keeps llama-server: in a top folder in the tarballs, at the
+        // root of the Windows zips.
+        Path server = llamaRoot.resolve(ModelCatalog.llamaBuilds(platform).get(0).program("llama-server")
+                .orElseThrow());
         System.out.println("llama-server executable: " + Files.isExecutable(server));
         print("llama-server --version", runner.start(new ProcessRunner.Spec(List.of(server.toString(), "--version"),
                 llamaRoot, Map.of(), Optional.empty())));
 
+        // sherpa-onnx as Lumen installs it: both wheels unpacked, then pip's merge (Issue #526), then the programs run
+        // with exactly the environment the voice gives them (on Windows none: the libraries are beside them).
+        ModelCatalog.RuntimeBuild build = ModelCatalog.sherpaBuild(platform).orElseThrow();
         Path sherpaRoot = directory.resolve("sherpa");
         System.out.println("sherpa bin: " + Archives.extract(sherpaBin, sherpaRoot));
         System.out.println("sherpa core: " + Archives.extract(sherpaCore, sherpaRoot));
-        Platform platform = Platform.current().orElseThrow();
-        Map<String, String> libraries = platform.libraryEnvironment(sherpaRoot.resolve("sherpa_onnx/lib"));
-        Path bin = sherpaRoot.resolve("sherpa_onnx_bin-2.0.0.data/data/bin");
-        print("sherpa-onnx-version", runner.start(new ProcessRunner.Spec(
-                List.of(bin.resolve("sherpa-onnx-version").toString()), sherpaRoot, libraries, Optional.empty())));
-        print("sherpa-onnx-offline-tts --help", runner.start(new ProcessRunner.Spec(
-                List.of(bin.resolve("sherpa-onnx-offline-tts").toString(), "--help"), sherpaRoot, libraries,
-                Optional.empty())));
+        System.out.println("sherpa install: " + SherpaInstall.prepare(build, sherpaRoot));
+        Map<String, String> libraries = platform.os() == Platform.Os.WINDOWS ? Map.of()
+                : platform.libraryEnvironment(sherpaRoot.resolve(build.libraryDirectory()));
+        Path version = sherpaRoot.resolve(build.program("sherpa-onnx-version").orElseThrow());
+        Path tts = sherpaRoot.resolve(build.program("sherpa-onnx-offline-tts").orElseThrow());
+        print("sherpa-onnx-version", runner.start(new ProcessRunner.Spec(List.of(version.toString()), sherpaRoot,
+                libraries, Optional.empty())));
+        print("sherpa-onnx-offline-tts --help", runner.start(new ProcessRunner.Spec(List.of(tts.toString(), "--help"),
+                sherpaRoot, libraries, Optional.empty())));
     }
 
     private static void print(String what, ProcessRunner.Running running) throws InterruptedException {

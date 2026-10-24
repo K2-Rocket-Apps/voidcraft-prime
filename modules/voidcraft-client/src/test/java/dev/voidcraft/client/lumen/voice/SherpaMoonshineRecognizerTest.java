@@ -61,7 +61,7 @@ class SherpaMoonshineRecognizerTest {
         ProcessRunner.Spec spec = runner.started.get(0);
         List<String> command = spec.command();
         Path wav = Path.of(command.get(command.size() - 1));
-        assertEquals(List.of("/opt/sherpa/bin/sherpa-onnx-offline", "--print-args=false",
+        assertEquals(List.of(Path.of("/opt/sherpa/bin/sherpa-onnx-offline").toString(), "--print-args=false",
                 "--moonshine-preprocessor=" + Path.of("/models/moonshine/preprocess.onnx"),
                 "--moonshine-encoder=" + Path.of("/models/moonshine/encode.int8.onnx"),
                 "--moonshine-uncached-decoder=" + Path.of("/models/moonshine/uncached_decode.int8.onnx"),
