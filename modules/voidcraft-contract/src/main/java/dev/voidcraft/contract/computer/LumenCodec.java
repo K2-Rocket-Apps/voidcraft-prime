@@ -49,11 +49,13 @@ public final class LumenCodec {
     private static final int REQUEST_CATALOG = 1;
     private static final int REQUEST_CALL = 2;
     private static final int REQUEST_CANCEL = 3;
+    private static final int REQUEST_LINK = 4;
 
     private static final int REPLY_STATUS = 0;
     private static final int REPLY_CATALOG = 1;
     private static final int REPLY_RESULT = 2;
     private static final int REPLY_ANNOUNCEMENT = 3;
+    private static final int REPLY_LINK_STATE = 4;
 
     private LumenCodec() {
     }
@@ -83,6 +85,9 @@ public final class LumenCodec {
             } else if (request instanceof LumenRequest.Cancel cancel) {
                 out.writeByte(REQUEST_CANCEL);
                 out.writeInt(cancel.requestId());
+            } else if (request instanceof LumenRequest.Link link) {
+                out.writeByte(REQUEST_LINK);
+                out.writeBoolean(link.open());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -111,6 +116,7 @@ public final class LumenCodec {
                 case REQUEST_CALL -> new LumenRequest.Call(in.readInt(), text(in, LumenRequest.MAX_TOOL_CHARS),
                         text(in, LumenRequest.MAX_ARGUMENT_BYTES));
                 case REQUEST_CANCEL -> new LumenRequest.Cancel(in.readInt());
+                case REQUEST_LINK -> new LumenRequest.Link(bool(in));
                 default -> throw new IllegalArgumentException("unknown request kind " + kind);
             };
             end(in);
@@ -159,6 +165,10 @@ public final class LumenCodec {
                 out.writeByte(REPLY_ANNOUNCEMENT);
                 text(out, announcement.speaker(), LumenReply.MAX_SPEAKER_BYTES);
                 text(out, announcement.text(), LumenReply.MAX_ANNOUNCEMENT_BYTES);
+            } else if (reply instanceof LumenReply.LinkState link) {
+                out.writeByte(REPLY_LINK_STATE);
+                out.writeBoolean(link.open());
+                text(out, link.outcome(), LumenReply.MAX_OUTCOME_CHARS);
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -188,6 +198,7 @@ public final class LumenCodec {
                         ordinal(in, LumenToolStatus.values()), text(in, MAX_JSON_BYTES));
                 case REPLY_ANNOUNCEMENT -> new LumenReply.Announcement(text(in, LumenReply.MAX_SPEAKER_BYTES),
                         text(in, LumenReply.MAX_ANNOUNCEMENT_BYTES));
+                case REPLY_LINK_STATE -> new LumenReply.LinkState(bool(in), text(in, LumenReply.MAX_OUTCOME_CHARS));
                 default -> throw new IllegalArgumentException("unknown reply kind " + kind);
             };
             end(in);

@@ -472,6 +472,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** ADR-0136: the ship computer's server half for this run. */
+    private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
@@ -509,6 +511,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        // ADR-0136: the ship computer core block and the Lumen channels.
+        dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
@@ -553,6 +558,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0129: a seated player stands up before anything below closes their station, so they come back on
             // the deck, and the seat (never saved) cannot outlive them.
             dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
+            dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
+            if (computer != null) {
+                computer.disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+            }
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null) {
                 match.ledger().alive(ActorKeys.fromUuid(handler.getPlayer().getUUID()), false,
@@ -757,6 +766,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
@@ -790,6 +800,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
@@ -1290,8 +1301,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(reactors);
 
         StationRegistry stations = new StationRegistry();
+        // ADR-0136 D14, ADR-0137 D5: the operator's switches for the ship computer and its shipboard link, read before
+        // the protocol because the link is a remote session the policy has to list.
+        dev.voidcraft.bootstrap.computer.LumenServerConfig lumenConfig =
+                dev.voidcraft.bootstrap.computer.LumenServerConfig.read(
+                        net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir(),
+                        System.getProperty(dev.voidcraft.bootstrap.computer.LumenServerConfig.PROPERTY),
+                        System.getProperty(dev.voidcraft.bootstrap.computer.LumenServerConfig.LINK_PROPERTY));
+        StationPolicy stationPolicy = lumenConfig.link()
+                ? StationPolicy.standard().withRemoteRoles(java.util.Set.of(
+                        dev.voidcraft.model.station.StationRoles.COMPUTER))
+                : StationPolicy.standard();
         StationProtocol stationProtocol = new StationProtocol(
-                stations, StationPolicy.standard(), StationPermissions.standard(), ships.proximity(),
+                stations, stationPolicy, StationPermissions.standard(), ships.proximity(),
                 Optional.empty(), matchSides);
         // Issue #158: a committed hull hit reaches a client as a located spark/flash, coarse enough
         // that a hidden receiver learns nothing beyond what a visible one could already see, plus a
@@ -1384,9 +1406,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         // ADR-0132: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
+        // ADR-0137: the Computer Station's yielding claims too, refused unless the ship's computer works.
         dev.voidcraft.domain.station.ConsoleClaims consoleClaims =
                 dev.voidcraft.domain.station.ConsoleClaims.composeOn(stationProtocol, stationBus, helmLeases,
-                        matchSides);
+                        matchSides, ship -> {
+                            dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
+                            return computer != null && computer.computers().statusOf(ship).availability()
+                                    .operational();
+                        });
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -1710,6 +1737,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         scienceReplication.useSilhouettes(new ScienceReplicationHook.Silhouettes(hullSilhouettes,
                 new dev.voidcraft.replication.sensor.HullSilhouetteReplicator(hullSilhouettes),
                 new dev.voidcraft.domain.ewar.DecoyShapes(spoofProjections)::shapeOf));
+        // ADR-0136: the ship computer. Its read tools answer only from what each seat is sent, so every hook that
+        // delivers a per-observer projection also hands it to the computer's tap.
+        dev.voidcraft.bootstrap.computer.LumenRuntime lumenRuntime = dev.voidcraft.bootstrap.computer.LumenRuntime
+                .start(server, lumenConfig, ships, stationGateway, stationProtocol.permissions(), matchSides,
+                        registry, allocation, helm, engageAll, consoleClaims);
+        lumen = lumenRuntime;
+        bridgeReadouts.useLumen(lumenRuntime.seats());
+        shipAlertReplication.useLumen(lumenRuntime.seats());
+        scienceReplication.useLumen(lumenRuntime.seats());
+        fireResults.useLumen(lumenRuntime.seats());
 
         ships.setIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
@@ -2316,6 +2353,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0087: ENGAGE ALL reads what the drain answered its seats and the orders it applied, and
         // presses its keys; what it submits drains next tick, as a console's presses do.
         active.engageAll().tick(drained, active.ships().tick());
+        dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
+        if (computer != null) {
+            // ADR-0136 D6: a computer action's answer is the drain's, read here like every seat's.
+            computer.observeDrain(drained, active.ships().tick());
+            computer.tick(active.ships().tick());
+        }
         dev.voidcraft.application.automation.CourseKeeper keeper = courseKeepers;
         if (keeper != null) {
             // ADR-0091: every kept course's seat renewed, a lost target selected again.
@@ -2609,6 +2652,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void stopRuntime(MinecraftServer server) {
+        dev.voidcraft.bootstrap.computer.LumenRuntime stoppingComputer = lumen;
+        lumen = null;
+        if (stoppingComputer != null) {
+            stoppingComputer.stop();
+        } else {
+            dev.voidcraft.adapter.fabric.computer.LumenBridge.uninstall();
+        }
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             // A start that failed before `runtime` was assigned still installed the static bridges,

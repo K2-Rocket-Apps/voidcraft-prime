@@ -7,7 +7,7 @@ import java.util.Objects;
  * every one of those from the sender.
  */
 public sealed interface LumenRequest permits LumenRequest.Subscribe, LumenRequest.Catalog, LumenRequest.Call,
-        LumenRequest.Cancel {
+        LumenRequest.Cancel, LumenRequest.Link {
 
     /** The longest tool name. */
     int MAX_TOOL_CHARS = 48;
@@ -64,6 +64,15 @@ public sealed interface LumenRequest permits LumenRequest.Subscribe, LumenReques
         public Cancel {
             requirePositive(requestId);
         }
+    }
+
+    /**
+     * Open or close the shipboard computer link (ADR-0137 D5): a session at the ship's Computer Station for a player
+     * aboard who holds no seat. The server decides whether one may be held, and closes it on its own when it may not.
+     *
+     * @param open true to open, false to close
+     */
+    record Link(boolean open) implements LumenRequest {
     }
 
     private static void requirePositive(int requestId) {

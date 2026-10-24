@@ -600,6 +600,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             }
             return BridgeMonitorWords.operations(status.shipAlertLevel(key), emitters);
         }
+        if (role.equals(StationRoles.COMPUTER)) {
+            // The Computer Station's public words are the ship's alert, as Damage Control's are: what the computer
+            // says to a player stays on that player's own screen.
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
         return new int[BridgeMonitorWords.SIZE];
     }
 
@@ -1009,6 +1014,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // to take it back. A console it does not hold that it gave up anyway (a kept course) says it stood down.
         // Only those two roles: an Engineering console of the same ship holds nothing for ENGAGE ALL to give back.
         boolean engaged = (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL)) && engageActive();
+        // ADR-0137 D5: one session at a time. A player who sits down gives up their shipboard computer link first, so
+        // the seat they take is the only picture and the only lease they hold.
+        BridgeStationBridge.computerLinks().ifPresent(links -> links.close(actor, now,
+                dev.voidcraft.application.computer.ComputerLinks.Outcome.SEATED));
         StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
         if (seat.isSeated() && engaged && engageActive()) {
@@ -1160,19 +1169,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return true;
     }
 
-    private void handleButton(Player player, int buttonId, StationRole page, int tractorSlotOffset) {
+    private Optional<CommandAcknowledgement> handleButton(
+            Player player, int buttonId, StationRole page, int tractorSlotOffset) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
-            return;
+            return Optional.empty();
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         Optional<SessionKey> session = sessionOf(player);
         if (gateway == null || session.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Optional<ShipHandle> handle = host.shipHandle(
                 gateway, dimensionOf(serverLevel), cellOf(worldPosition));
         if (handle.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         TickStamp now = tick(serverLevel);
         Optional<CommandAcknowledgement> acknowledgement;
@@ -1256,6 +1266,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         true);
             }
         });
+        return acknowledgement;
     }
 
     private Optional<CommandAcknowledgement> handleReactorButton(
@@ -1498,6 +1509,114 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
         BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
         return Optional.of(ack);
+    }
+
+    /**
+     * Submits one command the ship computer asks for on this seat's operator's behalf (ADR-0136 D4): the same
+     * envelope a console key builds, under this seat's own session, station and sequence counter, and it takes the
+     * controls first exactly as a key press does, so ENGAGE ALL or a kept course stands down for it as for a key.
+     * Nothing here checks authority: stages 0 to 10 decide it, against this seat's role, claims and lease.
+     *
+     * @param player the seated operator Lumen is acting for
+     * @param kind the command kind
+     * @param target its target
+     * @param payload its payload
+     * @return the submission's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitForComputer(
+            Player player, StationCommandKind kind, CommandTarget target, CommandPayload payload) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(payload, "payload");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        if (kind.domain() != dev.voidcraft.model.station.CommandDomain.VIEWSCREEN) {
+            host.takeControls(gateway, session.get(), false, now);
+        }
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                kind, handle.get(), host.station().orElseThrow(), target, payload), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
+        return Optional.of(ack);
+    }
+
+    /**
+     * ENGAGE ALL or DISENGAGE asked for by the ship computer (ADR-0136 D4): exactly the Tactical key's press (ADR-0087,
+     * ADR-0100), which reads the ship's state, takes the controls and submits the order under this seat's session.
+     *
+     * @param player the seated operator
+     * @param engage true to engage, false to stand the automation down
+     * @param rules what a new engagement may choose
+     * @return the order's answer; empty when the player holds no session here, or the ship is already in the state
+     *     asked for, or a pursuit was asked for with nothing designated
+     */
+    public Optional<CommandAcknowledgement> engageForComputer(
+            Player player, boolean engage, dev.voidcraft.model.automation.EngagementRules rules) {
+        Objects.requireNonNull(rules, "rules");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        boolean running = engageActive();
+        if (handle.isEmpty() || running == engage) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        CommandAcknowledgement ack = host.pressEngageAll(gateway, session.get(), handle.get(), running, rules,
+                NEXT_SEQUENCE.incrementAndGet(), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
+        return Optional.of(ack);
+    }
+
+    /**
+     * Whether the player seated here has designated a target: what a Lumen pursuit order needs first.
+     *
+     * @param player the seated operator
+     * @return true when their seat holds a Tactical designation on this console's ship
+     */
+    public boolean designatesForComputer(Player player) {
+        Optional<SessionKey> session = sessionOf(player);
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (session.isEmpty() || gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        return host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition))
+                .filter(handle -> designatesSomething(session.get(), handle)).isPresent();
+    }
+
+    /**
+     * Whether ENGAGE ALL is running on this console's ship: the state a Lumen engage order is read against.
+     *
+     * @return true while the automation fights her
+     */
+    public boolean engageRunning() {
+        return engageActive();
+    }
+
+    /**
+     * The ship this console is bound to.
+     *
+     * @return the ship, empty when unbound
+     */
+    public Optional<ShipKey> boundShip() {
+        return host.ship();
     }
 
     /**
@@ -1941,6 +2060,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.viewscreen_console";
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return "block.voidcraft.operations_console";
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            return "block.voidcraft.computer_station";
         }
         return "block.voidcraft.helm_console";
     }
@@ -1961,6 +2082,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new ViewscreenConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return new OperationsConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            return new ComputerStationMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

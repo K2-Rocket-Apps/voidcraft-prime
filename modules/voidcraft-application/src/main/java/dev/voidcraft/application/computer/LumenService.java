@@ -78,6 +78,7 @@ public final class LumenService {
     private final Map<PendingKey, Pending> pending = new LinkedHashMap<>();
     private final Map<ActorKey, ComputerView> subscribers = new LinkedHashMap<>();
     private long lastStatusTick = Long.MIN_VALUE;
+    private ComputerLinks links;
 
     /**
      * @param callers who is asking, from server state
@@ -101,6 +102,19 @@ public final class LumenService {
      */
     public LumenService reportFailuresTo(BiConsumer<String, RuntimeException> sink) {
         this.failures = Objects.requireNonNull(sink, "sink");
+        return this;
+    }
+
+    /**
+     * Answers link requests with the server's shipboard links (ADR-0137 D5), once, at composition; a player whose link
+     * the watchdog closes is told so. Without it every link request is answered {@code DISABLED}.
+     *
+     * @param composed the links
+     * @return this service
+     */
+    public LumenService useLinks(ComputerLinks composed) {
+        this.links = Objects.requireNonNull(composed, "composed");
+        composed.onClosed((link, why) -> outbound.send(link.actor(), new LumenReply.LinkState(false, why.name())));
         return this;
     }
 
@@ -155,7 +169,26 @@ public final class LumenService {
         } else if (request instanceof LumenRequest.Cancel cancel) {
             pending.values().removeIf(waiting -> waiting.actor.equals(actor)
                     && waiting.requestId == cancel.requestId());
+        } else if (request instanceof LumenRequest.Link link) {
+            outbound.send(actor, link(actor, link.open(), tick));
         }
+    }
+
+    /** Opens or closes a player's link; every answer says whether one is held now. */
+    private LumenReply.LinkState link(ActorKey actor, boolean open, TickStamp tick) {
+        if (links == null || !enabled.getAsBoolean()) {
+            return new LumenReply.LinkState(false, ComputerLinks.Outcome.DISABLED.name());
+        }
+        if (!rateOf(actor).admit(tick.tick())) {
+            return new LumenReply.LinkState(links.linkOf(actor).isPresent(), LumenToolStatus.RATE_LIMITED.name());
+        }
+        if (!open) {
+            links.close(actor, tick, ComputerLinks.Outcome.CLOSED_BY_PLAYER);
+            return new LumenReply.LinkState(false, ComputerLinks.Outcome.CLOSED_BY_PLAYER.name());
+        }
+        ComputerLinks.Opened opened = links.open(actor, tick);
+        String word = opened.fault().map(code -> "REFUSED_" + code.name()).orElse(opened.outcome().name());
+        return new LumenReply.LinkState(opened.outcome() == ComputerLinks.Outcome.OPEN, word);
     }
 
     /**

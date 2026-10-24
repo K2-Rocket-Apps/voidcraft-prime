@@ -20,7 +20,8 @@ class LumenCodecTest {
     void everyRequestRoundTrips() {
         for (LumenRequest request : List.of(new LumenRequest.Subscribe(true), new LumenRequest.Subscribe(false),
                 new LumenRequest.Catalog(7), new LumenRequest.Call(9, "helm_autopilot",
-                        "{\"mode\":\"follow\",\"standoff_m\":80}"), new LumenRequest.Cancel(9))) {
+                        "{\"mode\":\"follow\",\"standoff_m\":80}"), new LumenRequest.Cancel(9),
+                new LumenRequest.Link(true), new LumenRequest.Link(false))) {
             assertEquals(request, LumenCodec.decodeRequest(LumenCodec.encode(request)));
         }
     }
@@ -36,7 +37,8 @@ class LumenCodecTest {
                 new LumenReply.Catalog(3, VIEW, "voidcraft:computer", tools),
                 new LumenReply.Result(4, "helm_autopilot", LumenToolStatus.REFUSED,
                         "{\"reason\":\"NO_CONTROL_LEASE\"}"),
-                new LumenReply.Announcement("Captain_Ana", "Prepare to depart."))) {
+                new LumenReply.Announcement("Captain_Ana", "Prepare to depart."),
+                new LumenReply.LinkState(true, "OPEN"), new LumenReply.LinkState(false, "NOT_ABOARD"))) {
             assertEquals(reply, LumenCodec.decodeReply(LumenCodec.encode(reply)));
         }
     }

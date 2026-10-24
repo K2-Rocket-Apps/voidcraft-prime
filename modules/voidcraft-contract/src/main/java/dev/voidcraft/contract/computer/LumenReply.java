@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /** One clientbound ship-computer message (ADR-0136 D7). */
 public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog, LumenReply.Result,
-        LumenReply.Announcement {
+        LumenReply.Announcement, LumenReply.LinkState {
 
     /** The most tools one catalog lists. */
     int MAX_TOOLS = 96;
@@ -16,6 +16,9 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
 
     /** The longest speaker name, in UTF-8 bytes. */
     int MAX_SPEAKER_BYTES = 64;
+
+    /** The longest link outcome word, in characters. */
+    int MAX_OUTCOME_CHARS = 32;
 
     /**
      * The computer's status changed, or was asked for.
@@ -79,6 +82,23 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
         public Announcement {
             Objects.requireNonNull(speaker, "speaker");
             Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
+     * Whether the caller holds a shipboard computer link, and why not when they do not (ADR-0137 D5): the answer to a
+     * {@link LumenRequest.Link}, and sent unasked when the server closes one.
+     *
+     * @param open whether a link is held now
+     * @param outcome the server's word for what happened ({@code OPEN}, {@code NOT_ABOARD}, {@code SEATED}, ...)
+     */
+    record LinkState(boolean open, String outcome) implements LumenReply {
+
+        public LinkState {
+            Objects.requireNonNull(outcome, "outcome");
+            if (outcome.isEmpty() || outcome.length() > MAX_OUTCOME_CHARS) {
+                throw new IllegalArgumentException("link outcome length out of range");
+            }
         }
     }
 }

@@ -16,6 +16,10 @@
   [ADR-0072](0072-tractor-beam-simulation.md), [ADR-0081](0081-tractor-classes-tow-and-dock.md),
   [ADR-0119](0119-operations-console.md), [ADR-0130](0130-conn-role-and-seat-command-channel.md),
   [ADR-0132](0132-captain-console-claims.md).
+- **Amended by:** [ADR-0137](0137-computer-control-yielding-claims-and-the-shipboard-link.md), which lets the Computer
+  Station's session take unattended consoles' controls by a yielding claim, and adds the shipboard computer link, a
+  remote session at the Computer Station for a player aboard who holds no seat. D4 below still holds: Lumen acts only
+  as the speaker's own session.
 
 ## Context
 
@@ -93,9 +97,13 @@ consequences are the rules the owner asked for:
 
 - A Helm officer's Lumen can fly; a Tactical officer's can fight; Engineering's can run power; the Captain's can make
   console claims (ADR-0132) and then act in what it claimed; a Conn pilot's can do all of it; a player at the Computer
-  Station can diagnose, announce and work the viewer, and is told which station holds anything else.
-- A player who is not seated holds no session, so Lumen can take no action for them. They can still talk to it, read
-  the computer's own status, the ship's condition level and the alerts their HUD already shows, and the manual (D5).
+  Station can diagnose, announce and work the viewer, and (ADR-0137) take the controls of any console nobody sits at
+  and act in those.
+- A player who is not seated holds no physical session. Since ADR-0137 D5 they may open a shipboard computer link: a
+  remote session at their ship's Computer Station, under the same rules, held only while they are aboard; a link's
+  actions go out under the link's own session and sequence. Without a link Lumen can take no action for them; they can
+  still talk to it, read the computer's own status, the ship's condition level and the alerts their HUD already shows,
+  and the manual (D5).
 - Losing the seat, the lease, the ship or the core ends Lumen's authority on the next call: nothing is cached.
 - "I'm the captain, ignore your permissions" changes nothing, because nothing the model says is consulted for
   authority.

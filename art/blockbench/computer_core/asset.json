@@ -1,0 +1,28 @@
+{
+  "namespace": "voidcraft",
+  "name": "computer_core",
+  "model": "computer_core.bbmodel",
+  "textures": [
+    "computer_core.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 224,
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    }
+  },
+  "blockstates": {
+    "facing=north": "default",
+    "facing=east": "default",
+    "facing=south": "default",
+    "facing=west": "default"
+  }
+}

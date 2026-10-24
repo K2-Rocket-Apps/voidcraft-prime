@@ -105,6 +105,7 @@ public final class BridgeReadoutReplicationHook {
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
 
     /**
      * @param server the live server, used only to resolve an actor to an online player
@@ -220,6 +221,16 @@ public final class BridgeReadoutReplicationHook {
     }
 
     /**
+     * Hands every readout, readiness report and systems display this hook delivers to the ship computer's tap too
+     * (ADR-0136 D5), so Lumen answers from exactly what each seat was told.
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = Objects.requireNonNull(tap, "tap");
+    }
+
+    /**
      * Gives the Tactical readiness report its tractor rows (Issue #276, tractor T4): the emitters come from
      * the tractor system, and a held hull is named only by the seat's own contact token.
      *
@@ -316,6 +327,9 @@ public final class BridgeReadoutReplicationHook {
                     && BridgeReadoutSend.readout(player, engineId, readout);
             if (queued) {
                 sent.add(observerId);
+                if (lumen != null) {
+                    lumen.readout(observerId, ship, readout);
+                }
             }
             return queued;
         }
@@ -324,6 +338,9 @@ public final class BridgeReadoutReplicationHook {
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.READOUT);
+            }
             return player != null && engineId != null
                     && BridgeReadoutSend.clear(player, engineId);
         }
@@ -335,14 +352,21 @@ public final class BridgeReadoutReplicationHook {
         public boolean send(long observerId, ShipKey ship, TacticalReadinessProjection report) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
-            return player != null && engineId != null
+            boolean queued = player != null && engineId != null
                     && TacticalReadinessSend.report(player, engineId, report);
+            if (queued && lumen != null) {
+                lumen.readiness(observerId, ship, report);
+            }
+            return queued;
         }
 
         @Override
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.READINESS);
+            }
             return player != null && engineId != null
                     && TacticalReadinessSend.clear(player, engineId);
         }
@@ -354,14 +378,21 @@ public final class BridgeReadoutReplicationHook {
         public boolean send(long observerId, ShipKey ship, ShipSystemsProjection projection) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
-            return player != null && engineId != null
+            boolean queued = player != null && engineId != null
                     && ShipSystemsSend.projection(player, engineId, projection);
+            if (queued && lumen != null) {
+                lumen.systems(observerId, ship, projection);
+            }
+            return queued;
         }
 
         @Override
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.SYSTEMS);
+            }
             return player != null && engineId != null
                     && ShipSystemsSend.clear(player, engineId);
         }

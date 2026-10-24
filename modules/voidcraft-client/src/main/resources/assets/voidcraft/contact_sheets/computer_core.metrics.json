@@ -1,0 +1,11 @@
+{
+  "model": "computer_core",
+  "quad_budget": 224,
+  "quads": 215,
+  "resolution": 128,
+  "texture_png_bytes": 12433,
+  "texture_rgba_bytes": 65536,
+  "textures": [
+    "computer_core.png"
+  ]
+}
