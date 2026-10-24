@@ -376,6 +376,10 @@ public final class BridgeRegistrations {
             return viewscreenConsoleBlockEntityType;
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return operationsStationBlockEntityType;
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            // ADR-0136 D3. Without this branch the Computer Station could not be placed at all: newBlockEntity
+            // threw, and every built-in hull's fit step failed with it (ConsoleBlockEntityRegistrationTest).
+            return computerStationBlockEntityType;
         }
         throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }

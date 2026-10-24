@@ -48,6 +48,7 @@ and runs all of the checks below. CI runs exactly this and nothing more.
 | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
 | `./gradlew writeResolutionManifest` | records server/client classpaths with SHA-256 |
 | `./gradlew :voidcraft-build-tools:jacocoTestCoverageVerification` | coverage floor on the build tooling |
+| `./gradlew registryTest` | part of `build` (`check` depends on it): the `@Tag("registry")` tests, in a JVM of their own because they reopen Minecraft's built-in registries and run the production `BridgeRegistrations.registerAll()` into them — today `ConsoleBlockEntityRegistrationTest`, which makes every bridge console's block entity exactly as placing the block does (the scenario harness binds consoles without one, which is how a Computer Station no registration could place passed `test`); `./gradlew test` excludes the tag |
 | `./gradlew capitalScenarioTest` | *not part of `build`*: the `@Tag("capital")` tests, in a JVM of their own with a 4 GB heap — today `SandboxCoscoIntegrationTest`, `FleetCoscoIntegrationTest`, `CoscoSteadyStateTest` and `CoscoTickCostTest` over both capital hulls, the million-block USS Cosco and the 244,000-block USS Tempest streamed, fitted and boarded in-process ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)); `./gradlew test` excludes the tag |
 
 Reports land under `build/reports/` and `build/subprojects/<module>/reports/`. CI
