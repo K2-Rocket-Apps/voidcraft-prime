@@ -159,7 +159,7 @@ take part (`TractorSystem.requestModeAll`):
   holding some other hull is left alone;
 - an idle emitter is given an engage exactly as its own key would give it. One whose aim turns out to be out of
   range, outside its cone or blocked (`OUT_OF_RANGE`, `OUT_OF_ARC`, `NO_HULL_ON_LINE`, `OWN_HULL_OCCLUDED`,
-  `LINE_OCCLUDED`) **stands by**: no fault on its row and no refusal event, as long as another emitter of the same
+  `LINE_OCCLUDED`, or the ship's link cap reached) **stands by**: no fault on its row and no refusal event, as long as another emitter of the same
   order latched. When none of them latches, each says why, as a single press would;
 - **Release** lets go of everything the ship holds.
 

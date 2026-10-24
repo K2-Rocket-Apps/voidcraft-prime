@@ -260,7 +260,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         EmitterState state = stateOf(id);
         Link held = state.linkId == null ? null : links.get(state.linkId);
         if (mode == TractorMode.RELEASE) {
-            state.pending = null;
+            dropPending(state, tick);
             if (held != null) {
                 endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
             }
@@ -283,6 +283,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (aim == TractorAim.DESIGNATED && observer.isEmpty()) {
             return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
         }
+        dropPending(state, tick);
         state.pending = new Pending(mode, aim, observer, principal, ship, tick);
         return TractorCommandResult.applied();
     }
@@ -370,7 +371,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             EmitterState state = stateOf(new EmitterId(ship.ship(), emitter));
             Link held = state.linkId == null ? null : links.get(state.linkId);
             if (mode == TractorMode.RELEASE) {
-                state.pending = null;
+                dropPending(state, tick);
                 if (held != null) {
                     endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
                 }
@@ -396,6 +397,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 first = first.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
                 continue;
             }
+            dropPending(state, tick);
             state.pending = new Pending(mode, aim, observer, principal, ship, tick, volley);
             volley.outstanding++;
             applied++;
@@ -1033,7 +1035,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private boolean resolveEngage(EmitterState state, ShipDirectory directory, TickStamp tick, boolean mayWalk) {
         Pending pending = state.pending;
         if (!pending.ship.equals(liveHandles.get(pending.ship.ship()))) {
-            state.pending = null;
+            dropPending(state, tick);
             return false;
         }
         Optional<TractorFaultCode> unusable = unusable(state.id.emitter(), state.id.ship());
@@ -1263,7 +1265,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         latching.removeIf(link -> link.source.ship().equals(key) || link.target.ship().equals(key));
         for (EmitterState state : emitters.values()) {
             if (state.pending != null && state.pending.ship.ship().equals(key)) {
-                state.pending = null;
+                dropPending(state, transition.tick());
             }
         }
         views.remove(key);
@@ -1282,7 +1284,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (event instanceof ComponentEvent.Removed removed && TractorTypes.isEmitter(removed.record().typeId())) {
             EmitterState state = emitters.get(new EmitterId(removed.record().ship(), removed.record().key()));
             if (state != null) {
-                state.pending = null;
+                dropPending(state, removed.tick());
                 if (state.linkId != null && links.containsKey(state.linkId)) {
                     stageBreak(links.get(state.linkId), TractorFaultCode.EMITTER_DESTROYED);
                 }
@@ -1505,7 +1507,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (pending != null && pending.volley != null) {
             if (OUT_OF_POSITION.contains(code)) {
                 // Not in position for this order: it stands by, and says why only if nothing else latched.
-                pending.volley.satOut.add(new SatOut(state, pending.mode, code));
+                pending.volley.satOut.add(new SatOut(state.id, pending.mode, code));
             } else {
                 recordFault(state, pending.mode, code, tick);
             }
@@ -1526,10 +1528,30 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         if (!volley.bore) {
             for (SatOut out : volley.satOut) {
-                recordFault(out.state(), out.mode(), out.code(), tick);
+                // Looked up again: a cold emitter that stood by may have been forgotten since, and one the crew
+                // has since given something else to do keeps that, not this order's old reason.
+                if (unusable(out.emitter().emitter(), out.emitter().ship()).isPresent()) {
+                    continue;
+                }
+                EmitterState state = stateOf(out.emitter());
+                if (state.linkId == null && state.pending == null) {
+                    recordFault(state, out.mode(), out.code(), tick);
+                }
             }
         }
         volley.satOut.clear();
+    }
+
+    /**
+     * Clears an emitter's pending engage. One that belonged to a master order is settled as decided without a
+     * latch, so the order's stand-by reasons are still told when nothing else of it latches.
+     */
+    private void dropPending(EmitterState state, TickStamp tick) {
+        Pending pending = state.pending;
+        state.pending = null;
+        if (pending != null && pending.volley != null) {
+            settle(pending.volley, tick);
+        }
     }
 
     private void recordFault(EmitterState state, TractorMode mode, TractorFaultCode code, TickStamp tick) {
@@ -1688,8 +1710,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
 
     /**
      * The engages one {@link #requestModeAll} order queued: how many are still undecided, whether any latched,
-     * and those that stood by out of position. An engage superseded or dropped before P7 decides it never
-     * settles, so its order stays quiet; that costs only the stand-by reasons of an order already replaced.
+     * and those that stood by out of position. An engage superseded or dropped before P7 decides it settles its
+     * order as decided without a latch ({@code dropPending}), so no order is left waiting on it.
      */
     private static final class Volley {
         int outstanding;
@@ -1698,13 +1720,16 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /** One emitter of a master order that was not in position, and why. */
-    private record SatOut(EmitterState state, TractorMode mode, TractorFaultCode code) {
+    private record SatOut(EmitterId emitter, TractorMode mode, TractorFaultCode code) {
     }
 
-    /** Why an emitter of a master order stands by rather than fails: where it is, not what is wrong with it. */
+    /**
+     * Why an emitter of a master order stands by rather than fails: where it is, not what is wrong with it, and
+     * the ship's link cap, which a hull with more emitters than links reaches by design once the others latch.
+     */
     private static final Set<TractorFaultCode> OUT_OF_POSITION = java.util.EnumSet.of(
             TractorFaultCode.OUT_OF_RANGE, TractorFaultCode.OUT_OF_ARC, TractorFaultCode.NO_HULL_ON_LINE,
-            TractorFaultCode.OWN_HULL_OCCLUDED, TractorFaultCode.LINE_OCCLUDED);
+            TractorFaultCode.OWN_HULL_OCCLUDED, TractorFaultCode.LINE_OCCLUDED, TractorFaultCode.LINK_CAP);
 
     /** What an emitter with something to do carries between ticks. */
     private static final class EmitterState {

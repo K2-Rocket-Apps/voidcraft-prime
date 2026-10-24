@@ -71,6 +71,24 @@ class TractorMasterOrderTest {
     }
 
     @Test
+    @DisplayName("an order member released by its own key before it resolves still lets the order say why it failed")
+    void aMemberDroppedEarlyDoesNotSilenceTheOrder() {
+        TractorWorld world = new TractorWorld(dev.voidcraft.domain.ship.ShieldFieldLookup.none(), false);
+        ComponentKey aft = world.installEmitter(world.source, AFT, MINUS_X);
+        ComponentKey side = world.installEmitter(world.source, SIDE, PLUS_Z);
+
+        assertTrue(order(world, TractorMode.HOLD, TractorAim.BORESIGHT).isApplied());
+        assertTrue(world.tractors.requestMode(TractorCommandOrigin.SERVER, world.handle(world.source), side,
+                TractorMode.RELEASE, TractorAim.BORESIGHT, Optional.empty(), Optional.empty(), world.world.tick())
+                .isApplied());
+        world.ticks(5);
+
+        assertEquals(Optional.of(TractorFaultCode.NO_HULL_ON_LINE), view(world, aft).lastFault(),
+                "nothing of the order latched, so the emitter that stood by says why");
+        assertEquals(Optional.empty(), view(world, side).lastFault(), "the released one was never aimed");
+    }
+
+    @Test
     @DisplayName("a designated order passes over an emitter whose cone does not hold the target")
     void aDesignatedOrderPassesOverAnEmitterOutOfArc() {
         TractorWorld world = new TractorWorld();

@@ -84,8 +84,13 @@ resolves the designation once at P3 and is refused as a whole when it does not r
 `OperationsMasterButtons`). `TractorPresets.modeAll` builds the envelope; a ship with no emitter is refused locally
 as `NO_TRACTOR_EMITTER`.
 
-An engage superseded or dropped before P7 decides it never settles its order, so that order stays quiet; the cost is
-only the stand-by reasons of an order already replaced.
+A full link cap (`LINK_CAP`) is treated as a stand-by too, since a hull with more emitters than links reaches it by
+design once the others latch. An engage superseded or dropped before P7 decides it (its own key, a removed emitter,
+a lifecycle change) settles its order as decided without a latch, so no order is left waiting. A stand-by reason
+is looked up by emitter id when the order settles, and is not written onto an emitter that has since latched or been
+given something else to do.
 
 Verified by `TractorMasterOrderTest` (a real `TractorSystem` against fake hulls), `OperationsMasterButtonsTest`,
-`TractorPresetsTest` and `TacticalTractorPanelTest.theMasterRowFits`. It has not been run in a real client yet.
+`TractorPresetsTest`, `TacticalTractorKeysAuthorityTest.masterKeysThroughThePipeline` (the production pipeline) and
+`TacticalTractorPanelTest.theMasterRowFits`. An independent same-family review found the stale stand-by state, the
+fault written onto a re-tasked emitter, the order left unsettled and the `LINK_CAP` noise; each was fixed and re-run. It has not been run in a real client yet.
