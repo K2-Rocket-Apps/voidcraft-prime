@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.hangar.HangarConsoleTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
@@ -35,6 +36,9 @@ import java.util.List;
  *       reached from the shuttle bay through an open doorway, the docked pod facing its launch hatch
  *       — two pressure-door leaves in the outer wall — its console and a Damage Control console
  *       against the forward wall, and a light reactor core in the deck that powers the hatch.
+ *   <li><b>The ship computer's core</b> (ADR-0136 D2): set into the pod bay's deck in the corner by the hatch, on
+ *       the conduit that feeds it. She carries no Computer Station, because she has no bridge: her consoles stand
+ *       at her bays, and the crew working them talk to the computer from there.
  * </ul>
  */
 public final class TenderHull {
@@ -64,6 +68,11 @@ public final class TenderHull {
     public static final BlockCell POD_CONSOLE = new BlockCell(-12, 1, FORWARD - 1);
     public static final BlockCell DAMAGE_CONTROL = new BlockCell(-10, 1, FORWARD - 1);
     public static final BlockCell REACTOR = new BlockCell(-10, 0, POD_AFT + 1);
+    /**
+     * The ship computer's core (ADR-0136 D2), in the pod bay's deck between the hatch and the docked pod, in a cell
+     * that was deck plating: the hatch's feed runs past it on two faces, so the pod bay's reactor serves it.
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(POD_OUTER + 1, 0, POD_ROW - 1);
     /**
      * The shuttle bay's tractor emitter (ADR-0081 D3): on the deck against the forward wall, on the
      * centreline, looking out of the mouth, so its boresight runs the length of the bay and out astern
@@ -173,5 +182,6 @@ public final class TenderHull {
             ship.set(new BlockCell(POD_OUTER, y, POD_ROW - 1), CONDUIT);
         }
         ship.set(new BlockCell(POD_OUTER, 3, POD_ROW), CONDUIT);
+        ship.set(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK);
     }
 }

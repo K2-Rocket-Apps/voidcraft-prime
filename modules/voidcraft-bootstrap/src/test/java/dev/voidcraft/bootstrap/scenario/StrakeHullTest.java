@@ -32,8 +32,11 @@ import org.junit.jupiter.api.Test;
  */
 class StrakeHullTest {
 
-    /** Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes. */
-    static final int BLOCKS = 10_782;
+    /**
+     * Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes: 10,782 until the Lumen
+     * computer fit-out added her computer core and Computer Station (ADR-0136).
+     */
+    static final int BLOCKS = 10_784;
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -73,6 +76,7 @@ class StrakeHullTest {
         indexed(loads, "inner_door", StrakeHull.INNER_DOOR);
         indexed(loads, "life_support", StrakeHull.LIFE_SUPPORT);
         indexed(loads, "gravity", StrakeHull.GRAVITY_GENERATORS);
+        loads.put("computer_core", StrakeHull.COMPUTER_CORE);
         indexed(loads, "main", StrakeHull.MAIN_ENGINES);
         indexed(loads, "retro", StrakeHull.RETRO_ENGINES);
         indexed(loads, "lift", StrakeHull.LIFT_ENGINES);

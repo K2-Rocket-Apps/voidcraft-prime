@@ -66,10 +66,14 @@ class SpawnTempestCapitalTest {
         assertTrue(transcript.contains("USS Tempest spawned as ship#" + tempest.key().value()), transcript);
         assertEquals(4, read.components(tempest.key(), WeaponTypes.BEAM_MOUNT).size(), "her four beam mounts");
         for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
-                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
+                StationRoles.COMPUTER)) {
             assertTrue(harness.systems.stations().stationsOf(tempest.key(), role).size() >= 2,
                     role + " on both bridges: " + harness.systems.stations().stationsOf(tempest.key(), role));
         }
+        // ADR-0136 (the Lumen computer fit-out): both of her computer cores are served and both Computer Stations
+        // are bound.
+        ShipComputerFit.assertFitted(harness, tempest.key(), "the Tempest", 2, 2);
         List<ComponentRecord> doors = read.components(tempest.key(), AtmosphereTypes.DOOR);
         assertEquals(1_081, doors.size(), "every door she was planned with was discovered");
         long automatic = doors.stream()

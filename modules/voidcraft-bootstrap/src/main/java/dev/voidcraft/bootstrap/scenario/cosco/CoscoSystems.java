@@ -28,8 +28,9 @@ import java.util.function.IntPredicate;
  * buses are laid through her structure so every powered thing touches one.
  *
  * <p><b>Blocks.</b> The plan's reservations become the production blocks discovery authors components
- * from: the twelve bridge consoles and both viewscreens, capital reactor cores in six plants and in the
- * warp core's shaft, capital life support, gravity generators and shield emitters, capital phaser arrays,
+ * from: both bridges' consoles (each with a Computer Station, ADR-0136 D3) and both viewscreens, capital
+ * reactor cores in six plants and in the warp core's shaft, capital life support, gravity generators and shield
+ * emitters, the ship computer's two cores (ADR-0136 D2, one on each bus), capital phaser arrays,
  * beam mounts and a spinal mount, torpedo tubes with two capital magazines behind each, point defense
  * (standard, every eighth capital), capital sensor arrays, capital main, retro, lateral, dorsal and lift
  * engines and manoeuvring thrusters, tractor emitters, hull cameras and turbolift pads.
@@ -485,6 +486,7 @@ final class CoscoSystems {
                 case LIFT_ENGINE -> CoscoBlocks.Block.LIFT_ENGINE;
                 case RCS -> CoscoBlocks.Block.THRUSTER;
                 case TURBOLIFT_PAD -> CoscoBlocks.Block.TURBOLIFT;
+                case COMPUTER_CORE -> CoscoBlocks.Block.COMPUTER_CORE;
             };
             if (block == null) {
                 continue;
@@ -520,6 +522,7 @@ final class CoscoSystems {
             case "DAMAGE_CONTROL" -> CoscoBlocks.Block.DAMAGE_CONTROL_CONSOLE;
             case "ENGINEERING" -> CoscoBlocks.Block.ENGINEERING_CONSOLE;
             case "VIEWSCREEN" -> CoscoBlocks.Block.VIEWSCREEN_CONSOLE;
+            case "COMPUTER" -> CoscoBlocks.Block.COMPUTER_STATION;
             default -> throw new IllegalStateException("no console for role " + role);
         };
     }
@@ -605,12 +608,13 @@ final class CoscoSystems {
 
     /**
      * The key a powered thing's bus is chosen within: its kind and facing, the face of her field for a
-     * shield emitter, or her sensors as one set. Life support and gravity keep the bus the plan gave them.
+     * shield emitter, or her sensors as one set. Life support, gravity and the computer's cores keep the bus the
+     * plan gave them.
      */
     private String busKey(CoscoLayout.Reservation r) {
         return switch (r.kind()) {
             case LIFE_SUPPORT -> r.label().endsWith(" B") ? "=B" : "=A";
-            case GRAVITY_GENERATOR -> "B".equals(r.group()) ? "=B" : "=A";
+            case GRAVITY_GENERATOR, COMPUTER_CORE -> "B".equals(r.group()) ? "=B" : "=A";
             case SHIELD_GENERATOR, SHIELD_EMITTER -> "SHIELD " + shieldRegion(r.cell());
             case SENSOR -> "SENSOR";
             default -> r.kind() + " " + r.facing().map(BlockFacing::name).orElse("-");
