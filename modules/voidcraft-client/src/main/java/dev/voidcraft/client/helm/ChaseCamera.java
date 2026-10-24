@@ -36,12 +36,18 @@ public final class ChaseCamera {
      */
     public static Pose behind(double centreX, double centreY, double centreZ, double forwardX, double forwardY,
             double forwardZ, double lengthMetres) {
+        double length = Double.isFinite(lengthMetres) ? Math.max(0.0, lengthMetres) : 0.0;
+        return behind(centreX, centreY, centreZ, forwardX, forwardY, forwardZ, length, distanceFor(length));
+    }
+
+    /** The same look-at framing, with a collision-resolved horizontal boom length in metres (#518). */
+    public static Pose behind(double centreX, double centreY, double centreZ, double forwardX, double forwardY,
+            double forwardZ, double lengthMetres, double distance) {
         double horizontal = Math.hypot(forwardX, forwardZ);
         // Pointing straight up or down, she has no heading to follow: look along +Z rather than nowhere.
         double aheadX = horizontal < 1e-6 ? 0.0 : forwardX / horizontal;
         double aheadZ = horizontal < 1e-6 ? 1.0 : forwardZ / horizontal;
         double length = Double.isFinite(lengthMetres) ? Math.max(0.0, lengthMetres) : 0.0;
-        double distance = distanceFor(length);
         double eyeX = centreX - aheadX * distance;
         double eyeY = centreY + distance * HEIGHT_SHARE;
         double eyeZ = centreZ - aheadZ * distance;

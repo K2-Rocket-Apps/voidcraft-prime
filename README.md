@@ -20,19 +20,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts from `develop` on 2026-10-20. They drift, so refresh them when merged work moves them
+Snapshot counts as of 2026-10-23. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 681 |
+| Commits on `develop` | 686 |
 | ADR files | 139, numbered 0001–0135. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,276 production and 1,140 test-source |
-| Test classes (files containing `@Test`) | 1,035 |
+| Java files under `modules/` | 2,283 production and 1,146 test-source |
+| Test classes (files containing `@Test`) | 1,041 |
 | Block definitions with blockstates | 104. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 23 |
-| Directories under `verification/` | 111 |
-| Scripts under `scripts/` | 80 |
+| Directories under `verification/` | 112 |
+| Scripts under `scripts/` | 81 |
 
 | System | State | Evidence |
 |---|---|---|

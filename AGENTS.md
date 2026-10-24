@@ -93,6 +93,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- `python scripts/helm-camera-smoke.py --prepare` runs Issue #518's real-client moving-hull camera checks;
+  `--negative` reproduces the unchecked eye in generated classes only. Run without concurrent Gradle work.
+  See [`verification/issue-518-helm-camera/README.md`](verification/issue-518-helm-camera/README.md).
+
 - `python scripts/large-hull-visibility-smoke.py --prepare` runs Issue #494's real-client hull
   census and framebuffer captures for Strake, Tempest, Cosco and the Endeavour control. Run it
   without concurrent Gradle work: its temporary witness occupies generated outputs, restored on

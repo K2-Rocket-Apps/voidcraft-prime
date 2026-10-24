@@ -1,0 +1,169 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+
+> Task :compileClientJava
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\.gradle\loom-cache\remapped_mods\loom_mappings_1_20_1_layered_hash_2198_v2\org\valkyrienskies\valkyrienskies-120-fabric\2.4.11\valkyrienskies-120-fabric-2.4.11.jar(/org/joml/primitives/AABBd.class): warning: [classfile] MethodParameters attribute introduced in version 52.0 class files is ignored in version 46.0 class files
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\GameRendererGravityMixin.java:40: warning: Unable to locate method mapping for @At(INVOKE.<target>) 'Lcom/mojang/blaze3d/systems/RenderSystem;setInverseViewRotationMatrix(Lorg/joml/Matrix3f;)V'
+    @Inject(method = "renderLevel",
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\mixin\ClientLevelShipAnimateTickMixin.java:30: warning: Cannot find target for @Shadow method in net.minecraft.client.multiplayer.ClientLevel
+    @Shadow(remap = false)
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\RenderSystemAccessor.java:19: warning: Unable to locate obfuscation mapping for @Accessor target shaderLightDirections
+    @Accessor("shaderLightDirections")
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:26: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                            ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:42: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                    pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:36: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:38: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:40: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:42: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:44: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:46: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:48: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:50: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:52: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\TacticalPlotView.java:79: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(() -> {
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\hud\TacticalOverlayView.java:147: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(draw);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\model\StaticMeshModel.java:84: warning: [deprecation] LOCATION_BLOCKS in TextureAtlas has been deprecated
+        return sprites.apply(new Material(TextureAtlas.LOCATION_BLOCKS, new ResourceLocation(texture)));
+                                                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\propulsion\ThrusterPlumeRenderer.java:194: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                if (level.hasChunkAt(rawCell)) {
+                         ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\sensor\ScienceHud.java:154: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+            graphics.drawManaged(DRAW_PLOT);
+                    ^
+20 warnings
+
+> Task :processClientResources UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+> Task :jar
+> Task :clientClasses
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+> Task :test
+> Task :jacocoTestReport
+> Task :voidcraft-build-tools:compileJava UP-TO-DATE
+> Task :voidcraft-build-tools:processResources NO-SOURCE
+> Task :voidcraft-build-tools:classes UP-TO-DATE
+
+> Task :checkArchitectureSources
+# boundary-rule-check report
+label: voidcraft-modules
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules
+modules: 14
+sourceFiles: 3422
+resourceFiles: 450
+sourceLines: 589655
+references: 58569
+violations: 0
+elapsedMillis: 3310
+CLEAN: no module boundary violations.
+
+> Task :checkArchitectureBytecode
+# bytecode-boundary-check report
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+classRoots: 10
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\client
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-adapter-fake\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-application\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-contract\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-diagnostics\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-domain\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-model\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-persistence\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-replication\classes\java\main
+violations: 0
+elapsedMillis: 8597
+CLEAN: no module boundary violations in compiled classes.
+
+> Task :processIncludeJars UP-TO-DATE
+
+> Task :verifySelectedPins
+verifySelectedPins: 7 pinned coordinates resolved exactly.
+
+> Task :checkLifecycleEvidence UP-TO-DATE
+> Task :checkForceEvidence UP-TO-DATE
+> Task :remapJar
+
+> Task :verifyClientOnlyPackaging
+verifyClientOnlyPackaging: 1475 client-only entries are kept off the server.
+
+[Incubating] Problems report is available at: file:///C:/Users/kihi2024/.codex/worktrees/5084/voidcraft-prime/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.12/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 25s
+33 actionable tasks: 10 executed, 23 up-to-date
