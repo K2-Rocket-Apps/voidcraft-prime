@@ -94,6 +94,21 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
                 throw new IllegalArgumentException("threads must be 0 to 256");
             }
         }
+
+        /** @return these settings with another model, everything else kept */
+        public Local withModel(String next) {
+            return new Local(next, thinking, threads);
+        }
+
+        /** @return these settings thinking first or not, everything else kept */
+        public Local withThinking(boolean next) {
+            return new Local(model, next, threads);
+        }
+
+        /** @return these settings with another thread count, everything else kept */
+        public Local withThreads(int next) {
+            return new Local(model, thinking, next);
+        }
     }
 
     /**
