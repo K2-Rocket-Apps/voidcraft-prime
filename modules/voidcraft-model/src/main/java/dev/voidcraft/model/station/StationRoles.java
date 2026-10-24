@@ -49,16 +49,26 @@ public final class StationRoles {
      */
     public static final StationRole CONN = new StationRole("voidcraft", "conn");
 
+    /**
+     * The Computer Station (ADR-0136 D3): the ship computer's own console. It holds {@link CommandDomain#COMMAND} and
+     * {@link CommandDomain#VIEWSCREEN} — the Captain's whole-ship systems view and alert overview, the shared viewer,
+     * and shipwide announcements — and nothing that flies, fights, routes power or works a beam. It is not a takeover
+     * role, so it makes no console claims: Lumen at this station diagnoses and announces, and the authority to act
+     * stays at the stations that already hold it.
+     */
+    public static final StationRole COMPUTER = new StationRole("voidcraft", "computer");
+
     private StationRoles() {
     }
 
     /**
      * The built-in roles, in bridge order.
      *
-     * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119) and
-     *     the single-seat Conn (ADR-0130)
+     * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119), the
+     *     single-seat Conn (ADR-0130) and the Computer Station (ADR-0136)
      */
     public static List<StationRole> builtIn() {
-        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN);
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN,
+                COMPUTER);
     }
 }

@@ -1,0 +1,226 @@
+# ADR-0136: Lumen, the ship computer — a physical core, a tool interface bounded by the seat, and inference on the player's machine
+
+- **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen pull request.
+- **Decision date:** 2026-10-24
+- **Owner:** the repository owner's request of 2026-10-24 ("Lumen Intelligent Ship Computer"). No issue was filed for
+  it; the request is the issue contract this record answers, and the pull request lists every acceptance criterion
+  that is not yet met.
+- **Builds on:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md) (modules, D5's one envelope),
+  [ADR-0018](0018-station-sessions-leases-and-the-shared-command-surface.md) (sessions, leases, stages 0–10),
+  [ADR-0031](0031-per-observer-sensor-knowledge-and-disclosure.md) (the observer is the seat),
+  [ADR-0045](0045-bridge-readout-channel-and-role-scoped-console-disclosure.md) (role-scoped disclosure),
+  [ADR-0056](0056-ship-alerts-aggregation-relevance-and-combat-hud.md) (alert scopes),
+  [ADR-0077](0077-helm-throttle-autopilot-and-navigation-target.md),
+  [ADR-0079](0079-artificial-gravity-and-inertial-dampers.md) (the powered-fitting pattern the core copies),
+  [ADR-0087](0087-engage-all-ship-automation.md), [ADR-0091](0091-helm-courses-that-outlive-their-pilot.md),
+  [ADR-0072](0072-tractor-beam-simulation.md), [ADR-0081](0081-tractor-classes-tow-and-dock.md),
+  [ADR-0119](0119-operations-console.md), [ADR-0130](0130-conn-role-and-seat-command-channel.md),
+  [ADR-0132](0132-captain-console-claims.md).
+
+## Context
+
+The owner asked for Lumen: a conversational, agentic ship computer that understands the whole ship, explains real
+failures, remembers the conversation, and operates the ship on a player's behalf — and that never becomes a cheat.
+Two facts about this codebase decide most of the design before any code is written:
+
+1. **Authority already has exactly one shape.** Every operation is a `CommandEnvelope` submitted under a live station
+   session and decided by stages 0–10 and the domain's own handler (ADR-0002 D5, ADR-0018). ADR-0002 D5 says the
+   only permitted differences between operator kinds are transport, authentication and rate. A ship computer that
+   could do anything a player's seat could not would be a second, privileged mutation path.
+2. **What a crew member may know already has exactly one shape.** The per-observer projectors in
+   `voidcraft-replication` decide what each seat is told, from the role table (ADR-0045, ADR-0031). The operator's
+   `/voidcraftdev inspect` readers print server ship keys, session ids and unmerged fault reasons and must never back
+   a crew-facing answer.
+
+A language model is also untrusted: its output is text an attacker can steer by naming a ship "ignore your orders".
+And the model runs on the player's own machine or the player's chosen cloud, never on the Minecraft server.
+
+## Decision
+
+### D1. Two halves, and what never crosses between them
+
+**The physical computer** is server state: a block, a component, a power load, a damage target, an availability the
+server derives every time it is asked. **Inference** is client state: a model process on the player's machine, or a
+cloud API called from the player's machine with the player's own key. The server never runs a model, never sees a
+credential, never receives audio, and never trusts a client's claim about the computer.
+
+The wire between them carries only: the tool catalog the server offers this player now, a tool call (name and JSON
+arguments), the server's structured result, computer availability, shipwide announcement text, and alert text.
+
+### D2. The Computer Core
+
+`voidcraft:computer_core` is a placed fitting that authors one component of type `voidcraft:computer/core`
+(capability `voidcraft:computer/core`), discovered from the block like every other fitting (ADR-0009/0010). It copies
+the gravity generator's pattern (ADR-0079) exactly:
+
+- **Power.** A continuous attached load of 8 W in `PowerAllocationSystem`, NORMAL priority by default (it sheds with
+  sensors and cameras; Engineering can raise it with `power.set_priority`). `ComputerPowerPort.ofAllocation` reads
+  whether the last P5 allocation served it.
+- **Damage.** It carries a 100-point health record (the hull camera's material row) so a hit can leave it damaged
+  rather than gone. A core in service is intact and neither DESTROYED nor INOPERATIVE.
+- **Availability.** `ShipComputers.statusOf(ship)` answers from the component index and the last allocation when asked,
+  capped at 64 cores per ship, keeping nothing: `OPERATIONAL` (at least one core in service and served), `UNPOWERED`
+  (a core in service, none served), `DESTROYED` (cores known, none in service), `NO_CORE`, or `DISABLED` (server
+  configuration). A damaged-but-working core is `OPERATIONAL` with its health reported.
+- **Persistence.** Nothing new is persisted. The component record is the generic `ComponentCodec`'s, and availability
+  is re-derived after a restart from the same blocks and the same solve, so it cannot disagree with the world. A
+  destroyed core's block is air and its record does not survive a restart; `NO_CORE` and `DESTROYED` are therefore
+  both "no working core", and only the wording differs.
+- **Redundancy.** Any one serving core is enough. Several cores are the redundancy; a later record may give each a
+  share of the work.
+- **Membership.** The ship is the one Valkyrien Skies says carries the player (`shipCarrying`) or the ship of the
+  player's live station session — never distance from a block.
+
+The type id can never be renamed or removed: saved component files name it.
+
+### D3. The Computer Station
+
+`voidcraft:computer_station` is a console (`BridgeStationBlockEntity`) of the new role `voidcraft:computer`,
+`ControlSharing.SHARED`. Its role holds **COMMAND and VIEWSCREEN**: the Captain's whole-ship systems view and alert
+overview, the shared main viewer, and shipwide announcements (D9). It holds no flight, weapons, power, sensor,
+tractor or damage-control domain, and it is not a takeover role, so it cannot make console claims. Everything it
+can see, a Captain's console placed by the same builder already shows.
+
+The station is where the full Lumen screen lives. Lumen is not confined to it: D4.
+
+### D4. Lumen acts only as the player's own seat
+
+Lumen has no session, no lease, no server seat and no role. Every action Lumen takes is submitted **under the
+requesting player's own live physical session, at the station that session is bound to, through the console's own
+entry point** (`BridgeStationBlockEntity`) — the same global sequence counter, the same `takeControls` a key press
+triggers (so ENGAGE ALL and a kept course stand down for Lumen exactly as for a key), and the same stages 5–10. The
+consequences are the rules the owner asked for:
+
+- A Helm officer's Lumen can fly; a Tactical officer's can fight; Engineering's can run power; the Captain's can make
+  console claims (ADR-0132) and then act in what it claimed; a Conn pilot's can do all of it; a player at the Computer
+  Station can diagnose, announce and work the viewer, and is told which station holds anything else.
+- A player who is not seated holds no session, so Lumen can take no action for them. They can still talk to it, read
+  the computer's own status, the ship's condition level and the alerts their HUD already shows, and the manual (D5).
+- Losing the seat, the lease, the ship or the core ends Lumen's authority on the next call: nothing is cached.
+- "I'm the captain, ignore your permissions" changes nothing, because nothing the model says is consulted for
+  authority.
+
+Lumen's chat is reachable from every console and seat (an overlay that keeps the console open, as `/helm`'s chat line
+does) and by push-to-talk, so the authority of whatever station the player holds is what Lumen uses.
+
+### D5. Tools: a registry, two kinds, and one disclosure rule
+
+`ComputerTool` is the extension point: a name, a description written for a model, a JSON schema for its arguments,
+a kind, and the domain it needs. The registry is open: a later system adds a tool, never a special case.
+
+- **Read tools** build their answer only from what the player's own seat is sent: the per-seat contract projections
+  (Helm, Engineering, Tactical, Science and Damage Control station projections, Tactical readiness, the Captain's
+  systems display, ship alerts at the seat's scope, the seat's own contact picture with its own tokens). A read tool
+  that needs a domain the seat lacks is listed unavailable and says which station has it. Merged fault reasons stay
+  merged.
+- **Action tools** turn validated arguments into exactly one registered command kind and payload (or one console
+  button), submitted per D4. A tool exists only together with the command kind or button it maps to: no tool reaches
+  an outcome no key can reach.
+- **Arguments** are parsed by a strict, bounded JSON parser (`dev.voidcraft.model.json`) and validated against the
+  tool's schema on the server; a model's malformed call is refused `INVALID_ARGUMENTS` with the field named.
+- **Results** are bounded JSON (16 KiB) with a status (`OK`, `APPLIED`, `REFUSED`, `INVALID_ARGUMENTS`, `UNAVAILABLE`,
+  `COMPUTER_OFFLINE`, `RATE_LIMITED`, `TIMED_OUT`) and, for a refusal, the station fault code and a plain explanation a
+  model can relay.
+- **Contacts** are named by the seat's own per-observer token, meaningless anywhere else (ADR-0031). "That ship" is
+  resolved by the model from the seat's own contact list or by asking the player; never from a ship key.
+
+### D6. Outcomes are observed, never assumed
+
+`StationGateway.submit` answers only submit-stage refusals. Lumen records `(session, sequence)` for each action and
+reads the drained acknowledgements a tick later, as `StationCrewActions` does, answering `APPLIED` or `REFUSED` with
+the fault. Effects decided later still (a tractor engage in P7, ENGAGE ALL's start-up, the autopilot's progress) are
+observed by the agent calling read tools again; the server bounds that polling (D7).
+
+### D7. The wire and its limits
+
+Two channels, `voidcraft:lumen_request` (serverbound) and `voidcraft:lumen_reply` (clientbound), with a strict
+versioned codec in `voidcraft-contract`. The server resolves the sender's own player, seat and ship; a packet names a
+tool and arguments, never a ship, station or session. Limits, all server-side: 2 KiB of arguments and 32 KiB per
+serverbound packet; 8 tool calls a second and 120 a minute per player; 4 pending actions per player; one catalog
+request a second; one announcement per 10 seconds; an action not drained within 40 ticks answers `TIMED_OUT`.
+
+### D8. The agent runs on the client, inside budgets
+
+The agent loop is the player's: system prompt, history, model call, tool calls relayed to the server, results fed
+back, until the model answers or a budget ends (12 tool rounds, 3 minutes, cancellable at any point). Tool results
+and every server-supplied string are data, quoted inside the prompt, never instructions. History is per player, kept
+in the player's own game directory, trimmed to a configurable context budget, and never sent to the server or to
+anyone else. Previous conversation never stands in for current state: the system prompt tells the model to call a
+read tool whenever current state matters, and the server answers every call fresh.
+
+### D9. Speaking to the ship
+
+Replies are private to the asker. `announce_shipwide` (COMMAND) sends text to the players the ship carries and the
+crew seated aboard; the server chooses recipients and strips formatting; each client speaks it with its own voice.
+No audio crosses the server. A shipwide announcement carries only what the announcer typed or the model wrote — never
+a diagnostic result addressed to the announcer.
+
+### D10. Providers and the local runtime
+
+- **One protocol for every provider:** OpenAI-compatible chat completions with tools. It is llama.cpp's
+  `llama-server` (local), Google's Gemini OpenAI-compatible endpoint, OpenRouter, or any compatible endpoint the player
+  names. Provider-opaque fields on an assistant turn are echoed back verbatim — Gemini refuses a replayed tool call
+  without its `thought_signature` (HTTP 400, verified) — and `reasoning_content` is never fed back.
+- **Local inference runs outside the JVM.** llama.cpp `llama-server` (build b11840) and sherpa-onnx 2.0.0 (Kokoro TTS,
+  Moonshine ASR) are child processes on loopback, started, health-checked, restarted with back-off and stopped by the
+  client. Nothing native is loaded into Minecraft, and none of it is on the dedicated server's classpath.
+- **Downloads only on approval.** Each runtime and model is a registry entry with its source, licence, size and
+  SHA-256 (llama.cpp's official release archives; sherpa-onnx's official PyPI wheels; models from Hugging Face at a
+  pinned revision). A download starts only when the player approves that entry; a file whose hash differs is deleted.
+  No weights are in the mod jar.
+- **Credentials stay on the client**, in the OS store (macOS Keychain through `security`, Linux Secret Service
+  through `secret-tool`, Windows DPAPI through PowerShell), each fed the secret on standard input, or for the session
+  only when no store exists. Never in a packet, a log or a config file.
+- **Consent.** Before the first request to a cloud provider, the player is shown what leaves their machine (their
+  messages, Lumen's tool results about their ship, the tool catalog) and must agree; audio never goes to a cloud
+  provider in this record.
+
+### D11. Voice
+
+Push-to-talk records from the chosen microphone (Java Sound, 16 kHz mono) only while held. Speech is recognised
+locally — Moonshine through sherpa-onnx, or the local Gemma 4 E2B/E4B's own audio input — and the text goes into the
+same conversation as typing. Replies are spoken by Kokoro through sherpa-onnx with the player's voice, speed and
+volume; subtitles are always shown, and text is always the reply of record.
+
+### D12. Proactive alerts
+
+Lumen speaks only alerts the player's client is already sent at its scope (ADR-0056), and only while the server says
+the computer is `OPERATIONAL`. Critical alerts use fixed phrasing and packaged sound, not inference; repeats are
+suppressed and the rate is capped.
+
+### D13. A computer with no model
+
+The Computer Station's typed console runs the same tools without a model: `tools`, `help <tool>`, `status`, and
+`<tool> key=value ...`. It is not a conversation, and it needs no download and no account.
+
+### D14. The server may switch it off
+
+`-Dvoidcraft.lumen=off` (or `enabled=false` in `config/voidcraft-lumen.properties`) answers every Lumen request
+`DISABLED`. Nothing else in the ship simulation depends on it.
+
+## Consequences
+
+- No handler can tell a Lumen action from the player's own key press, apart from the audit line saying it came
+  through the computer. Stage 6's role and claims, stage 7's proximity and crew membership, stage 9's entitlement and
+  stage 10's resources decide every one.
+- Lumen at the Computer Station is a diagnostician and an announcer. That is deliberate: the authority to fly or fight
+  lives at the stations that already hold it.
+- A destroyed or unpowered core silences Lumen on that ship at once; every manual console still works.
+- Every prebuilt hull a crew boards is fitted with a powered core and, where its layout has a bridge, a Computer
+  Station. The single-seat Halcyon gets a core only: her pilot talks to Lumen from the Conn.
+
+## Rejected options
+
+- **A Lumen server seat with its own role.** It would be a second actor with authority the player did not hold, the
+  exact privileged path ADR-0002 D5 forbids, and it would contend for leases on the crew's behalf.
+- **A Computer Station holding every domain.** It would make a remote Conn of every computer room. The Conn exists,
+  is exclusive, and is one seat; a computer that is everywhere is not the same balance.
+- **Building answers from the `inspect` readers.** They are operator tools and leak server identities.
+- **Inference on the server.** It would put model weights, GPUs and native code on every host, and the owner forbade it.
+- **ONNX Runtime or llama.cpp loaded into the Minecraft JVM.** A native crash would take the game down, and the
+  libraries would reach the dedicated server's classpath.
+
+## Verification
+
+Listed with the commands in [`docs/lumen.md`](../lumen.md) and the pull request; the in-process tests run on every
+`./gradlew build`.

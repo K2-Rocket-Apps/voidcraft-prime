@@ -82,6 +82,9 @@ public record StationPermissions(
         table.put(StationRoles.CONN, Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.WEAPONS,
                 CommandDomain.SHIELDS, CommandDomain.TRACTOR, CommandDomain.POWER, CommandDomain.SENSORS,
                 CommandDomain.DAMAGE_CONTROL, CommandDomain.VIEWSCREEN, CommandDomain.COMMAND));
+        // ADR-0136 D3: the Computer Station sees what a Captain's console sees and announces to the ship; it holds no
+        // domain that acts on a system, and it is not a takeover role, so it cannot claim one either.
+        table.put(StationRoles.COMPUTER, Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN));
         return new StationPermissions(table, Set.of(StationRoles.CAPTAIN),
                 Set.of(StationRoles.DAMAGE_CONTROL, StationRoles.CONN));
     }
