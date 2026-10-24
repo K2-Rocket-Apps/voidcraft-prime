@@ -73,7 +73,9 @@ public record Endpoint(Kind kind, URI chatCompletions, String model, Optional<St
      * @return the Gemini endpoint
      */
     public static Endpoint gemini(String model) {
-        return new Endpoint(Kind.GEMINI, GEMINI, model, Optional.of("low"), false, Duration.ofSeconds(60));
+        // Only Gemini's own thinking models take a reasoning effort; the Gemma models it also hosts do not.
+        Optional<String> effort = model.startsWith("gemini") ? Optional.of("low") : Optional.empty();
+        return new Endpoint(Kind.GEMINI, GEMINI, model, effort, false, Duration.ofSeconds(60));
     }
 
     /**
