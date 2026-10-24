@@ -20,6 +20,7 @@ final class PushToTalk {
     private boolean listening;
     private boolean transcribing;
     private boolean heldInScreen;
+    private boolean refusedThisPress;
 
     private PushToTalk() {
     }
@@ -59,13 +60,23 @@ final class PushToTalk {
             listening = false;
             return;
         }
-        if (held && !listening && !transcribing) {
+        if (!held) {
+            refusedThisPress = false;
+        }
+        if (held && !listening && !transcribing && !refusedThisPress) {
             if (voice.get().unavailable().isPresent()) {
                 controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + voice.get().unavailable().get());
+                refusedThisPress = true;
                 return;
             }
             controller.get().cancel();
-            voice.get().startListening();
+            try {
+                voice.get().startListening();
+            } catch (RuntimeException noMicrophone) {
+                controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + noMicrophone.getMessage());
+                refusedThisPress = true;
+                return;
+            }
             listening = true;
             LumenClient.get().touch();
             actionBar("screen.voidcraft.lumen.listening");

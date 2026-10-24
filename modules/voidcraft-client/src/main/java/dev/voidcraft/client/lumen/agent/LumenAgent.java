@@ -189,9 +189,10 @@ public final class LumenAgent {
             return new ToolGateway.Outcome(LumenToolStatus.UNKNOWN_TOOL, JsonValue.object().put("explanation",
                     "There is no tool named '" + call.name() + "'.").build().toJson());
         }
+        // The deadline runs from the request, not from whenever the gateway returned it.
+        long deadline = clock.getAsLong() + TOOL_TIMEOUT.toMillis();
         CompletableFuture<ToolGateway.Outcome> answer = tools.call(call.name(), call.arguments());
         cancel.onCancel(() -> answer.cancel(true));
-        long deadline = clock.getAsLong() + TOOL_TIMEOUT.toMillis();
         while (true) {
             try {
                 return answer.get(100, TimeUnit.MILLISECONDS);
