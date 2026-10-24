@@ -142,6 +142,38 @@ Each launch of `llama-server` requires its own random key, passed in its environ
 machine can use your model. The local model's threads are capped to leave cores for the game. *Think first* is off by default because it is several
 times slower on a CPU.
 
+### GPUs
+
+- **What is scanned.** The first time the settings show local inference, Lumen lists every graphics adapter. It runs
+  the system's own tools as helper processes, each stopped after 20 s, and never inside the game:
+  - On Windows, PowerShell reads each display adapter and the driver's own 64-bit memory figure. WMI's figure stops
+    at 4 GiB.
+  - `nvidia-smi` reports NVIDIA memory, free memory and the driver.
+  - `vulkaninfo --summary` reports which GPUs Vulkan exposes, and whether each is discrete or integrated.
+  - Linux keeps its `/sys/class/drm` reading.
+
+  The result is kept until you rescan.
+- **What is recommended.**
+  - The model goes on a discrete GPU Vulkan exposes, whichever adapter draws the game. Every layer goes there when
+    its need fits in the GPU's free memory with llama.cpp's 1 GiB margin to spare; otherwise part of them do.
+    Measured with b11840's Vulkan build: E2B needs 1,605 MiB and E4B 3,150 MiB; 12B's 7.4 GiB is an estimate.
+  - An AMD integrated GPU is used only when it is the only GPU. On a Radeon 780M it read a 2,152-token prompt 4.7
+    times as fast as the processor build.
+  - Intel's integrated graphics were not measured, so the processor build is planned for them. Intel's discrete Arc
+    GPUs are used like any other discrete GPU.
+  - macOS on Apple silicon uses Metal. macOS on Intel, and Windows and Linux on ARM, have only a processor build.
+  - Each adapter is listed with why it is or is not used.
+- **The override.** *Backend* is Automatic, CPU, Vulkan or Metal. You can also choose the GPU by name and the number
+  of layers to put on it (`-ngl`; Automatic lets llama.cpp fit them to free memory when it starts).
+  - A choice whose build is not downloaded is refused, with the plan that fetches it (`runtime-vulkan`,
+    `runtime-cpu`); another build is never run in its place.
+  - The multimodal projector is not loaded or downloaded. Lumen sends the model text only, and the projector took
+    738 MiB of GPU memory.
+- **What really happened.** `llama-server` runs with `-lv 4`, and its startup log is kept apart from the rolling
+  log. The status reads from it the device the model went to, how many layers are on the GPU, and the GPU memory
+  they hold, beside the model and backend. If a GPU was asked for and the model is not wholly on it, the status
+  says why.
+
 ## Voice
 
 Speech recognition (Moonshine through sherpa-onnx) and speech synthesis (Kokoro through sherpa-onnx) run on your
@@ -347,6 +379,29 @@ fit-out's scope.
     - Lumen's default local model is E2B because it fits most machines. For multi-step orders, use E4B or 12B where
       the hardware allows (neither was run here), a cloud model, or the typed console.
   - **Not measured:** every Gemma 4 run through Gemini's API ended in a quota or a timeout.
+- **Live on a GPU** (Issue #526, not part of `build`):
+  - **How it was run.** `LumenRuntimeLiveCheck gpu <empty game dir> <E4B gguf> [<processor llama-server>]`, on
+    2026-10-24, on an HP Victus 16 running Windows 11. It has a Ryzen 7 8845HS with its integrated Radeon, and an RTX
+    4070 Laptop GPU with 8,188 MiB and NVIDIA driver 617.14. The check:
+    - scans the adapters;
+    - downloads the Vulkan build through the service's own approved plan, SHA-256 checked;
+    - starts `llama-server` through `LlamaServerSupervisor`.
+  - **The scan** (1 s) found:
+    - the RTX as discrete, with 8.0 GiB;
+    - the Radeon as integrated, with 2.0 GiB reserved from main memory.
+  - **The recommendation** was E4B with every layer on the RTX, and the Radeon set aside.
+  - **The startup log** said `offloaded 43/43 layers to GPU` on `Vulkan0`, holding 3,150 MiB. Windows' own counter
+    gave the process 3,170 MiB of dedicated GPU memory.
+  - **Speed.** E4B Q4_0, `-c 8192`, a 2,152-token prompt, second run:
+
+    | Where | Prompt tokens/s | Generated tokens/s |
+    |---|---|---|
+    | RTX 4070 Laptop GPU | 3,374 | 59.6 |
+    | Radeon 780M (`--device Vulkan1`) | 502 | 17.6 |
+    | Processor build, 14 threads | 113 | 12.1 |
+
+  - **A tool call.** One request with an OpenAI-style `tools` array came back as a structured `tool_calls` entry.
+  - **Privacy.** A request without the launch's key was refused (HTTP 401). The log at `-lv 4` held no prompt text.
 
 What has **not** been verified:
 
@@ -358,7 +413,9 @@ What has **not** been verified:
 - On a real machine's credential store: macOS Keychain, Secret Service and Windows DPAPI were exercised only through
   fake processes.
 - Against a real microphone or speaker, including the wake word's real-world rate of missed and false wakes.
-- With a downloaded Gemma 4 model on a GPU.
+- A GPU on Linux or macOS, an Intel or discrete AMD GPU, or Gemma 4 12B on any GPU: the GPU runs above were on one
+  Windows laptop, with E2B and E4B only.
+- How a model on the GPU that draws the game affects the game's frame time.
 - **Known gap** ([ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): a course
   the computer sets is flown under the Computer Station session's FLIGHT claim. It ends when that session's lease
   does: the player stands up from the station, or their link closes. The Captain's claimed courses behave the same
