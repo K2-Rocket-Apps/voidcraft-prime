@@ -211,6 +211,16 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Every tractor emitter's commanded mode at once (ADR-0119 Amendment 1): the Operations console's master Hold,
+     * Pull, Push, Tow, Dock and Release. The server decides which emitters are in position to take part. Desired
+     * state on the commanding ship, like the one-emitter kind it widens: a newer master order supersedes an
+     * undrained older one.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE_ALL = new StationCommandKind(
+            "voidcraft", "tractor.set_mode_all", CommandDomain.TRACTOR,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * One tractor emitter's strength: a setting, or a step from the setting it holds when applied. An
      * action, not desired state (Issue #276's review): the Tactical page's Weaker and Stronger keys are
      * steps, and coalescing two pressed before one drain kept only the last, so two presses moved one step.
@@ -363,6 +373,7 @@ public final class StationCommandKinds {
                 WEAPON_SET_ENGAGE_ALL,
                 HELM_SET_POWER_DISTRIBUTION,
                 TARGETING_SET_TRACKS,
-                COMMAND_CLAIM_CONSOLE);
+                COMMAND_CLAIM_CONSOLE,
+                TRACTOR_SET_MODE_ALL);
     }
 }

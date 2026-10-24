@@ -153,6 +153,43 @@ class TacticalTractorPanelTest {
     }
 
     @Test
+    @DisplayName("Operations' master row lies inside the page, under the emitters and Next Emitters, its labels whole")
+    void theMasterRowFits() {
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        List<Key> all = new ArrayList<>(pageKeys());
+        // Operations' Next Emitters key, right-aligned on the page line (OperationsConsoleScreen).
+        all.add(new Key(new TacticalConsolePanel.Slot(region.x() + region.width() - 104,
+                TacticalTractorPanel.MORE_Y - 2, 104), TacticalConsolePanel.BUTTON_HEIGHT));
+        int firstMaster = all.size();
+        List<String> misfits = new ArrayList<>();
+        for (int index = 0; index < TacticalTractorPanel.MASTER_KEYS; index++) {
+            TacticalConsolePanel.Slot slot = TacticalTractorPanel.masterKeySlot(index);
+            assertTrue(slot.x() >= region.x() && slot.x() + slot.width() <= region.x() + region.width(),
+                    "master key " + index + " leaves the page's width");
+            assertTrue(slot.y() >= region.y()
+                    && slot.y() + TacticalTractorPanel.KEY_HEIGHT <= region.y() + region.height(),
+                    "master key " + index + " leaves the page's height");
+            all.add(new Key(slot, TacticalTractorPanel.KEY_HEIGHT));
+            String mode = dev.voidcraft.adapter.fabric.bridge.OperationsMasterButtons.MODES[index].name()
+                    .toLowerCase(java.util.Locale.ROOT);
+            String text = resolve(Component.translatable("voidcraft.operations.all." + mode));
+            if (!FONT.fits(text, slot.width())) {
+                misfits.add("'" + text + "' is " + FONT.width(text) + " px in a " + slot.width() + " px key");
+            }
+            resolve(Component.translatable("voidcraft.operations.all." + mode + ".tooltip"));
+        }
+        for (int a = firstMaster; a < all.size(); a++) {
+            for (int b = 0; b < all.size(); b++) {
+                assertTrue(a == b || !all.get(a).overlaps(all.get(b)), all.get(a) + " overlaps " + all.get(b));
+            }
+        }
+        assertTrue(misfits.isEmpty(), "master labels that would scroll inside their keys: " + misfits);
+        String label = resolve(Component.translatable("voidcraft.operations.all.label"));
+        assertTrue(FONT.fits(label, TacticalTractorPanel.MASTER_KEY_X - 4),
+                "the master row's label is " + FONT.width(label) + " px before its first key");
+    }
+
+    @Test
     @DisplayName("every Tractor key's label is drawn whole in Minecraft's own font, never scrolled")
     void labelsFitTheirKeys() {
         List<String> misfits = new ArrayList<>();

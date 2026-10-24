@@ -1950,7 +1950,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /**
      * The Operations console's keys (ADR-0119): the same tractor keys Tactical's page had, which aim at this
      * seat's own designation, and its own Next Target and Release, which set that designation through the
-     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold.
+     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold. Its
+     * master keys ({@link OperationsMasterButtons}, ADR-0119 Amendment 1) order every emitter aboard at once.
      *
      * @return empty when the console is not bound to a ship, the key is not one of Operations', or there was
      *     nothing to designate (said to the seat)
@@ -1966,6 +1967,24 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         ShipKey ship = host.ship().orElse(null);
         if (source == null || ship == null) {
             return Optional.empty();
+        }
+        Optional<TacticalFirePresets.Press> master =
+                OperationsMasterButtons.pressFor(buttonId, source, session, ship, role);
+        if (master.isPresent()) {
+            // ADR-0119 Amendment 1: one order for every emitter aboard; the server picks those in position.
+            if (master.get() instanceof TacticalFirePresets.Refused refused) {
+                BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
+                if (player instanceof ServerPlayer seated) {
+                    seated.displayClientMessage(
+                            Component.translatable("message.voidcraft.console.tractor.no_emitter"), true);
+                }
+                return Optional.empty();
+            }
+            TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) master.get();
+            return Optional.of(gateway.submit(
+                    new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                            host.station().orElseThrow(), submit.target(), submit.payload()),
+                    now));
         }
         StationCommandKind kind;
         CommandPayload payload;
