@@ -35,7 +35,7 @@ public final class LumenScreens {
         Minecraft.getInstance().setScreen(new LumenSettingsScreen(parent));
     }
 
-    /** @return the computer's state, the model in use and the link, in one line */
+    /** @return the ship, the computer's state, the model in use and the speaker's console, in one line */
     static String statusLine() {
         LumenClient client = LumenClient.get();
         if (!client.available()) {
@@ -46,7 +46,8 @@ public final class LumenScreens {
         if (!view.aboard()) {
             line.append("not aboard a ship");
         } else {
-            line.append(view.availability().name().toLowerCase(Locale.ROOT).replace('_', ' '))
+            line.append(view.shipName().isEmpty() ? "" : view.shipName() + " - ")
+                    .append(view.availability().name().toLowerCase(Locale.ROOT).replace('_', ' '))
                     .append(" - ").append(view.inService()).append('/').append(view.cores()).append(" cores");
         }
         client.controller().ifPresent(lumen -> {
@@ -58,9 +59,7 @@ public final class LumenScreens {
                         + settings.cloud().model();
             });
         });
-        if (client.linked()) {
-            line.append(" - LINKED");
-        } else if (!client.catalog().seatRole().isEmpty()) {
+        if (!client.catalog().seatRole().isEmpty()) {
             String role = client.catalog().seatRole();
             line.append(" - at ").append(role.substring(role.indexOf(':') + 1).replace('_', ' '));
         }

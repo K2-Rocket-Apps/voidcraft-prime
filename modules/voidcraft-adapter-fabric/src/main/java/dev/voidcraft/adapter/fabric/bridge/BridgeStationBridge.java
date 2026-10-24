@@ -26,7 +26,7 @@ public final class BridgeStationBridge {
     private static volatile SimulationClock clock;
     private static volatile TacticalFireFeedback fireFeedback;
     private static volatile CourseKeeping courseKeeping;
-    private static volatile dev.voidcraft.application.computer.ComputerLinks computerLinks;
+    private static volatile dev.voidcraft.application.computer.ShipComputerSeats shipComputers;
 
     private BridgeStationBridge() {
     }
@@ -73,22 +73,22 @@ public final class BridgeStationBridge {
     }
 
     /**
-     * Installs the shipboard computer links (ADR-0137 D5), which a player gives up the moment they sit down at a
-     * console. Called once per server start.
+     * Installs each ship's own computer seat (ADR-0140 D1), through which her computer acts. Called once per server
+     * start.
      *
-     * @param installedLinks the links
+     * @param installedSeats the seats
      */
-    public static void installComputerLinks(dev.voidcraft.application.computer.ComputerLinks installedLinks) {
-        computerLinks = Objects.requireNonNull(installedLinks, "installedLinks");
+    public static void installShipComputers(dev.voidcraft.application.computer.ShipComputerSeats installedSeats) {
+        shipComputers = Objects.requireNonNull(installedSeats, "installedSeats");
     }
 
     /**
-     * The live computer links, when a server is running.
+     * The live ship computer seats, when a server is running.
      *
-     * @return the links, empty between server runs
+     * @return the seats, empty between server runs
      */
-    public static Optional<dev.voidcraft.application.computer.ComputerLinks> computerLinks() {
-        return Optional.ofNullable(computerLinks);
+    public static Optional<dev.voidcraft.application.computer.ShipComputerSeats> shipComputers() {
+        return Optional.ofNullable(shipComputers);
     }
 
     /**
@@ -133,7 +133,7 @@ public final class BridgeStationBridge {
         clock = null;
         fireFeedback = null;
         courseKeeping = null;
-        computerLinks = null;
+        shipComputers = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

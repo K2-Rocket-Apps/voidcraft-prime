@@ -5,6 +5,7 @@ import dev.voidcraft.client.lumen.LumenController;
 import dev.voidcraft.client.lumen.LumenServices;
 import dev.voidcraft.client.lumen.ProviderFactory;
 import dev.voidcraft.client.lumen.agent.Briefing;
+import dev.voidcraft.client.lumen.agent.Conversation;
 import dev.voidcraft.client.lumen.agent.ToolGateway;
 import dev.voidcraft.client.lumen.provider.JdkHttpTransport;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
@@ -12,13 +13,15 @@ import dev.voidcraft.client.lumen.settings.LumenSettingsStore;
 import dev.voidcraft.contract.computer.ComputerView;
 import dev.voidcraft.contract.computer.LumenReply;
 import dev.voidcraft.contract.computer.LumenRequest;
+import dev.voidcraft.contract.computer.LumenToolEntry;
+import dev.voidcraft.model.computer.LumenToolKind;
 import dev.voidcraft.model.computer.LumenToolStatus;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,33 +33,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The ship computer's client state for one connection (ADR-0136 D7, D8; ADR-0137 D5): the computer's status and the
- * tool catalog the server last sent, the shipboard link, and every tool call waiting for its answer.
+ * The ship computer's client state for one connection (ADR-0136 D7, D8; ADR-0140 D4): the computer's status and the
+ * tool catalog the server last sent, which ship's computer that is, and every tool call waiting for its answer.
  *
- * <p><b>Threads.</b> Replies arrive on the client thread. The agent calls tools from its own thread through
- * {@link #gateway()}: the call is handed to the client thread to send, and its future completes when the answer
- * arrives. Leaving the server fails every waiting call at once.
+ * <p><b>Threads.</b> Replies arrive on the client thread. The agent calls tools from its own thread through a gateway:
+ * the call is handed to the client thread to send, and its future completes when the answer arrives. Leaving the
+ * server fails every waiting call at once.
  *
- * <p><b>The catalog</b> is asked for again whenever something that changes it happens (a console taken or handed back,
- * a link opened or closed, the computer's status changing), at most once a second, which is the server's own limit.
+ * <p><b>One computer per ship.</b> Every status and catalog names the computer the server places the player with; the
+ * controller is bound to it ({@link LumenController#bind}), each ship's conversation is kept in a file of its own, and
+ * every call carries the computer it was made for, which the server checks.
  *
- * <p><b>The link</b> is opened when the player uses Lumen while not seated, and closed by the client after
- * {@link #LINK_IDLE_MILLIS} without use; the server closes it on its own when the player leaves the ship.
+ * <p><b>The catalog</b> is asked for again whenever something that changes it happens (an order carried out, the
+ * computer's status changing), at most once a second, which is the server's own pace.
  */
 public final class LumenClient {
 
-    /** How long an unused link is kept. */
-    public static final long LINK_IDLE_MILLIS = 120_000;
-
     /** Milliseconds between catalog requests, just over the server's limit. */
     static final long CATALOG_GAP_MILLIS = 1_100;
-
-    /** Milliseconds between link attempts after one was refused. */
-    static final long LINK_RETRY_MILLIS = 5_000;
-
-    /** Tools whose success changes the catalog. */
-    static final Set<String> CHANGES_CATALOG = Set.of("computer_take_control", "computer_release_control",
-            "claim_console");
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen");
     private static final LumenClient INSTANCE = new LumenClient();
@@ -65,17 +59,14 @@ public final class LumenClient {
     private final AtomicInteger ids = new AtomicInteger();
     private volatile ComputerView view = ComputerView.NOT_ABOARD;
     private volatile Briefing.Catalog catalog = Briefing.Catalog.NONE;
-    private volatile boolean linked;
-    private volatile String linkOutcome = "";
     private volatile boolean available;
+    private long catalogVersion;
     private int catalogRequest;
     private boolean catalogWanted;
     private long lastCatalogSent = Long.MIN_VALUE / 2;
-    private long lastUse = Long.MIN_VALUE / 2;
-    private long lastLinkAttempt = Long.MIN_VALUE / 2;
     private LumenController controller;
     private LumenSettingsStore settingsStore;
-    private HistoryStore history;
+    private Histories histories;
     private LumenServices.KeyVault keys;
     private LumenServices.LocalRuntime local;
     private LumenServices.Voice voice;
@@ -117,7 +108,7 @@ public final class LumenClient {
         return Optional.ofNullable(voice);
     }
 
-    /** @return the computer's status as the server last sent it */
+    /** @return the computer's status as the server last sent it, naming which ship's computer it is */
     public ComputerView view() {
         return view;
     }
@@ -125,16 +116,6 @@ public final class LumenClient {
     /** @return the catalog the server last sent */
     public Briefing.Catalog catalog() {
         return catalog;
-    }
-
-    /** @return whether the player holds a shipboard link */
-    public boolean linked() {
-        return linked;
-    }
-
-    /** @return the server's last word about the link */
-    public String linkOutcome() {
-        return linkOutcome;
     }
 
     /** @return whether this server takes ship computer requests at all */
@@ -147,17 +128,14 @@ public final class LumenClient {
         return Optional.ofNullable(controller);
     }
 
-    /** @return the tool gateway the agent and the panels call through */
+    /** @return the tool gateway for the ship's computer the player is talking to now */
     public ToolGateway gateway() {
-        return this::call;
+        long computer = view.computer();
+        return (tool, arguments) -> call(tool, arguments, computer);
     }
 
-    /** The player used Lumen: keeps a link alive, or opens one when they are not seated. */
+    /** The player used Lumen: the next catalog is asked for at once, so the agent plans on today's consoles. */
     public void touch() {
-        lastUse = System.currentTimeMillis();
-        if (!linked && catalog.seatRole().isEmpty() && view.aboard()) {
-            openLink(false);
-        }
         wantCatalog();
     }
 
@@ -180,13 +158,9 @@ public final class LumenClient {
         if (controller != null) {
             controller.useSettings(next);
         }
-        if (!next.keepHistory() && history != null) {
+        if (!next.keepHistory() && histories != null) {
             // Turning history off forgets it, rather than keeping it to come back when it is turned on again.
-            try {
-                history.delete();
-            } catch (IOException undeletable) {
-                LOG.warn("could not delete the ship computer conversation: {}", undeletable.getMessage());
-            }
+            histories.deleteAll();
         }
         if (settingsStore != null) {
             try {
@@ -206,15 +180,17 @@ public final class LumenClient {
         Path config = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-lumen");
         String player = client.player.getUUID().toString();
         settingsStore = new LumenSettingsStore(config.resolve(player + ".json"));
-        history = new HistoryStore(HistoryStore.fileFor(FabricLoader.getInstance().getGameDir().resolve("voidcraft")
-                .resolve("lumen").resolve("history"), client.player.getUUID(), serverIdentity(client)));
+        histories = new Histories(FabricLoader.getInstance().getGameDir().resolve("voidcraft").resolve("lumen")
+                .resolve("history"), client.player.getUUID(), serverIdentity(client));
         LumenSettings settings = settingsStore.load();
-        controller = new LumenController(settings, gateway(), () -> catalog,
+        controller = new LumenController(settings, computer -> (tool, arguments) -> call(tool, arguments, computer),
+                () -> catalog,
                 new ProviderFactory(new JdkHttpTransport(),
                         account -> keys == null ? Optional.empty() : keys.read(account),
                         () -> local == null ? Optional.empty() : local.endpoint(),
                         () -> local == null ? Optional.empty() : local.apiKey()),
                 System::currentTimeMillis);
+        controller.useHistories(histories);
         if (voice != null) {
             LumenServices.Voice speech = voice;
             LumenController lumen = controller;
@@ -229,9 +205,6 @@ public final class LumenClient {
                     speech.stopSpeaking();
                 }
             });
-        }
-        if (settings.keepHistory()) {
-            history.load(controller.conversation());
         }
     }
 
@@ -251,24 +224,17 @@ public final class LumenClient {
         }
         waiting.clear();
         if (controller != null) {
-            if (controller.settings().keepHistory() && history != null) {
-                try {
-                    history.save(controller.conversation());
-                } catch (IOException unwritable) {
-                    LOG.warn("could not save the ship computer conversation: {}", unwritable.getMessage());
-                }
-            }
+            controller.keepAll();
             controller.shutdown();
         }
         controller = null;
+        histories = null;
         view = ComputerView.NOT_ABOARD;
         catalog = Briefing.Catalog.NONE;
-        linked = false;
-        linkOutcome = "";
         available = false;
     }
 
-    /** Once a client tick: catalog requests at the server's pace, and the link closed when unused. */
+    /** Once a client tick: catalog requests at the server's pace. */
     void tick() {
         if (!available) {
             return;
@@ -280,54 +246,61 @@ public final class LumenClient {
             catalogRequest = Math.max(1, (catalogRequest + 1) & Integer.MAX_VALUE);
             LumenClientNetworking.send(new LumenRequest.Catalog(catalogRequest));
         }
-        if (linked && now - lastUse > LINK_IDLE_MILLIS && (controller == null || !controller.busy())) {
-            LumenClientNetworking.send(new LumenRequest.Link(false));
-            linked = false;
-            wantCatalog();
-        }
     }
 
     void receive(LumenReply reply) {
         if (reply instanceof LumenReply.Status status) {
             boolean changed = !status.view().equals(view);
-            view = status.view();
-            catalog = new Briefing.Catalog(view, catalog.seatRole(), catalog.tools(), linked);
+            bind(status.view());
+            catalog = new Briefing.Catalog(view, catalog.seatRole(), catalog.tools(), catalog.consoles(),
+                    catalog.version());
             if (changed) {
                 wantCatalog();
             }
         } else if (reply instanceof LumenReply.Catalog answer) {
-            view = answer.view();
-            catalog = new Briefing.Catalog(answer.view(), answer.seatRole(), answer.tools(), linked);
+            bind(answer.view());
+            catalog = new Briefing.Catalog(answer.view(), answer.seatRole(), answer.tools(), answer.consoles(),
+                    ++catalogVersion);
         } else if (reply instanceof LumenReply.Result result) {
             CompletableFuture<ToolGateway.Outcome> call = waiting.remove(result.requestId());
             if (call != null) {
                 call.complete(new ToolGateway.Outcome(result.status(), result.bodyJson()));
             }
-            if (CHANGES_CATALOG.contains(result.tool())) {
+            if (changesTheShip(result.tool())) {
                 wantCatalog();
             }
         } else if (reply instanceof LumenReply.Announcement announcement) {
             if (controller != null) {
                 controller.announcement(announcement.speaker(), announcement.text());
             }
-        } else if (reply instanceof LumenReply.LinkState link) {
-            linked = link.open();
-            linkOutcome = link.outcome();
-            catalog = new Briefing.Catalog(view, catalog.seatRole(), catalog.tools(), linked);
+        }
+    }
+
+    /** The server named the computer the player is with: the controller follows it, ship by ship. */
+    private void bind(ComputerView next) {
+        ComputerView before = view;
+        view = next;
+        if (controller == null) {
+            return;
+        }
+        long computer = next.aboard() ? next.computer() : 0L;
+        if (controller.bind(computer, next.shipName()) && computer != before.computer()) {
+            // Tokens, consoles and tools belonged to the ship left behind.
+            catalog = new Briefing.Catalog(next, "", java.util.List.of(), java.util.List.of(), ++catalogVersion);
             wantCatalog();
         }
     }
 
-    private void openLink(boolean force) {
-        long now = System.currentTimeMillis();
-        if (!force && now - lastLinkAttempt < LINK_RETRY_MILLIS) {
-            return;
+    private boolean changesTheShip(String tool) {
+        for (LumenToolEntry entry : catalog.tools()) {
+            if (entry.name().equals(tool)) {
+                return entry.kind() == LumenToolKind.ACTION;
+            }
         }
-        lastLinkAttempt = now;
-        LumenClientNetworking.send(new LumenRequest.Link(true));
+        return false;
     }
 
-    private CompletableFuture<ToolGateway.Outcome> call(String tool, String arguments) {
+    private CompletableFuture<ToolGateway.Outcome> call(String tool, String arguments, long computer) {
         CompletableFuture<ToolGateway.Outcome> answer = new CompletableFuture<>();
         if (arguments.getBytes(StandardCharsets.UTF_8).length > LumenRequest.MAX_ARGUMENT_BYTES
                 || tool.isEmpty() || tool.length() > LumenRequest.MAX_TOOL_CHARS) {
@@ -339,12 +312,54 @@ public final class LumenClient {
         waiting.put(id, answer);
         answer.whenComplete((done, failure) -> waiting.remove(id));
         Minecraft.getInstance().execute(() -> {
-            lastUse = System.currentTimeMillis();
-            if (!LumenClientNetworking.send(new LumenRequest.Call(id, tool, arguments))) {
+            if (!LumenClientNetworking.send(new LumenRequest.Call(id, tool, arguments, Math.max(0L, computer)))) {
                 answer.complete(new ToolGateway.Outcome(LumenToolStatus.DISABLED,
                         "{\"explanation\":\"This server does not run the ship computer.\"}"));
             }
         });
         return answer;
+    }
+
+    /** Each ship computer's conversation in a file of its own, for one player on one server. */
+    private static final class Histories implements LumenController.Histories {
+
+        private final Path directory;
+        private final UUID player;
+        private final String server;
+
+        Histories(Path directory, UUID player, String server) {
+            this.directory = directory;
+            this.player = player;
+            this.server = server;
+        }
+
+        @Override
+        public void load(long computer, Conversation into) {
+            new HistoryStore(HistoryStore.fileFor(directory, player, server, computer)).load(into);
+        }
+
+        @Override
+        public void save(long computer, Conversation from) {
+            try {
+                new HistoryStore(HistoryStore.fileFor(directory, player, server, computer)).save(from);
+            } catch (IOException unwritable) {
+                LOG.warn("could not save the ship computer conversation: {}", unwritable.getMessage());
+            }
+        }
+
+        void deleteAll() {
+            Path folder = HistoryStore.fileFor(directory, player, server, 1L).getParent();
+            try (var files = java.nio.file.Files.list(folder)) {
+                files.filter(file -> file.getFileName().toString().endsWith(".json")).forEach(file -> {
+                    try {
+                        java.nio.file.Files.deleteIfExists(file);
+                    } catch (IOException undeletable) {
+                        LOG.warn("could not delete a ship computer conversation: {}", undeletable.getMessage());
+                    }
+                });
+            } catch (IOException | java.io.UncheckedIOException missing) {
+                // Nothing kept on this server yet.
+            }
+        }
     }
 }

@@ -113,6 +113,30 @@ public final class HistoryStore {
      * @return the file
      */
     public static Path fileFor(Path directory, UUID player, String server) {
+        return directory.resolve(player.toString()).resolve(serverName(server) + ".json");
+    }
+
+    /**
+     * Where one player's history with one ship's computer on one server lives (ADR-0140 D4):
+     * {@code <directory>/<player>/<server>/<computer>.json}. Each ship's computer keeps its own conversation; two ships
+     * of the same name are two files, because the computer's number comes from the ship, never her name. A history kept
+     * per server before ships had their own is not read here: what it said cannot be told apart by ship.
+     *
+     * @param directory the history directory
+     * @param player the player's UUID
+     * @param server the server's identity, such as its address, or a single-player world's folder
+     * @param computer the ship's computer, as the server numbers it
+     * @return the file
+     */
+    public static Path fileFor(Path directory, UUID player, String server, long computer) {
+        if (computer <= 0) {
+            throw new IllegalArgumentException("a ship's computer is numbered from one");
+        }
+        return directory.resolve(player.toString()).resolve(serverName(server))
+                .resolve(Long.toHexString(computer) + ".json");
+    }
+
+    private static String serverName(String server) {
         Objects.requireNonNull(server, "server");
         byte[] digest;
         try {
@@ -121,7 +145,7 @@ public final class HistoryStore {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("every JVM has SHA-256", impossible);
         }
-        return directory.resolve(player.toString()).resolve(HexFormat.of().formatHex(digest, 0, 8) + ".json");
+        return HexFormat.of().formatHex(digest, 0, 8);
     }
 
     /**

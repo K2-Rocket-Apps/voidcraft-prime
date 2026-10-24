@@ -24,18 +24,32 @@ public sealed interface ToolReply permits ToolReply.Done, ToolReply.Pending {
      * A command the station pipeline accepted at submission; its applied-or-refused answer is read from the drained
      * acknowledgements by its session and sequence.
      *
-     * @param session the caller's session it was submitted under
+     * @param session the session it was submitted under
      * @param sequence its sequence
      * @param asked what was asked, echoed in the answer so a model can tell its calls apart
+     * @param note what the computer did first to carry it out (a console it took, automation it stood down), in words
+     *     the answer carries; empty when nothing
      */
-    record Pending(SessionKey session, long sequence, JsonValue.Obj asked) implements ToolReply {
+    record Pending(SessionKey session, long sequence, JsonValue.Obj asked, String note) implements ToolReply {
 
         public Pending {
             Objects.requireNonNull(session, "session");
             Objects.requireNonNull(asked, "asked");
+            Objects.requireNonNull(note, "note");
             if (sequence <= 0L) {
                 throw new IllegalArgumentException("sequence must be positive");
             }
+        }
+
+        /**
+         * A command carried out with nothing done first.
+         *
+         * @param session the session it was submitted under
+         * @param sequence its sequence
+         * @param asked what was asked
+         */
+        public Pending(SessionKey session, long sequence, JsonValue.Obj asked) {
+            this(session, sequence, asked, "");
         }
     }
 }

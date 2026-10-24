@@ -2,6 +2,7 @@ package dev.voidcraft.client.lumen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.lumen.agent.Briefing;
@@ -32,10 +33,10 @@ import org.junit.jupiter.api.io.TempDir;
 class LumenControllerTest {
 
     private static final Briefing.Catalog CATALOG = new Briefing.Catalog(new ComputerView(true,
-            ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000), "voidcraft:helm", List.of(new LumenToolEntry(
-                    "helm_set_throttle", "throttle", LumenToolKind.ACTION, true, "",
+            ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000, 5L, "Endeavour"), "voidcraft:helm", List.of(
+                    new LumenToolEntry("helm_set_throttle", "throttle", LumenToolKind.ACTION, true, "",
                     "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\"}},"
-                            + "\"required\":[\"percent\"]}")), false);
+                            + "\"required\":[\"percent\"]}")), List.of(), 1L);
 
     private final List<String> sent = new ArrayList<>();
     private final AtomicLong clock = new AtomicLong(1_000_000);
@@ -172,5 +173,69 @@ class LumenControllerTest {
         assertEquals(ChatLog.Kind.ANNOUNCEMENT, lumen.log().entries().get(0).kind());
         assertTrue(spoken.isEmpty(), "voice is off by default");
         lumen.shutdown();
+    }
+
+    @Test
+    @DisplayName("each ship's computer keeps its own conversation and log; returning finds the first one as it was")
+    void oneComputerPerShip() {
+        List<String> addressed = new ArrayList<>();
+        Map<Long, Conversation> kept = new java.util.HashMap<>();
+        LumenController lumen = new LumenController(LumenSettings.DEFAULTS,
+                computer -> (tool, arguments) -> {
+                    addressed.add(computer + " " + tool);
+                    return CompletableFuture.completedFuture(new ToolGateway.Outcome(LumenToolStatus.APPLIED, "{}"));
+                }, () -> CATALOG, providers(Map.of(), Optional.empty()), clock::get);
+        lumen.useHistories(new LumenController.Histories() {
+            @Override
+            public void load(long computer, Conversation into) {
+                Conversation saved = kept.get(computer);
+                if (saved != null) {
+                    saved.messages().forEach(into::append);
+                }
+            }
+
+            @Override
+            public void save(long computer, Conversation from) {
+                Conversation copy = new Conversation();
+                from.messages().forEach(copy::append);
+                kept.put(computer, copy);
+            }
+        });
+        assertTrue(lumen.bind(11L, "Endeavour"));
+        lumen.submit("helm_set_throttle 40", false);
+        lumen.conversation().append(new ChatMessage.User("what's wrong with our engines?"));
+        assertFalse(lumen.bind(11L, "Endeavour"), "the same computer again is no switch");
+
+        assertTrue(lumen.bind(22L, "Endeavour"), "a ship of the same name is still another computer");
+        assertEquals("Endeavour", lumen.shipName());
+        assertTrue(lumen.log().entries().isEmpty(), "the second ship's computer shows nothing of the first's");
+        assertEquals(0, lumen.conversation().size());
+        lumen.submit("helm_set_throttle 10", false);
+        assertEquals(List.of("11 helm_set_throttle", "22 helm_set_throttle"), addressed,
+                "every call is addressed to the computer it was made for");
+
+        assertTrue(lumen.bind(11L, "Endeavour"));
+        assertEquals(3, lumen.log().entries().size(), "coming back finds her own log as it was");
+        assertEquals(1, lumen.conversation().size());
+        assertTrue(kept.containsKey(11L) && kept.containsKey(22L), "each was kept under its own computer");
+
+        assertTrue(lumen.bind(0L, ""));
+        assertEquals(0L, lumen.computer());
+        lumen.keepAll();
+        assertFalse(kept.containsKey(0L), "nothing is kept for no ship at all");
+        lumen.shutdown();
+    }
+
+    @Test
+    @DisplayName("each ship computer's history is a file of its own under the server's, never named by the ship")
+    void historyPerComputer(@TempDir Path dir) {
+        java.util.UUID player = java.util.UUID.randomUUID();
+        Path a = HistoryStore.fileFor(dir, player, "server:example.org", 11L);
+        Path b = HistoryStore.fileFor(dir, player, "server:example.org", 22L);
+        Path old = HistoryStore.fileFor(dir, player, "server:example.org");
+        assertFalse(a.equals(b));
+        assertEquals(a.getParent(), b.getParent());
+        assertFalse(a.equals(old), "a history kept per server before is not read as any ship's");
+        assertThrows(IllegalArgumentException.class, () -> HistoryStore.fileFor(dir, player, "s", 0L));
     }
 }

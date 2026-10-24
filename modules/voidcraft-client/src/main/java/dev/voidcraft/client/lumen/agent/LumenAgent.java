@@ -65,6 +65,9 @@ public final class LumenAgent {
     /** The longest one tool's answer is waited for. */
     public static final Duration TOOL_TIMEOUT = Duration.ofSeconds(15);
 
+    /** How long the next round waits for the catalog that follows an applied action, at most. */
+    static final Duration FRESH_CATALOG_WAIT = Duration.ofMillis(1_500);
+
     /** The longest tool answer handed to the model, in characters. */
     public static final int MAX_RESULT_CHARS = 6_000;
 
@@ -247,6 +250,8 @@ public final class LumenAgent {
             }
             conversation.append(answer);
             int thisRound = 0;
+            boolean changedTheShip = false;
+            boolean shipLeft = false;
             for (ToolCall call : answer.toolCalls()) {
                 if (cancel.cancelled()) {
                     break;
@@ -269,8 +274,41 @@ public final class LumenAgent {
                     listener.accept(new AgentEvent.ToolAnswered(call.id(), call.name(), outcome.status(),
                             outcome.body()));
                     content = result(outcome.status(), outcome.body());
+                    changedTheShip |= action(catalog, call.name()) && (outcome.status() == LumenToolStatus.APPLIED
+                            || outcome.status() == LumenToolStatus.OK);
+                    shipLeft |= outcome.status() == LumenToolStatus.WRONG_COMPUTER;
                 }
                 conversation.append(new ChatMessage.ToolResult(call.id(), call.name(), content));
+            }
+            if (shipLeft) {
+                // ADR-0140 D4: the speaker is aboard another ship now; this order belonged to the last one.
+                return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+            }
+            if (changedTheShip) {
+                awaitFreshCatalog(briefing, catalog.version(), cancel);
+            }
+        }
+    }
+
+    /** Whether a tool is one that changes the ship, by what the catalog says it is. */
+    private static boolean action(Briefing.Catalog catalog, String tool) {
+        return catalog.tools().stream().anyMatch(entry -> entry.name().equals(tool)
+                && entry.kind() == dev.voidcraft.model.computer.LumenToolKind.ACTION);
+    }
+
+    /**
+     * Waits, briefly, for the catalog that follows an action: a console the action took changes which tools the
+     * computer can use, and the next round must not be offered the catalog from before it (ADR-0140 D6; before, the
+     * round after taking the Helm still listed the Helm's tools as unavailable, and models asked instead of acting).
+     */
+    private void awaitFreshCatalog(Briefing briefing, long seen, CancelToken cancel) {
+        long until = clock.getAsLong() + FRESH_CATALOG_WAIT.toMillis();
+        while (briefing.catalog().get().version() <= seen && clock.getAsLong() < until && !cancel.cancelled()) {
+            try {
+                pause.pause(50, cancel);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
         }
     }

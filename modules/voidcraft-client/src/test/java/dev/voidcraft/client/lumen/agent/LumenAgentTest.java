@@ -32,7 +32,8 @@ import org.junit.jupiter.api.Test;
  */
 class LumenAgentTest {
 
-    private static final ComputerView VIEW = new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000);
+    private static final ComputerView VIEW = new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000,
+            42L, "Endeavour");
 
     private final List<ChatProvider.Request> asked = new ArrayList<>();
     private final List<String> carried = new ArrayList<>();
@@ -47,11 +48,15 @@ class LumenAgentTest {
     }
 
     private static Briefing.Catalog catalog(LumenToolEntry... tools) {
-        return new Briefing.Catalog(VIEW, "voidcraft:helm", List.of(tools), false);
+        return new Briefing.Catalog(VIEW, "voidcraft:helm", List.of(tools), List.of(), 0L);
     }
 
+    /** Every read is a catalog the server has just sent: a fixture whose ship answers at once. */
+    private long reads;
+
     private Briefing briefing(boolean offerUnavailable) {
-        return new Briefing(() -> catalog, Persona.DEFAULT, false, offerUnavailable);
+        return new Briefing(() -> new Briefing.Catalog(catalog.view(), catalog.seatRole(), catalog.tools(),
+                catalog.consoles(), ++reads), Persona.DEFAULT, false, offerUnavailable);
     }
 
     /** A model that answers from a script, recording what it was asked. */
@@ -300,6 +305,53 @@ class LumenAgentTest {
         assertEquals(1, asked.get(0).tools().size());
         assertEquals(2, asked.get(1).tools().size(), "round two was offered the Helm's tool");
         assertEquals(List.of("computer_take_control", "autopilot_order"), carried);
+    }
+
+    @Test
+    @DisplayName("the round after an applied order waits for the catalog the server sends next, as it really arrives")
+    void waitsForTheNextCatalog() {
+        // ADR-0140 D6: the server's catalog arrives a tick or more after the order's answer. Before, the next round was
+        // planned on the old catalog, which still called the Helm's tools unavailable, and live models asked instead.
+        catalog = catalog(tool("autopilot_order", true), tool("helm_set_throttle", false));
+        long[] arrives = {Long.MAX_VALUE};
+        long[] version = {1};
+        Briefing.Catalog after = catalog(tool("autopilot_order", true), tool("helm_set_throttle", true));
+        ToolGateway ordering = (tool, arguments) -> {
+            carried.add(tool);
+            arrives[0] = clock.get() + 300;
+            return CompletableFuture.completedFuture(new ToolGateway.Outcome(LumenToolStatus.APPLIED, "{}"));
+        };
+        Briefing briefing = new Briefing(() -> {
+            if (clock.get() >= arrives[0]) {
+                arrives[0] = Long.MAX_VALUE;
+                version[0]++;
+                catalog = after;
+            }
+            return new Briefing.Catalog(catalog.view(), catalog.seatRole(), catalog.tools(), catalog.consoles(),
+                    version[0]);
+        }, Persona.DEFAULT, false, false);
+        Deque<Function<ChatProvider.Request, ChatProvider.Reply>> script = new ArrayDeque<>(List.of(
+                calls(call("a", "autopilot_order", "{\"mode\":\"hold\"}")),
+                calls(call("b", "helm_set_throttle", "{\"percent\":0}")), says("Holding, engines at rest.")));
+        agent(script, ordering).run(new Conversation(), "hold here and stop the engines", briefing, events::add,
+                CancelToken.NONE);
+        assertEquals(1, asked.get(0).tools().size());
+        assertEquals(2, asked.get(1).tools().size(), "round two was planned on the catalog that followed the order");
+        long waited = paused.stream().mapToLong(Long::longValue).sum();
+        assertTrue(waited >= 300 && waited < LumenAgent.FRESH_CATALOG_WAIT.toMillis(), "waited " + waited);
+    }
+
+    @Test
+    @DisplayName("an answer that the order was meant for the ship the speaker left ends the turn there")
+    void wrongComputerEndsTheTurn() {
+        ToolGateway left = (tool, arguments) -> CompletableFuture.completedFuture(
+                new ToolGateway.Outcome(LumenToolStatus.WRONG_COMPUTER, "{}"));
+        Deque<Function<ChatProvider.Request, ChatProvider.Reply>> script = new ArrayDeque<>(List.of(
+                calls(call("a", "autopilot_order", "{\"mode\":\"hold\"}")), says("never asked")));
+        AgentEvent.End end = agent(script, left).run(new Conversation(), "hold", briefing(false), events::add,
+                CancelToken.NONE);
+        assertEquals(AgentEvent.End.CANCELLED, end);
+        assertEquals(1, asked.size(), "the model is not asked again about a ship the speaker left");
     }
 
     @Test

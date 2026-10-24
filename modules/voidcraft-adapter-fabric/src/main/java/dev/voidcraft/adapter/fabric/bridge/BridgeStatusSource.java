@@ -213,6 +213,23 @@ public interface BridgeStatusSource {
      */
     Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role);
 
+    /**
+     * The same contact in another seat's own picture (ADR-0140 D5): the ship computer reads one picture, and an order
+     * it carries out through the speaker's own console names that contact by the console's token instead.
+     *
+     * <p>Answered only when both seats hold the contact now: a seat is never handed a token for a ship its own sensors
+     * do not show, so this discloses nothing either seat has not been told. Neither the ship nor her key leaves the
+     * server.
+     *
+     * @param from the seat whose token it is
+     * @param token the contact token in that seat's picture
+     * @param to the seat that will act
+     * @return the acting seat's token for the same contact, empty when either does not hold it
+     */
+    default Optional<Long> sameContact(SessionKey from, long token, SessionKey to) {
+        return Optional.empty();
+    }
+
 
     /**
      * The contact a Helm seat's "Next contact" key selects as its navigation target (Issue #283):

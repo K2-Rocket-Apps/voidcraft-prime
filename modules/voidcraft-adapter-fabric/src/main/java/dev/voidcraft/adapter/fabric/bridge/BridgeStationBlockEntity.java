@@ -1014,10 +1014,6 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // to take it back. A console it does not hold that it gave up anyway (a kept course) says it stood down.
         // Only those two roles: an Engineering console of the same ship holds nothing for ENGAGE ALL to give back.
         boolean engaged = (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL)) && engageActive();
-        // ADR-0137 D5: one session at a time. A player who sits down gives up their shipboard computer link first, so
-        // the seat they take is the only picture and the only lease they hold.
-        BridgeStationBridge.computerLinks().ifPresent(links -> links.close(actor, now,
-                dev.voidcraft.application.computer.ComputerLinks.Outcome.SEATED));
         StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
         if (seat.isSeated() && engaged && engageActive()) {

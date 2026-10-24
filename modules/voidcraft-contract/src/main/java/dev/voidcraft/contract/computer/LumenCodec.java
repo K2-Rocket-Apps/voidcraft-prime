@@ -27,8 +27,8 @@ import java.util.Objects;
  */
 public final class LumenCodec {
 
-    /** The wire version. */
-    public static final int VERSION = 1;
+    /** The wire version: 2 since ADR-0140 (the computer's identity, console states, no link). */
+    public static final int VERSION = 2;
 
     /** The largest serverbound packet. */
     public static final int MAX_REQUEST_BYTES = 4_096;
@@ -49,13 +49,11 @@ public final class LumenCodec {
     private static final int REQUEST_CATALOG = 1;
     private static final int REQUEST_CALL = 2;
     private static final int REQUEST_CANCEL = 3;
-    private static final int REQUEST_LINK = 4;
 
     private static final int REPLY_STATUS = 0;
     private static final int REPLY_CATALOG = 1;
     private static final int REPLY_RESULT = 2;
     private static final int REPLY_ANNOUNCEMENT = 3;
-    private static final int REPLY_LINK_STATE = 4;
 
     private LumenCodec() {
     }
@@ -82,12 +80,10 @@ public final class LumenCodec {
                 out.writeInt(call.requestId());
                 text(out, call.tool(), LumenRequest.MAX_TOOL_CHARS);
                 text(out, call.argumentsJson(), LumenRequest.MAX_ARGUMENT_BYTES);
+                out.writeLong(call.computer());
             } else if (request instanceof LumenRequest.Cancel cancel) {
                 out.writeByte(REQUEST_CANCEL);
                 out.writeInt(cancel.requestId());
-            } else if (request instanceof LumenRequest.Link link) {
-                out.writeByte(REQUEST_LINK);
-                out.writeBoolean(link.open());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -114,9 +110,8 @@ public final class LumenCodec {
                 case REQUEST_SUBSCRIBE -> new LumenRequest.Subscribe(bool(in));
                 case REQUEST_CATALOG -> new LumenRequest.Catalog(in.readInt());
                 case REQUEST_CALL -> new LumenRequest.Call(in.readInt(), text(in, LumenRequest.MAX_TOOL_CHARS),
-                        text(in, LumenRequest.MAX_ARGUMENT_BYTES));
+                        text(in, LumenRequest.MAX_ARGUMENT_BYTES), in.readLong());
                 case REQUEST_CANCEL -> new LumenRequest.Cancel(in.readInt());
-                case REQUEST_LINK -> new LumenRequest.Link(bool(in));
                 default -> throw new IllegalArgumentException("unknown request kind " + kind);
             };
             end(in);
@@ -155,6 +150,12 @@ public final class LumenCodec {
                     text(out, tool.unavailableReason(), MAX_SHORT_BYTES);
                     text(out, tool.parametersJson(), MAX_JSON_BYTES);
                 }
+                out.writeByte(catalog.consoles().size());
+                for (LumenConsole console : catalog.consoles()) {
+                    text(out, console.console(), LumenConsole.MAX_WORD_CHARS);
+                    text(out, console.state(), LumenConsole.MAX_WORD_CHARS);
+                    text(out, console.holder(), LumenConsole.MAX_HOLDER_BYTES);
+                }
             } else if (reply instanceof LumenReply.Result result) {
                 out.writeByte(REPLY_RESULT);
                 out.writeInt(result.requestId());
@@ -165,10 +166,6 @@ public final class LumenCodec {
                 out.writeByte(REPLY_ANNOUNCEMENT);
                 text(out, announcement.speaker(), LumenReply.MAX_SPEAKER_BYTES);
                 text(out, announcement.text(), LumenReply.MAX_ANNOUNCEMENT_BYTES);
-            } else if (reply instanceof LumenReply.LinkState link) {
-                out.writeByte(REPLY_LINK_STATE);
-                out.writeBoolean(link.open());
-                text(out, link.outcome(), LumenReply.MAX_OUTCOME_CHARS);
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -198,7 +195,6 @@ public final class LumenCodec {
                         ordinal(in, LumenToolStatus.values()), text(in, MAX_JSON_BYTES));
                 case REPLY_ANNOUNCEMENT -> new LumenReply.Announcement(text(in, LumenReply.MAX_SPEAKER_BYTES),
                         text(in, LumenReply.MAX_ANNOUNCEMENT_BYTES));
-                case REPLY_LINK_STATE -> new LumenReply.LinkState(bool(in), text(in, LumenReply.MAX_OUTCOME_CHARS));
                 default -> throw new IllegalArgumentException("unknown reply kind " + kind);
             };
             end(in);
@@ -222,7 +218,16 @@ public final class LumenCodec {
                     ordinal(in, LumenToolKind.values()), bool(in), text(in, MAX_SHORT_BYTES),
                     text(in, MAX_JSON_BYTES)));
         }
-        return new LumenReply.Catalog(requestId, view, role, tools);
+        int consoleCount = in.readUnsignedByte();
+        if (consoleCount > LumenConsole.MAX_CONSOLES) {
+            throw new IllegalArgumentException("too many consoles");
+        }
+        List<LumenConsole> consoles = new ArrayList<>(consoleCount);
+        for (int i = 0; i < consoleCount; i++) {
+            consoles.add(new LumenConsole(text(in, LumenConsole.MAX_WORD_CHARS), text(in, LumenConsole.MAX_WORD_CHARS),
+                    text(in, LumenConsole.MAX_HOLDER_BYTES)));
+        }
+        return new LumenReply.Catalog(requestId, view, role, tools, consoles);
     }
 
     private static void view(DataOutputStream out, ComputerView view) throws IOException {
@@ -232,11 +237,14 @@ public final class LumenCodec {
         out.writeByte(view.inService());
         out.writeByte(view.served());
         out.writeShort(view.healthPermille());
+        out.writeLong(view.computer());
+        text(out, view.shipName(), ComputerView.MAX_SHIP_NAME_BYTES);
     }
 
     private static ComputerView view(DataInputStream in) throws IOException {
         return new ComputerView(bool(in), ordinal(in, ComputerAvailability.values()), in.readUnsignedByte(),
-                in.readUnsignedByte(), in.readUnsignedByte(), in.readUnsignedShort());
+                in.readUnsignedByte(), in.readUnsignedByte(), in.readUnsignedShort(), in.readLong(),
+                text(in, ComputerView.MAX_SHIP_NAME_BYTES));
     }
 
     private static void text(DataOutputStream out, String text, int maxBytes) throws IOException {

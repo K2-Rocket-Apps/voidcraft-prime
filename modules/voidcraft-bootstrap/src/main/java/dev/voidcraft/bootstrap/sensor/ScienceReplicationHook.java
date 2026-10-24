@@ -95,6 +95,7 @@ public final class ScienceReplicationHook {
     /** Which observers are server seats, whose reports reach no player; none until the root says. */
     private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat = observer -> false;
     private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
+    private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> lumenSeat = id -> false;
 
     /**
      * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
@@ -268,6 +269,19 @@ public final class ScienceReplicationHook {
         return this;
     }
 
+    /**
+     * Which server seats are ship computers' (ADR-0140 D5), whose pictures the computer's tap keeps although no screen
+     * is sent them.
+     *
+     * @param seats true for a ship computer's seat
+     * @return this hook
+     */
+    public ScienceReplicationHook useLumenSeats(
+            java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> seats) {
+        this.lumenSeat = Objects.requireNonNull(seats, "seats");
+        return this;
+    }
+
     public ScienceReplicationHook useServerSeats(
             java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat) {
         this.serverSeat = Objects.requireNonNull(serverSeat, "serverSeat");
@@ -309,6 +323,11 @@ public final class ScienceReplicationHook {
             contexts.add(observerKnowledge.context());
             built.put(observerKnowledge.context(), report);
             if (!screen) {
+                if (lumen != null && lumenSeat.test(observerKnowledge.context().id())) {
+                    // ADR-0140 D5: a ship computer's own seat has no screen either, but its picture is what her
+                    // computer reads and names contacts by.
+                    lumen.science(observerKnowledge.context().id().value(), report);
+                }
                 continue;
             }
             if (lumen != null) {

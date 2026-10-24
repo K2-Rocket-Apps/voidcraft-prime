@@ -5,9 +5,9 @@ import dev.voidcraft.adapter.fabric.computer.ConsoleTools;
 import dev.voidcraft.adapter.fabric.computer.LumenBridge;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.automation.EngageAllAutomation;
-import dev.voidcraft.application.computer.ComputerLinks;
 import dev.voidcraft.application.computer.ComputerTool;
 import dev.voidcraft.application.computer.LumenService;
+import dev.voidcraft.application.computer.ShipComputerSeats;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.computer.ComputerPowerPort;
@@ -18,6 +18,7 @@ import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.station.ConsoleClaims;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.time.TickStamp;
@@ -29,10 +30,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The ship computer's server half for one server run (ADR-0136): the availability resolver, the caller resolver, the
- * tool registry and the tap that lets read tools answer from what each seat was sent, composed in one place and
- * installed behind the transport's seam; and ADR-0137's shipboard links and the tick that returns the computer's
- * console claims when a ship's computer stops working.
+ * The ship computer's server half for one server run (ADR-0136, ADR-0140): the availability resolver, each ship's own
+ * computer seat, the caller resolver, the tool registry and the tap that lets read tools answer from what each seat was
+ * sent, composed in one place and installed behind the transport's seam; and the tick that renews the seats and
+ * returns the computer's console claims when a ship's computer stops working.
  */
 public final class LumenRuntime {
 
@@ -41,17 +42,16 @@ public final class LumenRuntime {
     private final LumenService service;
     private final SeatProjections seats = new SeatProjections();
     private final ShipComputers computers;
+    private final ShipComputerSeats shipSeats;
     private final AnnounceTool announce;
-    private final ComputerLinks links;
     private final ConsoleClaims claims;
-    private TickStamp lastTick = new TickStamp(1);
 
-    private LumenRuntime(LumenService service, ShipComputers computers, AnnounceTool announce, ComputerLinks links,
-            ConsoleClaims claims) {
+    private LumenRuntime(LumenService service, ShipComputers computers, ShipComputerSeats shipSeats,
+            AnnounceTool announce, ConsoleClaims claims) {
         this.service = service;
         this.computers = computers;
+        this.shipSeats = shipSeats;
         this.announce = announce;
-        this.links = links;
         this.claims = claims;
     }
 
@@ -59,7 +59,7 @@ public final class LumenRuntime {
      * Composes and installs the ship computer for this run.
      *
      * @param server the live server
-     * @param config the operator's switch
+     * @param config the operator's switches
      * @param ships the Valkyrien Skies adapter
      * @param gateway the station protocol's application face
      * @param permissions the server's role table
@@ -79,36 +79,37 @@ public final class LumenRuntime {
         Objects.requireNonNull(claims, "claims");
         ShipComputers computers = new ShipComputers(components, ComputerPowerPort.ofAllocation(allocation),
                 config::enabled);
-        ComputerLinks links = new ComputerLinks(gateway, new ComputerLinks.Ports() {
+        ShipComputerSeats shipSeats = new ShipComputerSeats(gateway, new ShipComputerSeats.Ports() {
             @Override
-            public Optional<ShipHandle> carrying(dev.voidcraft.model.actor.ActorKey actor) {
-                return LumenBridge.player(actor).filter(player -> player.isAlive() && !player.isRemoved())
-                        .flatMap(ships::shipCarrying)
-                        .flatMap(ship -> {
-                            var resolved = ships.directory().resolve(ship);
-                            return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
-                        });
+            public Optional<ShipHandle> active(dev.voidcraft.model.ship.ShipKey ship) {
+                var resolved = ships.directory().resolve(ship);
+                var state = ships.directory().stateOf(ship);
+                return resolved.isAvailable() && state.isAvailable()
+                        && state.orElseThrow() == ShipLifecycleState.ACTIVE
+                        ? Optional.of(resolved.orElseThrow()) : Optional.empty();
             }
 
             @Override
             public boolean computerOperational(dev.voidcraft.model.ship.ShipKey ship) {
                 return computers.statusOf(ship).availability().operational();
             }
-        }, config::link);
+        });
         ServerLumenCallers callers = new ServerLumenCallers(server, ships, gateway, permissions, matchSides,
-                computers);
-        callers.useLinks(links);
+                computers, shipSeats, config::link);
         LumenService[] holder = new LumenService[1];
         AnnounceTool announce = new AnnounceTool(() -> holder[0]);
         LumenService service = new LumenService(callers, LumenBridge.outbound(), permissions, config::enabled)
-                .reportFailuresTo((tool, failure) -> LOG.warn("ship computer tool {} failed", tool, failure))
-                .useLinks(links);
+                .reportFailuresTo((tool, failure) -> LOG.warn("ship computer tool {} failed", tool, failure));
         holder[0] = service;
-        BridgeStationBridge.installComputerLinks(links);
-        LumenRuntime runtime = new LumenRuntime(service, computers, announce, links, claims);
-        // Every link is a session of its own, whose projections the replication hooks keep under its id: forgotten
-        // when it closes, or a player opening and closing links would grow them for the server's life.
-        links.onEnded(link -> runtime.seats.forget(link.session().session()));
+        BridgeStationBridge.installShipComputers(shipSeats);
+        LumenRuntime runtime = new LumenRuntime(service, computers, shipSeats, announce, claims);
+        // Each ship computer's seat has projections of its own, kept under its actor and its session: forgotten when it
+        // closes, or ships coming and going would grow them for the server's life.
+        shipSeats.onEnded(seat -> {
+            runtime.seats.forget(seat.actor().value());
+            runtime.seats.forget(seat.session().session());
+            LOG.debug("ship computer seat for ship#{} closed", seat.ship().ship().value());
+        });
         for (ComputerTool tool : new ReadTools(runtime.seats, helm::autopilotOf, engageAll::view).all()) {
             service.register(tool);
         }
@@ -117,8 +118,9 @@ public final class LumenRuntime {
         }
         service.register(announce);
         LumenBridge.install(service, server);
-        LOG.info("Lumen ship computer {} ({}), shipboard links {}, {} tools",
-                config.enabled() ? "enabled" : "switched off", config.source(), config.link() ? "allowed" : "off",
+        LOG.info("Lumen ship computer {} ({}), {}, {} tools",
+                config.enabled() ? "enabled" : "switched off", config.source(),
+                config.link() ? "answers anywhere aboard" : "answers only at a Computer Station or a console",
                 service.descriptors().size());
         return runtime;
     }
@@ -131,6 +133,11 @@ public final class LumenRuntime {
     /** @return each ship's computer availability */
     public ShipComputers computers() {
         return computers;
+    }
+
+    /** @return each ship's own computer seat */
+    public ShipComputerSeats shipSeats() {
+        return shipSeats;
     }
 
     /** @return the server half's service */
@@ -149,30 +156,23 @@ public final class LumenRuntime {
     }
 
     /**
-     * Times out stale actions, pushes status changes, watches every link, and returns the console claims of every
-     * ship whose computer stopped working (ADR-0137 D1).
+     * Times out stale actions, pushes status changes, returns the console claims of every ship whose computer stopped
+     * working (ADR-0137 D1), and renews or closes each ship's computer seat.
      *
      * @param tick the pipeline's tick
      */
     public void tick(TickStamp tick) {
-        lastTick = tick;
         service.tick(tick);
-        links.tick(tick);
         claims.returnYieldingUnless(ship -> computers.statusOf(ship).availability().operational(), tick);
-    }
-
-    /** @return the shipboard links */
-    public ComputerLinks links() {
-        return links;
+        shipSeats.tick(tick);
     }
 
     /**
-     * Forgets a player who left.
+     * Forgets a player who left. Their ship's computer keeps its seat and whatever it was ordered to do.
      *
      * @param actor the player
      */
     public void disconnect(ActorKey actor) {
-        links.disconnect(actor, lastTick);
         service.disconnect(actor);
         seats.forget(actor.value());
         announce.forget(actor);

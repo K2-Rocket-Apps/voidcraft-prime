@@ -122,6 +122,20 @@ public final class ScenarioContext {
         if (ships.putIfAbsent(ship.name(), ship) != null) {
             throw new IllegalStateException("a run already has a ship named " + ship.name());
         }
+        // ADR-0140 D4: the ship's computer says which ship she is by the name her run built her under.
+        namer.accept(ship.key(), ship.name());
+    }
+
+    private static volatile java.util.function.BiConsumer<dev.voidcraft.model.ship.ShipKey, String> namer =
+            (key, name) -> { };
+
+    /**
+     * Where a run's ship names go, once a server start: the composition root keeps them with the ship in the engine.
+     *
+     * @param naming called with each ship a run builds and the name it builds her under
+     */
+    public static void useShipNamer(java.util.function.BiConsumer<dev.voidcraft.model.ship.ShipKey, String> naming) {
+        namer = java.util.Objects.requireNonNull(naming, "naming");
     }
 
     /**

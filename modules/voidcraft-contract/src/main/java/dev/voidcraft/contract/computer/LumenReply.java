@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /** One clientbound ship-computer message (ADR-0136 D7). */
 public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog, LumenReply.Result,
-        LumenReply.Announcement, LumenReply.LinkState {
+        LumenReply.Announcement {
 
     /** The most tools one catalog lists. */
     int MAX_TOOLS = 96;
@@ -16,9 +16,6 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
 
     /** The longest speaker name, in UTF-8 bytes. */
     int MAX_SPEAKER_BYTES = 64;
-
-    /** The longest link outcome word, in characters. */
-    int MAX_OUTCOME_CHARS = 32;
 
     /**
      * The computer's status changed, or was asked for.
@@ -37,18 +34,24 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
      *
      * @param requestId the caller's id
      * @param view the computer's status
-     * @param seatRole the role of the station the caller holds, as {@code namespace:path}; empty when not seated
+     * @param seatRole the role of the station the caller sits at aboard this ship, as {@code namespace:path}; empty
+     *     when they sit at none (the computer then acts from the ship's own seat)
      * @param tools every registered tool, available or not
+     * @param consoles who has each console's controls, as the ship's computer sees them (ADR-0140 D3)
      */
-    record Catalog(int requestId, ComputerView view, String seatRole, List<LumenToolEntry> tools)
-            implements LumenReply {
+    record Catalog(int requestId, ComputerView view, String seatRole, List<LumenToolEntry> tools,
+            List<LumenConsole> consoles) implements LumenReply {
 
         public Catalog {
             Objects.requireNonNull(view, "view");
             Objects.requireNonNull(seatRole, "seatRole");
             tools = List.copyOf(tools);
+            consoles = List.copyOf(consoles);
             if (tools.size() > MAX_TOOLS) {
                 throw new IllegalArgumentException("too many tools in one catalog");
+            }
+            if (consoles.size() > LumenConsole.MAX_CONSOLES) {
+                throw new IllegalArgumentException("too many consoles in one catalog");
             }
         }
     }
@@ -82,23 +85,6 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
         public Announcement {
             Objects.requireNonNull(speaker, "speaker");
             Objects.requireNonNull(text, "text");
-        }
-    }
-
-    /**
-     * Whether the caller holds a shipboard computer link, and why not when they do not (ADR-0137 D5): the answer to a
-     * {@link LumenRequest.Link}, and sent unasked when the server closes one.
-     *
-     * @param open whether a link is held now
-     * @param outcome the server's word for what happened ({@code OPEN}, {@code NOT_ABOARD}, {@code SEATED}, ...)
-     */
-    record LinkState(boolean open, String outcome) implements LumenReply {
-
-        public LinkState {
-            Objects.requireNonNull(outcome, "outcome");
-            if (outcome.isEmpty() || outcome.length() > MAX_OUTCOME_CHARS) {
-                throw new IllegalArgumentException("link outcome length out of range");
-            }
         }
     }
 }
