@@ -100,6 +100,17 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * The parts this scenario casts a ship in, each with the ships that can play it, the default first (ADR-0138).
+     * A player who starts it naming no cast is asked to choose one; the console, and a cast that leaves a role
+     * out, get each role's default. A scenario offers {@link #ships()} or roles, never both.
+     *
+     * @return the roles, in the order the cast picker shows them; empty when the scenario casts nothing
+     */
+    default List<ScenarioRole> roles() {
+        return List.of();
+    }
+
+    /**
      * The steps one run follows, in order.
      *
      * @param run the run, whose context the steps act through

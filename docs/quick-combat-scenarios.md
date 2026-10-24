@@ -27,6 +27,7 @@ pasting or scripting.
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
 /voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
+/voidcraftdev scenario <name> cast [<role>=<ship> ...] [at <x> <y> <z>]   tow, capture, dogfight: name the cast
 ```
 
 `sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
@@ -38,6 +39,14 @@ the Endeavour for a ship built in seconds.
 Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
 `scenario sandbox ship endeavour` — and the server console always gets the default. See
 [ADR-0074](decisions/0074-scenario-ship-picker.md).
+
+`tow`, `capture` and `dogfight` cast their ships in parts instead ([ADR-0138](decisions/0138-scenario-casts.md)):
+typed by a player with no cast, they open the **cast picker** — one row a part, a dropdown of the ships that can play
+it with the one the scenario was written for first and marked (default), a card describing the ship chosen, and
+Launch and Cancel. `scenario tow cast tower=endeavour shielded=strake` names the parts and skips it; every part left
+out is its default, so a bare `cast` is the scenario as written. Tab completes each part's ships, and the server
+console adds `at <x> <y> <z>`. What each part offers, and what was tried and left out, is under each scenario below.
+Every other scenario casts nothing.
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
@@ -92,6 +101,25 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
    designation (`NO_DESIGNATION`). Loss of power alone is not enough: a capacitor keeps its charge.
    The outcome is then called on the server's own combat status ([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)),
    and names it: `Raider DISABLED: DESTROYED, every generator lost; ...` when its plant is gone.
+
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `fighter` | **Resolute**, Endeavour, Strake, USS Tempest |
+| `opponent` | **Raider**, Resolute, Endeavour, Strake |
+
+An Endeavour or Strake fighter is built bow west, down the line the Resolute's spinal fires along, and the
+opponent is laid on the muzzle of the mount her gunner fires; the Tempest, streamed as the sandbox streams her, has
+hers laid dead ahead, level with it, on a pad in the air. A hand-built opponent is turned so its own weapon looks
+back at her. The opponent stands 190 m off when both primaries are spinal mounts, 150 m otherwise (torpedoes armed;
+a 128 m beam is told it touched nothing).
+
+Only the Resolute and the Raider were designed for every beat. Any other cast is held to the engagement and names its
+outcome: a beat its hulls cannot give (an array a torpedo destroyed, a mount gone, a burn the pad's friction holds) is
+told — `not done: ... ; the fight goes on` — and volleys that run out end it `DOGFIGHT UNDECIDED:` with what each
+side still has. `DogfightCastIntegrationTest` and `DogfightTempestCastTest` (`./gradlew capitalScenarioTest`) run
+every option ([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Ambush
 
@@ -207,6 +235,23 @@ beam, the commanded length beside the beam's own and the force beside the cap. F
 `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
 also logs every station command the pipeline refuses at INFO.
 
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `tower` | **Tug**, Endeavour |
+| `towed` | **Drone** |
+| `runner` | **Corvette**, Endeavour |
+| `shielded` | **Bastion**, Halcyon, Endeavour, Strake |
+
+The Endeavour as tower is refitted with three emitters at deck level — standard ahead and to port, as the Tug's,
+and capital astern, since a standard beam is tuned to a hull of the Tug's mass — and a capital core. Every target is
+laid off the tower's emitters at the gaps the tow was written with, and a runner is built without shields, which
+would refuse the beam. Tried and left out: the Strake as tower (her stern beam stalls a metre short of the
+standoff) and as runner (her Helm alone does not move her off the pad), and the Corvette as towed (the standard
+stern beam overheats reeling it in). `TowCastIntegrationTest` runs every option on the ground
+([ADR-0138](decisions/0138-scenario-casts.md)).
+
 ## Capture — a capital beam, a tow and a dock
 
 `/voidcraftdev scenario capture` — the *Endeavour* drops in over a running corvette, grabs it, turns
@@ -266,6 +311,20 @@ none re-forms. It has not been run live yet. What a live run risks that the fake
 Skies contact between the corvette and the lane while it is dragged, the 60 m tether's room in the
 lane, the Endeavour's hover clearance over the Bastion's shield field (17 m), and the lift of the
 shuttle over the bay's lip.
+
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `capturer` | **Endeavour**, Strake |
+| `captured` | **Corvette** |
+| `shielded` | **Bastion**, Halcyon, Endeavour, Strake |
+
+The Strake as capturer hangs light, capital and capital emitters a cell under her keel (her keel is solid, so a beam
+set into it would meet its next cell at a tether's angle), with a capital core, and flies the turn and carry at the
+throttles that give the Endeavour's forces from her eight engines; her tether is held to 20 % rather than 15 %. The
+Tender is not cast: hers are the only registered bays. `CaptureCastIntegrationTest` runs every option
+([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Sandbox — the Endeavour
 

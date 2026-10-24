@@ -33,8 +33,8 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Test classes (files containing `@Test`) | 1,087 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 112 |
-| Scripts under `scripts/` | 84 |
+| Directories under `verification/` | 113 |
+| Scripts under `scripts/` | 83 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -332,7 +332,7 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 139 ADR files numbered 0001–0135 — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | 142 ADR files numbered 0001–0138 — the authority on every boundary and status claim |
 | [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
 | [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
 | [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |

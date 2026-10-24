@@ -225,19 +225,38 @@ public final class HalcyonHull {
      * @return the setup steps
      */
     static List<ScenarioStep> build(CrewedShip halcyon, String prefix, int dx, int dz) {
+        return build(halcyon, prefix, dx, dz, blueprint(), fitted(), true);
+    }
+
+    /**
+     * {@link #build(CrewedShip, String, int, int)} to a refit of her blueprint (ADR-0138).
+     *
+     * @param halcyon her crew record, whose name is her scenario name
+     * @param prefix put before every label; empty for a lone Halcyon
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param blueprint her blocks
+     * @param fitted what discovery must author on her
+     * @param ownPad whether to lay her pad; false when the scenario lays one under her
+     * @return the setup steps
+     */
+    static List<ScenarioStep> build(CrewedShip halcyon, String prefix, int dx, int dz, Blueprint blueprint,
+            ScenarioBuild.Fitted fitted, boolean ownPad) {
         String name = halcyon.name();
         String pad = prefix.isEmpty() ? "halcyon-pad" : prefix + "-halcyon-pad";
         String built = prefix.isEmpty() ? "halcyon-built" : prefix + "-halcyon-built";
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, pad, r -> {
-            BlockCell at = r.context().requireSite().cell(dx, 1, dz);
-            return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 13),
-                    new BlockCell(at.x() + 8, at.y() - 1, at.z() + 14));
-        }));
+        if (ownPad) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, pad, r -> {
+                BlockCell at = r.context().requireSite().cell(dx, 1, dz);
+                return BlockRegion.between(new BlockCell(at.x() - 8, at.y() - 1, at.z() - 13),
+                        new BlockCell(at.x() + 8, at.y() - 1, at.z() + 14));
+            }));
+        }
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name, r -> r.context().requireSite().cell(dx, 1, dz),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint(), fitted()));
+                (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, built, "announce the ship",
-                r -> r.beat(name + " built: " + blueprint().size() + " blocks, "
+                r -> r.beat(name + " built: " + blueprint.size() + " blocks, "
                         + r.context().systems().registry().recordsOf(halcyon.ship(r.context()).key()).size()
                         + " components discovered; her Conn seat is free")));
         return steps;
