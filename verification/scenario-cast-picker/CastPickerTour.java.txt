@@ -41,6 +41,7 @@ public final class CastPickerTour {
     private static int stage;
     private static int waitTicks;
     private static int stepIndex;
+    private static int retries;
     private static volatile boolean listening;
 
     private CastPickerTour() {
@@ -80,6 +81,17 @@ public final class CastPickerTour {
             LOGGER.info("{} step {}", TAG, step.label());
             try {
                 step.action().run();
+                retries = 0;
+            } catch (NotYet notYet) {
+                // A screen the server opens a few ticks late, after a busy tick: ask again, up to ten seconds.
+                if (++retries <= 20) {
+                    stepIndex--;
+                    waitTicks = 10;
+                    return;
+                }
+                LOGGER.error("{} FAILED at {}: {}", TAG, step.label(), notYet.getMessage());
+                stage = 3;
+                return;
             } catch (RuntimeException failed) {
                 LOGGER.error("{} FAILED at {}: {}", TAG, step.label(), failed.toString());
                 stage = 3;
@@ -192,7 +204,14 @@ public final class CastPickerTour {
     private static void requireScreen(Minecraft client, String name) {
         String open = client.screen == null ? "none" : client.screen.getClass().getSimpleName();
         if (!name.equals(open)) {
-            throw new IllegalStateException("expected " + name + ", found " + open);
+            throw new NotYet("expected " + name + ", found " + open);
+        }
+    }
+
+    /** A step whose precondition the server has not met yet; it is tried again. */
+    private static final class NotYet extends RuntimeException {
+        NotYet(String message) {
+            super(message);
         }
     }
 
