@@ -75,9 +75,8 @@ Everything is light class (ADR-0070).
   belly cell the conduit router had run through (the run now goes round it), so she is still 686 blocks of the same
   mass. She carries **no Computer Station**, on purpose. Her one seat is the Conn, whose role holds every domain
   (ADR-0130), so a pilot talking to Lumen from the Conn already has everything a Computer Station would add and more;
-  the station's yielding console claims (ADR-0137) have nothing to claim on a craft whose only console is the Conn;
-  and the shipboard link, a remote session at a Computer Station for somebody aboard who holds no seat, has nobody
-  to serve on a single-seat craft. A player who wants one can place a `voidcraft:computer_station` in her cabin.
+  and the station's yielding console claims (ADR-0137) have nothing to claim on a craft whose only console is the
+  Conn. Without a station her computer has no seat of its own (ADR-0140), and acts through the Conn seat its pilot sits in. A player who wants one can place a `voidcraft:computer_station` in her cabin.
 
 Every load touches conduit that her reactors feed. The hull routes a spine down her belly and the shortest run of
 conduit through plating to each load, and `HalcyonHullTest` checks every one.

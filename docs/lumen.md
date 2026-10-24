@@ -3,18 +3,21 @@
 Lumen is the ship's computer: a conversational assistant that reads your ship and commands it through the same
 consoles, controls and server checks a crew uses. It is designed in
 [ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client),
-[ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (whole-ship control and the
-shipboard link) and [ADR-0139](decisions/0139-lumen-wake-word.md) (the wake word).
+[ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (yielding console claims),
+[ADR-0139](decisions/0139-lumen-wake-word.md) (the wake word) and [ADR-0140](decisions/0140-every-ship-its-own-computer.md)
+(every ship her own computer).
 
-Lumen never has authority of its own. Every action is your own request, from your own station, decided by the server
-exactly as a key press would be. A model only chooses which request to make.
+Every ship has her own computer, with a seat of its own at her Computer Station. When her crew give it an order it
+carries it out through the ship's own consoles, decided by the server exactly as a crew member's key press would be,
+and what it starts keeps running after they walk away. A model only chooses which requests to make; the ship decides
+every one.
 
 ## The blocks
 
 | Block | What it does |
 |---|---|
 | `voidcraft:computer_core` | The ship computer. It runs while at least one core is intact and powered: 8 W, fed when a conduit, generator, reactor, storage or breaker touches one of its faces. A damaged core keeps working; a destroyed or unpowered one does not. With no working core Lumen is silent and every console still works by hand. |
-| `voidcraft:computer_station` | A shared console with the `voidcraft:computer` role. It holds COMMAND and VIEWSCREEN, and may take the controls of any console nobody sits at (ADR-0137). Right-click it to open the Computer Station screen. |
+| `voidcraft:computer_station` | A shared console with the `voidcraft:computer` role. It holds COMMAND and VIEWSCREEN, and is where the ship's own computer seat sits (ADR-0140): from it the computer takes the controls of any console nobody sits at. Right-click it to open the Computer Station screen. |
 
 ## The Computer Station
 
@@ -31,56 +34,46 @@ The screen has Lumen's conversation on the left and the ship's consoles on the r
 
 You never need a model to use the station: the panel and the typed console do everything Lumen can.
 
-## Whole-ship control (ADR-0137)
+## The ship's own computer (ADR-0140)
 
-From the Computer Station, or over a shipboard link, Lumen (or you, with the panel) can take the controls of any
-console nobody is sitting at, and then fly, fight, tow, run power, scan and repair through it:
+Every ship with a working computer and a Computer Station has one computer seat of her own at that station. It belongs
+to the ship, not to whoever spoke to it:
 
-- A console somebody sits at is never taken; Lumen tells you to ask them.
-- A crew member who sits down at a console, or presses one of its keys, gets its controls back at once. It is per
-  domain: an Operations officer who sits down takes the beams back and leaves Tactical's guns with the computer.
-- ENGAGE ALL and a kept autopilot course keep their console unless you confirm standing them down.
-- The Captain's claim takes a console from the computer, never the other way round.
-- When the ship's computer stops working, every console it took goes back that tick.
-- Nothing is claimed on a match ship.
+- **You give the order, it is carried out.** Say "Lumen, follow that corvette, raise shields, and prepare the tractor
+  beam" from anywhere aboard. The computer reads the sensors, selects the corvette as the Helm's target, orders the
+  autopilot to follow it, raises shields and designates the corvette for the tractor beams. Each step is one audited
+  command; it takes the consoles it needs as part of the order and does not ask whether it may.
+- **It works through your console when you are at one.** Seated at Tactical, "raise shields" is your own key press.
+  For the rest it uses its own seat.
+- **A console somebody sits at is never taken.** The computer says who has it. A crew member who sits down at a
+  console, or presses one of its keys, gets its controls back at once; per domain, so an Operations officer who sits
+  down takes the beams back and leaves Tactical's guns with the computer.
+- **An order outranks the ship's own automation.** If ENGAGE ALL or a kept course holds a console an order needs, the
+  computer stands it down, as a crew member's key press there would, and says so.
+- **The Captain's claim takes a console from the computer, never the other way round.**
+- **What it starts keeps running.** A course, a beam or an engagement goes on after you stand up, leave the ship or
+  log out, until a crew member takes that console, another order changes it, or her computer stops.
+- **When the computer stops working, every console it took goes back that tick, and its seat closes.**
+- **Nothing is claimed on a match ship.**
 
-Example: *"Lumen, follow that corvette, raise shields, and prepare the tractor beam."* From the Computer Station,
-Lumen reads the consoles and the sensor picture, takes the Helm and Tactical, selects the corvette as the Helm's
-navigation target, orders the autopilot to follow it, raises shields, and designates the corvette for the tractor
-beams. Each step is one audited command; each answer is shown in the chat.
+### Each ship, her own computer
 
-## The shipboard computer link
-
-Aboard your ship but not seated, press **G** (or push-to-talk, or say the wake word) and Lumen opens a *link*: a remote session at the ship's
-Computer Station, held only while you are aboard. The link is closed:
-
-- within a second of you leaving the ship, dying, the station going or the computer going offline;
-- when you sit down at any console, before your seat is taken;
-- after two minutes without use.
-
-Through a link you have exactly the Computer Station's role: you can take free consoles and act through them as
-above. Server operators switch links off with `link=false` in `config/voidcraft-lumen.properties`, or with
-`-Dvoidcraft.lumen.link=off`.
-
+The Endeavour's computer is not the Cosco's. Every ship's computer keeps its own conversation, its own chat log and its
+own history, and the screen header names the ship. Walk from one ship to another and Lumen switches to the new ship's
+computer the moment the server places you aboard her: an order still in flight aboard the first is cancelled, its
+answers stay in the first ship's log, and nothing meant for her is carried out aboard the second (the server refuses
+it, ``WRONG_COMPUTER``). Come back and the first ship's conversation is where you left it. Two ships with the same name
+are still two computers.
 ## Talking to Lumen
 
-- **G** opens Lumen from the deck, or over any console without closing it.
+- **G** opens Lumen from anywhere aboard, or over any console without closing it.
 - **B** is push-to-talk, once you turn it on in Lumen's settings.
 - **"Lumen"** wakes it hands-free, once you turn on **Enable Wake Word** (see [The wake word](#the-wake-word)).
 - Both keys can be rebound under *Voidcraft: Lumen ship computer*.
 
-What Lumen can do depends on where you are:
-
-| Where you are | What Lumen can do |
-|---|---|
-| Helm | Fly, navigate, set the autopilot. |
-| Tactical | Shields, weapons, tractor beams, ENGAGE ALL. |
-| Engineering | Reactors and power. |
-| Science | Sensors. |
-| Captain's chair or console | Claim consoles and then act through them (ADR-0132). |
-| Conn | Everything. |
-| Computer Station, or a link | Read the ship, announce shipwide, work the viewer, and take free consoles to act through them. |
-| Not seated, no link | Read and advise only. |
+Lumen can do the same wherever you are aboard: it works through the ship's own computer seat, or through your console
+when you sit at one that has the controls an order needs. A ship with a computer but no Computer Station (the Halcyon,
+the hangar shuttle) acts only through the seat you sit in.
 
 ### The typed console
 
@@ -101,9 +94,10 @@ A unique prefix of a tool's name is enough.
 ## Settings (client-side, per player)
 
 Settings are kept on your own machine in `config/voidcraft-lumen/<your-uuid>.json`, and never sent to a server. Your
-conversation is kept in `voidcraft/lumen/history/<your-uuid>/<server>.json`, one file per server and words only,
-unless you turn history off, which deletes that server's file. `<server>` is a hash of the server's address, so the
-file name does not reveal it.
+conversation with each ship's computer is kept in `voidcraft/lumen/history/<your-uuid>/<server>/<computer>.json`, one
+file per ship and words only, unless you turn history off, which deletes that server's files. `<server>` is a hash of the
+server's address and `<computer>` the number the server gives that ship's computer, so neither names anything. A
+history kept per server before ADR-0140 is not read: it cannot be told apart by ship.
 
 - **Answers from**: typed console only (the default), a local model, or a cloud model.
 - **Cloud**:
@@ -194,7 +188,10 @@ six seconds, never the same alert within a minute, and only while the ship's com
 
 ## Multiplayer
 
-- Every answer goes only to the player who asked. Lumen's tools answer only from what that player's own station is sent.
+- Every answer goes only to the player who asked. Lumen's tools answer only from what the ship computer's own seat is
+  sent, as any console is: its own sensor picture, and the readouts of the consoles whose controls it holds.
+- Any crew member aboard can give a ship's computer orders; each player's own model (or typed console) decides which
+  requests to make, and the ship decides every one. Two players on two ships talk to two computers.
 - Shipwide announcements (`announce_shipwide`) need a station holding COMMAND (Captain, Conn, Computer Station). They
   go to everyone aboard, and each player's own client speaks them.
 
@@ -202,7 +199,8 @@ six seconds, never the same alert within a minute, and only while the ship's com
 
 - `config/voidcraft-lumen.properties`:
   - `enabled=false` switches the ship computer off;
-  - `link=false` switches shipboard links off.
+  - `link=false` lets the computer answer only a crew member at a Computer Station or a console, rather than anywhere
+    aboard.
 - The same switches as system properties: `-Dvoidcraft.lumen=off` and `-Dvoidcraft.lumen.link=off`.
 - With the computer off, every console works as before.
 - Lumen sends no request to any model from the server. Inference happens on each player's own machine, or at the cloud
@@ -240,9 +238,8 @@ pinned counts were re-taken with the reason (`StrakeHullTest`, `StrakeCombatComp
 **Hulls left without a computer, on purpose.** The sandbox's target drone and the escape pod nobody crews carry
 neither block (`SandboxScenarioIntegrationTest` and `HangarServiceTest` assert `NO_CORE`). Nor do the scripted
 enemy hulls (`ScenarioHulls`' warship, raider, bastion, gunboats, corvettes and torpedo boats) or the measuring hull
-(`ScaleProbeHull`). No player boards them in any scenario, and their crews are scripted server seats. Lumen only
-ever acts as a player's own seat (D4), so a core there would be an 8 W load and a damage target with nothing to use
-it. The data-driven survey skiff (`data/voidcraft/space/vessels/survey_skiff.json`) is not fitted either: changing a
+(`ScaleProbeHull`). No player boards them in any scenario, and their crews are scripted server seats. A core there
+would be an 8 W load and a damage target with no crew to give its computer orders. The data-driven survey skiff (`data/voidcraft/space/vessels/survey_skiff.json`) is not fitted either: changing a
 vessel template changes what ADR-0111's vessel ledger is built from, and that is a separate change.
 
 A Cosco built at a test length too short for her Computer Core room (the 200- and 230-long hulls the pins use)
@@ -305,8 +302,8 @@ fit-out's scope.
 ## What was verified, and how
 
 - **In process, on every build** (`./gradlew build`):
-  - The computer's availability, the claims and the link: `ComputerConsoleClaimsTest`, `ComputerLinkTest` and
-    `LumenServiceTest`.
+  - The computer's availability, the claims and each ship's own computer seat: `ComputerConsoleClaimsTest`,
+    `ShipComputerSeatsTest` and `LumenServiceTest`.
   - The tool protocol and its codec: `LumenCodecTest`.
   - The agent loop against a fake model and fake tools: `LumenAgentTest`.
   - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
@@ -359,7 +356,3 @@ What has **not** been verified:
   fake processes.
 - Against a real microphone or speaker, including the wake word's real-world rate of missed and false wakes.
 - With a downloaded Gemma 4 model on a GPU.
-- **Known gap** ([ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): a course
-  the computer sets is flown under the Computer Station session's FLIGHT claim. It ends when that session's lease
-  does: the player stands up from the station, or their link closes. The Captain's claimed courses behave the same
-  (ADR-0132). Keeping such a course needs `CourseKeeper` to take a seat for a claim, which is a follow-up.

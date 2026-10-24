@@ -304,13 +304,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
   Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
 - **Lumen, the ship computer** ([ADR-0136](docs/decisions/0136-lumen-ship-computer.md),
-  [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): `voidcraft:computer_core`
+  [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md),
+  [ADR-0140](docs/decisions/0140-every-ship-its-own-computer.md)): `voidcraft:computer_core`
   (8 W; the computer runs while one is intact and served) and `voidcraft:computer_station` (role `voidcraft:computer`).
-  `voidcraft:lumen_request`/`lumen_reply` carry its tool catalog and calls. Every call is the speaker's own station
-  command, through `StationGateway`; inference runs on the player's client or at their chosen cloud provider, never
-  on the server. From the Computer Station or a shipboard link (G, aboard and unseated) it may take a console nobody
-  attends by a yielding claim, which gives way to any crew member and to the Captain. `config/voidcraft-lumen.properties`
-  (`enabled`, `link`) or `-Dvoidcraft.lumen=off` / `-Dvoidcraft.lumen.link=off` switch it off. A line starting with `/`
+  `voidcraft:lumen_request`/`lumen_reply` (wire version 2) carry its tool catalog and calls, and name which ship's
+  computer the player is with. Each ship has one computer seat of her own (`ShipComputerSeats`, a SERVER session at
+  her Computer Station under the ship's actor): every call is a station command through `StationGateway` from the
+  speaker's own console when it holds the controls, else from that seat, which takes a console nobody attends by a
+  yielding claim as part of the order (`ControlTaking`), gives way to any crew member and to the Captain, and keeps
+  running after the speaker leaves. Each ship's computer keeps its own conversation; a call meant for the ship the
+  speaker left is refused (`WRONG_COMPUTER`). Inference runs on the player's client or at their chosen cloud provider,
+  never on the server. `config/voidcraft-lumen.properties` (`enabled`; `link=false` answers only at a station) or
+  `-Dvoidcraft.lumen=off` / `-Dvoidcraft.lumen.link=off`. A line starting with `/`
   in its chat is the typed console, which runs a tool by name with no model. `./gradlew lumenLiveEval`
   (`LUMEN_EVAL_KEY_FILE`, `LUMEN_EVAL_MODELS`, `LUMEN_EVAL_LOCAL`; not part of `build`) runs four orders against a
   real model and judges them from the simulated ship's state. `python3 scripts/render-computer-blocks.py` rebuilds the
