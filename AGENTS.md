@@ -295,13 +295,25 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Both chairs' models are generated from the approved design: `scripts/chair_design.py` is the design, and
   `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
   Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
+- **Lumen, the ship computer** ([ADR-0136](docs/decisions/0136-lumen-ship-computer.md),
+  [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): `voidcraft:computer_core`
+  (8 W; the computer runs while one is intact and served) and `voidcraft:computer_station` (role `voidcraft:computer`).
+  `voidcraft:lumen_request`/`lumen_reply` carry its tool catalog and calls. Every call is the speaker's own station
+  command, through `StationGateway`; inference runs on the player's client or at their chosen cloud provider, never
+  on the server. From the Computer Station or a shipboard link (G, aboard and unseated) it may take a console nobody
+  attends by a yielding claim, which gives way to any crew member and to the Captain. `config/voidcraft-lumen.properties`
+  (`enabled`, `link`) or `-Dvoidcraft.lumen=off` / `-Dvoidcraft.lumen.link=off` switch it off. A line starting with `/`
+  in its chat is the typed console, which runs a tool by name with no model. `./gradlew lumenLiveEval`
+  (`LUMEN_EVAL_KEY_FILE`, `LUMEN_EVAL_MODELS`, `LUMEN_EVAL_LOCAL`; not part of `build`) runs four orders against a
+  real model and judges them from the simulated ship's state. `python3 scripts/render-computer-blocks.py` rebuilds the
+  two blocks' models (`checkComputerBlocks` checks them). See [`docs/lumen.md`](docs/lumen.md).
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)
   and chosen and rate-limited by `HullSilhouetteReplicator`. A decoy wears its launcher's shell. The seat's target glass
   draws it in place of the class glyph. `HullSilhouettePipelineTest` is the in-process proof.
 - `/voidcraftdev scenario sandbox ship cosco` builds the USS Cosco (Issue #279): the generated
-  million-block flagship — two bridges of seven consoles, eight airlocks the sandbox keeper minds, her
+  million-block flagship — two bridges of eight consoles, eight airlocks the sandbox keeper minds, her
   interior blast doors put on their automatic policy (shut, opening for whoever walks up to one) by a
   scripted Damage Control crew that then stands down, and a target drone off her bow. Her plan (`CoscoHull`) is made on a daemon thread
   and kept; everything else is the streamed build of ADR-0069. She is the picker's default; scripts and
@@ -320,7 +332,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   records the server with JFR.
 - `/voidcraftdev scenario sandbox ship tempest`, `scenario fleet ship tempest <1-8>` and `ship spawn tempest`
   build the USS Tempest (Issue #337, [ADR-0110](docs/decisions/0110-capital-hull-profiles-and-the-uss-tempest.md)):
-  the Cosco's smaller sister, 243,707 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
+  the Cosco's smaller sister, 243,709 blocks from the same generator at `HullProfile.TEMPEST` (length 256). She is
   offered beside the Cosco in the picker (the Cosco stays the sandbox's default); the Endeavour and every other
   scenario are unchanged. `docs/uss-tempest.md` has her plan, her named omissions, her flight table and a side-by-side
   of what she and the Cosco cost to run. `scripts/capital-hull-server-compare.sh <cosco|tempest> [sandbox|spawn]` is that
