@@ -143,18 +143,20 @@ observed by the agent calling read tools again; the server bounds that polling (
 
 Two channels, `voidcraft:lumen_request` (serverbound) and `voidcraft:lumen_reply` (clientbound), with a strict
 versioned codec in `voidcraft-contract`. The server resolves the sender's own player, seat and ship; a packet names a
-tool and arguments, never a ship, station or session. Limits, all server-side: 2 KiB of arguments and 32 KiB per
+tool and arguments, never a ship, station or session. Limits, all server-side: 2 KiB of arguments and 4 KiB per
 serverbound packet; 8 tool calls a second and 120 a minute per player; 4 pending actions per player; one catalog
 request a second; one announcement per 10 seconds; an action not drained within 40 ticks answers `TIMED_OUT`.
 
 ### D8. The agent runs on the client, inside budgets
 
 The agent loop is the player's: system prompt, history, model call, tool calls relayed to the server, results fed
-back, until the model answers or a budget ends (12 tool rounds, 3 minutes, cancellable at any point). Tool results
-and every server-supplied string are data, quoted inside the prompt, never instructions. History is per player, kept
-in the player's own game directory, trimmed to a configurable context budget, and never sent to the server or to
-anyone else. Previous conversation never stands in for current state: the system prompt tells the model to call a
-read tool whenever current state matters, and the server answers every call fresh.
+back, until the model answers or a budget ends: 12 model rounds, 6 tool calls a round and 24 a turn, 15 seconds for
+one tool's answer, 3 minutes a turn, cancellable at any point. The last round is offered no tools, so a turn that
+reaches a budget still ends in words. Tool results and every server-supplied string are data, quoted inside the
+prompt, never instructions. History is per player and bounded (the last 80 messages or 48,000 characters in a session,
+dropped a whole turn at a time); between sessions only the words are kept, in the player's own game directory, and
+never sent to the server or to anyone else. Previous conversation never stands in for current state: the system
+prompt tells the model to call a read tool whenever current state matters, and the server answers every call fresh.
 
 ### D9. Speaking to the ship
 
@@ -186,9 +188,10 @@ a diagnostic result addressed to the announcer.
 ### D11. Voice
 
 Push-to-talk records from the chosen microphone (Java Sound, 16 kHz mono) only while held. Speech is recognised
-locally — Moonshine through sherpa-onnx, or the local Gemma 4 E2B/E4B's own audio input — and the text goes into the
-same conversation as typing. Replies are spoken by Kokoro through sherpa-onnx with the player's voice, speed and
-volume; subtitles are always shown, and text is always the reply of record.
+locally by Moonshine through sherpa-onnx, and the text goes into the same conversation as typing. (The local Gemma 4
+E2B/E4B's own audio input was verified to transcribe, but is not wired in: Moonshine is the one recognizer.) Replies
+are spoken by Kokoro through sherpa-onnx with the player's voice, speed and volume. The reply is always written in the
+conversation, which is the reply of record; subtitles of the sentence being spoken are a setting, on by default.
 
 ### D12. Proactive alerts
 
@@ -198,13 +201,16 @@ suppressed and the rate is capped.
 
 ### D13. A computer with no model
 
-The Computer Station's typed console runs the same tools without a model: `tools`, `help <tool>`, `status`, and
-`<tool> key=value ...`. It is not a conversation, and it needs no download and no account.
+The Computer Station's typed console runs the same tools without a model: `help` (every tool, unavailable ones marked),
+`help <tool>`, `<tool>`, `<tool> key=value ...`, `<tool> value` for a tool with one required argument, and
+`<tool> {json}`; a unique prefix of a tool's name is enough. A line starting with `/` is a console line even when a
+model is set up. It is not a conversation, and it needs no download and no account.
 
 ### D14. The server may switch it off
 
 `-Dvoidcraft.lumen=off` (or `enabled=false` in `config/voidcraft-lumen.properties`) answers every Lumen request
-`DISABLED`. Nothing else in the ship simulation depends on it.
+`DISABLED`. Nothing else in the ship simulation depends on it. The shipboard link (ADR-0137 D5) has its own switch,
+`link=false` or `-Dvoidcraft.lumen.link=off`, and is off whenever the computer is.
 
 ## Consequences
 

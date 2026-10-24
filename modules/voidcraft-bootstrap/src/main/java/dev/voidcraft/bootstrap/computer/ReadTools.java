@@ -9,7 +9,6 @@ import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
-import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.model.computer.ComputerStatus;
 import dev.voidcraft.model.computer.LumenToolDescriptor;
 import dev.voidcraft.model.computer.LumenToolKind;
@@ -39,13 +38,19 @@ final class ReadTools {
     private static final RecordJson.Limits LIMITS = RecordJson.Limits.DEFAULT;
 
     private final SeatProjections seats;
-    private final HelmSystem helm;
-    private final EngageAllAutomation engageAll;
+    private final java.util.function.Function<ShipKey, AutopilotView> autopilot;
+    private final java.util.function.Function<ShipKey, EngageAllAutomation.View> engagement;
 
-    ReadTools(SeatProjections seats, HelmSystem helm, EngageAllAutomation engageAll) {
+    /**
+     * @param seats what each seat was sent
+     * @param autopilot each ship's autopilot, as the Helm reports it
+     * @param engagement each ship's ENGAGE ALL, as the Tactical console reports it
+     */
+    ReadTools(SeatProjections seats, java.util.function.Function<ShipKey, AutopilotView> autopilot,
+            java.util.function.Function<ShipKey, EngageAllAutomation.View> engagement) {
         this.seats = Objects.requireNonNull(seats, "seats");
-        this.helm = Objects.requireNonNull(helm, "helm");
-        this.engageAll = Objects.requireNonNull(engageAll, "engageAll");
+        this.autopilot = Objects.requireNonNull(autopilot, "autopilot");
+        this.engagement = Objects.requireNonNull(engagement, "engagement");
     }
 
     List<ComputerTool> all() {
@@ -198,7 +203,7 @@ final class ReadTools {
     }
 
     private LumenToolResult autopilot(LumenCaller caller, JsonValue.Obj args) {
-        AutopilotView view = helm.autopilotOf(ship(caller));
+        AutopilotView view = autopilot.apply(ship(caller));
         JsonValue.ObjBuilder body = JsonValue.object()
                 .put("mode", view.mode().name())
                 .put("status", view.status().name())
@@ -266,7 +271,7 @@ final class ReadTools {
     }
 
     private LumenToolResult combat(LumenCaller caller, JsonValue.Obj args) {
-        EngageAllAutomation.View view = engageAll.view(ship(caller));
+        EngageAllAutomation.View view = engagement.apply(ship(caller));
         return LumenToolResult.ok(JsonValue.object()
                 .put("phase", view.phase().name())
                 .put("rules", view.rules().name())

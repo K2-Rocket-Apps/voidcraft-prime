@@ -94,6 +94,17 @@ class LumenServiceTest {
     }
 
     @Test
+    @DisplayName("a link request is answered with whether a link is held, and refused where none is composed")
+    void linkRequests() {
+        service.handle(ANA, new LumenRequest.Link(true), tick(1));
+        LumenReply.LinkState state = sent.stream().filter(s -> s.actor.equals(ANA)
+                && s.reply instanceof LumenReply.LinkState).map(s -> (LumenReply.LinkState) s.reply)
+                .findFirst().orElseThrow();
+        assertFalse(state.open());
+        assertEquals("DISABLED", state.outcome(), "a service with no links refuses by name");
+    }
+
+    @Test
     @DisplayName("the server's switch refuses every call before anything else is asked")
     void disabled() {
         enabled.set(false);

@@ -91,6 +91,8 @@ public final class LumenBridge {
                 LumenNetworking.send(player, new LumenReply.Result(call.requestId(), call.tool(),
                         dev.voidcraft.model.computer.LumenToolStatus.DISABLED,
                         "{\"explanation\":\"The server's operator has switched the ship computer off.\"}"));
+            } else if (request instanceof LumenRequest.Link) {
+                LumenNetworking.send(player, new LumenReply.LinkState(false, "DISABLED"));
             }
             return;
         }

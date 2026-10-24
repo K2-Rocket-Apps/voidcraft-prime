@@ -106,7 +106,7 @@ public final class LumenRuntime {
         holder[0] = service;
         BridgeStationBridge.installComputerLinks(links);
         LumenRuntime runtime = new LumenRuntime(service, computers, announce, links, claims);
-        for (ComputerTool tool : new ReadTools(runtime.seats, helm, engageAll).all()) {
+        for (ComputerTool tool : new ReadTools(runtime.seats, helm::autopilotOf, engageAll::view).all()) {
             service.register(tool);
         }
         for (ComputerTool tool : ConsoleTools.all()) {
