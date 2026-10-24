@@ -8,9 +8,15 @@ import dev.voidcraft.client.lumen.LumenServices;
 import dev.voidcraft.client.lumen.agent.Persona;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -57,6 +63,19 @@ public final class LumenSettingsScreen extends Screen {
     private EditBox addressBox;
     private EditBox notesBox;
     private String message = "";
+
+    /**
+     * The credential store, off the game's thread: a keyring's unlock prompt or a PowerShell start can take seconds,
+     * and a frozen frame for that long is a frozen game.
+     */
+    private static final ExecutorService KEY_WORK = Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "voidcraft-lumen-keys");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** Whether each account has a key stored, as last read; absent while it is being read. */
+    private final Map<String, Boolean> keyStored = new HashMap<>();
     private List<LumenServices.LocalRuntime.PlannedFile> plan = List.of();
     private String planFor = "";
     private CancelToken download;
@@ -164,12 +183,13 @@ public final class LumenSettingsScreen extends Screen {
                     if (secret.isEmpty() || vault.isEmpty()) {
                         return;
                     }
-                    message = vault.get().write(account, secret) ? "Key stored in " + vault.get().describe() + "."
-                            : "The key could not be stored.";
+                    LumenServices.KeyVault keys = vault.get();
+                    keyWork(account, () -> keys.write(account, secret)
+                            ? "Key stored in " + keys.describe() + "." : "The key could not be stored.");
                 }).bounds(left + 226, next, 46, 20).build());
         addRenderableWidget(HoloButton.holo(Component.translatable("screen.voidcraft.lumen_settings.forget_key"),
-                button -> message = vault.isPresent() && vault.get().delete(account) ? "Key removed."
-                        : "No key stored.")
+                button -> vault.ifPresent(keys -> keyWork(account, () -> keys.delete(account) ? "Key removed."
+                        : "No key stored.")))
                 .accent(0xFF8A65).bounds(left + 276, next, 44, 20).build());
         next += 26;
         boolean consented = settings.consentedTo(provider);
@@ -182,10 +202,55 @@ public final class LumenSettingsScreen extends Screen {
                 }).accent(consented ? 0xFF8A65 : 0x7CE38B).bounds(left, next, 320, 20).build());
         String name = provider == LumenSettings.CloudProvider.CUSTOM ? "your endpoint"
                 : provider.name().charAt(0) + provider.name().substring(1).toLowerCase(Locale.ROOT);
-        body.add((vault.isPresent() && vault.get().has(account) ? "A key is stored" : "No key is stored")
+        Boolean stored = keyStored.get(account);
+        if (stored == null && vault.isPresent() && !keyStored.containsKey(account)) {
+            keyWork(account, () -> null);
+        }
+        body.add((stored == null ? (vault.isPresent() ? "Looking for a stored key" : "No key is stored")
+                : stored ? "A key is stored" : "No key is stored")
                 + (vault.map(v -> " (" + v.describe() + ").").orElse(".")));
         body.add(consented ? "You have agreed to send conversations to " + name + "." : "Not yet agreed.");
         body.add(String.format(Locale.ROOT, CONSENT_TEXT, name, name));
+    }
+
+    /**
+     * Runs a credential-store task off the game's thread, then reads whether a key is stored and redraws.
+     *
+     * @param account the key's account
+     * @param task what to do, answering the line to show, or null to show nothing
+     */
+    private void keyWork(String account, Supplier<String> task) {
+        Optional<LumenServices.KeyVault> vault = LumenClient.get().keys();
+        if (vault.isEmpty()) {
+            return;
+        }
+        keyStored.put(account, null);
+        CompletableFuture.supplyAsync(() -> {
+            String said;
+            try {
+                said = task.get();
+            } catch (RuntimeException refused) {
+                // A key the store cannot hold, such as one with a character outside printable ASCII. The message
+                // never quotes the key.
+                said = "The key could not be stored: " + refused.getClass().getSimpleName() + ".";
+            }
+            boolean has;
+            try {
+                has = vault.get().has(account);
+            } catch (RuntimeException unreadable) {
+                has = false;
+            }
+            return new KeyAnswer(said, has);
+        }, KEY_WORK).thenAccept(done -> Minecraft.getInstance().execute(() -> {
+            if (done.said() != null) {
+                message = done.said();
+            }
+            keyStored.put(account, done.stored());
+            if (Minecraft.getInstance().screen == this) {
+                keepText();
+                rebuildWidgets();
+            }
+        }));
     }
 
     private void local(int left, int y) {
@@ -443,6 +508,10 @@ public final class LumenSettingsScreen extends Screen {
     }
 
     /** A slider whose label is the value it sets. */
+    /** What a credential-store task said, and whether a key is stored after it. */
+    private record KeyAnswer(String said, boolean stored) {
+    }
+
     private static final class Slider extends AbstractSliderButton {
 
         private final String key;

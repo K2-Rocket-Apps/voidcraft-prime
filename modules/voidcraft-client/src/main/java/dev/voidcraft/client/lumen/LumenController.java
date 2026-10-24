@@ -159,7 +159,7 @@ public final class LumenController {
             log.add(ChatLog.Kind.NOTICE, "Lumen is still working on the last order. Cancel it first, or wait.");
             return;
         }
-        ProviderFactory.Choice choice = providers.choose(settings);
+        ProviderFactory.Choice choice = providers.choose(settings, this::settings);
         if (choice.provider().isEmpty()) {
             log.add(ChatLog.Kind.NOTICE, choice.problem().orElse("No model is set up."));
             console(text);

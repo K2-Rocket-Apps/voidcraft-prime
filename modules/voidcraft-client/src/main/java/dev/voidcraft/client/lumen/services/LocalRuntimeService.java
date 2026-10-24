@@ -226,11 +226,18 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     }
 
     @Override
+    public Optional<String> apiKey() {
+        LlamaServerSupervisor running = server;
+        return running == null ? Optional.empty() : running.apiKey();
+    }
+
+    @Override
     public CompletableFuture<String> benchmark() {
         return CompletableFuture.supplyAsync(() -> {
             URI at = endpoint().orElseThrow(() -> new IllegalStateException("the local model is not running"));
             try {
-                Benchmark.Result result = Benchmark.run(http, at, Duration.ofSeconds(120), new CancelToken());
+                Benchmark.Result result = Benchmark.run(http, at, apiKey(), Duration.ofSeconds(120),
+                        new CancelToken());
                 lastBenchmark = result.summary();
                 return lastBenchmark;
             } catch (IOException failed) {

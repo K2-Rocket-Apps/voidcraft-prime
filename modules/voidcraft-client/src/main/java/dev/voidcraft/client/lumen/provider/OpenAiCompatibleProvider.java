@@ -73,7 +73,7 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
             headers.put("Authorization", "Bearer " + secret.get().strip());
         } else if (endpoint.kind() != Endpoint.Kind.LOCAL && endpoint.kind() != Endpoint.Kind.CUSTOM) {
             throw new ProviderException(ProviderException.Kind.AUTH, "No API key is stored for "
-                    + endpoint.kind().account() + ".");
+                    + endpoint.kind().account() + ". Add one in Lumen's settings (Cloud).");
         }
         if (endpoint.kind() == Endpoint.Kind.OPENROUTER) {
             headers.put("X-Title", "Voidcraft Prime");

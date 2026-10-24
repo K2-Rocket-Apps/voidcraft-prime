@@ -167,8 +167,10 @@ public final class LumenService {
                 outbound.send(actor, result(call.requestId(), call.tool(), result));
             }
         } else if (request instanceof LumenRequest.Cancel cancel) {
-            pending.values().removeIf(waiting -> waiting.actor.equals(actor)
-                    && waiting.requestId == cancel.requestId());
+            // The command is already in the pipeline and is still decided; only its answer is no longer wanted. It
+            // counts against the caller's pending cap until it drains or times out, so cancelling cannot lift the cap.
+            pending.replaceAll((key, waiting) -> waiting.actor.equals(actor) && waiting.requestId == cancel.requestId()
+                    ? waiting.cancelled() : waiting);
         } else if (request instanceof LumenRequest.Link link) {
             outbound.send(actor, link(actor, link.open(), tick));
         }
@@ -204,7 +206,7 @@ public final class LumenService {
         }
         for (CommandAcknowledgement ack : drained) {
             Pending waiting = pending.remove(new PendingKey(ack.session(), ack.sequence()));
-            if (waiting == null) {
+            if (waiting == null || waiting.unwanted()) {
                 continue;
             }
             outbound.send(waiting.actor, result(waiting.requestId, waiting.tool, outcome(ack, waiting.asked)));
@@ -228,6 +230,9 @@ public final class LumenService {
                 return false;
             });
             for (Pending waiting : stale) {
+                if (waiting.unwanted()) {
+                    continue;
+                }
                 outbound.send(waiting.actor, result(waiting.requestId, waiting.tool, new LumenToolResult(
                         LumenToolStatus.TIMED_OUT, JsonValue.object().put("asked", waiting.asked)
                         .put("explanation", "The ship accepted the command but gave no answer in time; read the"
@@ -380,7 +385,7 @@ public final class LumenService {
         }
         if (reply instanceof ToolReply.Pending waiting) {
             pending.put(new PendingKey(waiting.session(), waiting.sequence()),
-                    new Pending(actor, call.requestId(), descriptor.name(), tick.tick(), waiting.asked()));
+                    new Pending(actor, call.requestId(), descriptor.name(), tick.tick(), waiting.asked(), false));
             return null;
         }
         return bounded(((ToolReply.Done) reply).result());
@@ -455,7 +460,12 @@ public final class LumenService {
     private record PendingKey(SessionKey session, long sequence) {
     }
 
-    private record Pending(ActorKey actor, int requestId, String tool, long startedTick, JsonValue.Obj asked) {
+    private record Pending(ActorKey actor, int requestId, String tool, long startedTick, JsonValue.Obj asked,
+            boolean unwanted) {
+
+        Pending cancelled() {
+            return new Pending(actor, requestId, tool, startedTick, asked, true);
+        }
     }
 
     /** Two fixed windows: a second and a minute. */

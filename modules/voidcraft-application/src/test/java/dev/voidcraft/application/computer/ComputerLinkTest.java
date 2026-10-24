@@ -70,6 +70,8 @@ class ComputerLinkTest {
     private final FakeAutomation automation = new FakeAutomation();
     private boolean linksAllowed = true;
     private boolean computerUp = true;
+    private final Set<ShipKey> matchShips = new java.util.HashSet<>();
+    private static final SideId MATCH_SIDE = new SideId("a");
     private StationRegistry registry;
     private StationProtocol protocol;
     private StationCommandBus bus;
@@ -274,6 +276,45 @@ class ComputerLinkTest {
     }
 
     @Test
+    @DisplayName("every link that ends is reported to the stores keyed by its session, however it ends")
+    void endedLinksAreForgotten() {
+        // Review, 2026-10-24: a link's projections were kept under its own session id for the server's life.
+        compose();
+        List<SessionKey> forgotten = new ArrayList<>();
+        links.onEnded(link -> forgotten.add(link.session()));
+        aboard.put(PLAYER, handle);
+        SessionKey first = links.open(PLAYER, now()).link().orElseThrow().session();
+        assertTrue(links.close(PLAYER, now(), ComputerLinks.Outcome.CLOSED_BY_PLAYER));
+        SessionKey second = links.open(PLAYER, now()).link().orElseThrow().session();
+        aboard.remove(PLAYER);
+        tickPastWatch();
+        assertEquals(List.of(first, second), forgotten, "closed by the player, and by the watchdog");
+    }
+
+    @Test
+    @DisplayName("automation is never stood down for a claim refused afterwards: a match ship, a computer that is down")
+    void noYieldForAClaimThatWouldFail() {
+        // Review, 2026-10-24: the yield ran before the match and computer checks, so a crew member could stand
+        // ENGAGE ALL down on a match ship and leave the console with nobody.
+        compose();
+        aboard.put(PLAYER, handle);
+        SessionKey link = links.open(PLAYER, now()).link().orElseThrow().session();
+        automation.seatAt(helm.id());
+        matchShips.add(ship);
+        assertEquals(0, gateway.yieldRoleTo(link, StationRoles.HELM, now()));
+        assertTrue(automation.seated(), "a match ship's automation keeps its console");
+        matchShips.clear();
+
+        computerUp = false;
+        assertEquals(0, gateway.yieldRoleTo(link, StationRoles.HELM, now()));
+        assertTrue(automation.seated(), "no claim can stand while her computer is down");
+        computerUp = true;
+
+        assertEquals(1, gateway.yieldRoleTo(link, StationRoles.HELM, now()));
+        assertFalse(automation.seated());
+    }
+
+    @Test
     @DisplayName("a console a crew member attends costs the crew no automation, and the Captain's claim shows by name")
     void yieldNeedsAnUnattendedConsole() {
         compose();
@@ -350,11 +391,11 @@ class ComputerLinkTest {
         return world.tick();
     }
 
-    private static MatchSides noMatch() {
+    private MatchSides noMatch() {
         return new MatchSides() {
             @Override
             public Optional<SideId> sideOf(ShipKey key) {
-                return Optional.empty();
+                return matchShips.contains(key) ? Optional.of(MATCH_SIDE) : Optional.empty();
             }
 
             @Override

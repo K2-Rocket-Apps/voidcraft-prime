@@ -123,6 +123,11 @@ public final class LumenServices {
         /** @return the running server's base address */
         Optional<java.net.URI> endpoint();
 
+        /** @return the key the running local model requires of every request, while it runs */
+        default Optional<String> apiKey() {
+            return Optional.empty();
+        }
+
         /**
          * Measures the running model.
          *
@@ -176,6 +181,14 @@ public final class LumenServices {
          * @return what was said
          */
         CompletableFuture<String> stopListening();
+
+        /**
+         * Stops listening and throws the recording away, untranscribed: push-to-talk let go of by a disconnect or a
+         * setting rather than by the player.
+         */
+        default void discardListening() {
+            stopListening().cancel(true);
+        }
 
         /**
          * Speaks a reply, stopping any earlier one.

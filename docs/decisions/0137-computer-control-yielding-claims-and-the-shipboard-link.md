@@ -40,8 +40,10 @@ Its claims are **yielding**:
   like anyone else, so the claim is refused while one sits there. Only when the speaker asks are those seats asked to
   give way, before the claim is submitted, exactly as a crew member's key press at that console asks them
   (`StationGateway.yieldRoleTo`, `LeaseYield.Claim.TOOK_CONTROLS`), and only when no crew member attends: a console a
-  crew member sits at costs the crew no automation. The claim is then decided as any other, and refused if anything
-  still sits there. The claim's payload is ADR-0132's unchanged, so no stored file changes shape.
+  crew member sits at costs the crew no automation. Nothing is stood down for a claim that would be refused for any
+  other reason (`ConsoleClaims.yieldingClaimWouldStand`: a match ship, a computer that is down, another session's
+  claim), or over a link that has closed. Otherwise the computer could leave a console with nobody at it. The claim is
+  then decided as any other, and refused if anything still sits there. The claim's payload is ADR-0132's unchanged, so no stored file changes shape.
 - **Only while the computer works.** A claim is refused `COMPONENT_UNAVAILABLE` unless the ship's computer is
   `OPERATIONAL` (ADR-0136 D2), and every yielding claim on a ship is returned the tick the computer stops being so.
 - **Manual override wins at once.** The moment any other session is granted a lease in a role that holds a domain a
@@ -124,4 +126,12 @@ a match ship; and what the computer may claim at all. `ConsoleClaimsTest` still 
 does not list the computer role, refused at stage 7), the watchdog's closes, renewal over 400 ticks, claims over a
 link handed back to a helmsman, automation kept until the speaker asks and then stood down, a crew-attended console
 costing no automation, and `ComputerConsoles`' states. Two seeded defects (no release on a crew lease; no aboard check
-before a link's command) each fail those tests. See [`docs/lumen.md`](../lumen.md).
+before a link's command) each fail those tests.
+
+An independent review (a separate agent, same model family, briefed to treat the client as hostile, 2026-10-24) found
+three gaps, each fixed and re-run:
+- Automation could be stood down for a claim refused afterwards, such as on a match ship.
+  `noYieldForAClaimThatWouldFail` covers it, and it fails with the guard seeded out.
+- Each link's projections were kept for the server's life. `endedLinksAreForgotten` covers it, and the runtime now
+  forgets them when the link closes.
+- A request queued just before its player disconnected was still handled. It is now dropped. See [`docs/lumen.md`](../lumen.md).

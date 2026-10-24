@@ -432,8 +432,9 @@ public final class StationGateway {
      * submitted afterwards and decided by the pipeline, which refuses it while anybody still sits there.
      *
      * <p>It stands nothing down unless the claimant could then have the consoles: its session must be open and in
-     * context, and nobody but yielding seats may sit at any of them. A console a crew member attends costs the crew
-     * no automation, as at {@link #reclaim}.
+     * context, the claim must stand on every count but attendance (not a match ship, a working computer, no other
+     * session's claim: {@code ConsoleClaims.yieldingClaimWouldStand}), and nobody but yielding seats may sit at any of
+     * the consoles. A console a crew member attends costs the crew no automation, as at {@link #reclaim}.
      *
      * @param claimant the computer role's session
      * @param console the console role it will claim
@@ -449,6 +450,9 @@ public final class StationGateway {
         }
         java.util.Set<dev.voidcraft.model.station.CommandDomain> domains =
                 ConsoleAttendance.claimable(protocol.permissions(), session.orElseThrow().role(), console);
+        if (claims == null || !claims.yieldingClaimWouldStand(session.orElseThrow().ship(), claimant, domains)) {
+            return 0;
+        }
         java.util.List<StationSession> attending =
                 ConsoleAttendance.attending(protocol, session.orElseThrow().ship(), claimant, domains);
         for (StationSession seat : attending) {

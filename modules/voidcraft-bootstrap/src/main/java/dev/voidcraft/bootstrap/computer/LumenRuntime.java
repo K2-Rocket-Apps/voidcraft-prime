@@ -106,6 +106,9 @@ public final class LumenRuntime {
         holder[0] = service;
         BridgeStationBridge.installComputerLinks(links);
         LumenRuntime runtime = new LumenRuntime(service, computers, announce, links, claims);
+        // Every link is a session of its own, whose projections the replication hooks keep under its id: forgotten
+        // when it closes, or a player opening and closing links would grow them for the server's life.
+        links.onEnded(link -> runtime.seats.forget(link.session().session()));
         for (ComputerTool tool : new ReadTools(runtime.seats, helm::autopilotOf, engageAll::view).all()) {
             service.register(tool);
         }

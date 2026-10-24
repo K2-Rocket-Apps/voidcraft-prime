@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -178,6 +180,14 @@ public final class LumenClient {
         if (controller != null) {
             controller.useSettings(next);
         }
+        if (!next.keepHistory() && history != null) {
+            // Turning history off forgets it, rather than keeping it to come back when it is turned on again.
+            try {
+                history.delete();
+            } catch (IOException undeletable) {
+                LOG.warn("could not delete the ship computer conversation: {}", undeletable.getMessage());
+            }
+        }
         if (settingsStore != null) {
             try {
                 settingsStore.save(next);
@@ -196,13 +206,14 @@ public final class LumenClient {
         Path config = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-lumen");
         String player = client.player.getUUID().toString();
         settingsStore = new LumenSettingsStore(config.resolve(player + ".json"));
-        history = new HistoryStore(FabricLoader.getInstance().getGameDir().resolve("voidcraft").resolve("lumen")
-                .resolve("history").resolve(player + ".json"));
+        history = new HistoryStore(HistoryStore.fileFor(FabricLoader.getInstance().getGameDir().resolve("voidcraft")
+                .resolve("lumen").resolve("history"), client.player.getUUID(), serverIdentity(client)));
         LumenSettings settings = settingsStore.load();
         controller = new LumenController(settings, gateway(), () -> catalog,
                 new ProviderFactory(new JdkHttpTransport(),
                         account -> keys == null ? Optional.empty() : keys.read(account),
-                        () -> local == null ? Optional.empty() : local.endpoint()),
+                        () -> local == null ? Optional.empty() : local.endpoint(),
+                        () -> local == null ? Optional.empty() : local.apiKey()),
                 System::currentTimeMillis);
         if (voice != null) {
             LumenServices.Voice speech = voice;
@@ -222,6 +233,15 @@ public final class LumenClient {
         if (settings.keepHistory()) {
             history.load(controller.conversation());
         }
+    }
+
+    /** The server this client is playing on: its address, or a single-player world's folder. */
+    private static String serverIdentity(Minecraft client) {
+        if (client.getSingleplayerServer() != null) {
+            return "singleplayer:" + client.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize();
+        }
+        ServerData server = client.getCurrentServer();
+        return server == null ? "unknown" : "server:" + server.ip;
     }
 
     void left() {

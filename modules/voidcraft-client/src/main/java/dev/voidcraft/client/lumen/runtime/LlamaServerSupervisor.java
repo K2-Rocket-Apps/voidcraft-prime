@@ -7,8 +7,11 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -167,6 +170,11 @@ public final class LlamaServerSupervisor implements AutoCloseable {
     private final HttpTransport http;
     private final Config config;
     private final Ticker ticker;
+    /** The environment variable llama-server reads its API key from (checked in b11840's {@code --help}). */
+    public static final String API_KEY_VARIABLE = "LLAMA_API_KEY";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final Ports ports;
     private final boolean shutdownHook;
 
@@ -176,6 +184,7 @@ public final class LlamaServerSupervisor implements AutoCloseable {
     private ProcessRunner.Running readyProcess;
     private long readySince;
     private int port = -1;
+    private String apiKey = "";
     private int threads;
     private long generation;
     private boolean stopping;
@@ -298,6 +307,22 @@ public final class LlamaServerSupervisor implements AutoCloseable {
         }
         watcher.start();
         return endpoint().orElseThrow(CancelToken.CancelledException::new);
+    }
+
+    /**
+     * @return the key this launch requires of every request but {@code /health}, while ready; llama-server reads it
+     *     from {@value #API_KEY_VARIABLE}
+     */
+    public Optional<String> apiKey() {
+        synchronized (lock) {
+            return state != State.READY || apiKey.isEmpty() ? Optional.empty() : Optional.of(apiKey);
+        }
+    }
+
+    private static String newApiKey() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     /** @return the base URI of the OpenAI-compatible API ({@code http://127.0.0.1:N/v1/}), while ready */
@@ -431,14 +456,20 @@ public final class LlamaServerSupervisor implements AutoCloseable {
         }
         int chosenPort = ports.freeLoopbackPort();
         Path directory = config.executable().toAbsolutePath().getParent();
+        // A key of its own for every launch, in its environment and never its command line, which every user of the
+        // machine can read: no other process may use the player's model, or read what is said to it.
+        String launchKey = newApiKey();
+        Map<String, String> environment = new LinkedHashMap<>(config.environment());
+        environment.put(API_KEY_VARIABLE, launchKey);
         ProcessRunner.Running running = runner.start(new ProcessRunner.Spec(command(config, chosenPort, launchThreads),
-                directory == null ? Path.of(".") : directory, config.environment(), Optional.empty()));
+                directory == null ? Path.of(".") : directory, environment, Optional.empty()));
         boolean abandoned;
         synchronized (lock) {
             abandoned = stopping || launchGeneration != generation;
             if (!abandoned) {
                 process = running;
                 port = chosenPort;
+                apiKey = launchKey;
             }
         }
         if (abandoned) {

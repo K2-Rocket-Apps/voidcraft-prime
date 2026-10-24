@@ -232,9 +232,23 @@ class LumenServiceTest {
     void cancel() {
         service.handle(ANA, call(1, "helm_throttle", "{\"percent\":40}"), tick(1));
         service.handle(ANA, new LumenRequest.Cancel(1), tick(1));
+        assertEquals(1, service.pendingCount(), "still counted until the pipeline answers it (review, 2026-10-24)");
         service.observeDrain(List.of(ack(100, CommandStatus.APPLIED, null)), tick(2));
         assertTrue(results(ANA).isEmpty());
         assertEquals(0, service.pendingCount());
+    }
+
+    @Test
+    @DisplayName("cancelling does not lift the cap on waiting actions")
+    void cancelKeepsTheCap() {
+        for (int i = 1; i <= LumenService.MAX_PENDING_PER_ACTOR; i++) {
+            service.handle(ANA, call(i, "helm_throttle", "{\"percent\":" + i + "}"), tick(1));
+            service.handle(ANA, new LumenRequest.Cancel(i), tick(1));
+        }
+        service.handle(ANA, call(99, "helm_throttle", "{\"percent\":50}"), tick(1));
+        assertEquals(LumenToolStatus.RATE_LIMITED, onlyResult(ANA).status());
+        service.tick(tick(1 + LumenService.PENDING_TIMEOUT_TICKS));
+        assertEquals(1, results(ANA).size(), "a cancelled action times out silently");
     }
 
     @Test

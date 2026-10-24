@@ -10,14 +10,22 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * One player's conversation kept between sessions (ADR-0136 D12), on their own machine: only the words, theirs and
  * Lumen's. Tool calls and answers are not kept: they describe a ship as it was, and a provider's own call fields mean
  * nothing to the next session's provider. Bounded to the last {@value #MAX_MESSAGES} messages.
+ *
+ * <p>Kept per server ({@link #fileFor}): what a player said aboard one server's ships is never in the conversation on
+ * another's, where a hostile server's tool descriptions could ask the model to repeat it into a tool's arguments.
  */
 public final class HistoryStore {
 
@@ -93,6 +101,27 @@ public final class HistoryStore {
         } catch (AtomicMoveNotSupportedException notAtomic) {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    /**
+     * Where one player's history with one server lives: {@code <directory>/<player>/<server>.json}, the server named by
+     * the first 16 hex digits of the SHA-256 of its identity, so the file names no address.
+     *
+     * @param directory the history directory
+     * @param player the player's UUID
+     * @param server the server's identity, such as its address, or a single-player world's folder
+     * @return the file
+     */
+    public static Path fileFor(Path directory, UUID player, String server) {
+        Objects.requireNonNull(server, "server");
+        byte[] digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256").digest(server.strip().toLowerCase(Locale.ROOT)
+                    .getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("every JVM has SHA-256", impossible);
+        }
+        return directory.resolve(player.toString()).resolve(HexFormat.of().formatHex(digest, 0, 8) + ".json");
     }
 
     /**

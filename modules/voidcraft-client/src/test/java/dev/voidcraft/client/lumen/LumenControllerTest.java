@@ -84,7 +84,13 @@ class LumenControllerTest {
         LumenController noKey = controller(cloud.withConsent(LumenSettings.CloudProvider.GEMINI, true),
                 providers(Map.of(), Optional.empty()));
         noKey.submit("follow that ship", false);
-        assertTrue(noKey.log().entries().stream().anyMatch(entry -> entry.text().contains("No Gemini API key")));
+        // The key is read on the agent's thread, never the game's: a keyring prompt there would freeze the game.
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (noKey.busy() && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        assertTrue(noKey.log().entries().stream().anyMatch(entry -> entry.kind() == ChatLog.Kind.ERROR
+                && entry.text().contains("No API key is stored for gemini")), () -> noKey.log().entries().toString());
 
         LumenController local = controller(LumenSettings.DEFAULTS.withMode(LumenSettings.Mode.LOCAL),
                 providers(Map.of(), Optional.empty()));

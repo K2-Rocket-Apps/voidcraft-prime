@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.computer.LumenChannels;
 import dev.voidcraft.contract.computer.LumenCodec;
 import dev.voidcraft.contract.computer.LumenReply;
 import dev.voidcraft.contract.computer.LumenRequest;
+import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -19,6 +20,12 @@ final class LumenClientNetworking {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen");
 
+    /** At most one warning a minute for malformed replies: a server sending nothing else must not fill the log. */
+    private static final long WARN_GAP_NANOS = 60_000_000_000L;
+
+    private static final AtomicLong lastWarned = new AtomicLong(System.nanoTime() - WARN_GAP_NANOS);
+    private static final AtomicLong dropped = new AtomicLong();
+
     private LumenClientNetworking() {
     }
 
@@ -28,7 +35,14 @@ final class LumenClientNetworking {
             try {
                 reply = LumenCodec.decodeReply(buf.readByteArray(LumenCodec.MAX_REPLY_BYTES));
             } catch (RuntimeException malformed) {
-                LOG.warn("dropped a malformed ship computer reply: {}", malformed.getMessage());
+                long count = dropped.incrementAndGet();
+                long now = System.nanoTime();
+                long last = lastWarned.get();
+                if (now - last >= WARN_GAP_NANOS && lastWarned.compareAndSet(last, now)) {
+                    dropped.set(0);
+                    LOG.warn("dropped {} malformed ship computer repl{} since the last warning; the latest: {}", count,
+                            count == 1 ? "y" : "ies", malformed.getMessage());
+                }
                 return;
             }
             client.execute(() -> LumenClient.get().receive(reply));

@@ -3,6 +3,7 @@ package dev.voidcraft.client.lumen.console;
 import dev.voidcraft.model.computer.LumenToolStatus;
 import dev.voidcraft.model.json.JsonParser;
 import dev.voidcraft.model.json.JsonValue;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +111,9 @@ public final class ResultText {
             return str.value();
         }
         if (value instanceof JsonValue.Num num) {
-            return num.value().stripTrailingZeros().toPlainString();
+            // Plain digits only for a sensible scale: a number from a server nobody vouches for may be 1e999.
+            BigDecimal number = num.value().stripTrailingZeros();
+            return Math.abs(number.scale()) <= 64 ? number.toPlainString() : number.toString();
         }
         if (value instanceof JsonValue.Bool bool) {
             return bool.value() ? "yes" : "no";

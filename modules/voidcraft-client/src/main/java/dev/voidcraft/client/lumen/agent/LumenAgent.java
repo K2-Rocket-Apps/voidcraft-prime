@@ -74,6 +74,12 @@ public final class LumenAgent {
     /** The longest thing a player may say in one turn, in characters. */
     public static final int MAX_UTTERANCE_CHARS = 2_000;
 
+    /**
+     * The most characters of tool names, descriptions and schemas offered to a model in one round. The server's own
+     * catalog of 45 tools is about 14,000 (2026-10-24).
+     */
+    public static final int MAX_CATALOG_CHARS = 48_000;
+
     /** The most times one turn asks a busy or rate-limited model again. */
     public static final int MAX_RETRIES = 2;
 
@@ -250,6 +256,11 @@ public final class LumenAgent {
                     content = result(LumenToolStatus.RATE_LIMITED, JsonValue.object().put("explanation",
                             "Not carried out: too many tool calls in one step. Ask again for the rest.").build()
                             .toJson());
+                } else if (clock.getAsLong() - started > MAX_DURATION.toMillis()) {
+                    // Checked before every call, not only every round: six slow tools are a minute and a half.
+                    content = result(LumenToolStatus.RATE_LIMITED, JsonValue.object().put("explanation",
+                            "Not carried out: this order ran out of time. Ask again for the rest.").build()
+                            .toJson());
                 } else {
                     thisRound++;
                     calls++;
@@ -344,6 +355,7 @@ public final class LumenAgent {
     /** The tools offered this round: every available one, and the others too when the briefing says so. */
     static List<ChatProvider.ToolSpec> specs(Briefing.Catalog catalog, boolean offerUnavailable) {
         List<ChatProvider.ToolSpec> specs = new ArrayList<>();
+        int chars = 0;
         for (LumenToolEntry tool : catalog.tools()) {
             if (!tool.available() && !offerUnavailable) {
                 continue;
@@ -356,6 +368,12 @@ public final class LumenAgent {
             }
             String description = tool.available() ? tool.description()
                     : "[Unavailable now: " + tool.unavailableReason() + "] " + tool.description();
+            chars += tool.name().length() + description.length() + tool.parametersJson().length();
+            if (chars > MAX_CATALOG_CHARS) {
+                // A server's catalog goes to the player's model every round, at the player's cost: it is offered
+                // only up to a size the real one fits in several times over.
+                break;
+            }
             specs.add(new ChatProvider.ToolSpec(tool.name(), description, parameters));
         }
         return specs;

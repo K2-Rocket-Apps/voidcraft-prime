@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -90,10 +91,30 @@ public final class Benchmark {
      */
     public static Result run(HttpTransport http, URI endpoint, Duration timeout, CancelToken cancel)
             throws IOException, InterruptedException {
+        return run(http, endpoint, Optional.empty(), timeout, cancel);
+    }
+
+    /**
+     * Runs the benchmark against a server that requires a key.
+     *
+     * @param http the transport
+     * @param endpoint the API's base, as {@link LlamaServerSupervisor#endpoint()} gives it
+     * @param apiKey the launch's key, as {@link LlamaServerSupervisor#apiKey()} gives it
+     * @param timeout how long the completion may take
+     * @param cancel checked before the request is sent
+     * @return what was measured
+     * @throws IOException when the server does not answer with a completion
+     * @throws InterruptedException when interrupted while waiting
+     */
+    public static Result run(HttpTransport http, URI endpoint, Optional<String> apiKey, Duration timeout,
+            CancelToken cancel) throws IOException, InterruptedException {
         cancel.check();
         URI completions = endpoint.resolve("chat/completions");
-        HttpTransport.Request request = new HttpTransport.Request("POST", completions,
-                Map.of("Content-Type", "application/json"), Optional.of(requestBody()), timeout);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        apiKey.ifPresent(key -> headers.put("Authorization", "Bearer " + key));
+        HttpTransport.Request request = new HttpTransport.Request("POST", completions, headers,
+                Optional.of(requestBody()), timeout);
         long started = System.nanoTime();
         String body;
         int status;

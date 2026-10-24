@@ -19,6 +19,7 @@ import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * The shipboard computer link (ADR-0137 D5): a player aboard a ship who holds no seat may hold a {@code REMOTE} session
@@ -151,6 +153,7 @@ public final class ComputerLinks {
     private final BooleanSupplier allowed;
     private final Map<ActorKey, Held> links = new LinkedHashMap<>();
     private ClosedListener listener = (link, why) -> { };
+    private final List<Consumer<Link>> ended = new ArrayList<>();
     private long nextSlot;
     private int nextIncarnation = 1;
     private long lastWatch = Long.MIN_VALUE;
@@ -173,6 +176,16 @@ public final class ComputerLinks {
      */
     public void onClosed(ClosedListener closed) {
         this.listener = Objects.requireNonNull(closed, "closed");
+    }
+
+    /**
+     * Tells a store keyed by a link's session about every link that ends, however it ends, so it can forget it: each
+     * link has a session of its own, and nothing else would ever free what was kept for it.
+     *
+     * @param forget called once for each link as it closes
+     */
+    public void onEnded(Consumer<Link> forget) {
+        ended.add(Objects.requireNonNull(forget, "forget"));
     }
 
     /**
@@ -249,6 +262,9 @@ public final class ComputerLinks {
             return false;
         }
         gateway.closeSession(held.link.session(), tick);
+        for (Consumer<Link> forget : ended) {
+            forget.accept(held.link);
+        }
         if (why != Outcome.CLOSED_BY_PLAYER) {
             listener.closed(held.link, why);
         }
@@ -262,6 +278,27 @@ public final class ComputerLinks {
     public Optional<Link> linkOf(ActorKey actor) {
         Held held = links.get(Objects.requireNonNull(actor, "actor"));
         return held == null ? Optional.empty() : Optional.of(held.link);
+    }
+
+    /**
+     * Whether a player's link is still good: they hold one and are still entitled to it. A link that is not is closed
+     * here, as {@link #submit} would close it.
+     *
+     * @param actor the player
+     * @param tick the tick
+     * @return true when the link stands
+     */
+    public boolean stillGood(ActorKey actor, TickStamp tick) {
+        Held held = links.get(Objects.requireNonNull(actor, "actor"));
+        if (held == null) {
+            return false;
+        }
+        Optional<Outcome> lost = check(held.link);
+        if (lost.isPresent()) {
+            close(actor, tick, lost.orElseThrow());
+            return false;
+        }
+        return true;
     }
 
     /**

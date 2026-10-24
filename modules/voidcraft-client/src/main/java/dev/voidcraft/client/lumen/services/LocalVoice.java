@@ -124,6 +124,12 @@ public final class LocalVoice implements LumenServices.Voice {
     }
 
     @Override
+    public synchronized void discardListening() {
+        transcription.cancel();
+        microphone.stop();
+    }
+
+    @Override
     public void speak(String text, LumenSettings.Voice settings) {
         speaker().speak(text, convert(settings));
     }

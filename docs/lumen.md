@@ -100,7 +100,9 @@ A unique prefix of a tool's name is enough.
 ## Settings (client-side, per player)
 
 Settings are kept on your own machine in `config/voidcraft-lumen/<your-uuid>.json`, and never sent to a server. Your
-conversation is kept in `voidcraft/lumen/history/<your-uuid>.json` (words only) unless you turn history off.
+conversation is kept in `voidcraft/lumen/history/<your-uuid>/<server>.json`, one file per server and words only,
+unless you turn history off, which deletes that server's file. `<server>` is a hash of the server's address, so the
+file name does not reveal it.
 
 - **Answers from**: typed console only (the default), a local model, or a cloud model.
 - **Cloud**:
@@ -134,7 +136,8 @@ Nothing is downloaded until you have seen every file, its source, size and licen
 Every file is checked against its published SHA-256 before use. Files live under `voidcraft/lumen/` in your game
 directory.
 
-The local model's threads are capped to leave cores for the game. *Think first* is off by default because it is several
+Each launch of `llama-server` requires its own random key, passed in its environment, so no other program on your
+machine can use your model. The local model's threads are capped to leave cores for the game. *Think first* is off by default because it is several
 times slower on a CPU.
 
 ## Voice

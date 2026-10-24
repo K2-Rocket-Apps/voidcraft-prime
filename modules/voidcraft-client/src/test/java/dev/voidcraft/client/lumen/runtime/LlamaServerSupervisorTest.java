@@ -109,7 +109,13 @@ class LlamaServerSupervisorTest {
         assertTrue(spec.stdin().isEmpty());
         assertEquals("--port", spec.command().get(3));
         assertEquals("40000", spec.command().get(4));
+        String key = spec.environment().get(LlamaServerSupervisor.API_KEY_VARIABLE);
+        assertTrue(key != null && key.matches("[0-9a-f]{64}"), "a fresh 256-bit key for the launch: " + key);
+        assertEquals(Optional.of(key), supervisor.apiKey());
+        assertTrue(spec.command().stream().noneMatch(argument -> argument.contains(key)),
+                "the key is never on the command line, which every user of the machine can read");
         supervisor.stop();
+        assertTrue(supervisor.apiKey().isEmpty());
         assertEquals(1, runner.processes.get(0).stops.get());
         assertFalse(runner.processes.get(0).alive());
         assertEquals(LlamaServerSupervisor.State.STOPPED, supervisor.state());

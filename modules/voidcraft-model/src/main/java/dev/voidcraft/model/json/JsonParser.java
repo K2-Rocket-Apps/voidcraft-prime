@@ -11,11 +11,16 @@ import java.util.Objects;
  *
  * <p>Every limit is checked before the work it bounds is done, so no input can make it allocate more than its
  * {@link Limits} allow: the text's length, the nesting depth, the members of an object, the elements of an array,
- * the length of one string and the digits of one number. A duplicate object key, trailing content, a comment, a
+ * the length of one string and the digits of one number, whose exponent is at most {@value #MAX_EXPONENT_DIGITS}
+ * digits: {@code 1e999999999} is 11 characters, and a {@link BigDecimal} that large cannot be written out in plain
+ * digits without running out of memory. A duplicate object key, trailing content, a comment, a
  * leading zero, an unescaped control character and a lone surrogate are refused, not repaired, because a lenient
  * parser is an ambiguity an attacker gets to resolve.
  */
 public final class JsonParser {
+
+    /** The most digits a number's exponent may have: every {@code double} fits, at {@code e308}. */
+    public static final int MAX_EXPONENT_DIGITS = 3;
 
     /**
      * What one parse may consume.
@@ -310,7 +315,11 @@ public final class JsonParser {
             if (!isAsciiDigit(peek())) {
                 throw new JsonFormatException("expected an exponent digit", position);
             }
+            int exponent = position;
             digits();
+            if (position - exponent > MAX_EXPONENT_DIGITS) {
+                throw new JsonFormatException("exponent longer than " + MAX_EXPONENT_DIGITS + " digits", exponent);
+            }
         }
         if (position - start > limits.maxNumberChars()) {
             throw new JsonFormatException("number longer than " + limits.maxNumberChars(), start);

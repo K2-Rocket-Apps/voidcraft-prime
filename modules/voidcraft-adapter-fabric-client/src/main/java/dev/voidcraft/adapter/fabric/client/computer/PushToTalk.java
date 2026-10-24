@@ -57,7 +57,11 @@ final class PushToTalk {
         Optional<LumenController> controller = LumenClient.get().controller();
         Optional<LumenServices.Voice> voice = LumenClient.get().voice();
         if (controller.isEmpty() || voice.isEmpty() || !controller.get().settings().voice().pushToTalk()) {
-            listening = false;
+            if (listening) {
+                // The microphone is closed and the clip dropped: nothing heard before a disconnect is ever sent.
+                voice.ifPresent(LumenServices.Voice::discardListening);
+                listening = false;
+            }
             return;
         }
         if (!held) {

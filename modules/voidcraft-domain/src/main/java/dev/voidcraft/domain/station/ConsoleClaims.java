@@ -111,6 +111,8 @@ public final class ConsoleClaims implements StationLeaseListener {
     private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private FlightHandover flight = FlightHandover.NONE;
     private StationPermissions permissions = StationPermissions.standard();
+    private dev.voidcraft.domain.match.MatchSides sides = dev.voidcraft.domain.match.MatchSides.NONE;
+    private ComputerClaimGate computer = ComputerClaimGate.NONE;
 
     /**
      * Composes the Captain's console claims on a server's station pipeline (ADR-0132): the claims listen for lease
@@ -145,6 +147,8 @@ public final class ConsoleClaims implements StationLeaseListener {
         ConsoleClaims claims = new ConsoleClaims();
         claims.useFlightHandover(flight);
         claims.permissions = protocol.permissions();
+        claims.sides = Objects.requireNonNull(sides, "sides");
+        claims.computer = Objects.requireNonNull(computer, "computer");
         protocol.addLeaseListener(claims);
         bus.useClaims(claims);
         bus.register(new ConsoleClaimHandler(claims, protocol.permissions(), sides, protocol, computer));
@@ -184,6 +188,31 @@ public final class ConsoleClaims implements StationLeaseListener {
     public boolean claimedByOther(SessionKey session, ShipKey ship, CommandDomain domain) {
         Claim claim = claimOf(ship, domain).orElse(null);
         return claim != null && !claim.holder().equals(session);
+    }
+
+    /**
+     * Whether a computer role's yielding claim on these domains would stand for every reason but who sits at the
+     * consoles (ADR-0137 D1): the ship is no match's, her computer works, and no other session holds a claim on any of
+     * them. Automation is stood down for a claim only when this holds, so the computer never leaves a console with
+     * nobody at it because of a refusal it could have seen first.
+     *
+     * @param ship the ship
+     * @param claimant the computer role's session
+     * @param domains the domains the claim would take
+     * @return true when only attendance stands in the claim's way
+     */
+    public boolean yieldingClaimWouldStand(ShipKey ship, SessionKey claimant, Set<CommandDomain> domains) {
+        Objects.requireNonNull(claimant, "claimant");
+        if (domains.isEmpty() || sides.owns(Objects.requireNonNull(ship, "ship"))
+                || !computer.computerOperational(ship)) {
+            return false;
+        }
+        for (CommandDomain domain : domains) {
+            if (claimedByOther(claimant, ship, domain)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

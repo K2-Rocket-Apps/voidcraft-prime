@@ -154,9 +154,19 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
                 keepHistory);
     }
 
-    /** @return these settings with another custom endpoint */
+    /**
+     * @return these settings with another custom endpoint; consent to the custom endpoint was given to the old one, so
+     *     a different address withdraws it and the player is asked again
+     */
     public LumenSettings withCustomUrl(String next) {
-        return new LumenSettings(mode, cloud, next, local, consented, voice, persona, proactiveAlerts, keepHistory);
+        Set<CloudProvider> stillConsented = consented;
+        if (!clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
+            EnumSet<CloudProvider> kept = EnumSet.copyOf(consented);
+            kept.remove(CloudProvider.CUSTOM);
+            stillConsented = kept;
+        }
+        return new LumenSettings(mode, cloud, next, local, stillConsented, voice, persona, proactiveAlerts,
+                keepHistory);
     }
 
     /** @return these settings with another local choice */

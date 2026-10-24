@@ -51,11 +51,21 @@ class JsonParserTest {
     }
 
     @Test
+    void acceptsEveryDoubleExponent() throws JsonParser.JsonFormatException {
+        assertEquals(new JsonValue.Num(new BigDecimal("1.7976931348623157e308")),
+                JsonParser.parse("1.7976931348623157e308", JsonParser.Limits.ARGUMENTS));
+        assertEquals(new JsonValue.Num(new BigDecimal("4.9e-324")),
+                JsonParser.parse("4.9E-324", JsonParser.Limits.ARGUMENTS));
+    }
+
+    @Test
     void refusesMalformedText() {
         List<String> bad = List.of("", " ", "{", "}", "[1,]", "{\"a\":1,}", "{\"a\" 1}", "{a:1}", "'x'",
                 "01", "1.", "1e", "-", "+1", ".5", "NaN", "Infinity", "tru", "nul", "\"unterminated",
                 "\"bad \\x escape\"", "\"\\u12\"", "\"\\ud83d\"", "\"\\ude80\"", "\"tab\there\"", "1 2",
-                "{\"a\":1}{", "[1] x", "// c\n1", "{\"a\":1,\"a\":2}", "\u0661");
+                "{\"a\":1}{", "[1] x", "// c\n1", "{\"a\":1,\"a\":2}", "\u0661",
+                // 11 characters that would take gigabytes to write out in plain digits (review, 2026-10-24).
+                "1e999999999", "{\"n\":1E+1000}", "2e-0001");
         for (String text : bad) {
             assertThrows(JsonParser.JsonFormatException.class, () -> JsonParser.parse(text,
                     JsonParser.Limits.ARGUMENTS), () -> "accepted " + text);

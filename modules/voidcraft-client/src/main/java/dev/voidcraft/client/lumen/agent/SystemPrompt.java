@@ -14,6 +14,9 @@ import java.util.Locale;
  */
 public final class SystemPrompt {
 
+    /** About the most characters of unavailable tools listed: the server writes them, the player pays for them. */
+    static final int MAX_UNAVAILABLE_CHARS = 6_000;
+
     private SystemPrompt() {
     }
 
@@ -82,7 +85,7 @@ public final class SystemPrompt {
 
         StringBuilder unavailable = new StringBuilder();
         for (LumenToolEntry tool : catalog.tools()) {
-            if (!tool.available()) {
+            if (!tool.available() && unavailable.length() < MAX_UNAVAILABLE_CHARS) {
                 unavailable.append("- ").append(tool.name()).append(": ").append(tool.unavailableReason())
                         .append('\n');
             }

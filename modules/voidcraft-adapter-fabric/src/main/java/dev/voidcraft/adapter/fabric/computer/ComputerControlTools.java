@@ -111,8 +111,14 @@ final class ComputerControlTools {
             }
             if (state.isPresent() && state.get().state() == ComputerConsoles.State.AUTOMATION
                     && arguments.bool("override_automation").orElse(false)) {
+                if (seat.get() instanceof ComputerSeat.Link link
+                        && !link.links().stillGood(link.link().actor(), tick)) {
+                    return ConsoleActionTool.done(LumenToolStatus.UNAVAILABLE, "The shipboard computer link has"
+                            + " closed; nothing was stood down.");
+                }
                 // Exactly what a crew member's key press at that console does (ADR-0087, ADR-0100), and only on the
-                // speaker's say-so; the claim below is still decided by the pipeline.
+                // speaker's say-so. The gateway stands nothing down unless the claim below would stand on every
+                // count but attendance, and the claim is still decided by the pipeline.
                 gateway.get().yieldRoleTo(held.session(), console, tick);
             }
             return ConsoleActionTool.answer(seat.get().submit(StationCommandKinds.COMMAND_CLAIM_CONSOLE,

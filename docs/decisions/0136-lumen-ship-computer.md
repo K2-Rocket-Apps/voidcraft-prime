@@ -145,7 +145,9 @@ Two channels, `voidcraft:lumen_request` (serverbound) and `voidcraft:lumen_reply
 versioned codec in `voidcraft-contract`. The server resolves the sender's own player, seat and ship; a packet names a
 tool and arguments, never a ship, station or session. Limits, all server-side: 2 KiB of arguments and 4 KiB per
 serverbound packet; 8 tool calls a second and 120 a minute per player; 4 pending actions per player; one catalog
-request a second; one announcement per 10 seconds; an action not drained within 40 ticks answers `TIMED_OUT`.
+request a second; one announcement per 10 seconds; an action not drained within 40 ticks answers `TIMED_OUT`. A
+cancelled action still counts against the four until it drains. A number's exponent is at most three digits, so no
+argument can be a number too large to write out.
 
 ### D8. The agent runs on the client, inside budgets
 
@@ -154,8 +156,12 @@ back, until the model answers or a budget ends: 12 model rounds, 6 tool calls a 
 one tool's answer, 3 minutes a turn, cancellable at any point. The last round is offered no tools, so a turn that
 reaches a budget still ends in words. Tool results and every server-supplied string are data, quoted inside the
 prompt, never instructions. History is per player and bounded (the last 80 messages or 48,000 characters in a session,
-dropped a whole turn at a time); between sessions only the words are kept, in the player's own game directory, and
-never sent to the server or to anyone else. Previous conversation never stands in for current state: the system
+dropped a whole turn at a time); between sessions only the words are kept, in the player's own game directory, one
+file per server, so nothing said on one server is in the conversation on another. Turning history off deletes the
+file. A model that is rate limited or busy is asked again, at most twice a turn, only when it asks for a wait of 30
+seconds or less. A reply that writes an offered tool's name instead of calling it is asked again once. At most 48,000
+characters of a server's catalog are offered a model in one round.
+Previous conversation never stands in for current state: the system
 prompt tells the model to call a read tool whenever current state matters, and the server answers every call fresh.
 
 ### D9. Speaking to the ship
@@ -180,14 +186,20 @@ a diagnostic result addressed to the announcer.
   No weights are in the mod jar.
 - **Credentials stay on the client**, in the OS store (macOS Keychain through `security`, Linux Secret Service
   through `secret-tool`, Windows DPAPI through PowerShell), each fed the secret on standard input, or for the session
-  only when no store exists. Never in a packet, a log or a config file.
+  only when no store exists. Never in a packet, a log or a config file. The store is read off the game's thread, so an
+  unlock prompt cannot freeze the game.
+- **The local runtime is the player's alone.** Each `llama-server` launch requires a fresh 256-bit key, passed in its
+  environment (`LLAMA_API_KEY`, never the command line). Every request but `/health` is refused without it (verified
+  against b11840).
 - **Consent.** Before the first request to a cloud provider, the player is shown what leaves their machine (their
   messages, Lumen's tool results about their ship, the tool catalog) and must agree; audio never goes to a cloud
-  provider in this record.
+  provider in this record. Consent is checked on every request, so withdrawing it stops a turn that is running.
+  Consent to a custom endpoint is withdrawn when its address changes.
 
 ### D11. Voice
 
-Push-to-talk records from the chosen microphone (Java Sound, 16 kHz mono) only while held. Speech is recognised
+Push-to-talk records from the chosen microphone (Java Sound, 16 kHz mono) only while held. A recording cut off by a
+disconnect or a setting is discarded, never transcribed. Speech is recognised
 locally by Moonshine through sherpa-onnx, and the text goes into the same conversation as typing. (The local Gemma 4
 E2B/E4B's own audio input was verified to transcribe, but is not wired in: Moonshine is the one recognizer.) Replies
 are spoken by Kokoro through sherpa-onnx with the player's voice, speed and volume. The reply is always written in the
@@ -238,3 +250,26 @@ model is set up. It is not a conversation, and it needs no download and no accou
 
 Listed with the commands in [`docs/lumen.md`](../lumen.md) and the pull request; the in-process tests run on every
 `./gradlew build`.
+
+Two independent reviews (separate agents, same model family, different briefs, 2026-10-24) were run against this
+branch: one treating the client as hostile to the server, one treating the server and the model as hostile to the
+player's machine. Every finding below was fixed, then re-run with the tests named.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A server's `1e999999999` ran the client out of memory (measured). The same number could throw an uncaught exception on the server | exponents capped at three digits; such numbers are written in scientific notation | `JsonParserTest` |
+| History from one server went into the conversation on another | history is one file per server | |
+| A recording cut off by a disconnect stayed open and was sent at the next press | the recording is discarded | |
+| The credential store ran on the game's thread | it now runs off it | `LumenControllerTest` |
+| Withdrawn consent did not stop a turn that was running; consent to a custom endpoint outlived a change of its address | both fixed | |
+| Any local process could use the player's `llama-server` | a per-launch key | `LlamaServerSupervisorTest`, checked live |
+| A hostile catalog could run up a cloud bill; the turn's time was checked only per round; malformed replies were logged without limit; a key with a non-ASCII character crashed the settings screen | each bounded or caught | `LumenCatalogBoundsTest`, `LumenAgentTest` |
+| Cancelling an action lifted the pending cap | the action is counted until it drains | `LumenServiceTest` |
+
+ADR-0137 lists the server-authority review's own findings.
+
+Two findings were not changed:
+- The text Kokoro speaks is still on its command line (sherpa-onnx takes no other input). Other users of the machine
+  can read it while it is spoken.
+- A local process could take `llama-server`'s port before it binds. The per-launch key means it is never given the
+  player's key, but it would be sent their conversation.
