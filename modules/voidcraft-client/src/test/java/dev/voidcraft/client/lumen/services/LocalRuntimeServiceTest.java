@@ -60,7 +60,8 @@ class LocalRuntimeServiceTest {
         List<LumenServices.LocalRuntime.PlannedFile> plan = service().plan(LocalRuntimeService.WAKE);
         assertEquals(2 + ModelCatalog.MOONSHINE.files().size() + ModelCatalog.KWS_GIGASPEECH.files().size(),
                 plan.size());
-        assertTrue(plan.stream().noneMatch(file -> file.name().equals("model.onnx")), "no Kokoro: it hears, not speaks");
+        assertTrue(plan.stream().noneMatch(file -> file.name().equals("model.onnx")),
+                "no Kokoro: it hears, not speaks");
         assertEquals(4, plan.stream().filter(file -> file.host().equals("www.modelscope.cn")).count());
         // With voice already installed, only the keyword model is left to fetch.
         ModelCatalog.RuntimeBuild sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild).orElseThrow();

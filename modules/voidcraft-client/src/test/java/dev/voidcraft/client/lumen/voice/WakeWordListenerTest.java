@@ -122,7 +122,8 @@ class WakeWordListenerTest {
             recognizer.answer(i, "The luminous nebula is beautiful.");
         }
         assertEquals(WakeWordListener.FALSE_WAKE_LIMIT, listener.falseWakes());
-        assertTrue(heard.log.stream().noneMatch(line -> line.startsWith("order:")), "no stranger's sentence is an order");
+        assertTrue(heard.log.stream().noneMatch(line -> line.startsWith("order:")),
+                "no stranger's sentence is an order");
         assertTrue(heard.last().startsWith("notice:The wake word woke 3 times"), heard.last());
         assertTrue(listener.status().startsWith("paused after false wakes"), listener.status());
         say(join(speech(800), silent(1_000)));

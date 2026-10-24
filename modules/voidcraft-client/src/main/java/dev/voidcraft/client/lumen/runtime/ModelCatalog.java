@@ -356,8 +356,8 @@ public final class ModelCatalog {
      * {@code sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2} in sherpa-onnx's {@code kws-models} GitHub
      * release. The release is a bzip2 tar, which {@link Archives} does not read, so the three model files and their
      * tokens are fetched one by one from ModelScope at a pinned commit; on 2026-10-24 each one's SHA-256 there matched
-     * the same file inside the GitHub release archive (archive SHA-256 {@code f170013b...b6561a}). Only the int8 encoder
-     * and joiner and the float decoder are taken, which is the combination sherpa-onnx's own KWS examples run.
+     * the same file inside the GitHub release archive (archive SHA-256 {@code f170013b...b6561a}). Only the int8
+     * encoder and joiner and the float decoder are taken, which is the combination sherpa-onnx's own KWS examples run.
      */
     public static final ModelEntry KWS_GIGASPEECH;
 

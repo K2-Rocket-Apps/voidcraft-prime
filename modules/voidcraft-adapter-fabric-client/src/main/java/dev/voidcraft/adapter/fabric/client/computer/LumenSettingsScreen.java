@@ -407,8 +407,8 @@ public final class LumenSettingsScreen extends Screen {
                         (button, on) -> apply(settings.withVoice(settings.voice().withSubtitles(on)))));
         // Issue #522: the wake word. Turning it off closes the microphone on the next client tick.
         addRenderableWidget(CycleButton.onOffBuilder(v.wakeWord())
-                .create(left + 164, y + 78, 156, 20, Component.translatable("screen.voidcraft.lumen_settings.wake_word"),
-                        (button, on) -> {
+                .create(left + 164, y + 78, 156, 20,
+                        Component.translatable("screen.voidcraft.lumen_settings.wake_word"), (button, on) -> {
                             apply(settings.withVoice(settings.voice().withWakeWord(on)));
                             plan = List.of();
                             rebuildWidgets();

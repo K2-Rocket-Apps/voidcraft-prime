@@ -14,8 +14,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The ship computer's client half (ADR-0136 D7, D8, D11): its channel, the Computer Station's screen, and two keys:
- * {@code G} opens Lumen from the deck or over any console, {@code B} is push-to-talk. Both can be rebound. The wake word
- * (Issue #522) is ticked here too, just before push-to-talk.
+ * {@code G} opens Lumen from the deck or over any console, {@code B} is push-to-talk. Both can be rebound. The wake
+ * word (Issue #522) is ticked here too, just before push-to-talk.
  */
 public final class LumenClientRegistrations {
 

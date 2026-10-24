@@ -18,7 +18,8 @@ class WakeWordTest {
         assertEquals(Optional.of("raised shields."), WakeWord.order("Lumen raised shields."));
         assertEquals(Optional.of("set course for the station."),
                 WakeWord.order("Ok, lumen, set course for the station."));
-        assertEquals(Optional.of("set course for the station."), WakeWord.order("OK, Lumen set course for the station."));
+        assertEquals(Optional.of("set course for the station."),
+                WakeWord.order("OK, Lumen set course for the station."));
         assertEquals(Optional.of("that course for the station."),
                 WakeWord.order("Okay, lumens that course for the station."));
         assertEquals(Optional.of(""), WakeWord.order("Lumen."));
@@ -50,7 +51,7 @@ class WakeWordTest {
     }
 
     @Test
-    @DisplayName("a word is the wake word within one edit, plural or possessive, or as the recognizer is known to write it")
+    @DisplayName("a word is the wake word within one edit, plural or possessive, or as the recognizer writes it")
     void spellings() {
         for (String word : new String[] {"lumen", "lumin", "lumon", "luman", "lumens", "lumens", "lemon", "looman"}) {
             assertTrue(WakeWord.isWakeWord(word), word);
