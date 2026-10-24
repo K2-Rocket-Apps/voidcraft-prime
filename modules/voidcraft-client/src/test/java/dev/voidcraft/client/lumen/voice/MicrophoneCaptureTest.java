@@ -141,6 +141,60 @@ class MicrophoneCaptureTest {
         assertEquals(Pcm.empty(16_000), capture.stop());
     }
 
+    @Test
+    @DisplayName("a continuous capture hands every read to its sink at 16 kHz and keeps nothing")
+    void streams() throws Exception {
+        short[] speech = VoiceFakes.tone(48_000, 440, 0.4, 48_000);
+        Microphones microphones = new Microphones(48_000, 1, VoiceFakes.frames(speech), 0);
+        MicrophoneCapture capture = new MicrophoneCapture(microphones);
+        java.util.List<short[]> reads = new CopyOnWriteArrayList<>();
+        assertTrue(capture.stream(reads::add).available());
+        assertTrue(capture.capturing());
+        VoiceFakes.await(() -> reads.stream().mapToInt(read -> read.length).sum() >= 16_000, "a second has arrived");
+        assertEquals(Pcm.empty(16_000), capture.stop(), "a stream keeps nothing to hand over");
+        short[] joined = new short[reads.stream().mapToInt(read -> read.length).sum()];
+        int at = 0;
+        for (short[] read : reads) {
+            System.arraycopy(read, 0, joined, at, read.length);
+            at += read.length;
+        }
+        assertEquals(16_000, joined.length, "one second in, one second out, read by read");
+        assertEquals(0.4, VoiceFakes.amplitudeAt(joined, 16_000, 440), 0.02, "the tone survives the reads");
+        assertTrue(microphones.line.closed);
+        assertFalse(capture.capturing());
+    }
+
+    @Test
+    @DisplayName("a continuous capture whose device fails stops reporting that it captures")
+    void streamDeviceFails() throws Exception {
+        MicrophoneCapture capture = new MicrophoneCapture(format -> new MicrophoneCapture.CaptureLine() {
+            @Override
+            public void start() {
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) {
+                throw new IllegalStateException("unplugged");
+            }
+
+            @Override
+            public int available() {
+                return 0;
+            }
+
+            @Override
+            public void stop() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        assertTrue(capture.stream(frames -> { }).available());
+        VoiceFakes.await(() -> !capture.capturing(), "the failure is seen");
+        capture.stop();
+    }
+
     /** Refuses every format but one, and serves recorded frames in that one. */
     private static final class Microphones implements MicrophoneCapture.LineFactory {
 

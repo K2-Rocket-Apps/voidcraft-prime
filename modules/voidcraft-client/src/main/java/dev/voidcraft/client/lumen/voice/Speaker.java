@@ -174,6 +174,16 @@ public final class Speaker {
         return speak(PREVIEW_LINE, settings.withEnabled(true));
     }
 
+    /**
+     * Whether a reply is being made or heard: from {@link #speak} until its last clip has played, been stopped or
+     * failed. The wake word listens to nothing while this holds, so Lumen cannot wake itself (ADR-0138).
+     *
+     * @return whether a reply is under way
+     */
+    public synchronized boolean speaking() {
+        return current != null;
+    }
+
     /** Stops the current reply at once, if there is one. */
     public void cancel() {
         Run run;

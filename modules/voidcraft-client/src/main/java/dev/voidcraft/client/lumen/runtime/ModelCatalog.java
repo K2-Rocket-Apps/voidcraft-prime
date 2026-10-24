@@ -68,7 +68,9 @@ public final class ModelCatalog {
         /** A text-to-speech voice sherpa-onnx speaks with. */
         SPEECH_SYNTHESIS,
         /** A speech recognizer sherpa-onnx transcribes with. */
-        SPEECH_RECOGNITION
+        SPEECH_RECOGNITION,
+        /** A keyword spotter sherpa-onnx listens for the wake word with. */
+        KEYWORD_SPOTTING
     }
 
     /**
@@ -315,6 +317,7 @@ public final class ModelCatalog {
         Map<String, String> named = Map.of(
                 "sherpa-onnx-offline-tts", programs + platform.executable("sherpa-onnx-offline-tts"),
                 "sherpa-onnx-offline", programs + platform.executable("sherpa-onnx-offline"),
+                "sherpa-onnx-keyword-spotter", programs + platform.executable("sherpa-onnx-keyword-spotter"),
                 "sherpa-onnx-version", programs + platform.executable("sherpa-onnx-version"));
         return new RuntimeBuild("sherpa-onnx-" + SHERPA_VERSION + "-" + platform.id(), "sherpa-onnx", SHERPA_VERSION,
                 platform, Accelerator.CPU, List.of(bin, core), named, "sherpa_onnx/lib");
@@ -346,6 +349,17 @@ public final class ModelCatalog {
 
     /** Moonshine base English speech recognizer, int8, for sherpa-onnx. */
     public static final ModelEntry MOONSHINE;
+
+    /**
+     * The k2-fsa English keyword-spotting zipformer (GigaSpeech, 3.3M parameters) that listens for the wake word
+     * (Issue #522, ADR-0138). Its author, Wei Kang ({@code pkufool} of k2-fsa), publishes it on ModelScope and as
+     * {@code sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2} in sherpa-onnx's {@code kws-models} GitHub
+     * release. The release is a bzip2 tar, which {@link Archives} does not read, so the three model files and their
+     * tokens are fetched one by one from ModelScope at a pinned commit; on 2026-10-24 each one's SHA-256 there matched
+     * the same file inside the GitHub release archive (archive SHA-256 {@code f170013b...b6561a}). Only the int8 encoder
+     * and joiner and the float decoder are taken, which is the combination sherpa-onnx's own KWS examples run.
+     */
+    public static final ModelEntry KWS_GIGASPEECH;
 
     /**
      * E2B's resident memory, measured: {@code LlamaServerSupervisor} running b11840 with {@code -c 8192 -t 2} on the
@@ -423,9 +437,26 @@ public final class ModelCatalog {
                         hf(moonshine, moonshineCommit, "LICENSE", 1_071L,
                                 "29f60769d1779eb7e196d96b8d2dd471d0263cf8200c79e55c0c00183971ee1b", "MIT")),
                 Optional.empty(), Optional.empty(), 448 * MIB, false, false, 0, "MIT");
+
+        String kws = "pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
+        String kwsCommit = "1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9";
+        // Peak resident memory measured at 52 MiB spotting a 3 s clip on 1 thread (sherpa-onnx 2.0.0, Linux x64, about
+        // 1.0 s of processor time a run, nearly all of it the model's load); rounded up to 64.
+        KWS_GIGASPEECH = new ModelEntry("kws-zipformer-gigaspeech-3.3m", "Wake word (KWS zipformer, English)",
+                Kind.KEYWORD_SPOTTING, "modelscope.cn/" + kws + "@" + kwsCommit, List.of(
+                        modelScope(kws, kwsCommit, "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", 4_807_159L,
+                                "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678", "Apache-2.0"),
+                        modelScope(kws, kwsCommit, "decoder-epoch-12-avg-2-chunk-16-left-64.onnx", 1_063_189L,
+                                "f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3", "Apache-2.0"),
+                        modelScope(kws, kwsCommit, "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", 163_380L,
+                                "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c", "Apache-2.0"),
+                        modelScope(kws, kwsCommit, "tokens.txt", 5_006L,
+                                "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53", "Apache-2.0")),
+                Optional.empty(), Optional.empty(), 64 * MIB, false, false, 0, "Apache-2.0");
     }
 
-    private static final List<ModelEntry> MODELS = List.of(GEMMA_4_E2B, GEMMA_4_E4B, GEMMA_4_12B, KOKORO, MOONSHINE);
+    private static final List<ModelEntry> MODELS = List.of(GEMMA_4_E2B, GEMMA_4_E4B, GEMMA_4_12B, KOKORO, MOONSHINE,
+            KWS_GIGASPEECH);
 
     private static ModelEntry language(String id, String name, String repo, String commit, CatalogFile weights,
             CatalogFile projector, long ramBytes, boolean audio) {
@@ -441,6 +472,12 @@ public final class ModelCatalog {
     private static CatalogFile hf(String repo, String commit, String file, long size, String sha256, String licence) {
         return new CatalogFile(file, URI.create("https://huggingface.co/" + repo + "/resolve/" + commit + "/" + file),
                 size, sha256, licence);
+    }
+
+    private static CatalogFile modelScope(String repo, String commit, String file, long size, String sha256,
+            String licence) {
+        return new CatalogFile(file, URI.create("https://www.modelscope.cn/models/" + repo + "/resolve/" + commit + "/"
+                + file), size, sha256, licence);
     }
 
     private static void requireId(String id) {

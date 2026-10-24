@@ -103,12 +103,14 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      * @param speed 0.5 to 2.0
      * @param volume 0.0 to 1.0
      * @param subtitles whether spoken replies are also shown as text
+     * @param wakeWord whether saying "Lumen" aboard starts listening, without the push-to-talk key (Issue #522,
+     *     ADR-0138); it keeps the microphone open while the player is aboard a ship whose computer works
      */
     public record Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
-            boolean subtitles) {
+            boolean subtitles, boolean wakeWord) {
 
-        /** Voice off, push-to-talk off: both need the local speech runtime. */
-        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true);
+        /** Voice off, push-to-talk off, wake word off: all three need the local speech runtime. */
+        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true, false);
 
         public Voice {
             voiceId = clean(voiceId);
@@ -121,6 +123,47 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
             if (!(volume >= 0.0 && volume <= 1.0)) {
                 throw new IllegalArgumentException("volume must be 0.0 to 1.0");
             }
+        }
+
+        /** The settings as they were before the wake word: it stays off. */
+        public Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
+                boolean subtitles) {
+            this(speak, pushToTalk, voiceId, speed, volume, subtitles, false);
+        }
+
+        /** @return these settings with replies spoken or not */
+        public Voice withSpeak(boolean next) {
+            return new Voice(next, pushToTalk, voiceId, speed, volume, subtitles, wakeWord);
+        }
+
+        /** @return these settings with push-to-talk on or off */
+        public Voice withPushToTalk(boolean next) {
+            return new Voice(speak, next, voiceId, speed, volume, subtitles, wakeWord);
+        }
+
+        /** @return these settings with another voice */
+        public Voice withVoiceId(String next) {
+            return new Voice(speak, pushToTalk, next, speed, volume, subtitles, wakeWord);
+        }
+
+        /** @return these settings with another speed */
+        public Voice withSpeed(double next) {
+            return new Voice(speak, pushToTalk, voiceId, next, volume, subtitles, wakeWord);
+        }
+
+        /** @return these settings with another volume */
+        public Voice withVolume(double next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, next, subtitles, wakeWord);
+        }
+
+        /** @return these settings with captions on or off */
+        public Voice withSubtitles(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, next, wakeWord);
+        }
+
+        /** @return these settings with the wake word on or off */
+        public Voice withWakeWord(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, next);
         }
     }
 

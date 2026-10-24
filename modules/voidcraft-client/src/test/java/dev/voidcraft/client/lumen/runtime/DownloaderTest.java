@@ -339,15 +339,17 @@ class DownloaderTest {
     }
 
     @Test
-    @DisplayName("the allowlist is exact hosts plus subdomains of the two Hugging Face domains")
+    @DisplayName("the allowlist is exact hosts plus subdomains of the two Hugging Face domains and ModelScope's")
     void allowlist() {
         for (String host : List.of("github.com", "objects.githubusercontent.com",
                 "release-assets.githubusercontent.com", "huggingface.co", "files.pythonhosted.org",
-                "cdn-lfs.huggingface.co", "us.aws.cdn.hf.co", "cas-bridge.xethub.hf.co", "GitHub.com")) {
+                "cdn-lfs.huggingface.co", "us.aws.cdn.hf.co", "cas-bridge.xethub.hf.co", "GitHub.com",
+                "www.modelscope.cn", "cdn-lfs-cn-1.modelscope.cn")) {
             assertTrue(Downloader.allowedHost(host), host);
         }
         for (String host : List.of("evilgithub.com", "github.com.evil.example", "huggingface.co.", "evilhf.co",
-                "hf.co", "pythonhosted.org", "raw.githubusercontent.com", "", "xhuggingface.co")) {
+                "hf.co", "pythonhosted.org", "raw.githubusercontent.com", "", "xhuggingface.co", "modelscope.cn",
+                "evilmodelscope.cn", "modelscope.cn.evil.example")) {
             assertFalse(Downloader.allowedHost(host), host);
         }
     }

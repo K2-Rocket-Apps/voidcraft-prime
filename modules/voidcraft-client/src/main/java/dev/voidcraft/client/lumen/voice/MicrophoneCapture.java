@@ -30,6 +30,11 @@ import javax.sound.sampled.TargetDataLine;
  * machine that cannot record. That includes a {@link LinkageError}, which is how a Java runtime without its Java
  * Sound native library answers the first touch of {@link AudioSystem}.
  *
+ * <p><b>Continuous capture.</b> The wake word (Issue #522, ADR-0138) listens with {@link #stream(FrameSink)}: the same
+ * line and formats, but every read is handed at once, as {@value #TARGET_RATE} Hz mono, to a sink rather than kept,
+ * and there is no length limit. Nothing is kept here; the sink decides what is worth holding. A device that fails
+ * mid-stream ends the stream, which {@link #capturing()} then reports.
+ *
  * <p>The line sits behind {@link LineFactory} so tests feed it recorded audio; {@link #systemLines(String)} is the
  * real one.
  */
@@ -69,6 +74,17 @@ public final class MicrophoneCapture {
 
         /** Releases the device. */
         void close();
+    }
+
+    /** Receives a continuous capture's audio, on the capture's own thread. */
+    @FunctionalInterface
+    public interface FrameSink {
+
+        /**
+         * @param samples the next stretch of audio, {@value MicrophoneCapture#TARGET_RATE} Hz mono, the sink's own to
+         *     keep
+         */
+        void frames(short[] samples);
     }
 
     /** Opens capture lines. */
@@ -192,6 +208,21 @@ public final class MicrophoneCapture {
      * @return ready, or unavailable with every format's refusal
      */
     public synchronized AudioAvailability start() {
+        return open(null);
+    }
+
+    /**
+     * Starts a continuous capture that hands every read to a sink and keeps nothing, until {@link #stop()}. Starting
+     * while a capture of either kind runs keeps that capture.
+     *
+     * @param sink where the audio goes
+     * @return ready, or unavailable with every format's refusal
+     */
+    public synchronized AudioAvailability stream(FrameSink sink) {
+        return open(Objects.requireNonNull(sink, "sink"));
+    }
+
+    private AudioAvailability open(FrameSink sink) {
         if (session != null) {
             return AudioAvailability.ready();
         }
@@ -215,7 +246,7 @@ public final class MicrophoneCapture {
                     closeQuietly(line);
                     continue;
                 }
-                Session started = new Session(line, format);
+                Session started = new Session(line, format, sink);
                 Thread reader = threads.newThread(() -> pump(started));
                 started.reader = reader;
                 session = started;
@@ -255,9 +286,9 @@ public final class MicrophoneCapture {
         return Resampler.resample(heard, TARGET_RATE);
     }
 
-    /** @return whether a recording is running and has not reached its limit */
+    /** @return whether a recording is running, has not reached its limit, and its device has not failed */
     public synchronized boolean capturing() {
-        return session != null && !limitReached;
+        return session != null && !limitReached && !session.ended;
     }
 
     /** @return whether the current or last recording stopped itself at {@value #MAX_MILLIS} ms */
@@ -287,11 +318,16 @@ public final class MicrophoneCapture {
         } catch (RuntimeException e) {
             // A device unplugged mid-sentence: the recording keeps what it had, and stop() hands that over.
             recording.stopRequested = true;
+        } finally {
+            recording.ended = true;
         }
     }
 
     /** Reads once; -1 when the recording is full, which stops the line. */
     private int read(Session recording, byte[] chunk, int want) {
+        if (recording.sink != null) {
+            return stream(recording, chunk, want - want % recording.frameBytes);
+        }
         int room = recording.maxBytes - recording.captured.size();
         int length = Math.min(want, room);
         length -= length % recording.frameBytes;
@@ -306,6 +342,23 @@ public final class MicrophoneCapture {
             level = Pcm.rms(toMono(chunk, read, recording.format), 0, read / recording.frameBytes);
         } else if (!recording.stopRequested) {
             // A line that returns nothing without blocking would otherwise spin this thread.
+            sleepBriefly();
+        }
+        return read;
+    }
+
+    /** Reads once for a continuous capture and hands what was read to its sink, resampled; nothing is kept. */
+    private int stream(Session recording, byte[] chunk, int length) {
+        int read = recording.line.read(chunk, 0, length);
+        if (read > 0) {
+            short[] mono = toMono(chunk, read, recording.format);
+            level = Pcm.rms(mono, 0, mono.length);
+            short[] frames = Resampler.resample(Pcm.wrap((int) recording.format.getSampleRate(), mono), TARGET_RATE)
+                    .array();
+            if (frames.length > 0) {
+                recording.sink.frames(frames);
+            }
+        } else if (!recording.stopRequested) {
             sleepBriefly();
         }
         return read;
@@ -388,12 +441,15 @@ public final class MicrophoneCapture {
         final int chunkBytes;
         final int maxBytes;
         final ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        final FrameSink sink;
         volatile boolean stopRequested;
+        volatile boolean ended;
         Thread reader;
 
-        Session(CaptureLine line, AudioFormat format) {
+        Session(CaptureLine line, AudioFormat format, FrameSink sink) {
             this.line = line;
             this.format = format;
+            this.sink = sink;
             this.frameBytes = format.getFrameSize();
             int rate = (int) format.getSampleRate();
             this.chunkBytes = Math.max(1, rate / 20) * frameBytes;

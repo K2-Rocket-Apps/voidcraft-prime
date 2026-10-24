@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Lumen's settings, kept on the player's machine (ADR-0136 D10 to D12): where answers come from (the typed console
  * alone, a local model, or a cloud provider the player consented to), the API key, the local runtime and its download,
- * the voice, and how Lumen speaks. Nothing here is sent to a server.
+ * the voice and the wake word (Issue #522), and how Lumen speaks. Nothing here is sent to a server.
  *
  * <p><b>Consent.</b> A cloud provider is used only after the player has read what is sent and agreed, per provider. The
  * text says what leaves the machine (the conversation, and tool answers describing what the player's own station can
@@ -82,6 +82,8 @@ public final class LumenSettingsScreen extends Screen {
     private double downloadFraction;
     private String downloadLine = "";
     private final List<String> body = new ArrayList<>();
+    /** Whether the wake word's files are installed, as of the last time the widgets were built. */
+    private boolean wakeReady;
 
     /**
      * @param parent where to come back to
@@ -322,18 +324,20 @@ public final class LumenSettingsScreen extends Screen {
         body.add(1, "Runtime: " + runtime.get().status() + "   (* = recommended for this machine)");
     }
 
-    /** The speech runtime's download: shown file by file, fetched only on approval, as a model's is. */
-    private void speechPlan(int left, int y, LumenServices.LocalRuntime runtime) {
-        String speech = "speech";
-        if (!planFor.equals(speech) || plan.isEmpty()) {
-            plan = runtime.plan(speech);
-            planFor = speech;
+    /**
+     * A speech download, the speech runtime's ({@code speech}) or the wake word's ({@code wake}): shown file by file,
+     * fetched only on approval, as a model's is.
+     */
+    private void downloadPlan(int left, int y, LumenServices.LocalRuntime runtime, String planId, String what) {
+        if (!planFor.equals(planId) || plan.isEmpty()) {
+            plan = runtime.plan(planId);
+            planFor = planId;
         }
         if (plan.isEmpty()) {
             return;
         }
         long total = plan.stream().mapToLong(LumenServices.LocalRuntime.PlannedFile::bytes).sum();
-        body.add("Speech needs these files (" + megabytes(total) + "), each checked against its published SHA-256:");
+        body.add(what + " needs these files (" + megabytes(total) + "), each checked against its published SHA-256:");
         for (LumenServices.LocalRuntime.PlannedFile file : plan) {
             body.add("  " + file.name() + " - " + megabytes(file.bytes()) + " from " + file.host() + " ("
                     + file.licence() + ")");
@@ -345,7 +349,7 @@ public final class LumenSettingsScreen extends Screen {
                         download.cancel();
                         return;
                     }
-                    startDownload(runtime, speech);
+                    startDownload(runtime, planId);
                 }).accent(download == null ? 0x7CE38B : 0xFF8A65).bounds(left, y, 320, 20).build());
     }
 
@@ -371,14 +375,10 @@ public final class LumenSettingsScreen extends Screen {
         LumenSettings.Voice v = settings.voice();
         addRenderableWidget(CycleButton.onOffBuilder(v.speak())
                 .create(left, y, 156, 20, Component.translatable("screen.voidcraft.lumen_settings.speak"),
-                        (button, on) -> apply(settings.withVoice(new LumenSettings.Voice(on, settings.voice()
-                                .pushToTalk(), settings.voice().voiceId(), settings.voice().speed(),
-                                settings.voice().volume(), settings.voice().subtitles())))));
+                        (button, on) -> apply(settings.withVoice(settings.voice().withSpeak(on)))));
         addRenderableWidget(CycleButton.onOffBuilder(v.pushToTalk())
                 .create(left + 164, y, 156, 20, Component.translatable("screen.voidcraft.lumen_settings.ptt"),
-                        (button, on) -> apply(settings.withVoice(new LumenSettings.Voice(settings.voice().speak(), on,
-                                settings.voice().voiceId(), settings.voice().speed(), settings.voice().volume(),
-                                settings.voice().subtitles())))));
+                        (button, on) -> apply(settings.withVoice(settings.voice().withPushToTalk(on)))));
         List<LumenServices.Voice.Choice> voices = runtime.map(LumenServices.Voice::voices).orElse(List.of());
         if (!voices.isEmpty()) {
             LumenServices.Voice.Choice chosen = voices.stream().filter(c -> c.id().equals(v.voiceId())).findFirst()
@@ -386,40 +386,53 @@ public final class LumenSettingsScreen extends Screen {
             addRenderableWidget(CycleButton.<LumenServices.Voice.Choice>builder(choice -> Component.literal(
                     choice.name())).withValues(voices).withInitialValue(chosen)
                     .create(left, y + 26, 220, 20, Component.translatable("screen.voidcraft.lumen_settings.voice"),
-                            (button, choice) -> apply(settings.withVoice(new LumenSettings.Voice(
-                                    settings.voice().speak(), settings.voice().pushToTalk(), choice.id(),
-                                    settings.voice().speed(), settings.voice().volume(),
-                                    settings.voice().subtitles())))));
+                            (button, choice) -> apply(settings.withVoice(settings.voice().withVoiceId(choice.id())))));
             addRenderableWidget(HoloButton.holo(Component.translatable("screen.voidcraft.lumen_settings.preview"),
                     button -> runtime.get().preview(settings.voice())).bounds(left + 226, y + 26, 94, 20).build());
         }
         addRenderableWidget(new Slider(left, y + 52, 156, "screen.voidcraft.lumen_settings.speed",
                 (v.speed() - 0.5) / 1.5, value -> {
                     double speed = Math.round((0.5 + value * 1.5) * 20) / 20.0;
-                    LumenSettings.Voice now = settings.voice();
-                    apply(settings.withVoice(new LumenSettings.Voice(now.speak(), now.pushToTalk(), now.voiceId(),
-                            speed, now.volume(), now.subtitles())));
+                    apply(settings.withVoice(settings.voice().withSpeed(speed)));
                     return String.format(Locale.ROOT, "%.2fx", speed);
                 }));
         addRenderableWidget(new Slider(left + 164, y + 52, 156, "screen.voidcraft.lumen_settings.volume", v.volume(),
                 value -> {
                     double volume = Math.round(value * 100) / 100.0;
-                    LumenSettings.Voice now = settings.voice();
-                    apply(settings.withVoice(new LumenSettings.Voice(now.speak(), now.pushToTalk(), now.voiceId(),
-                            now.speed(), volume, now.subtitles())));
+                    apply(settings.withVoice(settings.voice().withVolume(volume)));
                     return Math.round(volume * 100) + "%";
                 }));
         addRenderableWidget(CycleButton.onOffBuilder(v.subtitles())
                 .create(left, y + 78, 156, 20, Component.translatable("screen.voidcraft.lumen_settings.subtitles"),
-                        (button, on) -> apply(settings.withVoice(new LumenSettings.Voice(settings.voice().speak(),
-                                settings.voice().pushToTalk(), settings.voice().voiceId(), settings.voice().speed(),
-                                settings.voice().volume(), on)))));
-        body.add(runtime.flatMap(LumenServices.Voice::unavailable).map(reason -> "Voice is not ready: " + reason)
+                        (button, on) -> apply(settings.withVoice(settings.voice().withSubtitles(on)))));
+        // Issue #522: the wake word. Turning it off closes the microphone on the next client tick.
+        addRenderableWidget(CycleButton.onOffBuilder(v.wakeWord())
+                .create(left + 164, y + 78, 156, 20, Component.translatable("screen.voidcraft.lumen_settings.wake_word"),
+                        (button, on) -> {
+                            apply(settings.withVoice(settings.voice().withWakeWord(on)));
+                            plan = List.of();
+                            rebuildWidgets();
+                        }));
+        Optional<String> voiceMissing = runtime.flatMap(LumenServices.Voice::unavailable);
+        body.add(voiceMissing.map(reason -> "Voice is not ready: " + reason)
                 .orElse("Voice runs on this machine, outside the game: speech is transcribed locally and only the"
                         + " words go to your model. Hold B (rebindable) to talk."));
+        Optional<String> wakeMissing = runtime.isEmpty() ? Optional.of("voice is not available in this client.")
+                : runtime.get().wakeUnavailable();
+        wakeReady = wakeMissing.isEmpty();
+        if (v.wakeWord() && wakeMissing.isPresent()) {
+            body.add("Wake word is not ready: " + wakeMissing.get());
+        }
+        body.add("With the wake word on, say \"Lumen\" aboard your ship, alone or before an order (\"Lumen, raise"
+                + " shields\"). The microphone stays open only while you are aboard a ship whose computer works, and"
+                + " is heard only on this machine: a small keyword model listens for the name, and nothing is sent"
+                + " anywhere. It never listens while Lumen is speaking. Push-to-talk still works.");
         Optional<LumenServices.LocalRuntime> local = LumenClient.get().local();
-        if (local.isPresent() && runtime.flatMap(LumenServices.Voice::unavailable).isPresent()) {
-            speechPlan(left, y + 104, local.get());
+        // The wake word's plan holds only what hearing needs; spoken replies' own download follows it if wanted.
+        if (local.isPresent() && v.wakeWord() && wakeMissing.isPresent()) {
+            downloadPlan(left, y + 104, local.get(), "wake", "The wake word");
+        } else if (local.isPresent() && voiceMissing.isPresent()) {
+            downloadPlan(left, y + 104, local.get(), "speech", "Speech");
         }
     }
 
@@ -475,6 +488,11 @@ public final class LumenSettingsScreen extends Screen {
         if (download != null) {
             HoloChrome.bar(graphics, left + 10, height - 62, 320, 6, (int) (320 * downloadFraction), 0xFF7CE38B);
             graphics.drawString(font, downloadLine, left + 10, height - 54, 0xFFEAF6FF, false);
+        } else if (tab == Tab.VOICE && settings.voice().wakeWord()) {
+            // Live, unlike the text above: whether the microphone is open for the wake word, and why not.
+            LumenClient.get().voice().filter(voice -> wakeReady).ifPresent(voice ->
+                    graphics.drawString(font, font.plainSubstrByWidth("Wake word: " + voice.wakeStatus(), 320),
+                            left + 10, height - 56, voice.wakeListening() ? 0xFF7CE38B : 0xFFFFC46B, false));
         }
         if (!message.isEmpty()) {
             graphics.drawString(font, message, left + 10, height - 42, 0xFF7FE6FF, false);

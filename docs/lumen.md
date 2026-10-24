@@ -2,9 +2,9 @@
 
 Lumen is the ship's computer: a conversational assistant that reads your ship and commands it through the same
 consoles, controls and server checks a crew uses. It is designed in
-[ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client) and
+[ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client),
 [ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (whole-ship control and the
-shipboard link).
+shipboard link) and [ADR-0138](decisions/0138-lumen-wake-word.md) (the wake word).
 
 Lumen never has authority of its own. Every action is your own request, from your own station, decided by the server
 exactly as a key press would be. A model only chooses which request to make.
@@ -51,7 +51,7 @@ beams. Each step is one audited command; each answer is shown in the chat.
 
 ## The shipboard computer link
 
-Aboard your ship but not seated, press **G** (or push-to-talk) and Lumen opens a *link*: a remote session at the ship's
+Aboard your ship but not seated, press **G** (or push-to-talk, or say the wake word) and Lumen opens a *link*: a remote session at the ship's
 Computer Station, held only while you are aboard. The link is closed:
 
 - within a second of you leaving the ship, dying, the station going or the computer going offline;
@@ -66,6 +66,7 @@ above. Server operators switch links off with `link=false` in `config/voidcraft-
 
 - **G** opens Lumen from the deck, or over any console without closing it.
 - **B** is push-to-talk, once you turn it on in Lumen's settings.
+- **"Lumen"** wakes it hands-free, once you turn on **Enable Wake Word** (see [The wake word](#the-wake-word)).
 - Both keys can be rebound under *Voidcraft: Lumen ship computer*.
 
 What Lumen can do depends on where you are:
@@ -124,6 +125,7 @@ file name does not reveal it.
 - **Local**: runs Gemma 4 through `llama-server`, outside the game (see below).
 - **Voice**:
   - Spoken replies, push-to-talk, the voice, speed (0.5x to 2.0x), volume, subtitles and a preview.
+  - **Enable Wake Word** (off by default), with its own download and a live status line.
 - **General**:
   - The computer's name, how it addresses you, its tone, your standing instructions, alerts aloud, and keeping history.
 
@@ -144,6 +146,46 @@ times slower on a CPU.
 
 Speech recognition (Moonshine through sherpa-onnx) and speech synthesis (Kokoro through sherpa-onnx) run on your
 machine, outside the game. Only the transcript of what you said goes to your model; no audio leaves your machine.
+
+## The wake word
+
+With **Enable Wake Word** on (Lumen's settings, Voice), you need not hold B. Aboard your ship, say **"Lumen"**:
+
+- **"Lumen, raise shields."** The words after the name are the order, as if you had said them with push-to-talk.
+- **"Lumen."** On its own, the action bar says Lumen is listening, and whatever you say in the next six seconds is the
+  order.
+- **"OK, Lumen, …"** or **"Hey Lumen, …"** works too. The name must come first, after at most two such words.
+
+When it listens:
+
+- Only while you are aboard a ship whose computer is operational. Anywhere else the microphone is closed.
+- Not while you hold push-to-talk, which works exactly as before and has the microphone while it is held.
+- Never while Lumen is speaking, nor for a moment after, so its own replies, announcements and alerts cannot wake it.
+  You cannot interrupt Lumen by voice; push-to-talk still cuts it off.
+
+Everything happens on your machine. A small keyword model listens for the name (sherpa-onnx's keyword spotter, run as
+its own program outside the game, like Moonshine and Kokoro). When it hears something like "Lumen", Moonshine
+transcribes the sentence. The sentence is used only if it really starts with "Lumen". No audio is sent anywhere, and
+the only file written is a temporary clip each check reads, which is deleted straight after.
+
+**The download.** The wake word needs the keyword model, about 6 MB: four files from the model author's ModelScope
+repository, each checked against its published SHA-256. It also needs the speech runtime and Moonshine, if you do not
+have them yet. Turning the setting on shows the files on the Voice tab, and nothing is fetched until you press
+*Approve download*.
+
+**When it goes wrong:**
+
+- **A microphone that will not open, or is unplugged.** Lumen says so once in its chat and tries again every 30
+  seconds; push-to-talk and typing keep working.
+- **Something that only sounded like "Lumen".** "Luminous" is the usual culprit. It is ignored, and counted on the
+  status line. Three in a minute rest the wake word for 30 seconds, with a note in the chat.
+- **The spotter failing three times in a row.** The microphone is closed until the next retry.
+- **Turning it off.** The microphone closes within a tick, and anything heard but not yet acted on is dropped.
+
+**What it costs.** Nothing in silence. Each sentence it checks costs about a second of one processor core, at most
+one at a time and at least 1.5 seconds apart.
+
+The wake word is always "Lumen", even if you rename the computer.
 
 ## Alerts
 
@@ -269,6 +311,11 @@ fit-out's scope.
   - The agent loop against a fake model and fake tools: `LumenAgentTest`.
   - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
     downloads, the credential stores against fake processes, and voice against fake audio.
+  - The wake word ([ADR-0138](decisions/0138-lumen-wake-word.md)): `WakeWordTest`, `UtteranceDetectorTest`,
+    `SherpaKeywordSpotterTest` and `WakeWordListenerTest`.
+- **By hand, against the real programs** (ADR-0138 D5): the real keyword spotter and Moonshine on 36 utterances in
+  four Kokoro voices, clean and with noise added, to choose the keyword's boost and threshold. 21 of 24 wake words
+  were heard, and every false wake was "luminous", which the transcript check refuses.
   - The built-in hulls' fit-out (see above).
 - **Live against a real model** (not part of `build`):
   - `./gradlew lumenLiveEval` runs the real server tool catalog, behind the real `LumenService` gate, against a
@@ -306,10 +353,11 @@ What has **not** been verified:
 - In a real game client:
   - the Computer Station screen;
   - the overlay over a console;
-  - push-to-talk.
+  - push-to-talk;
+  - the wake word, its Voice tab and its hand-over to push-to-talk.
 - On a real machine's credential store: macOS Keychain, Secret Service and Windows DPAPI were exercised only through
   fake processes.
-- Against a real microphone or speaker.
+- Against a real microphone or speaker, including the wake word's real-world rate of missed and false wakes.
 - With a downloaded Gemma 4 model on a GPU.
 - **Known gap** ([ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): a course
   the computer sets is flown under the Computer Station session's FLIGHT claim. It ends when that session's lease

@@ -25,7 +25,7 @@ class LumenSettingsStoreTest {
                 .withCloud(new LumenSettings.Cloud(LumenSettings.CloudProvider.OPENROUTER, "google/gemma-4-31b-it"))
                 .withConsent(LumenSettings.CloudProvider.OPENROUTER, true)
                 .withLocal(new LumenSettings.Local("gemma-4-e4b", true, 6))
-                .withVoice(new LumenSettings.Voice(true, true, "bm_george", 1.25, 0.5, false))
+                .withVoice(new LumenSettings.Voice(true, true, "bm_george", 1.25, 0.5, false, true))
                 .withPersona(new Persona("Aria", Persona.Tone.FORMAL, "Commander", "metric"))
                 .withProactiveAlerts(false).withKeepHistory(false)
                 .withCustomUrl("https://example.com/v1/chat/completions");
@@ -34,6 +34,23 @@ class LumenSettingsStoreTest {
         assertEquals(settings, store.load());
         String text = Files.readString(dir.resolve("player.json"), StandardCharsets.UTF_8);
         assertFalse(text.toLowerCase().contains("key"), "no API key field exists to leak");
+    }
+
+    @Test
+    @DisplayName("the wake word is off by default, off in a file written before it existed, and changing another"
+            + " voice setting keeps it")
+    void wakeWord() {
+        assertFalse(LumenSettings.DEFAULTS.voice().wakeWord());
+        String before = "{\"voice\":{\"speak\":true,\"pushToTalk\":true,\"voiceId\":\"bm_george\",\"speed\":1.0,"
+                + "\"volume\":0.8,\"subtitles\":true}}";
+        LumenSettings.Voice old = LumenSettingsStore.decode(before).voice();
+        assertTrue(old.pushToTalk());
+        assertFalse(old.wakeWord());
+        LumenSettings.Voice on = old.withWakeWord(true);
+        assertTrue(on.withSpeed(1.5).withVolume(0.3).withVoiceId("af_heart").withSubtitles(false).withSpeak(false)
+                .withPushToTalk(false).wakeWord());
+        assertTrue(LumenSettingsStore.decode(LumenSettingsStore.encode(LumenSettings.DEFAULTS.withVoice(on)))
+                .voice().wakeWord());
     }
 
     @Test

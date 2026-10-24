@@ -45,7 +45,9 @@ class SpeakerTest {
     @Test
     @DisplayName("a reply is spoken sentence by sentence, each captioned with its start and length as it plays")
     void sentenceBySentence() throws Exception {
+        assertFalse(speaker.speaking());
         Reply reply = speaker.speak("**Shields** are up. Hull is at 60%.", ON);
+        assertTrue(speaker.speaking(), "speaking from the moment a reply is asked for");
         Request first = synthesizer.next();
         assertEquals("Shields are up.", first.text);
         assertEquals(ON, first.settings);
@@ -57,6 +59,7 @@ class SpeakerTest {
         short[] two = VoiceFakes.tone(24_000, 300, 0.5, 6_000);
         second.clip.complete(new Pcm(24_000, two));
         assertEquals(new Speaker.Result(Outcome.SPOKEN, ""), reply.done().get(5, TimeUnit.SECONDS));
+        assertFalse(speaker.speaking(), "and not once the last sentence has played");
         assertEquals(2, captions.size());
         assertEquals(new Subtitle(reply.id(), 0, "Shields are up.", captions.get(0).startMillis(), 500),
                 captions.get(0));
@@ -125,7 +128,9 @@ class SpeakerTest {
         first.clip.complete(new Pcm(24_000, new short[24_000]));
         VoiceFakes.await(() -> !speakers.opened.isEmpty(), "the first clip reaches the line");
         assertTrue(speakers.opened.get(0).firstWrite.await(5, TimeUnit.SECONDS));
+        assertTrue(speaker.speaking());
         speaker.cancel();
+        assertFalse(speaker.speaking());
         assertEquals(Outcome.CANCELLED, reply.done().get(5, TimeUnit.SECONDS).outcome());
         assertTrue(first.cancel.cancelled());
         assertTrue(speakers.opened.get(0).wasStopped());

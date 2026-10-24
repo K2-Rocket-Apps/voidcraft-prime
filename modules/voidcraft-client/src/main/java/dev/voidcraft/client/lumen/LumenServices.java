@@ -210,6 +210,64 @@ public final class LumenServices {
 
         /** @return the sentence being spoken now, for subtitles, empty when silent */
         Optional<String> subtitle();
+
+        /**
+         * What the wake word tells the player (Issue #522, ADR-0138). Called on whichever thread heard it; an
+         * implementation hands each event to the game's thread and does nothing slow.
+         */
+        interface WakeEvents {
+
+            /** The microphone opened for the wake word. */
+            void listening();
+
+            /** The wake word was heard; what followed is being transcribed. */
+            void woke();
+
+            /** The wake word was said alone; the next sentence is the order. */
+            void awaiting();
+
+            /**
+             * @param text the order after the wake word, for Lumen as if it were said with push-to-talk
+             */
+            void order(String text);
+
+            /**
+             * @param text a line for the conversation, such as why the wake word is not listening
+             */
+            void notice(String text);
+        }
+
+        /** @return why the wake word cannot run here, empty when it can */
+        default Optional<String> wakeUnavailable() {
+            return Optional.of("this voice runtime has no wake word.");
+        }
+
+        /**
+         * Says where the wake word's events go; until then they are dropped.
+         *
+         * @param events the receiver
+         */
+        default void useWakeEvents(WakeEvents events) {
+        }
+
+        /**
+         * Once a client tick: whether the wake word should be listening now. When it should not, the microphone is
+         * closed and everything heard is dropped.
+         *
+         * @param wanted whether it should listen
+         */
+        default void wake(boolean wanted) {
+        }
+
+        /** @return whether the microphone is open for the wake word */
+        default boolean wakeListening() {
+            return false;
+        }
+
+        /** @return a line of the wake word's state, for the settings screen */
+        default String wakeStatus() {
+            return "off";
+        }
     }
 
     private LumenServices() {
