@@ -7,9 +7,11 @@ import dev.voidcraft.client.lumen.runtime.Archives;
 import dev.voidcraft.client.lumen.runtime.Benchmark;
 import dev.voidcraft.client.lumen.runtime.DownloadPlan;
 import dev.voidcraft.client.lumen.runtime.Downloader;
+import dev.voidcraft.client.lumen.runtime.GpuProbe;
 import dev.voidcraft.client.lumen.runtime.HardwareProfile;
 import dev.voidcraft.client.lumen.runtime.HttpTransport;
 import dev.voidcraft.client.lumen.runtime.LlamaServerSupervisor;
+import dev.voidcraft.client.lumen.runtime.LlamaStartup;
 import dev.voidcraft.client.lumen.runtime.ModelCatalog;
 import dev.voidcraft.client.lumen.runtime.Platform;
 import dev.voidcraft.client.lumen.runtime.Recommendation;
@@ -23,12 +25,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The local model runtime on the player's machine (ADR-0136 D10): what this machine can run, the exact files a model
@@ -36,12 +43,25 @@ import java.util.concurrent.Executors;
  *
  * <p><b>Two kinds of download.</b> A language model needs its {@code llama-server} build and its weights; speech
  * ({@link #SPEECH}) needs sherpa-onnx's programs and the Kokoro and Moonshine models; the wake word ({@link #WAKE})
- * needs the keyword-spotting model, the same programs and Moonshine. Each is planned, shown to the
- * player file by file, and fetched only after the player approves exactly the files they were shown. Archives are
- * verified, unpacked into the runtime directory and then deleted.
+ * needs the keyword-spotting model, the same programs and Moonshine. A {@code llama-server} build on its own is the
+ * plan {@link #runtimePlanId}. Each is planned, shown to the player file by file, and fetched only after the player
+ * approves exactly the files they were shown. Archives are verified, unpacked into the runtime directory and then
+ * deleted.
  *
  * <p><b>Cheap to show.</b> Planning for the screen looks only at whether a file is there at its published size;
  * downloading re-plans with full SHA-256 checks and refuses if anything would be fetched that the player was not shown.
+ *
+ * <p><b>The graphics scan.</b> The first time the screen asks about this machine, {@link GpuProbe#scan} runs on a
+ * thread of its own (its helpers are bounded, so it ends in seconds), and its result is kept until
+ * {@link #rescanHardware()}; nothing is started while the game merely runs. A start waits for it, at most
+ * {@value #SCAN_WAIT_SECONDS} s.
+ *
+ * <p><b>The backend is honoured.</b> {@link LumenSettings.Local#backend()} picks the build: the recommendation's, the
+ * processor, Vulkan or Metal, and a missing build is reported, never silently replaced; the device and layer count go
+ * to {@code llama-server} as {@code --device} and {@code -ngl}. The projector is never loaded: Lumen sends the model
+ * text only, and on the RTX 4070 Laptop GPU E4B's projector took 738 MiB of GPU memory more. What the server then
+ * says about where the model went is read back from its startup log and reported by {@link #status()} and
+ * {@link #runState()}.
  */
 public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
@@ -54,33 +74,60 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
      */
     public static final String WAKE = "wake";
 
+    /** The prefix of the plan ids for one {@code llama-server} build: {@code runtime-cpu}, {@code runtime-vulkan}. */
+    public static final String RUNTIME_PLAN_PREFIX = "runtime-";
+
     /** The context the local model runs with, in tokens. */
     public static final int CONTEXT_TOKENS = 8_192;
 
+    /** How long a start waits for the graphics scan before deciding with what is known. */
+    static final long SCAN_WAIT_SECONDS = 60;
+
+    /** How long {@code llama-server --list-devices} may take. */
+    static final Duration LIST_DEVICES_TIMEOUT = Duration.ofSeconds(30);
+
+    private final Path gameDir;
     private final RuntimeLayout layout;
     private final ProcessRunner runner;
     private final HttpTransport http;
+    private final GpuProbe.Tools tools;
     private final ExecutorService work;
-    private final HardwareProfile hardware;
+    private final ExecutorService scanner;
+    private final Object scanLock = new Object();
+    private CompletableFuture<HardwareProfile> scan;
+    private volatile HardwareProfile hardware;
     private volatile LlamaServerSupervisor server;
+    private volatile Launch launch;
     private volatile CancelToken serving = new CancelToken();
     private volatile String lastBenchmark = "";
 
     /**
      * @param gameDir the game directory
-     * @param runner starts the runtime's programs
+     * @param runner starts the runtime's programs and the graphics scan's helpers
      * @param http the download and health-check transport
      */
     public LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http) {
-        this.layout = RuntimeLayout.under(Objects.requireNonNull(gameDir, "gameDir"));
+        this(gameDir, runner, http, Platform.current().map(p -> GpuProbe.Tools.find(p, System.getenv()))
+                .orElse(GpuProbe.Tools.NONE));
+    }
+
+    LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http, GpuProbe.Tools tools) {
+        this.gameDir = Objects.requireNonNull(gameDir, "gameDir");
+        this.layout = RuntimeLayout.under(gameDir);
         this.runner = Objects.requireNonNull(runner, "runner");
         this.http = Objects.requireNonNull(http, "http");
-        this.work = Executors.newSingleThreadExecutor(task -> {
-            Thread thread = new Thread(task, "voidcraft-lumen-runtime");
+        this.tools = Objects.requireNonNull(tools, "tools");
+        this.work = daemon("voidcraft-lumen-runtime");
+        this.scanner = daemon("voidcraft-lumen-gpu-scan");
+        this.hardware = HardwareProfile.probe(gameDir);
+    }
+
+    private static ExecutorService daemon(String name) {
+        return Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, name);
             thread.setDaemon(true);
             return thread;
         });
-        this.hardware = HardwareProfile.probe(gameDir);
     }
 
     /** @return where everything lives */
@@ -88,17 +135,69 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         return layout;
     }
 
+    /**
+     * Reads the graphics adapters again, as when a driver was installed or an external GPU plugged in while the game
+     * ran. A scan already running is returned rather than doubled.
+     *
+     * @return the machine as the scan found it
+     */
+    public CompletableFuture<HardwareProfile> rescanHardware() {
+        synchronized (scanLock) {
+            if (scan != null && !scan.isDone()) {
+                return scan;
+            }
+            CompletableFuture<HardwareProfile> next = CompletableFuture.supplyAsync(() -> {
+                HardwareProfile scanned = GpuProbe.scan(HardwareProfile.probe(gameDir), runner, tools);
+                hardware = scanned;
+                return scanned;
+            }, scanner);
+            scan = next;
+            return next;
+        }
+    }
+
+    /** @return the scan, started now if none has run */
+    public CompletableFuture<HardwareProfile> hardwareScan() {
+        synchronized (scanLock) {
+            return scan != null ? scan : rescanHardware();
+        }
+    }
+
+    /** @return the machine as last read: the cheap probe until the first scan finishes */
+    public HardwareProfile hardwareProfile() {
+        hardwareScan();
+        return hardware;
+    }
+
+    /** @return the recommendation for the machine as last read */
+    public Recommendation recommendation() {
+        return ModelCatalog.recommend(hardwareProfile());
+    }
+
     @Override
     public String hardware() {
-        return hardware.summary();
+        String summary = hardwareProfile().summary();
+        return scanning() ? summary + " (scanning graphics adapters...)" : summary;
+    }
+
+    @Override
+    public boolean scanning() {
+        synchronized (scanLock) {
+            return scan != null && !scan.isDone();
+        }
+    }
+
+    @Override
+    public CompletableFuture<Void> rescan() {
+        return rescanHardware().thenApply(scanned -> null);
     }
 
     @Override
     public List<Model> models() {
-        Recommendation advice = ModelCatalog.recommend(hardware);
+        Recommendation advice = recommendation();
         List<Model> models = new ArrayList<>();
         for (ModelCatalog.ModelEntry entry : ModelCatalog.languageModels()) {
-            long missing = missing(plannedFiles(entry.id()));
+            long missing = missing(plannedFiles(entry.id(), advice));
             boolean recommended = advice.model().filter(model -> model.id().equals(entry.id())).isPresent();
             models.add(new Model(entry.id(), entry.name(), missing, entry.audioInput(), recommended));
         }
@@ -106,9 +205,80 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     }
 
     @Override
+    public String advice() {
+        return recommendation().headline();
+    }
+
+    @Override
+    public List<String> adviceReasons() {
+        return recommendation().reasons();
+    }
+
+    @Override
+    public List<String> scanNotes() {
+        return hardwareProfile().scan().notes();
+    }
+
+    @Override
+    public List<Adapter> adapters() {
+        List<Adapter> adapters = new ArrayList<>();
+        for (Recommendation.AdapterVerdict verdict : recommendation().adapters()) {
+            adapters.add(new Adapter(verdict.gpu().name(), verdict.gpu().label(), verdict.used(), verdict.reason()));
+        }
+        return adapters;
+    }
+
+    @Override
+    public List<LumenSettings.Backend> backends() {
+        Optional<Platform> platform = hardware.platform();
+        List<LumenSettings.Backend> backends = new ArrayList<>(List.of(LumenSettings.Backend.AUTO,
+                LumenSettings.Backend.CPU));
+        if (platform.flatMap(p -> ModelCatalog.llamaBuild(p, ModelCatalog.Accelerator.VULKAN)).isPresent()) {
+            backends.add(LumenSettings.Backend.VULKAN);
+        }
+        if (platform.flatMap(p -> ModelCatalog.llamaBuild(p, ModelCatalog.Accelerator.METAL)).isPresent()) {
+            backends.add(LumenSettings.Backend.METAL);
+        }
+        return List.copyOf(backends);
+    }
+
+    @Override
+    public List<String> devices() {
+        List<String> names = new ArrayList<>();
+        for (HardwareProfile.Gpu gpu : hardwareProfile().gpus()) {
+            if (gpu.vulkan() != HardwareProfile.VulkanSupport.NOT_EXPOSED && !names.contains(gpu.name())) {
+                names.add(gpu.name());
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    @Override
+    public Optional<String> runtimePlan(LumenSettings.Local settings) {
+        Optional<ModelCatalog.Accelerator> wanted = wantedAccelerator(settings.backend(), recommendation());
+        Optional<Platform> platform = hardware.platform();
+        if (wanted.isEmpty() || platform.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ModelCatalog.RuntimeBuild> build = ModelCatalog.llamaBuild(platform.get(), wanted.get());
+        if (build.isEmpty() || installed(build.get())) {
+            return Optional.empty();
+        }
+        return Optional.of(runtimePlanId(wanted.get()));
+    }
+
+    /**
+     * @param accelerator a {@code llama-server} build's accelerator
+     * @return the plan id that downloads that build alone
+     */
+    public static String runtimePlanId(ModelCatalog.Accelerator accelerator) {
+        return RUNTIME_PLAN_PREFIX + accelerator.name().toLowerCase(Locale.ROOT);
+    }
+
+    @Override
     public List<PlannedFile> plan(String modelId) {
         List<PlannedFile> plan = new ArrayList<>();
-        for (Wanted wanted : plannedFiles(modelId)) {
+        for (Wanted wanted : plannedFiles(modelId, recommendation())) {
             if (!presentBySize(wanted)) {
                 plan.add(new PlannedFile(wanted.file().fileName(), wanted.file().host(), wanted.file().sizeBytes(),
                         wanted.file().licence()));
@@ -132,7 +302,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     private void install(String modelId, List<PlannedFile> approved, LumenServices.Progress progress,
             CancelToken cancel) throws IOException {
         layout.createDirectories();
-        List<Wanted> wanted = plannedFiles(modelId);
+        List<Wanted> wanted = plannedFiles(modelId, recommendation());
         Downloader downloader = new Downloader(http);
         progress.update(0, "Checking what is already here...");
         DownloadPlan plan = downloader.plan(toDownloader(wanted), cancel);
@@ -180,27 +350,55 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     private void startServer(LumenSettings.Local settings) throws IOException, InterruptedException {
         stop();
+        HardwareProfile machine = awaitScan();
+        Recommendation advice = ModelCatalog.recommend(machine);
+        Platform platform = machine.platform()
+                .orElseThrow(() -> new IOException("llama.cpp publishes no build for this platform"));
         ModelCatalog.ModelEntry model = ModelCatalog.model(settings.model())
+                .filter(entry -> entry.kind() == ModelCatalog.Kind.LANGUAGE)
                 .orElseThrow(() -> new IOException("no local model named " + settings.model()));
-        ModelCatalog.RuntimeBuild build = installedLlama()
-                .orElseThrow(() -> new IOException("the llama-server runtime is not installed; download it first"));
+        Choice choice = choose(settings, advice, platform, this::installed);
         Path weights = layout.model(model).resolve(model.weightsFile().orElseThrow());
         if (!Files.exists(weights)) {
             throw new IOException(model.name() + " is not downloaded yet");
         }
-        Optional<Path> projector = model.projectorFile().map(file -> layout.model(model).resolve(file))
-                .filter(Files::exists);
-        Platform platform = build.platform();
-        LlamaServerSupervisor.Config config = LlamaServerSupervisor.Config.of(layout.program(build, "llama-server"),
-                weights, projector, CONTEXT_TOKENS, hardware.logicalCores())
-                .withEnvironment(platform.libraryEnvironment(layout.libraries(build)));
+        ModelCatalog.RuntimeBuild build = choice.build();
+        Path executable = layout.program(build, "llama-server");
+        java.util.Map<String, String> environment = build.platform().libraryEnvironment(layout.libraries(build));
+        List<String> notes = new ArrayList<>(choice.notes());
+        LlamaServerSupervisor.Offload offload = LlamaServerSupervisor.Offload.NONE;
+        String device = "processor";
+        if (build.accelerator() != ModelCatalog.Accelerator.CPU) {
+            if (!choice.useGpu()) {
+                offload = LlamaServerSupervisor.Offload.PROCESSOR;
+            } else {
+                List<LlamaStartup.Device> listed = LlamaServerSupervisor.listDevices(runner, executable, environment,
+                        LIST_DEVICES_TIMEOUT);
+                Optional<LlamaStartup.Device> chosen = resolveDevice(choice, listed, notes);
+                offload = LlamaServerSupervisor.Offload.gpu(chosen.map(LlamaStartup.Device::id), choice.gpuLayers());
+                device = chosen.map(d -> d.name() + " (" + d.id() + ")").orElse(listed.isEmpty() ? "no GPU device"
+                        : "llama.cpp's choice");
+            }
+        }
+        LlamaServerSupervisor.Config config = LlamaServerSupervisor.Config.of(executable, weights, Optional.empty(),
+                CONTEXT_TOKENS, machine.logicalCores()).withEnvironment(environment).withOffload(offload);
         LlamaServerSupervisor started = new LlamaServerSupervisor(runner, http, config);
         CancelToken token = new CancelToken();
         serving = token;
         server = started;
+        lastBenchmark = "";
+        launch = new Launch(model, build, choice.useGpu(), device, notes);
         started.start(token);
         if (settings.threads() > 0) {
             started.limitThreads(settings.threads());
+        }
+    }
+
+    private HardwareProfile awaitScan() throws InterruptedException {
+        try {
+            return hardwareScan().get(SCAN_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException unfinished) {
+            return hardware;
         }
     }
 
@@ -220,9 +418,60 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         if (running == null) {
             return "stopped";
         }
-        String state = running.state().name().toLowerCase(java.util.Locale.ROOT) + ", " + running.threads()
-                + " threads" + (lastBenchmark.isEmpty() ? "" : ", " + lastBenchmark);
-        return running.lastFailure().isEmpty() ? state : state + " (" + running.lastFailure() + ")";
+        RunState state = runState();
+        StringBuilder line = new StringBuilder(state.state());
+        if (!state.backend().isEmpty()) {
+            line.append(", ").append(state.backend());
+        }
+        if (!state.offload().isEmpty()) {
+            line.append(": ").append(state.offload());
+        }
+        line.append(", ").append(running.threads()).append(" threads");
+        if (!state.speed().isEmpty()) {
+            line.append(", ").append(state.speed());
+        }
+        if (!state.problem().isEmpty()) {
+            line.append(" (").append(state.problem()).append(')');
+        }
+        return line.toString();
+    }
+
+    @Override
+    public RunState runState() {
+        LlamaServerSupervisor running = server;
+        Launch launched = launch;
+        if (running == null || launched == null) {
+            return new RunState("stopped", "", "", "", "", -1, -1, lastBenchmark, "");
+        }
+        String state = running.state().name().toLowerCase(Locale.ROOT);
+        Optional<LlamaStartup> said = running.startup();
+        String model = launched.model().name() + said.flatMap(LlamaStartup::modelName).map(n -> " (" + n + ")")
+                .orElse("");
+        String backend = switch (launched.build().accelerator()) {
+            case CPU -> "processor build";
+            case VULKAN -> launched.gpuRequested() ? "Vulkan" : "Vulkan build on the processor";
+            case METAL -> launched.gpuRequested() ? "Metal" : "Metal build on the processor";
+        };
+        List<String> problems = new ArrayList<>(launched.notes());
+        String offload = "";
+        String device = launched.device();
+        int onGpu = -1;
+        int layers = -1;
+        if (said.isPresent()) {
+            LlamaStartup startup = said.get();
+            offload = startup.offloadLine();
+            device = startup.deviceNames();
+            onGpu = startup.gpuLayers();
+            layers = startup.totalLayers().orElse(-1);
+            if (launched.gpuRequested()) {
+                startup.shortfall().ifPresent(problems::add);
+            }
+        }
+        if (!running.lastFailure().isEmpty()) {
+            problems.add(running.lastFailure());
+        }
+        return new RunState(state, model, backend, device, offload, onGpu, layers, lastBenchmark,
+                String.join("; ", problems));
     }
 
     @Override
@@ -273,13 +522,198 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     public void shutdown() {
         stop();
         work.shutdownNow();
+        scanner.shutdownNow();
     }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // The backend decision
+    // ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * What a start runs.
+     *
+     * @param build the {@code llama-server} build
+     * @param useGpu whether its GPU backend is used (always false for the processor build)
+     * @param deviceName the GPU asked for by its driver's name, empty for llama.cpp's choice
+     * @param deviceChosenByPlayer whether the player named it, so a missing device fails the start rather than falling
+     *     back
+     * @param gpuLayers the layers for {@code -ngl}, empty for {@code auto}
+     * @param notes why the build differs from what was asked, one sentence each
+     */
+    public record Choice(ModelCatalog.RuntimeBuild build, boolean useGpu, Optional<String> deviceName,
+            boolean deviceChosenByPlayer, OptionalInt gpuLayers, List<String> notes) {
+
+        public Choice {
+            Objects.requireNonNull(build, "build");
+            Objects.requireNonNull(deviceName, "deviceName");
+            Objects.requireNonNull(gpuLayers, "gpuLayers");
+            notes = List.copyOf(notes);
+        }
+    }
+
+    /** What the last start ran, for the status. */
+    private record Launch(ModelCatalog.ModelEntry model, ModelCatalog.RuntimeBuild build, boolean gpuRequested,
+            String device, List<String> notes) {
+    }
+
+    /**
+     * @param backend the player's setting
+     * @param advice the recommendation
+     * @return the accelerator a start would want for it, empty when there is no build at all
+     */
+    public static Optional<ModelCatalog.Accelerator> wantedAccelerator(LumenSettings.Backend backend,
+            Recommendation advice) {
+        return switch (backend) {
+            case AUTO -> advice.build().map(ModelCatalog.RuntimeBuild::accelerator);
+            case CPU -> advice.build().map(build -> ModelCatalog.llamaBuild(build.platform(),
+                    ModelCatalog.Accelerator.CPU).isPresent() ? ModelCatalog.Accelerator.CPU : build.accelerator());
+            case VULKAN -> Optional.of(ModelCatalog.Accelerator.VULKAN);
+            case METAL -> Optional.of(ModelCatalog.Accelerator.METAL);
+        };
+    }
+
+    /**
+     * Decides which installed build a start runs and where its layers go, honouring the player's backend: AUTO runs the
+     * recommendation's build (or, while that is not downloaded, an installed one, with a note saying so); CPU runs the
+     * processor build, or a GPU build kept off the GPU; VULKAN and METAL run that build or fail with what to download.
+     *
+     * @param settings the player's local settings
+     * @param advice the recommendation for this machine
+     * @param platform the platform
+     * @param installed which builds are installed
+     * @return the choice
+     * @throws IOException when the backend asked for cannot run here, or nothing is installed
+     */
+    public static Choice choose(LumenSettings.Local settings, Recommendation advice, Platform platform,
+            java.util.function.Predicate<ModelCatalog.RuntimeBuild> installed) throws IOException {
+        OptionalInt layers = settings.gpuLayers() == LumenSettings.Local.AUTO_LAYERS ? OptionalInt.empty()
+                : OptionalInt.of(settings.gpuLayers());
+        Optional<String> named = settings.device().isEmpty() ? Optional.empty() : Optional.of(settings.device());
+        Optional<ModelCatalog.RuntimeBuild> cpu = ModelCatalog.llamaBuild(platform, ModelCatalog.Accelerator.CPU)
+                .filter(installed);
+        Optional<ModelCatalog.RuntimeBuild> vulkan = ModelCatalog.llamaBuild(platform,
+                ModelCatalog.Accelerator.VULKAN).filter(installed);
+        Optional<ModelCatalog.RuntimeBuild> metal = ModelCatalog.llamaBuild(platform, ModelCatalog.Accelerator.METAL)
+                .filter(installed);
+        Optional<ModelCatalog.RuntimeBuild> gpuBuild = vulkan.or(() -> metal);
+        switch (settings.backend()) {
+            case CPU -> {
+                if (cpu.isPresent()) {
+                    return new Choice(cpu.get(), false, Optional.empty(), false, OptionalInt.empty(), List.of());
+                }
+                if (gpuBuild.isPresent()) {
+                    return new Choice(gpuBuild.get(), false, Optional.empty(), false, OptionalInt.empty(),
+                            List.of("The processor build is not downloaded, so the " + label(gpuBuild.get())
+                                    + " build runs with no layer on a GPU (--device none)."));
+                }
+                throw new IOException("the llama-server runtime is not installed; download it first");
+            }
+            case VULKAN, METAL -> {
+                ModelCatalog.Accelerator wanted = settings.backend() == LumenSettings.Backend.VULKAN
+                        ? ModelCatalog.Accelerator.VULKAN : ModelCatalog.Accelerator.METAL;
+                if (ModelCatalog.llamaBuild(platform, wanted).isEmpty()) {
+                    throw new IOException("llama.cpp " + ModelCatalog.LLAMA_RELEASE + " publishes no "
+                            + label(wanted) + " build for " + platform.id() + "; choose Automatic or CPU");
+                }
+                Optional<ModelCatalog.RuntimeBuild> build = wanted == ModelCatalog.Accelerator.VULKAN ? vulkan : metal;
+                if (build.isEmpty()) {
+                    throw new IOException("the " + label(wanted) + " runtime is not downloaded; download it first"
+                            + " (plan " + runtimePlanId(wanted) + ")");
+                }
+                Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
+                return new Choice(build.get(), true, device, named.isPresent(), layers, List.of());
+            }
+            default -> {
+                Optional<ModelCatalog.Accelerator> wanted = advice.build().map(ModelCatalog.RuntimeBuild::accelerator);
+                Optional<ModelCatalog.RuntimeBuild> recommended = wanted.flatMap(w -> ModelCatalog.llamaBuild(platform,
+                        w)).filter(installed);
+                if (recommended.isPresent()) {
+                    boolean gpu = advice.gpu().isPresent();
+                    if (!gpu && recommended.get().accelerator() != ModelCatalog.Accelerator.CPU) {
+                        return new Choice(recommended.get(), false, Optional.empty(), false, OptionalInt.empty(),
+                                List.of());
+                    }
+                    Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
+                    return new Choice(recommended.get(), gpu, gpu ? device : Optional.empty(),
+                            gpu && named.isPresent(), gpu ? layers : OptionalInt.empty(), List.of());
+                }
+                String missing = wanted.map(w -> "The recommended " + label(w) + " build is not downloaded (plan "
+                        + runtimePlanId(w) + "), so ").orElse("");
+                if (advice.gpu().isPresent() && gpuBuild.isPresent()) {
+                    Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
+                    return new Choice(gpuBuild.get(), true, device, named.isPresent(), layers, List.of());
+                }
+                if (cpu.isPresent()) {
+                    return new Choice(cpu.get(), false, Optional.empty(), false, OptionalInt.empty(),
+                            missing.isEmpty() ? List.of() : List.of(missing + "the processor build runs."));
+                }
+                if (gpuBuild.isPresent()) {
+                    return new Choice(gpuBuild.get(), false, Optional.empty(), false, OptionalInt.empty(),
+                            List.of(missing + "the " + label(gpuBuild.get()) + " build runs on the processor"
+                                    + " (--device none), as no GPU here is recommended."));
+                }
+                throw new IOException("the llama-server runtime is not installed; download it first");
+            }
+        }
+    }
+
+    /**
+     * Finds the asked-for GPU among the devices {@code llama-server} lists, by the driver's name.
+     *
+     * @param choice the choice
+     * @param listed what {@code llama-server --list-devices} printed
+     * @param notes told when the recommendation's GPU is not listed and llama.cpp chooses instead
+     * @return the device to pass to {@code --device}, empty for llama.cpp's own choice
+     * @throws IOException when the player named a GPU that is not listed
+     */
+    public static Optional<LlamaStartup.Device> resolveDevice(Choice choice, List<LlamaStartup.Device> listed,
+            List<String> notes) throws IOException {
+        if (choice.deviceName().isEmpty()) {
+            return Optional.empty();
+        }
+        String wanted = normalise(choice.deviceName().get());
+        Optional<LlamaStartup.Device> found = listed.stream().filter(d -> normalise(d.name()).equals(wanted))
+                .findFirst().or(() -> listed.stream().filter(d -> !wanted.isEmpty()
+                        && (normalise(d.name()).contains(wanted) || wanted.contains(normalise(d.name())))).findFirst());
+        if (found.isPresent()) {
+            return found;
+        }
+        String devices = listed.isEmpty() ? "none" : String.join(", ", listed.stream()
+                .map(d -> d.name() + " (" + d.id() + ")").toList());
+        if (choice.deviceChosenByPlayer()) {
+            throw new IOException("the GPU you chose, " + choice.deviceName().get() + ", is not one llama-server can"
+                    + " use now (it lists: " + devices + "); choose another device or Automatic");
+        }
+        notes.add("llama-server does not list the " + choice.deviceName().get() + " (it lists: " + devices
+                + "), so it chooses the device itself.");
+        return Optional.empty();
+    }
+
+    private static String normalise(String name) {
+        return name.toLowerCase(Locale.ROOT).replace("(tm)", "").replace("(r)", "").replaceAll("[^a-z0-9]", "");
+    }
+
+    private static String label(ModelCatalog.RuntimeBuild build) {
+        return label(build.accelerator());
+    }
+
+    private static String label(ModelCatalog.Accelerator accelerator) {
+        return switch (accelerator) {
+            case CPU -> "processor";
+            case VULKAN -> "Vulkan";
+            case METAL -> "Metal";
+        };
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Plans
+    // ------------------------------------------------------------------------------------------------------------
 
     /** One file a plan wants, where it goes, and the runtime build it unpacks into, if it is an archive. */
     private record Wanted(ModelCatalog.CatalogFile file, Path directory, Optional<ModelCatalog.RuntimeBuild> build) {
     }
 
-    private List<Wanted> plannedFiles(String id) {
+    private List<Wanted> plannedFiles(String id, Recommendation advice) {
         List<Wanted> wanted = new ArrayList<>();
         Optional<Platform> platform = Platform.current();
         if (id.equals(SPEECH)) {
@@ -297,26 +731,34 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
             }
             return wanted;
         }
-        Recommendation advice = ModelCatalog.recommend(hardware);
+        if (id.startsWith(RUNTIME_PLAN_PREFIX)) {
+            for (ModelCatalog.Accelerator accelerator : ModelCatalog.Accelerator.values()) {
+                if (id.equals(runtimePlanId(accelerator))) {
+                    platform.flatMap(p -> ModelCatalog.llamaBuild(p, accelerator))
+                            .ifPresent(build -> addBuild(wanted, build));
+                }
+            }
+            return wanted;
+        }
         Optional<ModelCatalog.RuntimeBuild> llama = advice.build()
                 .or(() -> platform.flatMap(p -> ModelCatalog.llamaBuild(p, ModelCatalog.Accelerator.CPU)));
         llama.ifPresent(build -> addBuild(wanted, build));
-        ModelCatalog.model(id).ifPresent(model -> model.files().forEach(file -> wanted.add(new Wanted(file,
-                layout.model(model), Optional.empty()))));
+        // Only the weights: the projector is never loaded (see the class comment), so it is not downloaded either.
+        ModelCatalog.model(id).filter(model -> model.kind() == ModelCatalog.Kind.LANGUAGE)
+                .ifPresent(model -> model.file(model.weightsFile().orElseThrow())
+                        .ifPresent(file -> wanted.add(new Wanted(file, layout.model(model), Optional.empty()))));
         return wanted;
     }
 
     private void addBuild(List<Wanted> wanted, ModelCatalog.RuntimeBuild build) {
-        boolean installed = build.programs().keySet().stream()
-                .allMatch(program -> Files.isRegularFile(layout.program(build, program)));
-        if (!installed) {
+        if (!installed(build)) {
             build.archives().forEach(archive -> wanted.add(new Wanted(archive, layout.cache(), Optional.of(build))));
         }
     }
 
-    private Optional<ModelCatalog.RuntimeBuild> installedLlama() {
-        return Platform.current().stream().flatMap(platform -> ModelCatalog.llamaBuilds(platform).stream())
-                .filter(build -> Files.isRegularFile(layout.program(build, "llama-server"))).findFirst();
+    private boolean installed(ModelCatalog.RuntimeBuild build) {
+        return build.programs().keySet().stream()
+                .allMatch(program -> Files.isRegularFile(layout.program(build, program)));
     }
 
     private boolean presentBySize(Wanted wanted) {

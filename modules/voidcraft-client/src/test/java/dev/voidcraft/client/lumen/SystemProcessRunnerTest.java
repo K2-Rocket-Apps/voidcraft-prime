@@ -41,6 +41,8 @@ class SystemProcessRunnerTest {
         assertEquals(Optional.of(3), running.waitFor(10_000));
         assertEquals("out", running.stdout());
         assertEquals("err", running.stderr());
+        assertEquals("out", running.stdoutHead(), "the start of each stream is kept apart from its tail");
+        assertEquals("err", running.stderrHead());
         assertFalse(running.alive());
     }
 
@@ -177,5 +179,17 @@ class SystemProcessRunnerTest {
         buffer.append("0123456789XYZ".getBytes(StandardCharsets.UTF_8), 13);
         assertEquals("6789XYZ".length() + 1, buffer.text().length());
         assertEquals("56789XYZ", buffer.text());
+    }
+
+    @Test
+    @DisplayName("the head buffer keeps the first bytes however much is written after them")
+    void headBuffer() {
+        SystemProcessRunner.HeadBuffer buffer = new SystemProcessRunner.HeadBuffer(8);
+        buffer.append("abc".getBytes(StandardCharsets.UTF_8), 3);
+        assertEquals("abc", buffer.text());
+        buffer.append("defghij".getBytes(StandardCharsets.UTF_8), 7);
+        assertEquals("abcdefgh", buffer.text());
+        buffer.append("later".getBytes(StandardCharsets.UTF_8), 5);
+        assertEquals("abcdefgh", buffer.text(), "a long evening of request logs cannot push the start out");
     }
 }

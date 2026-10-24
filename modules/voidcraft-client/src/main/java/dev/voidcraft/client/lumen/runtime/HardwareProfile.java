@@ -7,7 +7,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -16,14 +15,15 @@ import java.util.OptionalLong;
 import java.util.regex.Pattern;
 
 /**
- * What the player's machine has, as far as the game can tell cheaply (ADR-0136 D10): enough to recommend a model tier
- * and a thread count before anything is downloaded. Every reading is optional and the probe never fails: a missing
- * value makes the recommendation more cautious, never the game crash.
+ * What the player's machine has (ADR-0136 D10): enough to recommend a model tier, a {@code llama-server} build and the
+ * GPU it runs on before anything is downloaded. Every reading is optional and the probe never fails: a missing value
+ * makes the recommendation more cautious, never the game crash.
  *
- * <p>Nothing here starts a process. Graphics hardware is read where the operating system publishes it as files
- * (Linux's {@code /sys/class/drm} and the NVIDIA driver's {@code /proc} entries) or is implied by the platform (Apple
- * silicon has a Metal GPU sharing main memory); on Windows, where only WMI or a helper program would say, the GPU is
- * reported as unknown.
+ * <p>{@link #probe} is cheap and starts no process: memory, cores, disk, and graphics hardware only where the
+ * operating system publishes it as files (Linux's {@code /sys/class/drm} and the NVIDIA driver's {@code /proc}
+ * entries) or the platform implies it (Apple silicon has a Metal GPU sharing main memory). Every graphics adapter with
+ * its kind, its own memory, its driver and whether Vulkan exposes it comes from {@link GpuProbe#scan}, which asks the
+ * operating system's own tools in bounded helper processes and is run off the game's threads.
  *
  * @param platform the platform, empty when no official runtime build exists for it
  * @param logicalCores the logical processors the JVM may use
@@ -31,10 +31,13 @@ import java.util.regex.Pattern;
  * @param availableMemoryBytes memory that could be given to a new process now without swapping
  * @param freeDiskBytes usable space on the volume that holds the Lumen data directory
  * @param gameMaxHeapBytes the game's own maximum heap, which the model must not be planned into
- * @param gpu the most capable graphics adapter found, when one was
+ * @param gpus every graphics adapter found, in the order the operating system lists them; virtual adapters are left
+ *     out
+ * @param scan how the adapters were read, and what each source said
  */
 public record HardwareProfile(Optional<Platform> platform, int logicalCores, OptionalLong totalMemoryBytes,
-        OptionalLong availableMemoryBytes, OptionalLong freeDiskBytes, long gameMaxHeapBytes, Optional<Gpu> gpu) {
+        OptionalLong availableMemoryBytes, OptionalLong freeDiskBytes, long gameMaxHeapBytes, List<Gpu> gpus,
+        GpuScan scan) {
 
     /** Who made a graphics adapter. */
     public enum GpuVendor {
@@ -45,20 +48,138 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
         OTHER
     }
 
+    /** Whether a graphics adapter has memory of its own. */
+    public enum GpuKind {
+        /** A card or chip with its own memory. */
+        DISCRETE,
+        /** Part of the processor, sharing main memory (an APU, Intel's graphics, Apple silicon). */
+        INTEGRATED,
+        /** Neither the driver nor Vulkan said, and its name does not settle it. */
+        UNKNOWN
+    }
+
+    /** Whether llama.cpp's Vulkan build can reach an adapter. */
+    public enum VulkanSupport {
+        /** {@code vulkaninfo} listed it. */
+        EXPOSED,
+        /** {@code vulkaninfo} ran and did not list it, or found no Vulkan driver at all. */
+        NOT_EXPOSED,
+        /** Nothing said: {@code vulkaninfo} is not installed, failed, or was not run. */
+        UNKNOWN
+    }
+
     /**
      * A graphics adapter.
      *
      * @param vendor who made it
      * @param name what the driver calls it, or the vendor's name when it does not say
-     * @param memoryBytes its dedicated memory, when the driver publishes it cheaply
-     * @param unifiedMemory whether it shares main memory with the processor (Apple silicon)
+     * @param kind whether it has memory of its own
+     * @param memoryBytes its own memory: the 64-bit figure from the driver's registry entry or {@code nvidia-smi},
+     *     never WMI's 32-bit {@code AdapterRAM}, which stops at 4 GiB; for an integrated adapter, the share of main
+     *     memory reserved for it
+     * @param freeMemoryBytes its memory not in use when it was read, where a tool says ({@code nvidia-smi})
+     * @param unifiedMemory whether it computes from main memory with no copy (Apple silicon)
+     * @param driverVersion its driver's version, {@code ""} when unknown
+     * @param vulkan whether llama.cpp's Vulkan build can reach it
+     * @param pciId its PCI vendor and device ids as {@code 10de:2820}, {@code ""} when unknown
      */
-    public record Gpu(GpuVendor vendor, String name, OptionalLong memoryBytes, boolean unifiedMemory) {
+    public record Gpu(GpuVendor vendor, String name, GpuKind kind, OptionalLong memoryBytes,
+            OptionalLong freeMemoryBytes, boolean unifiedMemory, String driverVersion, VulkanSupport vulkan,
+            String pciId) {
 
         public Gpu {
             Objects.requireNonNull(vendor, "vendor");
             Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(memoryBytes, "memoryBytes");
+            Objects.requireNonNull(freeMemoryBytes, "freeMemoryBytes");
+            Objects.requireNonNull(driverVersion, "driverVersion");
+            Objects.requireNonNull(vulkan, "vulkan");
+            Objects.requireNonNull(pciId, "pciId");
+        }
+
+        /**
+         * An adapter as the cheap probe sees it: no free memory, driver, Vulkan or PCI reading.
+         *
+         * @param vendor who made it
+         * @param name what it is called
+         * @param memoryBytes its own memory, when known
+         * @param unifiedMemory whether it shares main memory (Apple silicon), which makes it integrated
+         */
+        public Gpu(GpuVendor vendor, String name, OptionalLong memoryBytes, boolean unifiedMemory) {
+            this(vendor, name, unifiedMemory ? GpuKind.INTEGRATED : GpuKind.UNKNOWN, memoryBytes, OptionalLong.empty(),
+                    unifiedMemory, "", VulkanSupport.UNKNOWN, "");
+        }
+
+        /** @return this adapter with another kind */
+        public Gpu withKind(GpuKind next) {
+            return new Gpu(vendor, name, next, memoryBytes, freeMemoryBytes, unifiedMemory, driverVersion, vulkan,
+                    pciId);
+        }
+
+        /** @return this adapter with another name */
+        public Gpu withName(String next) {
+            return new Gpu(vendor, next, kind, memoryBytes, freeMemoryBytes, unifiedMemory, driverVersion, vulkan,
+                    pciId);
+        }
+
+        /** @return this adapter with its memory figures */
+        public Gpu withMemory(OptionalLong total, OptionalLong free) {
+            return new Gpu(vendor, name, kind, total, free, unifiedMemory, driverVersion, vulkan, pciId);
+        }
+
+        /** @return this adapter with another driver version */
+        public Gpu withDriverVersion(String next) {
+            return new Gpu(vendor, name, kind, memoryBytes, freeMemoryBytes, unifiedMemory, next, vulkan, pciId);
+        }
+
+        /** @return this adapter with what Vulkan said of it */
+        public Gpu withVulkan(VulkanSupport next) {
+            return new Gpu(vendor, name, kind, memoryBytes, freeMemoryBytes, unifiedMemory, driverVersion, next,
+                    pciId);
+        }
+
+        /**
+         * @return one line for the settings screen, such as {@code NVIDIA GeForce RTX 4070 Laptop GPU (discrete, 8.0
+         *     GiB, 5.8 GiB free, driver 617.14)}
+         */
+        public String label() {
+            StringBuilder line = new StringBuilder(name).append(" (");
+            line.append(switch (kind) {
+                case DISCRETE -> "discrete";
+                case INTEGRATED -> unifiedMemory ? "integrated, unified memory" : "integrated";
+                case UNKNOWN -> "kind unknown";
+            });
+            if (memoryBytes.isPresent() && !unifiedMemory) {
+                line.append(", ").append(gib(memoryBytes.getAsLong()))
+                        .append(kind == GpuKind.INTEGRATED ? " reserved from main memory" : "");
+            }
+            if (freeMemoryBytes.isPresent()) {
+                line.append(", ").append(gib(freeMemoryBytes.getAsLong())).append(" free");
+            }
+            if (!driverVersion.isEmpty()) {
+                line.append(", driver ").append(driverVersion);
+            }
+            if (vulkan == VulkanSupport.NOT_EXPOSED) {
+                line.append(", not seen by Vulkan");
+            }
+            return line.append(')').toString();
+        }
+    }
+
+    /**
+     * How the graphics adapters were read.
+     *
+     * @param complete whether {@link GpuProbe#scan} ran; the cheap probe alone leaves it false
+     * @param notes what each source said, one short line each, in the order they were asked
+     */
+    public record GpuScan(boolean complete, List<String> notes) {
+
+        /** The cheap probe's reading: no helper was asked. */
+        public static final GpuScan NOT_RUN = new GpuScan(false, List.of());
+
+        public GpuScan {
+            notes = List.copyOf(notes);
         }
     }
 
@@ -69,14 +190,32 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
         Objects.requireNonNull(totalMemoryBytes, "totalMemoryBytes");
         Objects.requireNonNull(availableMemoryBytes, "availableMemoryBytes");
         Objects.requireNonNull(freeDiskBytes, "freeDiskBytes");
-        Objects.requireNonNull(gpu, "gpu");
+        gpus = List.copyOf(gpus);
+        Objects.requireNonNull(scan, "scan");
         if (logicalCores < 1) {
             throw new IllegalArgumentException("a machine has at least one core");
         }
     }
 
     /**
-     * Reads this machine.
+     * A profile with at most one adapter, as the cheap probe and older callers describe a machine.
+     *
+     * @param platform the platform
+     * @param logicalCores the logical processors
+     * @param totalMemoryBytes physical memory
+     * @param availableMemoryBytes memory free now
+     * @param freeDiskBytes free disk
+     * @param gameMaxHeapBytes the game's maximum heap
+     * @param gpu its one adapter, when it has one
+     */
+    public HardwareProfile(Optional<Platform> platform, int logicalCores, OptionalLong totalMemoryBytes,
+            OptionalLong availableMemoryBytes, OptionalLong freeDiskBytes, long gameMaxHeapBytes, Optional<Gpu> gpu) {
+        this(platform, logicalCores, totalMemoryBytes, availableMemoryBytes, freeDiskBytes, gameMaxHeapBytes,
+                gpu.map(List::of).orElse(List.of()), GpuScan.NOT_RUN);
+    }
+
+    /**
+     * Reads this machine cheaply: no process is started.
      *
      * @param dataDir the Lumen data directory (it need not exist yet; the nearest existing parent's volume is read)
      * @return what could be read
@@ -105,17 +244,27 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
         // Linux's MemAvailable counts reclaimable page cache, which the bean's "free" does not, so it is the honest
         // figure on a desktop; a container's limit still caps it.
         OptionalLong available = meminfo.available().isPresent() ? smallest(meminfo.available(), total) : beanFree;
-        Optional<Gpu> gpu = Optional.empty();
+        List<Gpu> gpus = List.of();
         if (platform.isPresent()) {
             Platform p = platform.get();
             if (p.os() == Platform.Os.MACOS && p.arch() == Platform.Arch.ARM64) {
-                gpu = Optional.of(new Gpu(GpuVendor.APPLE, "Apple silicon (Metal)", total, true));
+                gpus = List.of(new Gpu(GpuVendor.APPLE, "Apple silicon (Metal)", total, true));
             } else if (p.os() == Platform.Os.LINUX) {
-                gpu = linuxGpu(Path.of("/sys/class/drm"), Path.of("/proc/driver/nvidia/gpus"));
+                gpus = GpuProbe.classify(linuxGpus(Path.of("/sys/class/drm"), Path.of("/proc/driver/nvidia/gpus")));
             }
         }
         return new HardwareProfile(platform, cores, total, available, freeDisk(dataDir),
-                Runtime.getRuntime().maxMemory(), gpu);
+                Runtime.getRuntime().maxMemory(), gpus, GpuScan.NOT_RUN);
+    }
+
+    /**
+     * @param next the adapters a scan found
+     * @param how how they were read
+     * @return this profile with them
+     */
+    public HardwareProfile withGpus(List<Gpu> next, GpuScan how) {
+        return new HardwareProfile(platform, logicalCores, totalMemoryBytes, availableMemoryBytes, freeDiskBytes,
+                gameMaxHeapBytes, next, how);
     }
 
     /** @return one line for the settings screen */
@@ -129,9 +278,15 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
             line.append(" (").append(gib(availableMemoryBytes.getAsLong())).append(" available)");
         }
         line.append(", ").append(freeDiskBytes.isPresent() ? gib(freeDiskBytes.getAsLong()) : "unknown")
-                .append(" free disk");
-        line.append(", ").append(gpu.map(g -> g.name() + (g.memoryBytes().isPresent() && !g.unifiedMemory()
-                ? " " + gib(g.memoryBytes().getAsLong()) : "")).orElse("no GPU detected"));
+                .append(" free disk, ");
+        if (gpus.isEmpty()) {
+            line.append(scan.complete() ? "no GPU found" : "graphics not scanned yet");
+        } else {
+            line.append(gpus.size() == 1 ? "GPU: " : "GPUs: ");
+            for (int i = 0; i < gpus.size(); i++) {
+                line.append(i == 0 ? "" : "; ").append(gpus.get(i).label());
+            }
+        }
         return line.toString();
     }
 
@@ -223,56 +378,86 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
     }
 
     /**
-     * Finds the most capable graphics adapter Linux publishes. Virtual adapters (QEMU, virtio, VMware) are skipped:
-     * no inference runs faster on them than on the processor.
+     * Lists the graphics adapters Linux publishes, in card order. Virtual adapters (QEMU, virtio, VMware) are skipped:
+     * no inference runs faster on them than on the processor. Only the amdgpu driver publishes its memory here, and
+     * only the proprietary NVIDIA driver its model name; {@link GpuProbe#scan} fills in the rest from
+     * {@code nvidia-smi} and {@code vulkaninfo}.
      *
      * @param drmRoot {@code /sys/class/drm}
      * @param nvidiaRoot {@code /proc/driver/nvidia/gpus}
-     * @return the adapter, empty when there is none worth naming
+     * @return the adapters, empty when there is none worth naming
      */
-    static Optional<Gpu> linuxGpu(Path drmRoot, Path nvidiaRoot) {
-        List<Gpu> found = new ArrayList<>();
-        try (DirectoryStream<Path> cards = Files.newDirectoryStream(drmRoot)) {
-            for (Path card : cards) {
-                if (!DRM_CARD.matcher(card.getFileName().toString()).matches()) {
-                    continue;
+    static List<Gpu> linuxGpus(Path drmRoot, Path nvidiaRoot) {
+        List<Path> cards = new ArrayList<>();
+        try (DirectoryStream<Path> listed = Files.newDirectoryStream(drmRoot)) {
+            for (Path card : listed) {
+                if (DRM_CARD.matcher(card.getFileName().toString()).matches()) {
+                    cards.add(card);
                 }
-                Optional<String> vendorId = firstLine(card.resolve("device").resolve("vendor"));
-                if (vendorId.isEmpty()) {
-                    continue;
-                }
-                GpuVendor vendor = vendorOf(vendorId.get());
-                if (vendor == null) {
-                    continue;
-                }
-                OptionalLong vram = OptionalLong.empty();
-                Optional<String> vramText = firstLine(card.resolve("device").resolve("mem_info_vram_total"));
-                if (vramText.isPresent()) {
-                    try {
-                        vram = OptionalLong.of(Long.parseLong(vramText.get().trim()));
-                    } catch (NumberFormatException ignored) {
-                        // The amdgpu driver writes a plain byte count; anything else is left unknown.
-                    }
-                }
-                String name = vendor == GpuVendor.NVIDIA ? nvidiaModel(nvidiaRoot).orElse("NVIDIA GPU")
-                        : vendorName(vendor);
-                found.add(new Gpu(vendor, name, vram, false));
             }
         } catch (IOException | RuntimeException unreadable) {
             // No DRM directory (a headless kernel) or no permission: no GPU is named.
+            return List.of();
         }
-        return found.stream().max(Comparator.comparingInt(HardwareProfile::rank)
-                .thenComparingLong(g -> g.memoryBytes().orElse(0L)));
+        cards.sort((a, b) -> Integer.compare(cardNumber(a), cardNumber(b)));
+        List<Gpu> found = new ArrayList<>();
+        for (Path card : cards) {
+            Optional<String> vendorId = firstLine(card.resolve("device").resolve("vendor"));
+            if (vendorId.isEmpty()) {
+                continue;
+            }
+            GpuVendor vendor = vendorOf(vendorId.get());
+            if (vendor == null) {
+                continue;
+            }
+            OptionalLong vram = OptionalLong.empty();
+            Optional<String> vramText = firstLine(card.resolve("device").resolve("mem_info_vram_total"));
+            if (vramText.isPresent()) {
+                try {
+                    vram = OptionalLong.of(Long.parseLong(vramText.get().trim()));
+                } catch (NumberFormatException ignored) {
+                    // The amdgpu driver writes a plain byte count; anything else is left unknown.
+                }
+            }
+            String pci = firstLine(card.resolve("device").resolve("device"))
+                    .map(device -> pciId(vendorId.get(), device)).orElse("");
+            String name = vendor == GpuVendor.NVIDIA ? nvidiaModel(nvidiaRoot).orElse("NVIDIA GPU")
+                    : vendorName(vendor);
+            found.add(new Gpu(vendor, name, GpuKind.UNKNOWN, vram, OptionalLong.empty(), false, "",
+                    VulkanSupport.UNKNOWN, pci));
+        }
+        return List.copyOf(found);
     }
 
-    private static int rank(Gpu gpu) {
-        return switch (gpu.vendor()) {
-            case NVIDIA -> 4;
-            case AMD -> 3;
-            case APPLE -> 3;
-            case INTEL -> 2;
-            case OTHER -> 1;
-        };
+    private static int cardNumber(Path card) {
+        try {
+            return Integer.parseInt(card.getFileName().toString().substring("card".length()));
+        } catch (NumberFormatException | IndexOutOfBoundsException notNumbered) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    /**
+     * @param vendor a PCI vendor id, with or without {@code 0x}
+     * @param device a PCI device id, with or without {@code 0x}
+     * @return them as {@code 10de:2820}, or {@code ""} when either is not hexadecimal
+     */
+    static String pciId(String vendor, String device) {
+        String v = hex4(vendor);
+        String d = hex4(device);
+        return v.isEmpty() || d.isEmpty() ? "" : v + ":" + d;
+    }
+
+    private static String hex4(String id) {
+        String text = id.trim().toLowerCase(Locale.ROOT);
+        if (text.startsWith("0x")) {
+            text = text.substring(2);
+        }
+        if (!text.matches("[0-9a-f]{1,8}")) {
+            return "";
+        }
+        String padded = "0000" + text;
+        return padded.substring(padded.length() - Math.max(4, text.length()));
     }
 
     /**
@@ -281,16 +466,22 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
      */
     static GpuVendor vendorOf(String pciVendorId) {
         String id = pciVendorId.trim().toLowerCase(Locale.ROOT);
+        if (!id.startsWith("0x")) {
+            id = "0x" + id;
+        }
         return switch (id) {
             case "0x10de" -> GpuVendor.NVIDIA;
             case "0x1002" -> GpuVendor.AMD;
             case "0x8086" -> GpuVendor.INTEL;
-            case "0x1af4", "0x1234", "0x15ad", "0x1b36", "0x1013", "0x80ee" -> null;
+            case "0x106b" -> GpuVendor.APPLE;
+            // Virtual adapters: virtio, QEMU, VMware, Red Hat, Cirrus (emulated), VirtualBox, Microsoft (Hyper-V and
+            // the basic display and remote display adapters).
+            case "0x1af4", "0x1234", "0x15ad", "0x1b36", "0x1013", "0x80ee", "0x1414" -> null;
             default -> GpuVendor.OTHER;
         };
     }
 
-    private static String vendorName(GpuVendor vendor) {
+    static String vendorName(GpuVendor vendor) {
         return switch (vendor) {
             case NVIDIA -> "NVIDIA GPU";
             case AMD -> "AMD GPU";

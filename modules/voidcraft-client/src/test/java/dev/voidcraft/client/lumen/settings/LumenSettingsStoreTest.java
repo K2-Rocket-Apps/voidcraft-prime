@@ -54,6 +54,34 @@ class LumenSettingsStoreTest {
     }
 
     @Test
+    @DisplayName("the backend, GPU and layer count survive a save, and a file written before them reads as automatic")
+    void backendOverride() {
+        LumenSettings.Local chosen = new LumenSettings.Local("gemma-4-e4b", false, 6)
+                .withBackend(LumenSettings.Backend.VULKAN).withDevice("NVIDIA GeForce RTX 4070 Laptop GPU")
+                .withGpuLayers(30);
+        LumenSettings saved = LumenSettingsStore.decode(LumenSettingsStore.encode(
+                LumenSettings.DEFAULTS.withLocal(chosen)));
+        assertEquals(chosen, saved.local());
+        assertTrue(LumenSettingsStore.encode(LumenSettings.DEFAULTS.withLocal(chosen))
+                .contains("\"localBackend\":\"vulkan\""));
+
+        LumenSettings.Local before = LumenSettingsStore.decode("{\"localModel\":\"gemma-4-e4b\",\"localThinking\":"
+                + "false,\"localThreads\":6}").local();
+        assertEquals(new LumenSettings.Local("gemma-4-e4b", false, 6), before);
+        assertEquals(LumenSettings.Backend.AUTO, before.backend());
+        assertEquals("", before.device());
+        assertEquals(LumenSettings.Local.AUTO_LAYERS, before.gpuLayers());
+
+        LumenSettings.Local wrong = LumenSettingsStore.decode("{\"localModel\":\"gemma-4-e2b\",\"localThreads\":4,"
+                + "\"localBackend\":\"cuda\",\"localDevice\":\"Radeon\",\"localGpuLayers\":5000}").local();
+        assertEquals(LumenSettings.Backend.AUTO, wrong.backend(), "a backend this version does not know is automatic");
+        assertEquals("Radeon", wrong.device(), "each field falls back on its own");
+        assertEquals(LumenSettings.Local.AUTO_LAYERS, wrong.gpuLayers());
+        assertEquals(4, wrong.threads());
+        assertEquals(LumenSettings.Backend.AUTO, LumenSettings.DEFAULTS.local().backend());
+    }
+
+    @Test
     @DisplayName("consent counts only at the current consent version")
     void consentVersion() {
         String old = "{\"mode\":\"cloud\",\"consent\":{\"gemini\":0,\"openrouter\":1}}";
