@@ -90,7 +90,8 @@ public final class SherpaKokoroSynthesizer implements SpeechSynthesizer {
 
         /**
          * The usual configuration: {@value #DEFAULT_THREADS} threads, {@value #DEFAULT_TIMEOUT_MILLIS} ms, and the
-         * library path this machine's loader reads pointed at sherpa-onnx's {@code lib} directory.
+         * library path this machine's loader reads pointed at sherpa-onnx's {@code lib} directory (none on Windows,
+         * where the libraries are beside the program).
          *
          * @param executable {@code sherpa-onnx-offline-tts}
          * @param libraryDirectory the directory holding {@code libonnxruntime}
@@ -167,12 +168,8 @@ public final class SherpaKokoroSynthesizer implements SpeechSynthesizer {
         cancel.check();
         Path wav = Files.createTempFile(config.tempDirectory(), "lumen-tts-", ".wav");
         try {
-            SherpaProcess.Finished finished = SherpaProcess.run(runner, spec(argument, settings, wav), cancel,
+            SherpaProcess.Finished finished = SherpaProcess.runOk(runner, spec(argument, settings, wav), cancel,
                     config.timeoutMillis(), "the speech synthesizer");
-            if (finished.exitCode() != 0) {
-                throw new IOException("the speech synthesizer exited " + finished.exitCode() + ": "
-                        + SherpaProcess.tail(finished.stderr()));
-            }
             List<String> skipped = skippedWords(finished.stderr());
             if (!skipped.isEmpty()) {
                 diagnostics.accept("Kokoro's lexicons have no entry for " + String.join(", ", skipped)

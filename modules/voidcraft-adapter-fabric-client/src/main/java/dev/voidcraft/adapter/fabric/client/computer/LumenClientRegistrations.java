@@ -14,13 +14,20 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The ship computer's client half (ADR-0136 D7, D8, D11): its channel, the Computer Station's screen, and two keys:
- * {@code G} opens Lumen from the deck or over any console, {@code B} is push-to-talk. Both can be rebound. The wake
+ * {@code G} opens Lumen from the deck or over any console, {@code I} is push-to-talk. Both can be rebound. The wake
  * word (Issue #522) is ticked here too, just before push-to-talk.
  */
 public final class LumenClientRegistrations {
 
     /** The key category. */
     public static final String CATEGORY = "key.categories.voidcraft.lumen";
+
+    /**
+     * Push-to-talk's default key. It was {@code B} until Issue #526, which a seated pilot's fire-group key also has by
+     * default ({@code key.voidcraft.seat.fire_group}), and Minecraft gives one key to one mapping. {@code I} is free in
+     * vanilla 1.20.1 and in every other Voidcraft default ({@code VoidcraftKeyDefaultsTest}).
+     */
+    static final int TALK_DEFAULT_KEY = GLFW.GLFW_KEY_I;
 
     private static KeyMapping open;
     private static KeyMapping talk;
@@ -64,7 +71,7 @@ public final class LumenClientRegistrations {
         open = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.lumen", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_G, CATEGORY));
         talk = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.lumen_talk",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, CATEGORY));
+                InputConstants.Type.KEYSYM, TALK_DEFAULT_KEY, CATEGORY));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             LumenClient.get().tick();
             while (open.consumeClick()) {

@@ -71,9 +71,14 @@ public final class SystemProcessRunner implements ProcessRunner {
 
     /**
      * Adds the caller's variables to the inherited environment. A search-path variable is prepended to what the child
-     * would inherit rather than replacing it, so a runtime's library directory comes first and the system's own
-     * directories still follow: {@code LD_LIBRARY_PATH} on Linux, {@code DYLD_LIBRARY_PATH} on macOS, {@code PATH}
-     * everywhere (Windows finds DLLs on it). Windows' own environment map ignores case, so {@code Path} is found too.
+     * would inherit rather than replacing it, so a runtime's directory comes first and the system's own directories
+     * still follow: {@code LD_LIBRARY_PATH} on Linux, {@code DYLD_LIBRARY_PATH} on macOS, {@code PATH} everywhere.
+     * Windows' own environment map ignores case, so {@code Path} is found too.
+     *
+     * <p>On Windows {@code PATH} is not where a program's own libraries can be put first: Windows looks in the
+     * program's folder and then in {@code System32} before {@code PATH}, so a DLL of the same name in
+     * {@code System32} wins (Windows ML's {@code onnxruntime.dll} 1.17 did, against sherpa-onnx's 1.28; Issue #526). A
+     * runtime whose libraries must win is installed with them beside its programs instead.
      *
      * @param target the environment the child will start with, changed in place
      * @param extra the caller's variables

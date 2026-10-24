@@ -11,6 +11,8 @@ import dev.voidcraft.client.lumen.ProcessRunner;
 import dev.voidcraft.client.lumen.runtime.HttpTransport;
 import dev.voidcraft.client.lumen.runtime.ModelCatalog;
 import dev.voidcraft.client.lumen.runtime.Platform;
+import dev.voidcraft.client.lumen.runtime.SherpaFixture;
+import dev.voidcraft.client.lumen.runtime.SherpaInstall;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
@@ -63,13 +65,10 @@ class LocalRuntimeServiceTest {
         assertTrue(plan.stream().noneMatch(file -> file.name().equals("model.onnx")),
                 "no Kokoro: it hears, not speaks");
         assertEquals(4, plan.stream().filter(file -> file.host().equals("www.modelscope.cn")).count());
-        // With voice already installed, only the keyword model is left to fetch.
+        // With voice already installed, only the keyword model is left to fetch: an install unpacked the old way, its
+        // libraries not yet beside its programs, counts, because they are put there without a download (Issue #526).
         ModelCatalog.RuntimeBuild sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild).orElseThrow();
-        for (String program : sherpa.programs().keySet()) {
-            Path path = service().layout().program(sherpa, program);
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, "");
-        }
+        SherpaFixture.unpacked(sherpa, service().layout().build(sherpa));
         for (ModelCatalog.CatalogFile file : ModelCatalog.MOONSHINE.files()) {
             Path target = service().layout().model(ModelCatalog.MOONSHINE).resolve(file.fileName());
             Files.createDirectories(target.getParent());
@@ -80,6 +79,39 @@ class LocalRuntimeServiceTest {
         assertEquals(ModelCatalog.KWS_GIGASPEECH.files().stream().map(ModelCatalog.CatalogFile::fileName).toList(),
                 service().plan(LocalRuntimeService.WAKE).stream().map(LumenServices.LocalRuntime.PlannedFile::name)
                         .toList());
+    }
+
+    @Test
+    @DisplayName("only its programs, without the core wheel's libraries anywhere, is not an install on Windows")
+    void programsAloneAreNotAnInstall() throws Exception {
+        ModelCatalog.RuntimeBuild sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild).orElse(null);
+        Assumptions.assumeTrue(sherpa != null && sherpa.platform().os() == Platform.Os.WINDOWS);
+        for (String program : sherpa.programs().keySet()) {
+            Path path = service().layout().program(sherpa, program);
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "");
+        }
+        assertEquals(2, service().plan(LocalRuntimeService.WAKE).stream()
+                .filter(file -> file.name().endsWith(".whl")).count(), "both wheels are fetched again");
+    }
+
+    @Test
+    @DisplayName("the voice is given the version program, the libraries' folder and the repair, which repairs in place")
+    void voicePathsAndRepair() throws Exception {
+        ModelCatalog.RuntimeBuild sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild).orElse(null);
+        Assumptions.assumeTrue(sherpa != null);
+        LocalRuntimeService runtime = service();
+        SherpaFixture.unpacked(sherpa, runtime.layout().build(sherpa));
+        LocalVoice.Paths paths = runtime.voicePaths().orElseThrow();
+        assertEquals(runtime.layout().program(sherpa, "sherpa-onnx-version"), paths.version());
+        assertEquals(runtime.layout().libraries(sherpa), paths.libraries());
+        boolean windows = sherpa.platform().os() == Platform.Os.WINDOWS;
+        assertEquals(windows, paths.libraries().equals(paths.synthesizer().getParent()),
+                "on Windows, and only there, the libraries are beside the programs");
+        String repaired = paths.preparation().prepare();
+        assertEquals(windows, repaired.startsWith("copied onnxruntime.dll"), repaired);
+        assertEquals(SherpaInstall.State.READY, runtime.prepareSpeechRuntime().state());
+        runtime.shutdown();
     }
 
     @Test

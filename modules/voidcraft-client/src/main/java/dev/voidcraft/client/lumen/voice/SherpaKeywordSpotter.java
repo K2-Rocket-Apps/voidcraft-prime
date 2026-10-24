@@ -140,12 +140,8 @@ public final class SherpaKeywordSpotter implements KeywordSpotter {
         Path wav = Files.createTempFile(config.tempDirectory(), "lumen-kws-", ".wav");
         try {
             WavCodec.write(padded(pcm), wav);
-            SherpaProcess.Finished finished = SherpaProcess.run(runner, spec(keywords, wav), cancel,
+            SherpaProcess.Finished finished = SherpaProcess.runOk(runner, spec(keywords, wav), cancel,
                     config.timeoutMillis(), "the wake-word spotter");
-            if (finished.exitCode() != 0) {
-                throw new IOException("the wake-word spotter exited " + finished.exitCode() + ": "
-                        + SherpaProcess.tail(finished.stderr()));
-            }
             return heard(finished.stdout());
         } finally {
             Files.deleteIfExists(wav);

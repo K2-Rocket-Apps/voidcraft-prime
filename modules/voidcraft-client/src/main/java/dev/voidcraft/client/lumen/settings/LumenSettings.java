@@ -74,7 +74,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
 
         public Cloud {
             Objects.requireNonNull(provider, "provider");
-            model = clean(model);
+            model = Text.clean(model);
             if (model.isEmpty()) {
                 model = provider.defaultModel();
             }
@@ -89,7 +89,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
     public record Local(String model, boolean thinking, int threads) {
 
         public Local {
-            model = clean(model);
+            model = Text.clean(model);
             if (threads < 0 || threads > 256) {
                 throw new IllegalArgumentException("threads must be 0 to 256");
             }
@@ -105,15 +105,22 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      * @param subtitles whether spoken replies are also shown as text
      * @param wakeWord whether saying "Lumen" aboard starts listening, without the push-to-talk key (Issue #522,
      *     ADR-0139); it keeps the microphone open while the player is aboard a ship whose computer works
+     * @param chime whether a short activation chime plays when the wake word is heard and when push-to-talk opens
+     *     (Issue #526); on by default
+     * @param acknowledge whether Lumen answers its name said alone with a short spoken "Yes?" (with the persona's form
+     *     of address, "Yes, Captain?"), before the order (Issue #526); on by default
      */
     public record Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
-            boolean subtitles, boolean wakeWord) {
+            boolean subtitles, boolean wakeWord, boolean chime, boolean acknowledge) {
 
-        /** Voice off, push-to-talk off, wake word off: all three need the local speech runtime. */
-        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true, false);
+        /**
+         * Voice off, push-to-talk off, wake word off: all three need the local speech runtime. The chime and the
+         * acknowledgement are on, for when they are turned on.
+         */
+        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true, false, true, true);
 
         public Voice {
-            voiceId = clean(voiceId);
+            voiceId = Text.clean(voiceId);
             if (voiceId.isEmpty()) {
                 voiceId = "af_heart";
             }
@@ -125,52 +132,68 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
             }
         }
 
-        /** The settings as they were before the wake word: it stays off. */
+        /** The settings as they were before the wake word: it stays off; the chime and acknowledgement are on. */
         public Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
                 boolean subtitles) {
             this(speak, pushToTalk, voiceId, speed, volume, subtitles, false);
         }
 
+        /** The settings as they were before the chime and the acknowledgement: both are on. */
+        public Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
+                boolean subtitles, boolean wakeWord) {
+            this(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, true, true);
+        }
+
         /** @return these settings with replies spoken or not */
         public Voice withSpeak(boolean next) {
-            return new Voice(next, pushToTalk, voiceId, speed, volume, subtitles, wakeWord);
+            return new Voice(next, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with push-to-talk on or off */
         public Voice withPushToTalk(boolean next) {
-            return new Voice(speak, next, voiceId, speed, volume, subtitles, wakeWord);
+            return new Voice(speak, next, voiceId, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another voice */
         public Voice withVoiceId(String next) {
-            return new Voice(speak, pushToTalk, next, speed, volume, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, next, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another speed */
         public Voice withSpeed(double next) {
-            return new Voice(speak, pushToTalk, voiceId, next, volume, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, next, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another volume */
         public Voice withVolume(double next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, next, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, speed, next, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with captions on or off */
         public Voice withSubtitles(boolean next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, volume, next, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, next, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with the wake word on or off */
         public Voice withWakeWord(boolean next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, next);
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, next, chime, acknowledge);
+        }
+
+        /** @return these settings with the activation chime on or off */
+        public Voice withChime(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, next, acknowledge);
+        }
+
+        /** @return these settings with the spoken acknowledgement on or off */
+        public Voice withAcknowledge(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, chime, next);
         }
     }
 
     public LumenSettings {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(cloud, "cloud");
-        customUrl = clean(customUrl);
+        customUrl = Text.clean(customUrl);
         Objects.requireNonNull(local, "local");
         consented = consented.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(consented));
         Objects.requireNonNull(voice, "voice");
@@ -203,7 +226,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      */
     public LumenSettings withCustomUrl(String next) {
         Set<CloudProvider> stillConsented = consented;
-        if (!clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
+        if (!Text.clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
             EnumSet<CloudProvider> kept = EnumSet.copyOf(consented);
             kept.remove(CloudProvider.CUSTOM);
             stillConsented = kept;
@@ -250,8 +273,21 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
         return new LumenSettings(mode, cloud, customUrl, local, consented, voice, persona, proactiveAlerts, next);
     }
 
-    private static String clean(String text) {
-        String cleaned = Objects.requireNonNull(text, "text").replaceAll("\\p{Cntrl}", "").strip();
-        return cleaned.length() > MAX_TEXT_CHARS ? cleaned.substring(0, MAX_TEXT_CHARS) : cleaned;
+    /**
+     * Strips control characters and bounds the length. A class of its own, so the nested records' constructors can
+     * use it without starting {@link LumenSettings}'s initialization: {@link Voice#DEFAULTS} is built while
+     * {@link Voice} is initialized, and {@link LumenSettings#DEFAULTS} reads it, so a {@link Voice} touched first (the
+     * voice runtime does, at game start) would otherwise see {@link LumenSettings} build its defaults from a null
+     * voice and fail to initialize.
+     */
+    private static final class Text {
+
+        private Text() {
+        }
+
+        static String clean(String text) {
+            String cleaned = Objects.requireNonNull(text, "text").replaceAll("\\p{Cntrl}", "").strip();
+            return cleaned.length() > MAX_TEXT_CHARS ? cleaned.substring(0, MAX_TEXT_CHARS) : cleaned;
+        }
     }
 }

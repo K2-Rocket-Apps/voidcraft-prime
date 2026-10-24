@@ -51,12 +51,21 @@ public final class Speaker {
      *
      * @param outcome how
      * @param detail why, for the player or a log; empty when there is nothing to add
+     * @param cause what the synthesizer failed with, for {@link VoiceProblem} to diagnose; null otherwise
      */
-    public record Result(Outcome outcome, String detail) {
+    public record Result(Outcome outcome, String detail, Throwable cause) {
 
         public Result {
             Objects.requireNonNull(outcome, "outcome");
             detail = detail == null ? "" : detail;
+        }
+
+        /**
+         * @param outcome how
+         * @param detail why
+         */
+        public Result(Outcome outcome, String detail) {
+            this(outcome, detail, null);
         }
     }
 
@@ -204,7 +213,7 @@ public final class Speaker {
         try {
             clip = synthesizer.synthesize(run.sentences.get(index), run.settings, run.cancel);
         } catch (RuntimeException e) {
-            end(run, Outcome.FAILED, "the synthesizer failed: " + message(e));
+            end(run, Outcome.FAILED, "the synthesizer failed: " + message(e), e);
             return;
         }
         clip.whenComplete((pcm, error) -> synthesized(run, index, pcm, error));
@@ -216,7 +225,7 @@ public final class Speaker {
             if (cause instanceof CancelToken.CancelledException || run.cancel.cancelled()) {
                 end(run, Outcome.CANCELLED, "cancelled");
             } else {
-                end(run, Outcome.FAILED, "the synthesizer failed: " + message(cause));
+                end(run, Outcome.FAILED, "the synthesizer failed: " + message(cause), cause);
             }
             return;
         }
@@ -226,7 +235,7 @@ public final class Speaker {
                 return;
             }
             if (!pcm.isEmpty()) {
-                playback = player.play(pcm, run.settings.volume());
+                playback = player.play(pcm, run.settings.volume(), "speech-" + run.id + "-" + index);
                 run.last = playback;
             }
         }
@@ -280,6 +289,10 @@ public final class Speaker {
 
     /** Ends a reply once, if nothing else has: see {@link #settle}. */
     private void end(Run run, Outcome outcome, String detail) {
+        end(run, outcome, detail, null);
+    }
+
+    private void end(Run run, Outcome outcome, String detail, Throwable cause) {
         synchronized (this) {
             if (run.ended) {
                 return;
@@ -289,7 +302,7 @@ public final class Speaker {
                 current = null;
             }
         }
-        settle(run, outcome, detail);
+        settle(run, outcome, detail, cause);
     }
 
     /**
@@ -298,10 +311,14 @@ public final class Speaker {
      * and the caller's own continuations run on this thread.
      */
     private void settle(Run run, Outcome outcome, String detail) {
+        settle(run, outcome, detail, null);
+    }
+
+    private void settle(Run run, Outcome outcome, String detail, Throwable cause) {
         if (outcome != Outcome.SPOKEN) {
             run.cancel.cancel();
         }
-        run.reply.done().complete(new Result(outcome, detail));
+        run.reply.done().complete(new Result(outcome, detail, cause));
     }
 
     private static Throwable unwrap(Throwable error) {

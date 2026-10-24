@@ -87,7 +87,9 @@ public final class LumenSettingsStore {
                         .put("speed", voice.speed())
                         .put("volume", voice.volume())
                         .put("subtitles", voice.subtitles())
-                        .put("wakeWord", voice.wakeWord()).build())
+                        .put("wakeWord", voice.wakeWord())
+                        .put("chime", voice.chime())
+                        .put("acknowledge", voice.acknowledge()).build())
                 .put("persona", JsonValue.object()
                         .put("name", persona.name())
                         .put("tone", persona.tone().id())
@@ -135,7 +137,10 @@ public final class LumenSettingsStore {
                         v.number("speed").map(BigDecimal::doubleValue).orElse(voice.speed()),
                         v.number("volume").map(BigDecimal::doubleValue).orElse(voice.volume()),
                         v.bool("subtitles").orElse(voice.subtitles()),
-                        v.bool("wakeWord").orElse(voice.wakeWord()));
+                        v.bool("wakeWord").orElse(voice.wakeWord()),
+                        // Issue #526: a file from before the chime and the acknowledgement reads both on.
+                        v.bool("chime").orElse(voice.chime()),
+                        v.bool("acknowledge").orElse(voice.acknowledge()));
             } catch (IllegalArgumentException wrong) {
                 voice = defaults.voice();
             }

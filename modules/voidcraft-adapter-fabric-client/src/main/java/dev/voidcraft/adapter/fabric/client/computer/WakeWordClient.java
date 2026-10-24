@@ -4,6 +4,7 @@ import dev.voidcraft.client.lumen.ChatLog;
 import dev.voidcraft.client.lumen.LumenController;
 import dev.voidcraft.client.lumen.LumenServices;
 import dev.voidcraft.contract.computer.ComputerView;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -17,6 +18,10 @@ import net.minecraft.network.chat.Component;
  * push-to-talk is neither held nor still transcribing, because push-to-talk then has the microphone. Otherwise the
  * microphone is closed and nothing heard is kept. An order is checked against the same conditions when it arrives, so
  * one heard just before the player left the ship, or the computer went down, is dropped.
+ *
+ * <p>It also hands the voice runtime the player's settings each tick, for the chime and the spoken acknowledgement
+ * (Issue #526), and puts every voice failure the runtime reports, the wake word's or a reply's, in the conversation as
+ * one readable line with its technical detail.
  */
 final class WakeWordClient {
 
@@ -45,6 +50,8 @@ final class WakeWordClient {
             voice.get().useWakeEvents(new Relay());
             wired = voice.get();
         }
+        // Issue #526: the chime, the acknowledgement and its form of address follow the player's settings as they are.
+        LumenClient.get().controller().ifPresent(lumen -> voice.get().useSettings(lumen.settings()));
         boolean enabled = LumenClient.get().controller().map(lumen -> lumen.settings().voice().wakeWord())
                 .orElse(false);
         voice.get().wake(!pushToTalkBusy && allowed(), enabled);
@@ -110,6 +117,13 @@ final class WakeWordClient {
         public void notice(String text) {
             Minecraft.getInstance().execute(() -> LumenClient.get().controller()
                     .ifPresent(lumen -> lumen.log().add(ChatLog.Kind.NOTICE, text)));
+        }
+
+        @Override
+        public void problem(String headline, List<String> detail) {
+            // Issue #526: a voice failure is one readable line, with everything technical in the entry's detail.
+            Minecraft.getInstance().execute(() -> LumenClient.get().controller()
+                    .ifPresent(lumen -> lumen.log().add(ChatLog.Kind.ERROR, headline, detail)));
         }
     }
 }

@@ -1,0 +1,98 @@
+package dev.voidcraft.client.lumen.voice;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.client.lumen.CancelToken;
+import java.io.IOException;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Issue #526: every voice failure is one sentence for the chat, with everything technical kept beside it. */
+class VoiceProblemTest {
+
+    /** The spotter's error output on the owner's laptop before Issue #526, with Windows ML's 1.17 loaded. */
+    private static final String REFUSAL = "sherpa-onnx/csrc/keyword-spotter.cc:Init:57 modeling_unit=cjkchar\n"
+            + "The requested API version [28] is not available, only API versions [1, 17] are supported in this"
+            + " build. Current ORT Version is: 1.17.1\n";
+
+    @Test
+    @DisplayName("ONNX Runtime refusing API 28 is named as the wrong onnxruntime.dll, with its versions and the output")
+    void incompatibleLibrary() {
+        VoiceProblem problem = VoiceProblem.of(VoiceProblem.Stage.WAKE_WORD, new CompletionException(
+                new SherpaProcess.ProgramFailedException("the wake-word spotter", 0xC0000005, REFUSAL))).orElseThrow();
+        assertEquals("The wake word is unavailable: Windows loaded an incompatible onnxruntime.dll.", problem.headline());
+        assertTrue(problem.detail().contains("API version 28"), problem.detail());
+        assertTrue(problem.detail().contains("version 1.17.1"), problem.detail());
+        assertTrue(problem.detail().contains("System32"), problem.detail());
+        assertTrue(problem.detailLines().stream().anyMatch(line -> line.contains("Current ORT Version is: 1.17.1")),
+                "the program's own words are kept: " + problem.detailLines());
+        assertTrue(problem.headline().length() < 100, "one short line for the chat");
+    }
+
+    @Test
+    @DisplayName("a crash, a missing library and a plain failure each get their own words")
+    void exitCodes() {
+        assertEquals("Spoken replies are unavailable: the speech runtime crashed.", headline(VoiceProblem.Stage.SPEECH,
+                new SherpaProcess.ProgramFailedException("the speech synthesizer", 0xC0000005, "boom\n")));
+        assertEquals("Voice recognition is unavailable: a library the speech runtime needs is missing.",
+                headline(VoiceProblem.Stage.RECOGNITION, new SherpaProcess.ProgramFailedException(
+                        "the speech recognizer", 0xC0000135, "")));
+        assertEquals("Voice recognition is unavailable: the speech runtime could not start.",
+                headline(VoiceProblem.Stage.RECOGNITION, new SherpaProcess.ProgramFailedException(
+                        "the speech recognizer", 1, "tokens.txt does not exist\n")));
+    }
+
+    @Test
+    @DisplayName("a program that will not start is told apart: missing, too long a path, blocked, no working folder")
+    void notStarted() {
+        assertEquals("The speech runtime is unavailable: a speech program is missing.", headline(
+                VoiceProblem.Stage.RUNTIME, new IOException("Cannot run program \"C:\\x\\sherpa-onnx-version.exe\":"
+                        + " CreateProcess error=2, The system cannot find the file specified")));
+        assertEquals("The speech runtime is unavailable: the game folder's path is too long for Windows.", headline(
+                VoiceProblem.Stage.RUNTIME, new IOException("CreateProcess error=206, The filename or extension is"
+                        + " too long")));
+        assertEquals("The speech runtime is unavailable: Windows would not start the speech runtime.", headline(
+                VoiceProblem.Stage.RUNTIME, new IOException("CreateProcess error=5, Access is denied")));
+        assertEquals("The speech runtime is unavailable: the speech runtime's working folder is missing.", headline(
+                VoiceProblem.Stage.RUNTIME, new IOException("CreateProcess error=267, The directory name is"
+                        + " invalid")));
+        assertEquals("Spoken replies are unavailable: the speech runtime took too long.", headline(
+                VoiceProblem.Stage.SPEECH, new IOException("the speech synthesizer did not finish within 60000 ms")));
+    }
+
+    @Test
+    @DisplayName("a cancelled job is not a problem; a version check's mismatch and an unready runtime are")
+    void otherCauses() {
+        assertTrue(VoiceProblem.of(VoiceProblem.Stage.SPEECH, new ExecutionException(
+                new CancelToken.CancelledException())).isEmpty());
+        VoiceProblem incompatible = VoiceProblem.of(VoiceProblem.Stage.RUNTIME,
+                new VoiceProblem.IncompatibleRuntimeException("1.17.1", "1.28.2")).orElseThrow();
+        assertEquals("The speech runtime is unavailable: Windows loaded an incompatible onnxruntime.dll.",
+                incompatible.headline());
+        assertTrue(incompatible.detail().contains("1.17.1") && incompatible.detail().contains("1.28.2"));
+        VoiceProblem unready = VoiceProblem.of(VoiceProblem.Stage.SPEECH, new VoiceProblem.VoiceUnavailableException(
+                "the speech runtime is not downloaded yet", "approve its download")).orElseThrow();
+        assertEquals("Spoken replies are unavailable: the speech runtime is not downloaded yet.", unready.headline());
+        assertTrue(unready.detail().contains("approve its download"));
+    }
+
+    @Test
+    @DisplayName("a microphone that hears only digital silence is said to be perhaps muted, wherever it is noticed")
+    void silentMicrophone() {
+        VoiceProblem problem = VoiceProblem.of(VoiceProblem.Stage.RECOGNITION,
+                new VoiceProblem.SilentMicrophoneException(2_400)).orElseThrow();
+        assertEquals(VoiceProblem.Stage.MICROPHONE, problem.stage());
+        assertEquals("The microphone hears only silence: it may be muted.", problem.headline());
+        assertTrue(problem.detail().contains("2.4 s") && problem.detail().contains("microphone-mute key"),
+                problem.detail());
+        assertEquals("The microphone is unavailable: no microphone could be opened.", VoiceProblem.of(
+                VoiceProblem.Stage.MICROPHONE, "no microphone opened at 16, 44.1 or 48 kHz").headline());
+    }
+
+    private static String headline(VoiceProblem.Stage stage, Throwable error) {
+        return VoiceProblem.of(stage, error).orElseThrow().headline();
+    }
+}

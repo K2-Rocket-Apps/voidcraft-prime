@@ -18,9 +18,13 @@ import java.util.List;
  *
  * <p><b>Events.</b> {@link Event.Head} is sent once, when an utterance first reaches {@link Config#headFrames()}: the
  * wake word comes first, so the spotter can start on the head while the player is still talking. It is sent only on a
- * loud frame, so an utterance whose speech ends before the head never sends one. {@link Event.Ended}
- * is sent when the utterance ends or reaches {@link Config#maxFrames()}. An utterance with fewer than
- * {@link Config#minLoudFrames()} loud frames (a click, a key) ends with no event at all.
+ * loud frame, so an utterance whose speech ends before the head never sends one that way. Such an utterance sends
+ * what it has as its head instead, after {@link Config#earlyQuietFrames()} quiet frames, well before the
+ * {@link Config#endFrames()} that end it (Issue #526): "Lumen" said alone is then being spotted while the gate still
+ * waits to be sure the player has stopped, which brings the chime about 400 ms sooner; if they go on ("Lumen, raise
+ * shields" with a pause at the comma), the utterance simply continues. {@link Event.Ended} is sent when the utterance
+ * ends or reaches {@link Config#maxFrames()}. An utterance with fewer than {@link Config#minLoudFrames()} loud frames
+ * (a click, a key) ends with no event at all.
  *
  * <p>Not thread-safe: one capture thread feeds it.
  */
@@ -47,24 +51,35 @@ public final class UtteranceDetector {
      * @param minLoudFrames the fewest loud frames an utterance needs to be reported
      * @param headFrames the length at which the head is reported
      * @param maxFrames the length at which an utterance is cut
+     * @param earlyQuietFrames quiet frames after which an utterance that has not reported its head reports what it
+     *     has so far as its head, 0 for never; fewer than {@code endFrames}
      */
     public record Config(double minLevel, double overFloor, int startFrames, int endFrames, int preRollFrames,
-            int tailFrames, int minLoudFrames, int headFrames, int maxFrames) {
+            int tailFrames, int minLoudFrames, int headFrames, int maxFrames, int earlyQuietFrames) {
 
         /**
          * About -42 dBFS and +9.5 dB over the floor; 60 ms to start, 700 ms of quiet to end, 300 ms kept before and
-         * after, 200 ms of sound at least, the head at 1.8 s, and a cut at 10 s.
+         * after, 200 ms of sound at least, the head at 1.8 s, or after 300 ms of quiet for a shorter utterance, and a
+         * cut at 10 s.
          */
-        public static final Config DEFAULTS = new Config(0.008, 3.0, 3, 35, 15, 15, 10, 90, 500);
+        public static final Config DEFAULTS = new Config(0.008, 3.0, 3, 35, 15, 15, 10, 90, 500, 15);
 
         public Config {
             if (!(minLevel > 0 && minLevel < 1) || !(overFloor >= 1)) {
                 throw new IllegalArgumentException("a gate needs a level in (0, 1) and a ratio of at least 1");
             }
             if (startFrames < 1 || endFrames < 1 || preRollFrames < 0 || tailFrames < 0 || tailFrames > endFrames
-                    || minLoudFrames < 1 || headFrames < 1 || maxFrames < headFrames) {
+                    || minLoudFrames < 1 || headFrames < 1 || maxFrames < headFrames || earlyQuietFrames < 0
+                    || earlyQuietFrames >= endFrames) {
                 throw new IllegalArgumentException("frame counts out of order");
             }
+        }
+
+        /** A gate that never reports a head early, as before Issue #526. */
+        public Config(double minLevel, double overFloor, int startFrames, int endFrames, int preRollFrames,
+                int tailFrames, int minLoudFrames, int headFrames, int maxFrames) {
+            this(minLevel, overFloor, startFrames, endFrames, preRollFrames, tailFrames, minLoudFrames, headFrames,
+                    maxFrames, 0);
         }
     }
 
@@ -72,11 +87,15 @@ public final class UtteranceDetector {
     public sealed interface Event {
 
         /**
-         * The first {@link Config#headFrames()} of an utterance still going on.
+         * The first {@link Config#headFrames()} of an utterance still going on, or all so far of one that has gone
+         * quiet for {@link Config#earlyQuietFrames()} without sending its head, and may yet go on.
          *
          * @param audio its audio
+         * @param early whether it was sent at a pause rather than at {@link Config#headFrames()}: what comes after
+         *     the pause, if the utterance goes on, is not in it
+         * @param sinceStartMillis how long ago its first loud frame was, as the stream counts it
          */
-        record Head(Pcm audio) implements Event {
+        record Head(Pcm audio, boolean early, long sinceStartMillis) implements Event {
         }
 
         /**
@@ -85,8 +104,10 @@ public final class UtteranceDetector {
          * @param audio its audio, pre-roll and tail included
          * @param cut whether it reached {@link Config#maxFrames()} rather than falling quiet
          * @param headSent whether its {@link Head} was sent
+         * @param sinceStartMillis how long ago its first loud frame was: the audio's own length is no guide, since it
+         *     holds the pre-roll from before the start and leaves out the quiet that ended it
          */
-        record Ended(Pcm audio, boolean cut, boolean headSent) implements Event {
+        record Ended(Pcm audio, boolean cut, boolean headSent, long sinceStartMillis) implements Event {
         }
     }
 
@@ -100,6 +121,8 @@ public final class UtteranceDetector {
     private int quietRun;
     private int loudFrames;
     private int lastLoudFrame;
+    /** The utterance's first loud frame, by its index in {@link #utterance}. */
+    private int speechStart;
     private boolean speaking;
     private boolean headSent;
 
@@ -180,6 +203,7 @@ public final class UtteranceDetector {
                 speaking = true;
                 utterance.addAll(preRoll);
                 preRoll.clear();
+                speechStart = utterance.size() - loudRun;
                 loudFrames = loudRun;
                 lastLoudFrame = utterance.size();
                 quietRun = 0;
@@ -205,19 +229,32 @@ public final class UtteranceDetector {
     }
 
     private void headIfDue(List<Event> events) {
-        // Only while the player is still making sound: an utterance that has fallen quiet ends soon and is sent whole,
-        // so its head would only start the spotter on a clip the end makes anyway.
-        if (!headSent && quietRun == 0 && utterance.size() >= config.headFrames()
-                && loudFrames >= config.minLoudFrames()) {
-            headSent = true;
-            events.add(new Event.Head(join(config.headFrames())));
+        if (headSent || loudFrames < config.minLoudFrames()) {
+            return;
         }
+        // While the player is still making sound, a long utterance's head is its first headFrames.
+        if (quietRun == 0 && utterance.size() >= config.headFrames()) {
+            headSent = true;
+            events.add(new Event.Head(join(config.headFrames()), false, sinceStartMillis()));
+            return;
+        }
+        // One that has gone quiet without a head (it was shorter, or quiet just as it reached the head's length) is
+        // sent as it is, early: the end would only make the same clip later.
+        if (config.earlyQuietFrames() > 0 && quietRun == config.earlyQuietFrames()) {
+            headSent = true;
+            events.add(new Event.Head(join(Math.min(utterance.size(), lastLoudFrame + config.tailFrames())), true,
+                    sinceStartMillis()));
+        }
+    }
+
+    private long sinceStartMillis() {
+        return (long) (utterance.size() - speechStart) * FRAME_MILLIS;
     }
 
     private void finish(List<Event> events, boolean cut) {
         if (loudFrames >= config.minLoudFrames()) {
             int keep = cut ? utterance.size() : Math.min(utterance.size(), lastLoudFrame + config.tailFrames());
-            events.add(new Event.Ended(join(keep), cut, headSent));
+            events.add(new Event.Ended(join(keep), cut, headSent, sinceStartMillis()));
         }
         utterance.clear();
         speaking = false;
