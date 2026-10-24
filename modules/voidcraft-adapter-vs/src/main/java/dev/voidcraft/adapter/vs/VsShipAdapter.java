@@ -583,7 +583,8 @@ public final class VsShipAdapter {
 
     /**
      * The name the engine keeps for a loaded ship (its slug), for the ship computer to say which ship it is
-     * (ADR-0140). A name is words for a player to read, never an identifier: nothing resolves a ship by it.
+     * (ADR-0140). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel
+     * labels, a match's prefix), so the computer never writes one.
      *
      * @param ship the Voidcraft key
      * @return the slug, empty when the ship is not loaded or the engine holds none
@@ -593,32 +594,6 @@ public final class VsShipAdapter {
         VsShipRecord record = byKey.get(ship);
         LoadedServerShip loaded = record == null ? null : engineShipOf(record);
         return loaded == null ? Optional.empty() : Optional.ofNullable(loaded.getSlug());
-    }
-
-    /**
-     * Names a loaded ship, through the engine's public {@code setSlug}, so the name is kept with her in the engine's
-     * own save: "USS Cosco" is kept as {@code uss-cosco} and read back by {@link #nameOf}.
-     *
-     * @param ship the Voidcraft key
-     * @param name the name, in words
-     * @return whether she was named; false when she is not loaded or the name has no letter or digit
-     */
-    public boolean name(ShipKey ship, String name) {
-        Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(name, "name");
-        String slug = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("^-+|-+$", "");
-        if (slug.isEmpty()) {
-            return false;
-        }
-        slug = slug.length() > 64 ? slug.substring(0, 64) : slug;
-        VsShipRecord record = byKey.get(ship);
-        LoadedServerShip loaded = record == null ? null : engineShipOf(record);
-        if (loaded == null) {
-            return false;
-        }
-        loaded.setSlug(slug);
-        return true;
     }
 
     /**

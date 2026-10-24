@@ -66,6 +66,7 @@ public final class ServerLumenCallers implements LumenCallers {
     private final ShipComputerSeats seats;
     private final BooleanSupplier anywhereAboard;
     private final Map<ShipKey, String> seatFailures = new LinkedHashMap<>();
+    private final Map<ShipKey, String> names = new LinkedHashMap<>();
 
     /**
      * @param server the live server, to find an online player
@@ -202,8 +203,36 @@ public final class ServerLumenCallers implements LumenCallers {
      * @return her name, never empty
      */
     String displayName(ShipKey ship) {
-        return ships.nameOf(ship).filter(slug -> !slug.isBlank()).map(ServerLumenCallers::words)
-                .orElse("Ship " + ship.value());
+        String named = names.get(ship);
+        if (named != null) {
+            return named;
+        }
+        return ships.nameOf(ship).map(ServerLumenCallers::unprefixed).filter(slug -> !slug.isBlank())
+                .map(ServerLumenCallers::words).orElse("Ship " + ship.value());
+    }
+
+    /**
+     * Names a ship to her crew for this server run: the name a scenario or a spawn built her under (ADR-0140 D4).
+     *
+     * @param ship the ship
+     * @param name her name, in words
+     */
+    public void name(ShipKey ship, String name) {
+        String words = name == null ? "" : name.strip();
+        if (words.isEmpty()) {
+            return;
+        }
+        names.remove(ship);
+        names.put(ship, words);
+        if (names.size() > MAX_REMEMBERED) {
+            names.remove(names.keySet().iterator().next());
+        }
+    }
+
+    /** A slug Voidcraft's own builds give, without its bookkeeping: {@code voidcraft-spawn-1-endeavour}. */
+    static String unprefixed(String slug) {
+        return slug.replaceFirst("^voidcraft-(spawn|match|vessel|scenario)-[0-9a-z]*?-?[0-9]+-", "")
+                .replaceFirst("^voidcraft-(spawn|match|vessel|scenario)-", "");
     }
 
     /** {@code uss-endeavour-2} reads "USS Endeavour 2". */

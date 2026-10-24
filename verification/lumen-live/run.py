@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Run the LumenTour real-client harness (ADR-0140) and keep its evidence.
+
+Works on Windows on the host display and on Linux under Xvfb, through scripts/client_evidence.py, which stages the
+harness into the client source tree, backs up and restores run/options.txt, run/screenshots and the tour's world,
+launches ./gradlew runClient, and waits for LUMENTOUR DONE or LUMENTOUR FAILED.
+
+    python verification/lumen-live/run.py [--timeout 1800] [--output build/reports/lumen-live]
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import client_evidence  # noqa: E402  (a sibling script, not a package)
+
+SHOTS = ("07-computer-station-endeavour", "13-helm-taken-back")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--timeout", type=float, default=1800)
+    parser.add_argument("--output", type=Path, default=ROOT / "build/reports/lumen-live")
+    parser.add_argument("--display", choices=("host", "xvfb"))
+    args = parser.parse_args(argv)
+    environ = dict(os.environ)
+    # The tour spawns ships and reads the server's own inspections: both are developer commands.
+    options = environ.get("JAVA_TOOL_OPTIONS", "")
+    environ["JAVA_TOOL_OPTIONS"] = (options + " -Dvoidcraft.devCommands=true").strip()
+    try:
+        capture = client_evidence.run_capture(
+            tree=ROOT,
+            harness=ROOT / "verification/lumen-live/LumenTour.java.txt",
+            output=args.output,
+            package_name="dev.voidcraft.adapter.fabric.client.computer",
+            class_name="LumenTour",
+            timeout=args.timeout,
+            display=args.display,
+            environ=environ,
+            marker_tag="LUMENTOUR",
+            world_name="lumen-tour",
+            expected_shots=SHOTS,
+        )
+    except (client_evidence.EvidenceError, OSError) as failed:
+        print(f"FAIL: {failed}", file=sys.stderr)
+        return 1
+    print(f"PASS: Lumen live evidence saved to {capture}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

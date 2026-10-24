@@ -1750,8 +1750,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         bridgeReadouts.useLumenSeats(session -> shipComputerSeats.ownsSession(session.key()), stationGateway::claimsOf,
                 observer -> shipComputerSeats.ownsActor(new dev.voidcraft.model.actor.ActorKey(observer)));
         scienceReplication.useLumenSeats(observer -> shipComputerSeats.ownsObserver(observer.value()));
-        // ADR-0140 D4: a ship a run builds keeps the name it was built under, with her in the engine's own save.
-        dev.voidcraft.bootstrap.scenario.ScenarioContext.useShipNamer(ships::name);
+        // ADR-0140 D4: a ship a run builds is named to her crew by the name she was built under.
+        dev.voidcraft.bootstrap.scenario.ScenarioContext.useShipNamer(lumenRuntime::nameShip);
         shipAlertReplication.useLumen(lumenRuntime.seats());
         scienceReplication.useLumen(lumenRuntime.seats());
         fireResults.useLumen(lumenRuntime.seats());

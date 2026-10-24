@@ -45,9 +45,11 @@ public final class LumenRuntime {
     private final ShipComputerSeats shipSeats;
     private final AnnounceTool announce;
     private final ConsoleClaims claims;
+    private final ServerLumenCallers callers;
 
     private LumenRuntime(LumenService service, ShipComputers computers, ShipComputerSeats shipSeats,
-            AnnounceTool announce, ConsoleClaims claims) {
+            AnnounceTool announce, ConsoleClaims claims, ServerLumenCallers callers) {
+        this.callers = callers;
         this.service = service;
         this.computers = computers;
         this.shipSeats = shipSeats;
@@ -102,7 +104,7 @@ public final class LumenRuntime {
                 .reportFailuresTo((tool, failure) -> LOG.warn("ship computer tool {} failed", tool, failure));
         holder[0] = service;
         BridgeStationBridge.installShipComputers(shipSeats);
-        LumenRuntime runtime = new LumenRuntime(service, computers, shipSeats, announce, claims);
+        LumenRuntime runtime = new LumenRuntime(service, computers, shipSeats, announce, claims, callers);
         // Each ship computer's seat has projections of its own, kept under its actor and its session: forgotten when it
         // closes, or ships coming and going would grow them for the server's life.
         shipSeats.onEnded(seat -> {
@@ -138,6 +140,16 @@ public final class LumenRuntime {
     /** @return each ship's own computer seat */
     public ShipComputerSeats shipSeats() {
         return shipSeats;
+    }
+
+    /**
+     * Names a ship to her crew (ADR-0140 D4): the name a run built her under, for this server run.
+     *
+     * @param ship the ship
+     * @param name her name
+     */
+    public void nameShip(dev.voidcraft.model.ship.ShipKey ship, String name) {
+        callers.name(ship, name);
     }
 
     /** @return the server half's service */

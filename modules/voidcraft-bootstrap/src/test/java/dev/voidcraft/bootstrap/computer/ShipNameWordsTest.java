@@ -17,4 +17,17 @@ class ShipNameWordsTest {
         assertEquals("Strake", ServerLumenCallers.words("  STRAKE "));
         assertEquals("-", ServerLumenCallers.words("-"), "a slug with no word is kept as it is");
     }
+
+    @Test
+    @DisplayName("the bookkeeping in the slugs Voidcraft's own builds give is not read out as the ship's name")
+    void bookkeepingIsDropped() {
+        assertEquals("Endeavour", read("voidcraft-spawn-1-endeavour"));
+        assertEquals("USS Strake", read("voidcraft-spawn-12-uss-strake"));
+        assertEquals("Survey Skiff", read("voidcraft-vessel-survey-skiff"));
+        assertEquals("My Ship", read("my-ship"));
+    }
+
+    private static String read(String slug) {
+        return ServerLumenCallers.words(ServerLumenCallers.unprefixed(slug));
+    }
 }
