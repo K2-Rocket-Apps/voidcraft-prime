@@ -538,6 +538,42 @@ public interface DevCommandGateway {
     }
 
     /**
+     * Starts a developer scenario with the ship cast in each of its roles (ADR-0136).
+     *
+     * @param id the scenario's name
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces
+     * @param player the player who asked; empty from the console
+     * @param size the number typed after the name, if any
+     * @param ship the ship to command, one of {@link #scenarioShips}; empty for the scenario's default
+     * @param cast the ship named for each role, by role id, from {@link #scenarioRoles}; a role left out gets its
+     *     default
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the scenario, a role or a ship is unknown, the number is out of
+     *     range, or another scenario is running
+     */
+    default List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship,
+            java.util.Map<String, String> cast) {
+        if (!cast.isEmpty()) {
+            throw new DevCommandGatewayException(id + " has no cast to choose");
+        }
+        return scenarioStart(id, dimension, origin, yawDegrees, player, size, ship);
+    }
+
+    /**
+     * The parts a scenario casts a ship in, each with its choices, the default first. A player who starts one of
+     * these scenarios without naming a cast is shown the cast picker (ADR-0136).
+     *
+     * @param id the scenario's name
+     * @return the roles; empty when the scenario casts none, or there is no such scenario
+     */
+    default List<ScenarioRoleOption> scenarioRoles(String id) {
+        return List.of();
+    }
+
+    /**
      * Stops the running scenario and gives back everything it took from the world.
      *
      * @return the lines to show

@@ -142,6 +142,18 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship,
+            java.util.Map<String, String> cast) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size, ship, cast));
+    }
+
+    @Override
+    public List<dev.voidcraft.application.devcommand.ScenarioRoleOption> scenarioRoles(String id) {
+        return scenarios.roles(id);
+    }
+
+    @Override
     public List<String> scenarioStop() {
         return translating(scenarios::stop);
     }

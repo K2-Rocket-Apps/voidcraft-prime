@@ -7,8 +7,10 @@ import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -96,11 +98,77 @@ public final class ScenarioManager {
                 .orElseThrow(() -> new ScenarioException("no scenario called " + id + "; /voidcraftdev scenario list"));
     }
 
+    /**
+     * The parts a scenario casts a ship in, each with its choices, the default first (ADR-0136).
+     *
+     * @param id the scenario's name
+     * @return the roles, empty when it casts none
+     * @throws ScenarioException when there is no scenario of that name
+     */
+    public List<ScenarioRole> roles(String id) {
+        return registry.find(Objects.requireNonNull(id, "id")).map(ScenarioDefinition::roles)
+                .orElseThrow(() -> new ScenarioException("no scenario called " + id + "; /voidcraftdev scenario list"));
+    }
+
+    /**
+     * Checks a named cast against what the scenario offers and gives every role it left out its default.
+     *
+     * @param definition the scenario
+     * @param named the ship named for each role, by role id
+     * @return the ship playing each role, in the scenario's role order
+     */
+    static Map<String, ShipOption> chosenCast(ScenarioDefinition definition, Map<String, String> named) {
+        List<ScenarioRole> roles = definition.roles();
+        if (roles.isEmpty()) {
+            if (!named.isEmpty()) {
+                throw new ScenarioException(definition.id() + " has no cast to choose"
+                        + (definition.ships().isEmpty() ? "" : "; name its ship with ship <id>"));
+            }
+            return Map.of();
+        }
+        for (String role : named.keySet()) {
+            if (roles.stream().noneMatch(each -> each.id().equals(role))) {
+                throw new ScenarioException("no role called " + role + " in " + definition.id() + "; roles: "
+                        + String.join(", ", roles.stream().map(ScenarioRole::id).toList()));
+            }
+        }
+        Map<String, ShipOption> cast = new LinkedHashMap<>();
+        for (ScenarioRole role : roles) {
+            String ship = named.get(role.id());
+            cast.put(role.id(), ship == null ? role.defaultOption() : role.option(ship).orElseThrow(() ->
+                    new ScenarioException("no ship called " + ship + " for " + definition.id() + "'s " + role.id()
+                            + "; choose " + String.join(" or ", role.options().stream().map(ShipOption::id)
+                                    .toList()))));
+        }
+        return cast;
+    }
+
+    /**
+     * The cast as one line: {@code Cast: tower Tug (default), towed Drone (default), ...}.
+     *
+     * @param definition the scenario
+     * @param cast the ship playing each role, by role id
+     * @return the line, or empty for a scenario that casts nothing
+     */
+    static Optional<String> castLine(ScenarioDefinition definition, Map<String, String> cast) {
+        if (definition.roles().isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> parts = new ArrayList<>();
+        for (ScenarioRole role : definition.roles()) {
+            ShipOption ship = role.option(cast.getOrDefault(role.id(), role.defaultOption().id()))
+                    .orElse(role.defaultOption());
+            parts.add(role.id() + " " + ship.name() + (ship.equals(role.defaultOption()) ? " (default)" : ""));
+        }
+        return Optional.of("Cast: " + String.join(", ", parts));
+    }
+
     private static Optional<ShipOption> chosenShip(ScenarioDefinition definition, Optional<String> named) {
         List<ShipOption> offered = definition.ships();
         if (offered.isEmpty()) {
             if (named.isPresent()) {
-                throw new ScenarioException(definition.id() + " has no ship to choose");
+                throw new ScenarioException(definition.id() + " has no ship to choose"
+                        + (definition.roles().isEmpty() ? "" : "; name its cast with cast <role>=<ship> ..."));
             }
             return Optional.empty();
         }
@@ -142,7 +210,11 @@ public final class ScenarioManager {
                     return 0;
                 });
         Optional<ShipOption> ship = chosenShip(definition, request.ship());
-        ScenarioStartRequest settled = ship.map(chosen -> request.withShip(chosen.id())).orElse(request);
+        Map<String, ShipOption> cast = chosenCast(definition, request.cast());
+        Map<String, String> castIds = new LinkedHashMap<>();
+        cast.forEach((role, chosen) -> castIds.put(role, chosen.id()));
+        ScenarioStartRequest settled = ship.map(chosen -> request.withShip(chosen.id())).orElse(request)
+                .withCast(castIds);
         runs++;
         ScenarioContext context = new ScenarioContext(
                 runs, "scenario-" + runs + "-" + definition.id(), systems, stage, settled, size);
@@ -163,6 +235,7 @@ public final class ScenarioManager {
                 + definition.size().map(allowed -> " (" + size + " " + allowed.noun() + ")").orElse(""));
         lines.add(definition.summary());
         ship.ifPresent(chosen -> lines.add("Your ship: " + chosen.name() + " - " + chosen.description()));
+        castLine(definition, castIds).ifPresent(lines::add);
         if (definition.staged()) {
             lines.add("State: STAGING. Everything is built and crewed first and nothing fires; once it says STAGED,"
                     + " /voidcraftdev scenario " + definition.id() + " start begins the fight ("
@@ -360,6 +433,7 @@ public final class ScenarioManager {
         lines.add("Scenario " + run.definition().title() + " (" + run.definition().id() + ", run "
                 + ctx.runNumber() + "): " + run.lifecycle()
                 + String.format(Locale.ROOT, ", %d ticks (%.1f s)", run.elapsedTicks(), run.elapsedTicks() / 20.0));
+        castLine(run.definition(), ctx.request().cast()).ifPresent(lines::add);
         if (run.definition().staged()) {
             lines.add("State: " + phaseOf(run) + switch (run.lifecycle()) {
                 case SETUP -> " - building; /voidcraftdev scenario " + run.definition().id()
