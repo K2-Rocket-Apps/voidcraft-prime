@@ -382,7 +382,8 @@ public final class ModelCatalog {
         String e4b = "ggml-org/gemma-4-E4B-it-GGUF";
         String e4bCommit = "a69f018d7678a2b9f5e705f8903d6fb29b9b25dc";
         // Estimated, not run here: its files (4.80 GiB) plus E2B's measured 1.62 GiB beyond its weights, scaled by 1.5
-        // for E4B's larger layers (2.43 GiB): 7.23 GiB, rounded up to 7.25.
+        // for E4B's larger layers (2.43 GiB): 7.23 GiB, rounded up to 7.25. The projector counted in its files is no
+        // longer loaded (LocalRuntimeService), so this errs high.
         GEMMA_4_E4B = language("gemma-4-e4b", "Gemma 4 E4B (4-bit)", e4b, e4bCommit,
                 hf(e4b, e4bCommit, "gemma-4-E4B-it-Q4_0.gguf", 4_590_807_392L,
                         "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2", "Apache-2.0"),
@@ -660,8 +661,8 @@ public final class ModelCatalog {
      *   <li>headroom is total memory less the game's maximum heap (taken as at least 4 GiB), its native memory and the
      *       desktop's reserve; a tier fits when the headroom covers its {@link ModelEntry#ramBytes()} plus 1 GiB;</li>
      *   <li>the GPU is chosen by {@link #chooseGpu}: a discrete GPU Vulkan exposes, the one with the most memory to
-     *       spare, regardless of which adapter draws the game; an AMD integrated GPU only when there is no discrete
-     *       one; Apple silicon through Metal;</li>
+     *       spare, regardless of which adapter draws the game; an AMD integrated GPU only when no discrete GPU can
+     *       take the model; Apple silicon through Metal;</li>
      *   <li>on a discrete GPU a tier runs with every layer there when {@link #gpuBytes} plus llama.cpp's 1 GiB margin
      *       fits in its free memory (its total when free is unknown), and partly there when at least
      *       {@link #MIN_PARTIAL_GPU_BYTES} does;</li>
@@ -715,7 +716,8 @@ public final class ModelCatalog {
                 : choice.discrete() && g12.equals(Optional.of(Recommendation.Offload.ALL));
         if (fits(GEMMA_4_12B, headroom) && g12Carried) {
             chosen = GEMMA_4_12B;
-            reasons.add("12B fits beside the game, and the GPU holds every layer of it.");
+            reasons.add(choice.unified() ? "12B fits beside the game, in this Mac's unified memory."
+                    : "12B fits beside the game, and the GPU holds every layer of it (its GPU need is estimated).");
         } else if (fits(GEMMA_4_E4B, headroom) && (hardware.logicalCores() >= E4B_MIN_CORES || e4b.isPresent())) {
             chosen = GEMMA_4_E4B;
             reasons.add("E4B fits beside the game" + (fits(GEMMA_4_12B, headroom) ? "; 12B would fit in memory too,"
@@ -781,14 +783,16 @@ public final class ModelCatalog {
      * Picks the GPU a model runs on, and says for every adapter why it is or is not used:
      * <ul>
      *   <li>macOS on Apple silicon: its GPU, through the Metal build;</li>
-     *   <li>macOS on Intel, and Windows and Linux on ARM: none, because b11840 publishes only a processor build
-     *       there;</li>
+     *   <li>macOS on Intel, and Windows and Linux on ARM: none, because Lumen's catalog pins only a processor build
+     *       of b11840 there;</li>
      *   <li>Windows and Linux on x64: a discrete GPU Vulkan exposes, the one with the most memory to give (free memory
-     *       when a tool reports it), whichever adapter draws the game; with none, an AMD integrated GPU, which on the
-     *       one measured (a Radeon 780M, {@code AMD Radeon(TM) Graphics}, in a Ryzen 7 8845HS) read a 2,152-token
-     *       prompt 4.7 times and wrote 1.6 times as fast as the processor build on E4B (521 against 111 and 17.5
-     *       against 11 tokens/s) and 4.6 and 1.45 times on E2B (964 against 208 and 36.4 against 25.1). Intel's
-     *       integrated graphics were not measured, so the processor is planned and the override can try them.</li>
+     *       when a tool reports it), whichever adapter draws the game; when no discrete GPU can take the model, an AMD
+     *       integrated GPU. On the one measured (a Radeon 780M, {@code AMD Radeon(TM) Graphics}, in a Ryzen 7 8845HS,
+     *       b11840, a 2,152-token prompt, two runs each on 2026-10-24) it read the prompt 4.4 to 4.7 times and wrote
+     *       1.45 to 1.6 times as fast as the processor build on E4B (502 to 521 against 111 to 113 tokens/s, and 17.5
+     *       to 17.6 against 11 to 12.1), and 4.6 and 1.45 times as fast on E2B (964 against 208, and 36.4 against
+     *       25.1). Intel's integrated graphics were not measured, so the processor is planned and the override can
+     *       try them.</li>
      * </ul>
      *
      * @param hardware the machine
@@ -804,13 +808,13 @@ public final class ModelCatalog {
                 return new GpuChoice(hardware, apple, metal, OptionalLong.empty(), Map.of(apple.get(),
                         "Metal, all layers on the GPU, which computes from unified memory."));
             }
-            return GpuChoice.none(hardware, unusedEverywhere(gpus, "not used: llama.cpp " + LLAMA_RELEASE
-                    + " publishes only a processor build for macOS on Intel."));
+            return GpuChoice.none(hardware, unusedEverywhere(gpus, "not used: Lumen's catalog has only a processor"
+                    + " build of llama.cpp " + LLAMA_RELEASE + " for macOS on Intel."));
         }
         Optional<RuntimeBuild> vulkan = llamaBuild(platform, Accelerator.VULKAN);
         if (vulkan.isEmpty()) {
-            return GpuChoice.none(hardware, unusedEverywhere(gpus, "not used: llama.cpp " + LLAMA_RELEASE
-                    + " publishes no GPU build for " + platform.id() + "."));
+            return GpuChoice.none(hardware, unusedEverywhere(gpus, "not used: Lumen's catalog has no GPU build of"
+                    + " llama.cpp " + LLAMA_RELEASE + " for " + platform.id() + "."));
         }
         Map<HardwareProfile.Gpu, String> why = new java.util.LinkedHashMap<>();
         HardwareProfile.Gpu best = null;
@@ -825,8 +829,7 @@ public final class ModelCatalog {
             }
             OptionalLong available = available(gpu);
             if (available.isPresent() && available.getAsLong() < MIN_PARTIAL_GPU_BYTES) {
-                why.put(gpu, "not used: only " + HardwareProfile.gib(Math.max(available.getAsLong(), 0))
-                        + " of its memory is free beyond llama.cpp's 1 GiB margin, less than the "
+                why.put(gpu, "not used: " + room(gpu, available.getAsLong()) + ", less than the "
                         + HardwareProfile.gib(MIN_PARTIAL_GPU_BYTES) + " the smallest measured partial offload used.");
                 continue;
             }
@@ -839,9 +842,11 @@ public final class ModelCatalog {
         if (best != null) {
             for (HardwareProfile.Gpu gpu : gpus) {
                 if (gpu != best && !why.containsKey(gpu)) {
-                    why.put(gpu, discrete(gpu) ? "not used: the " + best.name() + " has more memory to give."
-                            : "not used: integrated, it shares system memory, and the " + best.name()
-                                    + " is faster.");
+                    String other = (gpu.name().equals(best.name()) ? "another " : "the ") + best.name();
+                    why.put(gpu, discrete(gpu) ? "not used: " + other + " has more memory to give."
+                            : gpu.kind() == HardwareProfile.GpuKind.INTEGRATED
+                                    ? "not used: integrated, it shares system memory, and " + other + " is faster."
+                                    : "not used: its kind could not be read, and " + other + " is a discrete GPU.");
                 }
             }
             return new GpuChoice(hardware, Optional.of(best), vulkan, available(best), why);
@@ -859,6 +864,11 @@ public final class ModelCatalog {
                         ? "not used: Intel integrated graphics were not measured against the processor; choose Vulkan"
                                 + " in the override to try it."
                         : "not used: integrated graphics of this make were not measured against the processor.");
+            } else if (gpu.memoryBytes().isPresent()) {
+                why.put(gpu, "not used: whether it is discrete or integrated could not be read, and its "
+                        + HardwareProfile.gib(gpu.memoryBytes().getAsLong()) + " of memory is less than the "
+                        + HardwareProfile.gib(UNKNOWN_KIND_DISCRETE_MEMORY) + " from which an adapter of unknown kind"
+                        + " is taken as discrete.");
             } else {
                 why.put(gpu, "not used: neither its kind nor its memory could be read.");
             }
@@ -878,6 +888,18 @@ public final class ModelCatalog {
     private static boolean discrete(HardwareProfile.Gpu gpu) {
         return gpu.kind() == HardwareProfile.GpuKind.DISCRETE || gpu.kind() == HardwareProfile.GpuKind.UNKNOWN
                 && gpu.memoryBytes().orElse(0L) >= UNKNOWN_KIND_DISCRETE_MEMORY;
+    }
+
+    /**
+     * @param gpu a discrete GPU
+     * @param available what {@link #available} gave for it
+     * @return how much of its memory that is, worded by whether its free memory was read
+     */
+    private static String room(HardwareProfile.Gpu gpu, long available) {
+        String amount = HardwareProfile.gib(Math.max(available, 0));
+        return gpu.freeMemoryBytes().isPresent() ? amount + " of its memory is free beyond llama.cpp's 1 GiB margin"
+                : amount + " of its " + HardwareProfile.gib(gpu.memoryBytes().orElse(0L)) + " is left after"
+                        + " llama.cpp's 1 GiB margin (its free memory could not be read)";
     }
 
     /** @return a discrete GPU's memory a model may use: free (or total) less llama.cpp's margin */
@@ -941,7 +963,7 @@ public final class ModelCatalog {
             List<String> lines = new ArrayList<>();
             if (plan.isEmpty()) {
                 lines.add("The processor build runs the model; " + (hardware.gpus().isEmpty()
-                        ? "no GPU was found." : "no GPU found here is used (see each adapter below)."));
+                        ? "no GPU could be read." : "no GPU found here is used (see each adapter below)."));
                 return lines;
             }
             Recommendation.GpuPlan p = plan.get();
@@ -955,13 +977,11 @@ public final class ModelCatalog {
             } else if (p.offload() == Recommendation.Offload.ALL) {
                 lines.add("The Vulkan build runs every layer on the " + name + ": the model needs about "
                         + HardwareProfile.gib(p.needBytes()) + " of GPU memory and "
-                        + HardwareProfile.gib(p.availableBytes().getAsLong()) + " is free beyond llama.cpp's 1 GiB"
-                        + " margin.");
+                        + room(p.gpu(), p.availableBytes().getAsLong()) + ".");
             } else if (p.availableBytes().isPresent()) {
                 lines.add("The Vulkan build runs part of the model on the " + name + ": it needs about "
                         + HardwareProfile.gib(p.needBytes()) + " for every layer and "
-                        + HardwareProfile.gib(p.availableBytes().getAsLong()) + " is free beyond llama.cpp's margin;"
-                        + " the rest runs on the processor.");
+                        + room(p.gpu(), p.availableBytes().getAsLong()) + "; the rest runs on the processor.");
             } else {
                 lines.add("The Vulkan build runs the model on the " + name + "; its memory could not be read, so"
                         + " llama.cpp fits as many layers as are free when it starts.");

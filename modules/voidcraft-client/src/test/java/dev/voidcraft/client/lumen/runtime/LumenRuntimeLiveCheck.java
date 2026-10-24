@@ -25,7 +25,14 @@ import java.util.Optional;
  *   ... LumenRuntimeLiveCheck download &lt;empty directory&gt;
  *   ... LumenRuntimeLiveCheck extract &lt;llama tarball&gt; &lt;sherpa bin wheel&gt; &lt;sherpa core wheel&gt;
  *       &lt;empty dir&gt;
+ *   ... LumenRuntimeLiveCheck scan &lt;any directory&gt;
+ *   ... LumenRuntimeLiveCheck gpu &lt;empty game dir&gt; &lt;Gemma 4 E4B gguf&gt;
+ *       [&lt;processor build's llama-server&gt;]
  * </pre>
+ * {@code scan} lists this machine's graphics adapters with the real helpers and prints the recommendation;
+ * {@code gpu} is {@link LumenGpuLiveCheck}: the Vulkan build downloaded through the service's approved plan, and
+ * {@code llama-server} started on the recommended GPU, on an integrated GPU by name, and on the processor, each read
+ * back from its startup log and timed (Windows separates paths on the class path with {@code ;}).
  * Each prints what it did and exits non-zero when a check fails.
  */
 public final class LumenRuntimeLiveCheck {

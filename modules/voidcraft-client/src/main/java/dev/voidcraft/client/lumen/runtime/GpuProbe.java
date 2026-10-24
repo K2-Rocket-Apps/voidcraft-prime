@@ -8,7 +8,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,10 +26,11 @@ import java.util.regex.Pattern;
  * {@link ProcessRunner} (no shell, a fixed command line, {@value #TOOL_TIMEOUT_SECONDS} s each, then stopped), so
  * nothing native is loaded into the game and a hung tool cannot hold the game:
  * <ul>
- *   <li>Windows: Windows PowerShell reads the display adapters from CIM ({@code Win32_VideoController}) and each one's
- *       driver registry entry for {@code HardwareInformation.qwMemorySize}, the driver's own 64-bit memory figure.
- *       WMI's {@code AdapterRAM} is 32 bits and stops at 4 GiB (an 8 GiB RTX 4070 Laptop GPU reads 4,293,918,720), so
- *       it is used only below that.</li>
+ *   <li>Windows: Windows PowerShell, given a fixed script on standard input, reads the display adapters from CIM
+ *       ({@code Win32_VideoController}) and each one's driver registry entry for
+ *       {@code HardwareInformation.qwMemorySize}, the driver's own 64-bit memory figure. WMI's {@code AdapterRAM} is
+ *       32 bits and stops at 4 GiB (an 8 GiB RTX 4070 Laptop GPU reads 4,293,918,720), so it is used only below
+ *       that.</li>
  *   <li>Linux: the cheap probe's {@code /sys/class/drm} reading.</li>
  *   <li>Both: {@code nvidia-smi} for NVIDIA memory (total and free) and driver, and {@code vulkaninfo --summary} for
  *       which devices Vulkan exposes and whether each is a discrete or an integrated GPU, which is what the Vulkan
@@ -54,7 +54,9 @@ public final class GpuProbe {
 
     /**
      * The fixed PowerShell script: one {@code [adapter]} block per display adapter, one {@code key=value} line per
-     * reading. It is passed with {@code -EncodedCommand}, so Windows' command-line quoting cannot change it.
+     * reading. It goes to {@code powershell -Command -} on standard input, so Windows' command-line quoting cannot
+     * change it and no encoded command (which security tools flag) is on the command line; the blank line that
+     * {@link #powershellInput} ends it with is what makes PowerShell run the {@code foreach} block it reads.
      */
     static final String WINDOWS_ADAPTERS = String.join("\n",
             "$ErrorActionPreference = 'SilentlyContinue'",
@@ -266,14 +268,14 @@ public final class GpuProbe {
         if (platform.isPresent() && platform.get().os() == Platform.Os.MACOS) {
             notes.add(platform.get().arch() == Platform.Arch.ARM64
                     ? "Apple silicon: the GPU computes from unified memory through Metal."
-                    : "macOS on Intel: llama.cpp " + ModelCatalog.LLAMA_RELEASE + " publishes only a processor"
-                            + " build for it, so no GPU is used.");
+                    : "macOS on Intel: Lumen's catalog has only a processor build of llama.cpp "
+                            + ModelCatalog.LLAMA_RELEASE + " for it, so no GPU is read or used.");
             return base.withGpus(adapters, new HardwareProfile.GpuScan(true, notes));
         }
         if (platform.isPresent() && platform.get().os() == Platform.Os.WINDOWS) {
             if (tools.powershell().isPresent()) {
-                ToolRun windows = run(runner, powershellCommand(tools.powershell().get(), WINDOWS_ADAPTERS),
-                        tools.powershell().get(), timeout);
+                ToolRun windows = run(runner, powershellCommand(tools.powershell().get()),
+                        Optional.of(powershellInput(WINDOWS_ADAPTERS)), tools.powershell().get(), timeout);
                 if (windows.ok()) {
                     adapters = new ArrayList<>(parseWindowsAdapters(windows.stdout(), notes));
                     notes.add("Windows lists " + adapters.size() + " display "
@@ -289,7 +291,7 @@ public final class GpuProbe {
         if (tools.nvidiaSmi().isPresent()) {
             List<String> command = new ArrayList<>(List.of(tools.nvidiaSmi().get().toString()));
             command.addAll(NVIDIA_QUERY);
-            ToolRun smi = run(runner, command, tools.nvidiaSmi().get(), timeout);
+            ToolRun smi = run(runner, command, Optional.empty(), tools.nvidiaSmi().get(), timeout);
             if (smi.ok()) {
                 nvidia = Optional.of(parseNvidiaSmi(smi.stdout()));
                 notes.add("nvidia-smi reports " + nvidia.get().size() + " NVIDIA "
@@ -300,7 +302,7 @@ public final class GpuProbe {
         }
         Optional<List<VulkanDevice>> vulkan = Optional.empty();
         if (tools.vulkaninfo().isPresent()) {
-            ToolRun info = run(runner, List.of(tools.vulkaninfo().get().toString(), "--summary"),
+            ToolRun info = run(runner, List.of(tools.vulkaninfo().get().toString(), "--summary"), Optional.empty(),
                     tools.vulkaninfo().get(), timeout);
             if (info.ok()) {
                 vulkan = Optional.of(parseVulkanSummary(info.stdout()));
@@ -319,20 +321,27 @@ public final class GpuProbe {
 
     /**
      * @param powershell Windows PowerShell
-     * @param script a fixed script
-     * @return the command line that runs it, the script encoded so no quoting can change it
+     * @return the command line that runs the script it is given on standard input
      */
-    static List<String> powershellCommand(Path powershell, String script) {
-        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
-        return List.of(powershell.toString(), "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded);
+    static List<String> powershellCommand(Path powershell) {
+        return List.of(powershell.toString(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-");
     }
 
-    static ToolRun run(ProcessRunner runner, List<String> command, Path tool, Duration timeout) {
+    /**
+     * @param script a fixed script
+     * @return its bytes for standard input, ended by the blank line after which PowerShell runs a block it has read
+     */
+    static byte[] powershellInput(String script) {
+        return (script.strip() + "\n\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    static ToolRun run(ProcessRunner runner, List<String> command, Optional<byte[]> stdin, Path tool,
+            Duration timeout) {
         Path directory = tool.toAbsolutePath().getParent();
         ProcessRunner.Running running;
         try {
             running = runner.start(new ProcessRunner.Spec(command, directory == null ? Path.of(".") : directory,
-                    Map.of(), Optional.empty()));
+                    Map.of(), stdin));
         } catch (IOException | RuntimeException unstartable) {
             return ToolRun.failed("could not be started (" + unstartable.getMessage() + ")");
         }

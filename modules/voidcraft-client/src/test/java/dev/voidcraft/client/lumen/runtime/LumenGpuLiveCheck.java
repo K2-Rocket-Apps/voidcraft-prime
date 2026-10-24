@@ -290,7 +290,7 @@ final class LumenGpuLiveCheck {
             return "(no nvidia-smi)";
         }
         return capture(runner, List.of(smi.get().toString(), "--query-gpu=name,memory.used,memory.total",
-                "--format=csv,noheader"));
+                "--format=csv,noheader"), Optional.empty());
     }
 
     private static String processGpuMemory(ProcessRunner runner, long pid) throws InterruptedException {
@@ -302,13 +302,15 @@ final class LumenGpuLiveCheck {
         String script = "(Get-Counter -Counter '\\GPU Process Memory(pid_" + pid + "*)\\Dedicated Usage'"
                 + " -ErrorAction SilentlyContinue).CounterSamples | ForEach-Object { $_.InstanceName + ' = '"
                 + " + [math]::Round($_.CookedValue / 1MB) + ' MiB dedicated' }";
-        return capture(runner, GpuProbe.powershellCommand(powershell.get(), script)).replace("\n", "; ");
+        return capture(runner, GpuProbe.powershellCommand(powershell.get()),
+                Optional.of(GpuProbe.powershellInput(script))).replace("\n", "; ");
     }
 
-    private static String capture(ProcessRunner runner, List<String> command) throws InterruptedException {
+    private static String capture(ProcessRunner runner, List<String> command, Optional<byte[]> stdin)
+            throws InterruptedException {
         try {
             ProcessRunner.Running running = runner.start(new ProcessRunner.Spec(command, Path.of("."), Map.of(),
-                    Optional.empty()));
+                    stdin));
             Optional<Integer> exit = running.waitFor(30_000);
             if (exit.isEmpty()) {
                 running.stop();

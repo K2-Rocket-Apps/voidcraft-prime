@@ -280,7 +280,7 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
         line.append(", ").append(freeDiskBytes.isPresent() ? gib(freeDiskBytes.getAsLong()) : "unknown")
                 .append(" free disk, ");
         if (gpus.isEmpty()) {
-            line.append(scan.complete() ? "no GPU found" : "graphics not scanned yet");
+            line.append(scan.complete() ? "no GPU could be read" : "graphics not scanned yet");
         } else {
             line.append(gpus.size() == 1 ? "GPU: " : "GPUs: ");
             for (int i = 0; i < gpus.size(); i++) {
@@ -421,7 +421,7 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
             }
             String pci = firstLine(card.resolve("device").resolve("device"))
                     .map(device -> pciId(vendorId.get(), device)).orElse("");
-            String name = vendor == GpuVendor.NVIDIA ? nvidiaModel(nvidiaRoot).orElse("NVIDIA GPU")
+            String name = vendor == GpuVendor.NVIDIA ? nvidiaModel(nvidiaRoot, pciAddress(card)).orElse("NVIDIA GPU")
                     : vendorName(vendor);
             found.add(new Gpu(vendor, name, GpuKind.UNKNOWN, vram, OptionalLong.empty(), false, "",
                     VulkanSupport.UNKNOWN, pci));
@@ -491,24 +491,60 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
         };
     }
 
-    private static Optional<String> nvidiaModel(Path nvidiaRoot) {
+    /**
+     * @param card a {@code /sys/class/drm/cardN} directory
+     * @return the PCI address its {@code device} link resolves to, such as {@code 0000:01:00.0}, when it resolves
+     */
+    private static Optional<String> pciAddress(Path card) {
+        try {
+            Path device = card.resolve("device").toRealPath();
+            return Optional.ofNullable(device.getFileName()).map(Path::toString);
+        } catch (IOException | RuntimeException unresolved) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Names an NVIDIA card from the proprietary driver's {@code /proc/driver/nvidia/gpus/<PCI address>/information}:
+     * the entry for the card's own PCI address, or the only entry there is. With several cards and no address to match,
+     * each card is left "NVIDIA GPU" rather than given another card's name; the scan names it from {@code vulkaninfo}
+     * or {@code nvidia-smi}.
+     *
+     * @param nvidiaRoot {@code /proc/driver/nvidia/gpus}
+     * @param address the card's PCI address, when its {@code device} link resolved
+     * @return its model
+     */
+    static Optional<String> nvidiaModel(Path nvidiaRoot, Optional<String> address) {
+        List<Path> entries = new ArrayList<>();
         try (DirectoryStream<Path> gpus = Files.newDirectoryStream(nvidiaRoot)) {
             for (Path gpu : gpus) {
-                Path information = gpu.resolve("information");
-                if (!Files.isRegularFile(information)) {
-                    continue;
-                }
-                for (String line : Files.readAllLines(information, StandardCharsets.UTF_8)) {
-                    if (line.startsWith("Model:")) {
-                        String model = line.substring("Model:".length()).trim();
-                        if (!model.isEmpty()) {
-                            return Optional.of(model);
-                        }
-                    }
+                if (Files.isRegularFile(gpu.resolve("information"))) {
+                    entries.add(gpu);
                 }
             }
         } catch (IOException | RuntimeException unreadable) {
             // The proprietary driver is not loaded, or its directory is not readable.
+            return Optional.empty();
+        }
+        Optional<Path> entry = address.flatMap(a -> entries.stream()
+                .filter(gpu -> gpu.getFileName().toString().equalsIgnoreCase(a)).findFirst());
+        if (entry.isEmpty() && entries.size() == 1) {
+            entry = Optional.of(entries.get(0));
+        }
+        if (entry.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            for (String line : Files.readAllLines(entry.get().resolve("information"), StandardCharsets.UTF_8)) {
+                if (line.startsWith("Model:")) {
+                    String model = line.substring("Model:".length()).trim();
+                    if (!model.isEmpty()) {
+                        return Optional.of(model);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            // Unreadable: the card stays unnamed.
         }
         return Optional.empty();
     }

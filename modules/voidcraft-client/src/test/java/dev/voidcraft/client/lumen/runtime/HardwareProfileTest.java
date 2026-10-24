@@ -120,7 +120,7 @@ class HardwareProfileTest {
         HardwareProfile unscanned = machine.withGpus(List.of(), HardwareProfile.GpuScan.NOT_RUN);
         assertTrue(unscanned.summary().endsWith("graphics not scanned yet"), unscanned.summary());
         assertTrue(machine.withGpus(List.of(), new HardwareProfile.GpuScan(true, List.of())).summary()
-                .endsWith("no GPU found"));
+                .endsWith("no GPU could be read"));
     }
 
     @Test

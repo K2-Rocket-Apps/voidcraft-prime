@@ -278,7 +278,7 @@ class ModelCatalogTest {
                 List.of(discrete("NVIDIA GeForce GTX 1650", 4L << 30, 2L << 30))));
         assertTrue(none.gpu().isEmpty(), "1 GiB beyond the margin is less than the smallest measured offload");
         assertEquals(ModelCatalog.Accelerator.CPU, none.build().orElseThrow().accelerator());
-        assertTrue(none.adapters().get(0).reason().contains("only 1.0 GiB of its memory is free"),
+        assertTrue(none.adapters().get(0).reason().contains("1.0 GiB of its memory is free beyond"),
                 none.adapters().get(0).reason());
     }
 
@@ -316,11 +316,11 @@ class ModelCatalogTest {
         Recommendation macIntel = ModelCatalog.recommend(scanned(new Platform(Platform.Os.MACOS, Platform.Arch.X64),
                 8, 32, List.of(discrete("AMD Radeon Pro 5500M", 8L << 30, 7L << 30))));
         assertEquals(ModelCatalog.Accelerator.CPU, macIntel.build().orElseThrow().accelerator());
-        assertTrue(macIntel.adapters().get(0).reason().contains("only a processor build for macOS on Intel"));
+        assertTrue(macIntel.adapters().get(0).reason().contains("only a processor build of llama.cpp"));
         Recommendation arm = ModelCatalog.recommend(scanned(new Platform(Platform.Os.WINDOWS, Platform.Arch.ARM64),
                 8, 32, List.of(discrete("Qualcomm(R) Adreno(TM) X1-85 GPU", 8L << 30, 7L << 30))));
         assertEquals(ModelCatalog.Accelerator.CPU, arm.build().orElseThrow().accelerator());
-        assertTrue(arm.adapters().get(0).reason().contains("no GPU build for windows-arm64"));
+        assertTrue(arm.adapters().get(0).reason().contains("no GPU build of llama.cpp b11840 for windows-arm64"));
     }
 
     @Test
@@ -330,7 +330,7 @@ class ModelCatalogTest {
         assertTrue(advice.reasons().get(0).contains("still being scanned"), advice.reasons().toString());
         Recommendation scanned = ModelCatalog.recommend(scanned(WINDOWS, 8, 32, List.of()));
         assertTrue(scanned.reasons().stream().noneMatch(r -> r.contains("still being scanned")));
-        assertTrue(scanned.reasons().stream().anyMatch(r -> r.contains("no GPU was found")));
+        assertTrue(scanned.reasons().stream().anyMatch(r -> r.contains("no GPU could be read")));
     }
 
     private static HardwareProfile scanned(Platform platform, int cores, long totalGib,
@@ -355,8 +355,8 @@ class ModelCatalogTest {
                 "AMD GPU", OptionalLong.of(512L << 20), false));
         Recommendation advice = ModelCatalog.recommend(machine(LINUX, 8, 16, 4, apu));
         assertEquals(ModelCatalog.Accelerator.CPU, advice.build().orElseThrow().accelerator());
-        assertTrue(advice.adapters().get(0).reason().contains("neither its kind nor its memory"),
-                advice.adapters().toString());
+        assertTrue(advice.adapters().get(0).reason().contains("whether it is discrete or integrated could not be"
+                + " read, and its 0.5 GiB of memory is less than the 4.0 GiB"), advice.adapters().toString());
     }
 
     @Test

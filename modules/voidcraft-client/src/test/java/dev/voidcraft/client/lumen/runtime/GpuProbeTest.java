@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -267,11 +266,8 @@ class GpuProbeTest {
             String program = Path.of(command.get(0)).getFileName().toString();
             return switch (program) {
                 case "powershell.exe" -> {
-                    String script = new String(Base64.getDecoder().decode(command.get(command.size() - 1)),
-                            StandardCharsets.UTF_16LE);
-                    assertEquals(GpuProbe.WINDOWS_ADAPTERS, script);
-                    assertEquals(List.of("-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"),
-                            command.subList(1, 5));
+                    assertEquals(List.of("-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"),
+                            command.subList(1, command.size()), "the script goes on standard input, not argv");
                     yield Fake.done(WINDOWS);
                 }
                 case "nvidia-smi.exe" -> {
@@ -288,6 +284,8 @@ class GpuProbeTest {
         HardwareProfile scanned = GpuProbe.scan(machine(WINDOWS_X64), runner, tooling.tools());
         assertTrue(scanned.scan().complete());
         assertEquals(3, runner.started.size());
+        assertEquals(GpuProbe.WINDOWS_ADAPTERS.strip() + "\n\n", new String(runner.inputs.get(0),
+                StandardCharsets.UTF_8), "ended by the blank line after which PowerShell runs the block");
         assertEquals(2, scanned.gpus().size());
         assertEquals(HardwareProfile.GpuKind.DISCRETE, scanned.gpus().get(0).kind());
         assertEquals(List.of("Windows lists 2 display adapters.", "nvidia-smi reports 1 NVIDIA GPU.",
@@ -326,7 +324,7 @@ class GpuProbeTest {
         HardwareProfile windows = GpuProbe.scan(machine(WINDOWS_X64), runner, GpuProbe.Tools.NONE);
         assertTrue(windows.scan().complete());
         assertTrue(windows.gpus().isEmpty());
-        assertTrue(windows.summary().endsWith("no GPU found"), windows.summary());
+        assertTrue(windows.summary().endsWith("no GPU could be read"), windows.summary());
         HardwareProfile mac = GpuProbe.scan(machine(new Platform(Platform.Os.MACOS, Platform.Arch.X64)), runner,
                 GpuProbe.Tools.NONE);
         assertTrue(mac.scan().notes().get(0).contains("only a processor build"), mac.scan().notes().toString());
@@ -406,6 +404,7 @@ class GpuProbeTest {
 
         final Answer answers;
         final List<List<String>> started = new ArrayList<>();
+        final List<byte[]> inputs = new ArrayList<>();
 
         Fake(Answer answers) {
             this.answers = answers;
@@ -414,6 +413,7 @@ class GpuProbeTest {
         @Override
         public Running start(Spec spec) {
             started.add(spec.command());
+            spec.stdin().ifPresent(inputs::add);
             Result result = answers.answer(spec.command());
             return new Running() {
                 @Override

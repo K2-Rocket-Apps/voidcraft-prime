@@ -68,8 +68,13 @@ public record LlamaStartup(List<Device> available, List<UsedDevice> used, Option
     private static final Pattern CONTEXT = Pattern.compile("llama_context: n_ctx\\s*=\\s*(\\d+)");
     private static final Pattern ERROR = Pattern.compile("^\\d+\\.\\d+\\.\\d+\\.\\d+ E (.+)$");
     private static final Pattern BARE_ERROR = Pattern.compile("(?i)^(error|failed)\\b.*");
-    /** A GPU device's buffer: {@code Vulkan0}, {@code CUDA0}, {@code MTL0_Mapped}; not {@code CPU_Mapped}. */
-    private static final Pattern GPU_BUFFER = Pattern.compile("[A-Za-z]+\\d+(_Mapped)?");
+    /**
+     * A buffer in main memory rather than a GPU's: the processor's ({@code CPU}, {@code CPU_Mapped},
+     * {@code CPU_REPACK}, {@code AMX}) and a GPU backend's host-side staging ({@code Vulkan_Host}). Every other buffer
+     * belongs to a GPU device ({@code Vulkan0}, {@code CUDA0}); Metal's names were not seen here, which is why GPU
+     * buffers are told by exclusion rather than by a pattern of their own.
+     */
+    private static final Pattern HOST_BUFFER = Pattern.compile("CPU.*|AMX|Host|.*_Host");
 
     /**
      * A GPU device as {@code llama-server} lists it.
@@ -262,11 +267,25 @@ public record LlamaStartup(List<Device> available, List<UsedDevice> used, Option
      * @return the reason, empty when every layer is on a GPU
      */
     public Optional<String> shortfall() {
+        return shortfall(OptionalInt.empty());
+    }
+
+    /**
+     * Why a launch that asked for a GPU did not get the layers it asked for onto one.
+     *
+     * @param requestedLayers the layer count the player set ({@code -ngl N}), empty for {@code auto}
+     * @return the reason, empty when the GPU holds every layer, or every layer the player asked for
+     */
+    public Optional<String> shortfall(OptionalInt requestedLayers) {
         if (allLayersOnGpu()) {
             return Optional.empty();
         }
+        if (requestedLayers.isPresent() && onGpu()
+                && gpuLayers() >= Math.min(requestedLayers.getAsInt(), totalLayers.orElse(Integer.MAX_VALUE))) {
+            return Optional.empty();
+        }
         if (available.isEmpty() && used.isEmpty()) {
-            return Optional.of("llama-server found no GPU device: Vulkan exposes none it can use"
+            return Optional.of("llama-server found no GPU device it can use"
                     + (errors.isEmpty() ? "" : " (" + errors.get(0) + ")"));
         }
         if (!onGpu()) {
@@ -283,7 +302,7 @@ public record LlamaStartup(List<Device> available, List<UsedDevice> used, Option
     private static double gpuSum(Map<String, Double> buffers) {
         double sum = 0;
         for (Map.Entry<String, Double> entry : buffers.entrySet()) {
-            if (GPU_BUFFER.matcher(entry.getKey()).matches()) {
+            if (!HOST_BUFFER.matcher(entry.getKey()).matches()) {
                 sum += entry.getValue();
             }
         }
