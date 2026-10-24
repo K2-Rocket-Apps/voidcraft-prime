@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario.cosco;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
@@ -111,6 +112,13 @@ public final class CoscoBlocks {
         ENGINEERING_CONSOLE(voidcraft("engineering_console"), Role.SYSTEM),
         VIEWSCREEN_CONSOLE(voidcraft("viewscreen_console"), Role.SYSTEM),
         TURBOLIFT(TurboliftTypes.TURBOLIFT_BLOCK, Role.SYSTEM),
+        /**
+         * The ship computer's core (ADR-0136 D2): built in the standard class only, so a capital hull carries the
+         * standard rack. Hers stand in the saucer's Computer Core room, one on each bus.
+         */
+        COMPUTER_CORE(ComputerCoreTypes.CORE_BLOCK, Role.SYSTEM),
+        /** The Computer Station (ADR-0136 D3): one on each bridge, opposite Damage Control. */
+        COMPUTER_STATION(voidcraft("computer_station"), Role.SYSTEM),
         WALL_PANEL(voidcraft("wall_panel"), Role.STRUCTURE),
         CATWALK(voidcraft("catwalk"), Role.STRUCTURE),
         GRATE(voidcraft("grate"), Role.STRUCTURE),
@@ -291,6 +299,7 @@ public final class CoscoBlocks {
             MAP.put(Block.THRUSTER, ThrusterTypes.MANEUVERING_THRUSTER);
             MAP.put(Block.HULL_CAMERA, HullCameraTypes.HULL_CAMERA);
             MAP.put(Block.TURBOLIFT, TurboliftTypes.TURBOLIFT);
+            MAP.put(Block.COMPUTER_CORE, ComputerCoreTypes.CORE);
         }
     }
 

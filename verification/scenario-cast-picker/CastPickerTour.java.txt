@@ -22,7 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * TEMPORARY evidence harness for ADR-0136's cast picker. It lives in {@code verification/scenario-cast-picker/} as a
+ * TEMPORARY evidence harness for ADR-0138's cast picker. It lives in {@code verification/scenario-cast-picker/} as a
  * {@code .java.txt}; {@code capture.sh} copies it in for one run and takes it out again.
  *
  * <p>It acts as a player: it types the bare {@code /voidcraftdev scenario tow}, photographs the cast picker that

@@ -890,7 +890,7 @@ public final class DevCommands {
      * player who names none which one is theirs, in a picker, and starts when they choose
      * (ADR-0074); {@code ship <id>} names it and skips the picker. A scenario that casts its ships in roles
      * ({@code tow}, {@code capture}, {@code dogfight}) asks which ship plays each in the cast picker instead
-     * (ADR-0136), and {@code cast} names them and skips it. The console gets the defaults.
+     * (ADR-0138), and {@code cast} names them and skips it. The console gets the defaults.
      *
      * <p>A player's {@code scenario <name>} is the one-command experience: the arena is surveyed
      * beside them and they become its observer. From the console the arena is surveyed beside the
@@ -932,7 +932,7 @@ public final class DevCommands {
                         // ADR-0074: "scenario sandbox ship endeavour [...]" names the ship to command and
                         // skips the picker, for scripts and for a console that has nobody to ask.
                         .then(Commands.literal("ship").then(shipArgument()))
-                        // ADR-0136: "scenario tow cast tower=endeavour [...] [at x y z]" names the cast and skips
+                        // ADR-0138: "scenario tow cast tower=endeavour [...] [at x y z]" names the cast and skips
                         // the cast picker; a bare "cast" is every role's default.
                         .then(Commands.literal("cast")
                                 .executes(ctx -> runLines(ctx, () -> startCast(ctx, "")))
@@ -986,7 +986,7 @@ public final class DevCommands {
     }
 
     /**
-     * {@code scenario <name> cast [<role>=<ship> ...] [at <x> <y> <z>]} (ADR-0136): the start with its cast named,
+     * {@code scenario <name> cast [<role>=<ship> ...] [at <x> <y> <z>]} (ADR-0138): the start with its cast named,
      * every role left out at its default. A player stages it where they stand unless {@code at} says otherwise; the
      * console must say {@code at}.
      */
@@ -1133,7 +1133,7 @@ public final class DevCommands {
         WorldPoint origin = new WorldPoint(position.x, position.y, position.z);
         DevCommandGateway gateway = requireGateway();
         if (ship.isEmpty()) {
-            // ADR-0136: a scenario that casts its ships asks which ship plays each part.
+            // ADR-0138: a scenario that casts its ships asks which ship plays each part.
             List<ScenarioRoleOption> roles = gateway.scenarioRoles(scenario);
             if (!roles.isEmpty()) {
                 List<ScenarioRoleOption> shown = roles.subList(0, Math.min(roles.size(),

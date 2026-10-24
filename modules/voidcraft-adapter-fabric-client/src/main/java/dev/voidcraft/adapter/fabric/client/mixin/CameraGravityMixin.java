@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import org.joml.Quaterniond;
@@ -60,9 +61,13 @@ public abstract class CameraGravityMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void voidcraft$standOnTheDeck(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
             float partialTick, CallbackInfo callback) {
+        // Hull viewscreens also call Camera.setup. They must not resample or replace the main chase frame.
+        if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return;
+        }
         // The Helm's flight view, or a seated pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
         Optional<ChaseCamera.Pose> chase = HelmFlightView.camera().or(SeatChaseView::camera);
-        HelmFlightView.chasing(chase.isPresent());
+        HelmFlightView.resolvedCamera(chase);
         if (chase.isPresent()) {
             ChaseCamera.Pose pose = chase.get();
             this.detached = true;

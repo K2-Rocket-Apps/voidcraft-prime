@@ -14,26 +14,27 @@ physical repair task. The bridge reports those real failures to the crew.
 > data-driven content, and hulls that fly under the Helm. Ships fly, power runs, shields absorb and collapse,
 > weapons fire and destroy blocks, airlocks cycle, sensors find contacts, and one real client can fight a whole
 > two-ship engagement. Crew sit in command chairs or fly the single-seat Halcyon, and an operator can run a
-> two-side match with `/vcmatch`. Enemy crews are scripted developer seats, not AI. Planets, warp, NPC crew, and
-> enemy AI (Phases 13–16) are **not** built. `VISION.md` is the canonical progress tracker, and its checkboxes
+> two-side match with `/vcmatch`. Lumen, the ship computer, answers each crew member through their own station, on a
+> model on the player's own machine or a cloud provider they choose, and never with authority of its own. Enemy
+> crews are scripted developer seats, not AI. Planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
+> built. `VISION.md` is the canonical progress tracker, and its checkboxes
 > are the authority on what is implemented, partial, or planned; this README summarises it.
 
 ## What exists today
 
-Snapshot counts from `develop` on 2026-10-20, with the ADR, file, test and verification counts refreshed on
-2026-10-24 for ADR-0136. They drift, so refresh them when merged work moves them
+Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 681 |
-| ADR files | 140, numbered 0001–0136. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,289 production and 1,153 test-source |
-| Test classes (files containing `@Test`) | 1,043 |
-| Block definitions with blockstates | 104. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 23 |
-| Directories under `verification/` | 112 |
-| Scripts under `scripts/` | 80 |
+| Commits on `develop` | 686 |
+| ADR files | 142, numbered 0001–0138. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,420 production and 1,201 test-source |
+| Test classes (files containing `@Test`) | 1,087 |
+| Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 25 |
+| Directories under `verification/` | 113 |
+| Scripts under `scripts/` | 83 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -60,8 +61,9 @@ Snapshot counts from `develop` on 2026-10-20, with the ADR, file, test and verif
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
+| Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice | Implemented. Every action is the speaker's own station command; nothing runs a model on the server. Not yet exercised in a real client, and the live model evaluation runs in process | ADR-0136/0137; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
-| Streamed capital hulls: USS Cosco (1,180,242 blocks) and USS Tempest (243,707 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
+| Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh` |
 | Space dimension, sector lattice, celestial registry, space content, vessels | **Live.** `voidcraft:space` is composed into the server as a zero-gravity dimension with a per-player sky. Content is realized when a player comes near, and vessels are built from templates. A hull cannot change sector yet, because the Valkyrien Skies `ShipRelocationPort` is `unsupported()` | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
 | Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
@@ -184,11 +186,12 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 23 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
+domain truth type. 25 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
-`hull_silhouette`, `match_results`, and the seat pair `seat_command` and `seat_status`.
+`hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, and the ship computer's pair
+`lumen_request` and `lumen_reply`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their
@@ -256,6 +259,11 @@ publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full co
 - **Named in-game gaps:** an unpowered tube still launches (#239); reactor caps are developer commands (#241);
   combat repair fails closed until damage admission carries an attacker identity; and the Tactical console still
   lacks multi-mount selection (#211) and Science knowledge deltas (#210).
+- **Lumen, the ship computer (ADR-0136/0137, [`docs/lumen.md`](docs/lumen.md)):**
+  - Not yet run in a real client, on real audio devices, or against a real OS credential store.
+  - A course the computer sets ends when its session's lease does.
+  - The default local model, Gemma 4 E2B on a CPU, reads the ship and refuses correctly but does not carry
+    multi-step orders.
 - **Cluster work** (ADR-0103/0104/0105, [`docs/architecture/ISSUE_GRAPH.md`](docs/architecture/ISSUE_GRAPH.md))
   is contract work in four repositories, not mod code yet.
 
@@ -322,7 +330,7 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 140 ADR files numbered 0001–0136 — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | 142 ADR files numbered 0001–0138 — the authority on every boundary and status claim |
 | [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
 | [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
 | [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |

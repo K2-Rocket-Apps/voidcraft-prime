@@ -218,28 +218,34 @@ import java.util.Set;
  */
 final class ScenarioHarness {
 
-    /** The blocks a console authors a station from, with the role and sharing the block declares. */
-    static final Map<BlockTypeId, StationRole> CONSOLES = Map.of(
-            ScenarioHulls.HELM_CONSOLE, StationRoles.HELM,
-            ScenarioHulls.TACTICAL_CONSOLE, StationRoles.TACTICAL,
-            ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING,
-            ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL,
-            EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE,
-            EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN,
-            EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN,
-            EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS,
-            HalcyonHull.CONN_SEAT, StationRoles.CONN);
+    /**
+     * The blocks a console authors a station from, with the role and sharing the block declares. The Computer
+     * Station is {@code BridgeRegistrations}' {@code COMPUTER_STATION_BLOCK}: role {@code voidcraft:computer},
+     * shared (ADR-0136 D3).
+     */
+    static final Map<BlockTypeId, StationRole> CONSOLES = Map.ofEntries(
+            Map.entry(ScenarioHulls.HELM_CONSOLE, StationRoles.HELM),
+            Map.entry(ScenarioHulls.TACTICAL_CONSOLE, StationRoles.TACTICAL),
+            Map.entry(ScenarioHulls.ENGINEERING_CONSOLE, StationRoles.ENGINEERING),
+            Map.entry(ScenarioHulls.DAMAGE_CONTROL_CONSOLE, StationRoles.DAMAGE_CONTROL),
+            Map.entry(EndeavourHull.SCIENCE_CONSOLE, StationRoles.SCIENCE),
+            Map.entry(EndeavourHull.CAPTAIN_CONSOLE, StationRoles.CAPTAIN),
+            Map.entry(EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN),
+            Map.entry(EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS),
+            Map.entry(HalcyonHull.CONN_SEAT, StationRoles.CONN),
+            Map.entry(ScenarioHulls.COMPUTER_STATION, StationRoles.COMPUTER));
 
-    static final Map<StationRole, ControlSharing> SHARING = Map.of(
-            StationRoles.HELM, ControlSharing.EXCLUSIVE,
-            StationRoles.TACTICAL, ControlSharing.EXCLUSIVE,
-            StationRoles.ENGINEERING, ControlSharing.SHARED,
-            StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED,
-            StationRoles.SCIENCE, ControlSharing.SHARED,
-            StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE,
-            StationRoles.VIEWSCREEN, ControlSharing.SHARED,
-            StationRoles.OPERATIONS, ControlSharing.SHARED,
-            StationRoles.CONN, ControlSharing.EXCLUSIVE);
+    static final Map<StationRole, ControlSharing> SHARING = Map.ofEntries(
+            Map.entry(StationRoles.HELM, ControlSharing.EXCLUSIVE),
+            Map.entry(StationRoles.TACTICAL, ControlSharing.EXCLUSIVE),
+            Map.entry(StationRoles.ENGINEERING, ControlSharing.SHARED),
+            Map.entry(StationRoles.DAMAGE_CONTROL, ControlSharing.SHARED),
+            Map.entry(StationRoles.SCIENCE, ControlSharing.SHARED),
+            Map.entry(StationRoles.CAPTAIN, ControlSharing.EXCLUSIVE),
+            Map.entry(StationRoles.VIEWSCREEN, ControlSharing.SHARED),
+            Map.entry(StationRoles.OPERATIONS, ControlSharing.SHARED),
+            Map.entry(StationRoles.CONN, ControlSharing.EXCLUSIVE),
+            Map.entry(StationRoles.COMPUTER, ControlSharing.SHARED));
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -285,6 +291,11 @@ final class ScenarioHarness {
     final ShieldSystem shields;
     final PowerNetworkSystem power;
     final PowerAllocationSystem allocation;
+    /**
+     * Whether each ship's computer works (ADR-0136 D2), composed as {@code LumenRuntime} composes it: from the
+     * component index and the last allocation, with Lumen switched on.
+     */
+    final dev.voidcraft.domain.computer.ShipComputers computers;
     final ReactorThermalSystem reactors;
     final PowerTickDriver powerDriver;
     final ProjectileRegistry projectileRegistry = new ProjectileRegistry();
@@ -445,6 +456,8 @@ final class ScenarioHarness {
         // waited for hers, no in-process scenario noticed they were missing.
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        // ADR-0136 D2: the ship computer's core, registered beside gravity as VoidcraftBootstrap registers it.
+        dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
         dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
         registry = new ComponentRegistry(types);
@@ -464,6 +477,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
         ShieldDiscoveryRules.registerInto(rules);
@@ -486,6 +500,8 @@ final class ScenarioHarness {
                         PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()), SpanningForestEngine::new),
                 Optional.of(journal));
         allocation = new PowerAllocationSystem(registry, power, Optional.of(journal));
+        computers = new dev.voidcraft.domain.computer.ShipComputers(registry,
+                dev.voidcraft.domain.computer.ComputerPowerPort.ofAllocation(allocation), () -> true);
         reactors = new ReactorThermalSystem(registry, power, allocation, ReactorTuning.defaults(),
                 Optional.of(journal));
         allocation.governGeneration(reactors);
@@ -742,6 +758,8 @@ final class ScenarioHarness {
                 registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
         stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
+                tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
         stationBus.register(new HelmPowerDistributionHandler(helmCommands));

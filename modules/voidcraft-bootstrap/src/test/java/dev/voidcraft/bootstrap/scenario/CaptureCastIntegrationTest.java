@@ -16,7 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * ADR-0136's capture casts: {@code /voidcraftdev scenario capture cast ...} with ships other than the ones it was
+ * ADR-0138's capture casts: {@code /voidcraftdev scenario capture cast ...} with ships other than the ones it was
  * written for, from one command to {@code CAPTURE COMPLETE}, in the world {@link CaptureScenarioIntegrationTest}
  * fights it in. Every ship a capture role offers is in at least one cast here.
  */

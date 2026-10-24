@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Live evidence for ADR-0136's cast picker, from a real development client under Xvfb.
+# Live evidence for ADR-0138's cast picker, from a real development client under Xvfb.
 #
 # Copies CastPickerTour.java.txt into the client source tree for one run and takes it out again. Asserts from the
 # client's own CASTTOUR lines:

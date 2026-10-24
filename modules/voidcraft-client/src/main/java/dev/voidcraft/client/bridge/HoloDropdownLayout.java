@@ -3,7 +3,7 @@ package dev.voidcraft.client.bridge;
 import java.util.OptionalInt;
 
 /**
- * Where a holographic dropdown's open list goes (ADR-0136): one row the key's size for each choice, under the key, or
+ * Where a holographic dropdown's open list goes (ADR-0138): one row the key's size for each choice, under the key, or
  * over it when the list would run off the bottom of the screen and fits above.
  *
  * @param x the key's left edge

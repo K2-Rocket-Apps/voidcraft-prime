@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0136's server half: which scenarios cast their ships in roles, how a named cast is checked against what each
+ * ADR-0138's server half: which scenarios cast their ships in roles, how a named cast is checked against what each
  * role offers, and that every role left out is given the ship the scenario was written for.
  */
 class ScenarioCastChoiceTest {

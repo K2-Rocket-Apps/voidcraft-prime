@@ -16,7 +16,7 @@ import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0136's cast picker authority: a press is a role and an index into what the server offered for it, the server's
+ * ADR-0138's cast picker authority: a press is a role and an index into what the server offered for it, the server's
  * own record of each role is what Launch starts, it is refused once permission is gone or the request has lapsed,
  * and cancel starts nothing.
  */

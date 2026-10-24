@@ -1,0 +1,20 @@
+[18:36:09] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS installed negative=false
+[18:36:29] [Server thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS fixture own=4 other=5 helm=BlockPos{x=-28669954, y=130, z=12290063}
+[18:36:34] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=0 eye=(2.946906190365553, 142.42164648491627, -62.75052448220085) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:36:36] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=0 frames=120 mode=Helm ownYaw=0.0 otherYaw=0.0
+[18:36:41] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=1 eye=(-59.881046742911586, 142.42290554148894, -0.07307111590934706) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:36:43] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=1 frames=119 mode=Helm ownYaw=90.0 otherYaw=0.0
+[18:36:48] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=2 eye=(2.804350506514311, 140.793244165661, 58.09794642718586) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:36:50] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=2 frames=119 mode=Helm ownYaw=180.0 otherYaw=43.0
+[18:36:55] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=3 eye=(64.80316221975406, 142.13316566544887, 0.07306685032940989) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:36:57] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=3 frames=120 mode=Helm ownYaw=270.0 otherYaw=110.0
+[18:37:02] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=4 eye=(2.9503969810903072, 142.41588055975473, -62.73405041031076) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:37:04] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=4 frames=119 mode=seat ownYaw=0.0 otherYaw=0.0
+[18:37:09] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=5 eye=(-59.88017501885703, 142.4226537845063, -0.07307111588472628) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:37:11] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=5 frames=119 mode=seat ownYaw=90.0 otherYaw=0.0
+[18:37:16] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=6 eye=(2.8035470470786095, 140.7945712856594, 58.101738198609844) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:37:18] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=6 frames=120 mode=seat ownYaw=180.0 otherYaw=43.0
+[18:37:23] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS frame phase=7 eye=(64.80043320912372, 142.13195370120468, 0.07306685044793494) inside=false cachedAfterMount=true auxiliaryIsolated=true
+[18:37:25] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS phase=7 frames=119 mode=seat ownYaw=270.0 otherYaw=110.0
+[18:37:28] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS PASS disconnect clears camera state
+[18:37:28] [Render thread/INFO] (voidcraft/camera-witness) CAMERAWITNESS DONE negative=false GPU=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2

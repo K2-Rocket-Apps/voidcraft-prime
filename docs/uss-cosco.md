@@ -6,7 +6,7 @@ and two nacelles on pylons — at about a million blocks. The owner's brief was 
 not downscale because it is difficult"; her size is the measured result of
 [ADR-0069](decisions/0069-streamed-capital-hulls-and-the-cosco-size.md) D6, not a guess.
 
-Her smaller sister, the [USS Tempest](uss-tempest.md) (NCC-1803, 243,707 blocks, Issue #337), is the same
+Her smaller sister, the [USS Tempest](uss-tempest.md) (NCC-1803, 243,709 blocks, Issue #337), is the same
 generator at length 256 and is offered beside her in the ship picker; `docs/uss-tempest.md` sets the two side
 by side, including what each costs to run.
 
@@ -22,11 +22,11 @@ named at the end hold her to it.
 | | |
 |---|---|
 | Size | **266 × 156 × 523** blocks (hull-relative x −133..132, y 1..156, z −172..350; her bow is +z) |
-| Blocks | **1,180,242**, in 1,334 occupied sections |
+| Blocks | **1,180,244**, in 1,334 occupied sections (1,180,242 before the Lumen computer fit-out added her two computer cores) |
 | Mass | 1.195 × 10⁹ kg, weighed as Valkyrien Skies 2.4.11 weighs each block (1,000 kg a Voidcraft block) |
 | Centre of mass | (−0.1, 101.4, 120.8), hull-relative: under the saucer, far forward of and above the keel |
 | Plan | 29 decks, 2,310 rooms, 30 pressure zones, 11 stairwells, 8 airlocks, 15 turbolift banks |
-| Components | **39,561** discovered from her blocks, 34,251 of them conduit and 143 cross-ties |
+| Components | **41,293** discovered from her blocks, 35,795 of them conduit and 144 cross-ties (`CapitalHullCountsTest`) |
 | Planning time | about 15–18 s on the development host (4 CPUs), off the server thread (see below) |
 
 ## Decks
@@ -36,15 +36,15 @@ floor).
 
 | Deck | Floor y | Hull parts | What is there |
 |---:|---:|---|---|
-| 1 | 142 | bridge module, nacelles | **Main bridge** (all seven consoles, main viewscreen), captain's ready room, observation and conference room; nacelle engine rooms and their life support |
+| 1 | 142 | bridge module, nacelles | **Main bridge** (all eight consoles, main viewscreen), captain's ready room, observation and conference room; nacelle engine rooms and their life support |
 | 2–3 | 137, 132 | saucer, nacelles | science labs, offices, briefing rooms, officers' and captain's quarters; saucer life-support and environmental rooms; nacelle warp-coil rooms and the nacelle airlocks (deck 3) |
 | 4–5 | 127, 122 | saucer, nacelles | crew quarters, gymnasiums, stores, damage-control workshops and spare-parts stores; impulse engineering (deck 4); sickbay, mess hall, transporter rooms, escape pods (deck 5) |
 | 6 | 117 | saucer | saucer reactor plants, shield generator rooms, forward torpedo rooms, stellar cartography, arboretums, observation lounges; the **four rim airlocks** (bow, port, starboard, aft) |
-| 7 | 112 | saucer | computer core, offices, labs, quarters |
+| 7 | 112 | saucer | the Computer Core room and the ship computer's two cores (ADR-0136), offices, labs, quarters |
 | 8 | 107 | saucer, neck | the saucer's lowest deck, where the neck meets it |
 | 9–16 | 102–67 | neck | turbolift banks, stairs, conduit cross-ties, quarters, lounges and briefing rooms |
 | 17 | 62 | secondary hull, neck | secondary-hull frame life support, workshops |
-| 18 | 57 | secondary hull | **Battle bridge** (all seven consoles), aft torpedo room |
+| 18 | 57 | secondary hull | **Battle bridge** (all eight consoles), aft torpedo room |
 | 19–20 | 52, 47 | secondary hull | quarters, labs, stores, workshops |
 | 21 | 42 | secondary hull | **main shuttle bay** (great door aft), quarters |
 | 22 | 37 | secondary hull | quarters, stores |
@@ -70,7 +70,7 @@ bus A and bus B, through her structure to every one of them.
     walls, decks and ribs (never her outer skin). It forms two grids that never touch. Her life
     support, engines, shield emitters, sensors and mounts are split between them, each thing touching
     its own bus only. A door leaf is fed by whichever bus reaches it.
-  - **Cross-ties.** In every pressure zone a `voidcraft:power_breaker` stands between the buses: 143
+  - **Cross-ties.** In every pressure zone a `voidcraft:power_breaker` stands between the buses: 144
     in all. Discovery places them closed, and her engineer opens every one once she is fitted, so in
     service the buses run apart. Closing a tie carries one bus's loads on the other's plants.
   - **No single point of failure.** The plan takes each pressure zone and each plant out of her in
@@ -103,8 +103,16 @@ bus A and bus B, through her structure to every one of them.
   dish.
 - **Life.** 60 capital life-support units across her 30 zones, and 60 capital artificial-gravity
   generators (ADR-0079; the capital class reaches twice as far for four times the watts).
-- **Bridges.** Two, each with all seven consoles — Helm, Tactical, Captain, Science, Damage Control,
-  Engineering and the viewscreen console — and a main viewscreen; seven hull cameras. With two Helm and two
+- **The ship computer** ([ADR-0136](decisions/0136-lumen-ship-computer.md), [`lumen.md`](lumen.md)). Two
+  `voidcraft:computer_core` racks (8 W each; the core is built in the standard class only) stand on the floor of
+  the saucer's three-deck Computer Core room, deck 7, clear of its columns and facing its door: the first on bus A,
+  the second on bus B, six cells apart, so either bus keeps the computer running without the other
+  (`LayoutFit.planComputerCores`). They are planned after every other reservation, so the order her buses grow in
+  is what it was before them. A hull too short to hold that room (the 200- and 230-long test hulls) carries no core,
+  and its plan names the omission.
+- **Bridges.** Two, each with all eight consoles — Helm, Tactical, Captain, Science, Damage Control,
+  Engineering, the viewscreen console and the Computer Station (ADR-0136 D3, opposite Damage Control, added by the
+  Lumen computer fit-out) — and a main viewscreen; seven hull cameras. With two Helm and two
   Tactical consoles, she is the ship the console rules for ENGAGE ALL and a kept course are written for
   ([ADR-0100](decisions/0100-engage-all-and-kept-courses-hold-the-ships-role.md)): the automation holds her Helm and
   Tactical *roles*, so either bridge's console watches it, takes it back and presses DISENGAGE, and the Helm's one
@@ -167,8 +175,8 @@ What the run does, in order:
    back until she has arrived (ADR-0034 D6's Issue #279 amendment), so however far behind the stream
    the server runs, every room she has is given air at once rather than only the rooms enclosed when her
    compartment topology first came clean.
-5. **Waits for discovery** to author every one of her 39,561 components and to bind a console of every
-   role.
+5. **Waits for discovery** to author every one of her 41,293 components and to bind a console of every
+   role, the Computer Station's included.
 6. **Waits for the atmosphere mirror** to classify her and for her compartment and power topologies to
    publish.
 7. **Puts her interior doors on automatic.** Eight damage controllers sit at her Damage Control console
@@ -256,7 +264,7 @@ world half off for a comparison.
 /voidcraftdev scenario sandbox ship cosco
 /voidcraftdev scenario status                                    # the step, and what it waits on
 /voidcraftdev inspect component <ship> voidcraft:atmosphere/door # every door, open or shut
-/voidcraftdev inspect power <ship>                               # bus A, bus B, 143 open ties
+/voidcraftdev inspect power <ship>                               # bus A, bus B, 144 open ties
 /voidcraftdev inspect atmosphere <ship>                          # her rooms, zones and gas
 /voidcraftdev inspect airlock <ship>                             # her eight locks
 /voidcraftdev helm <ship> up                                     # lift, with the hover assist armed
@@ -285,8 +293,8 @@ blocks):
 | `CoscoLetteringTest` | her name and registry on the hull |
 | `CoscoZonesTest` | every pressure zone has life support standing in its air |
 | `CoscoWalkabilityTest` | a player walks from every airlock to every room, console and lift pad without turbolifts |
-| `CoscoSystemsReservationTest` | every reserved cell holds its system block; two bridges of seven consoles; the warp core |
-| `CoscoBlockEntityBudgetTest` | no vanilla block of hers ticks on either side or has a block-entity renderer, except the bridges' ready-room lecterns; her Voidcraft block entities within their caps; prints the total (9,165: 8,894 barrels, 208 lift pads, 48 viewscreen panels, 14 consoles, 1 lectern) |
+| `CoscoSystemsReservationTest` | every reserved cell holds its system block, the computer cores' among them; two bridges of eight consoles; the warp core |
+| `CoscoBlockEntityBudgetTest` | no vanilla block of hers ticks on either side or has a block-entity renderer, except the bridges' ready-room lecterns; her Voidcraft block entities within their caps; prints the total (9,439: 8,894 barrels, 208 lift pads, 176 viewscreen panels, 144 cross-ties, 16 consoles with the two Computer Stations, 1 lectern; her computer cores are plain blocks) |
 | `CoscoComponentTypesTest` | what the sandbox waits for is exactly what production discovery authors from her |
 | `CoscoPowerTest` | with her cross-ties closed as discovery places them, one network; every powered block and door leaf touches it; every load at once, nothing shed |
 | `CoscoSinglePointOfFailureTest` | her buses apart: two networks with generation, no load touching both, each zone's life support, every shield face, her sensors and her thrust split across both, each bus carrying its own loads with nothing shed; then every pressure zone and every plant lost in turn, surviving ties closed: a whole bridge in a breathing zone, at least half her thrust along every axis, life support in every other zone, a sensor, an emitter on every face, and no critical load cut off but the two lift engines her plan names (`build/reports/cosco/spof.csv`) |

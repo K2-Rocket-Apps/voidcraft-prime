@@ -32,7 +32,7 @@ writes their models (true slopes, as `voidcraft_mesh_v1` meshes) and the glass t
 |---|---|---|
 | Cockpit | z 6–10 | The Conn seat (0, 2, 7) facing the bow, raised a cell on a plinth so the seated eye stands about 1.3 m over the dash; the plinth runs one cell forward as a step (0, 1, 8), so the cell a pilot stands up into has a floor under it. A clear canopy from the dash up: the windshield, both sides from the deck, and the roof, raked at the front and bevelled at the shoulders. The dash rises to a plated coaming (y = 1) in one slope across the cockpit, which hides the deck's machinery from the seat; above it nothing opaque stands between the seated eye and space |
 | Cabin | z −3 to 5 | The port airlock: one cell at (3, 1, −1) between an inner hatch (x = 2) and an outer one (x = 4), its controller in the deck under the lock. Light life support and the gravity generator |
-| Engineering | z −9 to −5 | Behind a bulkhead with a doorway: three light reactor cores and light storage in the deck |
+| Engineering | z −9 to −5 | Behind a bulkhead with a doorway: three light reactor cores, light storage and the ship computer's core (1, 0, −8) in the deck |
 | Chin | z = 11–12 | At deck level, below the pilot's sightline: two light phaser arrays either side of a light torpedo launcher and its two magazines, all facing the bow, with a sloped lip ahead of each magazine (z = 12). Over them two sensor blisters, the search and survey arrays, either side of a sloped ridge and between sloped shoulders that run down to the bow |
 | Nacelles | x = ±5, z −10 to −2 | Structure with bevelled tops and a light strip down each flank. Four of her ten lift engines and the aft strafing thrusters are on them. They are hull, not a warp drive: Voidcraft has none, and she claims none |
 | Wings | x = ±6 to ±7, z −8 to −2 | One cell thick off each nacelle, a bevelled tip and leading edge, clear of the airlock's outer door |
@@ -70,6 +70,14 @@ Everything is light class (ADR-0070).
   - life support;
   - the gravity generator;
   - the airlock controller with its four door cells.
+- **The ship computer** ([ADR-0136](decisions/0136-lumen-ship-computer.md), [`lumen.md`](lumen.md)): one
+  `voidcraft:computer_core` set into engineering's deck beside the spine, like her reactors and battery. It took a
+  belly cell the conduit router had run through (the run now goes round it), so she is still 686 blocks of the same
+  mass. She carries **no Computer Station**, on purpose. Her one seat is the Conn, whose role holds every domain
+  (ADR-0130), so a pilot talking to Lumen from the Conn already has everything a Computer Station would add and more;
+  the station's yielding console claims (ADR-0137) have nothing to claim on a craft whose only console is the Conn;
+  and the shipboard link, a remote session at a Computer Station for somebody aboard who holds no seat, has nobody
+  to serve on a single-seat craft. A player who wants one can place a `voidcraft:computer_station` in her cabin.
 
 Every load touches conduit that her reactors feed. The hull routes a spine down her belly and the shortest run of
 conduit through plating to each load, and `HalcyonHullTest` checks every one.
@@ -90,6 +98,7 @@ Measured in process (`SoloScenarioIntegrationTest` and a debug dump):
 | Each phaser array (while charging) | 96 W |
 | Search array | 60 W |
 | Gravity generator | 10 W |
+| Computer core | 8 W (its rating; `ComputerCorePowerIntegrationTest` holds the allocator to it, and `SoloScenarioIntegrationTest` that hers is served) |
 | Each engine or thruster | 4 W |
 | Each emitter (while charging) | 2 W |
 

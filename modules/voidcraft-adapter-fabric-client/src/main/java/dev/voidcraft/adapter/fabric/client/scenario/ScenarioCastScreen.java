@@ -15,7 +15,7 @@ import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The cast picker (ADR-0136): one row for each part the scenario casts a ship in, its name and a dropdown of the
+ * The cast picker (ADR-0138): one row for each part the scenario casts a ship in, its name and a dropdown of the
  * ships that can play it, the one it was written for first; a card describing the ship last chosen; and Launch and
  * Cancel. A choice is sent to the server as it is made, and the server's own record of the cast is what the dropdowns
  * show and what Launch starts.

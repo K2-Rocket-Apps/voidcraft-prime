@@ -74,7 +74,7 @@ public interface DevScenarioControl {
     }
 
     /**
-     * Starts a scenario with the ship cast in each of its roles (ADR-0136).
+     * Starts a scenario with the ship cast in each of its roles (ADR-0138).
      *
      * @param id the scenario
      * @param dimension where

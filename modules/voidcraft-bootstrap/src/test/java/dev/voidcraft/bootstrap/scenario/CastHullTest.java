@@ -15,7 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0136's hulls and refits, without a world: every ship a role offers is one the catalog can name; every refit
+ * ADR-0138's hulls and refits, without a world: every ship a role offers is one the catalog can name; every refit
  * emitter was air, is fed by conduit, and looks out past every block of its own hull; the default casts lay out
  * exactly as the scenarios were written; and no two pads of any offered cast are laid over each other.
  */

@@ -1,0 +1,317 @@
+# Lumen, the ship computer
+
+Lumen is the ship's computer: a conversational assistant that reads your ship and commands it through the same
+consoles, controls and server checks a crew uses. It is designed in
+[ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client) and
+[ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (whole-ship control and the
+shipboard link).
+
+Lumen never has authority of its own. Every action is your own request, from your own station, decided by the server
+exactly as a key press would be. A model only chooses which request to make.
+
+## The blocks
+
+| Block | What it does |
+|---|---|
+| `voidcraft:computer_core` | The ship computer. It runs while at least one core is intact and powered: 8 W, fed when a conduit, generator, reactor, storage or breaker touches one of its faces. A damaged core keeps working; a destroyed or unpowered one does not. With no working core Lumen is silent and every console still works by hand. |
+| `voidcraft:computer_station` | A shared console with the `voidcraft:computer` role. It holds COMMAND and VIEWSCREEN, and may take the controls of any console nobody sits at (ADR-0137). Right-click it to open the Computer Station screen. |
+
+## The Computer Station
+
+The screen has Lumen's conversation on the left and the ship's consoles on the right.
+
+- **Consoles panel.** Each console role (Helm, Tactical, Operations, Engineering, Science, Damage Control) is shown as
+  Free, Crewed, Automation, Yours, Captain or Other station, with a key:
+  - **Take** claims a free console's controls for this station.
+  - **Override** (pressed twice within four seconds) stands down ENGAGE ALL or a kept course holding the console, then
+    takes it.
+  - **Hand back** returns the controls.
+- **Input line.** Type to Lumen, or type a tool's name for the typed console (below).
+- **Settings, Clear, Cancel.**
+
+You never need a model to use the station: the panel and the typed console do everything Lumen can.
+
+## Whole-ship control (ADR-0137)
+
+From the Computer Station, or over a shipboard link, Lumen (or you, with the panel) can take the controls of any
+console nobody is sitting at, and then fly, fight, tow, run power, scan and repair through it:
+
+- A console somebody sits at is never taken; Lumen tells you to ask them.
+- A crew member who sits down at a console, or presses one of its keys, gets its controls back at once. It is per
+  domain: an Operations officer who sits down takes the beams back and leaves Tactical's guns with the computer.
+- ENGAGE ALL and a kept autopilot course keep their console unless you confirm standing them down.
+- The Captain's claim takes a console from the computer, never the other way round.
+- When the ship's computer stops working, every console it took goes back that tick.
+- Nothing is claimed on a match ship.
+
+Example: *"Lumen, follow that corvette, raise shields, and prepare the tractor beam."* From the Computer Station,
+Lumen reads the consoles and the sensor picture, takes the Helm and Tactical, selects the corvette as the Helm's
+navigation target, orders the autopilot to follow it, raises shields, and designates the corvette for the tractor
+beams. Each step is one audited command; each answer is shown in the chat.
+
+## The shipboard computer link
+
+Aboard your ship but not seated, press **G** (or push-to-talk) and Lumen opens a *link*: a remote session at the ship's
+Computer Station, held only while you are aboard. The link is closed:
+
+- within a second of you leaving the ship, dying, the station going or the computer going offline;
+- when you sit down at any console, before your seat is taken;
+- after two minutes without use.
+
+Through a link you have exactly the Computer Station's role: you can take free consoles and act through them as
+above. Server operators switch links off with `link=false` in `config/voidcraft-lumen.properties`, or with
+`-Dvoidcraft.lumen.link=off`.
+
+## Talking to Lumen
+
+- **G** opens Lumen from the deck, or over any console without closing it.
+- **B** is push-to-talk, once you turn it on in Lumen's settings.
+- Both keys can be rebound under *Voidcraft: Lumen ship computer*.
+
+What Lumen can do depends on where you are:
+
+| Where you are | What Lumen can do |
+|---|---|
+| Helm | Fly, navigate, set the autopilot. |
+| Tactical | Shields, weapons, tractor beams, ENGAGE ALL. |
+| Engineering | Reactors and power. |
+| Science | Sensors. |
+| Captain's chair or console | Claim consoles and then act through them (ADR-0132). |
+| Conn | Everything. |
+| Computer Station, or a link | Read the ship, announce shipwide, work the viewer, and take free consoles to act through them. |
+| Not seated, no link | Read and advise only. |
+
+### The typed console
+
+A line starting with `/`, and every line when no model is set up, is a tool command, run with no model:
+
+```
+help                              list every tool (unavailable ones in brackets)
+help autopilot_order              describe one tool and its arguments
+sensor_contacts                   a tool with no arguments
+helm_set_throttle 40              a tool with one required argument
+autopilot_order mode=follow standoff_m=80
+announce_shipwide text="All hands, brace for impact"
+autopilot_order {"mode":"hold"}   JSON works too
+```
+
+A unique prefix of a tool's name is enough.
+
+## Settings (client-side, per player)
+
+Settings are kept on your own machine in `config/voidcraft-lumen/<your-uuid>.json`, and never sent to a server. Your
+conversation is kept in `voidcraft/lumen/history/<your-uuid>/<server>.json`, one file per server and words only,
+unless you turn history off, which deletes that server's file. `<server>` is a hash of the server's address, so the
+file name does not reveal it.
+
+- **Answers from**: typed console only (the default), a local model, or a cloud model.
+- **Cloud**:
+  - Gemini, OpenRouter, or your own OpenAI-compatible HTTPS endpoint, with a model id.
+  - Your API key is stored in the operating system's credential store (macOS Keychain, Linux Secret Service via
+    `secret-tool`, Windows DPAPI), or for the session only when none is available. It is never written to the
+    settings file.
+  - **Consent.** A cloud model is used only after you agree, per provider, to what is sent:
+    - *Sent:* your words, Lumen's answers, the tool list, and tool answers, which describe what your own station can
+      see.
+    - *Never sent:* your Minecraft account, the server's address, or any audio.
+    - You can withdraw consent at any time.
+  - **Rate limits.**
+    - A free key runs out quickly: on 2026-10-24, Gemini's free tier allowed 20 requests a day for `gemini-2.5-flash`,
+      and one order takes one request per step (a follow, shields and tractor order is about eight).
+    - When the provider says to wait 30 s or less, Lumen waits and asks again, at most twice an order. It notes
+      "The model is busy" in the chat.
+    - A longer wait, such as a spent daily limit, ends the order at once with when the limit lifts.
+- **Local**: runs Gemma 4 through `llama-server`, outside the game (see below).
+- **Voice**:
+  - Spoken replies, push-to-talk, the voice, speed (0.5x to 2.0x), volume, subtitles and a preview.
+- **General**:
+  - The computer's name, how it addresses you, its tone, your standing instructions, alerts aloud, and keeping history.
+
+## Local inference
+
+A local model runs in its own process (`llama-server` from llama.cpp b11840), never inside the game's JVM. Lumen's
+settings show this machine's hardware and recommend a Gemma 4 model that fits.
+
+Nothing is downloaded until you have seen every file, its source, size and licence, and pressed *Approve download*.
+Every file is checked against its published SHA-256 before use. Files live under `voidcraft/lumen/` in your game
+directory.
+
+Each launch of `llama-server` requires its own random key, passed in its environment, so no other program on your
+machine can use your model. The local model's threads are capped to leave cores for the game. *Think first* is off by default because it is several
+times slower on a CPU.
+
+## Voice
+
+Speech recognition (Moonshine through sherpa-onnx) and speech synthesis (Kokoro through sherpa-onnx) run on your
+machine, outside the game. Only the transcript of what you said goes to your model; no audio leaves your machine.
+
+## Alerts
+
+With *Alerts aloud* on, Lumen raises the ship alert your HUD already shows when its severity rises: at most one every
+six seconds, never the same alert within a minute, and only while the ship's computer works.
+
+## Multiplayer
+
+- Every answer goes only to the player who asked. Lumen's tools answer only from what that player's own station is sent.
+- Shipwide announcements (`announce_shipwide`) need a station holding COMMAND (Captain, Conn, Computer Station). They
+  go to everyone aboard, and each player's own client speaks them.
+
+## Server operators
+
+- `config/voidcraft-lumen.properties`:
+  - `enabled=false` switches the ship computer off;
+  - `link=false` switches shipboard links off.
+- The same switches as system properties: `-Dvoidcraft.lumen=off` and `-Dvoidcraft.lumen.link=off`.
+- With the computer off, every console works as before.
+- Lumen sends no request to any model from the server. Inference happens on each player's own machine, or at the cloud
+  provider they chose.
+
+## Fitting a ship with a computer, and retrofitting one
+
+Lumen works on a ship only while that ship's computer is `OPERATIONAL`: at least one intact
+`voidcraft:computer_core` served watts by her power network ([ADR-0136](decisions/0136-lumen-ship-computer.md)
+D2). The Computer Station (`voidcraft:computer_station`, D3) is the computer's own console. Placed blocks are the
+whole of it, so a ship gets a computer the way she gets any other fitting.
+
+### What the built-in ships carry
+
+Every built-in hull a player crews was fitted by the Lumen computer fit-out. Each core is fed by the ship's own
+network, the same way her other powered fittings are. Coordinates are ship-local, relative to the hull's plate
+centre (`+z` the bow, `+x` port).
+
+| Ship | Computer core | Computer Station | Proven in process by |
+|---|---|---|---|
+| *Endeavour* (`EndeavourHull`) | one, standing on engineering's deck against the port wall at (6, 2, −4): the `z = −4` branch conduit runs under it and up the wall beside it | one, on the bridge's port wall at (5, 2, 12), between the instrument viewport and Engineering | `SandboxScenarioIntegrationTest` |
+| *USS Strake* (`StrakeHull`) | one, in engineering's aft row at (1, 2, −36), beside the middle storage block, on the plant's own deck conduit aft of the series breaker | one, on the bridge's port wall at (4, 2, 29), between the viewport and Engineering | `StrakeReadinessIntegrationTest`; `StrakeHullTest` holds it on the plant's network and the breaker still in series |
+| *USS Cosco* and *USS Tempest* (`CoscoHull`, both profiles) | two, on the floor of the saucer's Computer Core room (Cosco deck 7, Tempest deck 5), six cells apart and clear of its columns: one on bus A, one on bus B, so either bus keeps the computer running alone | one on each bridge, opposite Damage Control | `SandboxCoscoIntegrationTest` and `SpawnTempestCapitalTest` (`./gradlew capitalScenarioTest`); `CoscoSystemsReservationTest`, `CapitalHullCountsTest` and `CoscoOutputPinTest` on every build |
+| *Halcyon* (`HalcyonHull`) | one, in engineering's deck at (1, 0, −8), beside the spine | none: her one seat is the Conn, whose role holds every domain, so her pilot talks to Lumen from it ([`halcyon.md`](halcyon.md)) | `SoloScenarioIntegrationTest`; `HalcyonHullTest` holds it on the reactors' network |
+| Hangar shuttle (`ShuttleHull`) | one, in the belly at (−1, 0, −1), on the spine and the midships conduit | none: her one console is the Helm | `HangarServiceTest`, after a launch |
+| *Tender* (`TenderHull`) | one, in the pod bay's deck at (−13, 0, −1), on the hatch's feed from the pod bay's reactor | none: she has no bridge, and her crew work consoles at her bays | `HangarServiceTest` |
+
+The Halcyon's, the shuttle's and the Tender's cores each took a cell of deck or belly, one block for one, so those
+hulls' block counts, masses and seals are what they were (and the shuttle's docked shell is unchanged). The
+Endeavour, the Strake and the two capital hulls each gained the blocks their cores and stations stand in; their
+pinned counts were re-taken with the reason (`StrakeHullTest`, `StrakeCombatComparisonTest`,
+`CapitalHullCountsTest`, `CoscoOutputPinTest`, [`uss-strake.md`](uss-strake.md), [`uss-cosco.md`](uss-cosco.md),
+[`uss-tempest.md`](uss-tempest.md)).
+
+**Hulls left without a computer, on purpose.** The sandbox's target drone and the escape pod nobody crews carry
+neither block (`SandboxScenarioIntegrationTest` and `HangarServiceTest` assert `NO_CORE`). Nor do the scripted
+enemy hulls (`ScenarioHulls`' warship, raider, bastion, gunboats, corvettes and torpedo boats) or the measuring hull
+(`ScaleProbeHull`). No player boards them in any scenario, and their crews are scripted server seats. Lumen only
+ever acts as a player's own seat (D4), so a core there would be an 8 W load and a damage target with nothing to use
+it. The data-driven survey skiff (`data/voidcraft/space/vessels/survey_skiff.json`) is not fitted either: changing a
+vessel template changes what ADR-0111's vessel ledger is built from, and that is a separate change.
+
+A Cosco built at a test length too short for her Computer Core room (the 200- and 230-long hulls the pins use)
+carries no core, and her plan names it among its omissions: "she has no Computer Core room to hold the ship
+computer's cores".
+
+### Ships already in a saved world
+
+A ship built before the fit-out keeps loading and working exactly as she did. She has no core, so her computer
+answers `NO_CORE` and Lumen tells her crew there is no computer core. Every console still works by hand. Nothing
+needs a migration. What was checked:
+
+- **Component files.** A ship's component records are written by the generic `ComponentCodec` by type id, at the
+  same schema version (3). An old ship's file names no computer type, and a core's record is that same generic
+  record, re-derived from the block after a restart (D2). Nothing new is persisted for the computer.
+- **Availability is never stored.** `ShipComputers` answers from the component index and the last power
+  allocation each time it is asked, so an old ship cannot hold a stale "computer present" state. Nothing else in the
+  ship simulation depends on it (D14). The one feature gated on it, the Computer Station's yielding console claims
+  ([ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)), needs a Computer Station,
+  which an old ship does not have.
+- **Consoles bind themselves.** No station binding is saved: every console block binds its own station when it
+  loads, so a Computer Station placed on an old ship binds like any other console.
+- **No record keeps a template's shape.** No scenario, spawn or match record stores a built-in hull's block count
+  or digest (the match ledger keeps engine ids, ship keys and forced chunks). The pins above are tripwires on the
+  generators, not world data. A ship spawned before keeps her old blocks, and the next spawn gets the computer.
+- **Hangars.** A docked craft is rebuilt from the current blueprint at every launch, and the shuttle's core
+  replaced a belly cell, so the shell a carrier keeps is the same. Hangar bays are registered by the running
+  scenario and are not saved.
+- **The capital palette.** `CoscoBlocks.Block` gained two entries. Its byte codes live only in the generator's
+  in-memory section buffers, so no saved byte names them.
+- **Block ids.** `voidcraft:computer_core` and `voidcraft:computer_station` are new registry entries. No existing
+  block or item id changed.
+- **Going back.** A world saved with a core, opened by a build from before ADR-0136, refuses that ship's component
+  file as an unknown component type. That is the codec's rule for every new component type, not something
+  particular to this one.
+
+### Fitting a computer by hand
+
+1. **Get the blocks.** Both are in the creative inventory's Voidcraft tab (which lists every Voidcraft item) and its
+   Functional Blocks tab, or `/give @s voidcraft:computer_core` and `/give @s voidcraft:computer_station`. No Voidcraft
+   functional block has a crafting recipe or a loot table: the only recipes the mod ships are the four space-suit
+   pieces in `data/voidcraft/recipes`. So, like a reactor core, a conduit or any console, neither block can be
+   crafted or mined in survival yet, and the fit-out did not invent a recipe pattern for two blocks. A survival
+   path for Voidcraft's fittings is a decision for its own issue.
+2. **Place a core** where one of its six faces touches a node of the ship's power network: a conduit, a reactor
+   core or generator, a storage block or a breaker. A core that touches none is `UNPOWERED`. It draws 8 W at
+   `NORMAL` priority, so it sheds with the sensor arrays and hull cameras, and Engineering can raise it like any
+   load (`power.set_priority`). Place two on different networks for redundancy: any one served core is enough.
+3. **Place a Computer Station** on the bridge, or anywhere aboard the crew can reach. It needs no power; the
+   computer's availability is its core's.
+4. **Check it.** `/voidcraftdev inspect component <ship> voidcraft:computer/core` lists each core with its cell
+   and health. Lumen's `computer_status` read tool, which the station's typed console also runs by name (D13),
+   reports the cores and whether they are served.
+
+On a moving hull an operator can place the blocks in the ship's own shipyard region with `/setblock`, as
+`scripts/block-built-flight-smoke.sh` places thrusters. There is no `/voidcraftdev` command that fits a computer.
+Placing the two blocks is the whole retrofit, and the dev-command suite (`bootstrap/devcommand`) was outside the
+fit-out's scope.
+
+## What was verified, and how
+
+- **In process, on every build** (`./gradlew build`):
+  - The computer's availability, the claims and the link: `ComputerConsoleClaimsTest`, `ComputerLinkTest` and
+    `LumenServiceTest`.
+  - The tool protocol and its codec: `LumenCodecTest`.
+  - The agent loop against a fake model and fake tools: `LumenAgentTest`.
+  - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
+    downloads, the credential stores against fake processes, and voice against fake audio.
+  - The built-in hulls' fit-out (see above).
+- **Live against a real model** (not part of `build`):
+  - `./gradlew lumenLiveEval` runs the real server tool catalog, behind the real `LumenService` gate, against a
+    simulated ship, and checks four orders by what changed on the ship rather than by what the model said.
+  - It needs `LUMEN_EVAL_KEY_FILE` (a file holding a Gemini API key). `LUMEN_EVAL_MODELS` (comma-separated) chooses
+    the models and `LUMEN_EVAL_LOCAL` adds a running `llama-server`.
+  - `LUMEN_EVAL_PAUSE_S` pauses between orders, to stay under a free key's per-minute limit.
+
+  - `LUMEN_EVAL_LOCAL_THINKING=1` lets the local model think first.
+  - An order whose good outcome is "nothing changed" passes only if the model asked the ship about its consoles,
+    so a model that does nothing cannot pass it.
+
+  The runs on 2026-10-24. The prompt had been told to take FREE consoles without asking, to read the shields through
+  `systems_overview` and never to write a tool's name instead of calling it. Gemini was run with
+  `LUMEN_EVAL_PAUSE_S=20`; Gemma 4 E2B (Q4_0) ran on `llama-server` b11840 on this container's 4 vCPUs, with no GPU,
+  `-c 8192 -t 3`:
+
+  | Model | Follow, shields, tractor | Crewed Engineering | ENGAGE ALL holds the Helm | Shields, read only |
+  |---|---|---|---|---|
+  | `gemini-3.5-flash` | PASS, 9 calls | PASS | PASS | PASS |
+  | `gemini-2.5-flash` | stopped by its daily limit after 7 of 8 steps, every one correct | daily limit | daily limit | PASS |
+  | Gemma 4 E2B, local, thinking on | FAIL: read the consoles, then said what it would do | PASS, 21 s | FAIL: no console read | PASS, 9 s |
+  | Gemma 4 E2B, local, thinking off | FAIL: asked for a designation | FAIL: no tool called | FAIL: no tool called | PASS, 3 s |
+
+  - **Before the prompt change**, `gemini-2.5-flash` asked permission to take the consoles instead of taking them, and
+    said it could not see the shields.
+  - **What it means for local play.** Gemma 4 E2B on a CPU reads the ship reliably and refuses what it should. But it
+    does not carry a multi-step order: it says what it will do and stops.
+    - Lumen's default local model is E2B because it fits most machines. For multi-step orders, use E4B or 12B where
+      the hardware allows (neither was run here), a cloud model, or the typed console.
+  - **Not measured:** every Gemma 4 run through Gemini's API ended in a quota or a timeout.
+
+What has **not** been verified:
+
+- In a real game client:
+  - the Computer Station screen;
+  - the overlay over a console;
+  - push-to-talk.
+- On a real machine's credential store: macOS Keychain, Secret Service and Windows DPAPI were exercised only through
+  fake processes.
+- Against a real microphone or speaker.
+- With a downloaded Gemma 4 model on a GPU.
+- **Known gap** ([ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): a course
+  the computer sets is flown under the Computer Station session's FLIGHT claim. It ends when that session's lease
+  does: the player stands up from the station, or their link closes. The Captain's claimed courses behave the same
+  (ADR-0132). Keeping such a course needs `CourseKeeper` to take a seat for a claim, which is a follow-up.

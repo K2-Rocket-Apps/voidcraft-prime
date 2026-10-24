@@ -26,6 +26,7 @@ public final class BridgeStationBridge {
     private static volatile SimulationClock clock;
     private static volatile TacticalFireFeedback fireFeedback;
     private static volatile CourseKeeping courseKeeping;
+    private static volatile dev.voidcraft.application.computer.ComputerLinks computerLinks;
 
     private BridgeStationBridge() {
     }
@@ -72,6 +73,25 @@ public final class BridgeStationBridge {
     }
 
     /**
+     * Installs the shipboard computer links (ADR-0137 D5), which a player gives up the moment they sit down at a
+     * console. Called once per server start.
+     *
+     * @param installedLinks the links
+     */
+    public static void installComputerLinks(dev.voidcraft.application.computer.ComputerLinks installedLinks) {
+        computerLinks = Objects.requireNonNull(installedLinks, "installedLinks");
+    }
+
+    /**
+     * The live computer links, when a server is running.
+     *
+     * @return the links, empty between server runs
+     */
+    public static Optional<dev.voidcraft.application.computer.ComputerLinks> computerLinks() {
+        return Optional.ofNullable(computerLinks);
+    }
+
+    /**
      * The live course keeper, when a server is running.
      *
      * @return the keeper, empty between server runs
@@ -113,6 +133,7 @@ public final class BridgeStationBridge {
         clock = null;
         fireFeedback = null;
         courseKeeping = null;
+        computerLinks = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

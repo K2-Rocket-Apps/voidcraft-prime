@@ -75,7 +75,7 @@ public final class TowScenario implements ScenarioDefinition {
     public static final BlockCell TUG_PORT_EMITTER = new BlockCell(5, 1, 0);
 
     /**
-     * The Endeavour's tow refit (ADR-0136), plate-relative, each emitter at deck level ({@code y = 1}) beside the
+     * The Endeavour's tow refit (ADR-0138), plate-relative, each emitter at deck level ({@code y = 1}) beside the
      * trunk: astern against the aft wall's conduit course, between her main engines; ahead under the nose, fed by a
      * conduit run out from the trunk's last cell; and to port beside a cross branch amidships.
      */
@@ -264,7 +264,7 @@ public final class TowScenario implements ScenarioDefinition {
         return steps;
     }
 
-    // ------------------------------------------------------------------ the cast (ADR-0136)
+    // ------------------------------------------------------------------ the cast (ADR-0138)
 
     /**
      * The hull in each of the tow's roles.
@@ -736,7 +736,7 @@ public final class TowScenario implements ScenarioDefinition {
     }
 
     /**
-     * The Endeavour refitted to tow (ADR-0136): {@link EndeavourHull#blueprint()} with three tractor emitters at deck
+     * The Endeavour refitted to tow (ADR-0138): {@link EndeavourHull#blueprint()} with three tractor emitters at deck
      * level, looking astern, ahead and to port, and the capture refit's capital core in her deck beside the trunk to
      * feed them, since her four capped warp cores have nothing to spare. The forward and port emitters are standard,
      * as the Tug's are, so the runner and the shield meet the beams they meet from her; the stern one is capital,

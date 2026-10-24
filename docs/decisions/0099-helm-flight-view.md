@@ -63,6 +63,33 @@ half her length ahead of her (`ChaseCamera`).
   pose was right, but the pilot stands in her artificial gravity on her bridge, and the gravity view hook turned
   the view by her heading a second time.
 
+**Collision correction (Issue [#518](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/518),
+PR [#519](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/519)).** Both this
+view and ADR-0129's seated chase view previously installed their ideal eye after vanilla/VS camera collision.
+An eye inside a foreign hollow hull saw its interior through backface-culled plating. This is a positioning bug;
+the correction changes no mesh, depth state, ship physics or culling policy.
+
+- Start the boom outside the carrying hull's expanded model bound, so retraction cannot enter that hull.
+  If the ideal eye was inside that bound, extend it just far enough to stand outside.
+- Sweep a volume enclosing this frame's actual projection near plane against visual block shapes, including
+  overhanging wall tops and moving-piston shapes. World blocks and loaded same-dimension ships participate.
+  Ship queries use their render
+  transforms in double precision; VS's tick-bound spatial query can exclude an interpolated moving hull.
+- Clamp inward immediately; recover outward exponentially by elapsed time. State resets on view, ship and level
+  changes, and on disconnect (which no longer runs camera setup). If the exterior anchor itself is obstructed,
+  use the normal camera rather than an embedded eye.
+- Resolve only the main camera during setup, then reuse that answer after the VS mounted-camera hook and before
+  culling. Auxiliary hull viewscreens neither run the query nor overwrite its answer.
+- Bound each frame to 262,144 neighbouring-cell considerations shared across world and ships; exhaustion refuses
+  the external eye. Reject missed model bounds before block reads and read each candidate block only once per
+  sweep. This is a bounded camera query, not a whole-hull scan.
+
+`CameraCollisionGeometryTest`, `ChaseCameraCollisionTest` and `ChaseCameraBoomTest` cover relative approaches,
+large coordinates, scale, openings, initial overlap, near-plane clearance, recovery and query bounds.
+`scripts/helm-camera-smoke.py` drives both final camera hooks against two moving real ships; its negative control
+disables only the collision call in generated classes. Evidence and fixture limitations live in
+[`verification/issue-518-helm-camera`](../../verification/issue-518-helm-camera/README.md).
+
 ### D3. A strip of readings, and a heading-up plot
 
 `HelmFlightHud` draws over the world:
@@ -119,8 +146,8 @@ On narrower screens:
 
 - A pilot can fly her from outside and see where she is going, without leaving the seat or the course.
 - **Server cost.** Nothing new is sent or kept on the server.
-- **Client cost.** The camera is one transform read a frame. The overlay draws at most a few hundred one-pixel dots
-  a frame.
+- **Client cost.** The camera reads render transforms and performs D2's bounded collision query once a frame.
+  The overlay draws at most a few hundred one-pixel dots a frame.
 - **What does not render.** The chase camera stands where the player is not, so terrain past the player's render
   distance is not drawn. For the Cosco, at 400 m, her bow can be beyond it on a short render distance.
 - **Other players** still see the pilot standing at the console.

@@ -538,7 +538,7 @@ public interface DevCommandGateway {
     }
 
     /**
-     * Starts a developer scenario with the ship cast in each of its roles (ADR-0136).
+     * Starts a developer scenario with the ship cast in each of its roles (ADR-0138).
      *
      * @param id the scenario's name
      * @param dimension the dimension to stage it in
@@ -564,7 +564,7 @@ public interface DevCommandGateway {
 
     /**
      * The parts a scenario casts a ship in, each with its choices, the default first. A player who starts one of
-     * these scenarios without naming a cast is shown the cast picker (ADR-0136).
+     * these scenarios without naming a cast is shown the cast picker (ADR-0138).
      *
      * @param id the scenario's name
      * @return the roles; empty when the scenario casts none, or there is no such scenario

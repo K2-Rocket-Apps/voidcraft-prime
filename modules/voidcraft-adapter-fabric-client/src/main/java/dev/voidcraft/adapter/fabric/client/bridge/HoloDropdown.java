@@ -17,7 +17,7 @@ import org.lwjgl.glfw.GLFW;
 /**
  * A choice of one of several, drawn as a console key ({@link HoloChrome#key}) with a chevron: pressed, it opens a
  * list of keys, one a choice, over everything else on the screen; a click on one chooses it, a click anywhere else
- * closes the list (ADR-0136's cast picker).
+ * closes the list (ADR-0138's cast picker).
  *
  * <p>The list is drawn and clicked through its screen, which calls {@link #renderList} after everything else and
  * offers it a click with {@link #listClicked} before anything else, so it lies on top of the rows below it. From the

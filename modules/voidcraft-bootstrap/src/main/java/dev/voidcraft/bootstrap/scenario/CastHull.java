@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * The hulls a scenario can cast in its roles (ADR-0136): each one's choice as the cast picker shows it, the name it
+ * The hulls a scenario can cast in its roles (ADR-0138): each one's choice as the cast picker shows it, the name it
  * goes by in a run, its stock blocks and fitting, and how a run builds it at an offset from the arena origin.
  *
  * <p>Every build is one this codebase already makes: the sandbox's Endeavour and Strake with their setup engineer, the

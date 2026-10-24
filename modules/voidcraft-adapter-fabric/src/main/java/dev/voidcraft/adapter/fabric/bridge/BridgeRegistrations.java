@@ -87,6 +87,13 @@ public final class BridgeRegistrations {
     public static final Block OPERATIONS_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.OPERATIONS, ControlSharing.SHARED);
 
+    /**
+     * The Computer Station (ADR-0136 D3): COMMAND and VIEWSCREEN, shared so several crew can talk to the computer at
+     * once. Every press and every Lumen request is still admitted against the seat's own lease.
+     */
+    public static final Block COMPUTER_STATION_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.COMPUTER, ControlSharing.SHARED);
+
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
@@ -97,6 +104,7 @@ public final class BridgeRegistrations {
     private static BlockEntityType<ViewscreenBlockEntity> viewscreenBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> viewscreenConsoleBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> operationsStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> computerStationBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
     private static MenuType<TacticalConsoleMenu> tacticalMenuType;
@@ -107,6 +115,7 @@ public final class BridgeRegistrations {
     private static MenuType<ViewscreenMenu> viewscreenMenuType;
     private static MenuType<ViewscreenConsoleMenu> viewscreenConsoleMenuType;
     private static MenuType<OperationsConsoleMenu> operationsMenuType;
+    private static MenuType<ComputerStationMenu> computerStationMenuType;
 
     private BridgeRegistrations() {
     }
@@ -125,6 +134,7 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN, VIEWSCREEN_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN_CONSOLE, VIEWSCREEN_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.OPERATIONS_CONSOLE, OPERATIONS_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.COMPUTER_STATION, COMPUTER_STATION_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
@@ -148,6 +158,8 @@ public final class BridgeRegistrations {
                 new BlockItem(VIEWSCREEN_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.OPERATIONS_CONSOLE,
                 new BlockItem(OPERATIONS_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.COMPUTER_STATION,
+                new BlockItem(COMPUTER_STATION_BLOCK, new FabricItemSettings()));
 
         // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
         // NBT on every chunk load, which calls this factory with no reference to which physical
@@ -225,6 +237,15 @@ public final class BridgeRegistrations {
                                         StationRoles.OPERATIONS, ControlSharing.SHARED),
                                 OPERATIONS_CONSOLE_BLOCK)
                         .build());
+        computerStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.COMPUTER_STATION,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        computerStationBlockEntityType, pos, state,
+                                        StationRoles.COMPUTER, ControlSharing.SHARED),
+                                COMPUTER_STATION_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -253,6 +274,8 @@ public final class BridgeRegistrations {
                 BridgeIds.VIEWSCREEN_CONSOLE, ViewscreenConsoleMenu::new);
         operationsMenuType = ScreenHandlerRegistry.registerSimple(
                 BridgeIds.OPERATIONS_CONSOLE, OperationsConsoleMenu::new);
+        computerStationMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.COMPUTER_STATION, ComputerStationMenu::new);
 
     }
 
@@ -382,6 +405,24 @@ public final class BridgeRegistrations {
      */
     public static MenuType<OperationsConsoleMenu> operationsMenuType() {
         return operationsMenuType;
+    }
+
+    /**
+     * The Computer Station's menu type (ADR-0136).
+     *
+     * @return the type
+     */
+    public static MenuType<ComputerStationMenu> computerStationMenuType() {
+        return computerStationMenuType;
+    }
+
+    /**
+     * The Computer Station's block entity type (ADR-0136).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> computerStationBlockEntityType() {
+        return computerStationBlockEntityType;
     }
 
     /**

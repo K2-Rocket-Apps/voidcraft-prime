@@ -401,7 +401,7 @@ public final class CaptureScenario implements ScenarioDefinition {
     }
 
     /**
-     * The Strake's capture refit (ADR-0136), plate-relative: three emitters looking down a cell under her keel, a metre
+     * The Strake's capture refit (ADR-0138), plate-relative: three emitters looking down a cell under her keel, a metre
      * to port of her centre line, in one line along it — light aft, capital at her waist, second capital forward —
      * each under a keel cell turned to conduit, which joins a cross branch of the spine above it, six metres apart as
      * the Endeavour's are about nine, so both capital tethers are about as long on a hull running under them. Under
@@ -461,7 +461,7 @@ public final class CaptureScenario implements ScenarioDefinition {
         return (int) Math.max(1, Math.min(100, Math.round(100.0 * forceNewtons / thrust)));
     }
 
-    // ------------------------------------------------------------------ the cast (ADR-0136)
+    // ------------------------------------------------------------------ the cast (ADR-0138)
 
     /**
      * The hull in each of the capture's roles. The Tender is not cast: she is the only hull whose bays are
@@ -757,7 +757,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                     steady.value = over ? steady.value + 1 : 0;
                     // The waypoint puts her anchor where it puts her emitter over the target as she was heading at
                     // the press; a hull that turns on the way, with its emitter far from its anchor, comes to rest
-                    // with the emitter off it, and is sent again from where she rests (ADR-0136).
+                    // with the emitter off it, and is sent again from where she rests (ADR-0138).
                     stalled.value = resting && !over ? stalled.value + 1 : 0;
                     if (stalled.value >= REAIM_TICKS) {
                         go.value = pressOver(r, side, emitter, target, top, height);

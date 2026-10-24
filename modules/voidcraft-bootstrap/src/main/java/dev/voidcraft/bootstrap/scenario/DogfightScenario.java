@@ -158,7 +158,7 @@ public final class DogfightScenario implements ScenarioDefinition {
      * opponent cannot fight.
      *
      * <p>Written for the Resolute and the Raider, whose geometry was designed for it: the return fire must cut the
-     * Resolute's Deck 6 power run, and seven volleys must leave the Raider dark. For any other cast (ADR-0136) those
+     * Resolute's Deck 6 power run, and seven volleys must leave the Raider dark. For any other cast (ADR-0138) those
      * are what the fight is for, not what its hulls were built to guarantee, so it is told rather than failed: a
      * return fire that leaves every subsystem working after its salvos sends the fighter on to her volleys, and
      * volleys that run out leave the fight {@code UNDECIDED}, by name, with what each side still has.
@@ -171,7 +171,7 @@ public final class DogfightScenario implements ScenarioDefinition {
      */
     private static List<ScenarioStep> fight(CrewedShip resolute, CrewedShip raider, boolean written,
             BlockCell repairNear) {
-        // Held to every beat as written, or told and fought on (ADR-0136).
+        // Held to every beat as written, or told and fought on (ADR-0138).
         java.util.function.BiFunction<ScenarioStep, CrewedShip, ScenarioStep> beat = written ? (step, actor) -> step
                 : DogfightScenario::toldIfLost;
         List<ScenarioStep> steps = new ArrayList<>();
@@ -272,7 +272,7 @@ public final class DogfightScenario implements ScenarioDefinition {
     }
 
     /**
-     * A beat of a cast's fight that the hulls in it may not be able to give (ADR-0136): one whose sensors a hit has
+     * A beat of a cast's fight that the hulls in it may not be able to give (ADR-0138): one whose sensors a hit has
      * blinded never resolves its enemy, and one whose mount a hit has destroyed has its Fire refused. Where the written
      * fight fails the run, this one says what did not happen and why — the step's refusal, or its watchdog's report
      * a tick before it would fire — and goes on to the next.
@@ -301,7 +301,7 @@ public final class DogfightScenario implements ScenarioDefinition {
                 }, step.diagnose(), step.staging(), step.gate());
     }
 
-    // ------------------------------------------------------------------ the cast (ADR-0136)
+    // ------------------------------------------------------------------ the cast (ADR-0138)
 
     /**
      * The hull in each of the dogfight's roles.
@@ -490,7 +490,7 @@ public final class DogfightScenario implements ScenarioDefinition {
     }
 
     /**
-     * The raider off the Tempest's bow (ADR-0136): she is built facing south and cannot be turned, so the raider is
+     * The raider off the Tempest's bow (ADR-0138): she is built facing south and cannot be turned, so the raider is
      * laid dead ahead of her bow beam mount, a standoff south of it, turned to face north, its plate raised so its
      * spinal mount stands level with her muzzle on a pad in the air, as the fleet lays its corvettes on a capital
      * hull's rim.
@@ -593,7 +593,7 @@ public final class DogfightScenario implements ScenarioDefinition {
 
     /**
      * {@link #raider(ScenarioLifecycle, String, String, double)} laid on any point of the hull it fights, at any
-     * standoff (ADR-0136: a dogfight cast with another fighter lays it on her bow weapon's muzzle).
+     * standoff (ADR-0138: a dogfight cast with another fighter lays it on her bow weapon's muzzle).
      *
      * @param phase setup or running
      * @param name its scenario name

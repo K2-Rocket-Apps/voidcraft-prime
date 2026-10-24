@@ -99,7 +99,7 @@ public final class ScenarioManager {
     }
 
     /**
-     * The parts a scenario casts a ship in, each with its choices, the default first (ADR-0136).
+     * The parts a scenario casts a ship in, each with its choices, the default first (ADR-0138).
      *
      * @param id the scenario's name
      * @return the roles, empty when it casts none

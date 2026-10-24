@@ -4,6 +4,7 @@ import dev.voidcraft.application.damage.DamageClaim;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -317,7 +318,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
-     * {@link #strake(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint (ADR-0136:
+     * {@link #strake(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint (ADR-0138:
      * a scenario that casts her in a role adds what the role needs, such as tractor emitters).
      *
      * @param strake her crew record, whose name is her scenario name
@@ -425,7 +426,7 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     /**
      * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint
-     * (ADR-0136: a scenario that casts her in a role adds what the role needs, such as tractor emitters).
+     * (ADR-0138: a scenario that casts her in a role adds what the role needs, such as tractor emitters).
      *
      * @param endeavour her crew record, whose name is her scenario name
      * @param prefix put before every label that is not already hers by name
@@ -476,7 +477,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
-                        StationRoles.OPERATIONS),
+                        StationRoles.OPERATIONS, StationRoles.COMPUTER),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -495,7 +496,8 @@ public final class SandboxScenario implements ScenarioDefinition {
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
-                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size());
+                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size(),
+                ComputerCoreTypes.CORE, 1);
     }
 
     private static void briefing(ScenarioRun run, CrewedShip endeavour, Keeper keeper) {
@@ -509,8 +511,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         run.beat("Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it;"
                 + " Captain behind them, with the viewscreen console beside him (one click puts her bow, stern,"
                 + " either side, up, down or a chase view on the screen; the Captain's Viewer page does the same);"
-                + " Science and Damage Control to starboard; Engineering and a viewport to"
-                + " port. A second Engineering console stands by the warp core aft.");
+                + " Science and Damage Control to starboard; Engineering, the Computer Station and a viewport to"
+                + " port. A second Engineering console stands by the warp core aft, and the ship computer's core"
+                + " against engineering's port wall.");
         run.beat("Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has"
                 + " designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the"
                 + " cores and shield allocation. " + DRONE + " stands " + DRONE_RANGE + " m off her bow.");

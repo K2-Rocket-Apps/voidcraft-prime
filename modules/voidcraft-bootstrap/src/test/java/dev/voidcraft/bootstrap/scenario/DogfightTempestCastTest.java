@@ -15,7 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * ADR-0136's capital dogfight casts: the USS Tempest as the fighter, streamed as the sandbox streams her, with the
+ * ADR-0138's capital dogfight casts: the USS Tempest as the fighter, streamed as the sandbox streams her, with the
  * opponent laid off her bow, level with her bow beam, from one command to a named outcome. A capital test, run by
  * {@code ./gradlew capitalScenarioTest}: her build alone is most of a minute in process.
  */

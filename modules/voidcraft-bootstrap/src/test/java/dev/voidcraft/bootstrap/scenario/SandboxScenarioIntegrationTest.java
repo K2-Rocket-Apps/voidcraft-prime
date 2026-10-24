@@ -64,6 +64,10 @@ class SandboxScenarioIntegrationTest {
         }
         assertEquals(2, ctx.systems().stations().stationsOf(endeavour.key(), StationRoles.ENGINEERING).size(),
                 "one Engineering console on the bridge and one by the warp core");
+        // ADR-0136 (the Lumen computer fit-out): her core in engineering is fed and her Computer Station on the
+        // bridge is bound, so her computer is OPERATIONAL; the drone nobody crews carries neither.
+        ShipComputerFit.assertFitted(harness, endeavour.key(), "the Endeavour", 1, 1);
+        ShipComputerFit.assertNone(harness, drone.key(), "the target drone");
         read.reactors(endeavour.key()).values().forEach(status -> {
             assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
             assertEquals(ReactorMode.RUNNING, status.state().mode());
@@ -114,6 +118,7 @@ class SandboxScenarioIntegrationTest {
         ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, true);
         ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, true);
         CrewSeat viewerSeat = ctx.crew().seat("player at the viewer", endeavour, StationRoles.VIEWSCREEN, true);
+        ctx.crew().seat("player at the Computer Station", endeavour, StationRoles.COMPUTER, true);
 
         // The viewer console's AFT button, pressed by its lease holder, turns every screen aboard to the
         // stern camera through the station pipeline (ADR-0078 D3).

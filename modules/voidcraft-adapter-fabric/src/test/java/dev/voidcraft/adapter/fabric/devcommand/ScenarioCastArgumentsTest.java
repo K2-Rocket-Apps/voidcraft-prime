@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0136's typed cast: {@code <role>=<ship>} pairs and {@code at <x> <y> <z>}, and every malformed token named. */
+/** ADR-0138's typed cast: {@code <role>=<ship>} pairs and {@code at <x> <y> <z>}, and every malformed token named. */
 class ScenarioCastArgumentsTest {
 
     @Test

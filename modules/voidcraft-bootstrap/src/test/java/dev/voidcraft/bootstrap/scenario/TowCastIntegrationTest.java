@@ -18,7 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * ADR-0136's tow casts: {@code /voidcraftdev scenario tow cast ...} with ships other than the ones it was written
+ * ADR-0138's tow casts: {@code /voidcraftdev scenario tow cast ...} with ships other than the ones it was written
  * for, from one command to {@code TOW COMPLETE}, on the ground as {@link TowOnTheGroundTest} fights it — every hull
  * weighed as Valkyrien Skies weighs it and held by the pad's friction.
  *

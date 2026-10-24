@@ -19,7 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * ADR-0136's guarantee that a scenario started with its default cast is the scenario it was before casts existed:
+ * ADR-0138's guarantee that a scenario started with its default cast is the scenario it was before casts existed:
  * every step's label, description, phase, watchdog and staging flag, in order, and the arena it surveys, are
  * fingerprinted as they were written before the change.
  *

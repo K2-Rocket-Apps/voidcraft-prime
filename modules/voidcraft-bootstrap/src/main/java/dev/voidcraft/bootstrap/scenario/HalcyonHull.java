@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
@@ -45,7 +46,8 @@ import java.util.Set;
  *   <li><b>Cabin</b> ({@code z = -3..5}): a port-side airlock (one cell between an inner and an outer pressure door,
  *       its controller in the lock's deck), the light life-support unit and the gravity generator.
  *   <li><b>Engineering</b> ({@code z = -9..-5}), behind a bulkhead with a walk-through doorway: three light reactor
- *       cores and storage in the deck.
+ *       cores, storage and the ship computer's core (ADR-0136 D2) in the deck. She carries no Computer Station: her
+ *       one seat is the Conn, whose role holds every domain, so her pilot talks to the computer from it.
  *   <li><b>Chin</b> ({@code z = 11}): two light phaser arrays either side of a light torpedo launcher and its two
  *       magazines, all facing the bow, so her weapons bear where she points.
  *   <li><b>Nacelles</b> ({@code x = ±5}): structure carrying four of her ten light lift engines. They are hull, not a
@@ -125,6 +127,13 @@ public final class HalcyonHull {
     public static final BlockCell BATTERY = new BlockCell(1, 0, -7);
     public static final BlockCell LIFE_SUPPORT = new BlockCell(-3, 1, 2);
     public static final BlockCell GRAVITY = new BlockCell(-3, 1, -2);
+    /**
+     * The ship computer's core (ADR-0136 D2), set into engineering's deck beside the spine like her reactors and
+     * battery: a belly cell, one block for one (the routed conduit that ran through it before the Lumen computer
+     * fit-out now runs round it), so her 686 blocks, her mass and her seal stand as they were. The spine conduit
+     * touches it, so it is fed from her reactors.
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(1, 0, -8);
 
     public static final BlockCell AIRLOCK_CONTROLLER = new BlockCell(3, 0, -1);
     public static final List<BlockCell> OUTER_HATCH = List.of(new BlockCell(4, 1, -1), new BlockCell(4, 2, -1));
@@ -201,7 +210,8 @@ public final class HalcyonHull {
                 AtmosphereTypes.LIFE_SUPPORT, 1,
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, OUTER_HATCH.size() + INNER_HATCH.size(),
-                GravityGeneratorTypes.GENERATOR, 1);
+                GravityGeneratorTypes.GENERATOR, 1,
+                ComputerCoreTypes.CORE, 1);
     }
 
     /**
@@ -219,7 +229,7 @@ public final class HalcyonHull {
     }
 
     /**
-     * {@link #build(CrewedShip, String, int, int)} to a refit of her blueprint (ADR-0136).
+     * {@link #build(CrewedShip, String, int, int)} to a refit of her blueprint (ADR-0138).
      *
      * @param halcyon her crew record, whose name is her scenario name
      * @param prefix put before every label; empty for a lone Halcyon
@@ -272,6 +282,7 @@ public final class HalcyonHull {
         List<BlockCell> loads = new ArrayList<>();
         loads.add(LIFE_SUPPORT);
         loads.add(GRAVITY);
+        loads.add(COMPUTER_CORE);
         loads.add(AIRLOCK_CONTROLLER);
         loads.addAll(OUTER_HATCH);
         loads.addAll(INNER_HATCH);
@@ -363,6 +374,7 @@ public final class HalcyonHull {
             place(BATTERY, light(PowerTypes.STORAGE_BLOCK), null);
             place(LIFE_SUPPORT, light(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK), null);
             place(GRAVITY, GravityGeneratorTypes.GENERATOR_BLOCK, null);
+            place(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, null);
             place(AIRLOCK_CONTROLLER, AtmosphereTypes.AIRLOCK_CONTROLLER_BLOCK, null);
             for (BlockCell door : OUTER_HATCH) {
                 place(door, AtmosphereTypes.PRESSURE_DOOR, null);

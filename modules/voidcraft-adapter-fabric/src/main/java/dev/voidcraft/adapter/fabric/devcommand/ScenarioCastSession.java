@@ -11,7 +11,7 @@ import java.util.OptionalInt;
 import java.util.function.IntUnaryOperator;
 
 /**
- * One pending "which ship plays each part?" question (ADR-0136): the scenario a player asked for, where they asked
+ * One pending "which ship plays each part?" question (ADR-0138): the scenario a player asked for, where they asked
  * from, the roles it casts with the ships each offers, held on the server until they launch, cancel, or it expires.
  *
  * <p>As with the ship picker (ADR-0074), a client only ever sends a button id: a choice of one ship for one role,

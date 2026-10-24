@@ -100,7 +100,7 @@ public interface ScenarioDefinition {
     }
 
     /**
-     * The parts this scenario casts a ship in, each with the ships that can play it, the default first (ADR-0136).
+     * The parts this scenario casts a ship in, each with the ships that can play it, the default first (ADR-0138).
      * A player who starts it naming no cast is asked to choose one; the console, and a cast that leaves a role
      * out, get each role's default. A scenario offers {@link #ships()} or roles, never both.
      *

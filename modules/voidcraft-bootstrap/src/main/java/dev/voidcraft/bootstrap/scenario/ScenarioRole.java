@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * One part a scenario casts a ship in (ADR-0136): the tower of {@code tow}, the capturer of {@code capture},
+ * One part a scenario casts a ship in (ADR-0138): the tower of {@code tow}, the capturer of {@code capture},
  * the fighter of {@code dogfight}, and the ships that can play it, the default first.
  *
  * @param id what {@code /voidcraftdev scenario <name> cast <id>=<ship>} names it by: lower case, one word

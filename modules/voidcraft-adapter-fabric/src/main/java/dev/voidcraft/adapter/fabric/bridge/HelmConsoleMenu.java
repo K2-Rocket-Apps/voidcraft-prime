@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * vanilla {@link ContainerData} sync, same button-click command surface, applied to Helm's
  * discrete maneuver presets instead of reactor commands.
  */
-public final class HelmConsoleMenu extends AbstractContainerMenu {
+public final class HelmConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -56,6 +56,7 @@ public final class HelmConsoleMenu extends AbstractContainerMenu {
      *
      * @return the console, empty on the client
      */
+    @Override
     public Optional<BridgeStationBlockEntity> console() {
         return Optional.ofNullable(blockEntity);
     }

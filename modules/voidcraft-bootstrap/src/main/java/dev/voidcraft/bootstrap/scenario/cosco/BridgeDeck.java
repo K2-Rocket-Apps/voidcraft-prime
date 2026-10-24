@@ -12,12 +12,13 @@ import java.util.List;
  * <p>The main bridge fills the module's forward half under the dome: a viewscreen wall across its
  * front — the largest rectangle of the front wall that faces the bridge's air, found from the hull's own
  * shape (ADR-0083) — Helm and Tactical facing it, the Captain behind them on the centreline, Science and Damage
- * Control along the starboard side and Engineering to port, with a red aisle from the aft door. To port
- * is the captain's ready room and to starboard the conference room, each with a door off the bridge.
+ * Control along the starboard side and Engineering and the Computer Station to port, with a red aisle from the aft
+ * door. To port is the captain's ready room and to starboard the conference room, each with a door off the bridge.
  * Aft is the lobby where the core stairwells and the aft turbolift bank arrive.
  *
  * <p>Console cells are reserved here and filled by the systems pass ({@link CoscoSystems}): the six
- * station consoles and ADR-0078's viewscreen console beside the Captain's.
+ * station consoles, ADR-0078's viewscreen console beside the Captain's, and ADR-0136's Computer Station opposite
+ * Damage Control.
  * Positions are given for a module of interior radius 19.5 and scaled down for a smaller hull.
  */
 final class BridgeDeck implements CoscoFeature {
@@ -66,6 +67,9 @@ final class BridgeDeck implements CoscoFeature {
         consoles.add(console("ENGINEERING", 8, 7, BlockFacing.WEST));
         // ADR-0078's viewscreen console, beside the Captain's, facing the main viewscreen.
         consoles.add(console("VIEWSCREEN", 3, 6, BlockFacing.NORTH));
+        // ADR-0136 D3's Computer Station, added by the Lumen computer fit-out: Damage Control's mirror on the port
+        // side, aft of Engineering, its operator standing inboard of it.
+        consoles.add(console("COMPUTER", 8, 3, BlockFacing.WEST));
         int[] screen = screenRectangle();
         this.screenLeft = screen[0];
         this.screenRight = screen[1];

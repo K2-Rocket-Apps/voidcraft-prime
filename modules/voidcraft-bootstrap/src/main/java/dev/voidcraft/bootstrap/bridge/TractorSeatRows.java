@@ -68,7 +68,8 @@ final class TractorSeatRows {
                 : contacts.identify(seat.key(), ship, held),
                 seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
                 seat != null && seat.role().equals(StationRoles.OPERATIONS)
-                        ? TacticalReadinessProjection.MAXIMUM_TRACTORS : 2);
+                        ? TacticalReadinessProjection.MAXIMUM_TRACTORS
+                        : TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS);
     }
 
     /**

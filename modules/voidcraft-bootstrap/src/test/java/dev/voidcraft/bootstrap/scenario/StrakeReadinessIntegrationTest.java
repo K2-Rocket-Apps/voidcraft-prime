@@ -114,6 +114,9 @@ class StrakeReadinessIntegrationTest {
                 "fresh Strake condition should not be CRITICAL, was " + condition.level()
                         + ": " + condition.causes());
         System.out.println("Strake readiness condition: " + condition.level() + " " + condition.causes());
+        // ADR-0136 (the Lumen computer fit-out): her core on the plant's deck conduit is served and her Computer
+        // Station is bound.
+        ShipComputerFit.assertFitted(harness, ship, "the Strake", 1, 1);
 
         ComponentKey beam = read.components(ship, WeaponTypes.BEAM_MOUNT).get(0).key();
         harness.runUntil(manager, 400, () -> read.weaponReady(ship, beam));

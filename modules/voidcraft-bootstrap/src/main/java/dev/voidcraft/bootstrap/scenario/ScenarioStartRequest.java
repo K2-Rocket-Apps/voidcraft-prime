@@ -17,7 +17,7 @@ import java.util.UUID;
  * @param player the player who asked, who becomes the observer; empty from the console
  * @param size the number typed after the scenario's name ({@link ScenarioDefinition#size}), if any
  * @param ship the ship the player commands ({@link ScenarioDefinition#ships}, ADR-0074), if named or settled
- * @param cast the ship playing each role ({@link ScenarioDefinition#roles}, ADR-0136), by role id; empty when
+ * @param cast the ship playing each role ({@link ScenarioDefinition#roles}, ADR-0138), by role id; empty when
  *     nothing was named, and every role once the manager has settled it
  */
 public record ScenarioStartRequest(

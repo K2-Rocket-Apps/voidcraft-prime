@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One part a developer scenario casts a ship in (ADR-0136), as the cast picker shows it.
+ * One part a developer scenario casts a ship in (ADR-0138), as the cast picker shows it.
  *
  * @param id what the cast is started with: {@code /voidcraftdev scenario <name> cast <id>=<ship>}
  * @param label what the picker calls the role

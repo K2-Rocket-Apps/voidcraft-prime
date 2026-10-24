@@ -1,4 +1,4 @@
-# ADR-0136: Scenario casts — choose which ship plays each part of tow, capture and dogfight
+# ADR-0138: Scenario casts — choose which ship plays each part of tow, capture and dogfight
 
 - **Status:** **Accepted**
 - **Decision date:** 2026-10-24

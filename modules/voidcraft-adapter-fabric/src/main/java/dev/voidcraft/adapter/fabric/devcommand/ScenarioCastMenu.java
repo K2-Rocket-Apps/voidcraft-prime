@@ -24,7 +24,7 @@ import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The cast picker (ADR-0136): opened when a player starts {@code /voidcraftdev scenario tow}, {@code capture} or
+ * The cast picker (ADR-0138): opened when a player starts {@code /voidcraftdev scenario tow}, {@code capture} or
  * {@code dogfight} without naming a cast, it asks which ship plays each of the scenario's roles and starts it with
  * them.
  *

@@ -3,7 +3,7 @@
 - **Status:** **Accepted**
 - **Decision date:** 2026-09-28
 - **Owning issue:** #280 (USS Cosco program: choose your ship before a sim starts)
-- **Amended by:** [ADR-0136](0136-scenario-casts.md) — `tow`, `capture` and `dogfight` cast their ships in roles
+- **Amended by:** [ADR-0138](0138-scenario-casts.md) — `tow`, `capture` and `dogfight` cast their ships in roles
   instead: a bare command opens the cast picker, and `cast <role>=<ship> ...` names them. `sandbox` and `fleet` keep
   this picker.
 - **Verification:**

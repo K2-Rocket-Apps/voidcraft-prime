@@ -196,6 +196,8 @@ class CoscoPowerTest {
                 "her doors were checked: " + checked);
         assertTrue(checked.getOrDefault("thruster/lift_engine", 0) > expect.minLiftEngines(),
                 "her engines were checked: " + checked);
+        // The Lumen computer fit-out (ADR-0136): both computer cores, one on each bus, are among the things checked.
+        assertEquals(2, checked.getOrDefault("computer/core", 0), "her computer cores were checked: " + checked);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -255,7 +257,7 @@ class CoscoPowerTest {
                 || path.startsWith("pointdefense/") || path.startsWith("sensor/") || path.startsWith("shield/")
                 || path.equals("atmosphere/life_support") || path.equals("atmosphere/door")
                 || path.equals("atmosphere/airlock_controller") || path.startsWith("gravity/")
-                || path.startsWith("viewscreen/") || path.startsWith("tractor/");
+                || path.startsWith("viewscreen/") || path.startsWith("tractor/") || path.startsWith("computer/");
     }
 
     private static boolean hullDoor(CoscoLayout layout, BlockCell c) {

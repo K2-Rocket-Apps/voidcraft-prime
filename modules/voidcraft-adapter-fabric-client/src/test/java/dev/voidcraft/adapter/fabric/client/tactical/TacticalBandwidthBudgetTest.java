@@ -304,7 +304,7 @@ class TacticalBandwidthBudgetTest {
         // written): both tractor rows hold a hull the seat names by its own token, the widest a row rides, and
         // the hull has the most emitters beyond them a byte can count, every one holding.
         List<TractorEmitterReadiness> tractors = new ArrayList<>();
-        for (int slot = 1; slot <= 2; slot++) {
+        for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS; slot++) {
             tractors.add(new TractorEmitterReadiness(slot, ComponentGrade.CAPITAL, true, true,
                     Optional.of(TractorMode.PUSH), 1000, PowerFeed.SHORT, ThermalAlarmLevel.DAMAGING,
                     FireTargetRelation.OTHER_CONTACT, Optional.of(new ContactToken(Long.MAX_VALUE)),

@@ -40,7 +40,7 @@ Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts 
 `scenario sandbox ship endeavour` — and the server console always gets the default. See
 [ADR-0074](decisions/0074-scenario-ship-picker.md).
 
-`tow`, `capture` and `dogfight` cast their ships in parts instead ([ADR-0136](decisions/0136-scenario-casts.md)):
+`tow`, `capture` and `dogfight` cast their ships in parts instead ([ADR-0138](decisions/0138-scenario-casts.md)):
 typed by a player with no cast, they open the **cast picker** — one row a part, a dropdown of the ships that can play
 it with the one the scenario was written for first and marked (default), a card describing the ship chosen, and
 Launch and Cancel. `scenario tow cast tower=endeavour shielded=strake` names the parts and skips it; every part left
@@ -119,7 +119,7 @@ Only the Resolute and the Raider were designed for every beat. Any other cast is
 outcome: a beat its hulls cannot give (an array a torpedo destroyed, a mount gone, a burn the pad's friction holds) is
 told — `not done: ... ; the fight goes on` — and volleys that run out end it `DOGFIGHT UNDECIDED:` with what each
 side still has. `DogfightCastIntegrationTest` and `DogfightTempestCastTest` (`./gradlew capitalScenarioTest`) run
-every option ([ADR-0136](decisions/0136-scenario-casts.md)).
+every option ([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Ambush
 
@@ -250,7 +250,7 @@ laid off the tower's emitters at the gaps the tow was written with, and a runner
 would refuse the beam. Tried and left out: the Strake as tower (her stern beam stalls a metre short of the
 standoff) and as runner (her Helm alone does not move her off the pad), and the Corvette as towed (the standard
 stern beam overheats reeling it in). `TowCastIntegrationTest` runs every option on the ground
-([ADR-0136](decisions/0136-scenario-casts.md)).
+([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Capture — a capital beam, a tow and a dock
 
@@ -324,7 +324,7 @@ The Strake as capturer hangs light, capital and capital emitters a cell under he
 set into it would meet its next cell at a tether's angle), with a capital core, and flies the turn and carry at the
 throttles that give the Endeavour's forces from her eight engines; her tether is held to 20 % rather than 15 %. The
 Tender is not cast: hers are the only registered bays. `CaptureCastIntegrationTest` runs every option
-([ADR-0136](decisions/0136-scenario-casts.md)).
+([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Sandbox — the Endeavour
 
@@ -344,7 +344,8 @@ system is fed by conduit.
 | Bridge, centre | **Captain** | the Master Systems Display: her whole hull as a hologram, a mode per system ([`ship-systems-display.md`](ship-systems-display.md)) |
 | Bridge, starboard | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
 | Bridge, port | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
-| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console | |
+| Bridge, port, between them | **Computer Station** | the ship computer's own console: its status, diagnosis, shipwide announcements and the main viewer, and the controls of any console nobody sits at ([`lumen.md`](lumen.md), ADR-0136/0137) |
+| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console, the ship computer's **core** against the port wall | the core is what the computer runs on: unpowered or destroyed, Lumen is silent and every console still works by hand |
 | Midships | starboard airlock (controller in the lock's deck), two life-support units | |
 
 **Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
@@ -380,12 +381,13 @@ the damage claims, and puts your game mode back.
 ## Sandbox — the USS Cosco
 
 `/voidcraftdev scenario sandbox ship cosco`, and the sandbox's default — the capital flagship
-([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,242 of them, 29 decks, two bridges
-each with all seven consoles, eight airlocks, 208 turbolift pads, and a target drone off her bow.
+([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,244 of them, 29 decks, two bridges
+each with all eight consoles (the Computer Station among them), eight airlocks, 208 turbolift pads,
+and a target drone off her bow.
 Nobody is aboard once she is built.
 
 She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
-of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 39,561
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 41,293
 components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
 eight damage controllers put every interior blast door on its automatic policy through her Damage
 Control console's door key before standing down: shut, opening for whoever walks up to it, and shutting
@@ -403,7 +405,8 @@ her hull; the scenario puts you in Creative, so fly up to one.
 
 **Where things are.** The main bridge is deck 1, atop the saucer; the battle bridge is deck 18, in the
 secondary hull. Each has Helm and Tactical facing the main viewscreen, the Captain and the viewscreen
-console behind them, Science and Damage Control to one side and Engineering to the other. Main
+console behind them, Science and Damage Control to one side and Engineering and the Computer Station to the
+other. The ship computer's two cores stand in the saucer's Computer Core room on deck 7. Main
 engineering and the warp core are on deck 24. Stairwells join every deck; turbolifts ride between
 them. Her capital reactor cores run uncapped.
 

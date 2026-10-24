@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
@@ -81,8 +82,8 @@ public final class TacticalTractorButtons {
         }
     }
 
-    /** How many emitters have keys: the rows a readiness report carries. */
-    public static final int SLOTS = 2;
+    /** Key IDs encode a two-emitter page; Operations maps those IDs to T3-T6 on the server. */
+    public static final int SLOTS = TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS;
 
     /** How many keys each emitter has. */
     public static final int KEYS_PER_SLOT = Key.values().length;

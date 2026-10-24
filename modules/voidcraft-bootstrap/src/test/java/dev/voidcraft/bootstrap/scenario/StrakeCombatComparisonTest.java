@@ -85,7 +85,8 @@ class StrakeCombatComparisonTest {
             }
         });
         for (ScenarioShip ship : ships) {
-            assertEquals(ship.name().contains("Strake") ? 10_782 : 2_410,
+            // 10,782 and 2,410 until the Lumen computer fit-out gave each a computer core and a Computer Station.
+            assertEquals(ship.name().contains("Strake") ? 10_784 : 2_412,
                     harness.world.placedBlocks(ship.key()).size(), "the complete initial hull");
             for (var component : harness.registry.recordsOf(ship.key())) {
                 assertEquals(component.health().maximum(), component.health().current(),

@@ -409,6 +409,18 @@ public final class SeatService {
         stand(player, "disconnected");
     }
 
+    /**
+     * The chair a player sits in, when its station is loaded (ADR-0136 D4): what the ship computer acts through for a
+     * seated player, so a Lumen request travels the chair's own session and lease.
+     *
+     * @param player a player
+     * @return the chair's console, empty when they sit in none
+     */
+    public static Optional<BridgeStationBlockEntity> chairOf(ServerPlayer player) {
+        Seated seated = SEATED.get(player.getUUID());
+        return seated == null ? Optional.empty() : stationOf(player, seated);
+    }
+
     /** @param player a player @return whether they sit in a chair */
     public static boolean isSeated(ServerPlayer player) {
         return SEATED.containsKey(player.getUUID());

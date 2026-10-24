@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * What follows {@code /voidcraftdev scenario <name> cast} (ADR-0136): {@code <role>=<ship>} pairs in any order, and
+ * What follows {@code /voidcraftdev scenario <name> cast} (ADR-0138): {@code <role>=<ship>} pairs in any order, and
  * {@code at <x> <y> <z>} to stage it at a position, which the server console must name. Only the shape is checked
  * here; which roles and ships a scenario offers is the scenario manager's to say.
  */

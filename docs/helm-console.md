@@ -98,8 +98,11 @@ Press **V** at the Helm, or the **VIEW** tab beside FLIGHT and NAV, to put the p
 outside. V again brings the panel back; Esc leaves the console as always. You are still in the seat: the lease,
 the course and every key are the panel's.
 
-- **The camera** stands behind her and above, a little more than her length back (at most 400 m), and follows her
+- **The camera** stands behind her and above, a little more than her length back (normally at most 400 m), and follows her
   heading. It does not roll or pitch with her, so the horizon stays level.
+  Solid world blocks and other moving hulls shorten its boom, with room for the near plane; it returns smoothly
+  when clear. The same checks apply to the seated chase view. If another hull covers even the exterior anchor,
+  the normal deck/seat camera is used until an external position is safe (Issue #518).
 - **The strip** at the top right shows the panel's readings:
   - speed, heading, pitch and roll;
   - altitude and vertical speed;

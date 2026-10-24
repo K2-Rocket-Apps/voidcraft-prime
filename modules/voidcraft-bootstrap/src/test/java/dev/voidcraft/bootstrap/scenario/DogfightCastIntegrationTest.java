@@ -14,7 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * ADR-0136's dogfight casts: {@code /voidcraftdev scenario dogfight cast ...} with ships other than the Resolute and
+ * ADR-0138's dogfight casts: {@code /voidcraftdev scenario dogfight cast ...} with ships other than the Resolute and
  * the Raider, fought from one command to an outcome on the world {@link DogfightScenarioIntegrationTest} fights in.
  * Every ship a dogfight role offers is in at least one cast here.
  *

@@ -1,4 +1,4 @@
-# Scenario cast picker — real-client check (ADR-0136)
+# Scenario cast picker — real-client check (ADR-0138)
 
 `capture.sh` runs a real development client (an integrated server, `-Dvoidcraft.devCommands=true`) under Xvfb with
 `CastPickerTour.java.txt` copied into the client source tree for the run, and takes it out again. The harness acts

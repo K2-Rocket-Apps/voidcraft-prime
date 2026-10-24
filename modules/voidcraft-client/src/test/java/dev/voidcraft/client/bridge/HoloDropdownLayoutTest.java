@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0136's dropdown list: rows the key's size under it, over it where the screen's bottom is in the way. */
+/** ADR-0138's dropdown list: rows the key's size under it, over it where the screen's bottom is in the way. */
 class HoloDropdownLayoutTest {
 
     @Test
