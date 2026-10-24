@@ -276,6 +276,10 @@ class HangarServiceTest {
         }
         assertTrue(rig.read().starved(shuttle.key()).isEmpty(), "no engine is starved");
         assertEquals(Optional.empty(), rig.hangars.powered(shuttle));
+        // ADR-0136 (the Lumen computer fit-out): the shuttle's core in her belly and the Tender's in her pod bay's
+        // deck are both served; neither has a bridge, so neither carries a Computer Station.
+        ShipComputerFit.assertFitted(rig.harness, shuttle.key(), "the shuttle", 1, 0);
+        ShipComputerFit.assertFitted(rig.harness, carrier.key(), "the Tender", 1, 0);
 
         // She stands about ten metres astern of the bay mouth, bow out.
         ShipFrame carrierFrame = rig.frame(carrier);
@@ -511,6 +515,7 @@ class HangarServiceTest {
             assertEquals(0, count(rig, pod, engine), "a pod has no " + engine);
         }
         assertTrue(rig.harness.stations.stationsOf(pod.key()).isEmpty(), "a pod has no console");
+        ShipComputerFit.assertNone(rig.harness, pod.key(), "the escape pod");
         // The plate she was assembled from is taken off: what flies is the capsule alone.
         Map<BlockCell, BlockTypeId> blocks = blocks(rig, pod);
         assertEquals(EscapePodHull.blueprint().size(), blocks.size(), blocks.toString());

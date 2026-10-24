@@ -269,8 +269,32 @@ sourceSets.test.runtimeClasspath += sourceSets.client.output
 // last, after the shared Test configuration above, so nothing re-selects the platform over it.
 tasks.named("test", Test) {
     useJUnitPlatform {
-        excludeTags("capital")
+        excludeTags("capital", "live")
     }
+}
+
+// ADR-0136: Lumen's live evaluation sends real requests to a model provider (or a local llama-server), so it never
+// runs on a build. `./gradlew lumenLiveEval` with LUMEN_EVAL_KEY_FILE (a file holding a Gemini key, never committed)
+// and optionally LUMEN_EVAL_MODELS (comma-separated) and LUMEN_EVAL_LOCAL (a llama-server base URL). See docs/lumen.md.
+tasks.register("lumenLiveEval", Test) {
+    description = "Runs Lumen's live agent evaluation (@Tag(\"live\")) against real models."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("live")
+    }
+    environment "LUMEN_EVAL_KEY_FILE", System.getenv("LUMEN_EVAL_KEY_FILE") ?: ""
+    environment "LUMEN_EVAL_MODELS", System.getenv("LUMEN_EVAL_MODELS") ?: ""
+    environment "LUMEN_EVAL_LOCAL", System.getenv("LUMEN_EVAL_LOCAL") ?: ""
+    environment "LUMEN_EVAL_PAUSE_S", System.getenv("LUMEN_EVAL_PAUSE_S") ?: ""
+    environment "LUMEN_EVAL_LOCAL_THINKING", System.getenv("LUMEN_EVAL_LOCAL_THINKING") ?: ""
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "passed", "failed", "skipped"
+        showStandardStreams = true
+    }
+    shouldRunAfter(tasks.named("test"))
 }
 
 tasks.register("capitalScenarioTest", Test) {
@@ -408,10 +432,17 @@ tasks.register("checkCommandChairs", Exec) {
     commandLine "python3", "scripts/render-command-chairs.py", "--check"
 }
 
+tasks.register("checkComputerBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the computer blocks' Blockbench sources differ from scripts/render-computer-blocks.py."
+    commandLine "python3", "scripts/render-computer-blocks.py", "--check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
-    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs")
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
+            tasks.named("checkComputerBlocks")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

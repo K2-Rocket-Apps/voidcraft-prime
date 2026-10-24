@@ -6,6 +6,7 @@ import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.LeaseEndReason;
 import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The Captain's claims on consoles' controls, per ship (ADR-0132).
@@ -35,6 +37,13 @@ import java.util.Set;
  * {@link HelmLeaseBridge} gives it, and its end gives the token back. Without that, the Helm handlers would refuse the
  * Captain's flight commands at apply, because they accept only the token holder's lease.
  *
+ * <p><b>Two policies (ADR-0137 D1).</b> A takeover role's claim (the Captain's) is <i>preemptive</i>: it stands
+ * until handed back, and the console's own operator is refused while it does. A computer role's claim is
+ * <i>yielding</i>: it is made only on an unattended console ({@link ConsoleClaimHandler} checks), and it is returned
+ * the moment any other session is granted a lease in a role that holds the domain, the moment a preemptive claim is
+ * made on the domain, and the tick the ship's computer stops working ({@link #returnYieldingUnless}). A crew member
+ * therefore never has to ask the computer for their console back.
+ *
  * <p>Bounded: at most one claim per command domain per ship.
  */
 @CalledOn(ThreadRole.GAME)
@@ -49,9 +58,10 @@ public final class ConsoleClaims implements StationLeaseListener {
      * @param lease the claiming lease
      * @param console the console role the claim was made for
      * @param sinceTick when it was made
+     * @param yielding true for a computer role's claim, which gives way to the crew (ADR-0137 D1)
      */
     public record Claim(ShipKey ship, CommandDomain domain, SessionKey holder, long lease, StationRole console,
-            long sinceTick) {
+            long sinceTick, boolean yielding) {
 
         public Claim {
             Objects.requireNonNull(ship, "ship");
@@ -98,7 +108,11 @@ public final class ConsoleClaims implements StationLeaseListener {
     }
 
     private final Map<ShipKey, Map<CommandDomain, Claim>> claims = new LinkedHashMap<>();
+    private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private FlightHandover flight = FlightHandover.NONE;
+    private StationPermissions permissions = StationPermissions.standard();
+    private dev.voidcraft.domain.match.MatchSides sides = dev.voidcraft.domain.match.MatchSides.NONE;
+    private ComputerClaimGate computer = ComputerClaimGate.NONE;
 
     /**
      * Composes the Captain's console claims on a server's station pipeline (ADR-0132): the claims listen for lease
@@ -113,11 +127,31 @@ public final class ConsoleClaims implements StationLeaseListener {
      */
     public static ConsoleClaims composeOn(StationProtocol protocol, StationCommandBus bus, FlightHandover flight,
             dev.voidcraft.domain.match.MatchSides sides) {
+        return composeOn(protocol, bus, flight, sides, ComputerClaimGate.NONE);
+    }
+
+    /**
+     * Composes console claims with the ship computer's yielding claims too (ADR-0137): the same as
+     * {@link #composeOn(StationProtocol, StationCommandBus, FlightHandover, dev.voidcraft.domain.match.MatchSides)},
+     * with the gate a computer role's claim is decided against.
+     *
+     * @param protocol the station protocol
+     * @param bus the command bus, before its {@code start()}
+     * @param flight the Helm bridge, whose token a FLIGHT claim moves
+     * @param sides which ships a match owns
+     * @param computer whether each ship's computer works, and which seats are automation that yields
+     * @return the composed claims
+     */
+    public static ConsoleClaims composeOn(StationProtocol protocol, StationCommandBus bus, FlightHandover flight,
+            dev.voidcraft.domain.match.MatchSides sides, ComputerClaimGate computer) {
         ConsoleClaims claims = new ConsoleClaims();
         claims.useFlightHandover(flight);
+        claims.permissions = protocol.permissions();
+        claims.sides = Objects.requireNonNull(sides, "sides");
+        claims.computer = Objects.requireNonNull(computer, "computer");
         protocol.addLeaseListener(claims);
         bus.useClaims(claims);
-        bus.register(new ConsoleClaimHandler(claims, protocol.permissions(), sides));
+        bus.register(new ConsoleClaimHandler(claims, protocol.permissions(), sides, protocol, computer));
         return claims;
     }
 
@@ -157,6 +191,31 @@ public final class ConsoleClaims implements StationLeaseListener {
     }
 
     /**
+     * Whether a computer role's yielding claim on these domains would stand for every reason but who sits at the
+     * consoles (ADR-0137 D1): the ship is no match's, her computer works, and no other session holds a claim on any of
+     * them. Automation is stood down for a claim only when this holds, so the computer never leaves a console with
+     * nobody at it because of a refusal it could have seen first.
+     *
+     * @param ship the ship
+     * @param claimant the computer role's session
+     * @param domains the domains the claim would take
+     * @return true when only attendance stands in the claim's way
+     */
+    public boolean yieldingClaimWouldStand(ShipKey ship, SessionKey claimant, Set<CommandDomain> domains) {
+        Objects.requireNonNull(claimant, "claimant");
+        if (domains.isEmpty() || sides.owns(Objects.requireNonNull(ship, "ship"))
+                || !computer.computerOperational(ship)) {
+            return false;
+        }
+        for (CommandDomain domain : domains) {
+            if (claimedByOther(claimant, ship, domain)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * @param ship the ship
      * @param domain the domain
      * @return the claim on it, if one stands
@@ -188,15 +247,41 @@ public final class ConsoleClaims implements StationLeaseListener {
      */
     Set<CommandDomain> claim(ShipHandle ship, Set<CommandDomain> domains, ControlLease claimant, StationRole console,
             TickStamp tick) {
+        return claim(ship, domains, claimant, console, false, tick);
+    }
+
+    /**
+     * Claims a set of domains for a lease, all or none, under either policy. A preemptive claim first returns any
+     * yielding claim another session holds on its domains (ADR-0137 D1); a yielding claim takes nothing anybody
+     * else holds.
+     *
+     * @param ship the ship
+     * @param domains the domains
+     * @param claimant the claiming lease
+     * @param console the console role they are claimed for
+     * @param yielding true for a computer role's claim
+     * @param tick the tick
+     * @return the domains another session holds and this claim may not take, empty when all were claimed
+     */
+    Set<CommandDomain> claim(ShipHandle ship, Set<CommandDomain> domains, ControlLease claimant, StationRole console,
+            boolean yielding, TickStamp tick) {
         Set<CommandDomain> taken = EnumSet.noneOf(CommandDomain.class);
+        List<Claim> preempted = new ArrayList<>();
         for (CommandDomain domain : domains) {
-            if (claimedByOther(claimant.holder(), ship.ship(), domain)) {
+            Claim standing = claimOf(ship.ship(), domain).orElse(null);
+            if (standing == null || standing.holder().equals(claimant.holder())) {
+                continue;
+            }
+            if (!yielding && standing.yielding()) {
+                preempted.add(standing);
+            } else {
                 taken.add(domain);
             }
         }
         if (!taken.isEmpty()) {
             return taken;
         }
+        release(ship, preempted, tick);
         boolean flightNew = domains.contains(CommandDomain.FLIGHT)
                 && !holds(claimant.holder(), ship.ship(), CommandDomain.FLIGHT);
         if (flightNew && !flight.claim(ship, claimant, tick)) {
@@ -205,10 +290,60 @@ public final class ConsoleClaims implements StationLeaseListener {
             return EnumSet.of(CommandDomain.FLIGHT);
         }
         Map<CommandDomain, Claim> held = claims.computeIfAbsent(ship.ship(), key -> new EnumMap<>(CommandDomain.class));
+        handles.put(ship.ship(), ship);
         for (CommandDomain domain : domains) {
-            held.put(domain, new Claim(ship.ship(), domain, claimant.holder(), claimant.id(), console, tick.tick()));
+            held.put(domain, new Claim(ship.ship(), domain, claimant.holder(), claimant.id(), console, tick.tick(),
+                    yielding));
         }
         return Set.of();
+    }
+
+    /**
+     * Returns every yielding claim on each ship that no longer keeps them: the computer went offline, or the ship
+     * left (ADR-0137 D1). Called once a tick; it visits only ships that hold a yielding claim.
+     *
+     * @param keep whether a ship's yielding claims may stand
+     * @param tick the tick
+     * @return how many claims were returned
+     */
+    public int returnYieldingUnless(Predicate<ShipKey> keep, TickStamp tick) {
+        Objects.requireNonNull(keep, "keep");
+        int returned = 0;
+        for (Map.Entry<ShipKey, Map<CommandDomain, Claim>> entry : List.copyOf(claims.entrySet())) {
+            List<Claim> yielding = new ArrayList<>();
+            for (Claim claim : entry.getValue().values()) {
+                if (claim.yielding()) {
+                    yielding.add(claim);
+                }
+            }
+            if (yielding.isEmpty() || keep.test(entry.getKey())) {
+                continue;
+            }
+            release(handles.get(entry.getKey()), yielding, tick);
+            returned += yielding.size();
+        }
+        return returned;
+    }
+
+    /**
+     * Manual override (ADR-0137 D1): a lease granted to any session but a claim's holder, in a role that holds a
+     * domain a yielding claim stands on, returns that claim at once. A crew member who sits down at a console, or
+     * presses one of its keys, has its controls.
+     */
+    @Override
+    public void onLeaseGranted(ControlLease lease, ShipHandle ship, TickStamp tick) {
+        Map<CommandDomain, Claim> held = claims.get(lease.ship());
+        if (held == null) {
+            return;
+        }
+        Set<CommandDomain> granted = permissions.commandRoles().getOrDefault(lease.role(), Set.of());
+        List<Claim> returned = new ArrayList<>();
+        for (Claim claim : held.values()) {
+            if (claim.yielding() && !claim.holder().equals(lease.holder()) && granted.contains(claim.domain())) {
+                returned.add(claim);
+            }
+        }
+        release(ship, returned, tick);
     }
 
     /**
@@ -266,6 +401,7 @@ public final class ConsoleClaims implements StationLeaseListener {
         }
         if (held.isEmpty()) {
             claims.remove(ship.ship());
+            handles.remove(ship.ship());
         }
         if (flightReturned) {
             flight.giveBack(ship, flightLease, tick);

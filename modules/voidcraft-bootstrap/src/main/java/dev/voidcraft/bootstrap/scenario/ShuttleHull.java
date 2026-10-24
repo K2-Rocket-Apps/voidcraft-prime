@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -33,9 +34,10 @@ import java.util.List;
  *   <li><b>Rear hatch</b>: a one-cell airlock ({@code z = -3}) between an inner and an outer
  *       pressure door, its controller in the lock's deck, so the cabin stays pressurised while a
  *       crew member walks in or out.
- *   <li><b>Belly</b>: the light reactor core and storage beside the spine conduit, a cross conduit
- *       midships and a rail of conduit down each side, and eight light lift engines along the rails,
- *       nozzles down.
+ *   <li><b>Belly</b>: the light reactor core and storage beside the spine conduit, the ship computer's core
+ *       (ADR-0136 D2) two cells aft of the reactor, a cross conduit midships and a rail of conduit down each
+ *       side, and eight light lift engines along the rails, nozzles down. She carries no Computer Station: her
+ *       one console is the Helm, and her pilot talks to the computer from it.
  *   <li><b>Thrusters on every axis</b>: two light main engines astern (forward), two light
  *       thrusters at the bow corners (astern), a light thruster at each corner of each side (strafe
  *       and yaw) and two on the roof (down).
@@ -72,6 +74,12 @@ public final class ShuttleHull {
     public static final BlockCell GRAVITY = new BlockCell(2, 1, 0);
     public static final BlockCell REACTOR = new BlockCell(-1, 0, 1);
     public static final BlockCell BATTERY = new BlockCell(1, 0, 1);
+    /**
+     * The ship computer's core (ADR-0136 D2), set into the belly where the spine and the midships cross conduit
+     * meet, in a cell that was belly plating: one block for one, so her mass, her seal and the shell her carrier
+     * keeps of her ({@link HangarCraft#shell}) stand as they were. Two conduits touch it.
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(-1, 0, -1);
 
     public static final BlockCell AIRLOCK_CONTROLLER = new BlockCell(0, 0, -3);
     public static final List<BlockCell> OUTER_HATCH = List.of(new BlockCell(0, 1, STERN), new BlockCell(0, 2, STERN));
@@ -118,7 +126,8 @@ public final class ShuttleHull {
                 AtmosphereTypes.LIFE_SUPPORT, 1,
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, OUTER_HATCH.size() + INNER_HATCH.size(),
-                GravityGeneratorTypes.GENERATOR, 1);
+                GravityGeneratorTypes.GENERATOR, 1,
+                ComputerCoreTypes.CORE, 1);
     }
 
     /**
@@ -184,6 +193,7 @@ public final class ShuttleHull {
         }
         ship.set(REACTOR, CORE);
         ship.set(BATTERY, STORAGE);
+        ship.set(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK);
     }
 
     private static void hatch(Blueprint ship) {

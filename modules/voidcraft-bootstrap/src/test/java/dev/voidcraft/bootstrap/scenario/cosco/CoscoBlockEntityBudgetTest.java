@@ -85,8 +85,9 @@ class CoscoBlockEntityBudgetTest {
 
     /**
      * Voidcraft block entities she may carry, and how many of each: the consoles of her two bridges (and
-     * each bridge's viewscreen console), her main viewscreens' panels, her turbolift pads, and the
-     * cross-ties between her buses. Each console and viewscreen panel ticks on the server.
+     * each bridge's viewscreen console and, since the Lumen computer fit-out, its Computer Station), her main
+     * viewscreens' panels, her turbolift pads, and the cross-ties between her buses. Each console and viewscreen
+     * panel ticks on the server. Her computer cores are plain blocks, not block entities.
      */
     private static final Map<String, Long> VOIDCRAFT_CAPS = Map.ofEntries(
             Map.entry("voidcraft:helm_console", 2L),
@@ -96,6 +97,7 @@ class CoscoBlockEntityBudgetTest {
             Map.entry("voidcraft:damage_control_console", 2L),
             Map.entry("voidcraft:engineering_console", 2L),
             Map.entry("voidcraft:viewscreen_console", 2L),
+            Map.entry("voidcraft:computer_station", 2L),
             Map.entry("voidcraft:viewscreen", 256L),
             Map.entry("voidcraft:turbolift", 256L),
             Map.entry("voidcraft:power_breaker", 256L));

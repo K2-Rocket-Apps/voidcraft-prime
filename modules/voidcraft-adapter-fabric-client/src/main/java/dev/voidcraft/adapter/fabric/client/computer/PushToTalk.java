@@ -1,0 +1,113 @@
+package dev.voidcraft.adapter.fabric.client.computer;
+
+import dev.voidcraft.client.lumen.ChatLog;
+import dev.voidcraft.client.lumen.LumenController;
+import dev.voidcraft.client.lumen.LumenServices;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Push-to-talk (ADR-0136 D11): while the key is held the microphone records on the player's machine; on release the
+ * recording is transcribed there, outside the game, and the words go to Lumen as if typed. Nothing is recorded unless
+ * the player turned push-to-talk on in Lumen's settings and is holding the key, and no audio leaves the machine: only
+ * the transcript, and only to the model the player chose.
+ */
+final class PushToTalk {
+
+    private static final PushToTalk INSTANCE = new PushToTalk();
+
+    private boolean listening;
+    private boolean transcribing;
+    private boolean heldInScreen;
+    private boolean refusedThisPress;
+
+    private PushToTalk() {
+    }
+
+    static PushToTalk get() {
+        return INSTANCE;
+    }
+
+    /**
+     * The push-to-talk key's state while a console screen is open, where key mappings are not updated.
+     *
+     * @param held whether it is held
+     */
+    void holdInScreen(boolean held) {
+        heldInScreen = held;
+    }
+
+    /** @return whether the key is held over a console screen */
+    boolean heldInScreen() {
+        return heldInScreen;
+    }
+
+    /** @return whether the microphone is recording */
+    boolean listening() {
+        return listening;
+    }
+
+    /**
+     * Once a client tick, with the key's state.
+     *
+     * @param held whether the push-to-talk key is held
+     */
+    void tick(boolean held) {
+        Optional<LumenController> controller = LumenClient.get().controller();
+        Optional<LumenServices.Voice> voice = LumenClient.get().voice();
+        if (controller.isEmpty() || voice.isEmpty() || !controller.get().settings().voice().pushToTalk()) {
+            if (listening) {
+                // The microphone is closed and the clip dropped: nothing heard before a disconnect is ever sent.
+                voice.ifPresent(LumenServices.Voice::discardListening);
+                listening = false;
+            }
+            return;
+        }
+        if (!held) {
+            refusedThisPress = false;
+        }
+        if (held && !listening && !transcribing && !refusedThisPress) {
+            if (voice.get().unavailable().isPresent()) {
+                controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + voice.get().unavailable().get());
+                refusedThisPress = true;
+                return;
+            }
+            controller.get().cancel();
+            try {
+                voice.get().startListening();
+            } catch (RuntimeException noMicrophone) {
+                controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + noMicrophone.getMessage());
+                refusedThisPress = true;
+                return;
+            }
+            listening = true;
+            LumenClient.get().touch();
+            actionBar("screen.voidcraft.lumen.listening");
+        } else if (!held && listening) {
+            listening = false;
+            transcribing = true;
+            actionBar("screen.voidcraft.lumen.transcribing");
+            voice.get().stopListening().whenComplete((text, failure) -> Minecraft.getInstance().execute(() -> {
+                transcribing = false;
+                if (failure != null) {
+                    controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk could not transcribe that.");
+                    return;
+                }
+                if (text == null || text.isBlank()) {
+                    controller.get().log().add(ChatLog.Kind.NOTICE, "Push-to-talk heard nothing.");
+                    return;
+                }
+                LumenClient.get().touch();
+                controller.get().submit(text, true);
+            }));
+        }
+    }
+
+    private static void actionBar(String key) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(Component.translatable(key), true);
+        }
+    }
+}

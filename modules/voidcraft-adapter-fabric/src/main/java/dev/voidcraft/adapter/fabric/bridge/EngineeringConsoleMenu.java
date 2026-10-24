@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -15,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * {@link #clickMenuButton} is the command surface: each id maps to one reactor station command,
  * decoded and submitted by {@link BridgeStationBlockEntity#handleButton}.
  */
-public final class EngineeringConsoleMenu extends AbstractContainerMenu {
+public final class EngineeringConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -50,6 +51,11 @@ public final class EngineeringConsoleMenu extends AbstractContainerMenu {
      */
     public int status(int index) {
         return data.get(index);
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

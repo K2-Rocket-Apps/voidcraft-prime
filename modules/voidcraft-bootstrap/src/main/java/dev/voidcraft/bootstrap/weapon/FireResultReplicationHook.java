@@ -55,6 +55,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     private final FireResultCoordinator coordinator = new FireResultCoordinator();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
 
     /**
      * @param server the live server, used only to resolve an actor to an online player
@@ -142,6 +143,15 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         }
     }
 
+    /**
+     * Hands every projection this hook delivers to the ship computer's tap too (ADR-0136 D5).
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = java.util.Objects.requireNonNull(tap, "tap");
+    }
+
     private final class Sink implements FireResultCoordinator.Sink {
 
         @Override
@@ -150,6 +160,9 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null && FireResultSend.results(player, engineId, projection);
             if (queued) {
+                if (lumen != null) {
+                    lumen.fireResults(observerId, ship, projection);
+                }
                 FireResult latest = projection.latest().orElse(null);
                 if (latest != null) {
                     log("fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(), latest);
@@ -164,6 +177,9 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.FIRE_RESULTS);
+            }
             return player != null && engineId != null && FireResultSend.clear(player, engineId);
         }
     }

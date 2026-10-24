@@ -44,6 +44,9 @@ public final class BridgeIds {
     /** The Operations console (ADR-0119): the tractor beams' own console. */
     public static final ResourceLocation OPERATIONS_CONSOLE = id("operations_console");
 
+    /** The Computer Station (ADR-0136): the ship computer's own console, where Lumen's full screen lives. */
+    public static final ResourceLocation COMPUTER_STATION = id("computer_station");
+
     private BridgeIds() {
     }
 

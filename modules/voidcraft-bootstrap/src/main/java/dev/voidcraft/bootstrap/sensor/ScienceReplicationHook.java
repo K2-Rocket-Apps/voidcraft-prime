@@ -94,6 +94,7 @@ public final class ScienceReplicationHook {
     private Map<ShipKey, TacticalPictureProjection> tacticalPictures = Map.of();
     /** Which observers are server seats, whose reports reach no player; none until the root says. */
     private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat = observer -> false;
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
 
     /**
      * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
@@ -248,6 +249,15 @@ public final class ScienceReplicationHook {
     private Optional<Silhouettes> silhouettes = Optional.empty();
 
     /**
+     * Hands each player seat's own sensor picture to the ship computer's tap as it is built (ADR-0136 D5).
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = java.util.Objects.requireNonNull(tap, "tap");
+    }
+
+    /**
      * Sends contact shells (ADR-0134) beside the reports from now on.
      *
      * @param silhouettes the shell service, its replication and the decoy mapping
@@ -300,6 +310,10 @@ public final class ScienceReplicationHook {
             built.put(observerKnowledge.context(), report);
             if (!screen) {
                 continue;
+            }
+            if (lumen != null) {
+                // ADR-0136 D5: the seat's own picture, as built for it; the cadence below is bandwidth, not disclosure.
+                lumen.science(observerKnowledge.context().id().value(), report);
             }
             ServerPlayer player = online.get(actorId);
             if (cadence.due(actorId, report, now.tick()) && player != null

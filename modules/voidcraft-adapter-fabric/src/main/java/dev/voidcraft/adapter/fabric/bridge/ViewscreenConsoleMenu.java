@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -14,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * {@link BridgeStationBlockEntity#handleButton}, which submits it through the station pipeline under
  * the seat's own lease.
  */
-public final class ViewscreenConsoleMenu extends AbstractContainerMenu {
+public final class ViewscreenConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -47,6 +48,11 @@ public final class ViewscreenConsoleMenu extends AbstractContainerMenu {
      */
     public int status(int index) {
         return data.get(index);
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

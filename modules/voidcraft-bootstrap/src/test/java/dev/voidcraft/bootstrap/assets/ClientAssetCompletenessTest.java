@@ -13,6 +13,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.computer.ComputerIds;
+import dev.voidcraft.adapter.fabric.computer.ComputerRegistrations;
 import dev.voidcraft.adapter.fabric.gravity.GravityIds;
 import dev.voidcraft.adapter.fabric.gravity.GravityRegistrations;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
@@ -131,6 +133,7 @@ final class ClientAssetCompletenessTest {
         TractorIds.class,
         TurboliftIds.class,
         GravityIds.class,
+        ComputerIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -149,6 +152,7 @@ final class ClientAssetCompletenessTest {
         TractorRegistrations.class,
         TurboliftRegistrations.class,
         GravityRegistrations.class,
+        ComputerRegistrations.class,
     };
 
     @Test

@@ -81,6 +81,9 @@ class SoloScenarioIntegrationTest {
         rig.harness.runUntil(rig.manager, 200, () -> false);
         read.reactors(halcyon).values().forEach(status ->
                 assertEquals(ReactorMode.RUNNING, status.state().mode(), "her light core runs with no cap: " + status));
+        // ADR-0136 (the Lumen computer fit-out): her core in engineering's deck is served. She has no Computer
+        // Station: her pilot talks to the computer from the Conn (docs/halcyon.md).
+        ShipComputerFit.assertFitted(rig.harness, halcyon, "the Halcyon", 1, 0);
         assertTrue(rig.transcript().contains("Halcyon built: " + HalcyonHullTest.BLOCKS + " blocks"), rig.transcript());
         rig.manager.stop();
     }

@@ -12,6 +12,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
@@ -29,6 +30,7 @@ import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerAttachedLoad;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
 import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.computer.ComputerCoreRatings;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
@@ -688,6 +690,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
+        // A computer core is a continuous load for the same reason (ADR-0136): the ship's computer runs only
+        // while a core is served, so a brown-out that drops every core is a crew whose computer goes silent.
+        for (ComponentRecord record : components.byCapability(ship, ComputerCoreTypes.CORE_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED
+                    || !ComputerCoreTypes.isCore(record)) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    ComputerCoreRatings.POWER_DRAW_WATTS + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
         // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
         // silent, so without this branch every emitter on a live server would radiate nothing and
@@ -945,6 +962,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
                 || GravityGeneratorTypes.tuningOf(record).isPresent()
+                || ComputerCoreTypes.isCore(record)
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
                 || TractorTypes.isEmitter(record.typeId());
     }
@@ -976,6 +994,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (GravityGeneratorTypes.tuningOf(record).isPresent()) {
             // A gravity generator (ADR-0079) sheds with the arrays and cameras: losing the deck is a
             // consequence a crew can fight through, losing the air is not. Engineering can raise it.
+            return PowerPriority.NORMAL;
+        }
+        if (ComputerCoreTypes.isCore(record)) {
+            // A computer core (ADR-0136) sheds with the arrays and cameras: every console still works by hand
+            // without it, so losing the computer is a consequence a crew can fight through. Engineering can raise it.
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
@@ -38,12 +39,14 @@ import java.util.List;
  *       and Tactical facing it; the Captain's console behind them on the
  *       centreline with the viewscreen console on one side of it and the Operations console (her tractor
  *       beams, ADR-0119) on the other; Science and Damage Control to starboard;
- *       Engineering and an instrument viewport to port; windows down both sides.
+ *       Engineering, the Computer Station (ADR-0136 D3) and an instrument viewport to port; windows down both
+ *       sides.
  *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
  *       and an inner pressure door, with its controller in the lock's deck — and two life-support units
  *       on the port side.
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
- *       storage bank behind a breaker, and a second Engineering console.
+ *       storage bank behind a breaker, a second Engineering console, and the ship computer's core (ADR-0136
+ *       D2) against the port wall on the {@code z = -4} branch.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
  *       magazines and both sensor arrays; a hull camera on each of her six faces (ADR-0078), each
  *       where none of her is in its picture and nothing fires through it; four main engines aft; twenty-four lift
@@ -102,6 +105,12 @@ public final class EndeavourHull {
     public static final BlockCell VIEWER = new BlockCell(2, 2, 12);
     /** The Operations console (ADR-0119): her tractor beams, beside the Captain's on the other side. */
     public static final BlockCell OPERATIONS = new BlockCell(-2, 2, 12);
+    /**
+     * The Computer Station (ADR-0136 D3): on the port wall between the instrument viewport and Engineering,
+     * facing into the bridge, its operator standing at {@code (4, 2, 12)}. It needs no power: the computer's
+     * availability is its core's (ADR-0136 D2).
+     */
+    public static final BlockCell COMPUTER_STATION = new BlockCell(5, 2, 12);
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -191,6 +200,12 @@ public final class EndeavourHull {
     public static final BlockCell ENGINEERING_AFT = new BlockCell(4, 2, -8);
     public static final List<BlockCell> STORAGE = List.of(new BlockCell(-5, 2, -11), new BlockCell(-6, 2, -11));
     public static final BlockCell BREAKER = new BlockCell(-3, 1, -11);
+    /**
+     * The ship computer's core (ADR-0136 D2): a rack standing on engineering's deck against the port wall, its
+     * front to the room. It is an 8 W attached load, fed as the side fittings are: the {@code z = -4} branch runs
+     * under it and up the wall beside it, so a conduit touches two of its faces.
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(6, 2, -4);
 
     // ------------------------------------------------------------------ outside
 
@@ -253,8 +268,11 @@ public final class EndeavourHull {
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
 
-    /** How many consoles the bridge and engineering carry: eight station consoles and the viewer's. */
-    public static final int CONSOLES = 9;
+    /**
+     * How many consoles the bridge and engineering carry, announced after her build: nine before the Lumen
+     * computer fit-out added the Computer Station (ADR-0136 D3), ten since.
+     */
+    public static final int CONSOLES = 10;
 
     private EndeavourHull() {
     }
@@ -444,6 +462,7 @@ public final class EndeavourHull {
         ship.set(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
         ship.set(VIEWER, VIEWSCREEN_CONSOLE, BlockFacing.NORTH);
         ship.set(OPERATIONS, OPERATIONS_CONSOLE, BlockFacing.NORTH);
+        ship.set(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -536,6 +555,7 @@ public final class EndeavourHull {
             ship.set(cell, PowerTypes.STORAGE_BLOCK);
         }
         ship.set(ENGINEERING_AFT, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
+        ship.set(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, BlockFacing.WEST);
     }
 
     // ------------------------------------------------------------------ power

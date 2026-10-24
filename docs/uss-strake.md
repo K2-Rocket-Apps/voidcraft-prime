@@ -7,12 +7,12 @@ saucer/nacelle copy. Record: [ADR-0122](decisions/0122-uss-strake-redesign.md).
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **10,782** (`StrakeHullTest`) |
+| Blocks | **10,784** (`StrakeHullTest`; 10,782 before the Lumen computer fit-out) |
 | Class | STANDARD systems (Issue #271): no capital block, no light combat fit |
 | Shape | Spear bow, swept delta wings ending in blade nacelles, sculpted white command blister, dorsal fin |
 | Extent (ship-local) | x -20..20, y 0..14, z -47..52 (about 99 m long, 41 m across the nacelles) |
-| Mass (block-weighed, 1,000 kg a block) | 10,782 t (10,782,000 kg) |
-| Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft) |
+| Mass (block-weighed, 1,000 kg a block) | 10,784 t (10,784,000 kg) |
+| Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft); with the viewscreen console and the Computer Station, 10 bridge and engineering consoles in all |
 
 ## What she looks like
 
@@ -29,14 +29,14 @@ name, **STRAKE**, painted along both wings. Corridor lamps and the nacelle "warp
 
 - **Bridge** (z = 22..34): Helm and Tactical on the front row facing a seven-by-four main viewscreen set into the
   forward bulkhead (z = 35) with a lit lintel; Captain, Operations and the viewscreen console behind them; Science
-  and Damage Control to starboard; Engineering and an instrument viewport to port. The corridor from the doorway to
+  and Damage Control to starboard; Engineering, the Computer Station (4, 2, 29) and an instrument viewport to port. The corridor from the doorway to
   the screen is air above deck height; `StrakeHullTest` fails if anything stands at eye height in it.
   Side glazing and a clerestory under the blister look out to port and starboard.
 - **Main hall** (z = -14..20): life support, gravity, the starboard airlock with its keeper, ribs and lamps and
   skylights.
 - **Engineering** (z = -38..-16): six STANDARD reactor cores in two three-high towers either side of the aisle
   (sandbox/spawn capped at 450 W each, a 2.7 kW plant), a three-block storage bank, a **breaker in series on the main
-  bus**, and the second Engineering console.
+  bus**, the second Engineering console, and the ship computer's core.
 - **Power**: real conduit, routed by `StrakePower` (see below).
 - **Weapons**: bow beam mount in the needle tip; an exposed torpedo launcher beside it, with two magazines inside
   the nose core; three STANDARD `phaser_array` (port and starboard nacelle, stern); a STANDARD
@@ -47,6 +47,11 @@ name, **STRAKE**, painted along both wings. Corridor lamps and the nacelle "warp
 - **Propulsion**: four main engines on each nacelle (drive), four retro engines on the wing edges (brake), 50 lift
   engines in the keel centred on her centre of mass, sixteen maneuvering thrusters (twelve lateral, four dorsal).
 - **Life support**: four units in the hull and one in the airlock's wall; two gravity generators.
+- **Ship computer** ([ADR-0136](decisions/0136-lumen-ship-computer.md), [`lumen.md`](lumen.md)): one
+  `voidcraft:computer_core` (8 W) in engineering's aft row at (1, 2, −36), beside the middle storage block and on the
+  plant's own deck conduit aft of the breaker, so it needs no routed run (a first site against the starboard wall
+  needed one, and that run bypassed the breaker); and the Computer Station on the bridge. One core is the whole
+  computer: losing it silences Lumen and leaves every console working by hand.
 - **Airlock**: starboard housing at z = 17..19 with a pressure door at each end.
 
 ## Power: how it is made, and what proves it
@@ -98,7 +103,7 @@ See `docs/decisions/0122-uss-strake-redesign.md` and the pull request's report f
   (`reactors_one_room`, `life_support_one_room`) therefore fail, as they do for the Endeavour. Splitting them with
   automatic blast doors needs the scripted Damage Control step the Cosco's sandbox runs.
 - She is a heavy hull: 8 main engines give her about 1.9 m/s^2 forward, her turns are slow (STANDARD 250 kN thrusters
-  on a 10,782,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
+  on a 10,784,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
 
 ## Real-client evidence and the large-hull rendering fix
 

@@ -1,0 +1,214 @@
+package dev.voidcraft.client.lumen.settings;
+
+import dev.voidcraft.client.lumen.agent.Persona;
+import java.util.EnumSet;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * One player's ship-computer settings (ADR-0136 D10 to D12), kept on their own machine and never sent to a server. An
+ * API key is not here: it lives in the operating system's credential store, or for this session only.
+ *
+ * @param mode where answers come from
+ * @param cloud which cloud provider, and which model
+ * @param customUrl the player's own OpenAI-compatible endpoint, for {@link CloudProvider#CUSTOM}
+ * @param local which local model, and how it runs
+ * @param consented the cloud providers the player agreed to send conversations to, at {@link #CONSENT_VERSION}
+ * @param voice spoken replies and push-to-talk
+ * @param persona how Lumen speaks to this player
+ * @param proactiveAlerts whether Lumen speaks up about alerts the player's HUD already shows
+ * @param keepHistory whether the conversation is saved between sessions
+ */
+public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local local, Set<CloudProvider> consented,
+        Voice voice, Persona persona, boolean proactiveAlerts, boolean keepHistory) {
+
+    /**
+     * The consent text's version. Raising it asks every player again, because what they agreed to has changed.
+     */
+    public static final int CONSENT_VERSION = 1;
+
+    /** The longest model id or URL kept. */
+    public static final int MAX_TEXT_CHARS = 256;
+
+    /** The defaults: off until the player chooses, every switch at its least surprising setting. */
+    public static final LumenSettings DEFAULTS = new LumenSettings(Mode.CONSOLE_ONLY,
+            new Cloud(CloudProvider.GEMINI, CloudProvider.GEMINI.defaultModel()), "",
+            new Local("gemma-4-e2b", false, 0), Set.of(), Voice.DEFAULTS, Persona.DEFAULT, true, true);
+
+    /** Where answers come from. */
+    public enum Mode {
+        /** No model: the typed console only. */
+        CONSOLE_ONLY,
+        /** A model running on this machine, outside the game. */
+        LOCAL,
+        /** A cloud provider the player consented to. */
+        CLOUD
+    }
+
+    /** A cloud provider. */
+    public enum CloudProvider {
+        /** Google's Gemini API. */
+        GEMINI("gemini-2.5-flash"),
+        /** OpenRouter. */
+        OPENROUTER("google/gemma-4-26b-a4b-it"),
+        /** An OpenAI-compatible endpoint the player names. */
+        CUSTOM("model");
+
+        private final String defaultModel;
+
+        CloudProvider(String defaultModel) {
+            this.defaultModel = defaultModel;
+        }
+
+        /** @return the model offered first */
+        public String defaultModel() {
+            return defaultModel;
+        }
+    }
+
+    /**
+     * @param provider which provider
+     * @param model its model id
+     */
+    public record Cloud(CloudProvider provider, String model) {
+
+        public Cloud {
+            Objects.requireNonNull(provider, "provider");
+            model = clean(model);
+            if (model.isEmpty()) {
+                model = provider.defaultModel();
+            }
+        }
+    }
+
+    /**
+     * @param model the catalog id of the local model
+     * @param thinking whether it may think before answering (slower on a CPU)
+     * @param threads threads it may use, 0 for the runtime's own choice
+     */
+    public record Local(String model, boolean thinking, int threads) {
+
+        public Local {
+            model = clean(model);
+            if (threads < 0 || threads > 256) {
+                throw new IllegalArgumentException("threads must be 0 to 256");
+            }
+        }
+    }
+
+    /**
+     * @param speak whether replies are spoken aloud
+     * @param pushToTalk whether the push-to-talk key listens
+     * @param voiceId the Kokoro voice, such as {@code af_heart}
+     * @param speed 0.5 to 2.0
+     * @param volume 0.0 to 1.0
+     * @param subtitles whether spoken replies are also shown as text
+     */
+    public record Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
+            boolean subtitles) {
+
+        /** Voice off, push-to-talk off: both need the local speech runtime. */
+        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true);
+
+        public Voice {
+            voiceId = clean(voiceId);
+            if (voiceId.isEmpty()) {
+                voiceId = "af_heart";
+            }
+            if (!(speed >= 0.5 && speed <= 2.0)) {
+                throw new IllegalArgumentException("speed must be 0.5 to 2.0");
+            }
+            if (!(volume >= 0.0 && volume <= 1.0)) {
+                throw new IllegalArgumentException("volume must be 0.0 to 1.0");
+            }
+        }
+    }
+
+    public LumenSettings {
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(cloud, "cloud");
+        customUrl = clean(customUrl);
+        Objects.requireNonNull(local, "local");
+        consented = consented.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(consented));
+        Objects.requireNonNull(voice, "voice");
+        Objects.requireNonNull(persona, "persona");
+    }
+
+    /**
+     * @param provider a cloud provider
+     * @return whether the player consented to it
+     */
+    public boolean consentedTo(CloudProvider provider) {
+        return consented.contains(provider);
+    }
+
+    /** @return these settings with another mode */
+    public LumenSettings withMode(Mode next) {
+        return new LumenSettings(next, cloud, customUrl, local, consented, voice, persona, proactiveAlerts,
+                keepHistory);
+    }
+
+    /** @return these settings with another cloud choice */
+    public LumenSettings withCloud(Cloud next) {
+        return new LumenSettings(mode, next, customUrl, local, consented, voice, persona, proactiveAlerts,
+                keepHistory);
+    }
+
+    /**
+     * @return these settings with another custom endpoint; consent to the custom endpoint was given to the old one, so
+     *     a different address withdraws it and the player is asked again
+     */
+    public LumenSettings withCustomUrl(String next) {
+        Set<CloudProvider> stillConsented = consented;
+        if (!clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
+            EnumSet<CloudProvider> kept = EnumSet.copyOf(consented);
+            kept.remove(CloudProvider.CUSTOM);
+            stillConsented = kept;
+        }
+        return new LumenSettings(mode, cloud, next, local, stillConsented, voice, persona, proactiveAlerts,
+                keepHistory);
+    }
+
+    /** @return these settings with another local choice */
+    public LumenSettings withLocal(Local next) {
+        return new LumenSettings(mode, cloud, customUrl, next, consented, voice, persona, proactiveAlerts,
+                keepHistory);
+    }
+
+    /** @return these settings with consent given to, or withdrawn from, one provider */
+    public LumenSettings withConsent(CloudProvider provider, boolean given) {
+        Set<CloudProvider> next = consented.isEmpty() ? EnumSet.noneOf(CloudProvider.class) : EnumSet.copyOf(consented);
+        if (given) {
+            next.add(provider);
+        } else {
+            next.remove(provider);
+        }
+        return new LumenSettings(mode, cloud, customUrl, local, next, voice, persona, proactiveAlerts, keepHistory);
+    }
+
+    /** @return these settings with other voice settings */
+    public LumenSettings withVoice(Voice next) {
+        return new LumenSettings(mode, cloud, customUrl, local, consented, next, persona, proactiveAlerts,
+                keepHistory);
+    }
+
+    /** @return these settings with another persona */
+    public LumenSettings withPersona(Persona next) {
+        return new LumenSettings(mode, cloud, customUrl, local, consented, voice, next, proactiveAlerts, keepHistory);
+    }
+
+    /** @return these settings with alerts on or off */
+    public LumenSettings withProactiveAlerts(boolean next) {
+        return new LumenSettings(mode, cloud, customUrl, local, consented, voice, persona, next, keepHistory);
+    }
+
+    /** @return these settings with history kept or not */
+    public LumenSettings withKeepHistory(boolean next) {
+        return new LumenSettings(mode, cloud, customUrl, local, consented, voice, persona, proactiveAlerts, next);
+    }
+
+    private static String clean(String text) {
+        String cleaned = Objects.requireNonNull(text, "text").replaceAll("\\p{Cntrl}", "").strip();
+        return cleaned.length() > MAX_TEXT_CHARS ? cleaned.substring(0, MAX_TEXT_CHARS) : cleaned;
+    }
+}
