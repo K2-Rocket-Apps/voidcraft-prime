@@ -90,6 +90,50 @@ class WakeWordListenerTest {
     }
 
     @Test
+    @DisplayName("\"Lumen … raise shields\": an order said while the name alone is still being checked is kept")
+    void orderSaidWhileTheNameIsChecked() {
+        listener.update(true);
+        say(join(silent(300), speech(500), silent(800)));
+        assertEquals(1, spotter.calls.size(), "\"Lumen\" is being spotted");
+        say(join(speech(800), silent(800)));
+        assertEquals(1, spotter.calls.size(), "the order ended while the spotter was busy, and is held");
+        spotter.answer(0, true);
+        recognizer.answer(0, "Lumen.");
+        assertEquals(2, recognizer.calls.size(), "the held order is transcribed at once, as the follow-up");
+        recognizer.answer(1, "Raise shields.");
+        assertEquals("order:Raise shields.", heard.last());
+    }
+
+    @Test
+    @DisplayName("a held utterance is dropped when what was being checked was not the wake word alone")
+    void heldIsDroppedOtherwise() {
+        listener.update(true);
+        say(join(silent(300), speech(500), silent(800)));
+        say(join(speech(800), silent(800)));
+        spotter.answer(0, false);
+        assertTrue(recognizer.calls.isEmpty(), "nothing is transcribed");
+        say(join(silent(300), speech(600), silent(1_000)));
+        assertEquals(2, spotter.calls.size(), "the next sentence must wake Lumen itself");
+        spotter.answer(1, true);
+        recognizer.answer(0, "Lumen, status.");
+        assertEquals(1, recognizer.calls.size());
+        assertEquals("order:status.", heard.last());
+    }
+
+    @Test
+    @DisplayName("a sentence that begins inside the window is the order, though it is heard after the window ends")
+    void windowIsJudgedByTheStart() {
+        listener.update(true);
+        say(join(silent(300), speech(500), silent(1_000)));
+        spotter.answer(0, true);
+        recognizer.answer(0, "Lumen.");
+        clock.addAndGet(WakeWordListener.FOLLOW_UP_MILLIS - 1_000);
+        say(join(speech(2_500), silent(1_000)));
+        assertEquals(1, spotter.calls.size(), "not given to the spotter");
+        assertEquals(2, recognizer.calls.size(), "transcribed as the order");
+    }
+
+    @Test
     @DisplayName("the window closes after six seconds")
     void followUpExpires() {
         listener.update(true);
@@ -209,6 +253,22 @@ class WakeWordListenerTest {
         listener.update(true);
         assertTrue(listener.listening());
         assertEquals(List.of("notice:The wake word is listening again.", "listening"), heard.log.subList(1, 3));
+    }
+
+    @Test
+    @DisplayName("a pause for push-to-talk keeps a failure's backoff; only turning the wake word off forgets it")
+    void backoffSurvivesAPause() {
+        microphone.refuse = "the device is busy";
+        listener.update(true, true);
+        listener.update(false, true);
+        listener.update(true, true);
+        assertEquals(1, microphone.starts, "a press of push-to-talk does not retry at once");
+        assertEquals(1, heard.log.size(), "nor report the failure again");
+        listener.update(false, false);
+        assertEquals("off", listener.status());
+        listener.update(true, true);
+        assertEquals(2, microphone.starts, "turned off and on again, it tries at once");
+        assertEquals(2, heard.log.size(), "and says so again");
     }
 
     @Test

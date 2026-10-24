@@ -17,7 +17,8 @@ import java.util.List;
  * {@link Config#endFrames()} quiet frames in a row end it, so the comma pause in "Lumen, raise shields" does not.
  *
  * <p><b>Events.</b> {@link Event.Head} is sent once, when an utterance first reaches {@link Config#headFrames()}: the
- * wake word comes first, so the spotter can start on the head while the player is still talking. {@link Event.Ended}
+ * wake word comes first, so the spotter can start on the head while the player is still talking. It is sent only on a
+ * loud frame, so an utterance whose speech ends before the head never sends one. {@link Event.Ended}
  * is sent when the utterance ends or reaches {@link Config#maxFrames()}. An utterance with fewer than
  * {@link Config#minLoudFrames()} loud frames (a click, a key) ends with no event at all.
  *
@@ -204,7 +205,10 @@ public final class UtteranceDetector {
     }
 
     private void headIfDue(List<Event> events) {
-        if (!headSent && utterance.size() >= config.headFrames() && loudFrames >= config.minLoudFrames()) {
+        // Only while the player is still making sound: an utterance that has fallen quiet ends soon and is sent whole,
+        // so its head would only start the spotter on a clip the end makes anyway.
+        if (!headSent && quietRun == 0 && utterance.size() >= config.headFrames()
+                && loudFrames >= config.minLoudFrames()) {
             headSent = true;
             events.add(new Event.Head(join(config.headFrames())));
         }

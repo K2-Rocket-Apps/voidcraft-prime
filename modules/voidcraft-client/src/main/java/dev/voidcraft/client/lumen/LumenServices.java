@@ -255,8 +255,9 @@ public final class LumenServices {
          * closed and everything heard is dropped.
          *
          * @param wanted whether it should listen
+         * @param enabled whether the player has it turned on at all; only turning it off forgets a failure
          */
-        default void wake(boolean wanted) {
+        default void wake(boolean wanted, boolean enabled) {
         }
 
         /** @return whether the microphone is open for the wake word */

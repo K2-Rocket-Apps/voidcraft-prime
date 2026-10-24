@@ -45,7 +45,9 @@ final class WakeWordClient {
             voice.get().useWakeEvents(new Relay());
             wired = voice.get();
         }
-        voice.get().wake(!pushToTalkBusy && allowed());
+        boolean enabled = LumenClient.get().controller().map(lumen -> lumen.settings().voice().wakeWord())
+                .orElse(false);
+        voice.get().wake(!pushToTalkBusy && allowed(), enabled);
     }
 
     /** @return whether the wake word may wake Lumen now */

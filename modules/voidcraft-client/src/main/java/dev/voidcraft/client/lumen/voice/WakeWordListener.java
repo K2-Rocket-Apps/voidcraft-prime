@@ -151,6 +151,9 @@ public final class WakeWordListener {
     private boolean decided;
     private Job owned;
     private boolean followUpUtterance;
+    /** The latest utterance that ended while a job was in flight: the order after "Lumen" said alone. */
+    private Pcm held;
+    private long heldStartedAt;
 
     /**
      * @param microphone the continuous capture
@@ -192,6 +195,19 @@ public final class WakeWordListener {
      * @param wanted whether the wake word should be listening now
      */
     public void update(boolean wanted) {
+        update(wanted, wanted);
+    }
+
+    /**
+     * Once a client tick: opens the microphone when the wake word is wanted and closes it when it is not, notices a
+     * capture that stopped, and retries a failed one after {@value #RETRY_MILLIS} ms.
+     *
+     * @param wanted whether the wake word should be listening now
+     * @param enabled whether the player has the wake word turned on at all. Only turning it off forgets a failure, so
+     *     a pause for push-to-talk or a step off the ship does not retry a broken microphone or spotter at once, or
+     *     report it again.
+     */
+    public void update(boolean wanted, boolean enabled) {
         boolean stop = false;
         boolean start = false;
         long startGeneration = 0;
@@ -206,10 +222,11 @@ public final class WakeWordListener {
                     halt();
                     stop = true;
                 }
-                if (!wanted) {
-                    // A failure is reported again the next time the wake word is wanted.
+                if (!enabled) {
+                    // Turned off: a failure is reported again, and tried at once, when it is turned on again.
                     failureReported = false;
                     retryAt = Long.MIN_VALUE;
+                    lastFailure = "";
                 }
             } else if (running) {
                 if (!microphone.capturing()) {
@@ -263,7 +280,7 @@ public final class WakeWordListener {
         synchronized (this) {
             closed = true;
         }
-        update(false);
+        update(false, false);
     }
 
     /** @return whether the microphone is open for the wake word */
@@ -332,7 +349,8 @@ public final class WakeWordListener {
             return;
         }
         decided = true;
-        if (now < followUpUntil) {
+        // The window holds a sentence that began in it, however long it then takes to be heard.
+        if (startedAt(audio, now) < followUpUntil) {
             followUpUtterance = true;
         } else if (canSpot(now)) {
             owned = new Job(false);
@@ -342,7 +360,7 @@ public final class WakeWordListener {
     }
 
     private void ended(Pcm audio, long now) {
-        boolean followUp = followUpUtterance || (!decided && now < followUpUntil);
+        boolean followUp = followUpUtterance || (!decided && startedAt(audio, now) < followUpUntil);
         Job mine = owned;
         boolean undecided = !decided;
         decided = false;
@@ -351,10 +369,9 @@ public final class WakeWordListener {
         if (followUp) {
             followUpUntil = Long.MIN_VALUE;
             if (job == null) {
-                Job next = new Job(true);
-                next.whole = audio;
-                job = next;
-                transcribe(next);
+                followUp(audio);
+            } else {
+                hold(audio, now);
             }
             return;
         }
@@ -364,6 +381,8 @@ public final class WakeWordListener {
                 next.whole = audio;
                 job = next;
                 spot(next, audio, now);
+            } else if (job != null) {
+                hold(audio, now);
             }
             return;
         }
@@ -372,7 +391,30 @@ public final class WakeWordListener {
             if (mine.heard) {
                 transcribe(mine);
             }
+        } else if (job != null) {
+            hold(audio, now);
         }
+    }
+
+    /**
+     * Keeps the latest utterance that ended while another was still being checked. If that other turns out to be
+     * "Lumen" said alone, this one is the order: "Lumen … raise shields" is not lost to the second or two the check
+     * takes. Anything else drops it.
+     */
+    private void hold(Pcm audio, long now) {
+        held = audio;
+        heldStartedAt = startedAt(audio, now);
+    }
+
+    private void followUp(Pcm audio) {
+        Job next = new Job(true);
+        next.whole = audio;
+        job = next;
+        transcribe(next);
+    }
+
+    private static long startedAt(Pcm audio, long now) {
+        return now - audio.durationMillis();
     }
 
     private boolean canSpot(long now) {
@@ -397,6 +439,7 @@ public final class WakeWordListener {
         }
         if (failure != null) {
             job = null;
+            held = null;
             Throwable cause = unwrap(failure);
             if (cause instanceof CancelToken.CancelledException) {
                 return;
@@ -417,6 +460,7 @@ public final class WakeWordListener {
         spotterFailures = 0;
         if (!Boolean.TRUE.equals(yes)) {
             job = null;
+            held = null;
             return;
         }
         spotting.heard = true;
@@ -444,6 +488,9 @@ public final class WakeWordListener {
         }
         job = null;
         long now = clock.getAsLong();
+        Pcm next = held;
+        long nextStartedAt = heldStartedAt;
+        held = null;
         if (failure != null) {
             if (!(unwrap(failure) instanceof CancelToken.CancelledException)) {
                 events.notice("The wake word could not transcribe that.");
@@ -468,6 +515,10 @@ public final class WakeWordListener {
         if (order.get().isEmpty()) {
             followUpUntil = now + FOLLOW_UP_MILLIS;
             events.awaiting();
+            if (next != null && nextStartedAt < followUpUntil) {
+                followUpUntil = Long.MIN_VALUE;
+                followUp(next);
+            }
         } else {
             events.order(order.get());
         }
@@ -516,6 +567,7 @@ public final class WakeWordListener {
         owned = null;
         followUpUtterance = false;
         followUpUntil = Long.MIN_VALUE;
+        held = null;
     }
 
     private void fail(long now, String reason) {

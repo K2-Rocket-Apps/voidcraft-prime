@@ -153,7 +153,7 @@ With **Enable Wake Word** on (Lumen's settings, Voice), you need not hold B. Abo
 
 - **"Lumen, raise shields."** The words after the name are the order, as if you had said them with push-to-talk.
 - **"Lumen."** On its own, the action bar says Lumen is listening, and whatever you say in the next six seconds is the
-  order.
+  order. You need not wait for the prompt: "Lumen … raise shields", with a pause, works too.
 - **"OK, Lumen, …"** or **"Hey Lumen, …"** works too. The name must come first, after at most two such words.
 
 When it listens:
@@ -165,8 +165,8 @@ When it listens:
 
 Everything happens on your machine. A small keyword model listens for the name (sherpa-onnx's keyword spotter, run as
 its own program outside the game, like Moonshine and Kokoro). When it hears something like "Lumen", Moonshine
-transcribes the sentence. The sentence is used only if it really starts with "Lumen". No audio is sent anywhere, and
-the only file written is a temporary clip each check reads, which is deleted straight after.
+transcribes the sentence. The sentence is used only if it really starts with "Lumen". No audio is sent anywhere. The only audio written is a temporary clip each check reads, which is deleted straight
+after (beside it stays a one-line file naming the keyword).
 
 **The download.** The wake word needs the keyword model, about 6 MB: four files from the model author's ModelScope
 repository, each checked against its published SHA-256. It also needs the speech runtime and Moonshine, if you do not

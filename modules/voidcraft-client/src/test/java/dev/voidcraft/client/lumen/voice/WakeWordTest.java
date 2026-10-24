@@ -68,7 +68,7 @@ class WakeWordTest {
     @Test
     @DisplayName("in the follow-up window the order needs no wake word, and a repeated one is dropped")
     void followUp() {
-        assertEquals("raise shields.", WakeWord.followUp("Raise shields."));
+        assertEquals("Raise shields.", WakeWord.followUp("Raise shields."), "the order keeps its own case");
         assertEquals("raise shields.", WakeWord.followUp("Lumen, raise shields."));
         assertEquals("", WakeWord.followUp("..."));
         assertEquals("", WakeWord.followUp(null));

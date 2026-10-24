@@ -64,8 +64,8 @@ The Moonshine recognizer, the Java Sound capture, the Speaker and the shipboard 
 
 - **Cutting utterances.** `UtteranceDetector`, an energy gate with an adaptive noise floor, cuts the stream into
   utterances. It needs 60 ms of sound to start one and 700 ms of quiet to end it, and keeps 300 ms before the start.
-- **When the spotter runs.** On the first 1.8 s of a long utterance, while the player is still speaking. A short
-  utterance is spotted whole when it ends.
+- **When the spotter runs.** On the first 1.8 s of a long utterance, on a loud frame, while the player is still
+  speaking. An utterance whose speech ends before then is spotted whole when it ends.
 - **Cost of a run.** About 1.0 s of one core and 52 MiB peak, almost all of it the model's load. It decoded 1.3 s of
   audio in 0.1 s (2026-10-24, sherpa-onnx 2.0.0, Linux x64).
 - **In silence.** Nothing runs.
@@ -84,7 +84,12 @@ A detection therefore only earns the utterance a transcription, by the same Moon
 - `lemon`, `looman` and `loomen` also count, because Moonshine wrote "Lemons" for one of the clips.
 - The words after the wake word are the order, and they go to `LumenController.submit(order, spoken = true)`, as a
   push-to-talk transcript does.
-- The wake word alone opens a 6 s window in which the next utterance is the order, with no wake word needed.
+- The wake word alone opens a 6 s window in which the next utterance is the order, with no wake word needed. The
+  window holds an utterance that *began* in it, however long it then takes to be heard.
+- **"Lumen … raise shields."** An utterance that ends while the one before it is still being spotted or transcribed
+  is held (only the latest one). If the one before turns out to be the wake word alone, the held utterance is the
+  order and is transcribed at once. Otherwise it is dropped. Without this, the order said in the second or two the
+  check takes would be lost, and the window would then take the player's next words as the order.
 
 A transcript that is not confirmed is a **false wake**. It is dropped and counted. Three false wakes within a minute
 rest the wake word for 30 s, with one notice. Refusing a real order costs the player one repetition; taking a
@@ -116,7 +121,8 @@ cancels speech as before.
 
 **Failures.**
 
-- A microphone that will not open, or stops, is reported once and retried every 30 s.
+- A microphone that will not open, or stops, is reported once and retried every 30 s. The backoff and the report
+  survive the wake word pausing (for push-to-talk, a step off the ship); only turning the setting off forgets them.
 - A spotter that fails three times in a row closes the capture until it is retried.
 - Turning the setting off, leaving the server and closing the game each close the microphone.
 
@@ -151,13 +157,29 @@ false wakes on real microphones has not been measured (see Verification).
 
 - With the wake word on, the microphone is open the whole time the player is aboard a ship whose computer works. The
   setting says so, and the action bar says so when it opens. Audio never leaves the machine and is never written
-  anywhere except the temporary WAV each run reads, which is deleted when the run ends.
+  anywhere except the temporary WAV each run reads, which is deleted when the run ends. The keyword file the spotter
+  reads (`lumen-wake-keywords.txt`, one line naming the keyword) stays in Lumen's cache directory and holds no audio.
 - The wake word is "Lumen" even when the player renames the computer. A custom wake word would need the model's
   `bpe.model` and a SentencePiece encoder in the client; that is a follow-up, not this change.
 - A noisy room can keep one core busy up to about two thirds of the time, at the 1.5 s gap; a quiet room costs
   nothing. False wakes there rest the wake word for 30 s.
 - No server change, no new packet and no new permission: the order is the player's own words, through the same tool
   calls and station checks as typed or push-to-talk orders.
+
+## Review
+
+An independent review in a separate agent context, by the same model family (AGENTS.md's bar), read the change cold
+and ran the voice tests with plain `javac` and JUnit. It found three tests failing:
+- the detector sent its head during trailing silence;
+- `WakeWordTest.followUp` expected the order lower-cased.
+
+It also found that an order said while the wake word alone was being checked was lost, that every pause reset the
+failure backoff, and that the follow-up window was judged by when an utterance was heard rather than when it began.
+All five were fixed, with tests, and re-run in `./gradlew build`. Two findings were left as they are:
+- a clip the spotter rejects without a process (too short or silent) still uses up the 1.5 s gap, which the
+  detector's 200 ms minimum makes rare;
+- that the Voice tab hides the wake word's status line when Kokoro is missing: checked against the code, the line is
+  drawn whenever the wake word's own files are present, whether or not Kokoro is.
 
 ## Verification
 
@@ -167,11 +189,12 @@ false wakes on real microphones has not been measured (see Verification).
   - `SherpaKeywordSpotterTest`: the command line, the padded WAV and its deletion, the keyword file, parsing,
     failures, cancellation.
   - `WakeWordListenerTest`, the orchestration:
-    - wake and order, a short utterance, the follow-up window and its expiry;
+    - wake and order, a short utterance, the follow-up window, its expiry and a sentence begun inside it;
+    - an order said while the name alone is still being checked, and that held utterance dropped otherwise;
     - a refusal, false wakes and the cooldown;
     - Lumen's own voice and speaking over an utterance;
-    - turning it off, the budget, microphone failure and recovery, a microphone unplugged, spotter failures,
-      shutdown and stale frames.
+    - turning it off, the budget, microphone failure and recovery, the backoff kept across a pause, a microphone
+      unplugged, spotter failures, shutdown and stale frames.
   - `MicrophoneCaptureTest` (streaming), `SpeakerTest` (`speaking()`), `LumenSettingsStoreTest` (the setting and old
     files), `ModelCatalogTest`, `DownloaderTest` and `LocalRuntimeServiceTest` (the model, the allowlist, the wake
     plan).

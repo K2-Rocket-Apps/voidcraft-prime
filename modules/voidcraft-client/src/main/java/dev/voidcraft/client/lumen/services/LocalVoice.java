@@ -125,7 +125,7 @@ public final class LocalVoice implements LumenServices.Voice {
     }
 
     @Override
-    public void wake(boolean wanted) {
+    public void wake(boolean wanted, boolean enabled) {
         WakeWordListener listener;
         synchronized (this) {
             if (wake == null && !wanted) {
@@ -133,8 +133,9 @@ public final class LocalVoice implements LumenServices.Voice {
             }
             listener = wakeListener();
         }
-        // The files are looked for only while it is not listening: twenty times a second is cheap, but needless.
-        listener.update(wanted && (listener.listening() || wakeUnavailable().isEmpty()));
+        // While it listens the files are known to be there. Otherwise they are looked for each tick it is wanted: five
+        // stat calls, cheap enough, and a download that finishes is picked up on the next tick.
+        listener.update(wanted && (listener.listening() || wakeUnavailable().isEmpty()), enabled);
     }
 
     @Override
