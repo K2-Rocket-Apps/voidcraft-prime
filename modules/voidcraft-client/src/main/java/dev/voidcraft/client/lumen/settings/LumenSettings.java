@@ -104,7 +104,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      * @param volume 0.0 to 1.0
      * @param subtitles whether spoken replies are also shown as text
      * @param wakeWord whether saying "Lumen" aboard starts listening, without the push-to-talk key (Issue #522,
-     *     ADR-0138); it keeps the microphone open while the player is aboard a ship whose computer works
+     *     ADR-0139); it keeps the microphone open while the player is aboard a ship whose computer works
      */
     public record Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
             boolean subtitles, boolean wakeWord) {

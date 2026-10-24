@@ -212,7 +212,7 @@ public final class LumenServices {
         Optional<String> subtitle();
 
         /**
-         * What the wake word tells the player (Issue #522, ADR-0138). Called on whichever thread heard it; an
+         * What the wake word tells the player (Issue #522, ADR-0139). Called on whichever thread heard it; an
          * implementation hands each event to the game's thread and does nothing slow.
          */
         interface WakeEvents {

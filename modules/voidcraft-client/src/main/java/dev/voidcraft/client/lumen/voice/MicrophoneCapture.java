@@ -30,7 +30,7 @@ import javax.sound.sampled.TargetDataLine;
  * machine that cannot record. That includes a {@link LinkageError}, which is how a Java runtime without its Java
  * Sound native library answers the first touch of {@link AudioSystem}.
  *
- * <p><b>Continuous capture.</b> The wake word (Issue #522, ADR-0138) listens with {@link #stream(FrameSink)}: the same
+ * <p><b>Continuous capture.</b> The wake word (Issue #522, ADR-0139) listens with {@link #stream(FrameSink)}: the same
  * line and formats, but every read is handed at once, as {@value #TARGET_RATE} Hz mono, to a sink rather than kept,
  * and there is no length limit. Nothing is kept here; the sink decides what is worth holding. A device that fails
  * mid-stream ends the stream, which {@link #capturing()} then reports.

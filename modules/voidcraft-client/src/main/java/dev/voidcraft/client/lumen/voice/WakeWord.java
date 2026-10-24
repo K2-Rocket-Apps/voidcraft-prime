@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The wake word, "Lumen" (Issue #522, ADR-0138): what the keyword spotter listens for, and the second check a
+ * The wake word, "Lumen" (Issue #522, ADR-0139): what the keyword spotter listens for, and the second check a
  * detection must pass before anything is said to Lumen.
  *
  * <p><b>Two stages.</b> The spotter hears sounds, not words, so it also answers to words that begin like "Lumen":
@@ -31,7 +31,7 @@ public final class WakeWord {
      * "LUMEN" ({@code ▁ LU M EN}). {@code :1.5} is the per-token boost and {@code #0.25} the trigger threshold. On 24
      * synthesized utterances (four Kokoro voices), clean and with noise added, that pair heard 21 of the 24 wake
      * words, and it falsely woke only on "luminous", which the transcript check refuses. With the default boost of 1.0
-     * it heard 20 (2026-10-24, ADR-0138).
+     * it heard 20 (2026-10-24, ADR-0139).
      */
     public static final String KEYWORD_LINE = "▁ LU M EN :1.5 #0.25 @LUMEN";
 

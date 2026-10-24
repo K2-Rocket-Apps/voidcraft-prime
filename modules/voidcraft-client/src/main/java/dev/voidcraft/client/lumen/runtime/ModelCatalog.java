@@ -352,7 +352,7 @@ public final class ModelCatalog {
 
     /**
      * The k2-fsa English keyword-spotting zipformer (GigaSpeech, 3.3M parameters) that listens for the wake word
-     * (Issue #522, ADR-0138). Its author, Wei Kang ({@code pkufool} of k2-fsa), publishes it on ModelScope and as
+     * (Issue #522, ADR-0139). Its author, Wei Kang ({@code pkufool} of k2-fsa), publishes it on ModelScope and as
      * {@code sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2} in sherpa-onnx's {@code kws-models} GitHub
      * release. The release is a bzip2 tar, which {@link Archives} does not read, so the three model files and their
      * tokens are fetched one by one from ModelScope at a pinned commit; on 2026-10-24 each one's SHA-256 there matched

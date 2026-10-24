@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Cuts a continuous 16 kHz microphone stream into utterances by loudness, so that the wake word's keyword spotter
- * only runs when somebody has said something (Issue #522, ADR-0138). It is an energy gate, not a speech model: it does
+ * only runs when somebody has said something (Issue #522, ADR-0139). It is an energy gate, not a speech model: it does
  * not know speech from a door, and need not. The spotter and the transcript check decide what was said; this only
  * keeps them from running on silence.
  *

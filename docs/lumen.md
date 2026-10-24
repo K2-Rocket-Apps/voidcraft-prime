@@ -4,7 +4,7 @@ Lumen is the ship's computer: a conversational assistant that reads your ship an
 consoles, controls and server checks a crew uses. It is designed in
 [ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client),
 [ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (whole-ship control and the
-shipboard link) and [ADR-0138](decisions/0138-lumen-wake-word.md) (the wake word).
+shipboard link) and [ADR-0139](decisions/0139-lumen-wake-word.md) (the wake word).
 
 Lumen never has authority of its own. Every action is your own request, from your own station, decided by the server
 exactly as a key press would be. A model only chooses which request to make.
@@ -311,9 +311,9 @@ fit-out's scope.
   - The agent loop against a fake model and fake tools: `LumenAgentTest`.
   - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
     downloads, the credential stores against fake processes, and voice against fake audio.
-  - The wake word ([ADR-0138](decisions/0138-lumen-wake-word.md)): `WakeWordTest`, `UtteranceDetectorTest`,
+  - The wake word ([ADR-0139](decisions/0139-lumen-wake-word.md)): `WakeWordTest`, `UtteranceDetectorTest`,
     `SherpaKeywordSpotterTest` and `WakeWordListenerTest`.
-- **By hand, against the real programs** (ADR-0138 D5): the real keyword spotter and Moonshine on 36 utterances in
+- **By hand, against the real programs** (ADR-0139 D5): the real keyword spotter and Moonshine on 36 utterances in
   four Kokoro voices, clean and with noise added, to choose the keyword's boost and threshold. 21 of 24 wake words
   were heard, and every false wake was "luminous", which the transcript check refuses.
   - The built-in hulls' fit-out (see above).

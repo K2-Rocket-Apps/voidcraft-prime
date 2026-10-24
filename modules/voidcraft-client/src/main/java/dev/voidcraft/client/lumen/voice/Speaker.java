@@ -176,7 +176,7 @@ public final class Speaker {
 
     /**
      * Whether a reply is being made or heard: from {@link #speak} until its last clip has played, been stopped or
-     * failed. The wake word listens to nothing while this holds, so Lumen cannot wake itself (ADR-0138).
+     * failed. The wake word listens to nothing while this holds, so Lumen cannot wake itself (ADR-0139).
      *
      * @return whether a reply is under way
      */

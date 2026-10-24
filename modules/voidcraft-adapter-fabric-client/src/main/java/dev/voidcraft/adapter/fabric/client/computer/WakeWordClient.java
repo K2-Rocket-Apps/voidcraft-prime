@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * The wake word's client half (Issue #522, ADR-0138). Once a client tick it tells the voice runtime whether to listen,
+ * The wake word's client half (Issue #522, ADR-0139). Once a client tick it tells the voice runtime whether to listen,
  * and it hands what the runtime heard to Lumen on the game's thread, as {@link PushToTalk} does.
  *
  * <p>It listens only while all of these hold: the player turned <i>Enable Wake Word</i> on in Lumen's Voice settings;

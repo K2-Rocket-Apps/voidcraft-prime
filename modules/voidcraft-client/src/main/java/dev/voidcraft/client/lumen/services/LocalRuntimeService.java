@@ -49,7 +49,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     public static final String SPEECH = "speech";
 
     /**
-     * The plan id for the wake word (Issue #522, ADR-0138): the keyword-spotting model, with sherpa-onnx's programs and
+     * The plan id for the wake word (Issue #522, ADR-0139): the keyword-spotting model, with sherpa-onnx's programs and
      * the Moonshine recognizer the wake word hands its words to, when either is not already here.
      */
     public static final String WAKE = "wake";

@@ -1,4 +1,4 @@
-# ADR-0138: Lumen's wake word — local keyword spotting, confirmed by the transcript
+# ADR-0139: Lumen's wake word — local keyword spotting, confirmed by the transcript
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the wake-word pull request.
 - **Decision date:** 2026-10-24

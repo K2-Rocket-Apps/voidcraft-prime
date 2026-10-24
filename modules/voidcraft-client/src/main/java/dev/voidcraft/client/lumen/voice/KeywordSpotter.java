@@ -4,7 +4,7 @@ import dev.voidcraft.client.lumen.CancelToken;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Listens for the wake word in one clip, on the player's own machine (Issue #522, ADR-0138). No audio ever leaves the
+ * Listens for the wake word in one clip, on the player's own machine (Issue #522, ADR-0139). No audio ever leaves the
  * machine.
  */
 public interface KeywordSpotter {

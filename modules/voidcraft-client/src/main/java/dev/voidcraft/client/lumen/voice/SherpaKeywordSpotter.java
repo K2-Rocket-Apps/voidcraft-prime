@@ -19,11 +19,11 @@ import java.util.concurrent.Executor;
 
 /**
  * Spots the wake word with the k2-fsa English keyword-spotting zipformer run by sherpa-onnx 2.0.0's
- * {@code sherpa-onnx-keyword-spotter}, a separate process (Issue #522, ADR-0138), exactly as Moonshine and Kokoro run
+ * {@code sherpa-onnx-keyword-spotter}, a separate process (Issue #522, ADR-0139), exactly as Moonshine and Kokoro run
  * (ADR-0136 D10, D11).
  *
  * <p><b>One process a clip.</b> The program reads WAV files and exits. 2.0.0 has no program that reads a stream from
- * its input; its microphone variant opens the device itself through PortAudio, outside Java's control (ADR-0138
+ * its input; its microphone variant opens the device itself through PortAudio, outside Java's control (ADR-0139
  * says why that was not used). A run costs about one second of one core, almost all of it the model's load (measured
  * 2026-10-24: 1.0 s wall, 52 MiB peak, 0.1 s of it decoding 1.3 s of audio), so it is run only on an utterance the
  * {@link UtteranceDetector} cut from the stream, never on silence.

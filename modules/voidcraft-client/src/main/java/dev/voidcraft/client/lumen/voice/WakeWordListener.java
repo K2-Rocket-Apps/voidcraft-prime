@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /**
- * Hands-free Lumen (Issue #522, ADR-0138): while it is wanted, a continuous capture is cut into utterances, an
+ * Hands-free Lumen (Issue #522, ADR-0139): while it is wanted, a continuous capture is cut into utterances, an
  * utterance that may hold the wake word is given to the keyword spotter, and one the spotter hears it in is transcribed
  * and checked by {@link WakeWord}. Only then is the order after the wake word handed on, exactly as push-to-talk hands
  * on what it heard. Everything runs on the player's machine; no audio leaves it.

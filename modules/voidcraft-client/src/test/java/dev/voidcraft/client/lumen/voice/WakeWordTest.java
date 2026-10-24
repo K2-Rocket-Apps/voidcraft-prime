@@ -13,7 +13,7 @@ class WakeWordTest {
     @Test
     @DisplayName("what Moonshine wrote for the synthesized wake words is confirmed, with the order after it")
     void moonshineTranscriptsOfTheWakeWord() {
-        // Every line here is what Moonshine base wrote for a Kokoro clip on 2026-10-24 (ADR-0138).
+        // Every line here is what Moonshine base wrote for a Kokoro clip on 2026-10-24 (ADR-0139).
         assertEquals(Optional.of("rays shields"), WakeWord.order("Lumen rays shields"));
         assertEquals(Optional.of("raised shields."), WakeWord.order("Lumen raised shields."));
         assertEquals(Optional.of("set course for the station."),

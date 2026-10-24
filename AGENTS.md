@@ -307,7 +307,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`LUMEN_EVAL_KEY_FILE`, `LUMEN_EVAL_MODELS`, `LUMEN_EVAL_LOCAL`; not part of `build`) runs four orders against a
   real model and judges them from the simulated ship's state. `python3 scripts/render-computer-blocks.py` rebuilds the
   two blocks' models (`checkComputerBlocks` checks them). Lumen's Voice settings' **Enable Wake Word** (Issue #522,
-  [ADR-0138](docs/decisions/0138-lumen-wake-word.md)) listens for "Lumen" with sherpa-onnx's keyword spotter, on the
+  [ADR-0139](docs/decisions/0139-lumen-wake-word.md)) listens for "Lumen" with sherpa-onnx's keyword spotter, on the
   player's machine and only aboard a ship whose computer works, and confirms it with Moonshine's transcript
   (`WakeWordListener`). See [`docs/lumen.md`](docs/lumen.md).
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact

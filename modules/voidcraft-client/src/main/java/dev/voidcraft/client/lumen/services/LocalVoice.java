@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
  * runtime and its models downloaded (the local runtime's approved download) and a sound device; without either it says
  * which, and nothing else changes.
  *
- * <p><b>The wake word</b> (Issue #522, ADR-0138) is a {@link WakeWordListener} on its own continuous capture, with
+ * <p><b>The wake word</b> (Issue #522, ADR-0139) is a {@link WakeWordListener} on its own continuous capture, with
  * sherpa-onnx's keyword spotter and the same Moonshine recognizer push-to-talk uses. It needs the keyword-spotting
  * model too, which has a download of its own, and it never listens while this voice is speaking.
  */
