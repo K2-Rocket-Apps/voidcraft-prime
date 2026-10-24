@@ -179,9 +179,9 @@ final class ComputerControlPanel {
                 }
                 armed = "";
                 tool = "computer_take_control";
-                arguments = "{\"console\":\"" + row.console() + "\",\"override_automation\":true}";
+                arguments = "{\"console\":\"" + row.console() + "\"}";
                 break;
-            case "YOURS":
+            case "COMPUTER":
                 tool = "computer_release_control";
                 arguments = "{\"console\":\"" + row.console() + "\"}";
                 break;
@@ -208,7 +208,7 @@ final class ComputerControlPanel {
             case "FREE" -> Optional.of(Component.translatable("screen.voidcraft.computer.take"));
             case "AUTOMATION" -> Optional.of(Component.translatable(armed.equals(row.console())
                     ? "screen.voidcraft.computer.confirm" : "screen.voidcraft.computer.override"));
-            case "YOURS" -> Optional.of(Component.translatable("screen.voidcraft.computer.release"));
+            case "COMPUTER" -> Optional.of(Component.translatable("screen.voidcraft.computer.release"));
             default -> Optional.empty();
         };
     }
@@ -216,7 +216,7 @@ final class ComputerControlPanel {
     private static int accent(Row row) {
         return switch (row.state()) {
             case "AUTOMATION" -> 0xFFB347;
-            case "YOURS" -> 0x7CE38B;
+            case "COMPUTER" -> 0x7CE38B;
             default -> HoloChrome.CYAN;
         };
     }
