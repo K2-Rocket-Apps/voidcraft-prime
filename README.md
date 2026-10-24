@@ -20,18 +20,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts from `develop` on 2026-10-20. They drift, so refresh them when merged work moves them
+Snapshot counts from `develop` on 2026-10-20, with the ADR, file, test and verification counts refreshed on
+2026-10-24 for ADR-0136. They drift, so refresh them when merged work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 681 |
-| ADR files | 139, numbered 0001–0135. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,276 production and 1,140 test-source |
-| Test classes (files containing `@Test`) | 1,035 |
+| ADR files | 140, numbered 0001–0136. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,289 production and 1,153 test-source |
+| Test classes (files containing `@Test`) | 1,043 |
 | Block definitions with blockstates | 104. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 23 |
-| Directories under `verification/` | 111 |
+| Directories under `verification/` | 112 |
 | Scripts under `scripts/` | 80 |
 
 | System | State | Evidence |
@@ -321,7 +322,7 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 139 ADR files numbered 0001–0135 — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | 140 ADR files numbered 0001–0136 — the authority on every boundary and status claim |
 | [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
 | [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
 | [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |

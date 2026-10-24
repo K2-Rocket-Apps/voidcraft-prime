@@ -186,10 +186,13 @@ public final class HoloDropdown extends AbstractWidget {
         Font font = Minecraft.getInstance().font;
         HoloDropdownLayout list = layout(screenHeight);
         OptionalInt hovered = list.rowAt(mouseX, mouseY);
+        // Text is batched and drawn when the frame flushes: flushed now, what the screen wrote under the list is
+        // drawn before the list's backing covers it, rather than over the list.
+        graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(0.0f, 0.0f, LIST_Z);
         graphics.fill(list.x() - 1, list.top() - 1, list.x() + list.width() + 1, list.bottom() + 1,
-                HoloChrome.argb(0xE8, 0x08111A));
+                HoloChrome.argb(0xFF, 0x08111A));
         for (int index = 0; index < options.size(); index++) {
             boolean lit = hovered.orElse(-1) == index || index == selected;
             HoloChrome.key(graphics, font, list.x(), list.rowTop(index), list.width(), list.rowHeight(),

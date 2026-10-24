@@ -193,7 +193,8 @@ public final class TowTour {
 
     private static void start(Minecraft client) {
         client.options.hideGui = false;
-        command(client, "voidcraftdev scenario tow");
+        // ADR-0136: a bare "scenario tow" asks a player for its cast; "cast" alone is the tow as written.
+        command(client, "voidcraftdev scenario tow cast");
         phase = Phase.WATCH;
     }
 
