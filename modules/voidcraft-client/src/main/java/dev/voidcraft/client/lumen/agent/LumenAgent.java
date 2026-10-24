@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -30,6 +31,16 @@ import java.util.function.LongSupplier;
  * {@value #MAX_CALLS_PER_TURN} a turn, {@link #MAX_DURATION} of wall time, and {@link #TOOL_TIMEOUT} for one tool's
  * answer. The last round is asked with no tools, so a turn that reaches its limits still ends with words: what was
  * done, and that it stopped.
+ *
+ * <p><b>A busy provider.</b> A model that answers "rate limited" or a server error is asked again at most
+ * {@value #MAX_RETRIES} times a turn, after the wait it asked for, but only when that wait is no longer than
+ * {@link #MAX_RETRY_WAIT} and fits in the turn: a per-minute limit is waited out, and a daily one ends the turn at once
+ * with when it lifts. A free key reaches a per-minute limit in the middle of a multi-step order; without this, the
+ * order would stop half done.
+ *
+ * <p><b>A tool named, not called.</b> A small model sometimes writes "Calling systems_overview" as its answer instead
+ * of calling it. An answer in words that names one of the tools offered, on a round that may still call tools, is not
+ * taken as the answer: the round is asked again, once a turn, with a note to call the tool instead.
  *
  * <p><b>Authority.</b> None here. Each call goes to the server as the speaker's own request, and the server answers it
  * against the speaker's seat; a tool the catalog does not name is answered locally as unknown, without being sent.
@@ -63,9 +74,48 @@ public final class LumenAgent {
     /** The longest thing a player may say in one turn, in characters. */
     public static final int MAX_UTTERANCE_CHARS = 2_000;
 
+    /** The most times one turn asks a busy or rate-limited model again. */
+    public static final int MAX_RETRIES = 2;
+
+    /** The longest wait before asking again; a provider that asks for longer ends the turn. */
+    public static final Duration MAX_RETRY_WAIT = Duration.ofSeconds(30);
+
+    /** The wait when a rate-limited provider does not say how long. */
+    static final Duration RATE_LIMIT_WAIT = Duration.ofSeconds(10);
+
+    /** The wait when a provider's server fails and does not say how long. */
+    static final Duration SERVER_WAIT = Duration.ofSeconds(3);
+
+    /** The most times one turn asks again after an answer that named a tool instead of calling it. */
+    public static final int MAX_REASKS = 1;
+
+    /** Added to the next round's prompt after an answer that named a tool instead of calling it. */
+    static final String CALL_NOTE = "\nYour last answer wrote the name of a tool instead of calling it. Call tools"
+            + " with a tool call, never by writing their names; if the order needs a tool, call it now.";
+
+    /** Waits before a model is asked again. */
+    @FunctionalInterface
+    public interface Pause {
+
+        /** Waits, returning early when the turn is cancelled. */
+        Pause SYSTEM = (millis, cancel) -> {
+            CountDownLatch cancelled = new CountDownLatch(1);
+            cancel.onCancel(cancelled::countDown);
+            cancelled.await(millis, TimeUnit.MILLISECONDS);
+        };
+
+        /**
+         * @param millis how long
+         * @param cancel ends the wait early
+         * @throws InterruptedException when the thread is interrupted
+         */
+        void pause(long millis, CancelToken cancel) throws InterruptedException;
+    }
+
     private final ChatProvider provider;
     private final ToolGateway tools;
     private final LongSupplier clock;
+    private final Pause pause;
 
     /**
      * @param provider the model
@@ -73,9 +123,20 @@ public final class LumenAgent {
      * @param clock milliseconds, for the turn's time budget
      */
     public LumenAgent(ChatProvider provider, ToolGateway tools, LongSupplier clock) {
+        this(provider, tools, clock, Pause.SYSTEM);
+    }
+
+    /**
+     * @param provider the model
+     * @param tools the server's tools
+     * @param clock milliseconds, for the turn's time budget
+     * @param pause waits before a busy model is asked again
+     */
+    public LumenAgent(ChatProvider provider, ToolGateway tools, LongSupplier clock, Pause pause) {
         this.provider = Objects.requireNonNull(provider, "provider");
         this.tools = Objects.requireNonNull(tools, "tools");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.pause = Objects.requireNonNull(pause, "pause");
     }
 
     /** @return the model this agent asks */
@@ -105,6 +166,9 @@ public final class LumenAgent {
         long started = clock.getAsLong();
         int rounds = 0;
         int calls = 0;
+        int retries = 0;
+        int reasks = 0;
+        boolean noteCall = false;
         while (true) {
             if (cancel.cancelled()) {
                 return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
@@ -121,21 +185,46 @@ public final class LumenAgent {
             messages.add(new ChatMessage.System(SystemPrompt.write(briefing) + (lastRound
                     ? "\nThis is your last step for this order: answer in words now, saying what was done and what"
                             + " was not."
-                    : "")));
+                    : noteCall ? CALL_NOTE : "")));
+            noteCall = false;
             messages.addAll(conversation.messages());
-            ChatProvider.Reply reply;
-            try {
-                reply = provider.complete(new ChatProvider.Request(messages,
-                        lastRound ? List.of() : specs(catalog, briefing.offerUnavailable()), MAX_REPLY_TOKENS),
-                        cancel);
-            } catch (ProviderException failed) {
-                if (failed.kind() == ProviderException.Kind.CANCELLED || cancel.cancelled()) {
-                    return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+            ChatProvider.Request request = new ChatProvider.Request(messages,
+                    lastRound ? List.of() : specs(catalog, briefing.offerUnavailable()), MAX_REPLY_TOKENS);
+            ChatProvider.Reply reply = null;
+            while (reply == null) {
+                try {
+                    reply = provider.complete(request, cancel);
+                } catch (ProviderException failed) {
+                    if (failed.kind() == ProviderException.Kind.CANCELLED || cancel.cancelled()) {
+                        return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+                    }
+                    long wait = retries < MAX_RETRIES ? waitBeforeRetry(failed) : -1;
+                    long left = MAX_DURATION.toMillis() - (clock.getAsLong() - started);
+                    if (wait < 0 || wait >= left) {
+                        listener.accept(new AgentEvent.Failed(failed.kind(), failed.getMessage()));
+                        return finish(conversation, listener, AgentEvent.End.FAILED, rounds, calls);
+                    }
+                    retries++;
+                    listener.accept(new AgentEvent.Retrying(failed.kind(), wait, failed.getMessage()));
+                    try {
+                        pause.pause(wait, cancel);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+                    }
+                    if (cancel.cancelled()) {
+                        return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+                    }
                 }
-                listener.accept(new AgentEvent.Failed(failed.kind(), failed.getMessage()));
-                return finish(conversation, listener, AgentEvent.End.FAILED, rounds, calls);
             }
             ChatMessage.Assistant answer = reply.message();
+            if (answer.toolCalls().isEmpty() && !lastRound && reasks < MAX_REASKS
+                    && namesATool(answer.text(), request.tools())) {
+                // Not an answer: it is not kept, shown or spoken, and the round is asked again.
+                reasks++;
+                noteCall = true;
+                continue;
+            }
             if (answer.toolCalls().isEmpty() || lastRound) {
                 // The last round was offered no tools, so whatever it asked for is ignored: it answers in words.
                 AgentEvent.End end = !lastRound ? AgentEvent.End.ANSWERED
@@ -173,6 +262,42 @@ public final class LumenAgent {
                 conversation.append(new ChatMessage.ToolResult(call.id(), call.name(), content));
             }
         }
+    }
+
+    /** Whether words name one of the offered tools (every tool name holds an underscore, which words do not). */
+    static boolean namesATool(String words, List<ChatProvider.ToolSpec> offered) {
+        for (ChatProvider.ToolSpec tool : offered) {
+            String name = tool.name();
+            int at = name.indexOf('_') < 0 ? -1 : words.indexOf(name);
+            while (at >= 0) {
+                int end = at + name.length();
+                boolean before = at == 0 || !isNameChar(words.charAt(at - 1));
+                boolean after = end == words.length() || !isNameChar(words.charAt(end));
+                if (before && after) {
+                    return true;
+                }
+                at = words.indexOf(name, at + 1);
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNameChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    /** How long to wait before asking again after this failure, or -1 when it is not worth asking again. */
+    static long waitBeforeRetry(ProviderException failed) {
+        Duration fallback = switch (failed.kind()) {
+            case RATE_LIMITED -> RATE_LIMIT_WAIT;
+            case SERVER -> SERVER_WAIT;
+            default -> null;
+        };
+        if (fallback == null) {
+            return -1;
+        }
+        Duration wait = failed.retryAfter().orElse(fallback);
+        return wait.isNegative() || wait.compareTo(MAX_RETRY_WAIT) > 0 ? -1 : wait.toMillis();
     }
 
     private AgentEvent.End finish(Conversation conversation, Consumer<AgentEvent> listener, AgentEvent.End end,

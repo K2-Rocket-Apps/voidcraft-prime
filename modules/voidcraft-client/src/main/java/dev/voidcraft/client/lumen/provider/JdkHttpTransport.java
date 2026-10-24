@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -65,7 +66,17 @@ public final class JdkHttpTransport implements HttpTransport {
                 }
                 out.write(buffer, 0, read);
             }
-            return new Response(response.statusCode(), out.toString(StandardCharsets.UTF_8));
+            return new Response(response.statusCode(), out.toString(StandardCharsets.UTF_8),
+                    response.headers().firstValue("Retry-After").flatMap(JdkHttpTransport::seconds));
         }
+    }
+
+    /** {@code Retry-After} as a whole number of seconds; its HTTP-date form is not used by these providers. */
+    static Optional<Duration> seconds(String value) {
+        String digits = value.strip();
+        if (digits.isEmpty() || digits.length() > 6 || !digits.chars().allMatch(Character::isDigit)) {
+            return Optional.empty();
+        }
+        return Optional.of(Duration.ofSeconds(Long.parseLong(digits)));
     }
 }

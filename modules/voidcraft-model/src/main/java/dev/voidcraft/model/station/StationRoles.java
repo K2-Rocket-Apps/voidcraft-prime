@@ -53,8 +53,8 @@ public final class StationRoles {
      * The Computer Station (ADR-0136 D3): the ship computer's own console. It holds {@link CommandDomain#COMMAND} and
      * {@link CommandDomain#VIEWSCREEN} — the Captain's whole-ship systems view and alert overview, the shared viewer,
      * and shipwide announcements — and nothing that flies, fights, routes power or works a beam. It is not a takeover
-     * role, so it makes no console claims: Lumen at this station diagnoses and announces, and the authority to act
-     * stays at the stations that already hold it.
+     * role: it acts on another console only by a yielding claim on a console nobody attends (ADR-0137), which gives way
+     * to any crew member who sits down there and to the Captain's own claims.
      */
     public static final StationRole COMPUTER = new StationRole("voidcraft", "computer");
 

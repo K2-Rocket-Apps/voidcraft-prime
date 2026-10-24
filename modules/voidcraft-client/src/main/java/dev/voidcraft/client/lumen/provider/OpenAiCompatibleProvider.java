@@ -8,6 +8,7 @@ import dev.voidcraft.client.lumen.chat.ToolCall;
 import dev.voidcraft.model.json.JsonParser;
 import dev.voidcraft.model.json.JsonValue;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -251,7 +252,6 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
     private ProviderException failure(HttpTransport.Response response) {
         int status = response.status();
         String said = providerMessage(response.body());
-        String message = describe() + " answered HTTP " + status + (said.isEmpty() ? "." : ": " + said);
         ProviderException.Kind kind;
         if (status == 401 || status == 403) {
             kind = ProviderException.Kind.AUTH;
@@ -262,7 +262,54 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
         } else {
             kind = ProviderException.Kind.REFUSED;
         }
-        return new ProviderException(kind, message);
+        Optional<Duration> retryAfter = status == 429 || status >= 500
+                ? response.retryAfter().or(() -> retryDelay(response.body()))
+                : Optional.empty();
+        // The wait goes before the provider's own words, which are cut short and open with boilerplate.
+        String message = describe() + " answered HTTP " + status
+                + retryAfter.map(wait -> " (try again in " + spoken(wait) + ")").orElse("")
+                + (said.isEmpty() ? "." : ": " + said);
+        return new ProviderException(kind, message, retryAfter);
+    }
+
+    /** Gemini's {@code google.rpc.RetryInfo}, {@code {"error":{"details":[{"retryDelay":"41s"}]}}}, or a list of it. */
+    static Optional<Duration> retryDelay(String body) {
+        JsonValue root;
+        try {
+            root = JsonParser.parse(body, ANSWER);
+        } catch (JsonParser.JsonFormatException notJson) {
+            return Optional.empty();
+        }
+        if (root instanceof JsonValue.Arr list && !list.values().isEmpty()) {
+            root = list.values().get(0);
+        }
+        if (!(root instanceof JsonValue.Obj obj)
+                || !(obj.get("error").orElse(null) instanceof JsonValue.Obj error)
+                || !(error.get("details").orElse(null) instanceof JsonValue.Arr details)) {
+            return Optional.empty();
+        }
+        for (JsonValue detail : details.values()) {
+            Optional<String> delay = detail instanceof JsonValue.Obj info ? info.string("retryDelay")
+                    : Optional.empty();
+            if (delay.isPresent() && delay.get().matches("[0-9]{1,7}(\\.[0-9]{1,9})?s")) {
+                String seconds = delay.get().substring(0, delay.get().length() - 1);
+                return Optional.of(Duration.ofMillis(Math.round(Double.parseDouble(seconds) * 1000.0)));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** A wait as a player reads it: {@code 41 s}, {@code 3 min}, {@code 21 h 8 min}. */
+    static String spoken(Duration wait) {
+        long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
+        if (seconds < 120) {
+            return seconds + " s";
+        }
+        long minutes = (seconds + 59) / 60;
+        if (minutes < 120) {
+            return minutes + " min";
+        }
+        return minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min");
     }
 
     /** The provider's own short error message: {@code {"error":{"message":...}}}, or Gemini's list of those. */

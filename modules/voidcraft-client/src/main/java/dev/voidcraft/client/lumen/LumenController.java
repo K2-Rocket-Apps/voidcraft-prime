@@ -285,6 +285,9 @@ public final class LumenController {
             if (settings.voice().speak()) {
                 speech.speak(replied.text());
             }
+        } else if (event instanceof AgentEvent.Retrying retrying) {
+            log.add(ChatLog.Kind.NOTICE, "The model is busy; asking again in "
+                    + Math.max(1, (retrying.waitMillis() + 999) / 1000) + " s.");
         } else if (event instanceof AgentEvent.Failed failed) {
             log.add(ChatLog.Kind.ERROR, failed.message());
         } else if (event instanceof AgentEvent.Finished finished && finished.end() == AgentEvent.End.CANCELLED) {

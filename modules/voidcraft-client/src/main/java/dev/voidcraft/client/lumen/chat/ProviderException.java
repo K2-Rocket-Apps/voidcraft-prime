@@ -1,6 +1,8 @@
 package dev.voidcraft.client.lumen.chat;
 
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Why a model could not answer, in terms the player can act on. Its message never holds an API key, a request body or a
@@ -31,18 +33,34 @@ public final class ProviderException extends Exception {
     }
 
     private final Kind kind;
+    private final transient Optional<Duration> retryAfter;
 
     /**
      * @param kind what went wrong
      * @param message a short description holding no secret
      */
     public ProviderException(Kind kind, String message) {
+        this(kind, message, Optional.empty());
+    }
+
+    /**
+     * @param kind what went wrong
+     * @param message a short description holding no secret
+     * @param retryAfter how long the provider asked to be left before it is asked again, when it said
+     */
+    public ProviderException(Kind kind, String message, Optional<Duration> retryAfter) {
         super(Objects.requireNonNull(message, "message"));
         this.kind = Objects.requireNonNull(kind, "kind");
+        this.retryAfter = Objects.requireNonNull(retryAfter, "retryAfter");
     }
 
     /** @return what went wrong */
     public Kind kind() {
         return kind;
+    }
+
+    /** @return how long the provider asked to be left before it is asked again, when it said */
+    public Optional<Duration> retryAfter() {
+        return retryAfter;
     }
 }

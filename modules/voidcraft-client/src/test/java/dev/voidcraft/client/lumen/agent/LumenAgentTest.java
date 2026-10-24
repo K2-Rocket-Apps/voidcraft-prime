@@ -14,6 +14,7 @@ import dev.voidcraft.contract.computer.LumenToolEntry;
 import dev.voidcraft.model.computer.ComputerAvailability;
 import dev.voidcraft.model.computer.LumenToolKind;
 import dev.voidcraft.model.computer.LumenToolStatus;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -63,7 +64,11 @@ class LumenAgentTest {
                 if (script.isEmpty()) {
                     throw new ProviderException(ProviderException.Kind.SERVER, "script ran out");
                 }
-                return script.poll().apply(request);
+                try {
+                    return script.poll().apply(request);
+                } catch (Thrown thrown) {
+                    throw thrown.failure;
+                }
             }
 
             @Override
@@ -82,6 +87,25 @@ class LumenAgentTest {
         return request -> new ChatProvider.Reply(new ChatMessage.Assistant("", List.of(calls)), "tool_calls", 0, 0);
     }
 
+    /** Carries a scripted provider failure out of a {@link Function}. */
+    private static final class Thrown extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        final transient ProviderException failure;
+
+        Thrown(ProviderException failure) {
+            this.failure = failure;
+        }
+    }
+
+    private static Function<ChatProvider.Request, ChatProvider.Reply> fails(ProviderException.Kind kind,
+            Optional<Duration> retryAfter) {
+        return request -> {
+            throw new Thrown(new ProviderException(kind, kind + " from the script", retryAfter));
+        };
+    }
+
     private static Function<ChatProvider.Request, ChatProvider.Reply> says(String text) {
         return request -> new ChatProvider.Reply(new ChatMessage.Assistant(text, List.of()), "stop", 0, 0);
     }
@@ -98,8 +122,112 @@ class LumenAgentTest {
                 tool.equals("sensor_contacts") ? LumenToolStatus.OK : LumenToolStatus.APPLIED, body));
     };
 
+    private final List<Long> paused = new ArrayList<>();
+
+    /** Waits on the fake clock, never the real one. */
+    private final LumenAgent.Pause pause = (millis, cancel) -> {
+        paused.add(millis);
+        clock.addAndGet(millis);
+    };
+
     private LumenAgent agent(Deque<Function<ChatProvider.Request, ChatProvider.Reply>> script, ToolGateway tools) {
-        return new LumenAgent(scripted(script), tools, clock::get);
+        return new LumenAgent(scripted(script), tools, clock::get, pause);
+    }
+
+    @Test
+    @DisplayName("a per-minute rate limit in the middle of an order is waited out, and the order is finished")
+    void rateLimitIsWaitedOut() {
+        Deque<Function<ChatProvider.Request, ChatProvider.Reply>> script = new ArrayDeque<>(List.of(
+                calls(call("a", "sensor_contacts", "{}")),
+                fails(ProviderException.Kind.RATE_LIMITED, Optional.of(Duration.ofSeconds(7))),
+                calls(call("b", "navigation_set_target", "{\"contact\":417}")),
+                fails(ProviderException.Kind.SERVER, Optional.empty()),
+                says("Following the corvette.")));
+        AgentEvent.End end = agent(script, ship).run(new Conversation(), "follow it", briefing(false), events::add,
+                CancelToken.NONE);
+        assertEquals(AgentEvent.End.ANSWERED, end);
+        assertEquals(List.of(7_000L, LumenAgent.SERVER_WAIT.toMillis()), paused,
+                "the provider's own wait, then the default for a server error");
+        assertEquals(List.of("sensor_contacts {}", "navigation_set_target {\"contact\":417}"), carried,
+                "nothing is carried twice");
+        assertEquals(2, events.stream().filter(AgentEvent.Retrying.class::isInstance).count());
+        assertTrue(asked.get(1).messages().equals(asked.get(2).messages()), "the same request is asked again");
+    }
+
+    @Test
+    @DisplayName("a daily limit, a third failure and an auth failure each end the turn at once, with no wait")
+    void notWorthAskingAgain() {
+        // Gemini's free tier answered a spent daily limit with retryDelay 76094s (2026-10-24).
+        AgentEvent.End daily = agent(new ArrayDeque<>(List.of(fails(ProviderException.Kind.RATE_LIMITED,
+                Optional.of(Duration.ofSeconds(76_094))))), ship).run(new Conversation(), "scan", briefing(false),
+                events::add, CancelToken.NONE);
+        assertEquals(AgentEvent.End.FAILED, daily);
+        assertTrue(paused.isEmpty());
+
+        AgentEvent.End auth = agent(new ArrayDeque<>(List.of(fails(ProviderException.Kind.AUTH, Optional.empty()))),
+                ship).run(new Conversation(), "scan", briefing(false), events::add, CancelToken.NONE);
+        assertEquals(AgentEvent.End.FAILED, auth);
+        assertTrue(paused.isEmpty());
+
+        AgentEvent.End third = agent(new ArrayDeque<>(List.of(
+                fails(ProviderException.Kind.SERVER, Optional.empty()),
+                fails(ProviderException.Kind.SERVER, Optional.empty()),
+                fails(ProviderException.Kind.SERVER, Optional.empty()),
+                says("never reached"))), ship).run(new Conversation(), "scan", briefing(false), events::add,
+                CancelToken.NONE);
+        assertEquals(AgentEvent.End.FAILED, third);
+        assertEquals(LumenAgent.MAX_RETRIES, paused.size());
+    }
+
+    @Test
+    @DisplayName("an answer that names a tool instead of calling it is asked again once, and is never shown")
+    void toolNamedNotCalled() {
+        // Gemma 4 E2B on a CPU answered "Calling systems_overview for shields." with no tool call (2026-10-24).
+        Deque<Function<ChatProvider.Request, ChatProvider.Reply>> script = new ArrayDeque<>(List.of(
+                says("Calling sensor_contacts for you."),
+                calls(call("a", "sensor_contacts", "{}")),
+                says("One corvette, token 417.")));
+        Conversation conversation = new Conversation();
+        AgentEvent.End end = agent(script, ship).run(conversation, "what's out there?", briefing(false),
+                events::add, CancelToken.NONE);
+        assertEquals(AgentEvent.End.ANSWERED, end);
+        assertEquals(List.of("sensor_contacts {}"), carried);
+        assertTrue(systemPrompt(asked.get(1)).endsWith(LumenAgent.CALL_NOTE), "the round is asked again with a note");
+        assertFalse(systemPrompt(asked.get(2)).contains(LumenAgent.CALL_NOTE), "the note is for one round only");
+        assertEquals(List.of("One corvette, token 417."), events.stream().filter(AgentEvent.Replied.class::isInstance)
+                .map(event -> ((AgentEvent.Replied) event).text()).toList());
+        assertTrue(conversation.messages().stream().noneMatch(message -> message instanceof ChatMessage.Assistant
+                assistant && assistant.text().contains("Calling")), "the narration is not kept");
+
+        events.clear();
+        AgentEvent.End twice = agent(new ArrayDeque<>(List.of(says("Calling sensor_contacts."),
+                says("Use sensor_contacts yourself."))), ship).run(new Conversation(), "scan", briefing(false),
+                events::add, CancelToken.NONE);
+        assertEquals(AgentEvent.End.ANSWERED, twice, "asked again once a turn, then the answer stands");
+        assertTrue(events.stream().anyMatch(event -> event instanceof AgentEvent.Replied replied
+                && replied.text().equals("Use sensor_contacts yourself.")));
+
+        List<ChatProvider.ToolSpec> offered = LumenAgent.specs(catalog, false);
+        assertTrue(LumenAgent.namesATool("Calling sensor_contacts.", offered));
+        assertFalse(LumenAgent.namesATool("The sensor contacts show one corvette.", offered));
+        assertFalse(LumenAgent.namesATool("see sensor_contacts_old", offered), "only a whole name counts");
+        assertFalse(LumenAgent.namesATool("weapons_fire is held at Tactical", offered), "an unoffered tool");
+    }
+
+    private static String systemPrompt(ChatProvider.Request request) {
+        return ((ChatMessage.System) request.messages().get(0)).text();
+    }
+
+    @Test
+    @DisplayName("cancelling during the wait ends the turn without asking again")
+    void cancelDuringTheWait() {
+        CancelToken cancel = new CancelToken();
+        LumenAgent agent = new LumenAgent(scripted(new ArrayDeque<>(List.of(
+                fails(ProviderException.Kind.RATE_LIMITED, Optional.empty()), says("never reached")))), ship,
+                clock::get, (millis, token) -> cancel.cancel());
+        AgentEvent.End end = agent.run(new Conversation(), "scan", briefing(false), events::add, cancel);
+        assertEquals(AgentEvent.End.CANCELLED, end);
+        assertEquals(1, asked.size());
     }
 
     @Test

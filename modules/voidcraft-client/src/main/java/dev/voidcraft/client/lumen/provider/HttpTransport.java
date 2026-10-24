@@ -6,6 +6,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** The one HTTP call a provider makes, behind a seam so every provider is tested without a network. */
 public interface HttpTransport {
@@ -15,11 +16,24 @@ public interface HttpTransport {
      *
      * @param status the HTTP status
      * @param body the body, as UTF-8 text
+     * @param retryAfter how long its {@code Retry-After} header asks a client to wait, when it gives a number of
+     *     seconds
      */
-    record Response(int status, String body) {
+    record Response(int status, String body, Optional<Duration> retryAfter) {
 
         public Response {
             Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(retryAfter, "retryAfter");
+        }
+
+        /**
+         * An answer with no {@code Retry-After}.
+         *
+         * @param status the HTTP status
+         * @param body the body
+         */
+        public Response(int status, String body) {
+            this(status, body, Optional.empty());
         }
     }
 

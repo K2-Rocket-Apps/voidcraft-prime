@@ -287,6 +287,8 @@ tasks.register("lumenLiveEval", Test) {
     environment "LUMEN_EVAL_KEY_FILE", System.getenv("LUMEN_EVAL_KEY_FILE") ?: ""
     environment "LUMEN_EVAL_MODELS", System.getenv("LUMEN_EVAL_MODELS") ?: ""
     environment "LUMEN_EVAL_LOCAL", System.getenv("LUMEN_EVAL_LOCAL") ?: ""
+    environment "LUMEN_EVAL_PAUSE_S", System.getenv("LUMEN_EVAL_PAUSE_S") ?: ""
+    environment "LUMEN_EVAL_LOCAL_THINKING", System.getenv("LUMEN_EVAL_LOCAL_THINKING") ?: ""
     outputs.upToDateWhen { false }
     testLogging {
         events "passed", "failed", "skipped"
@@ -430,10 +432,17 @@ tasks.register("checkCommandChairs", Exec) {
     commandLine "python3", "scripts/render-command-chairs.py", "--check"
 }
 
+tasks.register("checkComputerBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the computer blocks' Blockbench sources differ from scripts/render-computer-blocks.py."
+    commandLine "python3", "scripts/render-computer-blocks.py", "--check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
-    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs")
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
+            tasks.named("checkComputerBlocks")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

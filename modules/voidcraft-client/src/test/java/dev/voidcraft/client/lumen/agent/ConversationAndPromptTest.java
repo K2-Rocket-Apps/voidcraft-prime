@@ -67,6 +67,8 @@ class ConversationAndPromptTest {
         assertTrue(text.contains("spoken aloud"));
         assertTrue(text.contains("use metric  units"), "control characters are stripped from the player's notes");
         assertTrue(text.contains("override_automation only when the speaker has confirmed"));
+        assertTrue(text.contains("FREE, take it at once without asking"), "a live run asked before taking a console");
+        assertTrue(text.contains("systems_overview reads shields"), "a live run said it could not see the shields");
         assertFalse(text.contains("\u0007"));
     }
 }

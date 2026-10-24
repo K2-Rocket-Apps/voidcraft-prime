@@ -9,7 +9,7 @@ import java.util.Objects;
  * so the player sees what the computer did, in order, and why it stopped.
  */
 public sealed interface AgentEvent permits AgentEvent.Thinking, AgentEvent.ToolRequested, AgentEvent.ToolAnswered,
-        AgentEvent.Replied, AgentEvent.Failed, AgentEvent.Finished {
+        AgentEvent.Replied, AgentEvent.Retrying, AgentEvent.Failed, AgentEvent.Finished {
 
     /**
      * Waiting on the model.
@@ -62,6 +62,21 @@ public sealed interface AgentEvent permits AgentEvent.Thinking, AgentEvent.ToolR
 
         public Replied {
             Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
+     * The model was busy or rate limited, and is asked again after a short wait.
+     *
+     * @param kind why it could not answer
+     * @param waitMillis how long until it is asked again
+     * @param message the provider's short description, holding no secret
+     */
+    record Retrying(ProviderException.Kind kind, long waitMillis, String message) implements AgentEvent {
+
+        public Retrying {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(message, "message");
         }
     }
 

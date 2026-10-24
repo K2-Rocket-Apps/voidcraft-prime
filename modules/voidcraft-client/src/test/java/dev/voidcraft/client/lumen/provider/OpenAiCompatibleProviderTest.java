@@ -121,6 +121,40 @@ class OpenAiCompatibleProviderTest {
         assertFalse(offline.getMessage().contains(KEY), "an exception's own text is never passed on");
     }
 
+    @Test
+    @DisplayName("a rate limit says how long it lasts: Gemini's RetryInfo, or a Retry-After header in seconds")
+    void retryAfter() {
+        // The shape of Gemini's answer to a spent free-tier daily limit, as received on 2026-10-24.
+        String daily = "[{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check"
+                + " your plan and billing details.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":["
+                + "{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[]},"
+                + "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"76094s\"}]}}]";
+        ProviderException spent = assertThrows(ProviderException.class, () -> gemini(answering(429, daily), true)
+                .complete(request(List.of(new ChatMessage.User("x"))), CancelToken.NONE));
+        assertEquals(Optional.of(Duration.ofSeconds(76_094)), spent.retryAfter());
+        assertTrue(spent.getMessage().contains("(try again in 21 h 9 min)"), spent.getMessage());
+
+        assertEquals(Optional.of(Duration.ofMillis(41_500)), OpenAiCompatibleProvider.retryDelay(
+                "{\"error\":{\"details\":[{\"retryDelay\":\"41.5s\"}]}}"));
+        assertEquals(Optional.empty(), OpenAiCompatibleProvider.retryDelay("{\"error\":{\"details\":"
+                + "[{\"retryDelay\":\"soon\"}]}}"));
+        assertEquals(Optional.empty(), OpenAiCompatibleProvider.retryDelay("<html>"));
+
+        ProviderException header = assertThrows(ProviderException.class, () -> gemini(
+                (uri, h, b, t, c) -> new HttpTransport.Response(429, "{}", Optional.of(Duration.ofSeconds(12))),
+                true).complete(request(List.of(new ChatMessage.User("x"))), CancelToken.NONE));
+        assertEquals(Optional.of(Duration.ofSeconds(12)), header.retryAfter());
+        assertEquals(Optional.of(Duration.ofSeconds(30)), JdkHttpTransport.seconds(" 30 "));
+        assertEquals(Optional.empty(), JdkHttpTransport.seconds("Wed, 21 Oct 2026 07:28:00 GMT"));
+
+        ProviderException refused = assertThrows(ProviderException.class, () -> gemini(answering(400, daily), true)
+                .complete(request(List.of(new ChatMessage.User("x"))), CancelToken.NONE));
+        assertEquals(Optional.empty(), refused.retryAfter(), "only a rate limit or a server error is waited out");
+        assertEquals("41 s", OpenAiCompatibleProvider.spoken(Duration.ofSeconds(41)));
+        assertEquals("3 min", OpenAiCompatibleProvider.spoken(Duration.ofSeconds(170)));
+        assertEquals("2 h", OpenAiCompatibleProvider.spoken(Duration.ofHours(2)));
+    }
+
     private ProviderException.Kind failure(int status, String body) {
         return assertThrows(ProviderException.class, () -> gemini(answering(status, body), true)
                 .complete(request(List.of(new ChatMessage.User("x"))), CancelToken.NONE)).kind();
