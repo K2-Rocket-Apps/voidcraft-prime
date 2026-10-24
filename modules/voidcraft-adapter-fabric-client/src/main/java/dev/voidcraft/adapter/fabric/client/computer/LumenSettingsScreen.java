@@ -257,6 +257,33 @@ public final class LumenSettingsScreen extends Screen {
         body.add(1, "Runtime: " + runtime.get().status() + "   (* = recommended for this machine)");
     }
 
+    /** The speech runtime's download: shown file by file, fetched only on approval, as a model's is. */
+    private void speechPlan(int left, int y, LumenServices.LocalRuntime runtime) {
+        String speech = "speech";
+        if (!planFor.equals(speech) || plan.isEmpty()) {
+            plan = runtime.plan(speech);
+            planFor = speech;
+        }
+        if (plan.isEmpty()) {
+            return;
+        }
+        long total = plan.stream().mapToLong(LumenServices.LocalRuntime.PlannedFile::bytes).sum();
+        body.add("Speech needs these files (" + megabytes(total) + "), each checked against its published SHA-256:");
+        for (LumenServices.LocalRuntime.PlannedFile file : plan) {
+            body.add("  " + file.name() + " - " + megabytes(file.bytes()) + " from " + file.host() + " ("
+                    + file.licence() + ")");
+        }
+        addRenderableWidget(HoloButton.holo(Component.translatable(download == null
+                ? "screen.voidcraft.lumen_settings.approve_download"
+                : "screen.voidcraft.lumen_settings.cancel_download"), button -> {
+                    if (download != null) {
+                        download.cancel();
+                        return;
+                    }
+                    startDownload(runtime, speech);
+                }).accent(download == null ? 0x7CE38B : 0xFF8A65).bounds(left, y, 320, 20).build());
+    }
+
     private void startDownload(LumenServices.LocalRuntime runtime, String modelId) {
         CancelToken cancel = new CancelToken();
         download = cancel;
@@ -325,6 +352,10 @@ public final class LumenSettingsScreen extends Screen {
         body.add(runtime.flatMap(LumenServices.Voice::unavailable).map(reason -> "Voice is not ready: " + reason)
                 .orElse("Voice runs on this machine, outside the game: speech is transcribed locally and only the"
                         + " words go to your model. Hold B (rebindable) to talk."));
+        Optional<LumenServices.LocalRuntime> local = LumenClient.get().local();
+        if (local.isPresent() && runtime.flatMap(LumenServices.Voice::unavailable).isPresent()) {
+            speechPlan(left, y + 104, local.get());
+        }
     }
 
     private EditBox box(int x, int y, int boxWidth, int max, String value, String hint) {
@@ -390,7 +421,7 @@ public final class LumenSettingsScreen extends Screen {
             case GENERAL -> 62 + 130;
             case CLOUD -> 62 + (settings.cloud().provider() == LumenSettings.CloudProvider.CUSTOM ? 104 : 78);
             case LOCAL -> 62 + 78;
-            case VOICE -> 62 + 104;
+            case VOICE -> 62 + 130;
         };
     }
 

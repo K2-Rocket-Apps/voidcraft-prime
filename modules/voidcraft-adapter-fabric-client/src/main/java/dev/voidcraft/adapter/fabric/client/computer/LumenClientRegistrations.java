@@ -36,6 +36,24 @@ public final class LumenClientRegistrations {
     /** Registers everything once, when the client starts. */
     public static void registerAll() {
         LumenClientNetworking.registerAll();
+        // ADR-0136 D10, D11: the player's machine's runtimes, all outside the game's JVM. The key vault is the
+        // operating system's credential store when it has one; the local runtime and voice start nothing until the
+        // player approves a download and starts them.
+        java.nio.file.Path gameDir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
+        dev.voidcraft.client.lumen.SystemProcessRunner runner = new dev.voidcraft.client.lumen.SystemProcessRunner();
+        dev.voidcraft.client.lumen.services.LocalRuntimeService local =
+                new dev.voidcraft.client.lumen.services.LocalRuntimeService(gameDir, runner,
+                        dev.voidcraft.client.lumen.runtime.HttpTransport.system());
+        java.util.Optional<dev.voidcraft.client.lumen.services.LocalVoice> voice = local.voicePaths()
+                .map(paths -> new dev.voidcraft.client.lumen.services.LocalVoice(paths, runner));
+        LumenClient.get().useServices(new dev.voidcraft.client.lumen.services.OsKeyVault(
+                        dev.voidcraft.client.lumen.secret.CredentialStores.forThisMachine(runner,
+                                local.layout().root())),
+                local, voice.orElse(null));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            local.shutdown();
+            voice.ifPresent(dev.voidcraft.client.lumen.services.LocalVoice::shutdown);
+        });
         // ADR-0136 D12: Lumen raises, aloud if the player wants, the alert cue the HUD's own board raises: at most one
         // per rise in severity, only for the ship the player is aboard, and only while the ship's computer works.
         dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState.setCueSink((cue, kind) ->

@@ -1,0 +1,99 @@
+package dev.voidcraft.client.lumen.services;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.client.lumen.CancelToken;
+import dev.voidcraft.client.lumen.LumenServices;
+import dev.voidcraft.client.lumen.ProcessRunner;
+import dev.voidcraft.client.lumen.runtime.HttpTransport;
+import dev.voidcraft.client.lumen.runtime.ModelCatalog;
+import dev.voidcraft.client.lumen.runtime.Platform;
+import dev.voidcraft.client.lumen.settings.LumenSettings;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The local runtime as Lumen's screens use it: what a download would fetch, and nothing fetched unapproved. */
+class LocalRuntimeServiceTest {
+
+    @TempDir
+    Path gameDir;
+
+    private final HttpTransport noNetwork = request -> {
+        throw new AssertionError("no request may be sent: " + request.uri());
+    };
+    private final ProcessRunner noProcesses = spec -> {
+        throw new AssertionError("no process may be started: " + spec.command());
+    };
+
+    private LocalRuntimeService service() {
+        return new LocalRuntimeService(gameDir, noProcesses, noNetwork);
+    }
+
+    @Test
+    @DisplayName("the speech plan is sherpa-onnx's two wheels and every Kokoro and Moonshine file, with sources")
+    void speechPlan() {
+        Assumptions.assumeTrue(Platform.current().flatMap(ModelCatalog::sherpaBuild).isPresent());
+        List<LumenServices.LocalRuntime.PlannedFile> plan = service().plan(LocalRuntimeService.SPEECH);
+        int expected = 2 + ModelCatalog.KOKORO.files().size() + ModelCatalog.MOONSHINE.files().size();
+        assertEquals(expected, plan.size());
+        assertTrue(plan.stream().anyMatch(file -> file.host().equals("files.pythonhosted.org")));
+        assertTrue(plan.stream().anyMatch(file -> file.name().equals("model.onnx") && file.host().equals(
+                "huggingface.co")));
+        assertTrue(plan.stream().allMatch(file -> file.bytes() > 0 && !file.licence().isBlank()));
+    }
+
+    @Test
+    @DisplayName("a file already present at its published size drops out of the plan")
+    void presentFilesDropOut() throws Exception {
+        ModelCatalog.CatalogFile tokens = ModelCatalog.KOKORO.file("tokens.txt").orElseThrow();
+        // Kokoro and Moonshine each ship a tokens.txt: only Kokoro's is put in place here.
+        assertEquals(2, service().plan(LocalRuntimeService.SPEECH).stream()
+                .filter(file -> file.name().equals("tokens.txt")).count());
+        Path target = service().layout().model(ModelCatalog.KOKORO).resolve("tokens.txt");
+        Files.createDirectories(target.getParent());
+        try (RandomAccessFile file = new RandomAccessFile(target.toFile(), "rw")) {
+            file.setLength(tokens.sizeBytes());
+        }
+        assertEquals(1, service().plan(LocalRuntimeService.SPEECH).stream()
+                .filter(file -> file.name().equals("tokens.txt")).count());
+    }
+
+    @Test
+    @DisplayName("nothing is downloaded that the player was not shown and did not approve")
+    void approvalIsTheList() {
+        LocalRuntimeService runtime = service();
+        ExecutionException refused = assertThrows(ExecutionException.class, () -> runtime.download(
+                LocalRuntimeService.SPEECH, List.of(), (fraction, line) -> { }, new CancelToken())
+                .get(30, TimeUnit.SECONDS));
+        assertTrue(refused.getCause().getMessage().contains("not in the plan you approved"),
+                refused.getCause().getMessage());
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("before anything is downloaded, every model needs a download and nothing runs")
+    void freshMachine() throws Exception {
+        LocalRuntimeService runtime = service();
+        assertEquals(ModelCatalog.languageModels().size(), runtime.models().size());
+        assertTrue(runtime.models().stream().allMatch(model -> model.downloadBytes() > 0));
+        assertEquals("stopped", runtime.status());
+        assertTrue(runtime.endpoint().isEmpty());
+        ExecutionException refused = assertThrows(ExecutionException.class, () -> runtime.start(
+                new LumenSettings.Local(ModelCatalog.GEMMA_4_E2B.id(), false, 0)).get(30, TimeUnit.SECONDS));
+        assertTrue(refused.getCause().getMessage().contains("not installed")
+                || refused.getCause().getMessage().contains("not downloaded"), refused.getCause().getMessage());
+        assertFalse(runtime.hardware().isBlank());
+        runtime.shutdown();
+    }
+}
