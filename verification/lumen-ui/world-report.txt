@@ -1,0 +1,9 @@
+PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
+PASS pinned Loom launch classpath exists
+PASS temporary witness compiles against the real client
+PASS the next launch, a fresh offline profile, carries the settings over: LUMENUI SETTINGS file=C:\Users\kihi2024\voidcraft-prime\.claude\worktrees\agent-a15f1355394271780\build\reports\lumen-ui\client\config\voidcraft-lumen\92f8a523-1476-36c1-a74b-ef7c8b1d0bfd.json name=Nova
+PASS an Endeavour was spawned and found
+FAIL the Computer Station opens at 1920x1080@4
+FAIL the Computer Station opens at 1920x1080@3
+FAIL the Computer Station opens at 1280x720@2
+PASS world client exits

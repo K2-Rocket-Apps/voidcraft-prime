@@ -1,0 +1,60 @@
+# Issue #526 UI part: state at hand-off (stopped on the lead's request)
+
+Branch `worktree-agent-a15f1355394271780`, rebased on `lumen/rework` 00329dc1 (not yet on 88db6d79).
+
+## Done (compiles; pure tests pass)
+
+- **Voidcraft key** on the title screen and pause menu (`client/menu/VoidcraftMenuRegistrations`,
+  `VoidcraftMenuButton`), placed by `client.menu.MenuButtonPlacement` (pure, tested) in the first free slot; re-checked
+  on the first frame in case another mod adds a key later. No Mod Menu, no mixin.
+- **`VoidcraftMenuScreen`**: opaque holo panel, left navigation (Lumen: General, AI, Cloud AI, Local AI, Voice;
+  Accessibility; Controls; About), scrolling page column (`MenuForm`, `VoidcraftMenuLayout` pure + tested), Tab/Enter/
+  Escape, focus scrolls into view, every text line fitted or wrapped (`UiText`), cut lines have the whole text as a
+  tooltip. Holo widgets: `HoloTextField`, `HoloSlider`, `HoloToggle`, existing `HoloDropdown`/`HoloButton`.
+  All of the old `LumenSettingsScreen` logic moved into the pages; `LumenSettingsScreen` is deleted.
+- **Settings before a world**: `LumenClient.settings()` loads on first use keyed by `getUser().getProfileId()`
+  (`ProfileSettingsFile` adopts the newest earlier `<uuid>.json`, by copy); `joined()` uses them. Only the settings
+  part of `LumenClient` changed.
+- **Bridge**: Settings key and setup forms gone from `ComputerStationScreen` and `LumenOverlayScreen`. New shared
+  `StationHeader` (computer name, `view().shipName()`, status parts, "Running:" = COMPUTER-held consoles from
+  `catalog().consoles()`, activity pill LISTENING/THINKING/EXECUTING/SPEAKING/IDLE via `ComputerActivity`).
+  `LumenChatPanel` rewritten on `ChatItems` (pure, tested): conversation in a speaker gutter, TOOL+RESULT folded to one
+  line "tool · values → word" with click-to-expand detail, errors/notices headline + expander, AI-off banner with the
+  "Voidcraft → Lumen" hint. `ComputerControlPanel` reads `catalog().consoles()`, Take/Take over/Hand back call
+  `computer_take_control`/`computer_release_control` with `{"console":...}` only; it folds away (`StationLayout`).
+- `LumenSettings.Local.withModel/withThinking/withThreads` added with the GPU agent's exact signatures; on merge take
+  the GPU agent's `LumenSettings`.
+- Lang: ~250 keys added in `en_us.json`, retired keys removed. `VoidcraftMenuLangKeysTest` covers enum-built keys.
+
+## Real-client evidence (this laptop, hidden window)
+
+`scripts/lumen-ui-smoke.py` + `verification/lumen-ui/LumenUiWitness.java.txt`.
+- **menu phase: all checks PASS** (title + 8 pages at 1920x1080@4/@3/@2 and 1280x720@2, every scroll position
+  audited, 0 failures; Tab walks 14 stops; a name typed on the title-screen menu is saved). Frames I looked at are in
+  `verification/lumen-ui/frames/` (JPEG).
+- **world phase: NOT finished.** Settings carried over to the next launch's fresh profile (PASS) and the Endeavour
+  spawned (PASS), but "the Computer Station opens" FAILED at all three sizes; not yet diagnosed (look at
+  `build/reports/lumen-ui/world.log` for `LUMENUI STATION`; likely the tp/use timing in `station()` or the
+  ship-local origin). So the station, overlay and pause-menu frames were NOT captured or reviewed.
+
+## Not done
+
+- World-phase capture/review of Computer Station, overlay, pause menu (see above). README for `verification/lumen-ui/`.
+- GPU fields not wired (not in this tree): put `advice()/adviceReasons()` in `LumenLocalPage` "This machine" card
+  (then delete `LumenMachine`), `adapters()` there too, backend/device/gpuLayers rows in the "Model" card at the
+  comment after the threads row, `runtimePlan()` into `DownloadPlanRows` for the backend build, `runState()` in the
+  "Runtime" card's status line.
+- Voice-agent fields not wired: chime/acknowledgement toggles and self-test status go in `LumenVoicePage`'s "Spoken
+  replies"/"Listening" cards (comment marks the spot). `Voice.preview()` returns nothing, so the preview result is
+  inferred from `subtitle()`; a real result hook is missing.
+- Full `./gradlew build`, `checkFormat`, `checkArchitectureSources` not yet run after the last edits.
+
+## Commands run
+
+- `.\gradlew.bat classes clientClasses --dependency-verification=lenient --console=plain` (compiles)
+- `.\gradlew.bat :test --tests "dev.voidcraft.client.menu.*" --tests "dev.voidcraft.client.lumen.ui.*" --tests
+  "dev.voidcraft.client.lumen.settings.*" --dependency-verification=lenient` (42 tests, 0 failures, before the
+  StationLayout "running" change; that test was updated but not re-run)
+- `.\gradlew.bat runClient` once (killed) to write Loom's arg file; subproject jars rebuilt with
+  `:voidcraft-<module>:jar` before the world phase (the arg file runs them from `build/subprojects/*/libs`).
+- `python scripts/lumen-ui-smoke.py --phases menu` / `--phases world` (JAVA_HOME = Temurin 17).
