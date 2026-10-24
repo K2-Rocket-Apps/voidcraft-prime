@@ -86,7 +86,8 @@ public final class LumenSettingsStore {
                         .put("voiceId", voice.voiceId())
                         .put("speed", voice.speed())
                         .put("volume", voice.volume())
-                        .put("subtitles", voice.subtitles()).build())
+                        .put("subtitles", voice.subtitles())
+                        .put("wakeWord", voice.wakeWord()).build())
                 .put("persona", JsonValue.object()
                         .put("name", persona.name())
                         .put("tone", persona.tone().id())
@@ -133,7 +134,8 @@ public final class LumenSettingsStore {
                         v.bool("pushToTalk").orElse(voice.pushToTalk()), v.string("voiceId").orElse(voice.voiceId()),
                         v.number("speed").map(BigDecimal::doubleValue).orElse(voice.speed()),
                         v.number("volume").map(BigDecimal::doubleValue).orElse(voice.volume()),
-                        v.bool("subtitles").orElse(voice.subtitles()));
+                        v.bool("subtitles").orElse(voice.subtitles()),
+                        v.bool("wakeWord").orElse(voice.wakeWord()));
             } catch (IllegalArgumentException wrong) {
                 voice = defaults.voice();
             }

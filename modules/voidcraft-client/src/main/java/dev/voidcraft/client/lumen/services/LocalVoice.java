@@ -8,11 +8,13 @@ import dev.voidcraft.client.lumen.voice.AudioAvailability;
 import dev.voidcraft.client.lumen.voice.AudioPlayer;
 import dev.voidcraft.client.lumen.voice.MicrophoneCapture;
 import dev.voidcraft.client.lumen.voice.Pcm;
+import dev.voidcraft.client.lumen.voice.SherpaKeywordSpotter;
 import dev.voidcraft.client.lumen.voice.SherpaKokoroSynthesizer;
 import dev.voidcraft.client.lumen.voice.SherpaMoonshineRecognizer;
 import dev.voidcraft.client.lumen.voice.Speaker;
 import dev.voidcraft.client.lumen.voice.VoiceCatalog;
 import dev.voidcraft.client.lumen.voice.VoiceSettings;
+import dev.voidcraft.client.lumen.voice.WakeWordListener;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +30,10 @@ import java.util.concurrent.Executors;
  * and Kokoro through sherpa-onnx's own programs, outside the game, and playback through Java Sound. It needs the speech
  * runtime and its models downloaded (the local runtime's approved download) and a sound device; without either it says
  * which, and nothing else changes.
+ *
+ * <p><b>The wake word</b> (Issue #522, ADR-0139) is a {@link WakeWordListener} on its own continuous capture, with
+ * sherpa-onnx's keyword spotter and the same Moonshine recognizer push-to-talk uses. It needs the keyword-spotting
+ * model too, which has a download of its own, and it never listens while this voice is speaking.
  */
 public final class LocalVoice implements LumenServices.Voice {
 
@@ -36,17 +42,21 @@ public final class LocalVoice implements LumenServices.Voice {
      *
      * @param recognizer {@code sherpa-onnx-offline}
      * @param synthesizer {@code sherpa-onnx-offline-tts}
+     * @param spotter {@code sherpa-onnx-keyword-spotter}
      * @param libraries the directory holding onnxruntime's library
      * @param kokoro the Kokoro model directory
      * @param moonshine the Moonshine model directory
+     * @param keywordModel the keyword-spotting model directory
      * @param temporary where clips are written while they are worked on
      */
-    public record Paths(Path recognizer, Path synthesizer, Path libraries, Path kokoro, Path moonshine,
-            Path temporary) {
+    public record Paths(Path recognizer, Path synthesizer, Path spotter, Path libraries, Path kokoro, Path moonshine,
+            Path keywordModel, Path temporary) {
 
         public Paths {
             Objects.requireNonNull(recognizer, "recognizer");
             Objects.requireNonNull(synthesizer, "synthesizer");
+            Objects.requireNonNull(spotter, "spotter");
+            Objects.requireNonNull(keywordModel, "keywordModel");
             Objects.requireNonNull(libraries, "libraries");
             Objects.requireNonNull(kokoro, "kokoro");
             Objects.requireNonNull(moonshine, "moonshine");
@@ -61,7 +71,9 @@ public final class LocalVoice implements LumenServices.Voice {
     private final AudioPlayer player;
     private volatile Speaker.Subtitle subtitle;
     private volatile long subtitleShownAt;
-    private Speaker speaker;
+    private volatile Speaker speaker;
+    private volatile WakeEvents wakeEvents;
+    private WakeWordListener wake;
     private SherpaMoonshineRecognizer recognizer;
     private CancelToken transcription = new CancelToken();
 
@@ -91,6 +103,53 @@ public final class LocalVoice implements LumenServices.Voice {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> wakeUnavailable() {
+        // What hearing needs: the spotter and its model, and Moonshine for the words after the name. Not Kokoro.
+        for (Path required : List.of(paths.recognizer(), paths.moonshine().resolve("tokens.txt"), paths.spotter(),
+                paths.keywordModel().resolve("tokens.txt"),
+                paths.keywordModel().resolve("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"))) {
+            if (!Files.exists(required)) {
+                return Optional.of("the wake word's files are not downloaded yet; approve their download in Lumen's"
+                        + " settings (Voice).");
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void useWakeEvents(WakeEvents events) {
+        this.wakeEvents = events;
+    }
+
+    @Override
+    public void wake(boolean wanted, boolean enabled) {
+        WakeWordListener listener;
+        synchronized (this) {
+            if (wake == null && !wanted) {
+                return;
+            }
+            listener = wakeListener();
+        }
+        // While it listens the files are known to be there. Otherwise they are looked for each tick it is wanted: five
+        // stat calls, cheap enough, and a download that finishes is picked up on the next tick.
+        listener.update(wanted && (listener.listening() || wakeUnavailable().isEmpty()), enabled);
+    }
+
+    @Override
+    public synchronized boolean wakeListening() {
+        return wake != null && wake.listening();
+    }
+
+    @Override
+    public String wakeStatus() {
+        WakeWordListener listener;
+        synchronized (this) {
+            listener = wake;
+        }
+        return listener == null ? "off" : listener.status();
     }
 
     @Override
@@ -156,6 +215,13 @@ public final class LocalVoice implements LumenServices.Voice {
 
     /** Stops everything; the game is closing. */
     public void shutdown() {
+        WakeWordListener listener;
+        synchronized (this) {
+            listener = wake;
+        }
+        if (listener != null) {
+            listener.shutdown();
+        }
         transcription.cancel();
         if (speaker != null) {
             speaker.cancel();
@@ -174,6 +240,83 @@ public final class LocalVoice implements LumenServices.Voice {
             });
         }
         return speaker;
+    }
+
+    private synchronized WakeWordListener wakeListener() {
+        if (wake == null) {
+            MicrophoneCapture capture = new MicrophoneCapture(MicrophoneCapture.systemLines(null), runnable -> {
+                Thread thread = new Thread(runnable, "voidcraft-lumen-wake-microphone");
+                thread.setDaemon(true);
+                return thread;
+            });
+            SherpaKeywordSpotter spotter = new SherpaKeywordSpotter(SherpaKeywordSpotter.Config.of(paths.spotter(),
+                    paths.libraries(), paths.keywordModel(), paths.temporary()), runner, work);
+            wake = new WakeWordListener(new WakeWordListener.Microphone() {
+                @Override
+                public AudioAvailability start(MicrophoneCapture.FrameSink sink) {
+                    return capture.stream(sink);
+                }
+
+                @Override
+                public boolean capturing() {
+                    return capture.capturing();
+                }
+
+                @Override
+                public void stop() {
+                    capture.stop();
+                }
+            }, spotter, recognizer(), () -> {
+                Speaker talking = speaker;
+                return talking != null && talking.speaking();
+            }, () -> System.nanoTime() / 1_000_000L, relay());
+        }
+        return wake;
+    }
+
+    /** The listener's events, handed to whoever {@link #useWakeEvents} named, or dropped. */
+    private WakeWordListener.Events relay() {
+        return new WakeWordListener.Events() {
+            @Override
+            public void listening() {
+                WakeEvents to = wakeEvents;
+                if (to != null) {
+                    to.listening();
+                }
+            }
+
+            @Override
+            public void woke() {
+                WakeEvents to = wakeEvents;
+                if (to != null) {
+                    to.woke();
+                }
+            }
+
+            @Override
+            public void awaiting() {
+                WakeEvents to = wakeEvents;
+                if (to != null) {
+                    to.awaiting();
+                }
+            }
+
+            @Override
+            public void order(String text) {
+                WakeEvents to = wakeEvents;
+                if (to != null) {
+                    to.order(text);
+                }
+            }
+
+            @Override
+            public void notice(String text) {
+                WakeEvents to = wakeEvents;
+                if (to != null) {
+                    to.notice(text);
+                }
+            }
+        };
     }
 
     private synchronized SherpaMoonshineRecognizer recognizer() {

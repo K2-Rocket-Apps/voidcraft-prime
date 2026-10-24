@@ -35,7 +35,8 @@ import java.util.concurrent.Executors;
  * needs, their approved download and installation, and {@code llama-server} running outside the game.
  *
  * <p><b>Two kinds of download.</b> A language model needs its {@code llama-server} build and its weights; speech
- * ({@link #SPEECH}) needs sherpa-onnx's programs and the Kokoro and Moonshine models. Each is planned, shown to the
+ * ({@link #SPEECH}) needs sherpa-onnx's programs and the Kokoro and Moonshine models; the wake word ({@link #WAKE})
+ * needs the keyword-spotting model, the same programs and Moonshine. Each is planned, shown to the
  * player file by file, and fetched only after the player approves exactly the files they were shown. Archives are
  * verified, unpacked into the runtime directory and then deleted.
  *
@@ -46,6 +47,12 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     /** The plan id for the speech runtime and its models. */
     public static final String SPEECH = "speech";
+
+    /**
+     * The plan id for the wake word (Issue #522, ADR-0139): the keyword-spotting model, with sherpa-onnx's programs and
+     * the Moonshine recognizer the wake word hands its words to, when either is not already here.
+     */
+    public static final String WAKE = "wake";
 
     /** The context the local model runs with, in tokens. */
     public static final int CONTEXT_TOKENS = 8_192;
@@ -257,8 +264,9 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         }
         ModelCatalog.RuntimeBuild build = sherpa.get();
         return Optional.of(new LocalVoice.Paths(layout.program(build, "sherpa-onnx-offline"),
-                layout.program(build, "sherpa-onnx-offline-tts"), layout.libraries(build),
-                layout.model(ModelCatalog.KOKORO), layout.model(ModelCatalog.MOONSHINE), layout.cache()));
+                layout.program(build, "sherpa-onnx-offline-tts"), layout.program(build, "sherpa-onnx-keyword-spotter"),
+                layout.libraries(build), layout.model(ModelCatalog.KOKORO), layout.model(ModelCatalog.MOONSHINE),
+                layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache()));
     }
 
     /** Stops the server; the game is closing. */
@@ -280,6 +288,13 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                     Optional.empty())));
             ModelCatalog.MOONSHINE.files().forEach(file -> wanted.add(new Wanted(file,
                     layout.model(ModelCatalog.MOONSHINE), Optional.empty())));
+            return wanted;
+        }
+        if (id.equals(WAKE)) {
+            platform.flatMap(ModelCatalog::sherpaBuild).ifPresent(build -> addBuild(wanted, build));
+            for (ModelCatalog.ModelEntry model : List.of(ModelCatalog.MOONSHINE, ModelCatalog.KWS_GIGASPEECH)) {
+                model.files().forEach(file -> wanted.add(new Wanted(file, layout.model(model), Optional.empty())));
+            }
             return wanted;
         }
         Recommendation advice = ModelCatalog.recommend(hardware);

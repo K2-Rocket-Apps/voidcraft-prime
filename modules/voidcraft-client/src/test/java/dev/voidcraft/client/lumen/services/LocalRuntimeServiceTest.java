@@ -54,6 +54,35 @@ class LocalRuntimeServiceTest {
     }
 
     @Test
+    @DisplayName("the wake plan is the keyword model, with the speech runtime and Moonshine only when they are missing")
+    void wakePlan() throws Exception {
+        Assumptions.assumeTrue(Platform.current().flatMap(ModelCatalog::sherpaBuild).isPresent());
+        List<LumenServices.LocalRuntime.PlannedFile> plan = service().plan(LocalRuntimeService.WAKE);
+        assertEquals(2 + ModelCatalog.MOONSHINE.files().size() + ModelCatalog.KWS_GIGASPEECH.files().size(),
+                plan.size());
+        assertTrue(plan.stream().noneMatch(file -> file.name().equals("model.onnx")),
+                "no Kokoro: it hears, not speaks");
+        assertEquals(4, plan.stream().filter(file -> file.host().equals("www.modelscope.cn")).count());
+        // With voice already installed, only the keyword model is left to fetch.
+        ModelCatalog.RuntimeBuild sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild).orElseThrow();
+        for (String program : sherpa.programs().keySet()) {
+            Path path = service().layout().program(sherpa, program);
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "");
+        }
+        for (ModelCatalog.CatalogFile file : ModelCatalog.MOONSHINE.files()) {
+            Path target = service().layout().model(ModelCatalog.MOONSHINE).resolve(file.fileName());
+            Files.createDirectories(target.getParent());
+            try (RandomAccessFile handle = new RandomAccessFile(target.toFile(), "rw")) {
+                handle.setLength(file.sizeBytes());
+            }
+        }
+        assertEquals(ModelCatalog.KWS_GIGASPEECH.files().stream().map(ModelCatalog.CatalogFile::fileName).toList(),
+                service().plan(LocalRuntimeService.WAKE).stream().map(LumenServices.LocalRuntime.PlannedFile::name)
+                        .toList());
+    }
+
+    @Test
     @DisplayName("a file already present at its published size drops out of the plan")
     void presentFilesDropOut() throws Exception {
         ModelCatalog.CatalogFile tokens = ModelCatalog.KOKORO.file("tokens.txt").orElseThrow();
