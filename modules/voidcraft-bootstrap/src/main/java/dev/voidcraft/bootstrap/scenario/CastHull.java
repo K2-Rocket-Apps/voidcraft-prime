@@ -46,10 +46,23 @@ enum CastHull {
     HALCYON(new ShipOption("halcyon", HalcyonHull.SHIP_NAME,
             "single-seat runabout, 23 m: six light shield emitters, light phasers, one Conn seat"),
             HalcyonHull.SHIP_NAME),
+    /** Issue #31's six-deck cascade warship, as {@code dogfight} builds her. */
+    RESOLUTE(new ShipOption("resolute", DogfightScenario.RESOLUTE,
+            "dogfight's cascade warship, six decks: spinal mount, torpedo tube, two shield emitters, every crew"
+                    + " console, a designed Deck 6 power run for damage control"), DogfightScenario.RESOLUTE),
+    /** Issue #171's raider, laid with its mounts level with the point it fights at. */
+    RAIDER(new ShipOption("raider", DogfightScenario.RAIDER,
+            "dogfight's raider: spinal mount and torpedo tube laid on its enemy, four shield emitters, Tactical and"
+                    + " Engineering crew"), DogfightScenario.RAIDER),
     /** The sandbox's Endeavour. */
     ENDEAVOUR(CommandShips.ENDEAVOUR, SandboxScenario.ENDEAVOUR),
     /** The sandbox's USS Strake. */
-    STRAKE(CommandShips.STRAKE, SandboxScenario.STRAKE);
+    STRAKE(CommandShips.STRAKE, SandboxScenario.STRAKE),
+    /**
+     * The USS Tempest (Issue #337): streamed from her generated plan, as the sandbox builds her, so she has no
+     * {@link #blueprint()}; a scenario that casts her builds her with {@code CoscoSandbox.build}.
+     */
+    TEMPEST(CommandShips.TEMPEST, dev.voidcraft.bootstrap.scenario.cosco.HullProfile.TEMPEST.shipKey());
 
     private final ShipOption option;
     private final String shipName;
@@ -111,6 +124,11 @@ enum CastHull {
             case HALCYON -> HalcyonHull.blueprint();
             case ENDEAVOUR -> EndeavourHull.blueprint();
             case STRAKE -> StrakeHull.blueprint();
+            case RESOLUTE -> ScenarioHulls.warship();
+            // Laid on the hull it fights, so its mounts' height is the fight's; this is its stock lay, for its size.
+            case RAIDER -> ScenarioHulls.raider(new ScenarioHulls.RaiderLayout(DogfightScenario.RAIDER_STOCK_LAUNCHER_Y,
+                    0));
+            case TEMPEST -> throw streamed();
         };
     }
 
@@ -129,6 +147,9 @@ enum CastHull {
             case HALCYON -> HalcyonHull.fitted();
             case ENDEAVOUR -> SandboxScenario.fitted();
             case STRAKE -> StrakeHull.fitted();
+            case RESOLUTE -> DogfightScenario.warshipFitted();
+            case RAIDER -> DogfightScenario.raiderFitted();
+            case TEMPEST -> throw streamed();
         };
     }
 
@@ -143,7 +164,24 @@ enum CastHull {
             case TUG -> OptionalInt.of(TowScenario.CORE_CAP_WATTS);
             case ENDEAVOUR -> OptionalInt.of(SandboxScenario.CORE_CAP_WATTS);
             case STRAKE -> OptionalInt.of(SandboxScenario.STRAKE_CORE_CAP_WATTS);
-            case DRONE, CORVETTE, BASTION, HALCYON -> OptionalInt.empty();
+            case RESOLUTE, RAIDER -> OptionalInt.of(DogfightScenario.CORE_CAP_WATTS);
+            // Her capital cores are coolable at their whole rating, as the Halcyon's light one is.
+            case DRONE, CORVETTE, BASTION, HALCYON, TEMPEST -> OptionalInt.empty();
+        };
+    }
+
+    /**
+     * The cell of the hull its damage controller works nearest first: the Resolute's designed Deck 6 power run, or a
+     * hull's breaker, where its trunk is.
+     *
+     * @return the cell, plate-relative
+     */
+    BlockCell repairNear() {
+        return switch (this) {
+            case RESOLUTE -> dev.voidcraft.bootstrap.devcommand.DevCascadeHull.CRITICAL_CONDUIT_CELL;
+            case ENDEAVOUR -> EndeavourHull.BREAKER;
+            case STRAKE -> StrakeHull.BREAKER;
+            case TUG, DRONE, CORVETTE, BASTION, HALCYON, RAIDER, TEMPEST -> new BlockCell(0, 1, 0);
         };
     }
 
@@ -174,15 +212,46 @@ enum CastHull {
      */
     List<ScenarioStep> build(CrewedShip ship, String prefix, int dx, int dz, Blueprint blueprint,
             ScenarioBuild.Fitted fitted, boolean pad) {
+        return build(ship, prefix, dx, dz, blueprint, fitted, pad, BlockFacing.SOUTH);
+    }
+
+    /**
+     * {@link #build(CrewedShip, String, int, int, Blueprint, ScenarioBuild.Fitted, boolean)} with the hull turned so
+     * that her bow faces {@code bow} once she is assembled; the Endeavour and the Strake only, which the sandbox's
+     * builds turn.
+     *
+     * @param ship its crew record
+     * @param prefix put before the labels of any step that is not already its by name
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param blueprint its blocks
+     * @param fitted what discovery must author
+     * @param pad whether it lays its own pad
+     * @param bow where her bow points in the world
+     * @return the setup steps
+     */
+    List<ScenarioStep> build(CrewedShip ship, String prefix, int dx, int dz, Blueprint blueprint,
+            ScenarioBuild.Fitted fitted, boolean pad, BlockFacing bow) {
+        if (bow != BlockFacing.SOUTH && this != ENDEAVOUR && this != STRAKE) {
+            throw new IllegalArgumentException(this + " is only built facing south");
+        }
         return switch (this) {
-            case ENDEAVOUR -> SandboxScenario.endeavour(ship, prefix, dx, dz, BlockFacing.SOUTH, pad, blueprint,
-                    fitted);
-            case STRAKE -> SandboxScenario.strake(ship, prefix, dx, dz, BlockFacing.SOUTH, pad, blueprint, fitted);
+            case ENDEAVOUR -> SandboxScenario.endeavour(ship, prefix, dx, dz, bow, pad, blueprint, fitted);
+            case STRAKE -> SandboxScenario.strake(ship, prefix, dx, dz, bow, pad, blueprint, fitted);
             case HALCYON -> HalcyonHull.build(ship, prefix, dx, dz, blueprint, fitted, pad);
             case TUG, DRONE, CORVETTE, BASTION -> ScenarioBuild.ship(ScenarioLifecycle.SETUP, ship.name(),
                     r -> r.context().requireSite().cell(dx, 1, dz), (r, built) -> built.plateCentre(),
                     (r, built) -> blueprint, fitted);
+            case RESOLUTE -> DogfightScenario.warship(ScenarioLifecycle.SETUP, ship.name(),
+                    r -> r.context().requireSite().cell(dx, 1, dz), 70);
+            case RAIDER -> throw new ScenarioException(ship.name() + " is laid on the hull it fights;"
+                    + " DogfightScenario.raider builds it");
+            case TEMPEST -> throw streamed();
         };
+    }
+
+    private ScenarioException streamed() {
+        return new ScenarioException(shipName + " is streamed from her plan; CoscoSandbox.build builds her");
     }
 
     // ------------------------------------------------------------------ refits

@@ -321,7 +321,7 @@ public final class FleetScenario implements ScenarioDefinition {
     static final int CORVETTE_HEADROOM = 16;
 
     /** The highest y a corvette's plate may be laid at in the arena's dimension. */
-    private static int plateCeiling(ScenarioContext ctx) {
+    static int plateCeiling(ScenarioContext ctx) {
         return ctx.stage().buildLimits(ctx.requireSite().dimension())
                 .map(limits -> limits.maxY() - CORVETTE_HEADROOM)
                 .orElse(Integer.MAX_VALUE);

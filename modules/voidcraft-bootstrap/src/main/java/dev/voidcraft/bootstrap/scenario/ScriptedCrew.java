@@ -372,6 +372,21 @@ public final class ScriptedCrew {
     }
 
     /**
+     * The fire key of the slot one mount is in, by the console's own numbering: on a hull with more than one weapon,
+     * the mount the script means rather than whichever is W1.
+     *
+     * @param gunner the Tactical seat
+     * @param mount the mount to fire
+     * @return what the press came to
+     */
+    public CrewAction fire(CrewSeat gunner, ComponentKey mount) {
+        int slot = dev.voidcraft.domain.firecontrol.ArmamentSlots.slotOf(systems.registry(), gunner.ship(),
+                dev.voidcraft.model.firecontrol.FireMount.WEAPON, mount);
+        return press(gunner, "pressed Fire", TacticalFirePresets.weaponFire(systems.bridge(), gunner.ship(),
+                Math.max(1, slot)));
+    }
+
+    /**
      * One of Tactical's bank keys (ADR-0071), resolved through
      * {@link dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons} exactly as the console's Banks page and
      * its FIRE ALL key resolve them: FIRE ALL BEARING, a torpedo salvo, one bank, or one mount.
