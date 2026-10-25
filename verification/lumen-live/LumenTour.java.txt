@@ -270,7 +270,8 @@ public final class LumenTour {
         }
         phase = Phase.DONE;
         if (FAILURES.isEmpty()) {
-            LOGGER.info("{} DONE {} checks passed", TAG, checks);
+            LOGGER.info("{} {} checks passed", TAG, checks);
+            LOGGER.info("{} DONE", TAG);
         } else {
             LOGGER.error("{} FAILED {} of {} checks: {}", TAG, FAILURES.size(), checks, String.join("; ", FAILURES));
         }
