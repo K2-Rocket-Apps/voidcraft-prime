@@ -191,7 +191,11 @@ final class DevInspections {
         HelmInspector.ShipInspection helm = ctx.helmInspector().inspect(ship);
         lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
                 + " holder=" + helm.holderId() + " " + helm.stick()
-                + " eStop=" + helm.emergencyStop());
+                + " eStop=" + helm.emergencyStop()
+                + " hover=" + helm.assists().hover()
+                + " angularDamping=" + helm.assists().angularDamping()
+                + " linearDamping=" + helm.assists().linearDamping()
+                + " weightSupport=" + helm.assists().weightSupport());
         // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
         // what moves the stick when nobody is pressing a key.
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()

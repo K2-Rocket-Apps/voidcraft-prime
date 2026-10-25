@@ -126,6 +126,32 @@ class HelmSystemTest {
                 1.0, AssistFlags.NONE, false);
     }
 
+    @Test
+    void fighterControlLossKeepsSafeWeightSupportWithoutReplayingHeldInput() {
+        ControlToken token = grant();
+        HelmIntent fighter = new HelmIntent(new ModelVector(0, 1, 1), new ModelVector(0, 0, 1),
+                Optional.empty(), Optional.empty(), 1.0,
+                new AssistFlags(false, false, false, false, false, false, true), false);
+        commands.submitIntent(HelmCommandOrigin.CLIENT, ship, PILOT, token.id(), 1L, fighter, tick)
+                .orElseThrow();
+        commands.disconnect(HelmCommandOrigin.SERVER, PILOT, nextTick()).orElseThrow();
+        HelmIntent released = helm.intentOf(key);
+        assertEquals(ModelVector.ZERO, released.translation());
+        assertEquals(ModelVector.ZERO, released.rotation());
+        assertTrue(released.assists().weightSupport());
+        assertTrue(released.assists().angularDamping());
+        assertTrue(released.assists().linearDamping());
+        assertFalse(released.assists().hover());
+        var demand = helm.solveOne(ship, tick).orElseThrow();
+        assertTrue(demand.supportMetresPerSecondSquared().y() > 0.0,
+                "the no-token path still submits real weight support");
+        ControlToken retaken = grant();
+        assertEquals(released, helm.intentOf(key), "retaking cannot replay a held translation or roll");
+        assertEquals(HelmFaultCode.TOKEN_MISMATCH, commands.submitIntent(HelmCommandOrigin.CLIENT, ship,
+                PILOT, token.id(), 2L, fighter, nextTick()).fault().orElseThrow().code());
+        assertTrue(retaken.id() != token.id());
+    }
+
     @Nested
     @DisplayName("token and origin")
     class TokenAndOrigin {

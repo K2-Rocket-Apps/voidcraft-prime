@@ -60,6 +60,11 @@ public record HelmIntent(
             AssistFlags.HOLD,
             false);
 
+    /** Fighter control loss keeps weight carried and damps rates without levelling the hull. */
+    public static final HelmIntent FIGHTER_HOLD = new HelmIntent(
+            ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(), 0.0,
+            AssistFlags.FIGHTER_HOLD, false);
+
     private static final double AXIS_LIMIT = 1.0;
     private static final double UNIT_TOLERANCE = 1.0e-9;
     /** Maximum admitted world-velocity target length, in m/s. */
@@ -128,7 +133,8 @@ public record HelmIntent(
                 0.0,
                 // In the air the stop keeps her weight carried, and a pilot who then walks away
                 // leaves her holding station rather than falling (ADR-0064 D10).
-                assists.hover() ? AssistFlags.HOLD : AssistFlags.DAMPING,
+                assists.hover() ? AssistFlags.HOLD
+                        : assists.weightSupport() ? AssistFlags.FIGHTER_HOLD : AssistFlags.DAMPING,
                 true);
     }
 

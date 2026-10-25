@@ -38,6 +38,7 @@ public final class SeatCodec {
     private static final int RELEASE = 5;
     private static final int TAKE = 6;
     private static final int CLAIM = 7;
+    private static final int FLIGHT_STICK = 8;
 
     /**
      * @param command a request
@@ -60,6 +61,17 @@ public final class SeatCodec {
                 out.writeByte(stick.pitch());
                 out.writeByte(stick.yaw());
                 out.writeByte(stick.roll());
+            } else if (command instanceof SeatCommand.FlightStick flight) {
+                out.writeByte(FLIGHT_STICK);
+                SeatCommand.Stick stick = flight.stick();
+                out.writeByte(stick.translateX());
+                out.writeByte(stick.translateY());
+                out.writeByte(stick.translateZ());
+                out.writeByte(stick.pitch());
+                out.writeByte(stick.yaw());
+                out.writeByte(stick.roll());
+                out.writeByte((flight.stabilization() ? 1 : 0) | (flight.velocityDamping() ? 2 : 0)
+                        | (flight.brake() ? 4 : 0));
             } else if (command instanceof SeatCommand.Throttle throttle) {
                 out.writeByte(THROTTLE);
                 out.writeShort(throttle.permille());
@@ -110,6 +122,7 @@ public final class SeatCodec {
                 case TAKE -> new SeatCommand.Take();
                 case CLAIM -> new SeatCommand.Claim(constant(SeatPage.values(), in.readUnsignedByte()),
                         flag(in.readUnsignedByte()));
+                case FLIGHT_STICK -> flightStick(in);
                 default -> throw new IllegalArgumentException("unknown seat command kind " + kind);
             };
             if (in.available() > 0) {
@@ -195,6 +208,16 @@ public final class SeatCodec {
             throw new IllegalArgumentException("a flag is 0 or 1");
         }
         return value == 1;
+    }
+
+    private static SeatCommand.FlightStick flightStick(DataInputStream in) throws IOException {
+        SeatCommand.Stick stick = new SeatCommand.Stick(in.readByte(), in.readByte(), in.readByte(),
+                in.readByte(), in.readByte(), in.readByte());
+        int flags = in.readUnsignedByte();
+        if ((flags & ~7) != 0) {
+            throw new IllegalArgumentException("unknown fighter assist flags " + flags);
+        }
+        return new SeatCommand.FlightStick(stick, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
     }
 
     private static void version(DataInputStream in) throws IOException {

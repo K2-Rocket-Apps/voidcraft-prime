@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
+import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -64,6 +65,9 @@ public final class SeatCanopyHud {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         holds(graphics, minecraft, width, height, accessibility, cockpit);
+        String controls = minecraft.font.plainSubstrByWidth(FighterFlightInput.hint().getString(), width - 12);
+        graphics.fill(3, height - 14, Math.min(width - 3, minecraft.font.width(controls) + 9), height - 1, 0xB0000000);
+        graphics.drawString(minecraft.font, controls, 6, height - 12, 0xFFBDEEF2);
         if (!SeatHoloRenderer.lit() || noPower(VsClientShipTransforms.shipCarrying(minecraft.player))) {
             hint(graphics, minecraft, width, height, accessibility, cockpit);
         }

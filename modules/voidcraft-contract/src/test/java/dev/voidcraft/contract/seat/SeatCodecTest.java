@@ -18,6 +18,32 @@ class SeatCodecTest {
     private final SeatCodec codec = new SeatCodec();
 
     @Test
+    void fighterAxesAndIndependentFlagsRoundTripInOneFlagByte() {
+        for (int flags = 0; flags < 8; flags++) {
+            byte[] wire = new byte[] {1, 8, 127, -127, 64, -32, 1, 0, (byte) flags};
+            assertArrayEquals(wire, codec.encode(codec.decodeCommand(wire)));
+        }
+        // The existing stick is still kind 1 with exactly six signed axes.
+        assertArrayEquals(new byte[] {1, 1, 127, -127, 0, 64, -1, 3},
+                codec.encode(new SeatCommand.Stick(127, -127, 0, 64, -1, 3)));
+    }
+
+    @Test
+    void fighterRejectsUnknownFlagBitsInvalidAxesAndWrongLengths() {
+        for (int flags = 8; flags <= 255; flags++) {
+            byte invalid = (byte) flags;
+            assertThrows(IllegalArgumentException.class,
+                    () -> codec.decodeCommand(new byte[] {1, 8, 0, 0, 0, 0, 0, 0, invalid}));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> codec.decodeCommand(new byte[] {1, 8, -128, 0, 0, 0, 0, 0, 7}));
+        assertThrows(IllegalArgumentException.class,
+                () -> codec.decodeCommand(new byte[] {1, 8, 0, 0, 0, 0, 0, 0}));
+        assertThrows(IllegalArgumentException.class,
+                () -> codec.decodeCommand(new byte[] {1, 8, 0, 0, 0, 0, 0, 0, 7, 0}));
+    }
+
+    @Test
     @DisplayName("every seat command round-trips, inside the command byte bound")
     void commandsRoundTrip() {
         List<SeatCommand> commands = List.of(

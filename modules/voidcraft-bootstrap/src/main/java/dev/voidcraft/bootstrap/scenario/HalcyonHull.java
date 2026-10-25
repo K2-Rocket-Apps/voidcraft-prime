@@ -31,7 +31,7 @@ import java.util.Set;
  * The Halcyon-class runabout (ADR-0130, plan §8): a fast, light, single-seat escort flown, fought and run from one
  * Conn seat.
  *
- * <p>Nothing here is a fixture or a stand-in. Every system is an ordinary light-class block (Issue #271, ADR-0070)
+ * <p>Nothing here is a fixture or a stand-in. Every system is an ordinary graded block (Issue #271, ADR-0070)
  * that production discovery authors exactly as it would for a craft built by hand, and every load is fed through
  * conduit the hull routes to it. Her one seat is a {@code voidcraft:conn_seat}, whose role holds every command
  * domain, so one pilot works her helm, weapons, shields, power, sensors and airlock through the ordinary station
@@ -52,9 +52,10 @@ import java.util.Set;
  *       magazines, all facing the bow, so her weapons bear where she points.
  *   <li><b>Nacelles</b> ({@code x = ±5}): structure carrying four of her ten light lift engines. They are hull, not a
  *       warp drive; Voidcraft has none, and the Halcyon claims none.
- *   <li><b>Every axis</b>: two light main engines astern, two reversing thrusters at the bow, a strafing thruster at
- *       each corner, two in the roof, six light shield emitters (one toward each face) and a point-defence mount
- *       aft on the roof; a search array and a survey array in blisters on the chin, both looking forward.
+ *   <li><b>Every axis</b>: two standard directional engines astern, two light reversing engines at the bow,
+ *       a standard strafing engine at each corner, four in the roof, six light shield emitters and a
+ *       point-defence mount aft on the roof; a search array and a survey array in blisters on the chin, both
+ *       looking forward.
  * </ul>
  */
 public final class HalcyonHull {
@@ -203,10 +204,8 @@ public final class HalcyonHull {
                 PointDefenseTypes.MOUNT, 1,
                 SensorTypes.SEARCH_ARRAY, 1,
                 SensorTypes.SURVEY_ARRAY, 1,
-                ThrusterTypes.MAIN_ENGINE, MAIN_ENGINES.size(),
-                ThrusterTypes.LIFT_ENGINE, LIFT_ENGINES.size(),
-                ThrusterTypes.MANEUVERING_THRUSTER,
-                SIDE_THRUSTERS.size() + REVERSE_THRUSTERS.size() + DOWN_THRUSTERS.size(),
+                ThrusterTypes.LIFT_ENGINE, MAIN_ENGINES.size() + LIFT_ENGINES.size()
+                        + SIDE_THRUSTERS.size() + REVERSE_THRUSTERS.size() + DOWN_THRUSTERS.size(),
                 AtmosphereTypes.LIFE_SUPPORT, 1,
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, OUTER_HATCH.size() + INNER_HATCH.size(),
@@ -395,16 +394,18 @@ public final class HalcyonHull {
             for (BlockCell emitter : EMITTERS) {
                 place(emitter, light(ShieldEmitterTypes.EMITTER_BLOCK), null);
             }
-            // The facing is where the exhaust goes (ADR-0046): mains aft, lifts down, the rest outboard.
+            // Fixed directional lift-family engines can contribute to mixed translation/rotation (ADR-0140).
+            // Main engines' alignment cone excludes them on a diagonal request. No nozzle here is a gimbal.
+            // The facing is where the exhaust goes (ADR-0046): forward drive aft, lifts down, the rest outboard.
             for (BlockCell engine : MAIN_ENGINES) {
-                place(engine, light(ThrusterTypes.MAIN_ENGINE_BLOCK), BlockFacing.NORTH);
+                place(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.NORTH);
             }
             for (BlockCell engine : LIFT_ENGINES) {
                 place(engine, light(ThrusterTypes.LIFT_ENGINE_BLOCK), BlockFacing.DOWN);
             }
-            BlockTypeId thruster = light(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK);
+            BlockTypeId thruster = light(ThrusterTypes.LIFT_ENGINE_BLOCK);
             for (BlockCell cell : SIDE_THRUSTERS) {
-                place(cell, thruster, cell.x() < 0 ? BlockFacing.WEST : BlockFacing.EAST);
+                place(cell, ThrusterTypes.LIFT_ENGINE_BLOCK, cell.x() < 0 ? BlockFacing.WEST : BlockFacing.EAST);
             }
             for (BlockCell cell : REVERSE_THRUSTERS) {
                 place(cell, thruster, BlockFacing.SOUTH);

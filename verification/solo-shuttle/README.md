@@ -8,9 +8,12 @@
 One real development client, `Pilot`, joins a real dedicated server over TCP. It flies, fights and leaves the
 Halcyon's Conn seat using only the seat's own keys: no screen is ever opened. Each beat is then judged from the
 server's own output by `scripts/solo-shuttle-judge.py`, with a PASS or FAIL line per assertion.
+Since ADR-0140, it selects the preserved capital profile with a physical F10 key event after boarding;
+the separate fighter smoke qualifies mouse steering and held translation. This legacy axis suite
+continues to test W/S pitch and A/D yaw.
 
 ```
-scripts/solo-shuttle-smoke.sh     # needs JDK 17 and Xvfb; about ten minutes
+scripts/solo-shuttle-smoke.sh     # needs JDK 17, Xvfb, libX11 and libXtst; about ten minutes
 ```
 
 The run writes to `build/reports/solo-shuttle/`:

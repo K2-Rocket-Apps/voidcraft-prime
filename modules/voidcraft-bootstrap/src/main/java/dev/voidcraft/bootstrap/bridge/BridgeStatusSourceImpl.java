@@ -435,6 +435,15 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         if (assists.hover()) {
             mask |= 0x8;
         }
+        if (assists.angularDamping()) {
+            mask |= 0x10;
+        }
+        if (assists.linearDamping()) {
+            mask |= 0x20;
+        }
+        if (assists.weightSupport()) {
+            mask |= 0x40;
+        }
         return mask;
     }
 

@@ -187,6 +187,12 @@ def scannedPaths = [
     // figure in this README is printed by a test that runs on every build rather than pasted from
     // a run someone has to be trusted about. Just the README, this repository's own prose.
     "verification/issue-187-beam-vfx-followups/README.md",
+    "verification/solo-shuttle/SoloPilot.java.txt",
+    "verification/solo-shuttle/README.md",
+    "verification/halcyon-fighter-flight/README.md",
+    "verification/halcyon-fighter-flight/run.py",
+    "verification/halcyon-fighter-flight/judge.py",
+    "verification/halcyon-fighter-flight/FighterPilot.java.txt",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

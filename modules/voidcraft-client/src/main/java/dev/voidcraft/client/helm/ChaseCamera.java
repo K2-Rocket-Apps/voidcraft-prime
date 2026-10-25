@@ -81,7 +81,13 @@ public final class ChaseCamera {
      * @param yaw Minecraft yaw, degrees
      * @param pitch Minecraft pitch, degrees, positive looking down
      * @param distance how far behind her centre it stands, metres
+     * @param roll camera-local positive-Z roll, degrees; capital chase keeps this zero
      */
-    public record Pose(double x, double y, double z, float yaw, float pitch, double distance) {
+    public record Pose(double x, double y, double z, float yaw, float pitch, double distance, float roll) {
+
+        /** Existing capital cameras retain their horizon-stable pose. */
+        public Pose(double x, double y, double z, float yaw, float pitch, double distance) {
+            this(x, y, z, yaw, pitch, distance, 0);
+        }
     }
 }

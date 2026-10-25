@@ -34,8 +34,11 @@ public final class SeatNetworking {
             }
             client.execute(() -> SeatClientState.accept(status));
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                client.execute(() -> SeatClientState.accept(Optional.empty())));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            SeatClientState.accept(Optional.empty());
+            FighterFlightInput.disconnect();
+            SeatChaseView.reset();
+        }));
     }
 
     /**
