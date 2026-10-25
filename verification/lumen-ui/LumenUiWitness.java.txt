@@ -126,6 +126,7 @@ public final class LumenUiWitness implements ClientModInitializer {
             client.setScreen(new TitleScreen());
         }
         world(client);
+        stationTick(client);
         if (resizeAgain > 0 && --resizeAgain == 0) {
             client.options.guiScale().set(pendingScale);
             client.resizeDisplay();
@@ -524,14 +525,28 @@ public final class LumenUiWitness implements ClientModInitializer {
         double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         client.player.connection.sendCommand(String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", feet.x,
                 feet.y, feet.z, yaw, pitch));
-        BlockPos cell = new BlockPos(originX + 5, originY + 2, originZ + 12);
-        Direction face = Direction.WEST;
-        Vec3 hit = Vec3.atCenterOf(cell).add(face.getStepX() * 0.5, 0, 0);
-        client.execute(() -> client.execute(() -> {
-            var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
-                    new BlockHitResult(hit, face, cell, false));
-            LOGGER.info("{} STATION use {} -> {} screen={}", TAG, cell, result,
+        // The server must have the player at the console before the click, or it refuses the use out of reach (while
+        // the client still answers SUCCESS); and the screen opens a tick or more after the server answers.
+        stationCell = new BlockPos(originX + 5, originY + 2, originZ + 12);
+        stationUseIn = 40;
+    }
+
+    private static BlockPos stationCell;
+    private static int stationUseIn;
+    private static int stationReadIn;
+    private static String stationResult = "";
+
+    private static void stationTick(Minecraft client) {
+        if (stationUseIn > 0 && --stationUseIn == 0 && client.player != null) {
+            Direction face = Direction.WEST;
+            Vec3 hit = Vec3.atCenterOf(stationCell).add(face.getStepX() * 0.5, 0, 0);
+            stationResult = String.valueOf(client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(hit, face, stationCell, false)));
+            client.player.swing(InteractionHand.MAIN_HAND);
+            stationReadIn = 10;
+        } else if (stationReadIn > 0 && --stationReadIn == 0) {
+            LOGGER.info("{} STATION use {} -> {} screen={}", TAG, stationCell, stationResult,
                     client.screen == null ? "none" : client.screen.getClass().getSimpleName());
-        }));
+        }
     }
 }

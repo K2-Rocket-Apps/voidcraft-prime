@@ -1,9 +1,32 @@
 PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
 PASS pinned Loom launch classpath exists
 PASS temporary witness compiles against the real client
-PASS the next launch, a fresh offline profile, carries the settings over: LUMENUI SETTINGS file=C:\Users\kihi2024\voidcraft-prime\.claude\worktrees\agent-a15f1355394271780\build\reports\lumen-ui\client\config\voidcraft-lumen\92f8a523-1476-36c1-a74b-ef7c8b1d0bfd.json name=Nova
 PASS an Endeavour was spawned and found
-FAIL the Computer Station opens at 1920x1080@4
-FAIL the Computer Station opens at 1920x1080@3
-FAIL the Computer Station opens at 1280x720@2
+PASS the Computer Station opens at 1920x1080@4: LUMENUI STATION use BlockPos{x=-28665851, y=130, z=12290059} -> SUCCESS screen=ComputerStationScreen
+PASS frame station-1920x1080@4: ComputerStationScreen gui 480x270 scale 4.0 cut 0 failures 0
+PASS frame station-typed-1920x1080@4: ComputerStationScreen gui 480x270 scale 4.0 cut 0 failures 0
+PASS frame station-take-1920x1080@4: ComputerStationScreen gui 480x270 scale 4.0 cut 2 failures 0
+PASS frame station-detail-1920x1080@4: ComputerStationScreen gui 480x270 scale 4.0 cut 2 failures 0
+PASS frame overlay-1920x1080@4: LumenOverlayScreen gui 480x270 scale 4.0 cut 0 failures 0
+PASS frame pause-1920x1080@4: PauseScreen gui 480x270 scale 4.0 cut 0 failures 0
+PASS Voidcraft key on the pause menu at 1920x1080@4
+PASS frame pause-menu-1920x1080@4: VoidcraftMenuScreen gui 480x270 scale 4.0 cut 0 failures 0
+PASS the Computer Station opens at 1920x1080@3: LUMENUI STATION use BlockPos{x=-28665851, y=130, z=12290059} -> SUCCESS screen=ComputerStationScreen
+PASS frame station-1920x1080@3: ComputerStationScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS frame station-typed-1920x1080@3: ComputerStationScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS frame station-take-1920x1080@3: ComputerStationScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS frame station-detail-1920x1080@3: ComputerStationScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS frame overlay-1920x1080@3: LumenOverlayScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS frame pause-1920x1080@3: PauseScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS Voidcraft key on the pause menu at 1920x1080@3
+PASS frame pause-menu-1920x1080@3: VoidcraftMenuScreen gui 640x360 scale 3.0 cut 0 failures 0
+PASS the Computer Station opens at 1280x720@2: LUMENUI STATION use BlockPos{x=-28665851, y=130, z=12290059} -> SUCCESS screen=ComputerStationScreen
+PASS frame station-1280x720@2: ComputerStationScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS frame station-typed-1280x720@2: ComputerStationScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS frame station-take-1280x720@2: ComputerStationScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS frame station-detail-1280x720@2: ComputerStationScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS frame overlay-1280x720@2: LumenOverlayScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS frame pause-1280x720@2: PauseScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS Voidcraft key on the pause menu at 1280x720@2
+PASS frame pause-menu-1280x720@2: VoidcraftMenuScreen gui 640x360 scale 2.0 cut 0 failures 0
 PASS world client exits

@@ -331,6 +331,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   the real sherpa-onnx programs, models, speaker and default microphone, and times every step. On Windows the speech
   runtime's DLLs are put beside its programs (`SherpaInstall`), and `LocalVoice` checks the runtime once a session
   before first use. See [`docs/lumen.md`](docs/lumen.md) ("Testing voice without a microphone").
+- **Lumen in a real client** (Issue #526, [ADR-0140](docs/decisions/0140-every-ship-its-own-computer.md)):
+  `python verification/lumen-live/run.py` flies `LumenTour`: each ship's own computer, an order from the bridge floor,
+  the orders that outlive the speaker, a helmsman taking the Helm back, and a destroyed core, all judged by the
+  server's `inspect` output. `--ai` flies `LumenAiTour` instead, which gives plain-word orders to the local Gemma 4 E4B
+  on the recommended GPU backend. `python scripts/lumen-ui-smoke.py` photographs and audits the Voidcraft menu, the
+  Computer Station, the G overlay and the pause menu at several sizes, in a game directory of its own (build
+  `classes clientClasses jar` first). See [`docs/lumen.md`](docs/lumen.md) ("Real-client checks").
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)

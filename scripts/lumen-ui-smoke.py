@@ -202,6 +202,8 @@ def main():
             return client
 
         phases = args.phases.split(",")
+        # The carry-over check reads the name the menu phase types; a world phase run alone has none to carry.
+        typed_name = "menu" in phases and "LUMEN_GENERAL" in sections
         if "menu" in phases:
             client = launch("menu")
             settings = re.search(r"LUMENUI SETTINGS file=(\S+) name=(\S+)", text(client.log))
@@ -253,9 +255,10 @@ def main():
         if "world" in phases:
             client = launch("world")
             settings = re.search(r"LUMENUI SETTINGS file=(\S+) name=(\S+)", text(client.log))
-            check("the next launch, a fresh offline profile, carries the settings over",
-                  settings is not None and settings.group(2) == "Nova",
-                  settings.group(0) if settings else "no settings line")
+            if typed_name:
+                check("the next launch, a fresh offline profile, carries the settings over",
+                      settings is not None and settings.group(2) == "Nova",
+                      settings.group(0) if settings else "no settings line")
             client.control("size {} {} {}".format(*OWNER), 1.0)
             client.control("world")
             client.wait("LUMENUI WORLD-READY", 900)
@@ -266,7 +269,7 @@ def main():
                 start = client.control("station")
                 client.wait("LUMENUI STATION use", 30, start)
                 time.sleep(3)
-                opened = re.search(r"LUMENUI STATION use \S+ -> (\S+) screen=(\S+)", text(client.log)[start:])
+                opened = re.search(r"LUMENUI STATION use .+? -> (\S+) screen=(\S+)", text(client.log)[start:])
                 if not check("the Computer Station opens at " + tag(size),
                              opened is not None and opened.group(2) == "ComputerStationScreen",
                              opened.group(0) if opened else ""):

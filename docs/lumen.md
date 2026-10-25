@@ -508,6 +508,39 @@ On a moving hull an operator can place the blocks in the ship's own shipyard reg
 Placing the two blocks is the whole retrofit, and the dev-command suite (`bootstrap/devcommand`) was outside the
 fit-out's scope.
 
+## Real-client checks
+
+Three harnesses drive a real development client (Issue #526). None is part of `build`. Each is a `.java.txt` that is
+copied into the client for one run and taken out again afterwards. Run them with no other Gradle work going on.
+
+- **`python verification/lumen-live/run.py`** (`LumenTour`): every ship her own computer, end to end. It spawns the
+  Endeavour and the USS Strake in `voidcraft:space` and orders each by the typed console, so no model is needed. Then
+  it reads back what the server did, from its own `inspect` output. The steps:
+  - an order from the bridge floor raises her shields and holds station, the computer taking Tactical and the Helm;
+  - the Computer Station opens;
+  - her autopilot still holds ten seconds after the player leaves;
+  - the Strake's computer is a different one, with its own empty conversation;
+  - back aboard the Endeavour, her conversation is where it was left;
+  - a helmsman who sits at the Helm takes it back;
+  - with her core destroyed, the computer does nothing.
+
+  It goes through `scripts/client_evidence.py`. On Windows it uses the host display; on Linux, Xvfb. It ends on
+  `LUMENTOUR DONE` or `LUMENTOUR FAILED`, and the screenshots and `client.log` are saved under
+  `build/reports/lumen-live/`.
+- **`python verification/lumen-live/run.py --ai`** (`LumenAiTour`): the same bridge with a real model, the player's
+  local Gemma 4 E4B on the backend the hardware scan recommends. It downloads the `llama-server` build that choice
+  needs if it is missing (the approved plan, SHA-256 checked) and starts the model. Then it gives orders in plain
+  words: "Raise the shields and hold station here.", "How are our shields?", "Follow the drone." Each is judged by
+  what the server did and by whether the answer asked for permission. The model must already be in the game
+  directory's `voidcraft/lumen` folder.
+- **`python scripts/lumen-ui-smoke.py [--phases menu,world] [--sizes 1920x1080@4,1280x720@2] [--sections ...]`**
+  (`verification/lumen-ui/LumenUiWitness.java.txt`): the Voidcraft key on the title screen and the pause menu, every
+  menu page at each size (scrolled through, every frame audited with the client's own font for text that is cut off
+  or overlapping), and, in a world, the Computer Station, the consoles panel, the G overlay and the pause menu. It
+  runs in a game directory of its own under `--out`, never the repository's `run/`. Build first with
+  `./gradlew classes clientClasses jar`: the launch runs the subprojects' jars from `build/subprojects/*/libs`.
+  `report.txt` holds PASS or FAIL per check, and the frames that were reviewed are kept in `verification/lumen-ui/frames/`.
+
 ## What was verified, and how
 
 - **In process, on every build** (`./gradlew build`):
