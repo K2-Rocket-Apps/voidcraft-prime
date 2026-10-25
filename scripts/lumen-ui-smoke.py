@@ -123,7 +123,12 @@ def main():
     parser.add_argument("--phases", default="menu,world")
     parser.add_argument("--visible", action="store_true")
     parser.add_argument("--java", default=shutil.which("java"))
+    parser.add_argument("--sizes", default=",".join(tag(size) for size in MATRIX),
+                        help="window sizes and GUI scales, such as 1920x1080@4,1280x720@2")
+    parser.add_argument("--sections", default=",".join(SECTIONS), help="menu pages, such as LUMEN_VOICE,LUMEN_LOCAL")
     args = parser.parse_args()
+    sizes = [tuple(int(part) for part in re.split(r"[x@]", size)) for size in args.sizes.split(",")]
+    sections = args.sections.split(",")
     out = args.out.resolve()
     game_dir = out / "client"
     game_dir.mkdir(parents=True, exist_ok=True)
@@ -200,7 +205,7 @@ def main():
         if "menu" in phases:
             client = launch("menu")
             settings = re.search(r"LUMENUI SETTINGS file=(\S+) name=(\S+)", text(client.log))
-            for size in MATRIX:
+            for size in sizes:
                 client.control("size {} {} {}".format(*size), 1.0)
                 client.control("title", 2.0)
                 captured(client, "title-" + tag(size))
@@ -210,15 +215,22 @@ def main():
                 start = client.control("press-voidcraft", 1.0)
                 check("the Voidcraft key opens the menu at " + tag(size),
                       "screen=VoidcraftMenuScreen" in text(client.log)[start:])
-                for section in SECTIONS:
+                for section in sections:
                     client.control("page " + section, 0.6)
                     name = "menu-" + section.lower() + "-" + tag(size)
                     audited(client, name)
                     captured(client, name)
                     if size == OWNER:
-                        client.control("scroll 100000", 0.5)
-                        captured(client, name + "-end")
+                        # The whole page at the owner's GUI, a column's height at a time.
+                        for step in range(1, 6):
+                            client.control("scroll 180", 0.5)
+                            captured(client, f"{name}-{step}")
                         client.control("scroll -100000", 0.3)
+            if "LUMEN_GENERAL" not in sections:
+                client.stop()
+                check("menu client exits", client.process.poll() is not None)
+                phases = [phase for phase in phases if phase != "menu"]
+        if "menu" in phases:
             client.control("size {} {} {}".format(*OWNER), 1.0)
             client.control("page LUMEN_GENERAL", 0.6)
             start = client.control("tab 1", 0.2)

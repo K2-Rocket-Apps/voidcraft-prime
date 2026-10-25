@@ -64,7 +64,8 @@ final class LumenCloudPage implements MenuPage {
      * @return its name, as the page shows it
      */
     static Component providerName(LumenSettings.CloudProvider provider) {
-        return Component.translatable("screen.voidcraft.menu.cloud.provider." + provider.name().toLowerCase(Locale.ROOT));
+        return Component.translatable("screen.voidcraft.menu.cloud.provider."
+                + provider.name().toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -169,8 +170,8 @@ final class LumenCloudPage implements MenuPage {
         if (has == null) {
             return Component.translatable("screen.voidcraft.menu.cloud.key.looking", where);
         }
-        return Component.translatable(has ? "screen.voidcraft.menu.cloud.key.yes" : "screen.voidcraft.menu.cloud.key.no",
-                where);
+        return Component.translatable(has ? "screen.voidcraft.menu.cloud.key.yes"
+                : "screen.voidcraft.menu.cloud.key.no", where);
     }
 
     private void saveKey(String account) {
