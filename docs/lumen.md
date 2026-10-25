@@ -589,6 +589,14 @@ copied into the client for one run and taken out again afterwards. Run them with
   words: "Raise the shields and hold station here.", "How are our shields?", "Follow the drone." Each is judged by
   what the server did and by whether the answer asked for permission. The model must already be in the game
   directory's `voidcraft/lumen` folder.
+  - **Result (2026-10-25), on this laptop:** 10/10, with E4B fully on the RTX 4070 (43/43 layers on Vulkan0) and the
+    shields started down. Both orders were carried out (the server held the shields up and the station), the shields
+    were reported as they stood, and the drone was followed in one call (`autopilot_order` with its `contact_token`).
+  - **Earlier runs** of the same model found the two failures the agent now guards against.
+    - It answered with no tool call ("Shields are being raised.") or after reading only ("I am now ordering the ship
+      to follow it.").
+    - The guard (`ActionClaims`) catches such an answer and never shows it as done. The round asked again must call a
+      tool (`tool_choice: required`), and an answer that still claims it is marked "No command was sent."
 - **`python scripts/lumen-ui-smoke.py [--phases menu,checks,world] [--sizes 1920x1080@4,1280x720@2] [--sections ...]`**
   (`verification/lumen-ui/LumenUiWitness.java.txt`): the Voidcraft key on the title screen and the pause menu, every
   menu page at each size (scrolled through, every frame audited with the client's own font for text that is cut off

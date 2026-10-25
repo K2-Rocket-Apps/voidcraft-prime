@@ -119,8 +119,10 @@ public final class ConsoleTools {
                 tool("autopilot_order", "Give the Helm's autopilot an order. off releases it; hold keeps station"
                         + " where she is; cruise keeps going ahead; goto flies to world coordinates x y z; approach"
                         + " closes to a standoff from the Helm's selected contact and stops; follow keeps that standoff"
-                        + " as it moves; orbit circles it. approach, follow and orbit need navigation_set_target"
-                        + " first. The ship flies there under her own engines; progress is in autopilot_status.",
+                        + " as it moves; orbit circles it. For approach, follow and orbit give contact_token (from"
+                        + " sensor_contacts) to steer on that contact in this one call, or leave it out to keep the"
+                        + " Helm's selected contact. The ship flies there under her own engines; progress is in"
+                        + " autopilot_status.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("mode", "the order", List.of("off", "hold", "cruise", "goto", "approach",
                                         "follow", "orbit"), true)
@@ -131,9 +133,29 @@ public final class ConsoleTools {
                                         AutopilotOrder.MIN_STANDOFF_METRES, AutopilotOrder.MAX_STANDOFF_METRES, false)
                                 .number("aspect_deg", "follow/orbit: bearing off the target, positive to port",
                                         -180, 180, false)
+                                .integer("contact_token", "approach/follow/orbit: the contact's token from this"
+                                        + " station's own list; selects it for the Helm first", 1, Long.MAX_VALUE,
+                                        false)
                                 .build(),
-                        c -> submit(StationCommandKinds.NAV_SET_AUTOPILOT, CommandTarget.NONE,
-                                new CommandPayload.AutopilotPayload(order(c)))),
+                        c -> {
+                            ConsoleActionTool.Plan order = submit(StationCommandKinds.NAV_SET_AUTOPILOT,
+                                    CommandTarget.NONE, new CommandPayload.AutopilotPayload(order(c)));
+                            OptionalLong token = optionalLong(c, "contact_token");
+                            if (token.isEmpty()) {
+                                return order;
+                            }
+                            String mode = c.arguments().string("mode").orElse("");
+                            if (!List.of("approach", "follow", "orbit").contains(mode)) {
+                                throw new IllegalArgumentException("'contact_token' goes with approach, follow or"
+                                        + " orbit");
+                            }
+                            // The Helm's selection first, then the order that steers on it: two key presses at
+                            // the Helm, one call for the model (ADR-0141 D6).
+                            return new ConsoleActionTool.Plan.Sequence(List.of(
+                                    (ConsoleActionTool.Plan.Submit) submit(StationCommandKinds.NAV_SET_TARGET,
+                                            CommandTarget.NONE, new CommandPayload.NavTargetPayload(token)),
+                                    (ConsoleActionTool.Plan.Submit) order));
+                        }),
                 // --- Tactical: weapons and shields ---
                 tool("weapons_designate", "Designate a contact for fire control by its token from this station's own"
                         + " contact list, optionally aiming at one of its known subsystems. A lock follows from the"

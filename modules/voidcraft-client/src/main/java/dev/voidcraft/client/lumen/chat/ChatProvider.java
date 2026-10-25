@@ -33,8 +33,10 @@ public interface ChatProvider {
      * @param messages the conversation so far, system message first
      * @param tools the tools it may call now
      * @param maxTokens the longest answer
+     * @param mustCallTool whether the answer must be a tool call (the agent asks this after an answer that said
+     *     something was done when nothing was)
      */
-    record Request(List<ChatMessage> messages, List<ToolSpec> tools, int maxTokens) {
+    record Request(List<ChatMessage> messages, List<ToolSpec> tools, int maxTokens, boolean mustCallTool) {
 
         public Request {
             messages = List.copyOf(messages);
@@ -42,6 +44,17 @@ public interface ChatProvider {
             if (maxTokens <= 0) {
                 throw new IllegalArgumentException("maxTokens must be positive");
             }
+        }
+
+        /**
+         * A request the model may answer in words or with tool calls.
+         *
+         * @param messages the conversation so far, system message first
+         * @param tools the tools it may call now
+         * @param maxTokens the longest answer
+         */
+        public Request(List<ChatMessage> messages, List<ToolSpec> tools, int maxTokens) {
+            this(messages, tools, maxTokens, false);
         }
     }
 
