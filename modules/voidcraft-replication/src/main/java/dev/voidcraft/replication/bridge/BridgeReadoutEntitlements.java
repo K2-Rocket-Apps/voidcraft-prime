@@ -48,12 +48,41 @@ public final class BridgeReadoutEntitlements {
      */
     public static List<BridgeReadoutCoordinator.Observer> observersOf(
             StationProtocol stations, ShipKey ship, LongPredicate online) {
+        return observersOf(stations, ship, online, session -> false, (session, on) -> java.util.Set.of());
+    }
+
+    /**
+     * The entitled observers for one ship, the ship computers' own seats among them (ADR-0141 D5).
+     *
+     * <p>A ship computer's seat is a server seat with no screen, so nothing is sent to it; its readouts go only to the
+     * computer's tap, which is what her computer reads. It is entitled to the detail of every domain its role grants or
+     * a console claim it holds lends it: a seat that can command a console is told what that console shows, which is
+     * the rule this channel already applies to every seat (see below), and no more.
+     *
+     * @param stations the authoritative station protocol
+     * @param ship the ship being projected
+     * @param online whether an actor id currently has a live connection
+     * @param computerSeat true for a ship computer's own seat
+     * @param claimed the domains a session holds on a ship by console claim
+     * @return one observer per entitled seat, empty when none is
+     */
+    public static List<BridgeReadoutCoordinator.Observer> observersOf(StationProtocol stations, ShipKey ship,
+            LongPredicate online, java.util.function.Predicate<StationSession> computerSeat,
+            java.util.function.BiFunction<dev.voidcraft.model.station.SessionKey, ShipKey,
+                    java.util.Set<CommandDomain>> claimed) {
         Objects.requireNonNull(stations, "stations");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(online, "online");
+        Objects.requireNonNull(computerSeat, "computerSeat");
+        Objects.requireNonNull(claimed, "claimed");
         StationPermissions permissions = stations.permissions();
         List<BridgeReadoutCoordinator.Observer> observers = new ArrayList<>();
         for (StationSession session : stations.sessionsOf(ship)) {
+            if (session.state() == SessionState.OPEN && computerSeat.test(session)) {
+                java.util.Set<CommandDomain> lent = claimed.apply(session.key(), ship);
+                observers.add(observer(session, permissions, lent));
+                continue;
+            }
             // A server seat has no screen (task #53): a seat in an online player's name would otherwise be a
             // second observer for that player at the same station, and their console would show both.
             if (session.state() != SessionState.OPEN || session.serverSeat() || !online.test(session.actor().value())) {
@@ -74,19 +103,26 @@ public final class BridgeReadoutEntitlements {
             // The relation is therefore always OWNER on this path, which means the projectors'
             // own relation gate never refuses in production. What refuses a non-crew observer is
             // this method: they are not in the frame at all.
-            observers.add(new BridgeReadoutCoordinator.Observer(
-                    session.actor().value(),
-                    session.station(),
-                    ObserverRelation.OWNER,
-                    permissions.allows(session.role(), CommandDomain.FLIGHT),
-                    permissions.allows(session.role(), CommandDomain.POWER),
-                    permissions.allows(session.role(), CommandDomain.DAMAGE_CONTROL),
-                    permissions.allows(session.role(), CommandDomain.SHIELDS),
-                    permissions.allows(session.role(), CommandDomain.WEAPONS),
-                    permissions.allows(session.role(), CommandDomain.SENSORS),
-                    permissions.allows(session.role(), CommandDomain.COMMAND),
-                    permissions.allows(session.role(), CommandDomain.TRACTOR)));
+            observers.add(observer(session, permissions, java.util.Set.of()));
         }
         return List.copyOf(observers);
+    }
+
+    private static BridgeReadoutCoordinator.Observer observer(StationSession session, StationPermissions permissions,
+            java.util.Set<CommandDomain> lent) {
+        java.util.function.Predicate<CommandDomain> allows = domain -> permissions.allows(session.role(), domain)
+                || lent.contains(domain);
+        return new BridgeReadoutCoordinator.Observer(
+                session.actor().value(),
+                session.station(),
+                ObserverRelation.OWNER,
+                allows.test(CommandDomain.FLIGHT),
+                allows.test(CommandDomain.POWER),
+                allows.test(CommandDomain.DAMAGE_CONTROL),
+                allows.test(CommandDomain.SHIELDS),
+                allows.test(CommandDomain.WEAPONS),
+                allows.test(CommandDomain.SENSORS),
+                allows.test(CommandDomain.COMMAND),
+                allows.test(CommandDomain.TRACTOR));
     }
 }

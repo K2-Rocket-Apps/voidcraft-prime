@@ -517,7 +517,55 @@ public final class Downloader {
         }
     }
 
-    private boolean verifiedInPlace(ModelCatalog.CatalogFile file, Path target, CancelToken cancel)
+    /** What is known of a file without reading it. */
+    public enum Presence {
+        /** Absent, or not its published size. */
+        MISSING,
+        /** Its published size, and recorded as verified at its present size and modification time. */
+        VERIFIED,
+        /** Its published size, but not verified as it is now: only hashing it says whether it is the file. */
+        UNVERIFIED
+    }
+
+    /**
+     * Says what is known of a file from its size and its {@code .verified} record alone: cheap enough for a screen,
+     * which must never hash a 4.6 GB model while it draws.
+     *
+     * @param file the catalog's file
+     * @param target where it belongs
+     * @return what is known
+     */
+    public static Presence presence(ModelCatalog.CatalogFile file, Path target) {
+        try {
+            if (!Files.isRegularFile(target) || Files.size(target) != file.sizeBytes()) {
+                return Presence.MISSING;
+            }
+            Path marker = target.resolveSibling(file.fileName() + VERIFIED_SUFFIX);
+            if (Files.isRegularFile(marker)
+                    && Files.readString(marker, StandardCharsets.US_ASCII).trim().equals(markerText(file, target))) {
+                return Presence.VERIFIED;
+            }
+            return Presence.UNVERIFIED;
+        } catch (IOException | RuntimeException unreadable) {
+            return Presence.MISSING;
+        }
+    }
+
+    /**
+     * Checks a file against its SHA-256, hashing it only when its {@code .verified} record does not match its size and
+     * modification time, and records it when it passes.
+     *
+     * @param file the catalog's file
+     * @param target where it is
+     * @param cancel stops hashing between chunks
+     * @return whether it is the catalog's file
+     * @throws IOException when it cannot be read
+     */
+    public static boolean verify(ModelCatalog.CatalogFile file, Path target, CancelToken cancel) throws IOException {
+        return verifiedInPlace(file, target, cancel);
+    }
+
+    private static boolean verifiedInPlace(ModelCatalog.CatalogFile file, Path target, CancelToken cancel)
             throws IOException {
         if (!Files.isRegularFile(target) || Files.size(target) != file.sizeBytes()) {
             return false;

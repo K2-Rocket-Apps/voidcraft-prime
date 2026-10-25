@@ -16,17 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.regex.Pattern;
 
 /**
  * Runs llama.cpp's {@code llama-server} as a child process on loopback, outside the game's JVM (ADR-0136 D10), so a
  * native crash ends a helper and never the game, and nothing native is loaded into Minecraft.
  *
  * <p>{@link #start} picks a free loopback port, starts the server with
- * {@code --host 127.0.0.1 --port N --jinja -m <gguf> [--mmproj <file>] -c <ctx> -t <threads> --parallel 1 --no-webui}
- * (every flag checked against b11840's own {@code --help}: {@code --jinja} turns on the template engine tool calls
- * need, {@code --parallel 1} keeps one conversation's context instead of splitting it among slots,
- * {@code --no-webui} serves no browser interface), and polls {@code GET /health}, which answers 503 while the model
- * loads and 200 once it is ready. {@link #endpoint()} is then the base of the OpenAI-compatible API.
+ * {@code --host 127.0.0.1 --port N --jinja -m <gguf> [--mmproj <file>] -c <ctx> -t <threads> --parallel 1 --no-webui
+ * --offline --prio -1 -lv 4 [--device <dev>] [-ngl <layers>]} (every flag checked against b11840's own {@code --help}:
+ * {@code --jinja} turns on the template engine tool calls need, {@code --parallel 1} keeps one conversation's context
+ * instead of splitting it among slots, {@code --no-webui} serves no browser interface, {@code -lv 4} is the verbosity
+ * at which b11840 says which device it put the model on, and {@code --device} and {@code -ngl} are the
+ * {@link Offload}), and polls {@code GET /health}, which answers 503 while the model loads and 200 once it is ready.
+ * {@link #endpoint()} is then the base of the OpenAI-compatible API, and {@link #startup()} what the server said, as it
+ * started, about where the model went.
  *
  * <p>After that a daemon thread watches the process. A crash is restarted after a back-off that doubles from 1 s to at
  * most 30 s, at most {@link Config#maxRestarts()} times in a row (a server that stayed up five minutes has its count
@@ -72,19 +77,85 @@ public final class LlamaServerSupervisor implements AutoCloseable {
     }
 
     /**
+     * Where the model's layers go: b11840's {@code --device} and {@code -ngl} ({@code --n-gpu-layers}). With
+     * {@code -ngl auto}, b11840's default, its fitting step ({@code --fit on}, also its default) puts as many layers on
+     * the GPU as its free memory holds with 1 GiB to spare, measured at launch, which is more exact than any estimate
+     * made before the game and the desktop took their share.
+     *
+     * @param gpuBuild whether the build has a GPU backend (Vulkan, Metal); the processor build is given neither flag
+     * @param device the {@code --device} list, such as {@code Vulkan0}, or {@code none} to use no GPU; empty to let
+     *     llama.cpp choose (it prefers discrete GPUs, and uses an integrated one only when there is no other)
+     * @param gpuLayers the layers to put on the GPU; empty for {@code auto}
+     */
+    public record Offload(boolean gpuBuild, Optional<String> device, OptionalInt gpuLayers) {
+
+        /** The most layers a number may name; Gemma 4 12B has fewer than a hundred. */
+        public static final int MAX_LAYERS = 999;
+
+        // Before the constants below: their construction checks a device name against it.
+        private static final Pattern DEVICES = Pattern.compile(
+                "[A-Za-z][A-Za-z0-9_]{0,31}(,[A-Za-z][A-Za-z0-9_]{0,31})*");
+
+        /** The processor build: no GPU flags at all. */
+        public static final Offload NONE = new Offload(false, Optional.empty(), OptionalInt.empty());
+
+        /** A GPU build kept off every GPU: {@code --device none -ngl 0}. */
+        public static final Offload PROCESSOR = new Offload(true, Optional.of("none"), OptionalInt.of(0));
+
+        public Offload {
+            Objects.requireNonNull(device, "device");
+            Objects.requireNonNull(gpuLayers, "gpuLayers");
+            if (!gpuBuild && (device.isPresent() || gpuLayers.isPresent())) {
+                throw new IllegalArgumentException("the processor build takes no device or layer count");
+            }
+            if (device.isPresent() && !DEVICES.matcher(device.get()).matches()) {
+                throw new IllegalArgumentException("a device list is llama.cpp device names: " + device.get());
+            }
+            if (gpuLayers.isPresent() && (gpuLayers.getAsInt() < 0 || gpuLayers.getAsInt() > MAX_LAYERS)) {
+                throw new IllegalArgumentException("a layer count is 0 to " + MAX_LAYERS);
+            }
+        }
+
+        /**
+         * @param device the device, empty for llama.cpp's choice
+         * @param gpuLayers the layers, empty for {@code auto}
+         * @return a GPU build's offload
+         */
+        public static Offload gpu(Optional<String> device, OptionalInt gpuLayers) {
+            return new Offload(true, device, gpuLayers);
+        }
+
+        /** @return its flags */
+        public List<String> arguments() {
+            if (!gpuBuild) {
+                return List.of();
+            }
+            List<String> arguments = new ArrayList<>();
+            device.ifPresent(d -> {
+                arguments.add("--device");
+                arguments.add(d);
+            });
+            arguments.add("-ngl");
+            arguments.add(gpuLayers.isPresent() ? Integer.toString(gpuLayers.getAsInt()) : "auto");
+            return List.copyOf(arguments);
+        }
+    }
+
+    /**
      * How to run the server.
      *
      * @param executable {@code llama-server}
      * @param model the GGUF weights
-     * @param projector the multimodal projector, when the model has one
+     * @param projector the multimodal projector, when one is to be loaded
      * @param contextTokens the context size
      * @param threads the most threads it is given (the frame-time guard may lower it)
      * @param environment extra environment, for example the build's library path
      * @param readyTimeout how long a launch may take to answer {@code /health}
      * @param maxRestarts crashes restarted in a row before giving up
+     * @param offload where the layers go
      */
     public record Config(Path executable, Path model, Optional<Path> projector, int contextTokens, int threads,
-            Map<String, String> environment, Duration readyTimeout, int maxRestarts) {
+            Map<String, String> environment, Duration readyTimeout, int maxRestarts, Offload offload) {
 
         public Config {
             Objects.requireNonNull(executable, "executable");
@@ -92,11 +163,19 @@ public final class LlamaServerSupervisor implements AutoCloseable {
             Objects.requireNonNull(projector, "projector");
             environment = Map.copyOf(environment);
             Objects.requireNonNull(readyTimeout, "readyTimeout");
+            Objects.requireNonNull(offload, "offload");
             if (contextTokens < 512 || threads < 1 || readyTimeout.isNegative() || readyTimeout.isZero()
                     || maxRestarts < 0) {
                 throw new IllegalArgumentException("a llama-server needs a context of at least 512 tokens, a thread,"
                         + " a positive timeout and a non-negative restart limit");
             }
+        }
+
+        /** A configuration for the processor build, as before GPU builds were chosen. */
+        public Config(Path executable, Path model, Optional<Path> projector, int contextTokens, int threads,
+                Map<String, String> environment, Duration readyTimeout, int maxRestarts) {
+            this(executable, model, projector, contextTokens, threads, environment, readyTimeout, maxRestarts,
+                    Offload.NONE);
         }
 
         /**
@@ -113,7 +192,7 @@ public final class LlamaServerSupervisor implements AutoCloseable {
         public static Config of(Path executable, Path model, Optional<Path> projector, int contextTokens,
                 int logicalCores) {
             return new Config(executable, model, projector, contextTokens, defaultThreads(logicalCores), Map.of(),
-                    DEFAULT_READY_TIMEOUT, DEFAULT_MAX_RESTARTS);
+                    DEFAULT_READY_TIMEOUT, DEFAULT_MAX_RESTARTS, Offload.NONE);
         }
 
         /**
@@ -121,7 +200,8 @@ public final class LlamaServerSupervisor implements AutoCloseable {
          * @return this configuration with it
          */
         public Config withEnvironment(Map<String, String> extra) {
-            return new Config(executable, model, projector, contextTokens, threads, extra, readyTimeout, maxRestarts);
+            return new Config(executable, model, projector, contextTokens, threads, extra, readyTimeout, maxRestarts,
+                    offload);
         }
 
         /**
@@ -129,7 +209,17 @@ public final class LlamaServerSupervisor implements AutoCloseable {
          * @return this configuration with it
          */
         public Config withReadyTimeout(Duration timeout) {
-            return new Config(executable, model, projector, contextTokens, threads, environment, timeout, maxRestarts);
+            return new Config(executable, model, projector, contextTokens, threads, environment, timeout, maxRestarts,
+                    offload);
+        }
+
+        /**
+         * @param next where the layers go
+         * @return this configuration with it
+         */
+        public Config withOffload(Offload next) {
+            return new Config(executable, model, projector, contextTokens, threads, environment, readyTimeout,
+                    maxRestarts, next);
         }
     }
 
@@ -193,6 +283,7 @@ public final class LlamaServerSupervisor implements AutoCloseable {
     private Thread hook;
     private String lastFailure = "";
     private int restarts;
+    private LlamaStartup startup;
 
     /**
      * @param runner starts the process
@@ -242,10 +333,48 @@ public final class LlamaServerSupervisor implements AutoCloseable {
             command.add(projector.toString());
         });
         // --offline: the local runtime never reaches the network, so nothing a player says leaves the machine through
-        // it. --prio -1: it runs below the game, so a reply costs the game fewer frames.
+        // it. --prio -1: it runs below the game, so a reply costs the game fewer frames. -lv 4: b11840 prints the
+        // devices it uses and the layers it offloaded only at this verbosity; what it adds per request (slot and
+        // sampler state, about 4 KB) names no prompt text and falls in the runner's bounded tail.
         command.addAll(List.of("-c", Integer.toString(config.contextTokens()), "-t", Integer.toString(threads),
-                "--parallel", "1", "--no-webui", "--offline", "--prio", "-1"));
+                "--parallel", "1", "--no-webui", "--offline", "--prio", "-1", "-lv", "4"));
+        command.addAll(config.offload().arguments());
         return List.copyOf(command);
+    }
+
+    /**
+     * Asks a build which GPU devices it can use ({@code llama-server --list-devices}, which loads no model and exits).
+     * The processor build lists none.
+     *
+     * @param runner starts it
+     * @param executable {@code llama-server}
+     * @param environment its environment, for example the build's library path
+     * @param timeout how long it may take
+     * @return the devices it lists, as {@code --device} names them
+     * @throws IOException when it cannot be started, fails, or does not finish in time
+     * @throws InterruptedException when interrupted while waiting
+     */
+    public static List<LlamaStartup.Device> listDevices(ProcessRunner runner, Path executable,
+            Map<String, String> environment, Duration timeout) throws IOException, InterruptedException {
+        Path directory = executable.toAbsolutePath().getParent();
+        ProcessRunner.Running running = runner.start(new ProcessRunner.Spec(List.of(executable.toString(),
+                "--list-devices"), directory == null ? Path.of(".") : directory, environment, Optional.empty()));
+        Optional<Integer> exit;
+        try {
+            exit = running.waitFor(timeout.toMillis());
+        } catch (InterruptedException interrupted) {
+            running.stop();
+            throw interrupted;
+        }
+        if (exit.isEmpty()) {
+            running.stop();
+            throw new IOException("llama-server --list-devices did not finish within " + timeout.toSeconds() + " s");
+        }
+        if (exit.get() != 0) {
+            throw new IOException("llama-server --list-devices failed (exit code " + exit.get() + "): "
+                    + tail(running.stderr()));
+        }
+        return LlamaStartup.parseDeviceList(running.stdout() + "\n" + running.stderr());
     }
 
     /**
@@ -267,6 +396,7 @@ public final class LlamaServerSupervisor implements AutoCloseable {
             relaunch = false;
             restarts = 0;
             lastFailure = "";
+            startup = null;
             readyProcess = null;
             state = State.STARTING;
             launchGeneration = ++generation;
@@ -360,6 +490,16 @@ public final class LlamaServerSupervisor implements AutoCloseable {
     public String lastFailure() {
         synchronized (lock) {
             return lastFailure;
+        }
+    }
+
+    /**
+     * @return what the current launch said about where the model went, read from its startup log once it answered
+     *     {@code /health}; empty before then, and from a crash until the restarted server is ready
+     */
+    public Optional<LlamaStartup> startup() {
+        synchronized (lock) {
+            return Optional.ofNullable(startup);
         }
     }
 
@@ -488,10 +628,14 @@ public final class LlamaServerSupervisor implements AutoCloseable {
                 throw new IOException(describeExit(running, "exited while loading the model"));
             }
             if (healthy(chosenPort) && running.alive()) {
+                // Ready means loaded, so the startup log is complete; it is read from the runner's head capture,
+                // which a long evening of request logging cannot push out.
+                LlamaStartup said = LlamaStartup.parse(running.stderrHead() + "\n" + running.stdoutHead());
                 synchronized (lock) {
                     if (process != running || stopping) {
                         throw new CancelToken.CancelledException();
                     }
+                    startup = said;
                     state = State.READY;
                     readyProcess = running;
                     readySince = ticker.nanos();
@@ -543,6 +687,8 @@ public final class LlamaServerSupervisor implements AutoCloseable {
                             && ticker.nanos() - readySince >= STABLE_NANOS;
                     // A crash is judged once: the dead process must never look stable again on a later pass.
                     readyProcess = null;
+                    // What the dead process said is no longer true; the next launch's own log replaces it once ready.
+                    startup = null;
                     state = State.RESTARTING;
                     lock.notifyAll();
                 }

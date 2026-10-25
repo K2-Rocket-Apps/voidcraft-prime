@@ -106,6 +106,11 @@ public final class BridgeReadoutReplicationHook {
     private final Map<ShipKey, ShipHandle> handles = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
     private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
+    private java.util.function.Predicate<dev.voidcraft.model.station.StationSession> lumenSeat = session -> false;
+    private java.util.function.BiFunction<dev.voidcraft.model.station.SessionKey, ShipKey,
+            java.util.Set<dev.voidcraft.model.station.CommandDomain>> lumenClaims =
+                    (session, ship) -> java.util.Set.of();
+    private java.util.function.LongPredicate lumenObserver = observer -> false;
 
     /**
      * @param server the live server, used only to resolve an actor to an online player
@@ -199,7 +204,7 @@ public final class BridgeReadoutReplicationHook {
             ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
             handles.put(ship, handle);
             frame.put(ship, BridgeReadoutEntitlements.observersOf(
-                    stations, ship, players::containsKey));
+                    stations, ship, players::containsKey, lumenSeat, lumenClaims));
         }
         Set<Long> sentReadout = new HashSet<>();
         int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
@@ -228,6 +233,28 @@ public final class BridgeReadoutReplicationHook {
      */
     public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
         this.lumen = Objects.requireNonNull(tap, "tap");
+    }
+
+    /**
+     * Builds readouts for each ship computer's own seat too (ADR-0141 D5): no screen is sent them, and what they would
+     * show goes to the computer's tap, which is what her computer reads.
+     *
+     * @param seats true for a ship computer's seat
+     * @param claims the domains a session holds on a ship by console claim
+     * @param observers true for a ship computer's observer id (its actor's)
+     */
+    public void useLumenSeats(java.util.function.Predicate<dev.voidcraft.model.station.StationSession> seats,
+            java.util.function.BiFunction<dev.voidcraft.model.station.SessionKey, ShipKey,
+                    java.util.Set<dev.voidcraft.model.station.CommandDomain>> claims,
+            java.util.function.LongPredicate observers) {
+        this.lumenSeat = Objects.requireNonNull(seats, "seats");
+        this.lumenClaims = Objects.requireNonNull(claims, "claims");
+        this.lumenObserver = Objects.requireNonNull(observers, "observers");
+    }
+
+    /** A ship computer's seat: there is no player to send to, and the tap is the whole delivery. */
+    private boolean computerSeat(long observerId) {
+        return lumen != null && !online.containsKey(observerId) && lumenObserver.test(observerId);
     }
 
     /**
@@ -321,6 +348,10 @@ public final class BridgeReadoutReplicationHook {
 
         @Override
         public boolean send(long observerId, ShipKey ship, BridgeReadoutProjection readout) {
+            if (computerSeat(observerId)) {
+                lumen.readout(observerId, ship, readout);
+                return true;
+            }
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null
@@ -350,6 +381,10 @@ public final class BridgeReadoutReplicationHook {
 
         @Override
         public boolean send(long observerId, ShipKey ship, TacticalReadinessProjection report) {
+            if (computerSeat(observerId)) {
+                lumen.readiness(observerId, ship, report);
+                return true;
+            }
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null
@@ -376,6 +411,10 @@ public final class BridgeReadoutReplicationHook {
 
         @Override
         public boolean send(long observerId, ShipKey ship, ShipSystemsProjection projection) {
+            if (computerSeat(observerId)) {
+                lumen.systems(observerId, ship, projection);
+                return true;
+            }
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null

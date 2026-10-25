@@ -22,13 +22,15 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One ship computer action (ADR-0136 D4, D5; ADR-0137 D5): the caller's own seat submits exactly one command under the
- * caller's own session — the console or chair they sit at, or their shipboard link.
+ * One ship computer action (ADR-0136 D5, ADR-0141 D2): exactly one command, submitted from the speaker's own console
+ * when it holds the controls the action needs, or else from the ship's own computer seat.
  *
- * <p>The tool finds the caller's seat from server state ({@link ComputerSeat#of}), checks it is the very station the
- * server resolved as the caller's seat, asks its {@link Planner} what to submit, and submits it through that seat's own
- * entry point. It holds no authority of its own: stages 5 to 10 decide every request against the seat's role, claims
- * and lease, exactly as they decide the operator's own key.
+ * <p>The tool finds that seat from server state ({@link ComputerSeat#of}); when it is the computer's and lacks the
+ * controls, it takes the console that gives them ({@link ControlTaking}), as part of the order. It renames a contact
+ * token from the picture the model read to the acting seat's own, asks its {@link Planner} what to submit, and submits
+ * it.
+ * It holds no authority of its own: stages 5 to 10 decide every request against the seat's role, claims and lease,
+ * exactly as they decide a crew member's own key.
  */
 final class ConsoleActionTool implements ComputerTool {
 
@@ -88,29 +90,33 @@ final class ConsoleActionTool implements ComputerTool {
 
     @Override
     public ToolReply invoke(LumenCaller caller, JsonValue.Obj arguments, TickStamp tick) {
-        Optional<ComputerSeat> found = ComputerSeat.of(caller, tick);
+        Optional<ComputerSeat> found = ComputerSeat.of(caller, descriptor.anyOf(), tick);
         if (found.isEmpty()) {
-            return done(LumenToolStatus.UNAVAILABLE, "The station you are seated at is not open in front of you;"
-                    + " sit at its console (or in its chair), or open the ship's computer link, and ask again.");
+            return done(LumenToolStatus.UNAVAILABLE, caller.seatless().isEmpty()
+                    ? "The ship's computer has no seat to act from right now." : caller.seatless());
         }
         ComputerSeat seat = found.get();
         Optional<BridgeStatusSource> status = BridgeStationBridge.statusSource();
         if (status.isEmpty()) {
             return done(LumenToolStatus.UNAVAILABLE, "The ship's systems are not running right now.");
         }
+        Optional<JsonValue.Obj> forSeat = ControlTaking.forSeat(arguments, caller.seat(), seat, status.get());
+        if (forSeat.isEmpty()) {
+            return done(LumenToolStatus.REFUSED, "The console carrying this out does not hold that contact on its own"
+                    + " sensors, so it cannot act on it. Read sensor_contacts again and use a contact it shows.");
+        }
+        // Every check an order can fail comes before the computer takes a console for it: a refused order must leave
+        // the crew's consoles, the ship's automation and any course flown through them as they were.
         Plan plan;
         try {
-            plan = planner.plan(new Context(caller, arguments, seat.ship(), status.get()));
+            plan = planner.plan(new Context(caller, forSeat.get(), seat.ship(), status.get()));
         } catch (IllegalArgumentException | ArithmeticException outOfRange) {
             return done(LumenToolStatus.INVALID_ARGUMENTS, String.valueOf(outOfRange.getMessage()));
         }
-        Optional<CommandAcknowledgement> ack;
         if (plan instanceof Plan.Refuse refuse) {
             return done(LumenToolStatus.REFUSED, refuse.explanation());
-        } else if (plan instanceof Plan.Submit submit) {
-            ack = seat.submit(submit.kind(), submit.target(), submit.payload());
-        } else {
-            Plan.Engage engage = (Plan.Engage) plan;
+        }
+        if (plan instanceof Plan.Engage engage) {
             if (seat.engageRunning() == engage.engage()) {
                 return done(LumenToolStatus.REFUSED, engage.engage() ? "ENGAGE ALL is already running."
                         : "ENGAGE ALL is not running.");
@@ -119,9 +125,28 @@ final class ConsoleActionTool implements ComputerTool {
                     && !seat.designates()) {
                 return done(LumenToolStatus.REFUSED, "A pursuit needs a designated target first.");
             }
+        }
+        String note = "";
+        if (seat.computer()) {
+            ControlTaking.Taken taken = ControlTaking.forOrder(caller, seat, descriptor.anyOf(), tick);
+            if (taken.refusal().isPresent()) {
+                return done(LumenToolStatus.UNAVAILABLE, taken.refusal().get());
+            }
+            note = taken.note();
+        }
+        Optional<CommandAcknowledgement> ack;
+        if (plan instanceof Plan.Submit submit) {
+            ack = seat.submit(submit.kind(), submit.target(), submit.payload());
+        } else {
+            Plan.Engage engage = (Plan.Engage) plan;
+            if (!engage.engage() && !seat.engageRunning()) {
+                // ENGAGE ALL held Tactical, and taking that console from it stood it down: that was the order.
+                return new ToolReply.Done(LumenToolResult.ok(JsonValue.object().put("asked", arguments)
+                        .put("result", "ENGAGE ALL has stood down.").put("computer", note).build()));
+            }
             ack = seat.engage(engage.engage(), engage.rules());
         }
-        return answer(ack, arguments);
+        return answer(ack, arguments, note);
     }
 
     /**
@@ -132,8 +157,21 @@ final class ConsoleActionTool implements ComputerTool {
      * @return the reply
      */
     static ToolReply answer(Optional<CommandAcknowledgement> ack, JsonValue.Obj arguments) {
+        return answer(ack, arguments, "");
+    }
+
+    /**
+     * The pipeline's answer as a tool reply, with what the computer did first to carry it out.
+     *
+     * @param ack the submit-time answer, empty when the seat had no live session
+     * @param arguments what was asked
+     * @param note what the computer did first, empty when nothing
+     * @return the reply
+     */
+    static ToolReply answer(Optional<CommandAcknowledgement> ack, JsonValue.Obj arguments, String note) {
         if (ack.isEmpty()) {
-            return done(LumenToolStatus.UNAVAILABLE, "You do not hold a live session at this station.");
+            return done(LumenToolStatus.UNAVAILABLE, "The seat carrying this out has no live session any more; ask"
+                    + " again.");
         }
         CommandAcknowledgement answer = ack.get();
         if (answer.status() == CommandStatus.REJECTED || answer.status() == CommandStatus.SUPERSEDED) {
@@ -144,7 +182,7 @@ final class ConsoleActionTool implements ComputerTool {
                     .put("reason", reason.name())
                     .put("explanation", LumenExplanations.of(reason)).build()));
         }
-        return new ToolReply.Pending(answer.session(), answer.sequence(), arguments);
+        return new ToolReply.Pending(answer.session(), answer.sequence(), arguments, note);
     }
 
     static ToolReply done(LumenToolStatus status, String explanation) {

@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
 public final class LumenBridge {
 
     private static final ComputerView DISABLED =
-            new ComputerView(false, ComputerAvailability.DISABLED, 0, 0, 0, 0);
+            new ComputerView(false, ComputerAvailability.DISABLED, 0, 0, 0, 0, 0L, "");
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen");
 
@@ -103,8 +103,6 @@ public final class LumenBridge {
                 LumenNetworking.send(player, new LumenReply.Result(call.requestId(), call.tool(),
                         dev.voidcraft.model.computer.LumenToolStatus.DISABLED,
                         "{\"explanation\":\"The server's operator has switched the ship computer off.\"}"));
-            } else if (request instanceof LumenRequest.Link) {
-                LumenNetworking.send(player, new LumenReply.LinkState(false, "DISABLED"));
             }
             return;
         }

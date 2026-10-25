@@ -45,7 +45,12 @@ class ModelCatalogTest {
                 }
                 ModelCatalog.RuntimeBuild sherpa = ModelCatalog.sherpaBuild(platform).orElseThrow();
                 assertEquals(2, sherpa.archives().size(), "the programs' wheel and the libraries' wheel");
-                assertEquals("sherpa_onnx/lib", sherpa.libraryDirectory());
+                // Issue #526: on Windows the libraries are loaded from beside the programs, where SherpaInstall puts
+                // them; elsewhere from the core wheel's lib, through the loader's search path.
+                assertEquals(os == Platform.Os.WINDOWS ? ModelCatalog.sherpaProgramDirectory(os) : "sherpa_onnx/lib",
+                        sherpa.libraryDirectory(), platform.id());
+                assertTrue(sherpa.program("sherpa-onnx-version").orElseThrow()
+                        .startsWith(ModelCatalog.sherpaProgramDirectory(os) + "/"), platform.id());
                 assertTrue(sherpa.program("sherpa-onnx-offline-tts").orElseThrow()
                         .endsWith(platform.executable("sherpa-onnx-offline-tts")));
                 assertTrue(sherpa.program("sherpa-onnx-offline").isPresent());
@@ -60,6 +65,10 @@ class ModelCatalogTest {
                         .get("llama-server"), "the Windows zips have no top folder");
         assertTrue(ModelCatalog.sherpaBuild(WINDOWS).orElseThrow().program("sherpa-onnx-offline-tts").orElseThrow()
                 .contains("/data/Scripts/"), "the Windows wheel keeps its programs under Scripts");
+        assertEquals("sherpa_onnx_core-2.0.0.data/data/Scripts",
+                ModelCatalog.sherpaCoreDataDirectory(Platform.Os.WINDOWS),
+                "where the core wheel keeps the copy of its DLLs pip installs beside the programs");
+        assertEquals("sherpa_onnx_core-2.0.0.dist-info/RECORD", ModelCatalog.sherpaCoreRecord());
     }
 
     @Test
@@ -217,7 +226,7 @@ class ModelCatalogTest {
     }
 
     @Test
-    @DisplayName("12B needs a GPU to carry it: Apple silicon with 32 GiB, or a GPU with 10 GiB of its own")
+    @DisplayName("12B needs every layer on a GPU: Apple silicon with 32 GiB, or a discrete GPU with room for it")
     void twelveNeedsAGpu() {
         Recommendation mac = ModelCatalog.recommend(machine(MAC_ARM, 10, 36, 4, apple(36)));
         assertEquals(ModelCatalog.GEMMA_4_12B, mac.model().orElseThrow());
@@ -226,23 +235,154 @@ class ModelCatalogTest {
         Optional<HardwareProfile.Gpu> radeon = Optional.of(new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD,
                 "AMD GPU", OptionalLong.of(16 * GIB), false));
         Recommendation amd = ModelCatalog.recommend(machine(LINUX, 8, 48, 4, radeon));
-        assertEquals(ModelCatalog.GEMMA_4_12B, amd.model().orElseThrow());
+        assertEquals(ModelCatalog.GEMMA_4_12B, amd.model().orElseThrow(),
+                "an adapter of unknown kind with 16 GiB of its own is a discrete GPU");
         assertEquals(ModelCatalog.Accelerator.VULKAN, amd.build().orElseThrow().accelerator());
+        assertEquals(Recommendation.Offload.ALL, amd.gpu().orElseThrow().offload());
         Recommendation unknownVram = ModelCatalog.recommend(machine(WINDOWS, 8, 64, 4, nvidia()));
         assertEquals(ModelCatalog.GEMMA_4_E4B, unknownVram.model().orElseThrow(),
                 "a GPU whose memory is unknown is not trusted with 12B");
         assertEquals(ModelCatalog.Accelerator.VULKAN, unknownVram.build().orElseThrow().accelerator());
+        assertEquals(Recommendation.Offload.PARTIAL, unknownVram.gpu().orElseThrow().offload(),
+                "llama.cpp fits what is free when it starts");
         assertEquals(ModelCatalog.GEMMA_4_E4B, chosen(machine(WINDOWS, 4, 32, 4, nvidia())),
                 "a GPU stands in for the processors E4B would otherwise want");
     }
 
     @Test
-    @DisplayName("an integrated AMD adapter keeps the processor build")
-    void apuKeepsCpuBuild() {
+    @DisplayName("this laptop: E4B with every layer on the RTX 4070, the integrated Radeon named and set aside")
+    void thisLaptop() {
+        List<HardwareProfile.Gpu> gpus = GpuProbe.classify(GpuProbe.merge(
+                GpuProbe.parseWindowsAdapters(GpuProbeTest.WINDOWS, new ArrayList<>()),
+                Optional.of(GpuProbe.parseNvidiaSmi(GpuProbeTest.NVIDIA_SMI)),
+                Optional.of(GpuProbe.parseVulkanSummary(GpuProbeTest.VULKANINFO))));
+        Recommendation advice = ModelCatalog.recommend(scanned(WINDOWS, 16, 62, gpus));
+        assertEquals(ModelCatalog.GEMMA_4_E4B, advice.model().orElseThrow());
+        assertEquals(ModelCatalog.Accelerator.VULKAN, advice.build().orElseThrow().accelerator());
+        Recommendation.GpuPlan plan = advice.gpu().orElseThrow();
+        assertEquals("NVIDIA GeForce RTX 4070 Laptop GPU", plan.gpu().name());
+        assertEquals(Recommendation.Offload.ALL, plan.offload());
+        assertEquals(ModelCatalog.GEMMA_E4B_GPU_BYTES, plan.needBytes());
+        assertEquals(OptionalLong.of((6_091L << 20) - ModelCatalog.GPU_MARGIN), plan.availableBytes());
+        assertEquals("Suggested: Gemma 4 E4B (4-bit) on the NVIDIA GeForce RTX 4070 Laptop GPU (Vulkan, all layers on"
+                + " the GPU)", advice.headline());
+        assertEquals(List.of("NVIDIA GeForce RTX 4070 Laptop GPU, 8.0 GiB: Vulkan, all layers on the GPU.",
+                "AMD Radeon(TM) Graphics (integrated): not used: integrated, it shares system memory, and the NVIDIA"
+                        + " GeForce RTX 4070 Laptop GPU is faster."),
+                advice.adapters().stream().map(Recommendation.AdapterVerdict::line).toList());
+        assertTrue(advice.reasons().stream().anyMatch(r -> r.contains("12B would fit in memory too, but it needs"
+                + " about 8.4 GiB of GPU memory")), advice.reasons().toString());
+    }
+
+    @Test
+    @DisplayName("a GPU with too little free memory for every layer takes part of the model, and less than that none")
+    void partialOffloadByFreeMemory() {
+        Recommendation part = ModelCatalog.recommend(scanned(WINDOWS, 8, 32,
+                List.of(discrete("NVIDIA GeForce GTX 1650", 4L << 30, 3L << 30))));
+        assertEquals(ModelCatalog.GEMMA_4_E4B, part.model().orElseThrow());
+        assertEquals(Recommendation.Offload.PARTIAL, part.gpu().orElseThrow().offload(),
+                "E4B needs 3,150 MiB and 2 GiB is free beyond the margin");
+        assertTrue(part.headline().endsWith("(Vulkan, part of the layers on the GPU)"), part.headline());
+        Recommendation none = ModelCatalog.recommend(scanned(WINDOWS, 8, 32,
+                List.of(discrete("NVIDIA GeForce GTX 1650", 4L << 30, 2L << 30))));
+        assertTrue(none.gpu().isEmpty(), "1 GiB beyond the margin is less than the smallest measured offload");
+        assertEquals(ModelCatalog.Accelerator.CPU, none.build().orElseThrow().accelerator());
+        assertTrue(none.adapters().get(0).reason().contains("1.0 GiB of its memory is free beyond"),
+                none.adapters().get(0).reason());
+    }
+
+    @Test
+    @DisplayName("an integrated AMD GPU carries the model when there is no discrete one; Intel's is not assumed to")
+    void integratedOnlyMachines() {
+        HardwareProfile.Gpu radeon = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD, "AMD Radeon 780M Graphics",
+                HardwareProfile.GpuKind.INTEGRATED, OptionalLong.of(512L << 20), OptionalLong.empty(), false, "",
+                HardwareProfile.VulkanSupport.EXPOSED, "1002:15bf");
+        Recommendation amd = ModelCatalog.recommend(scanned(LINUX, 8, 32, List.of(radeon)));
+        assertEquals(ModelCatalog.Accelerator.VULKAN, amd.build().orElseThrow().accelerator());
+        assertEquals(Recommendation.Offload.ALL, amd.gpu().orElseThrow().offload());
+        assertTrue(amd.reasons().stream().anyMatch(r -> r.contains("which is integrated")), amd.reasons().toString());
+        HardwareProfile.Gpu uhd = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.INTEL, "Intel(R) UHD Graphics 620",
+                HardwareProfile.GpuKind.INTEGRATED, OptionalLong.of(128L << 20), OptionalLong.empty(), false, "",
+                HardwareProfile.VulkanSupport.EXPOSED, "8086:5917");
+        Recommendation intel = ModelCatalog.recommend(scanned(WINDOWS, 8, 32, List.of(uhd)));
+        assertEquals(ModelCatalog.Accelerator.CPU, intel.build().orElseThrow().accelerator());
+        assertTrue(intel.adapters().get(0).reason().contains("not measured"), intel.adapters().get(0).reason());
+        HardwareProfile.Gpu arc = discrete("Intel(R) Arc(TM) A770 Graphics", 16L << 30, 15L << 30);
+        Recommendation discreteIntel = ModelCatalog.recommend(scanned(WINDOWS, 8, 48, List.of(uhd, arc)));
+        assertEquals("Intel(R) Arc(TM) A770 Graphics", discreteIntel.gpu().orElseThrow().gpu().name(),
+                "Intel is not excluded: a discrete Arc with room is used");
+        assertEquals(ModelCatalog.GEMMA_4_12B, discreteIntel.model().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("a GPU Vulkan does not expose, and platforms with no GPU build, keep the processor and say why")
+    void unreachableGpus() {
+        HardwareProfile.Gpu hidden = discrete("NVIDIA GeForce RTX 4070 Laptop GPU", 8L << 30, 6L << 30)
+                .withVulkan(HardwareProfile.VulkanSupport.NOT_EXPOSED);
+        Recommendation advice = ModelCatalog.recommend(scanned(WINDOWS, 16, 32, List.of(hidden)));
+        assertEquals(ModelCatalog.Accelerator.CPU, advice.build().orElseThrow().accelerator());
+        assertTrue(advice.adapters().get(0).reason().contains("Vulkan does not expose it"));
+        Recommendation macIntel = ModelCatalog.recommend(scanned(new Platform(Platform.Os.MACOS, Platform.Arch.X64),
+                8, 32, List.of(discrete("AMD Radeon Pro 5500M", 8L << 30, 7L << 30))));
+        assertEquals(ModelCatalog.Accelerator.CPU, macIntel.build().orElseThrow().accelerator());
+        assertTrue(macIntel.adapters().get(0).reason().contains("only a processor build of llama.cpp"));
+        Recommendation arm = ModelCatalog.recommend(scanned(new Platform(Platform.Os.WINDOWS, Platform.Arch.ARM64),
+                8, 32, List.of(discrete("Qualcomm(R) Adreno(TM) X1-85 GPU", 8L << 30, 7L << 30))));
+        assertEquals(ModelCatalog.Accelerator.CPU, arm.build().orElseThrow().accelerator());
+        assertTrue(arm.adapters().get(0).reason().contains("no GPU build of llama.cpp b11840 for windows-arm64"));
+    }
+
+    @Test
+    @DisplayName("advice against local inference keeps the GPU a model tried anyway would run on")
+    void notAdvisedKeepsTheGpu() {
+        Recommendation mac = ModelCatalog.recommend(machine(MAC_ARM, 8, 8, 4, apple(8)));
+        assertEquals(Recommendation.Verdict.NOT_ADVISED, mac.verdict());
+        assertEquals(ModelCatalog.Accelerator.METAL, mac.build().orElseThrow().accelerator());
+        assertTrue(mac.gpu().isPresent(), "an 8 GiB Mac still runs a model it tries on Metal, not the processor");
+        Recommendation small = ModelCatalog.recommend(scanned(WINDOWS, 8, 12,
+                List.of(discrete("NVIDIA GeForce RTX 4070 Laptop GPU", 8_585_740_288L, 6_091L << 20))));
+        assertEquals(Recommendation.Verdict.NOT_ADVISED, small.verdict());
+        assertEquals(ModelCatalog.Accelerator.VULKAN, small.build().orElseThrow().accelerator());
+        assertEquals(Recommendation.Offload.ALL, small.gpu().orElseThrow().offload());
+        assertTrue(small.adapters().get(0).used());
+        assertTrue(small.reasons().stream().anyMatch(r -> r.startsWith("If you try E2B anyway, the Vulkan build")),
+                small.reasons().toString());
+    }
+
+    @Test
+    @DisplayName("before the graphics scan finishes, the advice says it may change")
+    void unscannedAdviceSaysSo() {
+        Recommendation advice = ModelCatalog.recommend(machine(WINDOWS, 8, 32, 4, Optional.empty()));
+        assertTrue(advice.reasons().get(0).contains("still being scanned"), advice.reasons().toString());
+        Recommendation scanned = ModelCatalog.recommend(scanned(WINDOWS, 8, 32, List.of()));
+        assertTrue(scanned.reasons().stream().noneMatch(r -> r.contains("still being scanned")));
+        assertTrue(scanned.reasons().stream().anyMatch(r -> r.contains("no GPU could be read")));
+    }
+
+    private static HardwareProfile scanned(Platform platform, int cores, long totalGib,
+            List<HardwareProfile.Gpu> gpus) {
+        return new HardwareProfile(Optional.of(platform), cores, OptionalLong.of(totalGib * GIB),
+                OptionalLong.of(totalGib * GIB * 3 / 4), OptionalLong.of(500 * GIB), 4 * GIB, gpus,
+                new HardwareProfile.GpuScan(true, List.of()));
+    }
+
+    private static HardwareProfile.Gpu discrete(String name, long memory, long free) {
+        HardwareProfile.GpuVendor vendor = name.startsWith("NVIDIA") ? HardwareProfile.GpuVendor.NVIDIA
+                : name.startsWith("Intel") ? HardwareProfile.GpuVendor.INTEL : name.startsWith("AMD")
+                        ? HardwareProfile.GpuVendor.AMD : HardwareProfile.GpuVendor.OTHER;
+        return new HardwareProfile.Gpu(vendor, name, HardwareProfile.GpuKind.DISCRETE, OptionalLong.of(memory),
+                OptionalLong.of(free), false, "", HardwareProfile.VulkanSupport.EXPOSED, "");
+    }
+
+    @Test
+    @DisplayName("an AMD adapter whose kind nothing could settle keeps the processor build")
+    void unknownApuKeepsCpuBuild() {
         Optional<HardwareProfile.Gpu> apu = Optional.of(new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD,
                 "AMD GPU", OptionalLong.of(512L << 20), false));
         Recommendation advice = ModelCatalog.recommend(machine(LINUX, 8, 16, 4, apu));
         assertEquals(ModelCatalog.Accelerator.CPU, advice.build().orElseThrow().accelerator());
+        assertTrue(advice.adapters().get(0).reason().contains("whether it is discrete or integrated could not be"
+                + " read, and its 0.5 GiB of memory is less than the 4.0 GiB"), advice.adapters().toString());
     }
 
     @Test

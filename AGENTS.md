@@ -304,13 +304,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `python3 scripts/render-command-chairs.py` then `python3 scripts/asset_pipeline.py export` rebuild them (ADR-0129
   Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
 - **Lumen, the ship computer** ([ADR-0136](docs/decisions/0136-lumen-ship-computer.md),
-  [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md)): `voidcraft:computer_core`
+  [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md),
+  [ADR-0141](docs/decisions/0141-every-ship-its-own-computer.md)): `voidcraft:computer_core`
   (8 W; the computer runs while one is intact and served) and `voidcraft:computer_station` (role `voidcraft:computer`).
-  `voidcraft:lumen_request`/`lumen_reply` carry its tool catalog and calls. Every call is the speaker's own station
-  command, through `StationGateway`; inference runs on the player's client or at their chosen cloud provider, never
-  on the server. From the Computer Station or a shipboard link (G, aboard and unseated) it may take a console nobody
-  attends by a yielding claim, which gives way to any crew member and to the Captain. `config/voidcraft-lumen.properties`
-  (`enabled`, `link`) or `-Dvoidcraft.lumen=off` / `-Dvoidcraft.lumen.link=off` switch it off. A line starting with `/`
+  `voidcraft:lumen_request`/`lumen_reply` (wire version 2) carry its tool catalog and calls, and name which ship's
+  computer the player is with. Each ship has one computer seat of her own (`ShipComputerSeats`, a SERVER session at
+  her Computer Station under the ship's actor): every call is a station command through `StationGateway` from the
+  speaker's own console when it holds the controls, else from that seat, which takes a console nobody attends by a
+  yielding claim as part of the order (`ControlTaking`), gives way to any crew member and to the Captain, and keeps
+  running after the speaker leaves. Each ship's computer keeps its own conversation; a call meant for the ship the
+  speaker left is refused (`WRONG_COMPUTER`). Inference runs on the player's client or at their chosen cloud provider,
+  never on the server. `config/voidcraft-lumen.properties` (`enabled`; `link=false` answers only at a station) or
+  `-Dvoidcraft.lumen=off` / `-Dvoidcraft.lumen.link=off`. A line starting with `/`
   in its chat is the typed console, which runs a tool by name with no model. `./gradlew lumenLiveEval`
   (`LUMEN_EVAL_KEY_FILE`, `LUMEN_EVAL_MODELS`, `LUMEN_EVAL_LOCAL`; not part of `build`) runs four orders against a
   real model and judges them from the simulated ship's state. `python3 scripts/render-computer-blocks.py` rebuilds the
@@ -318,6 +323,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0139](docs/decisions/0139-lumen-wake-word.md)) listens for "Lumen" with sherpa-onnx's keyword spotter, on the
   player's machine and only aboard a ship whose computer works, and confirms it with Moonshine's transcript
   (`WakeWordListener`). See [`docs/lumen.md`](docs/lumen.md).
+- **Lumen's voice, without a person at the microphone** (Issue #526): `-Dvoidcraft.lumen.dev.micWav=<file.wav>` makes
+  every microphone Lumen opens hear that WAV at real-time pace, then silence, and `-Dvoidcraft.lumen.dev.speakerTee=<dir>`
+  also writes every clip it plays (chime, acknowledgement, reply sentences, preview) there as numbered WAVs; both are off
+  unless set and log a warning when on. `LUMEN_VOICE_GAME_DIR=<a copied game dir> ./gradlew lumenLiveEval --tests
+  "*LumenVoiceLiveCheck"` (not part of `build`; it repairs the runtime in that directory, so never a player's own) runs
+  the real sherpa-onnx programs, models, speaker and default microphone, and times every step. On Windows the speech
+  runtime's DLLs are put beside its programs (`SherpaInstall`), and `LocalVoice` checks the runtime once a session
+  before first use. See [`docs/lumen.md`](docs/lumen.md) ("Testing voice without a microphone").
+- **Lumen in a real client** (Issue #526, [ADR-0141](docs/decisions/0141-every-ship-its-own-computer.md)):
+  `python verification/lumen-live/run.py` flies `LumenTour`: each ship's own computer, an order from the bridge floor,
+  the orders that outlive the speaker, a helmsman taking the Helm back, and a destroyed core, all judged by the
+  server's `inspect` output. `--ai` flies `LumenAiTour` instead, which gives plain-word orders to the local Gemma 4 E4B
+  on the recommended GPU backend. `python scripts/lumen-ui-smoke.py` photographs and audits the Voidcraft menu, the
+  Computer Station, the G overlay and the pause menu at several sizes, in a game directory of its own (build
+  `classes clientClasses jar` first). See [`docs/lumen.md`](docs/lumen.md) ("Real-client checks").
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)

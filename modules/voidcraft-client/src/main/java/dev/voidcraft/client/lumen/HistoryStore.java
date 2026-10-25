@@ -7,12 +7,19 @@ import dev.voidcraft.model.json.JsonValue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -113,6 +120,30 @@ public final class HistoryStore {
      * @return the file
      */
     public static Path fileFor(Path directory, UUID player, String server) {
+        return directory.resolve(player.toString()).resolve(serverName(server) + ".json");
+    }
+
+    /**
+     * Where one player's history with one ship's computer on one server lives (ADR-0141 D4):
+     * {@code <directory>/<player>/<server>/<computer>.json}. Each ship's computer keeps its own conversation; two ships
+     * of the same name are two files, because the computer's number comes from the ship, never her name. A history kept
+     * per server before ships had their own is not read here: what it said cannot be told apart by ship.
+     *
+     * @param directory the history directory
+     * @param player the player's UUID
+     * @param server the server's identity, such as its address, or a single-player world's folder
+     * @param computer the ship's computer, as the server numbers it
+     * @return the file
+     */
+    public static Path fileFor(Path directory, UUID player, String server, long computer) {
+        if (computer <= 0) {
+            throw new IllegalArgumentException("a ship's computer is numbered from one");
+        }
+        return directory.resolve(player.toString()).resolve(serverName(server))
+                .resolve(Long.toHexString(computer) + ".json");
+    }
+
+    private static String serverName(String server) {
         Objects.requireNonNull(server, "server");
         byte[] digest;
         try {
@@ -121,7 +152,7 @@ public final class HistoryStore {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("every JVM has SHA-256", impossible);
         }
-        return directory.resolve(player.toString()).resolve(HexFormat.of().formatHex(digest, 0, 8) + ".json");
+        return HexFormat.of().formatHex(digest, 0, 8);
     }
 
     /**
@@ -131,5 +162,62 @@ public final class HistoryStore {
      */
     public void delete() throws IOException {
         Files.deleteIfExists(file);
+    }
+
+    /**
+     * Deletes every conversation one player kept on this machine, on every server and with every ship's computer: the
+     * files kept per ship ({@code <player>/<server>/<computer>.json}), the ones kept per server before ships had their
+     * own ({@code <player>/<server>.json}), and a half-written {@code .json.tmp} beside either; then the folders that
+     * leaves empty. Nothing else is touched, and a link is never followed.
+     *
+     * @param directory the history directory
+     * @param player the player's UUID
+     * @return how many files were deleted
+     * @throws IOException when a file could not be deleted; every other one is still tried first
+     */
+    public static int deleteAll(Path directory, UUID player) throws IOException {
+        Path root = directory.resolve(player.toString());
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return 0;
+        }
+        int[] deleted = {0};
+        IOException[] first = {null};
+        Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption.class), 2, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                String name = file.getFileName().toString();
+                if (attributes.isRegularFile() && (name.endsWith(".json") || name.endsWith(".json.tmp"))) {
+                    try {
+                        Files.delete(file);
+                        deleted[0]++;
+                    } catch (IOException undeletable) {
+                        first[0] = first[0] == null ? undeletable : first[0];
+                    }
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException unreadable) {
+                first[0] = first[0] == null ? unreadable : first[0];
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path folder, IOException unreadable) {
+                try (DirectoryStream<Path> left = Files.newDirectoryStream(folder)) {
+                    if (!left.iterator().hasNext()) {
+                        Files.delete(folder);
+                    }
+                } catch (IOException kept) {
+                    // A folder that still holds something else, or cannot be read, is left where it is.
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        if (first[0] != null) {
+            throw first[0];
+        }
+        return deleted[0];
     }
 }

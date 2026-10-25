@@ -30,6 +30,8 @@ import org.junit.jupiter.api.io.TempDir;
 class SherpaKokoroSynthesizerTest {
 
     private static final Path MODEL = Path.of("/models/kokoro");
+    /** Written as the platform writes it, so the expected command holds on Windows as on Linux. */
+    private static final Path EXE = Path.of("/opt/sherpa/bin/sherpa-onnx-offline-tts");
     private static final Pcm CLIP = new Pcm(24_000, VoiceFakes.tone(24_000, 180, 0.4, 2_400));
 
     @TempDir
@@ -53,7 +55,7 @@ class SherpaKokoroSynthesizerTest {
         assertEquals(CLIP, pcm, "the clip is the WAV the process wrote");
         List<String> command = runner.started.get(0).command();
         Path wav = output(command);
-        assertEquals(List.of("/opt/sherpa/bin/sherpa-onnx-offline-tts", "--print-args=false",
+        assertEquals(List.of(EXE.toString(), "--print-args=false",
                 "--kokoro-model=" + MODEL.resolve("model.onnx"), "--kokoro-voices=" + MODEL.resolve("voices.bin"),
                 "--kokoro-tokens=" + MODEL.resolve("tokens.txt"),
                 "--kokoro-lexicon=" + MODEL.resolve("lexicon-gb-en.txt") + "," + MODEL.resolve("lexicon-us-en.txt"),
@@ -214,7 +216,7 @@ class SherpaKokoroSynthesizerTest {
     }
 
     @Test
-    @DisplayName("the library path variable is the one each system's loader reads, and keeps what it held")
+    @DisplayName("Linux and macOS get their loader's library path, keeping what it held; Windows gets nothing")
     void libraryEnvironment() {
         Path lib = Path.of("/opt/sherpa/lib").toAbsolutePath();
         assertEquals(Map.of("LD_LIBRARY_PATH", lib + ":/usr/lib"), SherpaProcess.libraryEnvironment(lib, "Linux",
@@ -223,13 +225,34 @@ class SherpaKokoroSynthesizerTest {
                 Map.of()));
         assertEquals(Map.of("DYLD_LIBRARY_PATH", lib.toString()), SherpaProcess.libraryEnvironment(lib, "Mac OS X",
                 Map.of()));
-        assertEquals(Map.of("PATH", lib + ";C:\\Windows"), SherpaProcess.libraryEnvironment(lib, "Windows 11",
-                Map.of("Path", "C:\\Windows")));
+        // Issue #526: Windows looks in System32 before PATH, and found Windows ML's onnxruntime.dll 1.17 there; the
+        // libraries are beside the programs instead (SherpaInstall), which is searched first, and PATH is left alone.
+        assertEquals(Map.of(), SherpaProcess.libraryEnvironment(lib, "Windows 11", Map.of("Path", "C:\\Windows")));
+    }
+
+    @Test
+    @DisplayName("a failed run keeps its exit code and the end of its error output, and names Windows' crash codes")
+    void programFailure() {
+        StringBuilder stderr = new StringBuilder();
+        for (int i = 1; i <= 60; i++) {
+            stderr.append("line ").append(i).append('\n');
+        }
+        stderr.append("The requested API version [28] is not available\n");
+        SherpaProcess.ProgramFailedException failed = new SherpaProcess.ProgramFailedException("the speech synthesizer",
+                0xC0000005, stderr.toString());
+        assertEquals(0xC0000005, failed.exitCode());
+        assertTrue(failed.getMessage().startsWith("the speech synthesizer exited -1073741819 (0xC0000005, a crash): "),
+                failed.getMessage());
+        List<String> kept = failed.stderr().lines().toList();
+        assertEquals(SherpaProcess.DETAIL_LINES, kept.size());
+        assertEquals("The requested API version [28] is not available", kept.get(kept.size() - 1));
+        assertEquals("", SherpaProcess.exitMeaning(255));
+        assertTrue(SherpaProcess.exitMeaning(0xC0000135).contains("not found"));
     }
 
     private SherpaKokoroSynthesizer synthesizer(FakeRunner runner, Path model) {
         SherpaKokoroSynthesizer.Config config = new SherpaKokoroSynthesizer.Config(
-                Path.of("/opt/sherpa/bin/sherpa-onnx-offline-tts"), model, temp, 2, 5_000,
+                EXE, model, temp, 2, 5_000,
                 Map.of("LD_LIBRARY_PATH", "/opt/sherpa/lib"));
         return new SherpaKokoroSynthesizer(config, runner, executor, diagnostics::add);
     }

@@ -74,7 +74,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
 
         public Cloud {
             Objects.requireNonNull(provider, "provider");
-            model = clean(model);
+            model = Text.clean(model);
             if (model.isEmpty()) {
                 model = provider.defaultModel();
             }
@@ -82,17 +82,82 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
     }
 
     /**
+     * Where the local model runs (ADR-0136 D10): the recommendation's choice, or the player's override.
+     */
+    public enum Backend {
+        /** What the recommendation chose for this machine. */
+        AUTO,
+        /** The processor only, whatever GPU the machine has. */
+        CPU,
+        /** A GPU through llama.cpp's Vulkan build (Windows and Linux on x64). */
+        VULKAN,
+        /** Apple silicon's GPU through llama.cpp's Metal build (macOS on arm64). */
+        METAL
+    }
+
+    /**
      * @param model the catalog id of the local model
      * @param thinking whether it may think before answering (slower on a CPU)
      * @param threads threads it may use, 0 for the runtime's own choice
+     * @param backend where it runs: the recommendation's choice or an override
+     * @param device the GPU it runs on, by the name its driver gives it (such as {@code NVIDIA GeForce RTX 4070 Laptop
+     *     GPU}); {@code ""} for the recommendation's choice
+     * @param gpuLayers the layers put on the GPU, {@link #AUTO_LAYERS} for as many as its free memory holds
      */
-    public record Local(String model, boolean thinking, int threads) {
+    public record Local(String model, boolean thinking, int threads, Backend backend, String device, int gpuLayers) {
+
+        /** {@link #gpuLayers()}: as many layers as the GPU's free memory holds, decided by llama.cpp at launch. */
+        public static final int AUTO_LAYERS = -1;
+
+        /** The most layers a number may name. */
+        public static final int MAX_GPU_LAYERS = 999;
 
         public Local {
-            model = clean(model);
+            model = Text.clean(model);
             if (threads < 0 || threads > 256) {
                 throw new IllegalArgumentException("threads must be 0 to 256");
             }
+            Objects.requireNonNull(backend, "backend");
+            device = Text.clean(device);
+            if (gpuLayers < AUTO_LAYERS || gpuLayers > MAX_GPU_LAYERS) {
+                throw new IllegalArgumentException("GPU layers must be " + AUTO_LAYERS + " (automatic) to "
+                        + MAX_GPU_LAYERS);
+            }
+        }
+
+        /** The settings as they were before the backend could be chosen: the recommendation decides. */
+        public Local(String model, boolean thinking, int threads) {
+            this(model, thinking, threads, Backend.AUTO, "", AUTO_LAYERS);
+        }
+
+        /** @return these settings with another model */
+        public Local withModel(String next) {
+            return new Local(next, thinking, threads, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with thinking on or off */
+        public Local withThinking(boolean next) {
+            return new Local(model, next, threads, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with another thread limit, 0 for the runtime's own */
+        public Local withThreads(int next) {
+            return new Local(model, thinking, next, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with another backend */
+        public Local withBackend(Backend next) {
+            return new Local(model, thinking, threads, next, device, gpuLayers);
+        }
+
+        /** @return these settings with another GPU, {@code ""} for the recommendation's */
+        public Local withDevice(String next) {
+            return new Local(model, thinking, threads, backend, next, gpuLayers);
+        }
+
+        /** @return these settings with another layer count, {@link #AUTO_LAYERS} for automatic */
+        public Local withGpuLayers(int next) {
+            return new Local(model, thinking, threads, backend, device, next);
         }
     }
 
@@ -105,15 +170,22 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      * @param subtitles whether spoken replies are also shown as text
      * @param wakeWord whether saying "Lumen" aboard starts listening, without the push-to-talk key (Issue #522,
      *     ADR-0139); it keeps the microphone open while the player is aboard a ship whose computer works
+     * @param chime whether a short activation chime plays when the wake word is heard and when push-to-talk opens
+     *     (Issue #526); on by default
+     * @param acknowledge whether Lumen answers its name said alone with a short spoken "Yes?" (with the persona's form
+     *     of address, "Yes, Captain?"), before the order (Issue #526); on by default
      */
     public record Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
-            boolean subtitles, boolean wakeWord) {
+            boolean subtitles, boolean wakeWord, boolean chime, boolean acknowledge) {
 
-        /** Voice off, push-to-talk off, wake word off: all three need the local speech runtime. */
-        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true, false);
+        /**
+         * Voice off, push-to-talk off, wake word off: all three need the local speech runtime. The chime and the
+         * acknowledgement are on, for when they are turned on.
+         */
+        public static final Voice DEFAULTS = new Voice(false, false, "af_heart", 1.0, 0.8, true, false, true, true);
 
         public Voice {
-            voiceId = clean(voiceId);
+            voiceId = Text.clean(voiceId);
             if (voiceId.isEmpty()) {
                 voiceId = "af_heart";
             }
@@ -125,52 +197,68 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
             }
         }
 
-        /** The settings as they were before the wake word: it stays off. */
+        /** The settings as they were before the wake word: it stays off; the chime and acknowledgement are on. */
         public Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
                 boolean subtitles) {
             this(speak, pushToTalk, voiceId, speed, volume, subtitles, false);
         }
 
+        /** The settings as they were before the chime and the acknowledgement: both are on. */
+        public Voice(boolean speak, boolean pushToTalk, String voiceId, double speed, double volume,
+                boolean subtitles, boolean wakeWord) {
+            this(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, true, true);
+        }
+
         /** @return these settings with replies spoken or not */
         public Voice withSpeak(boolean next) {
-            return new Voice(next, pushToTalk, voiceId, speed, volume, subtitles, wakeWord);
+            return new Voice(next, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with push-to-talk on or off */
         public Voice withPushToTalk(boolean next) {
-            return new Voice(speak, next, voiceId, speed, volume, subtitles, wakeWord);
+            return new Voice(speak, next, voiceId, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another voice */
         public Voice withVoiceId(String next) {
-            return new Voice(speak, pushToTalk, next, speed, volume, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, next, speed, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another speed */
         public Voice withSpeed(double next) {
-            return new Voice(speak, pushToTalk, voiceId, next, volume, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, next, volume, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with another volume */
         public Voice withVolume(double next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, next, subtitles, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, speed, next, subtitles, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with captions on or off */
         public Voice withSubtitles(boolean next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, volume, next, wakeWord);
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, next, wakeWord, chime, acknowledge);
         }
 
         /** @return these settings with the wake word on or off */
         public Voice withWakeWord(boolean next) {
-            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, next);
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, next, chime, acknowledge);
+        }
+
+        /** @return these settings with the activation chime on or off */
+        public Voice withChime(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, next, acknowledge);
+        }
+
+        /** @return these settings with the spoken acknowledgement on or off */
+        public Voice withAcknowledge(boolean next) {
+            return new Voice(speak, pushToTalk, voiceId, speed, volume, subtitles, wakeWord, chime, next);
         }
     }
 
     public LumenSettings {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(cloud, "cloud");
-        customUrl = clean(customUrl);
+        customUrl = Text.clean(customUrl);
         Objects.requireNonNull(local, "local");
         consented = consented.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(consented));
         Objects.requireNonNull(voice, "voice");
@@ -203,7 +291,7 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
      */
     public LumenSettings withCustomUrl(String next) {
         Set<CloudProvider> stillConsented = consented;
-        if (!clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
+        if (!Text.clean(next).equals(customUrl) && consented.contains(CloudProvider.CUSTOM)) {
             EnumSet<CloudProvider> kept = EnumSet.copyOf(consented);
             kept.remove(CloudProvider.CUSTOM);
             stillConsented = kept;
@@ -250,8 +338,21 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
         return new LumenSettings(mode, cloud, customUrl, local, consented, voice, persona, proactiveAlerts, next);
     }
 
-    private static String clean(String text) {
-        String cleaned = Objects.requireNonNull(text, "text").replaceAll("\\p{Cntrl}", "").strip();
-        return cleaned.length() > MAX_TEXT_CHARS ? cleaned.substring(0, MAX_TEXT_CHARS) : cleaned;
+    /**
+     * Strips control characters and bounds the length. A class of its own, so the nested records' constructors can
+     * use it without starting {@link LumenSettings}'s initialization: {@link Voice#DEFAULTS} is built while
+     * {@link Voice} is initialized, and {@link LumenSettings#DEFAULTS} reads it, so a {@link Voice} touched first (the
+     * voice runtime does, at game start) would otherwise see {@link LumenSettings} build its defaults from a null
+     * voice and fail to initialize.
+     */
+    private static final class Text {
+
+        private Text() {
+        }
+
+        static String clean(String text) {
+            String cleaned = Objects.requireNonNull(text, "text").replaceAll("\\p{Cntrl}", "").strip();
+            return cleaned.length() > MAX_TEXT_CHARS ? cleaned.substring(0, MAX_TEXT_CHARS) : cleaned;
+        }
     }
 }

@@ -41,6 +41,8 @@ class SystemProcessRunnerTest {
         assertEquals(Optional.of(3), running.waitFor(10_000));
         assertEquals("out", running.stdout());
         assertEquals("err", running.stderr());
+        assertEquals("out", running.stdoutHead(), "the start of each stream is kept apart from its tail");
+        assertEquals("err", running.stderrHead());
         assertFalse(running.alive());
     }
 
@@ -157,10 +159,13 @@ class SystemProcessRunnerTest {
         SystemProcessRunner.mergeEnvironment(unset, Map.of("LD_LIBRARY_PATH", "/opt/x"), ":", false);
         assertEquals("/opt/x", unset.get("LD_LIBRARY_PATH"), "nothing inherited: the caller's value alone");
 
+        // On Windows PATH is still merged, case-blind, for finding programs. It is not how a runtime's DLLs are put
+        // first: Windows searches System32 before PATH (Issue #526), so sherpa-onnx's go beside its programs and its
+        // programs get no PATH from Lumen at all (SherpaKokoroSynthesizerTest.libraryEnvironment).
         Map<String, String> windows = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         windows.put("Path", "C:\\Windows\\System32");
-        SystemProcessRunner.mergeEnvironment(windows, Map.of("PATH", "C:\\lumen\\bin"), ";", true);
-        assertEquals("C:\\lumen\\bin;C:\\Windows\\System32", windows.get("path"));
+        SystemProcessRunner.mergeEnvironment(windows, Map.of("PATH", "C:\\tools\\bin"), ";", true);
+        assertEquals("C:\\tools\\bin;C:\\Windows\\System32", windows.get("path"));
         assertFalse(SystemProcessRunner.isSearchPath("LD_LIBRARY_PATH", true), "Windows has no LD_LIBRARY_PATH");
     }
 
@@ -177,5 +182,17 @@ class SystemProcessRunnerTest {
         buffer.append("0123456789XYZ".getBytes(StandardCharsets.UTF_8), 13);
         assertEquals("6789XYZ".length() + 1, buffer.text().length());
         assertEquals("56789XYZ", buffer.text());
+    }
+
+    @Test
+    @DisplayName("the head buffer keeps the first bytes however much is written after them")
+    void headBuffer() {
+        SystemProcessRunner.HeadBuffer buffer = new SystemProcessRunner.HeadBuffer(8);
+        buffer.append("abc".getBytes(StandardCharsets.UTF_8), 3);
+        assertEquals("abc", buffer.text());
+        buffer.append("defghij".getBytes(StandardCharsets.UTF_8), 7);
+        assertEquals("abcdefgh", buffer.text());
+        buffer.append("later".getBytes(StandardCharsets.UTF_8), 5);
+        assertEquals("abcdefgh", buffer.text(), "a long evening of request logs cannot push the start out");
     }
 }

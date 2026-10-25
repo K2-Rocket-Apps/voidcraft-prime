@@ -19,6 +19,7 @@ import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.tactical.FireResultCoordinator;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,8 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
     private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
+    private java.util.function.Predicate<SessionKey> lumenSeat = session -> false;
+    private final Set<Long> lumenObservers = new HashSet<>();
 
     /**
      * @param server the live server, used only to resolve an actor to an online player
@@ -109,16 +112,24 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         Map<ShipKey, List<FireResultCoordinator.Seat>> frame = new LinkedHashMap<>();
         Set<SessionKey> open = new HashSet<>();
         Set<ShipKey> active = new HashSet<>();
+        lumenObservers.clear();
         for (ShipHandle handle : activeShips) {
             ShipKey ship = handle.ship();
             active.add(ship);
             ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
+            List<FireResultCoordinator.Seat> seats = new ArrayList<>(FireResultCoordinator.seatsOf(stations, ship,
+                    players::containsKey));
             for (StationSession session : stations.sessionsOf(ship)) {
                 if (session.state() == SessionState.OPEN) {
                     open.add(session.key());
+                    if (lumen != null && lumenSeat.test(session.key())) {
+                        // ADR-0141 D5: the ship computer's own seat is answered too, to her computer's tap only.
+                        seats.add(new FireResultCoordinator.Seat(session.actor().value(), session.key()));
+                        lumenObservers.add(session.actor().value());
+                    }
                 }
             }
-            frame.put(ship, FireResultCoordinator.seatsOf(stations, ship, players::containsKey));
+            frame.put(ship, List.copyOf(seats));
         }
         ledger.retainOnly(open);
         int published = coordinator.publish(frame, ledger::resultsOf, ledger::salvoOf, new Sink());
@@ -152,10 +163,23 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         this.lumen = java.util.Objects.requireNonNull(tap, "tap");
     }
 
+    /**
+     * Answers each ship computer's own seat too (ADR-0141 D5): what its presses came to goes to the computer's tap.
+     *
+     * @param seats true for a ship computer's seat
+     */
+    public void useLumenSeats(java.util.function.Predicate<SessionKey> seats) {
+        this.lumenSeat = java.util.Objects.requireNonNull(seats, "seats");
+    }
+
     private final class Sink implements FireResultCoordinator.Sink {
 
         @Override
         public boolean send(long observerId, ShipKey ship, FireResultProjection projection) {
+            if (lumen != null && lumenObservers.contains(observerId) && !online.containsKey(observerId)) {
+                lumen.fireResults(observerId, ship, projection);
+                return true;
+            }
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null && FireResultSend.results(player, engineId, projection);
@@ -179,6 +203,9 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
             Long engineId = engineIds.get(ship);
             if (lumen != null) {
                 lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.FIRE_RESULTS);
+                if (lumenObservers.contains(observerId) && player == null) {
+                    return true;
+                }
             }
             return player != null && engineId != null && FireResultSend.clear(player, engineId);
         }
