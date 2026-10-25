@@ -9,26 +9,29 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * Lumen's Voice page (ADR-0136 D11, ADR-0139): the speech runtime and its download; spoken replies, the voice, its speed
- * and volume, a preview and subtitles; push-to-talk, the microphone and the wake word with its own download and live
- * status. Everything here runs on this machine, outside the game, and no audio leaves it.
+ * Lumen's Voice page (ADR-0136 D11, ADR-0139, Issue #526): the speech runtime, its download and its check; spoken
+ * replies, the voice, its speed and volume, subtitles and a preview that reports how it really ended; push-to-talk,
+ * the activation chime, the microphone, the wake word with its own download and live status, and the spoken answer to
+ * its name. Everything here runs on this machine, outside the game, and no audio leaves it.
+ *
+ * <p>A check or a preview that failed shows one sentence; everything it said is behind its <i>Details</i> key.
  */
 final class LumenVoicePage implements MenuPage {
 
-    /** How long the preview's result is waited for: Kokoro may take a few seconds to make the first sentence. */
-    private static final long PREVIEW_WAIT_MILLIS = 15_000;
-
     private final VoidcraftMenuScreen screen;
-    private long previewAt;
-    private boolean previewHeard;
-    private String previewText = "";
     private boolean wakeReady;
     /** Whether the speech runtime's files are missing, so its download is listed: read once a build. */
     private boolean speechPlanned;
+    /** The speech runtime's check as it was when the page was built; the page is built again when it changes. */
+    private LumenServices.Voice.Health builtHealth;
+    private boolean healthOpen;
+    private volatile boolean previewing;
+    private volatile LumenServices.Voice.Spoken previewed;
+    private boolean previewOpen;
 
     LumenVoicePage(VoidcraftMenuScreen screen) {
         this.screen = screen;
@@ -44,22 +47,13 @@ final class LumenVoicePage implements MenuPage {
         Optional<String> missing = runtime.isEmpty()
                 ? Optional.of(Component.translatable("screen.voidcraft.menu.voice.no_runtime").getString())
                 : runtime.get().unavailable();
-        form.card(Component.translatable("screen.voidcraft.menu.voice.card.runtime"), () -> {
-            boolean planned = missing.isPresent() && runtime.isPresent() && local.isPresent()
-                    && (!local.get().plan(LocalRuntimeService.SPEECH).isEmpty()
-                            || LumenDownload.get().running(LocalRuntimeService.SPEECH));
-            speechPlanned = planned;
-            if (planned) {
-                // What is missing is the download listed under it: said plainly, rather than the runtime's own words.
-                form.paragraph(Component.translatable("screen.voidcraft.menu.voice.download_needed"), MenuForm.WARN);
-                DownloadPlanRows.build(form, screen, local.get(), LocalRuntimeService.SPEECH,
-                        Component.translatable("screen.voidcraft.menu.voice.speech"));
-            } else {
-                form.paragraph(missing.map(reason -> Component.translatable("screen.voidcraft.menu.voice.not_ready",
-                        reason)).orElse(Component.translatable("screen.voidcraft.menu.voice.ready")),
-                        missing.isPresent() ? MenuForm.WARN : MenuForm.GOOD);
-            }
-        });
+        builtHealth = runtime.map(LumenServices.Voice::health).orElse(null);
+        if (builtHealth != null && builtHealth.state() == LumenServices.Voice.Health.State.UNCHECKED) {
+            // Checked once a session before its first use: opening this page is a use worth checking for.
+            runtime.get().checkHealth(false);
+        }
+        form.card(Component.translatable("screen.voidcraft.menu.voice.card.runtime"), () -> runtimeRows(form,
+                runtime, local, missing));
         form.card(Component.translatable("screen.voidcraft.menu.voice.card.replies"), () -> {
             form.row(Component.translatable("screen.voidcraft.lumen_settings.speak"), box -> MenuPage.toggle(box,
                     voice.speak(), on -> save(current().withSpeak(on))));
@@ -91,84 +85,159 @@ final class LumenVoicePage implements MenuPage {
             form.row(Component.translatable("screen.voidcraft.lumen_settings.preview"), box -> {
                 var preview = MenuPage.key(box, Component.translatable("screen.voidcraft.menu.voice.preview"),
                         Component.translatable("screen.voidcraft.menu.voice.preview.hint"), 0x38E1FF,
-                        button -> runtime.ifPresent(speech -> {
-                            previewAt = Util.getMillis();
-                            previewHeard = false;
-                            previewText = "";
-                            speech.preview(current());
-                        }));
-                preview.active = runtime.isPresent() && missing.isEmpty();
+                        button -> runtime.ifPresent(this::preview));
+                preview.active = runtime.isPresent() && missing.isEmpty() && !previewing;
                 return preview;
             });
-            form.liveParagraph(2, () -> preview(runtime), this::previewArgb);
-            // Issue #526 (voice): the activation chime and acknowledgement switches, and the voice self-test's status,
-            // belong in this card and the next, as rows like these, once LumenSettings.Voice and the runtime carry them.
-        });
-        form.card(Component.translatable("screen.voidcraft.menu.voice.card.listening"), () -> {
-            form.row(Component.translatable("screen.voidcraft.lumen_settings.ptt"), box -> MenuPage.toggle(box,
-                    voice.pushToTalk(), on -> save(current().withPushToTalk(on))));
-            form.help(Component.translatable("screen.voidcraft.menu.voice.ptt.help",
-                    ControlsPage.boundTo("key.voidcraft.lumen_talk")));
-            form.live(Component.translatable("screen.voidcraft.menu.voice.microphone"), () -> microphone(runtime),
-                    () -> LumenScreens.pushToTalkRecording() || runtime.map(LumenServices.Voice::wakeListening)
-                            .orElse(false) ? MenuForm.GOOD : MenuForm.NOTE, 3);
-            form.row(Component.translatable("screen.voidcraft.lumen_settings.wake_word"), box -> MenuPage.toggle(box,
-                    voice.wakeWord(), on -> {
-                        save(current().withWakeWord(on));
-                        screen.rebuild();
-                    }));
-            form.help(Component.translatable("screen.voidcraft.menu.voice.wake.help"));
-            Optional<String> wakeMissing = runtime.isEmpty()
-                    ? Optional.of(Component.translatable("screen.voidcraft.menu.voice.no_runtime").getString())
-                    : runtime.get().wakeUnavailable();
-            wakeReady = wakeMissing.isEmpty();
-            if (voice.wakeWord()) {
-                if (wakeMissing.isPresent()) {
-                    form.paragraph(Component.translatable("screen.voidcraft.menu.voice.wake.not_ready",
-                            wakeMissing.get()), MenuForm.WARN);
-                    local.ifPresent(runtimeService -> DownloadPlanRows.build(form, screen, runtimeService,
-                            LocalRuntimeService.WAKE, Component.translatable("screen.voidcraft.menu.voice.wake")));
-                } else {
-                    form.live(Component.translatable("screen.voidcraft.menu.voice.wake.status"),
-                            () -> Component.literal(runtime.map(LumenServices.Voice::wakeStatus).orElse("")),
-                            () -> runtime.map(LumenServices.Voice::wakeListening).orElse(false) ? MenuForm.GOOD
-                                    : MenuForm.WARN);
-                }
+            LumenServices.Voice.Spoken result = previewed;
+            if (previewing || result != null) {
+                form.liveParagraph(2, this::previewLine, this::previewArgb);
+            }
+            if (result != null && !previewing) {
+                form.details(previewOpen, () -> {
+                    previewOpen = !previewOpen;
+                    screen.rebuild();
+                }, result.detailLines());
             }
         });
+        form.card(Component.translatable("screen.voidcraft.menu.voice.card.listening"), () -> listeningRows(form,
+                runtime, local, voice));
         form.paragraph(Component.translatable("screen.voidcraft.menu.voice.private"), MenuForm.NOTE);
+    }
+
+    private void runtimeRows(MenuForm form, Optional<LumenServices.Voice> runtime,
+            Optional<LumenServices.LocalRuntime> local, Optional<String> missing) {
+        boolean planned = missing.isPresent() && runtime.isPresent() && local.isPresent()
+                && (!local.get().plan(LocalRuntimeService.SPEECH).isEmpty()
+                        || LumenDownload.get().running(LocalRuntimeService.SPEECH));
+        speechPlanned = planned;
+        if (planned) {
+            // What is missing is the download listed under it: said plainly, rather than the runtime's own words.
+            form.paragraph(Component.translatable("screen.voidcraft.menu.voice.download_needed"), MenuForm.WARN);
+            DownloadPlanRows.build(form, screen, local.get(), LocalRuntimeService.SPEECH,
+                    Component.translatable("screen.voidcraft.menu.voice.speech"), LumenVoicePage::checkAgain);
+            return;
+        }
+        if (runtime.isEmpty()) {
+            form.paragraph(Component.translatable("screen.voidcraft.menu.voice.no_runtime"), MenuForm.WARN);
+            return;
+        }
+        LumenServices.Voice speech = runtime.get();
+        form.live(Component.translatable("screen.voidcraft.menu.voice.health"),
+                () -> Component.literal(speech.health().headline()), () -> healthArgb(speech.health()), 3);
+        form.details(healthOpen, () -> {
+            healthOpen = !healthOpen;
+            screen.rebuild();
+        }, builtHealth == null ? List.of() : builtHealth.detailLines());
+        form.keys(null, box -> {
+            var again = MenuPage.key(box, Component.translatable("screen.voidcraft.menu.voice.health.again"),
+                    Component.translatable("screen.voidcraft.menu.voice.health.again.hint"), 0x38E1FF,
+                    button -> speech.checkHealth(true));
+            again.active = speech.health().state() != LumenServices.Voice.Health.State.CHECKING;
+            return again;
+        });
+    }
+
+    private void listeningRows(MenuForm form, Optional<LumenServices.Voice> runtime,
+            Optional<LumenServices.LocalRuntime> local, LumenSettings.Voice voice) {
+        form.row(Component.translatable("screen.voidcraft.lumen_settings.ptt"), box -> MenuPage.toggle(box,
+                voice.pushToTalk(), on -> save(current().withPushToTalk(on))));
+        form.help(Component.translatable("screen.voidcraft.menu.voice.ptt.help",
+                ControlsPage.boundTo("key.voidcraft.lumen_talk")));
+        form.row(Component.translatable("screen.voidcraft.menu.voice.chime"), box -> MenuPage.toggle(box,
+                voice.chime(), on -> save(current().withChime(on))));
+        form.help(Component.translatable("screen.voidcraft.menu.voice.chime.help"));
+        form.live(Component.translatable("screen.voidcraft.menu.voice.microphone"), () -> microphone(runtime),
+                () -> LumenScreens.pushToTalkRecording() || runtime.map(LumenServices.Voice::wakeListening)
+                        .orElse(false) ? MenuForm.GOOD : MenuForm.NOTE, 2);
+        form.row(Component.translatable("screen.voidcraft.lumen_settings.wake_word"), box -> MenuPage.toggle(box,
+                voice.wakeWord(), on -> {
+                    save(current().withWakeWord(on));
+                    screen.rebuild();
+                }));
+        form.help(Component.translatable("screen.voidcraft.menu.voice.wake.help"));
+        form.row(Component.translatable("screen.voidcraft.menu.voice.acknowledge"), box -> MenuPage.toggle(box,
+                voice.acknowledge(), on -> save(current().withAcknowledge(on))));
+        form.help(Component.translatable("screen.voidcraft.menu.voice.acknowledge.help"));
+        Optional<String> wakeMissing = runtime.isEmpty()
+                ? Optional.of(Component.translatable("screen.voidcraft.menu.voice.no_runtime").getString())
+                : runtime.get().wakeUnavailable();
+        wakeReady = wakeMissing.isEmpty();
+        if (!voice.wakeWord()) {
+            return;
+        }
+        if (wakeMissing.isPresent()) {
+            form.paragraph(Component.translatable("screen.voidcraft.menu.voice.wake.not_ready", wakeMissing.get()),
+                    MenuForm.WARN);
+            local.ifPresent(runtimeService -> DownloadPlanRows.build(form, screen, runtimeService,
+                    LocalRuntimeService.WAKE, Component.translatable("screen.voidcraft.menu.voice.wake"),
+                    LumenVoicePage::checkAgain));
+        } else {
+            form.live(Component.translatable("screen.voidcraft.menu.voice.wake.status"),
+                    () -> Component.literal(runtime.map(LumenServices.Voice::wakeStatus).orElse("")),
+                    () -> runtime.map(LumenServices.Voice::wakeListening).orElse(false) ? MenuForm.GOOD
+                            : MenuForm.WARN);
+        }
+    }
+
+    /** A speech or wake-word download has ended: the runtime is checked again, so the page says what it found. */
+    private static void checkAgain() {
+        LumenClient.get().voice().ifPresent(speech -> speech.checkHealth(true));
+    }
+
+    private static int healthArgb(LumenServices.Voice.Health health) {
+        return switch (health.state()) {
+            case READY -> MenuForm.GOOD;
+            case MISSING -> MenuForm.WARN;
+            case FAILED -> MenuForm.BAD;
+            case UNCHECKED, CHECKING -> MenuForm.NOTE;
+        };
+    }
+
+    private void preview(LumenServices.Voice speech) {
+        previewing = true;
+        previewed = null;
+        previewOpen = false;
+        speech.preview(current()).whenComplete((spoken, failure) -> Minecraft.getInstance().execute(() -> {
+            previewing = false;
+            if (spoken != null) {
+                previewed = spoken;
+            } else {
+                Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+                previewed = new LumenServices.Voice.Spoken(LumenServices.Voice.Spoken.Outcome.FAILED,
+                        Component.translatable("screen.voidcraft.menu.voice.preview.failed",
+                                cause.getClass().getSimpleName()).getString(),
+                        String.valueOf(cause.getMessage()));
+            }
+            if (Minecraft.getInstance().screen == screen) {
+                screen.rebuild();
+            }
+        }));
+        screen.rebuild();
+    }
+
+    private Component previewLine() {
+        if (previewing) {
+            return Component.translatable("screen.voidcraft.menu.voice.preview.preparing");
+        }
+        LumenServices.Voice.Spoken result = previewed;
+        return result == null ? Component.empty() : Component.literal(result.headline());
+    }
+
+    private int previewArgb() {
+        LumenServices.Voice.Spoken result = previewed;
+        if (previewing || result == null) {
+            return MenuForm.NOTE;
+        }
+        return switch (result.outcome()) {
+            case PLAYED -> MenuForm.GOOD;
+            case FAILED -> MenuForm.BAD;
+            case CANCELLED, DISABLED, NOTHING_TO_SAY -> MenuForm.WARN;
+        };
     }
 
     private static double speed(double value) {
         return Math.round((0.5 + value * 1.5) * 20) / 20.0;
-    }
-
-    private Component preview(Optional<LumenServices.Voice> runtime) {
-        if (previewAt == 0 || runtime.isEmpty()) {
-            return Component.empty();
-        }
-        Optional<String> speaking = runtime.get().subtitle();
-        if (speaking.isPresent()) {
-            previewHeard = true;
-            previewText = speaking.get();
-        }
-        if (previewHeard) {
-            return Component.translatable("screen.voidcraft.menu.voice.preview.played", previewText);
-        }
-        if (Util.getMillis() - previewAt < PREVIEW_WAIT_MILLIS) {
-            return Component.translatable("screen.voidcraft.menu.voice.preview.preparing");
-        }
-        return runtime.get().unavailable().map(reason -> Component.translatable(
-                "screen.voidcraft.menu.voice.not_ready", reason))
-                .orElse(Component.translatable(current().subtitles() ? "screen.voidcraft.menu.voice.preview.silent"
-                        : "screen.voidcraft.menu.voice.preview.unconfirmed"));
-    }
-
-    private int previewArgb() {
-        if (previewHeard) {
-            return MenuForm.GOOD;
-        }
-        return Util.getMillis() - previewAt < PREVIEW_WAIT_MILLIS ? MenuForm.NOTE : MenuForm.WARN;
     }
 
     private Component microphone(Optional<LumenServices.Voice> runtime) {
@@ -193,7 +262,9 @@ final class LumenVoicePage implements MenuPage {
     public void tick() {
         Optional<LumenServices.Voice> runtime = LumenClient.get().voice();
         boolean ready = runtime.isPresent() && runtime.get().wakeUnavailable().isEmpty();
-        if (ready != wakeReady && LumenClient.get().settings().voice().wakeWord()) {
+        boolean wakeChanged = ready != wakeReady && LumenClient.get().settings().voice().wakeWord();
+        boolean healthChanged = runtime.isPresent() && !runtime.get().health().equals(builtHealth);
+        if (wakeChanged || healthChanged) {
             screen.rebuild();
         }
     }

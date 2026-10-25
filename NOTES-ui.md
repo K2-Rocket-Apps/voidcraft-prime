@@ -40,14 +40,27 @@ Branch `worktree-agent-a15f1355394271780`, rebased on `lumen/rework` 00329dc1 (n
 ## Not done
 
 - World-phase capture/review of Computer Station, overlay, pause menu (see above). README for `verification/lumen-ui/`.
-- GPU fields not wired (not in this tree): put `advice()/adviceReasons()` in `LumenLocalPage` "This machine" card
-  (then delete `LumenMachine`), `adapters()` there too, backend/device/gpuLayers rows in the "Model" card at the
-  comment after the threads row, `runtimePlan()` into `DownloadPlanRows` for the backend build, `runState()` in the
-  "Runtime" card's status line.
-- Voice-agent fields not wired: chime/acknowledgement toggles and self-test status go in `LumenVoicePage`'s "Spoken
-  replies"/"Listening" cards (comment marks the spot). `Voice.preview()` returns nothing, so the preview result is
-  inferred from `subtitle()`; a real result hook is missing.
-- Full `./gradlew build`, `checkFormat`, `checkArchitectureSources` not yet run after the last edits.
+- The speech runtime's health line with an installed runtime (READY/FAILED and its Details) was not photographed:
+  the witness's game directory has no speech download, so the page shows the download plan instead.
+
+## Second pass (on lumen/rework 7c56c9f0, with the voice and GPU work merged)
+
+- `LumenVoicePage`: activation chime and "answer its name" switches (`withChime`/`withAcknowledge`); the runtime
+  check line from `Voice.health()` with its detail behind a Details key (`MenuForm.details`) and a Check again key;
+  `checkHealth(true)` after a speech or wake download ends (`DownloadPlanRows` after-download hook); Preview reports
+  the `Spoken` outcome `preview(...)` returns, with its detail behind Details. Push-to-talk help names the bound key.
+- `LumenLocalPage`: `advice()`/`adviceReasons()`, each adapter (`adapters()`) with what was decided for it, the scan
+  notes behind Details, a Scan again key; Runs on (`backends()`), GPU (`devices()`, Automatic first) and GPU layers
+  (Automatic, 0 to 99, all) persisted through `withBackend`/`withDevice`/`withGpuLayers`; the backend's runtime build
+  (`runtimePlan`) listed when the model's own plan would not fetch it; the Runtime card from `runState()` (detail rows
+  only while the model runs). `LumenMachine` is deleted.
+- Witness: `scripts/lumen-ui-smoke.py --phases menu --sizes 1920x1080@4,1280x720@2 --sections LUMEN_VOICE,LUMEN_LOCAL`
+  passed every check (every scroll position audited, 0 failures); frames refreshed in `verification/lumen-ui/frames/`.
+- Gates: `checkArchitectureSources` clean. `checkFormat` still fails on six lines outside the UI files
+  (`LumenServices.java:439`, `LocalRuntimeService.java:559`, `LocalVoice.java:56` and `:793`, `VoiceProblem.java:221`,
+  `VoiceProblemTest.java:26`). `:test --tests "dev.voidcraft.client.*" --tests "dev.voidcraft.adapter.fabric.client.*"`:
+  1945 tests, 9 failed, all the known Windows-only ones (ArchivesTest, CredentialStoresTest x2, MacKeychainStoreTest
+  x3, SecretToolStoreTest x3).
 
 ## Commands run
 

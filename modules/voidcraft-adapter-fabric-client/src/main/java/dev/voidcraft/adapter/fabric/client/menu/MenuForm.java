@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.menu;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.client.menu.Box;
 import dev.voidcraft.client.menu.VoidcraftMenuLayout;
@@ -209,17 +210,61 @@ final class MenuForm {
      * @param about its size, source and licence, in one line
      */
     void file(String name, String about) {
+        entry(name, TEXT, List.of(about));
+    }
+
+    /**
+     * A bulleted entry: a title, then lines under it, such as a graphics adapter and what was decided for it.
+     *
+     * @param title the title
+     * @param titleArgb the title's colour
+     * @param lines the lines under it, in {@link #NOTE}'s colour
+     */
+    void entry(String title, int titleArgb, List<String> lines) {
         int indent = 8;
-        elements.add(new Line(y, left(), fullWidth(), "•", TEXT, false));
-        for (String line : UiText.wrap(font, name, fullWidth() - indent)) {
-            elements.add(new Line(y, left() + indent, fullWidth() - indent, line, TEXT, false));
+        elements.add(new Line(y, left(), fullWidth(), "•", titleArgb, false));
+        for (String line : UiText.wrap(font, title, fullWidth() - indent)) {
+            elements.add(new Line(y, left() + indent, fullWidth() - indent, line, titleArgb, false));
             y += VoidcraftMenuLayout.LINE_HEIGHT;
         }
-        for (String line : UiText.wrap(font, about, fullWidth() - indent)) {
-            elements.add(new Line(y, left() + indent, fullWidth() - indent, line, NOTE, false));
-            y += VoidcraftMenuLayout.LINE_HEIGHT;
+        for (String about : lines) {
+            for (String line : UiText.wrap(font, about, fullWidth() - indent)) {
+                elements.add(new Line(y, left() + indent, fullWidth() - indent, line, NOTE, false));
+                y += VoidcraftMenuLayout.LINE_HEIGHT;
+            }
         }
         y += 3;
+    }
+
+    /**
+     * A small key that opens what lies behind a headline (everything a check or a failure said, one fact a line), and
+     * those lines under it while it is open. Nothing is drawn when there is nothing to show.
+     *
+     * @param open whether it is open
+     * @param toggle opens or closes it
+     * @param lines what it shows
+     */
+    void details(boolean open, Runnable toggle, List<String> lines) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        Component label = Component.translatable(open ? "screen.voidcraft.menu.details.hide"
+                : "screen.voidcraft.menu.details.show");
+        int width = Math.min(fullWidth(), Math.max(84, font.width(label) + 16));
+        int top = y;
+        widgets.add(new Placed(HoloButton.holo(label, button -> toggle.run()).bounds(left(), top, width, 14).build(),
+                top));
+        y += 14 + 3;
+        if (open) {
+            int indent = 6;
+            for (String detail : lines) {
+                for (String line : UiText.wrap(font, detail, fullWidth() - indent)) {
+                    elements.add(new Line(y, left() + indent, fullWidth() - indent, line, NOTE, false));
+                    y += VoidcraftMenuLayout.LINE_HEIGHT;
+                }
+            }
+            y += 4;
+        }
     }
 
     /**
@@ -313,10 +358,11 @@ final class MenuForm {
      */
     void live(Component label, Supplier<Component> text, IntSupplier argb, int lines) {
         int top = labelled(label);
-        int lineTop = layout.stacked() || lines > 1 ? top : top + (VoidcraftMenuLayout.CONTROL_HEIGHT - 8) / 2;
+        // Beside its label, the first line sits on the label's own line; stacked, it starts under the label.
+        int lineTop = layout.stacked() ? top : top + (VoidcraftMenuLayout.CONTROL_HEIGHT - 8) / 2;
         elements.add(new Live(lineTop, controlX(), controlWidth(), lines, text, argb));
-        int tall = layout.stacked() || lines > 1 ? lines * VoidcraftMenuLayout.LINE_HEIGHT
-                : VoidcraftMenuLayout.CONTROL_HEIGHT;
+        int tall = layout.stacked() ? lines * VoidcraftMenuLayout.LINE_HEIGHT
+                : Math.max(VoidcraftMenuLayout.CONTROL_HEIGHT, lineTop - top + lines * VoidcraftMenuLayout.LINE_HEIGHT);
         y = Math.max(y, top + tall) + VoidcraftMenuLayout.ROW_GAP;
     }
 

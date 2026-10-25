@@ -11,8 +11,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Voidcraft's key bindings, by category, each with the key it is bound to now, and a key that opens Minecraft's own
- * Key Binds screen to change them. Read from the game's options, so it lists every Voidcraft key whatever registered it,
- * and shows a rebinding as soon as the player comes back.
+ * Key Binds screen to change them. Read from the game's options, so it lists every Voidcraft key whatever registered
+ * it, and shows a rebinding as soon as the player comes back.
  */
 final class ControlsPage implements MenuPage {
 
