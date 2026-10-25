@@ -169,7 +169,7 @@ class LumenLiveEval {
     }
 
     /**
-     * Whether the final answer asked the speaker for permission to do what they had ordered: the failure ADR-0140 D6
+     * Whether the final answer asked the speaker for permission to do what they had ordered: the failure ADR-0141 D6
      * exists to remove. An eval's yardstick, never a runtime filter.
      */
     static boolean askedPermission(List<String> transcript) {

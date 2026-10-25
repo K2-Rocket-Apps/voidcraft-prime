@@ -37,7 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The ship computer's client state for one connection (ADR-0136 D7, D8; ADR-0140 D4): the computer's status and the
+ * The ship computer's client state for one connection (ADR-0136 D7, D8; ADR-0141 D4): the computer's status and the
  * tool catalog the server last sent, which ship's computer that is, and every tool call waiting for its answer.
  *
  * <p><b>Threads.</b> Replies arrive on the client thread. The agent calls tools from its own thread through a gateway:

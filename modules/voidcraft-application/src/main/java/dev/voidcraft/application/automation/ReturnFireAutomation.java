@@ -452,7 +452,7 @@ public final class ReturnFireAutomation implements LeaseYield {
 
     /**
      * Whether Tactical's controls are held by a claim: the Captain's from the command chair, or the ship computer's
-     * carrying out a crew member's order (ADR-0132, ADR-0140 D2). The crew's order outranks the ship's automation, so
+     * carrying out a crew member's order (ADR-0132, ADR-0141 D2). The crew's order outranks the ship's automation, so
      * return fire does not seat itself over it, which would hand the claim back.
      */
     private boolean claimed(ShipKey ship) {

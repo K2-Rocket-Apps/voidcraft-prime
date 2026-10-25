@@ -33,7 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 /**
- * The ship computer's server half (ADR-0136, ADR-0140): one registry of tools, one gate in front of all of them, and
+ * The ship computer's server half (ADR-0136, ADR-0141): one registry of tools, one gate in front of all of them, and
  * the bookkeeping that turns an accepted command into the answer the station pipeline gives a tick later.
  *
  * <p><b>The gate</b>, in order, for every call: the server's switch, the caller's rate, the tool's existence, the
@@ -66,7 +66,7 @@ public final class LumenService {
     /** The most players subscribed to status at once. */
     public static final int MAX_SUBSCRIBERS = 512;
 
-    /** The one argument that names a contact by a seat's own token (ADR-0140 D5). */
+    /** The one argument that names a contact by a seat's own token (ADR-0141 D5). */
     private static final String CONTACT_TOKEN = "contact_token";
     private static final int SECOND = 20;
     private static final int MINUTE = 1_200;
@@ -320,7 +320,7 @@ public final class LumenService {
         Rate rate = rateOf(actor);
         if (rate.lastCatalogTick != Long.MIN_VALUE && tick.tick() - rate.lastCatalogTick < SECOND) {
             // Answered when the second is up rather than dropped: a client that asked straight after an order took a
-            // console must still be told, or its next round is planned on the catalog from before it (ADR-0140 D6).
+            // console must still be told, or its next round is planned on the catalog from before it (ADR-0141 D6).
             rate.owedCatalog = requestId;
             return;
         }
@@ -363,7 +363,7 @@ public final class LumenService {
                     "You are not aboard a ship, so there is no ship's computer to ask.");
         }
         if (call.computer() != 0 && call.computer() != caller.computerId()) {
-            // ADR-0140 D4: an order given to one ship's computer is never carried out by the next ship's, nor does it
+            // ADR-0141 D4: an order given to one ship's computer is never carried out by the next ship's, nor does it
             // open a seat on her.
             return LumenToolResult.of(LumenToolStatus.WRONG_COMPUTER, "That request was meant for the computer of"
                     + " the ship the speaker was aboard before; they are now aboard " + aboard(caller)

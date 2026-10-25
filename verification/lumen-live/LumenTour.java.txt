@@ -41,7 +41,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness for ADR-0140 in a real client. It is never compiled into the mod: it lives in
+ * TEMPORARY evidence harness for ADR-0141 in a real client. It is never compiled into the mod: it lives in
  * {@code verification/lumen-live/} as a {@code .java.txt}, and {@code run.py} copies it in for one run and takes it
  * out again.
  *

@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * Who is asking the ship's computer, resolved by the server from the authenticated sender alone (ADR-0136 D4,
- * ADR-0140).
+ * ADR-0141).
  *
  * <p>Nothing here comes from a packet: the actor is the transport's authenticated player, the ship is the one Valkyrien
  * Skies says carries them, {@code seat} is that ship's own computer seat — the session the computer reads and acts
@@ -34,7 +34,7 @@ import java.util.Set;
  * @param reachable every domain the computer can use for this speaker now: its seat's, its claims', those of the
  *     consoles it may take without displacing anybody, and the speaker's own seat's
  * @param unreachable for a domain the computer cannot use now, why not, in words for the speaker
- * @param computerId which ship's computer this is (ADR-0140 D4), zero when on none
+ * @param computerId which ship's computer this is (ADR-0141 D4), zero when on none
  * @param shipName the ship's name as her crew reads it, empty when on none
  * @param seatless when there is no seat for the computer to act from, why not, in words for the speaker; empty
  *     otherwise
@@ -92,7 +92,7 @@ public record LumenCaller(ActorKey actor, String name, Optional<ShipKey> ship, C
     }
 
     /**
-     * The opaque number a client keeps a ship's conversation under (ADR-0140 D4): the same for every player and every
+     * The opaque number a client keeps a ship's conversation under (ADR-0141 D4): the same for every player and every
      * visit, positive, and not the ship's key, which is not a client-facing identifier.
      *
      * @param ship the ship

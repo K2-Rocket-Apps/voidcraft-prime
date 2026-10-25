@@ -37,7 +37,7 @@ public sealed interface LumenReply permits LumenReply.Status, LumenReply.Catalog
      * @param seatRole the role of the station the caller sits at aboard this ship, as {@code namespace:path}; empty
      *     when they sit at none (the computer then acts from the ship's own seat)
      * @param tools every registered tool, available or not
-     * @param consoles who has each console's controls, as the ship's computer sees them (ADR-0140 D3)
+     * @param consoles who has each console's controls, as the ship's computer sees them (ADR-0141 D3)
      */
     record Catalog(int requestId, ComputerView view, String seatRole, List<LumenToolEntry> tools,
             List<LumenConsole> consoles) implements LumenReply {

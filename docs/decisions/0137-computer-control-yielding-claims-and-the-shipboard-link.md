@@ -1,7 +1,7 @@
 # ADR-0137: Whole-ship computer control — yielding console claims and the shipboard computer link
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen pull request.
-- **Superseded in part by:** [ADR-0140](0140-every-ship-its-own-computer.md): D2, D4 and D5 (the shipboard link).
+- **Superseded in part by:** [ADR-0141](0141-every-ship-its-own-computer.md): D2, D4 and D5 (the shipboard link).
 - **Decision date:** 2026-10-24
 - **Owner:** the repository owner's requirement of 2026-10-24 ("Lumen requirement — full ship control"): command the
   ship conversationally from the Computer Station or by voice anywhere aboard, through an explicitly authorized

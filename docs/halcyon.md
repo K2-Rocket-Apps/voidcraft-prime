@@ -76,7 +76,7 @@ Everything is light class (ADR-0070).
   mass. She carries **no Computer Station**, on purpose. Her one seat is the Conn, whose role holds every domain
   (ADR-0130), so a pilot talking to Lumen from the Conn already has everything a Computer Station would add and more;
   and the station's yielding console claims (ADR-0137) have nothing to claim on a craft whose only console is the
-  Conn. Without a station her computer has no seat of its own (ADR-0140), and acts through the Conn seat its pilot sits in. A player who wants one can place a `voidcraft:computer_station` in her cabin.
+  Conn. Without a station her computer has no seat of its own (ADR-0141), and acts through the Conn seat its pilot sits in. A player who wants one can place a `voidcraft:computer_station` in her cabin.
 
 Every load touches conduit that her reactors feed. The hull routes a spine down her belly and the shortest run of
 conduit through plating to each load, and `HalcyonHullTest` checks every one.

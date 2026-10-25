@@ -214,7 +214,7 @@ public interface BridgeStatusSource {
     Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role);
 
     /**
-     * The same contact in another seat's own picture (ADR-0140 D5): the ship computer reads one picture, and an order
+     * The same contact in another seat's own picture (ADR-0141 D5): the ship computer reads one picture, and an order
      * it carries out through the speaker's own console names that contact by the console's token instead.
      *
      * <p>Answered only when both seats hold the contact now: a seat is never handed a token for a ship its own sensors

@@ -27,7 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The ship computer's whole-ship control (ADR-0137 D1 to D3, ADR-0140 D2): take one console's controls for the ship's
+ * The ship computer's whole-ship control (ADR-0137 D1 to D3, ADR-0141 D2): take one console's controls for the ship's
  * own computer seat, hand them back, and see who has each console.
  *
  * <p>Ordinary orders need none of these: an action tool takes the console it needs as part of the order

@@ -123,7 +123,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
                 if (session.state() == SessionState.OPEN) {
                     open.add(session.key());
                     if (lumen != null && lumenSeat.test(session.key())) {
-                        // ADR-0140 D5: the ship computer's own seat is answered too, to her computer's tap only.
+                        // ADR-0141 D5: the ship computer's own seat is answered too, to her computer's tap only.
                         seats.add(new FireResultCoordinator.Seat(session.actor().value(), session.key()));
                         lumenObservers.add(session.actor().value());
                     }
@@ -164,7 +164,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     }
 
     /**
-     * Answers each ship computer's own seat too (ADR-0140 D5): what its presses came to goes to the computer's tap.
+     * Answers each ship computer's own seat too (ADR-0141 D5): what its presses came to goes to the computer's tap.
      *
      * @param seats true for a ship computer's seat
      */

@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The ship computer takes the controls an order needs, as part of carrying it out (ADR-0140 D2).
+ * The ship computer takes the controls an order needs, as part of carrying it out (ADR-0141 D2).
  *
  * <p>The crew's order is the authority: the computer does not stop to ask whether it may take an unattended console,
  * any more than a crew member walks to one and asks. It takes a console nobody sits at; a console its own ENGAGE ALL or

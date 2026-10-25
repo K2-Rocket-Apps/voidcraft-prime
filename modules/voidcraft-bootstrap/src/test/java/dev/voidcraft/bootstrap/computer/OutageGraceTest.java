@@ -10,7 +10,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** A moment's outage of a ship's computer keeps what it holds; a longer one gives it up, once (ADR-0140 D2). */
+/** A moment's outage of a ship's computer keeps what it holds; a longer one gives it up, once (ADR-0141 D2). */
 class OutageGraceTest {
 
     private static final ShipKey SHIP = new ShipKey(7);

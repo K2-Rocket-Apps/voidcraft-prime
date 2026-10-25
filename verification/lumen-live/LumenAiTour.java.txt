@@ -39,7 +39,7 @@ import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * TEMPORARY evidence harness: Lumen with a real model in a real client (ADR-0140 D6). Never compiled into the mod; it
+ * TEMPORARY evidence harness: Lumen with a real model in a real client (ADR-0141 D6). Never compiled into the mod; it
  * lives in {@code verification/lumen-live/} and {@code run.py --ai} copies it in for one run.
  *
  * <p>It sets Lumen to the player's local model (Gemma 4 E4B, the backend the hardware scan recommends), downloads the
@@ -407,7 +407,7 @@ public final class LumenAiTour {
         return "";
     }
 
-    /** The yardstick ADR-0140 D6 is judged by: a final answer that asks permission for what was ordered. */
+    /** The yardstick ADR-0141 D6 is judged by: a final answer that asks permission for what was ordered. */
     private static boolean askedPermission(List<ChatLog.Entry> turn) {
         String said = lastAnswer(turn).toLowerCase(Locale.ROOT);
         return said.contains("?") && (said.contains("shall i") || said.contains("should i")

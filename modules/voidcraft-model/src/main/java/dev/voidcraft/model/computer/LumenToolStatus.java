@@ -40,7 +40,7 @@ public enum LumenToolStatus {
 
     /**
      * The call was meant for a ship's computer the caller is no longer bound to — they changed ships while it was
-     * on its way (ADR-0140 D4). Nothing was done, and nothing is done to the ship they are on now.
+     * on its way (ADR-0141 D4). Nothing was done, and nothing is done to the ship they are on now.
      */
     WRONG_COMPUTER
 }

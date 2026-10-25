@@ -73,7 +73,7 @@ public final class BridgeStationBridge {
     }
 
     /**
-     * Installs each ship's own computer seat (ADR-0140 D1), through which her computer acts. Called once per server
+     * Installs each ship's own computer seat (ADR-0141 D1), through which her computer acts. Called once per server
      * start.
      *
      * @param installedSeats the seats

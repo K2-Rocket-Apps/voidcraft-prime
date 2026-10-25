@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the LumenTour real-client harness (ADR-0140) and keep its evidence.
+"""Run the LumenTour real-client harness (ADR-0141) and keep its evidence.
 
 Works on Windows on the host display and on Linux under Xvfb, through scripts/client_evidence.py, which stages the
 harness into the client source tree, backs up and restores run/options.txt, run/screenshots and the tour's world,

@@ -42,7 +42,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Resolves who is asking the ship computer, from server state alone (ADR-0136 D4, ADR-0140 D1 to D3).
+ * Resolves who is asking the ship computer, from server state alone (ADR-0136 D4, ADR-0141 D1 to D3).
  *
  * <p><b>The ship</b> is the one Valkyrien Skies says carries the player, never a seat they still hold aboard another
  * ship and never distance from a block; a player carried by nothing but seated at a console is on that console's
@@ -217,7 +217,7 @@ public final class ServerLumenCallers implements LumenCallers {
     }
 
     /**
-     * Names a ship to her crew for this server run: the name a scenario or a spawn built her under (ADR-0140 D4).
+     * Names a ship to her crew for this server run: the name a scenario or a spawn built her under (ADR-0141 D4).
      *
      * @param ship the ship
      * @param name her name, in words

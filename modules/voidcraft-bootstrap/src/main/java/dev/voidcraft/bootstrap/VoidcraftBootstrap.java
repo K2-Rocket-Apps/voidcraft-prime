@@ -1303,7 +1303,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(reactors);
 
         StationRegistry stations = new StationRegistry();
-        // ADR-0136 D14, ADR-0140 D1: the operator's switches for the ship computer and whether it answers anywhere
+        // ADR-0136 D14, ADR-0141 D1: the operator's switches for the ship computer and whether it answers anywhere
         // aboard. Each ship's computer acts from a server seat of her own, which needs no remote role in the policy.
         dev.voidcraft.bootstrap.computer.LumenServerConfig lumenConfig =
                 dev.voidcraft.bootstrap.computer.LumenServerConfig.read(
@@ -1745,7 +1745,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         registry, allocation, helm, engageAll, consoleClaims);
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
-        // ADR-0140 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
+        // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
         dev.voidcraft.application.computer.ShipComputerSeats shipComputerSeats = lumenRuntime.shipSeats();
         bridgeReadouts.useLumenSeats(session -> shipComputerSeats.ownsSession(session.key()), stationGateway::claimsOf,
                 observer -> shipComputerSeats.ownsActor(new dev.voidcraft.model.actor.ActorKey(observer)));
@@ -1756,7 +1756,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         shipComputerSeats.onEnded(seat -> bridgeReadouts.disconnect(seat.actor()));
         fireResults.useLumenSeats(shipComputerSeats::ownsSession);
         shipComputerSeats.onEnded(seat -> fireResults.disconnect(seat.actor()));
-        // ADR-0140 D4: a ship a run builds is named to her crew by the name she was built under.
+        // ADR-0141 D4: a ship a run builds is named to her crew by the name she was built under.
         dev.voidcraft.bootstrap.scenario.ScenarioContext.useShipNamer(lumenRuntime::nameShip);
         shipAlertReplication.useLumen(lumenRuntime.seats());
         scienceReplication.useLumen(lumenRuntime.seats());

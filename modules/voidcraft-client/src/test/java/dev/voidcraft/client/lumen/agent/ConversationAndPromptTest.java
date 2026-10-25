@@ -71,7 +71,7 @@ class ConversationAndPromptTest {
         assertTrue(text.contains("spoken aloud"));
         assertTrue(text.contains("use metric  units"), "control characters are stripped from the player's notes");
         assertTrue(text.contains("The crew's order is your authority. Carry it out now"),
-                "live runs asked \"shall I take the Helm?\" instead of acting (ADR-0140 D6)");
+                "live runs asked \"shall I take the Helm?\" instead of acting (ADR-0141 D6)");
         assertTrue(text.contains("Every action tool takes the console it needs by itself"));
         assertTrue(text.contains("systems_overview reads the"), "a live run said it could not see the shields");
         String lower = text.toLowerCase(java.util.Locale.ROOT);

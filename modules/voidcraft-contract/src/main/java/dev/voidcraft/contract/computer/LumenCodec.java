@@ -27,7 +27,7 @@ import java.util.Objects;
  */
 public final class LumenCodec {
 
-    /** The wire version: 2 since ADR-0140 (the computer's identity, console states, no link). */
+    /** The wire version: 2 since ADR-0141 (the computer's identity, console states, no link). */
     public static final int VERSION = 2;
 
     /** The largest serverbound packet. */

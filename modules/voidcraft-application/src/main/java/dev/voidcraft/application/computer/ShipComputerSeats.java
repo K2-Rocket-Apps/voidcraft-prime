@@ -28,7 +28,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Each ship's own computer seat (ADR-0140): one server session at her Computer Station, under an actor that is the
+ * Each ship's own computer seat (ADR-0141): one server session at her Computer Station, under an actor that is the
  * ship's and nobody's else, through which her computer reads and acts.
  *
  * <p>The seat is an ordinary station session in {@link StationAccessMode#SERVER} mode, like a kept course's

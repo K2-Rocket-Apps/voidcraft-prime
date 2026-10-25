@@ -50,7 +50,7 @@ import java.util.function.LongSupplier;
  * <p><b>The catalog after an action.</b> An action that answered APPLIED can change which tools the computer can use
  * (it took a console), so the next round waits up to {@link #FRESH_CATALOG_WAIT} for a catalog received after that
  * answer. One received before it, even during the same round, was computed before the order was decided: the reply to
- * the catalog request every submit makes arrives while the model is still thinking (ADR-0140 D6).
+ * the catalog request every submit makes arrives while the model is still thinking (ADR-0141 D6).
  *
  * <p><b>Cancelled.</b> A model reply or tool answer that arrives after the turn is cancelled is not kept or shown,
  * so nothing of a cancelled turn lands in the conversation the next turn reads.
@@ -331,7 +331,7 @@ public final class LumenAgent {
                 conversation.append(new ChatMessage.ToolResult(call.id(), call.name(), content));
             }
             if (shipLeft) {
-                // ADR-0140 D4: the speaker is aboard another ship now; this order belonged to the last one.
+                // ADR-0141 D4: the speaker is aboard another ship now; this order belonged to the last one.
                 return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
             }
             if (freshAfter != Long.MIN_VALUE) {
@@ -357,7 +357,7 @@ public final class LumenAgent {
 
     /**
      * Waits, briefly, for the catalog that follows an action: a console the action took changes which tools the
-     * computer can use, and the next round must not be offered the catalog from before it (ADR-0140 D6; before, the
+     * computer can use, and the next round must not be offered the catalog from before it (ADR-0141 D6; before, the
      * round after taking the Helm still listed the Helm's tools as unavailable, and models asked instead of acting).
      *
      * @param seen the catalog's version when the action's answer was delivered; only a newer one followed the action

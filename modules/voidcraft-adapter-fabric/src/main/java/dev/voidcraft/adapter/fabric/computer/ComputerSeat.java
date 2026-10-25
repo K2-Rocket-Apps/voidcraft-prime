@@ -22,7 +22,7 @@ import java.util.Set;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * The one seat a ship computer action is submitted from (ADR-0140 D2): the console or chair the speaker sits at,
+ * The one seat a ship computer action is submitted from (ADR-0141 D2): the console or chair the speaker sits at,
  * through that console's own entry points, when it holds the controls the action needs — their own key press; or else
  * the ship's own computer seat, which belongs to the ship and outlasts whoever gave the order. Either way it is a
  * session the server resolved for this caller, and nothing else.

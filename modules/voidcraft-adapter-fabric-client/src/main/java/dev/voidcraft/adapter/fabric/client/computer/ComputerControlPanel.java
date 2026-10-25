@@ -16,7 +16,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
 /**
- * The Computer Station's consoles (ADR-0137 D3, ADR-0140 D3), a card beside the conversation that the station's header
+ * The Computer Station's consoles (ADR-0137 D3, ADR-0141 D3), a card beside the conversation that the station's header
  * key folds away (Issue #526): each console, who has its controls (free, the computer, a crew member by name, the
  * ship's automation, the Captain), and a key that hands it to the computer or takes it back, with no model involved.
  *

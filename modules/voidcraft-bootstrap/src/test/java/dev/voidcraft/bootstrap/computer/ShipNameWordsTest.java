@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** A ship's engine name read back as her crew would say it (ADR-0140 D4). */
+/** A ship's engine name read back as her crew would say it (ADR-0141 D4). */
 class ShipNameWordsTest {
 
     @Test

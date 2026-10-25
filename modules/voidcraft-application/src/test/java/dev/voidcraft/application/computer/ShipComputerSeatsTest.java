@@ -57,7 +57,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Each ship's own computer seat through the real station pipeline (ADR-0140 D1, D2): a server session at her Computer
+ * Each ship's own computer seat through the real station pipeline (ADR-0141 D1, D2): a server session at her Computer
  * Station under her own actor, opened without any player's seat and with the server's standard policy, holding nothing
  * the Computer Station does not; through it the computer takes unattended consoles, keeps them while no crew member
  * wants them whoever gave the order, gives them back to the crew at once, and loses them all when her computer stops.

@@ -26,7 +26,7 @@ public interface LumenCallers {
     LumenCaller resolve(ActorKey actor);
 
     /**
-     * Readies the ship's computer for a caller who is about to use it (ADR-0140 D1): opens her computer seat if she is
+     * Readies the ship's computer for a caller who is about to use it (ADR-0141 D1): opens her computer seat if she is
      * a ship they crew, her computer works and she has a station for it to sit at, so the catalog and the call that
      * follow see what that seat can reach. A caller aboard nothing is left alone.
      *
@@ -37,7 +37,7 @@ public interface LumenCallers {
     }
 
     /**
-     * Who has each console's controls, as the caller's ship's computer sees them (ADR-0140 D3), for the catalog.
+     * Who has each console's controls, as the caller's ship's computer sees them (ADR-0141 D3), for the catalog.
      *
      * @param caller the resolved caller
      * @return one row per console role the computer could work through, empty when it has no seat

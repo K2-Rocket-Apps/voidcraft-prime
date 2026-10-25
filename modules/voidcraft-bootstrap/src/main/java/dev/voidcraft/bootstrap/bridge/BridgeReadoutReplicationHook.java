@@ -236,7 +236,7 @@ public final class BridgeReadoutReplicationHook {
     }
 
     /**
-     * Builds readouts for each ship computer's own seat too (ADR-0140 D5): no screen is sent them, and what they would
+     * Builds readouts for each ship computer's own seat too (ADR-0141 D5): no screen is sent them, and what they would
      * show goes to the computer's tap, which is what her computer reads.
      *
      * @param seats true for a ship computer's seat

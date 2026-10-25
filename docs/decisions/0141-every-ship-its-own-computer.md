@@ -1,4 +1,4 @@
-# ADR-0140: Every ship her own computer — a computer seat of her own, a context per ship, orders without asking
+# ADR-0141: Every ship her own computer — a computer seat of her own, a context per ship, orders without asking
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen rework pull request.
 - **Decision date:** 2026-10-24

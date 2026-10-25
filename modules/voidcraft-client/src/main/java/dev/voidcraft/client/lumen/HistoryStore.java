@@ -124,7 +124,7 @@ public final class HistoryStore {
     }
 
     /**
-     * Where one player's history with one ship's computer on one server lives (ADR-0140 D4):
+     * Where one player's history with one ship's computer on one server lives (ADR-0141 D4):
      * {@code <directory>/<player>/<server>/<computer>.json}. Each ship's computer keeps its own conversation; two ships
      * of the same name are two files, because the computer's number comes from the ship, never her name. A history kept
      * per server before ships had their own is not read here: what it said cannot be told apart by ship.

@@ -52,7 +52,7 @@ public final class BridgeReadoutEntitlements {
     }
 
     /**
-     * The entitled observers for one ship, the ship computers' own seats among them (ADR-0140 D5).
+     * The entitled observers for one ship, the ship computers' own seats among them (ADR-0141 D5).
      *
      * <p>A ship computer's seat is a server seat with no screen, so nothing is sent to it; its readouts go only to the
      * computer's tap, which is what her computer reads. It is entitled to the detail of every domain its role grants or

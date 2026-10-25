@@ -23,7 +23,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * One player's Lumen on their own machine (ADR-0136 D8 to D13, ADR-0140 D4): what they type or say goes to the typed
+ * One player's Lumen on their own machine (ADR-0136 D8 to D13, ADR-0141 D4): what they type or say goes to the typed
  * console or to the agent, what comes back goes to the chat log and, when they want it, to speech.
  *
  * <p><b>One computer per ship.</b> Every ship's computer the player talks to has its own conversation, chat log and
@@ -125,7 +125,7 @@ public final class LumenController {
     }
 
     /**
-     * The ship's computer an order is spoken to, taken when the microphone opens (ADR-0140 D4).
+     * The ship's computer an order is spoken to, taken when the microphone opens (ADR-0141 D4).
      *
      * @param computer the computer, zero when the player was aboard no ship
      * @param shipName her name, empty when aboard none
@@ -256,7 +256,7 @@ public final class LumenController {
     }
 
     /**
-     * The player is now talking to this ship's computer, as the server last said (ADR-0140 D4). A different computer
+     * The player is now talking to this ship's computer, as the server last said (ADR-0141 D4). A different computer
      * from the one before cancels the order in flight, keeps the conversation being left, and brings up this ship's
      * own, loaded from where it was kept the first time this session.
      *
@@ -358,7 +358,7 @@ public final class LumenController {
     }
 
     /**
-     * Takes one order the player spoke (push-to-talk or the wake word), for the computer that heard it (ADR-0140 D4).
+     * Takes one order the player spoke (push-to-talk or the wake word), for the computer that heard it (ADR-0141 D4).
      * Aboard that ship still, it is the newest order: it stops the one being carried out and anything being said, and
      * is carried out once that has unwound. Aboard another ship, or none, it is dropped with a notice: the ship the
      * player is aboard now did not hear it.

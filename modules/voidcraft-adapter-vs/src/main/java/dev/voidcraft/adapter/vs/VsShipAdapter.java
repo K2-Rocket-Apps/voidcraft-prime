@@ -583,7 +583,7 @@ public final class VsShipAdapter {
 
     /**
      * The name the engine keeps for a loaded ship (its slug), for the ship computer to say which ship it is
-     * (ADR-0140). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel
+     * (ADR-0141). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel
      * labels, a match's prefix), so the computer never writes one.
      *
      * @param ship the Voidcraft key

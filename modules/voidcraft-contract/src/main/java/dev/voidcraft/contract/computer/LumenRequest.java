@@ -39,7 +39,7 @@ public sealed interface LumenRequest permits LumenRequest.Subscribe, LumenReques
      * Call one tool.
      *
      * <p>{@code computer} is the computer the caller believes it is talking to, from the last {@link ComputerView}
-     * it was sent (ADR-0140 D4). It grants nothing: the server resolves the caller's ship and computer from server
+     * it was sent (ADR-0141 D4). It grants nothing: the server resolves the caller's ship and computer from server
      * state as always, and only refuses the call, {@code WRONG_COMPUTER}, when they differ — so an order given aboard
      * one ship is never carried out aboard the next. Zero means the caller has no computer in mind (the typed console
      * before any status arrived), and the server then acts on the one it resolves.

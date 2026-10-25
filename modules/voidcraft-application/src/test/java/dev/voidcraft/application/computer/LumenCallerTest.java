@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Which computer a caller is talking to (ADR-0140 D4): a number from the ship, never her name or her key. */
+/** Which computer a caller is talking to (ADR-0141 D4): a number from the ship, never her name or her key. */
 class LumenCallerTest {
 
     @Test

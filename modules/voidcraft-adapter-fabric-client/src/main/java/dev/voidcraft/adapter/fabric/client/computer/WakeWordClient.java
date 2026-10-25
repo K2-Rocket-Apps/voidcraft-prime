@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
  * push-to-talk is neither held nor still transcribing, because push-to-talk then has the microphone. Otherwise the
  * microphone is closed and nothing heard is kept. An order is checked against the same conditions when it arrives, so
  * one heard just before the computer went down is dropped. It goes only to the computer that heard the wake word
- * (ADR-0140 D4): one the player has walked away from before the order was transcribed is dropped with a notice, and
+ * (ADR-0141 D4): one the player has walked away from before the order was transcribed is dropped with a notice, and
  * never carried out by the ship they are aboard now.
  *
  * <p>It also hands the voice runtime the player's settings each tick, for the chime and the spoken acknowledgement

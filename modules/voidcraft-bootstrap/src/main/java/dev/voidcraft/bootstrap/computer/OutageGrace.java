@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * How long a ship's computer may be out before what it holds is given up (ADR-0140 D2): a moment's power dip to her
+ * How long a ship's computer may be out before what it holds is given up (ADR-0141 D2): a moment's power dip to her
  * core, a tick of shortfall in the allocator, must not end every course and beam she was flying for her crew. The
  * computer refuses new orders the moment it is out; only the consoles it already holds and its seat wait out the grace.
  *

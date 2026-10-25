@@ -305,7 +305,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Amendment 1). `verification/chair-concepts/capture.sh` photographs them in the Halcyon and on the Endeavour's bridge.
 - **Lumen, the ship computer** ([ADR-0136](docs/decisions/0136-lumen-ship-computer.md),
   [ADR-0137](docs/decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md),
-  [ADR-0140](docs/decisions/0140-every-ship-its-own-computer.md)): `voidcraft:computer_core`
+  [ADR-0141](docs/decisions/0141-every-ship-its-own-computer.md)): `voidcraft:computer_core`
   (8 W; the computer runs while one is intact and served) and `voidcraft:computer_station` (role `voidcraft:computer`).
   `voidcraft:lumen_request`/`lumen_reply` (wire version 2) carry its tool catalog and calls, and name which ship's
   computer the player is with. Each ship has one computer seat of her own (`ShipComputerSeats`, a SERVER session at
@@ -331,7 +331,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   the real sherpa-onnx programs, models, speaker and default microphone, and times every step. On Windows the speech
   runtime's DLLs are put beside its programs (`SherpaInstall`), and `LocalVoice` checks the runtime once a session
   before first use. See [`docs/lumen.md`](docs/lumen.md) ("Testing voice without a microphone").
-- **Lumen in a real client** (Issue #526, [ADR-0140](docs/decisions/0140-every-ship-its-own-computer.md)):
+- **Lumen in a real client** (Issue #526, [ADR-0141](docs/decisions/0141-every-ship-its-own-computer.md)):
   `python verification/lumen-live/run.py` flies `LumenTour`: each ship's own computer, an order from the bridge floor,
   the orders that outlive the speaker, a helmsman taking the Helm back, and a destroyed core, all judged by the
   server's `inspect` output. `--ai` flies `LumenAiTour` instead, which gives plain-word orders to the local Gemma 4 E4B

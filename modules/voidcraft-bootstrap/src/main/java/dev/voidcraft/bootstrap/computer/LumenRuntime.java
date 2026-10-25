@@ -30,7 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The ship computer's server half for one server run (ADR-0136, ADR-0140): the availability resolver, each ship's own
+ * The ship computer's server half for one server run (ADR-0136, ADR-0141): the availability resolver, each ship's own
  * computer seat, the caller resolver, the tool registry and the tap that lets read tools answer from what each seat was
  * sent, composed in one place and installed behind the transport's seam; and the tick that renews the seats and
  * returns the computer's console claims when a ship's computer stops working.
@@ -150,7 +150,7 @@ public final class LumenRuntime {
     }
 
     /**
-     * Names a ship to her crew (ADR-0140 D4): the name a run built her under, for this server run.
+     * Names a ship to her crew (ADR-0141 D4): the name a run built her under, for this server run.
      *
      * @param ship the ship
      * @param name her name

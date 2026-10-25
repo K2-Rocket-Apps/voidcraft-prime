@@ -17,7 +17,7 @@ import net.minecraft.network.chat.Component;
  * <p>The activation chime plays as the microphone opens, when the player has it on (Issue #526), and a failure is
  * shown as one {@link VoiceProblem}: what stopped working, in a sentence, with the technical detail under it.
  *
- * <p>The order is for the computer aboard when the key was pressed (ADR-0140 D4): if the player has left that ship by
+ * <p>The order is for the computer aboard when the key was pressed (ADR-0141 D4): if the player has left that ship by
  * the time the words are transcribed, it is dropped with a notice, never carried out by the ship they are aboard now.
  */
 final class PushToTalk {

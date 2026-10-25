@@ -270,7 +270,7 @@ public final class ScienceReplicationHook {
     }
 
     /**
-     * Which server seats are ship computers' (ADR-0140 D5), whose pictures the computer's tap keeps although no screen
+     * Which server seats are ship computers' (ADR-0141 D5), whose pictures the computer's tap keeps although no screen
      * is sent them.
      *
      * @param seats true for a ship computer's seat
@@ -324,7 +324,7 @@ public final class ScienceReplicationHook {
             built.put(observerKnowledge.context(), report);
             if (!screen) {
                 if (lumen != null && lumenSeat.test(observerKnowledge.context().id())) {
-                    // ADR-0140 D5: a ship computer's own seat has no screen either, but its picture is what her
+                    // ADR-0141 D5: a ship computer's own seat has no screen either, but its picture is what her
                     // computer reads and names contacts by.
                     lumen.science(observerKnowledge.context().id().value(), report);
                 }

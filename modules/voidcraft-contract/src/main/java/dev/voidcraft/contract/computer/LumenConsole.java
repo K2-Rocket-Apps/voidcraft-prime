@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * Who has one console's controls, as the ship's computer sees them (ADR-0140 D3): what the model is told so it knows
+ * Who has one console's controls, as the ship's computer sees them (ADR-0141 D3): what the model is told so it knows
  * which consoles it can work through without asking, and what the Computer Station shows beside the conversation.
  *
  * <p>It names a console role and a state word; a crew member is named only by the player name every crew member

@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One ship computer action (ADR-0136 D5, ADR-0140 D2): exactly one command, submitted from the speaker's own console
+ * One ship computer action (ADR-0136 D5, ADR-0141 D2): exactly one command, submitted from the speaker's own console
  * when it holds the controls the action needs, or else from the ship's own computer seat.
  *
  * <p>The tool finds that seat from server state ({@link ComputerSeat#of}); when it is the computer's and lacks the

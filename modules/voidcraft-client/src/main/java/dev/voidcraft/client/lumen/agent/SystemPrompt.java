@@ -6,14 +6,14 @@ import dev.voidcraft.contract.computer.LumenToolEntry;
 import java.util.Locale;
 
 /**
- * Lumen's system prompt (ADR-0136 D8, ADR-0140 D6): who it is, which ship it is, and how it carries out an order,
+ * Lumen's system prompt (ADR-0136 D8, ADR-0141 D6): who it is, which ship it is, and how it carries out an order,
  * written fresh for every round from the state the server last sent.
  *
  * <p>Nothing in it grants anything: the server checks every tool call against the computer's seat, its claims and its
  * lease. What the prompt is for is the crew's experience. A starship computer carries out an order and reports; it does
  * not ask whether it may. So the prompt says, as plainly as it can, that the order is the authority, that action
  * tools take the console they need by themselves, and when (rarely) a question is the right answer. Live runs before
- * ADR-0140 asked "shall I take the Helm?" because the old prompt framed every console as a permission to be sought.
+ * ADR-0141 asked "shall I take the Helm?" because the old prompt framed every console as a permission to be sought.
  */
 public final class SystemPrompt {
 

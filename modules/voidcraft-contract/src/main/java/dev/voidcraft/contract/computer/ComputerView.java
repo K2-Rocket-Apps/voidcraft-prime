@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /**
  * What a player is told about their ship's computer (ADR-0136 D2): the same facts {@link ComputerStatus} holds, for
- * the one ship the server says they are aboard, and which computer that is (ADR-0140 D4).
+ * the one ship the server says they are aboard, and which computer that is (ADR-0141 D4).
  *
  * <p>{@code computer} is an opaque number the server derives from the ship, the same for every player and every visit,
  * so a client can keep each ship's conversation apart; it is never a key the server resolves anything by, and a call

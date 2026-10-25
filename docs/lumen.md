@@ -4,7 +4,7 @@ Lumen is the ship's computer: a conversational assistant that reads your ship an
 consoles, controls and server checks a crew uses. It is designed in
 [ADR-0136](decisions/0136-lumen-ship-computer.md) (the computer, its tools, the client),
 [ADR-0137](decisions/0137-computer-control-yielding-claims-and-the-shipboard-link.md) (yielding console claims),
-[ADR-0139](decisions/0139-lumen-wake-word.md) (the wake word) and [ADR-0140](decisions/0140-every-ship-its-own-computer.md)
+[ADR-0139](decisions/0139-lumen-wake-word.md) (the wake word) and [ADR-0141](decisions/0141-every-ship-its-own-computer.md)
 (every ship her own computer).
 
 Every ship has her own computer, with a seat of its own at her Computer Station. When her crew give it an order it
@@ -17,7 +17,7 @@ every one.
 | Block | What it does |
 |---|---|
 | `voidcraft:computer_core` | The ship computer. It runs while at least one core is intact and powered: 8 W, fed when a conduit, generator, reactor, storage or breaker touches one of its faces. A damaged core keeps working; a destroyed or unpowered one does not. With no working core Lumen is silent and every console still works by hand. |
-| `voidcraft:computer_station` | A shared console with the `voidcraft:computer` role. It holds COMMAND and VIEWSCREEN, and is where the ship's own computer seat sits (ADR-0140): from it the computer takes the controls of any console nobody sits at. Right-click it to open the Computer Station screen. |
+| `voidcraft:computer_station` | A shared console with the `voidcraft:computer` role. It holds COMMAND and VIEWSCREEN, and is where the ship's own computer seat sits (ADR-0141): from it the computer takes the controls of any console nobody sits at. Right-click it to open the Computer Station screen. |
 
 ## The Computer Station
 
@@ -34,7 +34,7 @@ The screen has Lumen's conversation on the left and the ship's consoles on the r
 
 You never need a model to use the station: the panel and the typed console do everything Lumen can.
 
-## The ship's own computer (ADR-0140)
+## The ship's own computer (ADR-0141)
 
 Every ship with a working computer and a Computer Station has one computer seat of her own at that station. It belongs
 to the ship, not to whoever spoke to it:
@@ -123,7 +123,7 @@ newest earlier one, without its cloud consent, its standing instructions or its 
 console if it had chosen a cloud provider: those belong to the player who made them. Your conversation with each ship's
 computer is kept in `voidcraft/lumen/history/<your-uuid>/<server>/<computer>.json`, one file per ship and words only.
 `<server>` is a hash of the server's address and `<computer>` the number the server gives that ship's computer, so
-neither names anything. A history kept per server before ADR-0140 (`<your-uuid>/<server>.json`) is not read: it cannot
+neither names anything. A history kept per server before ADR-0141 (`<your-uuid>/<server>.json`) is not read: it cannot
 be told apart by ship. Turning history off, in a world or at the title screen, deletes every one of those files for your
 profile, on every server, and nothing is written again until it is turned back on; a launch with history off deletes
 any that are left.

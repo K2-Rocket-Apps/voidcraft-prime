@@ -313,7 +313,7 @@ class LumenAgentTest {
     @Test
     @DisplayName("the round after an applied order waits for the catalog the server sends next, as it really arrives")
     void waitsForTheNextCatalog() {
-        // ADR-0140 D6: the server's catalog arrives a tick or more after the order's answer. Before, the next round was
+        // ADR-0141 D6: the server's catalog arrives a tick or more after the order's answer. Before, the next round was
         // planned on the old catalog, which still called the Helm's tools unavailable, and live models asked instead.
         catalog = catalog(tool("autopilot_order", true), tool("helm_set_throttle", false));
         long[] arrives = {Long.MAX_VALUE};
@@ -347,7 +347,7 @@ class LumenAgentTest {
     @Test
     @DisplayName("a catalog received before the action's answer, even after the call, never stands for the one after")
     void aCatalogFromBeforeTheAnswerDoesNotCount() {
-        // Review of ADR-0140 D6: every submit asks for a catalog first, and its reply arrives while the model is still
+        // Review of ADR-0141 D6: every submit asks for a catalog first, and its reply arrives while the model is still
         // thinking. The wait took that reply for the catalog after the order (0 ms), and round two, offered the same
         // one tool, could not see the Helm's.
         Briefing.Catalog after = catalog(tool("autopilot_order", true), tool("helm_set_throttle", true));
