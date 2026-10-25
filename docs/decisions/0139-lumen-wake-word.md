@@ -240,20 +240,41 @@ waits for the chime, and two faults in the follow-up window.
   Captain?" with the persona's form of address. "Nothing heard since" means no utterance under way and none held.
 - It is synthesized ahead of time and kept for the voice, speed and form of address in use. If it is not ready, it is
   skipped rather than waited for.
+- It is made ahead of time only once the settings have stood still for a second
+  (`LocalVoice.ACKNOWLEDGEMENT_SETTLE_MILLIS`, counted on the client's ticks), and a synthesis still running for
+  settings that have since changed is cancelled. Before, a speed slider dragged through thirty values queued thirty
+  Kokoro runs, uncancellable, on the voice's two threads, and a reply waited behind them (the review of Issue #526).
 - It is never said when the order has already been given ("Lumen … raise shields") or is being given.
 - A Voice setting turns it off (`LumenSettings.Voice.acknowledge`, on by default).
 
-### A3. Cues the wake word does not hear
+### A3. Cues the wake word does not hear, and never a clipped order
 
-- The chime and the acknowledgement are *cues*. While one plays, and for 250 ms after (`LocalVoice.CUE_TAIL_MILLIS`),
-  the room is not heard, so a cue can never start an utterance, wake Lumen or become an order.
-- The exception is an utterance already under way. It is heard to its end, so a chime that answers the head of a long
-  sentence does not cut off the order after it.
+- The chime and the acknowledgement are *cues*, heard for their length and 250 ms after (`LocalVoice.CUE_TAIL_MILLIS`)
+  through one of `UtteranceDetector`'s gates, so neither can start an utterance, wake Lumen or become an order.
+- **The chime: the voice band** (`Gate.VOICE_BAND`). A frame is loud only by what is left after two moving averages,
+  of 12 and 8 samples at 16 kHz: 200 Hz loses 0.5 dB, 600 Hz 4.4 dB, 1 kHz 14 dB, and the chime's E6 and B6 lose 46
+  and 51 dB. Its echo starts nothing, and an order begun while it sounds is heard from its first word.
+- **The acknowledgement: closed** (`Gate.CLOSED`). It is speech, which a voice cannot be told from, so nothing
+  starts. The stream is still watched, as it now is through Lumen's own replies and D4's 800 ms tail.
+- **An utterance marked as begun over Lumen.** One that starts with less than D2's ending quiet (700 ms) since a loud
+  frame heard through the closed gate would have been one utterance with that sound, so its start was not heard. It
+  is never taken as the order after the name, the one thing carried out without the name: the player is told to say
+  it again (`WakeWordListener.CLIPPED_NOTICE`) and the window opens afresh for six seconds. Any other such
+  utterance is spotted as usual, since without its start it can wake Lumen only if what is left still opens with the
+  name.
+- **Why.** Before, a cue dropped the room's frames, and a frame dropped is a word lost: an order begun during the
+  chime, "lower shields", was heard as "shields" and carried out (the review of Issue #526). The same held for an
+  order begun over a reply's tail.
+- **The cost.** On speakers whose echo reaches the microphone, an order begun less than 700 ms after the
+  acknowledgement's echo died is asked for again. Waiting for the "Yes?" to end, or starting during the chime, avoids
+  it.
+- The noise floor is not moved while a cue sounds.
+- An utterance already under way is heard to its end, so a chime that answers the head of a long sentence cuts
+  nothing off.
 - A cue cancels nothing in flight.
 - A follow-up window open while the acknowledgement plays is held open, so the player still has six seconds when it
   ends.
-- Lumen's spoken replies keep D4's full mute and its 800 ms tail.
-- As in D4, there is no barge-in: whatever the player says over the acknowledgement, before it ends, is not heard.
+- As in D4, there is no barge-in: nothing the player says over the acknowledgement or a reply is heard.
 
 ### A4. The early check
 
@@ -264,7 +285,8 @@ waits for the chime, and two faults in the follow-up window.
 - **If the player goes on after the pause**, the utterance simply continues.
 - **If the early head was not the wake word**, the whole utterance is spotted once more at its end, because the name
   may come after a pause ("Okay … Lumen, set course"). The re-spot happens:
-  - at the end, while the player is still talking when the answer comes back;
+  - at the end, while the player is still talking when the answer comes back, without waiting for D2's 1.5 s gap,
+    which a short sentence had not always left (`WakeWordListenerTest.earlyHeadThenTheName`);
   - at once, without waiting for D2's 1.5 s gap, when the utterance ended with more sound in it while the early head
     was still being spotted;
   - never, when the utterance only fell quiet. So a short noise still costs one run, as before.
@@ -314,5 +336,6 @@ builds shared the machine for part of each run, so ranges are given as idle, and
   full volume. So no acoustic test, speaker to air to microphone, was possible.
 - **Not measured:**
   - the real-world rates of missed and false wakes;
-  - how a real echo of the chime affects Moonshine;
-  - how often players start talking over the acknowledgement.
+  - how a real echo of the chime affects Moonshine, and whether a real speaker's chime ever starts an utterance through
+    the voice band (its harmonics, or a speaker that distorts it);
+  - how often players start talking over the acknowledgement, and so how often they are asked to say it again.

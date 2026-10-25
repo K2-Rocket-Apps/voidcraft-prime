@@ -48,14 +48,56 @@ class SherpaInstallTest {
         for (String library : SherpaFixture.LIBRARIES) {
             assertArrayEquals(Files.readAllBytes(core.resolve(library)), Files.readAllBytes(programs()
                     .resolve(library)), library);
-            assertFalse(Files.exists(programs().resolve(library + ".part")), "no partial copy is left");
         }
+        assertEquals(List.of(), partials(), "no partial copy is left");
         assertFalse(Files.exists(programs().resolve("sherpa-onnx-c-api.lib")), "import libraries are not needed");
         assertTrue(SherpaInstall.ready(WINDOWS, build));
 
         SherpaInstall.Report again = SherpaInstall.prepare(WINDOWS, build);
         assertEquals(SherpaInstall.State.READY, again.state());
         assertEquals(List.of(), again.copied());
+    }
+
+    @Test
+    @DisplayName("two preparations of one build at once take turns: neither sees the other's half-written copy")
+    void preparationsTakeTurns() throws Exception {
+        SherpaFixture.unpacked(WINDOWS, build);
+        java.util.concurrent.ExecutorService two = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 20; round++) {
+                for (String library : SherpaFixture.LIBRARIES) {
+                    Files.deleteIfExists(programs().resolve(library));
+                }
+                java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+                List<java.util.concurrent.Future<SherpaInstall.Report>> both = new java.util.ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    both.add(two.submit(() -> {
+                        go.await();
+                        return SherpaInstall.prepare(WINDOWS, build);
+                    }));
+                }
+                go.countDown();
+                List<SherpaInstall.State> states = new java.util.ArrayList<>();
+                for (java.util.concurrent.Future<SherpaInstall.Report> one : both) {
+                    states.add(one.get(30, java.util.concurrent.TimeUnit.SECONDS).state());
+                }
+                states.sort(null);
+                assertEquals(List.of(SherpaInstall.State.READY, SherpaInstall.State.REPAIRED), states,
+                        "one copied, the other found it done");
+                assertTrue(SherpaInstall.ready(WINDOWS, build));
+                assertEquals(List.of(), partials());
+            }
+        } finally {
+            two.shutdownNow();
+        }
+        assertTrue(SherpaInstall.lock(build) == SherpaInstall.lock(build.resolve("x").resolve("..")),
+                "one lock a directory, however it is spelt");
+    }
+
+    private List<String> partials() throws IOException {
+        try (var files = Files.list(programs())) {
+            return files.map(path -> path.getFileName().toString()).filter(name -> name.endsWith(".part")).toList();
+        }
     }
 
     @Test

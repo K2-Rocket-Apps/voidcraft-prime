@@ -101,6 +101,75 @@ class UtteranceDetectorTest {
     }
 
     @Test
+    @DisplayName("through the voice band the chime's loud notes start nothing, and a voice starts an utterance at once")
+    void voiceBand() {
+        UtteranceDetector detector = new UtteranceDetector();
+        feed(detector, silent(500));
+        double floor = detector.noiseFloor();
+        short[] chime = join(VoiceFakes.tone(RATE, Chime.FIRST_HZ, 0.4, RATE / 10),
+                VoiceFakes.tone(RATE, Chime.SECOND_HZ, 0.4, RATE / 5));
+        assertTrue(feed(detector, chime, UtteranceDetector.Gate.VOICE_BAND).isEmpty());
+        assertFalse(detector.inUtterance(), "the chime, at -8 dBFS, is not a voice");
+        assertEquals(floor, detector.noiseFloor(), "nor is it the room");
+        assertTrue(feed(new UtteranceDetector(), join(silent(500), chime, silent(1_000))).stream()
+                .anyMatch(UtteranceDetector.Event.Ended.class::isInstance), "heard as it is, it would have been one");
+        List<UtteranceDetector.Event> voice = feed(detector, speech(100), UtteranceDetector.Gate.VOICE_BAND);
+        assertTrue(voice.isEmpty() && detector.inUtterance(), "a voice in the band starts one");
+        List<UtteranceDetector.Event> rest = feed(detector, join(speech(900), silent(1_000)));
+        UtteranceDetector.Event.Ended ended = (UtteranceDetector.Event.Ended) rest.stream()
+                .filter(UtteranceDetector.Event.Ended.class::isInstance).findFirst().orElseThrow();
+        assertFalse(ended.overCue(), "and it was heard from its start");
+        assertEquals(1_000 + 700, ended.sinceStartMillis(), 60, "its start is when the voice began");
+    }
+
+    @Test
+    @DisplayName("through a closed gate nothing starts; a sound going on when it opens is marked as begun over it")
+    void closedGate() {
+        UtteranceDetector detector = new UtteranceDetector();
+        feed(detector, silent(500));
+        assertTrue(feed(detector, speech(600), UtteranceDetector.Gate.CLOSED).isEmpty());
+        assertFalse(detector.inUtterance(), "nothing starts while it is closed");
+        List<UtteranceDetector.Event> after = feed(detector, join(speech(800), silent(1_000)));
+        UtteranceDetector.Event.Ended ended = (UtteranceDetector.Event.Ended) after.stream()
+                .filter(UtteranceDetector.Event.Ended.class::isInstance).findFirst().orElseThrow();
+        assertTrue(ended.overCue(), "its start was under the gate");
+        assertTrue(after.stream().filter(UtteranceDetector.Event.Head.class::isInstance)
+                .allMatch(event -> ((UtteranceDetector.Event.Head) event).overCue()), "its head says so too");
+
+        UtteranceDetector paused = new UtteranceDetector();
+        feed(paused, silent(500));
+        feed(paused, join(speech(600), silent(200)), UtteranceDetector.Gate.CLOSED);
+        List<UtteranceDetector.Event> rest = feed(paused, join(silent(200), speech(800), silent(1_000)));
+        UtteranceDetector.Event.Ended remainder = (UtteranceDetector.Event.Ended) rest.stream()
+                .filter(UtteranceDetector.Event.Ended.class::isInstance).findFirst().orElseThrow();
+        assertTrue(remainder.overCue(),
+                "a 400 ms pause in the sentence, across the opening, does not make the rest of it whole");
+
+        UtteranceDetector echo = new UtteranceDetector();
+        feed(echo, silent(500));
+        feed(echo, join(speech(600), silent(300)), UtteranceDetector.Gate.CLOSED);
+        List<UtteranceDetector.Event> later = feed(echo, join(silent(500), speech(800), silent(1_000)));
+        UtteranceDetector.Event.Ended clean = (UtteranceDetector.Event.Ended) later.stream()
+                .filter(UtteranceDetector.Event.Ended.class::isInstance).findFirst().orElseThrow();
+        assertFalse(clean.overCue(), "a sound that died away 800 ms before, more than ends an utterance, leaves the"
+                + " next one whole");
+    }
+
+    @Test
+    @DisplayName("an utterance under way is heard to its end whatever the gate")
+    void gateDoesNotCutAnUtterance() {
+        UtteranceDetector detector = new UtteranceDetector();
+        feed(detector, join(silent(300), speech(400)));
+        assertTrue(detector.inUtterance());
+        List<UtteranceDetector.Event> rest = feed(detector, join(speech(400), silent(1_000)),
+                UtteranceDetector.Gate.CLOSED);
+        UtteranceDetector.Event.Ended ended = (UtteranceDetector.Event.Ended) rest.stream()
+                .filter(UtteranceDetector.Event.Ended.class::isInstance).findFirst().orElseThrow();
+        assertFalse(ended.overCue());
+        assertEquals((15 + 40 + 15) * FRAME, ended.audio().length(), "all of it");
+    }
+
+    @Test
     @DisplayName("a click shorter than 200 ms of sound makes no utterance")
     void click() {
         assertTrue(feed(new UtteranceDetector(), join(silent(300), speech(100), silent(1_500))).isEmpty());
@@ -158,9 +227,15 @@ class UtteranceDetectorTest {
     }
 
     private static List<UtteranceDetector.Event> feed(UtteranceDetector detector, short[] audio) {
+        return feed(detector, audio, UtteranceDetector.Gate.OPEN);
+    }
+
+    private static List<UtteranceDetector.Event> feed(UtteranceDetector detector, short[] audio,
+            UtteranceDetector.Gate gate) {
         List<UtteranceDetector.Event> events = new ArrayList<>();
         for (int at = 0; at < audio.length; at += 800) {
-            events.addAll(detector.accept(java.util.Arrays.copyOfRange(audio, at, Math.min(audio.length, at + 800))));
+            events.addAll(detector.accept(java.util.Arrays.copyOfRange(audio, at, Math.min(audio.length, at + 800)),
+                    gate));
         }
         return events;
     }

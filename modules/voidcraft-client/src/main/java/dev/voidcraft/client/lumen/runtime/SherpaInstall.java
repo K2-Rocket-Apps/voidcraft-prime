@@ -19,6 +19,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Finishes installing an unpacked sherpa-onnx build the way pip would (Issue #526): on Windows every library the
@@ -74,6 +77,9 @@ public final class SherpaInstall {
     record Library(String fileName, long size, String sha256) {
     }
 
+    /** One lock a build directory: see {@link #lock}. A game has one or two, so the map never grows past that. */
+    private static final Map<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+
     private SherpaInstall() {
     }
 
@@ -127,8 +133,23 @@ public final class SherpaInstall {
     }
 
     /**
+     * The lock that keeps one build directory's unpacking and preparing to one thread at a time (Issue #526): the
+     * voice's check before first use and a download that is unpacking the same build must not interleave, or one
+     * finds the other's half-written files. {@link #prepare} takes it itself; a download holds it while it unpacks
+     * the wheels and prepares them, so a check started meanwhile waits and then sees the whole build. It is
+     * reentrant, so the download's own {@link #prepare} inside it does not wait on itself.
+     *
+     * @param directory a build directory
+     * @return its lock, the same object for the same directory however it is spelt
+     */
+    public static ReentrantLock lock(Path directory) {
+        return LOCKS.computeIfAbsent(directory.toAbsolutePath().normalize(), any -> new ReentrantLock());
+    }
+
+    /**
      * Makes the build ready to run, copying libraries beside the programs where Windows needs them. Safe to call every
-     * session: a library already in place with its recorded hash is not copied again.
+     * session: a library already in place with its recorded hash is not copied again. It holds {@link #lock} while it
+     * works, so two at once on one build take turns.
      *
      * @param build a sherpa-onnx build
      * @param directory where it is unpacked
@@ -137,6 +158,16 @@ public final class SherpaInstall {
      *     again), or a file cannot be read or written
      */
     public static Report prepare(ModelCatalog.RuntimeBuild build, Path directory) throws IOException {
+        ReentrantLock lock = lock(directory);
+        lock.lock();
+        try {
+            return prepareLocked(build, directory);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static Report prepareLocked(ModelCatalog.RuntimeBuild build, Path directory) throws IOException {
         List<String> missingPrograms = new ArrayList<>();
         for (Map.Entry<String, String> program : build.programs().entrySet()) {
             if (!Files.isRegularFile(directory.resolve(program.getValue()))) {
@@ -270,7 +301,9 @@ public final class SherpaInstall {
     }
 
     private static void copy(Path from, Path target, String hash) throws IOException {
-        Path partial = target.resolveSibling(target.getFileName() + ".part");
+        // A name of its own each time, so two games sharing one install, which this lock does not reach, never write
+        // one file, and a copy left by a crash is never mistaken for this one.
+        Path partial = target.resolveSibling(target.getFileName() + "." + UUID.randomUUID() + ".part");
         try {
             Files.copy(from, partial, StandardCopyOption.REPLACE_EXISTING);
             String written = sha256(partial);
