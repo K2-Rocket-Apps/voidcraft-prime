@@ -109,23 +109,29 @@ public record VoiceProblem(Stage stage, String headline, String detail) {
     }
 
     /**
-     * A microphone that delivers only digital silence: every sample within {@value #SILENT_PEAK} of zero. No working
-     * microphone in a real room does that, even a quiet one; a muted one does (Issue #526: this laptop's own microphone
-     * array delivered peaks of 1 to 2 while its speaker played a sentence beside it, with Windows reporting the device
-     * unmuted at full volume, which is what a keyboard's microphone-mute key does).
+     * A push-to-talk recording that held only digital silence: every sample within {@value #SILENT_PEAK} of zero, for
+     * a key held long enough that the player meant to speak. A voice near a working microphone peaks in the thousands
+     * and a quiet room's own noise in the tens; this is what a muted microphone delivers, or one whose driver's noise
+     * suppression removes everything (Issue #526: this laptop's own microphone array delivered peaks of 1 to 2 while
+     * its speaker played a sentence beside it, with Windows reporting the device unmuted at full volume).
      *
-     * @param millis how long it was heard for
+     * @param millis how long the key was held
      * @return the problem
      */
     public static VoiceProblem silentMicrophone(long millis) {
-        return new VoiceProblem(Stage.MICROPHONE, "The microphone hears only silence: it may be muted.", String.format(
-                java.util.Locale.ROOT, "For %.1f s every sample the microphone delivered was within %d of zero (out of"
-                        + " 32,768), which no working microphone does in a real room.%n"
+        return new VoiceProblem(Stage.MICROPHONE, "The microphone gives only silence: check Windows' input device, its"
+                + " level and noise suppression.", String.format(java.util.Locale.ROOT, "For the %.1f s push-to-talk"
+                        + " was held, every sample the microphone delivered was within %d of zero (out of 32,768): no"
+                        + " voice reached Lumen at all.%n"
+                        + "Lumen records from Windows' default input device. In Settings > System > Sound > Input,"
+                        + " check that the microphone you speak into is the one chosen and that its volume is up.%n"
                         + "Check the keyboard's microphone-mute key (on many laptops a key with a crossed-out"
-                        + " microphone, often with a light), the microphone's own switch, Windows' Settings > System >"
-                        + " Sound > Input (Lumen records from the default input device), and Settings > Privacy &"
-                        + " security > Microphone > Let desktop apps access your microphone.",
-                millis / 1000.0, SILENT_PEAK));
+                        + " microphone, often with a light) and the microphone's own switch.%n"
+                        + "A driver's noise suppression or voice processing (in the device's Properties, or the"
+                        + " maker's audio app) can remove everything that is not close to the microphone; try it"
+                        + " off.%n"
+                        + "In Settings > Privacy & security > Microphone, desktop apps must be allowed the"
+                        + " microphone.", millis / 1000.0, SILENT_PEAK));
     }
 
     /**
@@ -218,7 +224,8 @@ public record VoiceProblem(Stage stage, String headline, String detail) {
                     return "a speech program is missing";
                 }
                 case 5 -> {
-                    detail.add("Windows refused to start the program: an antivirus may have quarantined or blocked it.");
+                    detail.add("Windows refused to start the program: an antivirus may have quarantined or blocked"
+                            + " it.");
                     return "Windows would not start the speech runtime";
                 }
                 case 206 -> {

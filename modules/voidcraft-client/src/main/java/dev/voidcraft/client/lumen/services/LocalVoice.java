@@ -53,8 +53,8 @@ import org.slf4j.LoggerFactory;
  * <p><b>Checked before first use</b> (Issue #526). Downloading a model is not the same as the pipeline working: on
  * Windows every program crashed on an incompatible {@code onnxruntime.dll} while the setup said voice was installed.
  * So once a session, before the first program runs, and off the game's thread: the runtime is
- * {@linkplain Paths#preparation() prepared} (on Windows its libraries are put beside its programs, which also repairs an
- * earlier install in place), {@code sherpa-onnx-version} is run and the ONNX Runtime it loaded checked
+ * {@linkplain Paths#preparation() prepared} (on Windows its libraries are put beside its programs, which also repairs
+ * an earlier install in place), {@code sherpa-onnx-version} is run and the ONNX Runtime it loaded checked
  * ({@link SherpaRuntimeCheck}), and, with Kokoro installed, one short line is really synthesized. Until that passes,
  * the wake word does not open the microphone, and push-to-talk and speech wait for it; when it fails, every use fails
  * with its cause, and {@link #health()} says why.
@@ -83,10 +83,11 @@ public final class LocalVoice implements LumenServices.Voice {
     static final long MISSING_RECHECK_MILLIS = 10_000;
 
     /**
-     * The shortest push-to-talk recording judged for digital silence ({@link VoiceProblem#silentMicrophone}); a key
-     * tapped by accident is shorter, and is simply "heard nothing".
+     * The shortest push-to-talk recording judged for digital silence ({@link VoiceProblem#silentMicrophone}): a key
+     * held a second and a half is held to speak. A tap, or a press let go of without a word, is shorter, and is simply
+     * "heard nothing", so a player who changed their mind is not told their microphone is broken.
      */
-    static final long SILENT_CLIP_MILLIS = 700;
+    static final long SILENT_CLIP_MILLIS = 1_500;
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen/voice");
 
@@ -790,7 +791,7 @@ public final class LocalVoice implements LumenServices.Voice {
         return wake;
     }
 
-    /** The listener's events: the chime and the acknowledgement here, then on to whoever {@link #useWakeEvents} named. */
+    /** The listener's events: the chime and the acknowledgement here, then to whoever {@link #useWakeEvents} named. */
     private WakeWordListener.Events relay() {
         return new WakeWordListener.Events() {
             @Override

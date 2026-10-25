@@ -436,8 +436,9 @@ public final class LumenServices {
         void stopSpeaking();
 
         /**
-         * Speaks a sample line in a voice, whether or not replies are spoken. It completes {@link Spoken.Outcome#PLAYED}
-         * only once the sound has reached the output line; otherwise with what went wrong.
+         * Speaks a sample line in a voice, whether or not replies are spoken. It completes
+         * {@link Spoken.Outcome#PLAYED} only once the sound has reached the output line, otherwise with what went
+         * wrong.
          *
          * @param settings the voice, speed and volume to try
          * @return how it ended

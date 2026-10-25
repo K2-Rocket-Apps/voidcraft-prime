@@ -163,17 +163,37 @@ class LocalVoiceTest {
     }
 
     @Test
-    @DisplayName("push-to-talk that heard only digital silence says the microphone may be muted")
+    @DisplayName("push-to-talk held 1.5 s or more over digital silence says the microphone gives nothing")
     void silentMicrophone() throws Exception {
         voice();
-        microphone = new short[16_000];
+        microphone = new short[32_000];
         voice.startListening();
         ExecutionException silent = assertThrows(ExecutionException.class, () -> voice.stopListening()
                 .get(10, TimeUnit.SECONDS));
         assertInstanceOf(VoiceProblem.SilentMicrophoneException.class, silent.getCause());
+        assertEquals(VoiceProblem.Stage.MICROPHONE, VoiceProblem.of(VoiceProblem.Stage.RECOGNITION, silent)
+                .orElseThrow().stage());
         microphone = tone(16_000, 16_000);
         voice.startListening();
         assertEquals("raise shields", voice.stopListening().get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    @DisplayName("no false alarm: a short silent press, or a quiet room heard by a working microphone, is just silence")
+    void quietIsNotSilent() throws Exception {
+        voice();
+        microphone = new short[16_000];
+        voice.startListening();
+        assertEquals("", voice.stopListening().get(10, TimeUnit.SECONDS), "a second's press is \"heard nothing\"");
+        short[] room = new short[48_000];
+        java.util.Random noise = new java.util.Random(526);
+        for (int i = 0; i < room.length; i++) {
+            room[i] = (short) (noise.nextGaussian() * 10);
+        }
+        microphone = room;
+        voice.startListening();
+        assertEquals("", voice.stopListening().get(10, TimeUnit.SECONDS),
+                "three seconds of a quiet room's own noise is a working microphone hearing no words");
     }
 
     @Test

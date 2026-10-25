@@ -556,8 +556,9 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         ModelCatalog.RuntimeBuild build = sherpa.get();
         return Optional.of(new LocalVoice.Paths(layout.program(build, "sherpa-onnx-offline"),
                 layout.program(build, "sherpa-onnx-offline-tts"), layout.program(build, "sherpa-onnx-keyword-spotter"),
-                layout.program(build, "sherpa-onnx-version"), layout.libraries(build), layout.model(ModelCatalog.KOKORO),
-                layout.model(ModelCatalog.MOONSHINE), layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache(),
+                layout.program(build, "sherpa-onnx-version"), layout.libraries(build),
+                layout.model(ModelCatalog.KOKORO), layout.model(ModelCatalog.MOONSHINE),
+                layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache(),
                 () -> prepareSpeechRuntime().detail()));
     }
 

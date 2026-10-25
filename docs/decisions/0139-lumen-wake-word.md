@@ -5,6 +5,9 @@
 - **Issue:** [#522](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/522)
 - **Amends:** [ADR-0136](0136-lumen-ship-computer.md) D10 and D11: a third speech model and a third sherpa-onnx
   program, and a second way, besides push-to-talk, for the microphone to open.
+- **Amended by:** [Amendment 1](#amendment-1-issue-526-the-chime-an-earlier-check-and-windows) (Issue #526): the
+  activation chime and acknowledgement, an earlier check of a short utterance, the follow-up window judged by when the
+  speech began, and the first measurements on Windows.
 
 ## Context
 
@@ -208,3 +211,108 @@ All five were fixed, with tests, and re-run in `./gradlew build`. Two findings w
 
   This container has no sound device. A real-client harness in the style of `verification/command-seat/` would need
   one.
+
+## Amendment 1 (Issue #526): the chime, an earlier check, and Windows
+
+- **Status:** Proposed, 2026-10-24, with the Issue #526 pull request.
+
+### Context
+
+The owner tried the wake word on Windows, and it never worked: every sherpa-onnx program crashed, because Windows
+loaded an older `onnxruntime.dll` than the one the wheels carry. That was an installation fault, not a wake-word
+decision, and its fix is described in [`docs/lumen.md`](../lumen.md) ("Installing the speech runtime on Windows"). With
+it fixed, the owner asked for the wake word to feel like a starship's computer: a short chime the moment it hears its
+name, and a spoken "Yes?" when the name is said alone. Measuring the pipeline on Windows also showed how long a player
+waits for the chime, and two faults in the follow-up window.
+
+### A1. The chime
+
+- The chime plays when the spotter hears the wake word (D3's `woke`), not when the transcript confirms it. That is a
+  second or more sooner, and a false wake (D5's "luminous") then costs only a chirp that nothing follows.
+- It is made in code (`Chime`), so it needs no sound file or licence: 210 ms, E6 then B6, a raised-cosine rise and
+  fall, peaking at -6 dBFS before the voice volume.
+- Push-to-talk plays it too, as the microphone opens.
+- A Voice setting turns it off (`LumenSettings.Voice.chime`, on by default).
+
+### A2. The acknowledgement
+
+- When the transcript confirms the name said alone, and nothing has been heard since, Lumen says "Yes?", or "Yes,
+  Captain?" with the persona's form of address. "Nothing heard since" means no utterance under way and none held.
+- It is synthesized ahead of time and kept for the voice, speed and form of address in use. If it is not ready, it is
+  skipped rather than waited for.
+- It is never said when the order has already been given ("Lumen … raise shields") or is being given.
+- A Voice setting turns it off (`LumenSettings.Voice.acknowledge`, on by default).
+
+### A3. Cues the wake word does not hear
+
+- The chime and the acknowledgement are *cues*. While one plays, and for 250 ms after (`LocalVoice.CUE_TAIL_MILLIS`),
+  the room is not heard, so a cue can never start an utterance, wake Lumen or become an order.
+- The exception is an utterance already under way. It is heard to its end, so a chime that answers the head of a long
+  sentence does not cut off the order after it.
+- A cue cancels nothing in flight.
+- A follow-up window open while the acknowledgement plays is held open, so the player still has six seconds when it
+  ends.
+- Lumen's spoken replies keep D4's full mute and its 800 ms tail.
+- As in D4, there is no barge-in: whatever the player says over the acknowledgement, before it ends, is not heard.
+
+### A4. The early check
+
+- **Before.** D2's spotter ran on an utterance shorter than 1.8 s only when it ended, after 700 ms of quiet.
+- **Now.** The detector also sends what it has as an *early head* after 300 ms of quiet
+  (`UtteranceDetector.Config.earlyQuietFrames`, 15 frames). So "Lumen" said alone is spotted 400 ms sooner. On the
+  test script, every head came 312 ms after the speech ended, where the end came at 712 ms.
+- **If the player goes on after the pause**, the utterance simply continues.
+- **If the early head was not the wake word**, the whole utterance is spotted once more at its end, because the name
+  may come after a pause ("Okay … Lumen, set course"). The re-spot happens:
+  - at the end, while the player is still talking when the answer comes back;
+  - at once, without waiting for D2's 1.5 s gap, when the utterance ended with more sound in it while the early head
+    was still being spotted;
+  - never, when the utterance only fell quiet. So a short noise still costs one run, as before.
+
+### A5. The window is judged by when the speech began
+
+- D3's window takes an utterance that *began* in it.
+- **Before.** The start was estimated as "now" less the clip's length. That counts the 300 ms of pre-roll and leaves
+  out the trailing quiet, so an estimate made at an utterance's end was 400 ms late.
+- **Now.** The detector says how long ago the utterance's first loud frame was (`sinceStartMillis`), and the window
+  is judged by that.
+
+### A6. A fault fixed
+
+- **The fault.** An utterance whose head arrived while the name was still being checked was decided at its head, with
+  nothing done, and then dropped at its end. A long order said straight after "Lumen" in one breath was lost.
+- **The fix.** Such an utterance is now decided at its end. It is the follow-up when it began in the window;
+  otherwise it is spotted whole, or held as D3 holds an utterance.
+- `WakeWordListenerTest.orderBegunWhileTheNameIsChecked` is the regression test.
+
+### A7. Measured on Windows
+
+**Setup.** 2026-10-24, the owner's HP Victus 16: Ryzen 7 8845HS, 16 logical processors, Windows 11. sherpa-onnx 2.0.0
+with its ONNX Runtime 1.28.2 beside the programs. The check was `LumenVoiceLiveCheck` ([`docs/lumen.md`](../lumen.md),
+"Testing voice without a microphone"), fed Kokoro's `af_heart` through the WAV-microphone seam. Other agents' Gradle
+builds shared the machine for part of each run, so ranges are given as idle, and loaded where it differed.
+
+| Step | Measured |
+|---|---|
+| Spotter, one run, 1 thread | 0.96–1.04 s idle; 1.13–2.30 s loaded |
+| Spotter, one run, 2 threads | 0.94–1.03 s idle: no gain, so D2's one thread stays |
+| Moonshine, one utterance | 1.12–1.30 s idle; up to 1.8 s loaded |
+| Kokoro, time to the first sentence's audio | 2.58–2.98 s idle; up to 4.6 s loaded |
+| Chime after "Lumen" ended, the whole pipeline | 1.18–1.48 s in the fastest run; 1.69–2.13 s loaded |
+| Acknowledgement after "Lumen." ended | 2.66 s; 3.21 s loaded |
+| Order taken after its last word ended | 1.8–2.4 s |
+
+- Almost all of a spotter run is the model's load: decoding the clip took 45 ms.
+- Before A4 the gate itself added 712 ms, and now it adds 312 ms. The end-to-end runs before and after were too noisy
+  under that load to show the 400 ms on their own; the gate's own times are deterministic and were traced.
+
+### A8. Not verified
+
+- **No person has yet spoken to it.**
+- **The laptop's microphone.** Its own microphone array delivered near digital silence in every format (peaks of 1
+  or 2 out of 32,768), even with its speaker playing a sentence beside it, while Windows reported the device unmuted at
+  full volume. So no acoustic test, speaker to air to microphone, was possible.
+- **Not measured:**
+  - the real-world rates of missed and false wakes;
+  - how a real echo of the chime affects Moonshine;
+  - how often players start talking over the acknowledgement.
