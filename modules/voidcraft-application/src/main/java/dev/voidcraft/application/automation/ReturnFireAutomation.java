@@ -243,7 +243,7 @@ public final class ReturnFireAutomation implements LeaseYield {
         Optional<StationDescriptor> tactical = consoles.stream()
                 .min(Comparator.comparingLong(station -> station.id().value()));
         // Tactical is a role, not a console (ADR-0100): a crew member at any of her Tactical consoles is fighting her.
-        if (tactical.isEmpty() || consoles.stream().anyMatch(console -> crewed(console.id()))) {
+        if (tactical.isEmpty() || consoles.stream().anyMatch(console -> crewed(console.id())) || claimed(ship)) {
             refusedUntil.put(ship, now.tick() + RETRY_TICKS);
             return;
         }
@@ -448,6 +448,16 @@ public final class ReturnFireAutomation implements LeaseYield {
     private boolean crewed(StationId station) {
         return ports.gateway().leasesAt(station).stream().anyMatch(lease -> !ownsSession(lease.holder())
                 && !ports.gateway().yieldingSeat(lease.holder()));
+    }
+
+    /**
+     * Whether Tactical's controls are held by a claim: the Captain's from the command chair, or the ship computer's
+     * carrying out a crew member's order (ADR-0132, ADR-0141 D2). The crew's order outranks the ship's automation, so
+     * return fire does not seat itself over it, which would hand the claim back.
+     */
+    private boolean claimed(ShipKey ship) {
+        return ports.gateway().claimsOn(ship).stream().anyMatch(claim -> claim.console().equals(StationRoles.TACTICAL)
+                && !ownsSession(claim.holder()));
     }
 
     private boolean current(ShipHandle ship) {

@@ -30,6 +30,9 @@ import javax.sound.sampled.SourceDataLine;
  * <p>A machine with no output device is an ordinary machine: a clip that cannot be played finishes
  * {@link Outcome#UNAVAILABLE}, {@link #availability()} says why, and nothing is thrown, a {@link LinkageError} from a
  * Java runtime without its sound library included.
+ *
+ * <p>A {@link Tap} can be given every clip as it starts playing, at the volume it is played at: the developer seam
+ * {@code -Dvoidcraft.lumen.dev.speakerTee} ({@link DevAudio}) writes each one to a WAV file with it.
  */
 public final class AudioPlayer implements AutoCloseable {
 
@@ -86,6 +89,19 @@ public final class AudioPlayer implements AutoCloseable {
         PlaybackLine open(AudioFormat format) throws LineUnavailableException;
     }
 
+    /** Is given every clip as it starts playing. */
+    @FunctionalInterface
+    public interface Tap {
+
+        /**
+         * Called on the playback thread as the clip's first samples go to the line; it must return quickly.
+         *
+         * @param label what the clip is, such as {@code chime} or {@code speech-3-0}
+         * @param played the clip at the volume it is played at
+         */
+        void played(String label, Pcm played);
+    }
+
     /**
      * One queued clip.
      *
@@ -114,6 +130,7 @@ public final class AudioPlayer implements AutoCloseable {
     private Thread worker;
     private boolean closed;
     private volatile AudioAvailability availability = AudioAvailability.ready();
+    private volatile Tap tap;
 
     /**
      * A player whose worker is a daemon thread.
@@ -195,6 +212,15 @@ public final class AudioPlayer implements AutoCloseable {
     }
 
     /**
+     * Gives every clip, as it starts playing, to a tap as well as to the line.
+     *
+     * @param next the tap, or null for none
+     */
+    public void tap(Tap next) {
+        this.tap = next;
+    }
+
+    /**
      * Queues a clip behind whatever is playing.
      *
      * @param pcm the clip
@@ -202,11 +228,25 @@ public final class AudioPlayer implements AutoCloseable {
      * @return its progress
      */
     public Playback play(Pcm pcm, double volume) {
+        return play(pcm, volume, "clip");
+    }
+
+    /**
+     * Queues a clip behind whatever is playing.
+     *
+     * @param pcm the clip
+     * @param volume 0 to 1
+     * @param label what it is, for a {@link Tap}
+     * @return its progress
+     */
+    public Playback play(Pcm pcm, double volume, String label) {
         Objects.requireNonNull(pcm, "pcm");
+        Objects.requireNonNull(label, "label");
         if (!Double.isFinite(volume) || volume < 0.0 || volume > 1.0) {
             throw new IllegalArgumentException("volume " + volume + " is outside 0 to 1");
         }
-        Item item = new Item(pcm.sampleRate(), littleEndian(scale(pcm.array(), volume)));
+        short[] scaled = scale(pcm.array(), volume);
+        Item item = new Item(pcm.sampleRate(), littleEndian(scaled), label, tap == null ? null : scaled);
         synchronized (lock) {
             if (closed) {
                 item.finish(Outcome.STOPPED);
@@ -346,6 +386,14 @@ public final class AudioPlayer implements AutoCloseable {
         }
         try {
             item.playback.started.complete(null);
+            Tap listening = tap;
+            if (listening != null && item.scaled != null) {
+                try {
+                    listening.played(item.label, Pcm.wrap(item.rate, item.scaled));
+                } catch (RuntimeException ignored) {
+                    // A developer's tap that fails must not stop the clip being heard.
+                }
+            }
             int chunk = item.rate * 2 * CHUNK_MILLIS / 1000;
             long stalledSince = -1;
             for (int offset = 0; offset < item.bytes.length; ) {
@@ -453,12 +501,17 @@ public final class AudioPlayer implements AutoCloseable {
 
         final int rate;
         final byte[] bytes;
+        final String label;
+        /** The samples played, kept only while a tap is set. */
+        final short[] scaled;
         final Playback playback = new Playback(new CompletableFuture<>(), new CompletableFuture<>());
         long generation;
 
-        Item(int rate, byte[] bytes) {
+        Item(int rate, byte[] bytes, String label, short[] scaled) {
             this.rate = rate;
             this.bytes = bytes;
+            this.label = label;
+            this.scaled = scaled;
         }
 
         void finish(Outcome outcome) {

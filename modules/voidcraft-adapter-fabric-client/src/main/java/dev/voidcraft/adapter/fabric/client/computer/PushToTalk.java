@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.computer;
 import dev.voidcraft.client.lumen.ChatLog;
 import dev.voidcraft.client.lumen.LumenController;
 import dev.voidcraft.client.lumen.LumenServices;
+import dev.voidcraft.client.lumen.voice.VoiceProblem;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,12 @@ import net.minecraft.network.chat.Component;
  * recording is transcribed there, outside the game, and the words go to Lumen as if typed. Nothing is recorded unless
  * the player turned push-to-talk on in Lumen's settings and is holding the key, and no audio leaves the machine: only
  * the transcript, and only to the model the player chose.
+ *
+ * <p>The activation chime plays as the microphone opens, when the player has it on (Issue #526), and a failure is
+ * shown as one {@link VoiceProblem}: what stopped working, in a sentence, with the technical detail under it.
+ *
+ * <p>The order is for the computer aboard when the key was pressed (ADR-0141 D4): if the player has left that ship by
+ * the time the words are transcribed, it is dropped with a notice, never carried out by the ship they are aboard now.
  */
 final class PushToTalk {
 
@@ -21,6 +28,7 @@ final class PushToTalk {
     private boolean transcribing;
     private boolean heldInScreen;
     private boolean refusedThisPress;
+    private LumenController.Hearing hearing;
 
     private PushToTalk() {
     }
@@ -73,8 +81,11 @@ final class PushToTalk {
             refusedThisPress = false;
         }
         if (held && !listening && !transcribing && !refusedThisPress) {
-            if (voice.get().unavailable().isPresent()) {
-                controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + voice.get().unavailable().get());
+            Optional<String> missing = voice.get().unavailable();
+            if (missing.isPresent()) {
+                VoiceProblem.of(VoiceProblem.Stage.RECOGNITION, new VoiceProblem.VoiceUnavailableException(
+                        "the speech runtime is not downloaded yet", missing.get())).ifPresent(problem ->
+                        show(controller.get(), problem));
                 refusedThisPress = true;
                 return;
             }
@@ -82,31 +93,43 @@ final class PushToTalk {
             try {
                 voice.get().startListening();
             } catch (RuntimeException noMicrophone) {
-                controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk: " + noMicrophone.getMessage());
+                show(controller.get(), VoiceProblem.of(VoiceProblem.Stage.MICROPHONE, noMicrophone.getMessage()));
                 refusedThisPress = true;
                 return;
             }
             listening = true;
+            hearing = controller.get().hearing();
+            // Issue #526: the computer's chirp says the microphone is open, as the wake word's does.
+            voice.get().chime(controller.get().settings().voice());
             LumenClient.get().touch();
             actionBar("screen.voidcraft.lumen.listening");
         } else if (!held && listening) {
             listening = false;
             transcribing = true;
+            LumenController.Hearing heard = hearing;
             actionBar("screen.voidcraft.lumen.transcribing");
             voice.get().stopListening().whenComplete((text, failure) -> Minecraft.getInstance().execute(() -> {
                 transcribing = false;
                 if (failure != null) {
-                    controller.get().log().add(ChatLog.Kind.ERROR, "Push-to-talk could not transcribe that.");
+                    // The cause is kept: a runtime that cannot start is not "could not transcribe that".
+                    VoiceProblem.of(VoiceProblem.Stage.RECOGNITION, failure).ifPresent(problem ->
+                            show(controller.get(), problem));
                     return;
                 }
                 if (text == null || text.isBlank()) {
                     controller.get().log().add(ChatLog.Kind.NOTICE, "Push-to-talk heard nothing.");
                     return;
                 }
-                LumenClient.get().touch();
-                controller.get().submit(text, true);
+                if (controller.get().submitHeard(text, heard)) {
+                    LumenClient.get().touch();
+                }
             }));
         }
+    }
+
+    /** One voice failure in the conversation: its headline, with the technical detail under it. */
+    private static void show(LumenController controller, VoiceProblem problem) {
+        controller.log().add(ChatLog.Kind.ERROR, problem.headline(), problem.detailLines());
     }
 
     private static void actionBar(String key) {

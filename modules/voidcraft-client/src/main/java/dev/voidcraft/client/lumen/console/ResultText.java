@@ -74,6 +74,7 @@ public final class ResultText {
             case TIMED_OUT -> "No answer in time";
             case UNKNOWN_TOOL -> "Unknown tool";
             case DISABLED -> "Ship computer switched off on this server";
+            case WRONG_COMPUTER -> "Meant for the ship you left; not done";
         };
     }
 

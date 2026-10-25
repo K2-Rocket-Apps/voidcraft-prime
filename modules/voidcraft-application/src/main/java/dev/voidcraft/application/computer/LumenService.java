@@ -33,13 +33,14 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 /**
- * The ship computer's server half (ADR-0136): one registry of tools, one gate in front of all of them, and the
- * bookkeeping that turns an accepted command into the answer the station pipeline gives a tick later.
+ * The ship computer's server half (ADR-0136, ADR-0141): one registry of tools, one gate in front of all of them, and
+ * the bookkeeping that turns an accepted command into the answer the station pipeline gives a tick later.
  *
  * <p><b>The gate</b>, in order, for every call: the server's switch, the caller's rate, the tool's existence, the
- * caller's ship, that ship's computer, the caller's seat, a domain the tool needs, the arguments' JSON and schema, the
- * caller's pending actions. Only then does a tool run, and a tool still decides nothing a key press would not: an
- * action is one envelope under the caller's own session, decided by stages 5 to 10 (D4).
+ * caller's ship, that the call is meant for that ship's computer, that computer, a seat for it to act from, a domain
+ * the tool needs, the arguments' JSON and schema, the caller's pending actions. Only then does a tool run, and a tool
+ * still decides nothing a key press would not: an action is one envelope under the ship computer's seat (or the
+ * speaker's own), decided by stages 5 to 10.
  *
  * <p><b>Bounds.</b> Per player: {@value #CALLS_PER_SECOND} calls a second and {@value #CALLS_PER_MINUTE} a minute,
  * {@value #MAX_PENDING_PER_ACTOR} actions waiting, one catalog a second. An action not drained within
@@ -65,6 +66,8 @@ public final class LumenService {
     /** The most players subscribed to status at once. */
     public static final int MAX_SUBSCRIBERS = 512;
 
+    /** The one argument that names a contact by a seat's own token (ADR-0141 D5). */
+    private static final String CONTACT_TOKEN = "contact_token";
     private static final int SECOND = 20;
     private static final int MINUTE = 1_200;
 
@@ -73,12 +76,14 @@ public final class LumenService {
     private final StationPermissions permissions;
     private final BooleanSupplier enabled;
     private BiConsumer<String, RuntimeException> failures = (tool, failure) -> { };
+    private ActionLog actions = (caller, tool, arguments) -> { };
     private final Map<String, ComputerTool> tools = new LinkedHashMap<>();
     private final Map<ActorKey, Rate> rates = new LinkedHashMap<>();
     private final Map<PendingKey, Pending> pending = new LinkedHashMap<>();
     private final Map<ActorKey, ComputerView> subscribers = new LinkedHashMap<>();
+    // The sensor picture each speaker last read from: a contact token means something only in the picture it came from.
+    private final Map<ActorKey, SessionKey> pictures = new LinkedHashMap<>();
     private long lastStatusTick = Long.MIN_VALUE;
-    private ComputerLinks links;
 
     /**
      * @param callers who is asking, from server state
@@ -106,16 +111,27 @@ public final class LumenService {
     }
 
     /**
-     * Answers link requests with the server's shipboard links (ADR-0137 D5), once, at composition; a player whose link
-     * the watchdog closes is told so. Without it every link request is answered {@code DISABLED}.
+     * Where every action order is reported as it is carried out, for the record of who ordered what: the composition
+     * root logs it. A command a ship computer's seat submits is journaled under the ship's actor, not the speaker's.
      *
-     * @param composed the links
+     * @param sink receives the speaker, the tool and its arguments
      * @return this service
      */
-    public LumenService useLinks(ComputerLinks composed) {
-        this.links = Objects.requireNonNull(composed, "composed");
-        composed.onClosed((link, why) -> outbound.send(link.actor(), new LumenReply.LinkState(false, why.name())));
+    public LumenService reportActionsTo(ActionLog sink) {
+        this.actions = Objects.requireNonNull(sink, "sink");
         return this;
+    }
+
+    /** Who gave which order to a ship's computer. */
+    @FunctionalInterface
+    public interface ActionLog {
+
+        /**
+         * @param caller who gave it, aboard which ship
+         * @param tool the action tool
+         * @param arguments what was asked
+         */
+        void ordered(LumenCaller caller, String tool, JsonValue.Obj arguments);
     }
 
     /**
@@ -171,26 +187,7 @@ public final class LumenService {
             // counts against the caller's pending cap until it drains or times out, so cancelling cannot lift the cap.
             pending.replaceAll((key, waiting) -> waiting.actor.equals(actor) && waiting.requestId == cancel.requestId()
                     ? waiting.cancelled() : waiting);
-        } else if (request instanceof LumenRequest.Link link) {
-            outbound.send(actor, link(actor, link.open(), tick));
         }
-    }
-
-    /** Opens or closes a player's link; every answer says whether one is held now. */
-    private LumenReply.LinkState link(ActorKey actor, boolean open, TickStamp tick) {
-        if (links == null || !enabled.getAsBoolean()) {
-            return new LumenReply.LinkState(false, ComputerLinks.Outcome.DISABLED.name());
-        }
-        if (!rateOf(actor).admit(tick.tick())) {
-            return new LumenReply.LinkState(links.linkOf(actor).isPresent(), LumenToolStatus.RATE_LIMITED.name());
-        }
-        if (!open) {
-            links.close(actor, tick, ComputerLinks.Outcome.CLOSED_BY_PLAYER);
-            return new LumenReply.LinkState(false, ComputerLinks.Outcome.CLOSED_BY_PLAYER.name());
-        }
-        ComputerLinks.Opened opened = links.open(actor, tick);
-        String word = opened.fault().map(code -> "REFUSED_" + code.name()).orElse(opened.outcome().name());
-        return new LumenReply.LinkState(opened.outcome() == ComputerLinks.Outcome.OPEN, word);
     }
 
     /**
@@ -209,7 +206,8 @@ public final class LumenService {
             if (waiting == null || waiting.unwanted()) {
                 continue;
             }
-            outbound.send(waiting.actor, result(waiting.requestId, waiting.tool, outcome(ack, waiting.asked)));
+            outbound.send(waiting.actor, result(waiting.requestId, waiting.tool, outcome(ack, waiting.asked,
+                    waiting.note)));
         }
     }
 
@@ -220,6 +218,12 @@ public final class LumenService {
      */
     public void tick(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
+        for (ActorKey owed : List.copyOf(rates.keySet())) {
+            Rate rate = rates.get(owed);
+            if (rate.owedCatalog > 0 && tick.tick() - rate.lastCatalogTick >= SECOND) {
+                catalog(owed, rate.owedCatalog, tick);
+            }
+        }
         if (!pending.isEmpty()) {
             List<Pending> stale = new ArrayList<>();
             pending.values().removeIf(waiting -> {
@@ -261,6 +265,7 @@ public final class LumenService {
     public void disconnect(ActorKey actor) {
         rates.remove(actor);
         subscribers.remove(actor);
+        pictures.remove(actor);
         pending.values().removeIf(waiting -> waiting.actor.equals(actor));
     }
 
@@ -314,9 +319,16 @@ public final class LumenService {
     private void catalog(ActorKey actor, int requestId, TickStamp tick) {
         Rate rate = rateOf(actor);
         if (rate.lastCatalogTick != Long.MIN_VALUE && tick.tick() - rate.lastCatalogTick < SECOND) {
+            // Answered when the second is up rather than dropped: a client that asked straight after an order took a
+            // console must still be told, or its next round is planned on the catalog from before it (ADR-0141 D6).
+            rate.owedCatalog = requestId;
             return;
         }
+        rate.owedCatalog = 0;
         rate.lastCatalogTick = tick.tick();
+        if (enabled.getAsBoolean()) {
+            callers.prepare(actor, tick);
+        }
         LumenCaller caller = callers.resolve(actor);
         ComputerView view = view(caller);
         List<LumenToolEntry> entries = new ArrayList<>(tools.size());
@@ -326,8 +338,8 @@ public final class LumenService {
             entries.add(new LumenToolEntry(descriptor.name(), descriptor.description(), descriptor.kind(),
                     blocked.isEmpty(), blocked.orElse(""), descriptor.parameters().toJson()));
         }
-        String role = caller.seat().map(seat -> seat.role().id()).orElse("");
-        outbound.send(actor, new LumenReply.Catalog(requestId, view, role, entries));
+        String role = caller.own().map(seat -> seat.role().id()).orElse("");
+        outbound.send(actor, new LumenReply.Catalog(requestId, view, role, entries, callers.consoles(caller)));
     }
 
     /** The whole gate; null when the call is now pending on the pipeline. */
@@ -346,6 +358,19 @@ public final class LumenService {
         }
         LumenToolDescriptor descriptor = tool.descriptor();
         LumenCaller caller = callers.resolve(actor);
+        if (caller.ship().isEmpty()) {
+            return LumenToolResult.of(LumenToolStatus.NOT_ABOARD,
+                    "You are not aboard a ship, so there is no ship's computer to ask.");
+        }
+        if (call.computer() != 0 && call.computer() != caller.computerId()) {
+            // ADR-0141 D4: an order given to one ship's computer is never carried out by the next ship's, nor does it
+            // open a seat on her.
+            return LumenToolResult.of(LumenToolStatus.WRONG_COMPUTER, "That request was meant for the computer of"
+                    + " the ship the speaker was aboard before; they are now aboard " + aboard(caller)
+                    + ", and nothing was done. Ask again if it is wanted here.");
+        }
+        callers.prepare(actor, tick);
+        caller = callers.resolve(actor);
         if (caller.ship().isEmpty()) {
             return LumenToolResult.of(LumenToolStatus.NOT_ABOARD,
                     "You are not aboard a ship, so there is no ship's computer to ask.");
@@ -375,6 +400,20 @@ public final class LumenService {
             return LumenToolResult.of(LumenToolStatus.RATE_LIMITED,
                     "Earlier commands are still waiting for the ship's answer; wait for them first.");
         }
+        Optional<SessionKey> picture = caller.seat().map(LumenCaller.Seat::session);
+        if (descriptor.kind() == LumenToolKind.READ) {
+            picture.ifPresent(session -> pictures.put(actor, session));
+        } else if (arguments.members().containsKey(CONTACT_TOKEN) && picture.isPresent()
+                && !picture.get().equals(pictures.get(actor))) {
+            // The seat the computer reads through was opened again (or another took its place) since this speaker's
+            // contacts were read: its picture numbers its contacts afresh, so an old token could name another ship.
+            return LumenToolResult.of(LumenToolStatus.UNAVAILABLE, "The ship's sensor picture has been renewed since"
+                    + " its contacts were last read, so that contact token may now name another ship. Read"
+                    + " sensor_contacts again and use a token from it.");
+        }
+        if (descriptor.kind() == LumenToolKind.ACTION) {
+            actions.ordered(caller, descriptor.name(), arguments);
+        }
         ToolReply reply;
         try {
             reply = tool.invoke(caller, arguments, tick);
@@ -385,34 +424,42 @@ public final class LumenService {
         }
         if (reply instanceof ToolReply.Pending waiting) {
             pending.put(new PendingKey(waiting.session(), waiting.sequence()),
-                    new Pending(actor, call.requestId(), descriptor.name(), tick.tick(), waiting.asked(), false));
+                    new Pending(actor, call.requestId(), descriptor.name(), tick.tick(), waiting.asked(),
+                            waiting.note(), false));
             return null;
         }
         return bounded(((ToolReply.Done) reply).result());
     }
 
     private Optional<String> blocked(LumenCaller caller, LumenToolDescriptor descriptor) {
-        if (descriptor.requiresSeat() && caller.seat().isEmpty()) {
-            String needs = descriptor.anyOf().isEmpty() ? "" : " This " + LumenExplanations.needs(permissions,
-                    descriptor.anyOf()) + ".";
-            return Optional.of("You are not seated at a station, so the computer has no station's authority to act"
-                    + " or read with." + needs);
+        if (descriptor.requiresSeat() && caller.seat().isEmpty() && caller.own().isEmpty()) {
+            return Optional.of(caller.seatless().isEmpty()
+                    ? "The ship's computer has no station to work from right now."
+                    : caller.seatless());
         }
         if (!descriptor.anyOf().isEmpty()
                 && Collections.disjoint(caller.domains(), descriptor.anyOf())) {
-            String at = caller.seat().map(seat -> " Your station (" + seat.role().id() + ") holds "
-                    + names(caller.domains()) + ".").orElse("");
-            return Optional.of("This " + LumenExplanations.needs(permissions, descriptor.anyOf()) + "." + at);
+            // The real reason the computer cannot reach these controls now (a crew member at the console, the
+            // Captain's claim, a match), so the model can tell the speaker the one thing that would change it.
+            for (CommandDomain domain : descriptor.anyOf()) {
+                String why = caller.unreachable().get(domain);
+                if (why != null) {
+                    return Optional.of(why);
+                }
+            }
+            return Optional.of("This " + LumenExplanations.needs(permissions, descriptor.anyOf())
+                    + ", and this ship's computer cannot take those controls here.");
         }
         return Optional.empty();
     }
 
-    private static String names(java.util.Set<CommandDomain> domains) {
-        return domains.isEmpty() ? "nothing" : String.join(", ", domains.stream().map(Enum::name).sorted().toList());
+    private static String aboard(LumenCaller caller) {
+        return caller.shipName().isEmpty() ? "another ship" : caller.shipName();
     }
 
     private static ComputerView view(LumenCaller caller) {
-        return caller.ship().isEmpty() ? ComputerView.NOT_ABOARD : ComputerView.of(caller.computer());
+        return caller.ship().isEmpty() ? ComputerView.NOT_ABOARD
+                : ComputerView.of(caller.computer(), caller.computerId(), caller.shipName());
     }
 
     private int pendingOf(ActorKey actor) {
@@ -429,20 +476,28 @@ public final class LumenService {
         return rates.computeIfAbsent(actor, ignored -> new Rate());
     }
 
-    private static LumenToolResult outcome(CommandAcknowledgement ack, JsonValue.Obj asked) {
+    private static LumenToolResult outcome(CommandAcknowledgement ack, JsonValue.Obj asked, String note) {
         if (ack.status() == CommandStatus.APPLIED) {
-            return new LumenToolResult(LumenToolStatus.APPLIED, JsonValue.object()
+            JsonValue.ObjBuilder body = JsonValue.object()
                     .put("asked", asked)
-                    .put("command", ack.kind().id())
-                    .put("explanation", "The ship applied the command. Effects that take time (a course, a beam, an"
-                            + " engagement) are reported by the matching status tool.").build());
+                    .put("command", ack.kind().id());
+            if (!note.isEmpty()) {
+                body.put("computer", note);
+            }
+            return new LumenToolResult(LumenToolStatus.APPLIED, body
+                    .put("explanation", "Done: the ship applied the command. Effects that take time (a course, a beam,"
+                            + " an engagement) build over the next moments; their status tools report them.").build());
         }
         StationFaultCode reason = ack.reason().orElse(StationFaultCode.COMPONENT_UNAVAILABLE);
-        return new LumenToolResult(LumenToolStatus.REFUSED, JsonValue.object()
+        JsonValue.ObjBuilder body = JsonValue.object()
                 .put("asked", asked)
                 .put("command", ack.kind().id())
-                .put("reason", reason.name())
-                .put("explanation", LumenExplanations.of(reason)).build());
+                .put("reason", reason.name());
+        if (!note.isEmpty()) {
+            body.put("computer", note);
+        }
+        return new LumenToolResult(LumenToolStatus.REFUSED, body.put("explanation", LumenExplanations.of(reason))
+                .build());
     }
 
     private static LumenToolResult bounded(LumenToolResult result) {
@@ -461,10 +516,10 @@ public final class LumenService {
     }
 
     private record Pending(ActorKey actor, int requestId, String tool, long startedTick, JsonValue.Obj asked,
-            boolean unwanted) {
+            String note, boolean unwanted) {
 
         Pending cancelled() {
-            return new Pending(actor, requestId, tool, startedTick, asked, true);
+            return new Pending(actor, requestId, tool, startedTick, asked, note, true);
         }
     }
 
@@ -475,6 +530,7 @@ public final class LumenService {
         private long minuteStart = Long.MIN_VALUE;
         private int minuteCount;
         private long lastCatalogTick = Long.MIN_VALUE;
+        private int owedCatalog;
 
         boolean admit(long tick) {
             if (secondStart == Long.MIN_VALUE || tick - secondStart >= SECOND) {

@@ -49,7 +49,7 @@ class LumenServiceTest {
             new ComputerStatus(ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000);
     private static final LumenCaller.Seat HELM_SEAT = new LumenCaller.Seat(new SessionKey(11, 1),
             new StationId(3), StationRoles.HELM, Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION,
-            CommandDomain.VIEWSCREEN));
+            CommandDomain.VIEWSCREEN), ANA);
 
     private final Map<ActorKey, LumenCaller> callers = new HashMap<>();
     private final List<Sent> sent = new ArrayList<>();
@@ -94,14 +94,17 @@ class LumenServiceTest {
     }
 
     @Test
-    @DisplayName("a link request is answered with whether a link is held, and refused where none is composed")
-    void linkRequests() {
-        service.handle(ANA, new LumenRequest.Link(true), tick(1));
-        LumenReply.LinkState state = sent.stream().filter(s -> s.actor.equals(ANA)
-                && s.reply instanceof LumenReply.LinkState).map(s -> (LumenReply.LinkState) s.reply)
-                .findFirst().orElseThrow();
-        assertFalse(state.open());
-        assertEquals("DISABLED", state.outcome(), "a service with no links refuses by name");
+    @DisplayName("a call meant for the computer of a ship the speaker has left is refused, and nothing runs")
+    void wrongComputer() {
+        long here = callers.get(ANA).computerId();
+        service.handle(ANA, new LumenRequest.Call(1, "helm_throttle", "{\"percent\":40}", here + 1), tick(1));
+        LumenReply.Result result = onlyResult(ANA);
+        assertEquals(LumenToolStatus.WRONG_COMPUTER, result.status());
+        assertEquals(0, actionCalls.get(), "an order for one ship is never carried out on the next");
+
+        service.handle(ANA, new LumenRequest.Call(2, "helm_throttle", "{\"percent\":40}", here), tick(2));
+        assertTrue(results(ANA).stream().noneMatch(r -> r.requestId() == 2), "the right computer runs it");
+        assertEquals(1, actionCalls.get());
     }
 
     @Test
@@ -134,12 +137,34 @@ class LumenServiceTest {
     }
 
     @Test
-    @DisplayName("an action needs a seat: an unseated player is told which station holds the control")
-    void unseatedCannotAct() {
+    @DisplayName("with no seat for the computer to act from, an action is refused with the resolver's own reason")
+    void noSeatCannotAct() {
+        callers.put(BEN, new LumenCaller(BEN, "Ben", Optional.of(SHIP), WORKING, Optional.empty(), Optional.empty(),
+                Set.of(), Map.of(), LumenCaller.computerIdOf(SHIP), "Endeavour",
+                "This ship has no Computer Station for her computer to work from."));
         service.handle(BEN, call(1, "helm_throttle", "{\"percent\":40}"), tick(1));
         LumenReply.Result result = onlyResult(BEN);
         assertEquals(LumenToolStatus.UNAVAILABLE, result.status());
-        assertTrue(result.bodyJson().contains("Helm"), result.bodyJson());
+        assertTrue(result.bodyJson().contains("no Computer Station"), result.bodyJson());
+        assertEquals(0, actionCalls.get());
+    }
+
+    @Test
+    @DisplayName("a control the computer cannot reach is refused with the real reason: who is at that console")
+    void unreachableSaysWhy() {
+        LumenCaller.Seat computerSeat = new LumenCaller.Seat(new SessionKey(Long.MAX_VALUE - 1_000, 1),
+                new StationId(4), StationRoles.COMPUTER, Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN),
+                new ActorKey(8_000_000_000_000_000_005L));
+        callers.put(BEN, new LumenCaller(BEN, "Ben", Optional.of(SHIP), WORKING, Optional.of(computerSeat),
+                Optional.empty(), Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN),
+                Map.of(CommandDomain.FLIGHT, "Ana is at the Helm console; the computer leaves it to her."),
+                LumenCaller.computerIdOf(SHIP), "Endeavour", ""));
+        service.handle(BEN, call(1, "helm_throttle", "{\"percent\":40}"), tick(1));
+        LumenReply.Result result = onlyResult(BEN);
+        assertEquals(LumenToolStatus.UNAVAILABLE, result.status());
+        assertTrue(result.bodyJson().contains("Ana is at the Helm"), result.bodyJson());
+        assertFalse(result.bodyJson().toLowerCase(java.util.Locale.ROOT).contains("permission"),
+                "a refusal states a fact; it never asks the model to seek permission");
         assertEquals(0, actionCalls.get());
     }
 
@@ -148,12 +173,11 @@ class LumenServiceTest {
     void wrongDomain() {
         callers.put(ANA, new LumenCaller(ANA, "Ana", Optional.of(SHIP), WORKING, Optional.of(new LumenCaller.Seat(
                 new SessionKey(11, 1), new StationId(4), StationRoles.COMPUTER,
-                Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN)))));
+                Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN), ANA))));
         service.handle(ANA, call(1, "helm_throttle", "{\"percent\":40}"), tick(1));
         LumenReply.Result result = onlyResult(ANA);
         assertEquals(LumenToolStatus.UNAVAILABLE, result.status());
         assertTrue(result.bodyJson().contains("FLIGHT"), result.bodyJson());
-        assertTrue(result.bodyJson().contains("voidcraft:computer"), result.bodyJson());
         assertEquals(0, actionCalls.get());
     }
 
@@ -400,7 +424,7 @@ class LumenServiceTest {
     }
 
     private static LumenRequest.Call call(int id, String tool, String args) {
-        return new LumenRequest.Call(id, tool, args);
+        return new LumenRequest.Call(id, tool, args, 0L);
     }
 
     private static TickStamp tick(long value) {

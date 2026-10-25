@@ -1303,17 +1303,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(reactors);
 
         StationRegistry stations = new StationRegistry();
-        // ADR-0136 D14, ADR-0137 D5: the operator's switches for the ship computer and its shipboard link, read before
-        // the protocol because the link is a remote session the policy has to list.
+        // ADR-0136 D14, ADR-0141 D1: the operator's switches for the ship computer and whether it answers anywhere
+        // aboard. Each ship's computer acts from a server seat of her own, which needs no remote role in the policy.
         dev.voidcraft.bootstrap.computer.LumenServerConfig lumenConfig =
                 dev.voidcraft.bootstrap.computer.LumenServerConfig.read(
                         net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir(),
                         System.getProperty(dev.voidcraft.bootstrap.computer.LumenServerConfig.PROPERTY),
                         System.getProperty(dev.voidcraft.bootstrap.computer.LumenServerConfig.LINK_PROPERTY));
-        StationPolicy stationPolicy = lumenConfig.link()
-                ? StationPolicy.standard().withRemoteRoles(java.util.Set.of(
-                        dev.voidcraft.model.station.StationRoles.COMPUTER))
-                : StationPolicy.standard();
+        StationPolicy stationPolicy = StationPolicy.standard();
         StationProtocol stationProtocol = new StationProtocol(
                 stations, stationPolicy, StationPermissions.standard(), ships.proximity(),
                 Optional.empty(), matchSides);
@@ -1748,6 +1745,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         registry, allocation, helm, engageAll, consoleClaims);
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
+        // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
+        dev.voidcraft.application.computer.ShipComputerSeats shipComputerSeats = lumenRuntime.shipSeats();
+        bridgeReadouts.useLumenSeats(session -> shipComputerSeats.ownsSession(session.key()), stationGateway::claimsOf,
+                observer -> shipComputerSeats.ownsActor(new dev.voidcraft.model.actor.ActorKey(observer)));
+        scienceReplication.useLumenSeats(observer -> shipComputerSeats.ownsObserver(observer.value()));
+        // A seat that closes is not an online player, so its readouts' delivery cursors are never cleared by a send;
+        // the seat that opens again comes back under the same actor, and an unchanged readout would never reach the
+        // computer's emptied tap. Forget its cursors as a disconnect does: the next seat is sent everything afresh.
+        shipComputerSeats.onEnded(seat -> bridgeReadouts.disconnect(seat.actor()));
+        fireResults.useLumenSeats(shipComputerSeats::ownsSession);
+        shipComputerSeats.onEnded(seat -> fireResults.disconnect(seat.actor()));
+        // ADR-0141 D4: a ship a run builds is named to her crew by the name she was built under.
+        dev.voidcraft.bootstrap.scenario.ScenarioContext.useShipNamer(lumenRuntime::nameShip);
         shipAlertReplication.useLumen(lumenRuntime.seats());
         scienceReplication.useLumen(lumenRuntime.seats());
         fireResults.useLumen(lumenRuntime.seats());

@@ -14,14 +14,15 @@ import org.junit.jupiter.api.Test;
 
 class LumenCodecTest {
 
-    private static final ComputerView VIEW = new ComputerView(true, ComputerAvailability.OPERATIONAL, 2, 2, 1, 875);
+    private static final ComputerView VIEW = new ComputerView(true, ComputerAvailability.OPERATIONAL, 2, 2, 1, 875,
+            4_611_686_018_427_387_903L, "USS Endeavour é");
 
     @Test
     void everyRequestRoundTrips() {
         for (LumenRequest request : List.of(new LumenRequest.Subscribe(true), new LumenRequest.Subscribe(false),
                 new LumenRequest.Catalog(7), new LumenRequest.Call(9, "helm_autopilot",
-                        "{\"mode\":\"follow\",\"standoff_m\":80}"), new LumenRequest.Cancel(9),
-                new LumenRequest.Link(true), new LumenRequest.Link(false))) {
+                        "{\"mode\":\"follow\",\"standoff_m\":80}", 4_611_686_018_427_387_903L),
+                new LumenRequest.Call(10, "sensor_contacts", "{}", 0L), new LumenRequest.Cancel(9))) {
             assertEquals(request, LumenCodec.decodeRequest(LumenCodec.encode(request)));
         }
     }
@@ -34,11 +35,12 @@ class LumenCodecTest {
                 new LumenToolEntry("helm_autopilot", "Orders the autopilot. é", LumenToolKind.ACTION, false,
                         "needs FLIGHT or NAVIGATION: held at the Helm", "{\"type\":\"object\"}"));
         for (LumenReply reply : List.of(new LumenReply.Status(VIEW), new LumenReply.Status(ComputerView.NOT_ABOARD),
-                new LumenReply.Catalog(3, VIEW, "voidcraft:computer", tools),
+                new LumenReply.Catalog(3, VIEW, "voidcraft:computer", tools, List.of(
+                        new LumenConsole("helm", "COMPUTER", ""), new LumenConsole("tactical", "CREWED", "Ana"))),
                 new LumenReply.Result(4, "helm_autopilot", LumenToolStatus.REFUSED,
                         "{\"reason\":\"NO_CONTROL_LEASE\"}"),
-                new LumenReply.Announcement("Captain_Ana", "Prepare to depart."),
-                new LumenReply.LinkState(true, "OPEN"), new LumenReply.LinkState(false, "NOT_ABOARD"))) {
+                new LumenReply.Result(5, "autopilot_order", LumenToolStatus.WRONG_COMPUTER, "{}"),
+                new LumenReply.Announcement("Captain_Ana", "Prepare to depart."))) {
             assertEquals(reply, LumenCodec.decodeReply(LumenCodec.encode(reply)));
         }
     }
@@ -47,7 +49,7 @@ class LumenCodecTest {
     void refusesWrongVersionUnknownKindTrailingBytesAndTruncation() {
         byte[] good = LumenCodec.encode(new LumenRequest.Catalog(1));
         byte[] version = good.clone();
-        version[0] = 2;
+        version[0] = (byte) (LumenCodec.VERSION - 1);
         assertThrows(IllegalArgumentException.class, () -> LumenCodec.decodeRequest(version));
         byte[] kind = good.clone();
         kind[1] = 99;
@@ -69,10 +71,10 @@ class LumenCodecTest {
     @Test
     void refusesOversizedArgumentsAndBadUtf8() {
         assertThrows(IllegalArgumentException.class, () -> LumenCodec.encode(
-                new LumenRequest.Call(1, "x_tool", "x".repeat(LumenRequest.MAX_ARGUMENT_BYTES + 1))));
-        byte[] call = LumenCodec.encode(new LumenRequest.Call(1, "ab", "{}"));
+                new LumenRequest.Call(1, "x_tool", "x".repeat(LumenRequest.MAX_ARGUMENT_BYTES + 1), 0L)));
+        byte[] call = LumenCodec.encode(new LumenRequest.Call(1, "ab", "{}", 0L));
         byte[] bad = call.clone();
-        bad[bad.length - 1] = (byte) 0xC3;
+        bad[bad.length - 9] = (byte) 0xC3;
         assertThrows(IllegalArgumentException.class, () -> LumenCodec.decodeRequest(bad));
         assertThrows(IllegalArgumentException.class,
                 () -> LumenCodec.decodeRequest(new byte[LumenCodec.MAX_REQUEST_BYTES + 1]));
@@ -92,18 +94,37 @@ class LumenCodecTest {
     @Test
     void refusesAViewThatContradictsItself() {
         assertThrows(IllegalArgumentException.class,
-                () -> new ComputerView(false, ComputerAvailability.OPERATIONAL, 0, 0, 0, 0));
+                () -> new ComputerView(false, ComputerAvailability.OPERATIONAL, 0, 0, 0, 0, 0L, ""));
         assertThrows(IllegalArgumentException.class,
-                () -> new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 2, 0, 0));
+                () -> new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 2, 0, 0, 1L, ""));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 1, 1, 0, 0L, ""),
+                "a player aboard is told which computer");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ComputerView(false, ComputerAvailability.NO_CORE, 0, 0, 0, 0, 7L, ""),
+                "a player aboard nothing is told no computer");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ComputerView(false, ComputerAvailability.NO_CORE, 0, 0, 0, 0, 0L, "Endeavour"));
+        assertThrows(IllegalArgumentException.class, () -> new LumenRequest.Call(1, "ab", "{}", -1L));
+    }
+
+    @Test
+    void aLongShipNameIsCutAtACharacterBoundaryToTheWireBound() {
+        String name = ComputerView.nameOf("é".repeat(ComputerView.MAX_SHIP_NAME_BYTES));
+        assertEquals(ComputerView.MAX_SHIP_NAME_BYTES / 2, name.length());
+        ComputerView view = new ComputerView(true, ComputerAvailability.OPERATIONAL, 1, 1, 1, 1000, 3L, name);
+        assertEquals(view, ((LumenReply.Status) LumenCodec.decodeReply(LumenCodec.encode(new LumenReply.Status(view))))
+                .view());
     }
 
     @Test
     void randomMutationsAreRefusedByNameOrDecodeToAValidMessage() {
         Random random = new Random(136);
         List<byte[]> seeds = List.of(
-                LumenCodec.encode(new LumenRequest.Call(5, "helm_set_throttle", "{\"percent\":40}")),
+                LumenCodec.encode(new LumenRequest.Call(5, "helm_set_throttle", "{\"percent\":40}", 12L)),
                 LumenCodec.encode(new LumenReply.Catalog(2, VIEW, "voidcraft:helm", List.of(new LumenToolEntry(
-                        "a_tool", "d", LumenToolKind.READ, true, "", "{}")))),
+                        "a_tool", "d", LumenToolKind.READ, true, "", "{}")),
+                        List.of(new LumenConsole("helm", "FREE", "")))),
                 LumenCodec.encode(new LumenReply.Announcement("A", "B")));
         for (int run = 0; run < 20_000; run++) {
             byte[] seed = seeds.get(run % seeds.size());

@@ -44,6 +44,29 @@ class AudioPlayerTest {
     }
 
     @Test
+    @DisplayName("a tap is given each clip as it starts, labelled, at the volume it is played at")
+    void tap() throws Exception {
+        List<String> labels = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Pcm> clips = new java.util.concurrent.CopyOnWriteArrayList<>();
+        player.play(new Pcm(24_000, new short[] {1, 2}), 1.0).finished().get(5, TimeUnit.SECONDS);
+        player.tap((label, played) -> {
+            labels.add(label);
+            clips.add(played);
+        });
+        short[] chime = VoiceFakes.tone(24_000, 1_000, 0.5, 2_400);
+        assertEquals(Outcome.PLAYED, player.play(new Pcm(24_000, chime), 0.5, "chime").finished()
+                .get(5, TimeUnit.SECONDS));
+        assertEquals(Outcome.PLAYED, player.play(new Pcm(24_000, chime), 1.0).finished().get(5, TimeUnit.SECONDS));
+        assertEquals(List.of("chime", "clip"), labels, "only clips played while it was set, unlabelled ones as clip");
+        assertArrayEquals(AudioPlayer.scale(chime, 0.5), clips.get(0).samples());
+        player.tap((label, played) -> {
+            throw new IllegalStateException("a broken tap");
+        });
+        assertEquals(Outcome.PLAYED, player.play(new Pcm(24_000, chime), 1.0, "speech-1-0").finished()
+                .get(5, TimeUnit.SECONDS), "a tap that throws does not stop the clip");
+    }
+
+    @Test
     @DisplayName("queued clips play back to back on one line, at the volume, and the last is drained")
     void backToBack() throws Exception {
         short[] first = VoiceFakes.tone(24_000, 300, 0.5, 4_800);

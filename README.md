@@ -14,27 +14,28 @@ physical repair task. The bridge reports those real failures to the crew.
 > data-driven content, and hulls that fly under the Helm. Ships fly, power runs, shields absorb and collapse,
 > weapons fire and destroy blocks, airlocks cycle, sensors find contacts, and one real client can fight a whole
 > two-ship engagement. Crew sit in command chairs or fly the single-seat Halcyon, and an operator can run a
-> two-side match with `/vcmatch`. Lumen, the ship computer, answers each crew member through their own station, on a
-> model on the player's own machine or a cloud provider they choose, and never with authority of its own. Enemy
+> two-side match with `/vcmatch`. Every ship has her own computer, Lumen, which carries out her crew's orders through
+> her own consoles, by the same station commands a crew member's keys send. It runs on a model on the player's own
+> machine or a cloud provider they choose, and holds nothing a station does not. Enemy
 > crews are scripted developer seats, not AI. Planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
 > built. `VISION.md` is the canonical progress tracker, and its checkboxes
 > are the authority on what is implemented, partial, or planned; this README summarises it.
 
 ## What exists today
 
-Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-10-25. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base (59a17eda) | 691 |
-| ADR files | 144, numbered through 0140. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,433 production and 1,212 test-source |
-| Test classes (files containing `@Test`) | 1,097 |
+| Commits on `develop` | 732, with Issue #526's merge |
+| ADR files | 145, numbered through 0141. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,472 production and 1,236 test-source |
+| Test classes (files containing `@Test`) | 1,119 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 114 |
-| Scripts under `scripts/` | 84 |
+| Directories under `verification/` | 116 |
+| Scripts under `scripts/` | 85 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -61,7 +62,7 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
-| Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every action is the speaker's own station command; nothing runs a model on the server. Not yet exercised in a real client, and the live model evaluation runs in process | ADR-0136/0137/0139; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval` |
+| Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every ship her own computer and conversation (ADR-0141): every action is a station command from the speaker's console or the ship's own computer seat, which gives way to any crew member and keeps her orders running after the speaker leaves; nothing runs a model on the server. Exercised in a real client on Windows (`verification/lumen-live/`); no person has spoken to it yet | ADR-0136/0137/0139/0141; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval`, `python verification/lumen-live/run.py` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh` |

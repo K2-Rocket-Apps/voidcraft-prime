@@ -14,6 +14,7 @@ import dev.voidcraft.model.computer.LumenToolDescriptor;
 import dev.voidcraft.model.computer.LumenToolKind;
 import dev.voidcraft.model.computer.LumenToolResult;
 import dev.voidcraft.model.computer.LumenToolStatus;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.computer.ToolSchema;
 import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.json.JsonValue;
@@ -22,6 +23,7 @@ import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -65,7 +67,8 @@ final class ReadTools {
                 tool("helm_status", "Read the Helm's flight picture as the Helm console shows it: speed and"
                         + " attitude, control authority, degraded thrusters and why, the selected navigation target"
                         + " and tow state.", Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true,
-                        ToolSchema.none(), (caller, args) -> readout(caller, "helm", BridgeReadoutProjection::helm)),
+                        ToolSchema.none(), (caller, args) -> readout(caller, "helm", BridgeReadoutProjection::helm,
+                                readout -> readout.helm().present(), "FLIGHT")),
                 tool("autopilot_status", "Read what the autopilot is doing: mode, status (en route, arrived, tracking,"
                         + " target lost, no thrust), destination, distance, bearing, ETA, standoff and why it last let"
                         + " go.", Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true, ToolSchema.none(),
@@ -73,10 +76,11 @@ final class ReadTools {
                 tool("engineering_status", "Read the Engineering console's power picture: each reactor's mode, output"
                         + " and target, heat and coolant, alarms and their causes, and each network's load and"
                         + " overload.", Set.of(CommandDomain.POWER), true, ToolSchema.none(),
-                        (caller, args) -> readout(caller, "engineering", BridgeReadoutProjection::engineering)),
-                tool("shield_status", "Read the six shield faces as Tactical shows them: charge, collapse,"
-                        + " frequency and power feed.", Set.of(CommandDomain.SHIELDS), true, ToolSchema.none(),
-                        (caller, args) -> readout(caller, "shields", BridgeReadoutProjection::tactical)),
+                        (caller, args) -> readout(caller, "engineering", BridgeReadoutProjection::engineering,
+                                readout -> readout.engineering().present(), "POWER")),
+                tool("shield_status", "Read the six shield faces: whether each is raised, its charge, whether it has"
+                        + " collapsed, and (when the Tactical detail is available) its frequency and power feed.",
+                        Set.of(), true, ToolSchema.none(), this::shields),
                 tool("weapons_status", "Read every weapon mount, launcher, point-defense mount and weapon bank as the"
                         + " Tactical console's readiness report shows them: what blocks each from firing (power,"
                         + " charge, heat, cooldown, ammunition, arc), and whether this station's target is known."
@@ -103,12 +107,14 @@ final class ReadTools {
                         this::contacts),
                 tool("science_status", "Read the Science console's sensor arrays and their modes.",
                         Set.of(CommandDomain.SENSORS), true, ToolSchema.none(),
-                        (caller, args) -> readout(caller, "science", BridgeReadoutProjection::science)),
+                        (caller, args) -> readout(caller, "science", BridgeReadoutProjection::science,
+                                readout -> readout.science().present(), "SENSORS")),
                 tool("damage_control_status", "Read the Damage Control console's picture: open repair tasks and the"
                         + " tool each needs, hull breaches, bulkheads, and equipment that is intact but unpowered,"
                         + " with positions relative to the console.", Set.of(CommandDomain.DAMAGE_CONTROL), true,
                         ToolSchema.none(), (caller, args) -> readout(caller, "damageControl",
-                                BridgeReadoutProjection::damageControl)),
+                                BridgeReadoutProjection::damageControl, readout -> readout.damageControl().present(),
+                                "DAMAGE_CONTROL")),
                 tool("systems_overview", "Read the whole-ship systems display the Captain's console shows: components"
                         + " and their condition, shield faces, power summary, reactors, compartments with pressure"
                         + " and oxygen, breaches and hull damage. Ask for one section at a time on a large ship.",
@@ -166,10 +172,17 @@ final class ReadTools {
                 .put("coresPowered", status.served())
                 .put("coreHealthPercent", status.bestHealthPermille() / 10.0)
                 .put("damaged", status.damaged());
+        body.put("ship", caller.shipName());
         caller.seat().ifPresentOrElse(seat -> body
-                        .put("station", seat.role().id())
-                        .putStrings("domains", seat.domains().stream().map(Enum::name).sorted().toList()),
-                () -> body.put("station", "none: not seated, so no station authority"));
+                        .put("actsFrom", seat.role().equals(StationRoles.COMPUTER)
+                                ? "the ship's own computer seat at her Computer Station"
+                                : "the speaker's own " + seat.role().path() + " station")
+                        // What it holds or could take now, as words: the typed console prints this to the player.
+                        .putStrings("canReach", caller.domains().stream()
+                                .map(domain -> domain.name().toLowerCase(Locale.ROOT).replace('_', ' ')).sorted()
+                                .toList()),
+                () -> body.put("actsFrom", caller.seatless().isEmpty() ? "nowhere right now" : caller.seatless()));
+        caller.own().ifPresent(own -> body.put("speakerAt", own.role().path()));
         return body.build();
     }
 
@@ -182,7 +195,7 @@ final class ReadTools {
                 .put("alerts", RecordJson.render(projection.entries(), LIMITS))
                 .put("alertScope", projection.scope().name()));
         if (caller.seat().isPresent()) {
-            seats.readout(observer, ship).ifPresent(readout -> body
+            seated(caller).flatMap(seen -> seats.readout(seen, ship)).ifPresent(readout -> body
                     .put("bridgeAlerts", RecordJson.render(readout.alerts(), LIMITS))
                     .put("crew", RecordJson.render(readout.crew(), LIMITS))
                     .put("yourControl", RecordJson.render(readout.control(), LIMITS)));
@@ -194,12 +207,58 @@ final class ReadTools {
         return LumenToolResult.ok(built);
     }
 
+    /**
+     * One console's own detail from what the computer's seat was sent. A section the seat is not entitled to is sent
+     * as an empty, omitted record; it is never passed to the model as if it were the console's state, because an
+     * omitted shield record read as data says every face is down (2026-10-24: Lumen told the owner the shields were off
+     * while all six were up).
+     */
     private LumenToolResult readout(LumenCaller caller, String key,
-            java.util.function.Function<BridgeReadoutProjection, Object> part) {
-        return seated(caller).flatMap(observer -> seats.readout(observer, ship(caller)))
-                .map(readout -> LumenToolResult.ok(JsonValue.object()
-                        .put(key, RecordJson.render(part.apply(readout), LIMITS)).build()))
-                .orElseGet(ReadTools::notYet);
+            java.util.function.Function<BridgeReadoutProjection, Object> part,
+            java.util.function.Predicate<BridgeReadoutProjection> present, String domain) {
+        Optional<BridgeReadoutProjection> sent = seated(caller).flatMap(observer -> seats.readout(observer,
+                ship(caller)));
+        if (sent.isEmpty()) {
+            return notYet();
+        }
+        if (!present.test(sent.get())) {
+            return LumenToolResult.of(LumenToolStatus.OK, "This readout is shown only at a station holding " + domain
+                    + ", and the computer does not hold those controls now, so it has no reading of it. Do not guess:"
+                    + " systems_overview reads the whole ship, or an order that needs these controls lets the computer"
+                    + " take them.");
+        }
+        return LumenToolResult.ok(JsonValue.object().put(key, RecordJson.render(part.apply(sent.get()), LIMITS))
+                .build());
+    }
+
+    /**
+     * The shield faces: Tactical's own detail when the computer's seat is sent it, or else the whole-ship systems
+     * display's faces, which every COMMAND seat is sent. Either is the authoritative state as projected; neither is
+     * ever an omitted record.
+     */
+    private LumenToolResult shields(LumenCaller caller, JsonValue.Obj args) {
+        Optional<Long> observer = seated(caller);
+        Optional<BridgeReadoutProjection> sent = observer.flatMap(seen -> seats.readout(seen, ship(caller)));
+        if (sent.isPresent() && sent.get().tactical().present()) {
+            return LumenToolResult.ok(JsonValue.object()
+                    .put("source", "the Tactical console's shield detail")
+                    .put("shields", RecordJson.render(sent.get().tactical(), LIMITS)).build());
+        }
+        Optional<ShipSystemsProjection> display = observer.flatMap(seen -> seats.systems(seen, ship(caller)));
+        if (display.isPresent() && !display.get().shields().isEmpty()) {
+            return LumenToolResult.ok(JsonValue.object()
+                    .put("source", "the ship's systems display; enabled means the crew has that face raised")
+                    .put("faces", RecordJson.render(display.get().shields(), LIMITS)).build());
+        }
+        if (display.isPresent()) {
+            return LumenToolResult.ok(JsonValue.object()
+                    .put("faces", JsonValue.array(List.of()))
+                    // The display lists no faces both for a ship with no shield bank and for one whose shield state
+                    // could not be read this tick: say only what is known.
+                    .put("explanation", "The ship's systems display shows no shield faces: either she has no shield"
+                            + " emitters, or their state could not be read just now. Ask again shortly.").build());
+        }
+        return notYet();
     }
 
     private LumenToolResult autopilot(LumenCaller caller, JsonValue.Obj args) {
@@ -282,8 +341,9 @@ final class ReadTools {
                 .build());
     }
 
+    /** The observer the seat's readouts are delivered under: the ship computer's actor, or the player at a console. */
     private static Optional<Long> seated(LumenCaller caller) {
-        return caller.seat().map(seat -> caller.actor().value());
+        return caller.seat().map(seat -> seat.operator().value());
     }
 
     /**

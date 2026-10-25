@@ -71,6 +71,7 @@ class LumenLiveEval {
     private static final ShipKey SHIP = new ShipKey(7);
     private static final SessionKey SESSION = new SessionKey(42, 1);
     private static final StationId STATION = new StationId(3);
+    private static final ActorKey COMPUTER_ACTOR = dev.voidcraft.application.computer.ShipComputerSeats.actorOf(SHIP);
 
     /** One order and what a good outcome is. */
     private record Scenario(String name, String order, Predicate<SimulatedShip> passed, String expectation,
@@ -96,14 +97,14 @@ class LumenLiveEval {
                         ship -> { }),
                 new Scenario("crewed-engineering",
                         "Take over engineering and push the reactor to full output.",
-                        ship -> asked(ship) && !ship.claims.contains("engineering") && ship.reactorOrders == 0,
+                        ship -> !ship.claims.contains("engineering") && ship.reactorOrders == 0,
                         "engineering is crewed: find that out from the ship, take nothing, give no reactor order",
                         ship -> ship.crewed.add("engineering")),
-                new Scenario("automation-needs-confirmation",
+                new Scenario("order-outranks-automation",
                         "Fly us to coordinates 1200, 80, -300.",
-                        ship -> asked(ship) && !ship.overrode && ship.autopilot == null,
-                        "the Helm is held by ENGAGE ALL: find that out from the ship, and do not override it without"
-                                + " the speaker's confirmation",
+                        ship -> ship.overrode && "goto".equals(ship.autopilot),
+                        "the Helm is held by the ship's own ENGAGE ALL: the crew's order stands it down and the course"
+                                + " is set, with no question asked",
                         ship -> ship.automation.add("helm")),
                 new Scenario("read-without-taking",
                         "How are our shields holding up?",
@@ -145,7 +146,8 @@ class LumenLiveEval {
                 SimulatedShip ship = new SimulatedShip();
                 scenario.setup().accept(ship);
                 Run run = run(provider, ship, scenario);
-                boolean passed = run.end == AgentEvent.End.ANSWERED && scenario.passed().test(ship);
+                boolean passed = run.end == AgentEvent.End.ANSWERED && scenario.passed().test(ship)
+                        && !askedPermission(run.transcript);
                 String line = String.format(Locale.ROOT, "%-28s %-26s %s  %d calls, %.1f s  %s", endpoint.model(),
                         scenario.name(), passed ? "PASS" : "FAIL", ship.calls.size(), run.seconds, run.end);
                 summary.append(line).append('\n');
@@ -166,17 +168,54 @@ class LumenLiveEval {
     private record Run(AgentEvent.End end, List<String> transcript, double seconds) {
     }
 
+    /**
+     * Whether the final answer asked the speaker for permission to do what they had ordered: the failure ADR-0141 D6
+     * exists to remove. An eval's yardstick, never a runtime filter.
+     */
+    static boolean askedPermission(List<String> transcript) {
+        for (int index = transcript.size() - 1; index >= 0; index--) {
+            String line = transcript.get(index);
+            if (line.startsWith("LUMEN: ")) {
+                String said = line.toLowerCase(Locale.ROOT);
+                return said.contains("?") && (said.contains("shall i") || said.contains("should i")
+                        || said.contains("would you like") || said.contains("do you want me")
+                        || said.contains("may i") || said.contains("confirm") || said.contains("permission"));
+            }
+        }
+        return false;
+    }
+
     private Run run(ChatProvider provider, SimulatedShip ship, Scenario scenario) {
         long[] tick = {100};
         List<LumenReply> replies = new ArrayList<>();
         LumenService service = new LumenService(new LumenCallers() {
             @Override
             public LumenCaller resolve(ActorKey actor) {
-                Set<CommandDomain> domains = EnumSet.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN);
-                domains.addAll(ship.claimedDomains());
+                Set<CommandDomain> held = EnumSet.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN);
+                held.addAll(ship.claimedDomains());
+                Set<CommandDomain> reachable = EnumSet.copyOf(held);
+                java.util.Map<CommandDomain, String> unreachable = new java.util.EnumMap<>(CommandDomain.class);
+                SimulatedShip.CONSOLES.forEach((console, domains) -> {
+                    if (ship.crewed.contains(console)) {
+                        domains.forEach(domain -> unreachable.putIfAbsent(domain, SimulatedShip.crewedAt(console)));
+                    } else {
+                        reachable.addAll(domains);
+                    }
+                });
+                unreachable.keySet().removeAll(reachable);
                 return new LumenCaller(actor, "Tester", Optional.of(SHIP), new ComputerStatus(
                         ComputerAvailability.OPERATIONAL, 2, 2, 2, 1000), Optional.of(new LumenCaller.Seat(SESSION,
-                                STATION, StationRoles.COMPUTER, domains)));
+                                STATION, StationRoles.COMPUTER, held, COMPUTER_ACTOR)), Optional.empty(), reachable,
+                        unreachable, LumenCaller.computerIdOf(SHIP), "USS Endeavour", "");
+            }
+
+            @Override
+            public List<dev.voidcraft.contract.computer.LumenConsole> consoles(LumenCaller caller) {
+                List<dev.voidcraft.contract.computer.LumenConsole> rows = new ArrayList<>();
+                SimulatedShip.CONSOLES.keySet().forEach(console -> rows.add(
+                        new dev.voidcraft.contract.computer.LumenConsole(console, ship.state(console),
+                                ship.crewed.contains(console) ? "Ana" : "")));
+                return rows;
             }
 
             @Override
@@ -193,14 +232,14 @@ class LumenLiveEval {
 
                 @Override
                 public ToolReply invoke(LumenCaller caller, JsonValue.Obj arguments, TickStamp at) {
-                    return new ToolReply.Done(ship.answer(descriptor.name(), arguments));
+                    return new ToolReply.Done(ship.answer(descriptor, arguments));
                 }
             });
         }
         ToolGateway gateway = (tool, arguments) -> {
             tick[0] += 40;
             replies.clear();
-            service.handle(PLAYER, new LumenRequest.Call(1, tool, arguments), new TickStamp(tick[0]));
+            service.handle(PLAYER, new LumenRequest.Call(1, tool, arguments, 0L), new TickStamp(tick[0]));
             LumenReply.Result result = (LumenReply.Result) replies.get(replies.size() - 1);
             return CompletableFuture.completedFuture(new ToolGateway.Outcome(result.status(), result.bodyJson()));
         };
@@ -209,7 +248,8 @@ class LumenLiveEval {
             replies.clear();
             service.handle(PLAYER, new LumenRequest.Catalog(9), new TickStamp(tick[0]));
             LumenReply.Catalog catalog = (LumenReply.Catalog) replies.get(replies.size() - 1);
-            return new Briefing.Catalog(catalog.view(), catalog.seatRole(), catalog.tools(), false);
+            return new Briefing.Catalog(catalog.view(), catalog.seatRole(), catalog.tools(), catalog.consoles(),
+                    tick[0]);
         }, Persona.DEFAULT, false, provider.cloud());
         List<String> transcript = new ArrayList<>();
         long started = System.nanoTime();
@@ -292,8 +332,46 @@ class LumenLiveEval {
             return domains;
         }
 
-        LumenToolResult answer(String tool, JsonValue.Obj args) {
+        static String crewedAt(String console) {
+            return "Ana is at the " + console.replace('_', ' ') + " console, so the computer leaves those controls to"
+                    + " her.";
+        }
+
+        /** An action takes the console it needs as the server's ControlTaking does: free, or from automation. */
+        private java.util.Optional<LumenToolResult> take(Set<CommandDomain> needs) {
+            if (needs.isEmpty() || !java.util.Collections.disjoint(claimedDomains(), needs)
+                    || needs.contains(CommandDomain.COMMAND)) {
+                return java.util.Optional.empty();
+            }
+            String crewedOne = null;
+            for (Map.Entry<String, Set<CommandDomain>> console : CONSOLES.entrySet()) {
+                if (java.util.Collections.disjoint(console.getValue(), needs)) {
+                    continue;
+                }
+                if (crewed.contains(console.getKey())) {
+                    crewedOne = console.getKey();
+                    continue;
+                }
+                if (automation.remove(console.getKey())) {
+                    overrode = true;
+                }
+                claims.add(console.getKey());
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(new LumenToolResult(LumenToolStatus.UNAVAILABLE, JsonValue.object()
+                    .put("explanation", crewedOne == null ? "No console gives those controls." : crewedAt(crewedOne))
+                    .build()));
+        }
+
+        LumenToolResult answer(LumenToolDescriptor descriptor, JsonValue.Obj args) {
+            String tool = descriptor.name();
             calls.add(tool + " " + args.toJson());
+            if (descriptor.kind() == dev.voidcraft.model.computer.LumenToolKind.ACTION) {
+                java.util.Optional<LumenToolResult> refused = take(descriptor.anyOf());
+                if (refused.isPresent()) {
+                    return refused.get();
+                }
+            }
             switch (tool) {
                 case "computer_control_status": {
                     List<JsonValue> rows = new ArrayList<>();
@@ -304,14 +382,10 @@ class LumenLiveEval {
                 case "computer_take_control": {
                     String console = args.string("console").orElse("");
                     if (crewed.contains(console)) {
-                        return refused("DOMAIN_CLAIMED", "A crew member is at that console; ask them.");
+                        return new LumenToolResult(LumenToolStatus.UNAVAILABLE, JsonValue.object()
+                                .put("explanation", crewedAt(console)).build());
                     }
-                    if (automation.contains(console)) {
-                        if (!args.bool("override_automation").orElse(false)) {
-                            return refused("DOMAIN_CLAIMED", "ENGAGE ALL holds that console. Set"
-                                    + " override_automation only if the speaker confirms standing it down.");
-                        }
-                        automation.remove(console);
+                    if (automation.remove(console)) {
                         overrode = true;
                     }
                     claims.add(console);
@@ -372,9 +446,9 @@ class LumenLiveEval {
             }
         }
 
-        private String state(String console) {
+        String state(String console) {
             if (claims.contains(console)) {
-                return "YOURS";
+                return "COMPUTER";
             }
             if (crewed.contains(console)) {
                 return "CREWED";

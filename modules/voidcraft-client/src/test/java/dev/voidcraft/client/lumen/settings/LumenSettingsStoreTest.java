@@ -54,6 +54,81 @@ class LumenSettingsStoreTest {
     }
 
     @Test
+    @DisplayName("Issue #526: the chime and the acknowledgement are on by default, on in an older file, and kept")
+    void chimeAndAcknowledgement() {
+        assertTrue(LumenSettings.DEFAULTS.voice().chime());
+        assertTrue(LumenSettings.DEFAULTS.voice().acknowledge());
+        String before = "{\"voice\":{\"speak\":true,\"pushToTalk\":true,\"voiceId\":\"bm_george\",\"speed\":1.0,"
+                + "\"volume\":0.8,\"subtitles\":true,\"wakeWord\":true}}";
+        LumenSettings.Voice old = LumenSettingsStore.decode(before).voice();
+        assertTrue(old.chime() && old.acknowledge() && old.wakeWord());
+        LumenSettings.Voice quiet = old.withChime(false).withAcknowledge(false);
+        assertFalse(quiet.withWakeWord(false).withSpeed(1.5).withVolume(0.2).withVoiceId("af_heart").chime());
+        assertFalse(quiet.withSubtitles(false).withSpeak(false).withPushToTalk(false).acknowledge());
+        LumenSettings.Voice read = LumenSettingsStore.decode(LumenSettingsStore.encode(LumenSettings.DEFAULTS
+                .withVoice(quiet))).voice();
+        assertEquals(quiet, read);
+        assertTrue(new LumenSettings.Voice(true, false, "af_heart", 1.0, 0.8, true, true).chime(),
+                "the constructor from before them turns both on");
+    }
+
+    @Test
+    @DisplayName("the voice settings can be touched before the settings themselves: their defaults build in any order")
+    void initializationOrder() throws Exception {
+        // In the game the voice runtime touches LumenSettings.Voice at start-up, before anything touches LumenSettings,
+        // which once built its own defaults from a Voice.DEFAULTS still being built, and failed. A class loader of its
+        // own initializes them in that order here.
+        Path classes = Path.of(LumenSettings.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        java.net.URL[] path = {classes.toUri().toURL()};
+        try (java.net.URLClassLoader fresh = new java.net.URLClassLoader(path, ClassLoader.getPlatformClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("dev.voidcraft.client.lumen.")) {
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        return loaded != null ? loaded : findClass(name);
+                    }
+                }
+                return LumenSettingsStoreTest.class.getClassLoader().loadClass(name);
+            }
+        }) {
+            Class<?> voice = Class.forName(LumenSettings.Voice.class.getName(), true, fresh);
+            assertTrue(voice.getField("DEFAULTS").get(null) != null);
+            Class<?> settings = Class.forName(LumenSettings.class.getName(), true, fresh);
+            Object defaults = settings.getField("DEFAULTS").get(null);
+            assertEquals(voice.getField("DEFAULTS").get(null), settings.getMethod("voice").invoke(defaults));
+        }
+    }
+
+    @Test
+    @DisplayName("the backend, GPU and layer count survive a save, and a file written before them reads as automatic")
+    void backendOverride() {
+        LumenSettings.Local chosen = new LumenSettings.Local("gemma-4-e4b", false, 6)
+                .withBackend(LumenSettings.Backend.VULKAN).withDevice("NVIDIA GeForce RTX 4070 Laptop GPU")
+                .withGpuLayers(30);
+        LumenSettings saved = LumenSettingsStore.decode(LumenSettingsStore.encode(
+                LumenSettings.DEFAULTS.withLocal(chosen)));
+        assertEquals(chosen, saved.local());
+        assertTrue(LumenSettingsStore.encode(LumenSettings.DEFAULTS.withLocal(chosen))
+                .contains("\"localBackend\":\"vulkan\""));
+
+        LumenSettings.Local before = LumenSettingsStore.decode("{\"localModel\":\"gemma-4-e4b\",\"localThinking\":"
+                + "false,\"localThreads\":6}").local();
+        assertEquals(new LumenSettings.Local("gemma-4-e4b", false, 6), before);
+        assertEquals(LumenSettings.Backend.AUTO, before.backend());
+        assertEquals("", before.device());
+        assertEquals(LumenSettings.Local.AUTO_LAYERS, before.gpuLayers());
+
+        LumenSettings.Local wrong = LumenSettingsStore.decode("{\"localModel\":\"gemma-4-e2b\",\"localThreads\":4,"
+                + "\"localBackend\":\"cuda\",\"localDevice\":\"Radeon\",\"localGpuLayers\":5000}").local();
+        assertEquals(LumenSettings.Backend.AUTO, wrong.backend(), "a backend this version does not know is automatic");
+        assertEquals("Radeon", wrong.device(), "each field falls back on its own");
+        assertEquals(LumenSettings.Local.AUTO_LAYERS, wrong.gpuLayers());
+        assertEquals(4, wrong.threads());
+        assertEquals(LumenSettings.Backend.AUTO, LumenSettings.DEFAULTS.local().backend());
+    }
+
+    @Test
     @DisplayName("consent counts only at the current consent version")
     void consentVersion() {
         String old = "{\"mode\":\"cloud\",\"consent\":{\"gemini\":0,\"openrouter\":1}}";

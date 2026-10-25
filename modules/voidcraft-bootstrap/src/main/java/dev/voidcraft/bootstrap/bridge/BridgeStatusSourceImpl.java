@@ -598,6 +598,21 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
     }
 
+    @Override
+    public Optional<Long> sameContact(SessionKey from, long token, SessionKey to) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (token <= 0) {
+            return Optional.empty();
+        }
+        return knowledge.knowledgeOf(new ObserverId(from.session()))
+                .flatMap(seat -> seat.byToken(new dev.voidcraft.model.sensor.ContactToken(token)))
+                .map(ContactRecord::target)
+                .flatMap(target -> knowledge.knowledgeOf(new ObserverId(to.session()))
+                        .flatMap(seat -> seat.of(target)))
+                .map(record -> record.token().value());
+    }
+
     /**
      * The ship behind the seat's designation, while the seat still has its contact plotted.
      *

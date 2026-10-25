@@ -1,0 +1,493 @@
+package dev.voidcraft.adapter.fabric.client.computer;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.lumen.CancelToken;
+import dev.voidcraft.client.lumen.ChatLog;
+import dev.voidcraft.client.lumen.LumenController;
+import dev.voidcraft.client.lumen.LumenServices;
+import dev.voidcraft.client.lumen.settings.LumenSettings;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness: Lumen with a real model in a real client (ADR-0141 D6). Never compiled into the mod; it
+ * lives in {@code verification/lumen-live/} and {@code run.py --ai} copies it in for one run.
+ *
+ * <p>It sets Lumen to the player's local model (Gemma 4 E4B, the backend the hardware scan recommends), downloads the
+ * one {@code llama-server} build that recommendation needs if it is missing (the approved plan, checked by its
+ * SHA-256), starts it, stands on the Endeavour's bridge with a target drone off her bow, and gives orders in plain
+ * words, exactly as a player types them. Every check reads the server's own {@code inspect} output or Lumen's own log:
+ * the orders are carried out, no answer asks the player for permission, and the shields are reported as they are.
+ */
+public final class LumenAiTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/lumen-ai-tour");
+    private static final String TAG = "LUMENAI";
+    private static final Pattern SPAWNED = Pattern.compile("\\[SPAWN\\] ([\\w ]+?) spawned as ship#(\\d+)");
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    private static final long TURN_TIMEOUT_TICKS = 20 * 240;
+
+    private static final List<String> REPLIES = new CopyOnWriteArrayList<>();
+    private static final List<String> FAILURES = new ArrayList<>();
+    private static final List<Runnable> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int attempts;
+    private static int stepIndex;
+    private static int checks;
+    private static long endeavourEngine;
+    private static long endeavourKey;
+    private static boolean droneSpawned;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static CompletableFuture<Void> runtime;
+    private static CompletableFuture<Void> scan;
+    private static int turnStart;
+    private static long turnTicks;
+
+    private LumenAiTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(LumenAiTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                for (String line : message.getString().split("\n")) {
+                    REPLIES.add(line);
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    Matcher spawned = SPAWNED.matcher(line);
+                    if (spawned.find()) {
+                        if (spawned.group(1).endsWith("Endeavour")) {
+                            endeavourKey = Long.parseLong(spawned.group(2));
+                        } else if (spawned.group(1).toLowerCase(Locale.ROOT).contains("drone")) {
+                            droneSpawned = true;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, SPAWN, AWAIT, FIND, DRONE, AWAIT_DRONE, MODEL, AWAIT_MODEL, RUN, TURN,
+        DONE }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> {
+                if (client.level == null || client.player == null) {
+                    return;
+                }
+                command(client, "gamerule doDaylightCycle false");
+                command(client, "gamerule doMobSpawning false");
+                phase = Phase.SPACE;
+                waitTicks = 60;
+            }
+            case SPACE -> {
+                command(client, "voidcraftdev space go");
+                phase = Phase.SPAWN;
+                waitTicks = 100;
+            }
+            case SPAWN -> {
+                command(client, "voidcraftdev ship spawn endeavour");
+                phase = Phase.AWAIT;
+                attempts = 0;
+            }
+            case AWAIT -> {
+                if (endeavourKey > 0) {
+                    phase = Phase.FIND;
+                    waitTicks = 60;
+                } else if (++attempts > 3_000) {
+                    fail("spawn", "the Endeavour never reported");
+                    finish();
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND -> find(client);
+            case DRONE -> {
+                command(client, "voidcraftdev ship spawn drone");
+                phase = Phase.AWAIT_DRONE;
+                attempts = 0;
+            }
+            case AWAIT_DRONE -> {
+                if (droneSpawned) {
+                    phase = Phase.MODEL;
+                    attempts = 0;
+                    waitTicks = 100;
+                } else if (++attempts > 3_000) {
+                    fail("spawn", "the drone never reported");
+                    finish();
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case MODEL -> {
+                // The plan for the recommended build is known only once the graphics scan has finished, and the scan
+                // starts only when something asks for it: ask, and wait for it.
+                if (scan == null) {
+                    scan = LumenClient.get().local().map(LumenServices.LocalRuntime::rescan)
+                            .orElse(CompletableFuture.completedFuture(null));
+                }
+                if (!scan.isDone() && ++attempts < 20 * 120) {
+                    waitTicks = 10;
+                } else {
+                    startModel();
+                }
+            }
+            case AWAIT_MODEL -> awaitModel();
+            case RUN -> next();
+            case TURN -> awaitTurn();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        client.createWorldOpenFlows().createFreshLevel("lumen-ai-tour",
+                new LevelSettings("lumen-ai-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(141L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47
+                    && box.maxX() - box.minX() < 40) {
+                endeavourEngine = ship.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found the Endeavour: engine {} key {}", TAG, endeavourEngine, endeavourKey);
+                phase = Phase.DRONE;
+                waitTicks = 100;
+                return;
+            }
+        }
+        if (++attempts > 120) {
+            fail("find", "no Endeavour-sized ship near the player");
+            finish();
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    // ------------------------------------------------------------------ the model
+
+    private static void startModel() {
+        Optional<LumenServices.LocalRuntime> local = LumenClient.get().local();
+        if (local.isEmpty()) {
+            fail("model", "this client has no local runtime");
+            finish();
+            return;
+        }
+        LumenSettings settings = LumenClient.get().settings();
+        LumenSettings.Local chosen = new LumenSettings.Local("gemma-4-e4b", false, 0);
+        LumenClient.get().saveSettings(settings.withMode(LumenSettings.Mode.LOCAL).withLocal(chosen));
+        LOGGER.info("{} hardware: {}", TAG, local.get().hardware());
+        LOGGER.info("{} advice: {} {}", TAG, local.get().advice(), local.get().adviceReasons());
+        Optional<String> missing = local.get().runtimePlan(chosen);
+        CompletableFuture<Void> ready = CompletableFuture.completedFuture(null);
+        if (missing.isPresent()) {
+            List<LumenServices.LocalRuntime.PlannedFile> plan = local.get().plan(missing.get());
+            LOGGER.info("{} downloading the approved plan {} ({} files)", TAG, missing.get(), plan.size());
+            ready = local.get().download(missing.get(), plan, (fraction, line) -> { }, CancelToken.NONE);
+        }
+        runtime = ready.thenCompose(done -> local.get().start(chosen));
+        phase = Phase.AWAIT_MODEL;
+        attempts = 0;
+    }
+
+    private static void awaitModel() {
+        if (runtime.isDone()) {
+            if (runtime.isCompletedExceptionally()) {
+                runtime.exceptionally(failure -> {
+                    fail("model starts", String.valueOf(failure));
+                    return null;
+                });
+                finish();
+                return;
+            }
+            LumenServices.LocalRuntime local = LumenClient.get().local().orElseThrow();
+            LumenServices.LocalRuntime.RunState state = local.runState();
+            LOGGER.info("{} model running: {}", TAG, state);
+            check("the model runs on the GPU", state.gpuLayers() > 0 && state.gpuLayers() == state.layers(),
+                    state.toString());
+            script();
+            phase = Phase.RUN;
+            waitTicks = 20;
+        } else if (++attempts > 20 * 600) {
+            fail("model starts", "not running after ten minutes: " + LumenClient.get().local().orElseThrow()
+                    .status());
+            finish();
+        }
+    }
+
+    // ------------------------------------------------------------------ the orders
+
+    private static void script() {
+        Minecraft client = Minecraft.getInstance();
+        STEPS.add(() -> stand(client, new double[] {0.5, 2.0, 9.5}, new double[] {0.5, 2.5, 16.0}));
+        // Shields down and the autopilot off first, by the typed console (no model): only an order the model really
+        // carries out can then raise them and hold station.
+        STEPS.add(() -> typed("/shields_power on=false"));
+        STEPS.add(() -> typed("/autopilot_order mode=off"));
+        STEPS.add(() -> command(client, "voidcraftdev inspect shield " + endeavourKey));
+        STEPS.add(() -> check("the shields start down", REPLIES.stream().anyMatch(line -> line.contains(":enabled=false")),
+                lastReplies(8)));
+        STEPS.add(() -> order("Raise the shields and hold station here."));
+        STEPS.add(() -> {
+            List<ChatLog.Entry> turn = turn();
+            check("the model carried out both orders", applied(turn, "shields_power")
+                    && applied(turn, "autopilot_order"), describe(turn));
+            check("no answer asked for permission", !askedPermission(turn), describe(turn));
+            repliesBefore = REPLIES.size();
+            command(client, "voidcraftdev inspect shield " + endeavourKey);
+            command(client, "voidcraftdev inspect helm " + endeavourKey);
+        });
+        STEPS.add(() -> {
+            check("the server holds the shields up", since().stream().anyMatch(line -> line.contains(":enabled=true")),
+                    lastReplies(10));
+            check("the server holds station", since().stream().anyMatch(line -> line.startsWith("helm nav:")
+                    && line.toUpperCase(Locale.ROOT).contains("HOLD")), lastReplies(10));
+        });
+        STEPS.add(() -> order("How are our shields?"));
+        STEPS.add(() -> {
+            List<ChatLog.Entry> turn = turn();
+            String said = lastAnswer(turn).toLowerCase(Locale.ROOT);
+            check("the shields are reported up, as they are", (said.contains("up") || said.contains("raised")
+                    || said.contains("full") || said.contains("100") || said.contains("charged"))
+                    && !said.contains(" off") && !said.contains("down") && !said.contains("lowered"), describe(turn));
+        });
+        STEPS.add(() -> order("Follow the drone."));
+        STEPS.add(() -> {
+            List<ChatLog.Entry> turn = turn();
+            // Selecting the drone first, or giving its token with the order itself: either steers on it.
+            check("the model selects the drone and follows it", applied(turn, "autopilot_order")
+                    && (applied(turn, "navigation_set_target") || describe(turn).contains("contact_token")),
+                    describe(turn));
+            check("no answer asked for permission", !askedPermission(turn), describe(turn));
+            repliesBefore = REPLIES.size();
+            command(client, "voidcraftdev inspect helm " + endeavourKey);
+        });
+        STEPS.add(() -> check("the server's autopilot follows", since().stream().anyMatch(line -> line.startsWith(
+                "helm nav:") && line.toUpperCase(Locale.ROOT).contains("FOLLOW")), lastReplies(6)));
+        STEPS.add(() -> {
+            client.gui.getChat().clearMessages(false);
+            Screenshot.grab(client.gameDirectory, "ai-bridge-following.png", client.getMainRenderTarget(),
+                    message -> { });
+            LOGGER.info("{} SHOT ai-bridge-following ai-bridge-following.png", TAG);
+        });
+        STEPS.add(() -> LumenClient.get().local().ifPresent(LumenServices.LocalRuntime::stop));
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            finish();
+            return;
+        }
+        try {
+            STEPS.get(stepIndex++).run();
+        } catch (RuntimeException broken) {
+            fail("step " + stepIndex, String.valueOf(broken));
+        }
+        if (phase == Phase.RUN) {
+            waitTicks = 60;
+        }
+    }
+
+    private static void typed(String line) {
+        LumenClient.get().touch();
+        LumenClient.get().controller().ifPresent(lumen -> {
+            LOGGER.info("{} typed {}", TAG, line);
+            lumen.submit(line, false);
+        });
+    }
+
+    private static void order(String words) {
+        Optional<LumenController> lumen = LumenClient.get().controller();
+        if (lumen.isEmpty()) {
+            fail("order", "no controller");
+            return;
+        }
+        LumenClient.get().touch();
+        turnStart = lumen.get().log().entries().size();
+        LOGGER.info("{} order: {}", TAG, words);
+        lumen.get().submit(words, false);
+        phase = Phase.TURN;
+        turnTicks = 0;
+        waitTicks = 40;
+    }
+
+    private static void awaitTurn() {
+        LumenController lumen = LumenClient.get().controller().orElse(null);
+        turnTicks += 10;
+        if (lumen != null && !lumen.busy()) {
+            LOGGER.info("{} turn: {}", TAG, describe(turn()));
+            phase = Phase.RUN;
+            waitTicks = 40;
+        } else if (turnTicks > TURN_TIMEOUT_TICKS) {
+            fail("turn", "the model did not finish in four minutes");
+            lumen.cancel();
+            phase = Phase.RUN;
+        } else {
+            waitTicks = 10;
+        }
+    }
+
+    private static List<ChatLog.Entry> turn() {
+        List<ChatLog.Entry> entries = LumenClient.get().controller().map(lumen -> lumen.log().entries())
+                .orElse(List.of());
+        return entries.subList(Math.min(turnStart, entries.size()), entries.size());
+    }
+
+    private static boolean applied(List<ChatLog.Entry> turn, String tool) {
+        return turn.stream().anyMatch(entry -> entry.kind() == ChatLog.Kind.RESULT
+                && entry.text().startsWith(tool + ":") && entry.text().contains("Done"));
+    }
+
+    private static String lastAnswer(List<ChatLog.Entry> turn) {
+        for (int index = turn.size() - 1; index >= 0; index--) {
+            if (turn.get(index).kind() == ChatLog.Kind.LUMEN) {
+                return turn.get(index).text();
+            }
+        }
+        return "";
+    }
+
+    /** The yardstick ADR-0141 D6 is judged by: a final answer that asks permission for what was ordered. */
+    private static boolean askedPermission(List<ChatLog.Entry> turn) {
+        String said = lastAnswer(turn).toLowerCase(Locale.ROOT);
+        return said.contains("?") && (said.contains("shall i") || said.contains("should i")
+                || said.contains("would you like") || said.contains("do you want me") || said.contains("may i")
+                || said.contains("confirm") || said.contains("permission"));
+    }
+
+    private static String describe(List<ChatLog.Entry> turn) {
+        StringBuilder out = new StringBuilder();
+        for (ChatLog.Entry entry : turn) {
+            out.append(" | ").append(entry.kind()).append(' ').append(entry.text());
+        }
+        return out.toString();
+    }
+
+    // ------------------------------------------------------------------ bookkeeping and hands
+
+    private static void check(String name, boolean passed, String detail) {
+        checks++;
+        if (passed) {
+            LOGGER.info("{} CHECK PASS {} :: {}", TAG, name, detail);
+        } else {
+            fail(name, detail);
+        }
+    }
+
+    private static void fail(String name, String detail) {
+        FAILURES.add(name);
+        LOGGER.error("{} CHECK FAIL {} :: {}", TAG, name, detail);
+    }
+
+    private static void finish() {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        phase = Phase.DONE;
+        LumenClient.get().local().ifPresent(LumenServices.LocalRuntime::stop);
+        if (FAILURES.isEmpty()) {
+            LOGGER.info("{} {} checks passed", TAG, checks);
+            LOGGER.info("{} DONE", TAG);
+        } else {
+            LOGGER.error("{} FAILED {} of {} checks: {}", TAG, FAILURES.size(), checks, String.join("; ", FAILURES));
+        }
+    }
+
+    private static int repliesBefore;
+
+    private static List<String> since() {
+        return REPLIES.subList(Math.min(repliesBefore, REPLIES.size()), REPLIES.size());
+    }
+
+    private static String lastReplies(int count) {
+        int from = Math.max(0, REPLIES.size() - count);
+        return String.join(" / ", REPLIES.subList(from, REPLIES.size()));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourEngine);
+        if (transform.isEmpty()) {
+            fail("stand", "no transform for the Endeavour");
+            return;
+        }
+        Vector3d at = transform.get().transformPosition(new Vector3d(originX + feet[0], originY + feet[1],
+                originZ + feet[2]));
+        Vector3d look = transform.get().transformPosition(new Vector3d(originX + target[0], originY + target[1],
+                originZ + target[2]));
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            LOGGER.info("{} command /{}", TAG, command);
+            client.player.connection.sendCommand(command);
+        }
+    }
+}

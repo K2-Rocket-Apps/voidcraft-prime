@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.lumen.chat.ChatMessage;
 import dev.voidcraft.client.lumen.chat.ToolCall;
 import dev.voidcraft.contract.computer.ComputerView;
+import dev.voidcraft.contract.computer.LumenConsole;
 import dev.voidcraft.contract.computer.LumenToolEntry;
 import dev.voidcraft.model.computer.ComputerAvailability;
 import dev.voidcraft.model.computer.LumenToolKind;
@@ -50,25 +51,41 @@ class ConversationAndPromptTest {
     }
 
     @Test
-    @DisplayName("the prompt names the seat, the computer, the persona and what is unavailable, and asks for speech")
+    @DisplayName("the prompt names the ship, her consoles, the persona and what is not possible, and asks for speech")
     void prompt() {
         Briefing.Catalog catalog = new Briefing.Catalog(new ComputerView(true, ComputerAvailability.OPERATIONAL, 2,
-                2, 1, 900), "voidcraft:computer", List.of(
+                2, 1, 900, 77L, "USS Endeavour"), "", List.of(
                         new LumenToolEntry("helm_status", "Reads the Helm.", LumenToolKind.READ, true, "", "{}"),
                         new LumenToolEntry("weapons_fire", "Fires.", LumenToolKind.ACTION, false,
-                                "needs WEAPONS: held at Tactical", "{}")), true);
+                                "Ana is at the Tactical console, so the computer leaves those controls to her.", "{}")),
+                List.of(new LumenConsole("helm", "FREE", ""), new LumenConsole("tactical", "CREWED", "Ana")), 1L);
         Persona persona = new Persona("Aria", Persona.Tone.TERSE, "Captain", "use metric\u0007 units");
         String text = SystemPrompt.write(new Briefing(() -> catalog, persona, true, true));
-        assertTrue(text.startsWith("You are Aria"));
+        assertTrue(text.startsWith("You are Aria, the computer of the starship USS Endeavour"));
         assertTrue(text.contains("address as \"Captain\""));
-        assertTrue(text.contains("computer (by shipboard computer link"));
         assertTrue(text.contains("operational, 2 of 2 cores in service, 1 powered"));
-        assertTrue(text.contains("- weapons_fire: needs WEAPONS: held at Tactical"));
+        assertTrue(text.contains("Consoles: helm free; tactical crewed (Ana)."), text);
+        assertTrue(text.contains("elsewhere aboard, not at a console"));
+        assertTrue(text.contains("keeps running after the speaker walks away"));
+        assertTrue(text.contains("- weapons_fire: Ana is at the Tactical console"));
         assertTrue(text.contains("spoken aloud"));
         assertTrue(text.contains("use metric  units"), "control characters are stripped from the player's notes");
-        assertTrue(text.contains("override_automation only when the speaker has confirmed"));
-        assertTrue(text.contains("FREE, take it at once without asking"), "a live run asked before taking a console");
-        assertTrue(text.contains("systems_overview reads shields"), "a live run said it could not see the shields");
+        assertTrue(text.contains("The crew's order is your authority. Carry it out now"),
+                "live runs asked \"shall I take the Helm?\" instead of acting (ADR-0141 D6)");
+        assertTrue(text.contains("Every action tool takes the console it needs by itself"));
+        assertTrue(text.contains("systems_overview reads the"), "a live run said it could not see the shields");
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        assertFalse(lower.contains("permission"), "nothing frames an order as a permission to be sought");
+        assertFalse(lower.contains("override_automation"));
+        assertFalse(lower.contains("only when the speaker has confirmed"));
         assertFalse(text.contains("\u0007"));
+    }
+
+    @Test
+    @DisplayName("aboard no ship, the prompt says there is no ship's computer to act through")
+    void promptNotAboard() {
+        String text = SystemPrompt.write(new Briefing(() -> Briefing.Catalog.NONE, Persona.DEFAULT, false, false));
+        assertTrue(text.contains("not aboard any ship"), text);
+        assertFalse(text.contains("Consoles:"));
     }
 }

@@ -42,6 +42,19 @@ import java.util.function.LongSupplier;
  * of calling it. An answer in words that names one of the tools offered, on a round that may still call tools, is not
  * taken as the answer: the round is asked again, once a turn, with a note to call the tool instead.
  *
+ * <p><b>A claim no tool backs.</b> A computer never reports an action no tool performed. An answer that says something
+ * was done or is happening ({@link ActionClaims}) when no action tool answered APPLIED this turn is not taken as the
+ * answer either: it is not kept, shown or spoken, and the round is asked again, once a turn, with a note that nothing
+ * was sent. A second such answer is shown after "No command was sent.", which is true whatever the model said.
+ *
+ * <p><b>The catalog after an action.</b> An action that answered APPLIED can change which tools the computer can use
+ * (it took a console), so the next round waits up to {@link #FRESH_CATALOG_WAIT} for a catalog received after that
+ * answer. One received before it, even during the same round, was computed before the order was decided: the reply to
+ * the catalog request every submit makes arrives while the model is still thinking (ADR-0141 D6).
+ *
+ * <p><b>Cancelled.</b> A model reply or tool answer that arrives after the turn is cancelled is not kept or shown,
+ * so nothing of a cancelled turn lands in the conversation the next turn reads.
+ *
  * <p><b>Authority.</b> None here. Each call goes to the server as the speaker's own request, and the server answers it
  * against the speaker's seat; a tool the catalog does not name is answered locally as unknown, without being sent.
  * Tool calls in a round are carried in order, one at a time, because order matters: take the Helm, then set a course.
@@ -64,6 +77,9 @@ public final class LumenAgent {
 
     /** The longest one tool's answer is waited for. */
     public static final Duration TOOL_TIMEOUT = Duration.ofSeconds(15);
+
+    /** How long the next round waits for the catalog that follows an applied action, at most. */
+    static final Duration FRESH_CATALOG_WAIT = Duration.ofMillis(1_500);
 
     /** The longest tool answer handed to the model, in characters. */
     public static final int MAX_RESULT_CHARS = 6_000;
@@ -98,6 +114,22 @@ public final class LumenAgent {
     /** Added to the next round's prompt after an answer that named a tool instead of calling it. */
     static final String CALL_NOTE = "\nYour last answer wrote the name of a tool instead of calling it. Call tools"
             + " with a tool call, never by writing their names; if the order needs a tool, call it now.";
+
+    /** The most times one turn asks again after an answer that claimed an action no tool performed. */
+    public static final int MAX_CLAIM_NUDGES = 1;
+
+    /** Added to the next round's prompt after an answer that claimed an action no tool performed. */
+    static final String CLAIM_NOTE = "\nYour last answer said something was done, but no command was sent in this"
+            + " turn, so nothing has been done. If the crew's message asks for something to be done, call the tools"
+            + " that do it now. If it cannot be done, say so plainly. Do not say anything was done unless a tool"
+            + " answered APPLIED.";
+
+    /** Put before an answer that still claims an action no tool performed, so the player is never misled. */
+    static final String NOTHING_SENT = "No command was sent.";
+
+    /** Added to the prompt of the turn's last round, which is offered no tools. */
+    static final String LAST_NOTE = "\nThis is your last step for this order: answer in words now, saying what was"
+            + " done and what was not.";
 
     /** Waits before a model is asked again. */
     @FunctionalInterface
@@ -174,7 +206,10 @@ public final class LumenAgent {
         int calls = 0;
         int retries = 0;
         int reasks = 0;
-        boolean noteCall = false;
+        int nudges = 0;
+        boolean mustCallTool = false;
+        boolean applied = false;
+        String note = "";
         while (true) {
             if (cancel.cancelled()) {
                 return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
@@ -188,14 +223,15 @@ public final class LumenAgent {
             listener.accept(new AgentEvent.Thinking(rounds));
             Briefing.Catalog catalog = briefing.catalog().get();
             List<ChatMessage> messages = new ArrayList<>();
-            messages.add(new ChatMessage.System(SystemPrompt.write(briefing) + (lastRound
-                    ? "\nThis is your last step for this order: answer in words now, saying what was done and what"
-                            + " was not."
-                    : noteCall ? CALL_NOTE : "")));
-            noteCall = false;
+            messages.add(new ChatMessage.System(SystemPrompt.write(briefing) + (lastRound ? LAST_NOTE : note)));
+            note = "";
             messages.addAll(conversation.messages());
-            ChatProvider.Request request = new ChatProvider.Request(messages,
-                    lastRound ? List.of() : specs(catalog, briefing.offerUnavailable()), MAX_REPLY_TOKENS);
+            List<ChatProvider.ToolSpec> offered = lastRound ? List.of() : specs(catalog, briefing.offerUnavailable());
+            // After an answer that said something was done when nothing was, the round must call a tool: a small model
+            // told so in words still answered "I am now ordering the ship to follow it" (2026-10-25).
+            ChatProvider.Request request = new ChatProvider.Request(messages, offered, MAX_REPLY_TOKENS,
+                    mustCallTool && !offered.isEmpty());
+            mustCallTool = false;
             ChatProvider.Reply reply = null;
             while (reply == null) {
                 try {
@@ -223,23 +259,42 @@ public final class LumenAgent {
                     }
                 }
             }
+            if (cancel.cancelled()) {
+                // A reply that arrived as the order was cancelled is not kept, shown or carried out.
+                return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+            }
             ChatMessage.Assistant answer = reply.message();
             if (answer.toolCalls().isEmpty() && !lastRound && reasks < MAX_REASKS
                     && namesATool(answer.text(), request.tools())) {
                 // Not an answer: it is not kept, shown or spoken, and the round is asked again.
                 reasks++;
-                noteCall = true;
+                note = CALL_NOTE;
                 continue;
             }
             if (answer.toolCalls().isEmpty() || lastRound) {
                 // The last round was offered no tools, so whatever it asked for is ignored: it answers in words.
+                String words = answer.text().strip();
+                // With no tool run at all, any report of what the ship did is made up; after reads, only a report
+                // that something was done is (the reading itself says "shields are raised").
+                boolean unbacked = !applied && !words.isEmpty()
+                        && (calls == 0 ? ActionClaims.claimsAnything(words) || ActionClaims.statesTheShip(words)
+                                : ActionClaims.claimsAnAction(words));
+                if (unbacked && !lastRound && nudges < MAX_CLAIM_NUDGES) {
+                    // Not an answer either: it says the ship did what no command did. Not kept, shown or spoken.
+                    nudges++;
+                    note = CLAIM_NOTE;
+                    mustCallTool = true;
+                    continue;
+                }
                 AgentEvent.End end = !lastRound ? AgentEvent.End.ANSWERED
                         : outOfTime ? AgentEvent.End.TIME_LIMIT
                         : calls >= MAX_CALLS_PER_TURN ? AgentEvent.End.TOOL_LIMIT
                         : AgentEvent.End.ROUND_LIMIT;
-                String text = !answer.text().isBlank() ? answer.text()
-                        : end == AgentEvent.End.ANSWERED ? "Done."
-                        : "I stopped before finishing that order; ask me to continue.";
+                String text = unbacked ? NOTHING_SENT + " " + words
+                        : !words.isEmpty() ? words
+                        : end != AgentEvent.End.ANSWERED ? "I stopped before finishing that order; ask me to continue."
+                        : applied ? "Done."
+                        : NOTHING_SENT;
                 conversation.append(new ChatMessage.Assistant(text, List.of()));
                 listener.accept(new AgentEvent.Replied(text));
                 listener.accept(new AgentEvent.Finished(end, rounds, calls));
@@ -247,6 +302,8 @@ public final class LumenAgent {
             }
             conversation.append(answer);
             int thisRound = 0;
+            long freshAfter = Long.MIN_VALUE;
+            boolean shipLeft = false;
             for (ToolCall call : answer.toolCalls()) {
                 if (cancel.cancelled()) {
                     break;
@@ -265,12 +322,61 @@ public final class LumenAgent {
                     thisRound++;
                     calls++;
                     listener.accept(new AgentEvent.ToolRequested(call.id(), call.name(), call.arguments()));
-                    ToolGateway.Outcome outcome = carry(catalog, call, cancel);
+                    Carried carried = carry(briefing, catalog, call, cancel);
+                    ToolGateway.Outcome outcome = carried.outcome();
                     listener.accept(new AgentEvent.ToolAnswered(call.id(), call.name(), outcome.status(),
                             outcome.body()));
                     content = result(outcome.status(), outcome.body());
+                    if (action(catalog, call.name()) && (outcome.status() == LumenToolStatus.APPLIED
+                            || outcome.status() == LumenToolStatus.OK)) {
+                        applied = true;
+                        // Calls are carried one after another, so the last action's answer is the newest.
+                        freshAfter = carried.catalogVersion();
+                    }
+                    shipLeft |= outcome.status() == LumenToolStatus.WRONG_COMPUTER;
                 }
                 conversation.append(new ChatMessage.ToolResult(call.id(), call.name(), content));
+            }
+            if (shipLeft) {
+                // ADR-0141 D4: the speaker is aboard another ship now; this order belonged to the last one.
+                return finish(conversation, listener, AgentEvent.End.CANCELLED, rounds, calls);
+            }
+            if (freshAfter != Long.MIN_VALUE) {
+                awaitFreshCatalog(briefing, freshAfter, cancel);
+            }
+        }
+    }
+
+    /**
+     * A tool's answer, and the version of the catalog the client held the moment that answer was delivered.
+     *
+     * @param outcome the answer
+     * @param catalogVersion the catalog's version then: any later catalog was sent after the call was decided
+     */
+    private record Carried(ToolGateway.Outcome outcome, long catalogVersion) {
+    }
+
+    /** Whether a tool is one that changes the ship, by what the catalog says it is. */
+    private static boolean action(Briefing.Catalog catalog, String tool) {
+        return catalog.tools().stream().anyMatch(entry -> entry.name().equals(tool)
+                && entry.kind() == dev.voidcraft.model.computer.LumenToolKind.ACTION);
+    }
+
+    /**
+     * Waits, briefly, for the catalog that follows an action: a console the action took changes which tools the
+     * computer can use, and the next round must not be offered the catalog from before it (ADR-0141 D6; before, the
+     * round after taking the Helm still listed the Helm's tools as unavailable, and models asked instead of acting).
+     *
+     * @param seen the catalog's version when the action's answer was delivered; only a newer one followed the action
+     */
+    private void awaitFreshCatalog(Briefing briefing, long seen, CancelToken cancel) {
+        long until = clock.getAsLong() + FRESH_CATALOG_WAIT.toMillis();
+        while (briefing.catalog().get().version() <= seen && clock.getAsLong() < until && !cancel.cancelled()) {
+            try {
+                pause.pause(50, cancel);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
         }
     }
@@ -319,37 +425,50 @@ public final class LumenAgent {
     }
 
     /** One tool call to the server, or a local answer for a tool the catalog does not name. */
-    private ToolGateway.Outcome carry(Briefing.Catalog catalog, ToolCall call, CancelToken cancel) {
+    private Carried carry(Briefing briefing, Briefing.Catalog catalog, ToolCall call, CancelToken cancel) {
         boolean known = catalog.tools().stream().anyMatch(tool -> tool.name().equals(call.name()));
         if (!known) {
-            return new ToolGateway.Outcome(LumenToolStatus.UNKNOWN_TOOL, JsonValue.object().put("explanation",
+            return local(catalog, LumenToolStatus.UNKNOWN_TOOL, JsonValue.object().put("explanation",
                     "There is no tool named '" + call.name() + "'.").build().toJson());
         }
         // The deadline runs from the request, not from whenever the gateway returned it.
         long deadline = clock.getAsLong() + TOOL_TIMEOUT.toMillis();
         CompletableFuture<ToolGateway.Outcome> answer = tools.call(call.name(), call.arguments());
+        // The catalog's version is read the moment the answer is delivered, on the thread that delivers it and before
+        // that thread takes anything more from the server: a catalog it receives later was sent after the call was
+        // decided. Reading it on this thread instead, after waking, could already see that later one.
+        CompletableFuture<Carried> delivered = answer.thenApply(outcome -> new Carried(outcome,
+                briefing.catalog().get().version()));
         cancel.onCancel(() -> answer.cancel(true));
         while (true) {
             try {
-                return answer.get(100, TimeUnit.MILLISECONDS);
+                return delivered.get(100, TimeUnit.MILLISECONDS);
             } catch (TimeoutException waiting) {
                 if (cancel.cancelled()) {
-                    return new ToolGateway.Outcome(LumenToolStatus.TIMED_OUT, "{\"explanation\":\"Cancelled.\"}");
+                    return local(catalog, LumenToolStatus.TIMED_OUT, "{\"explanation\":\"Cancelled.\"}");
                 }
                 if (clock.getAsLong() > deadline) {
                     answer.cancel(true);
-                    return new ToolGateway.Outcome(LumenToolStatus.TIMED_OUT, JsonValue.object().put("explanation",
+                    return local(catalog, LumenToolStatus.TIMED_OUT, JsonValue.object().put("explanation",
                             "The ship did not answer in time; its state is unknown, so read it before acting again.")
                             .build().toJson());
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                return new ToolGateway.Outcome(LumenToolStatus.TIMED_OUT, "{\"explanation\":\"Interrupted.\"}");
+                return local(catalog, LumenToolStatus.TIMED_OUT, "{\"explanation\":\"Interrupted.\"}");
             } catch (ExecutionException | java.util.concurrent.CancellationException lost) {
-                return new ToolGateway.Outcome(LumenToolStatus.UNAVAILABLE, JsonValue.object().put("explanation",
+                if (cancel.cancelled()) {
+                    return local(catalog, LumenToolStatus.TIMED_OUT, "{\"explanation\":\"Cancelled.\"}");
+                }
+                return local(catalog, LumenToolStatus.UNAVAILABLE, JsonValue.object().put("explanation",
                         "The request could not reach the ship.").build().toJson());
             }
         }
+    }
+
+    /** An answer made here rather than by the ship. */
+    private static Carried local(Briefing.Catalog catalog, LumenToolStatus status, String body) {
+        return new Carried(new ToolGateway.Outcome(status, body), catalog.version());
     }
 
     /** The tools offered this round: every available one, and the others too when the briefing says so. */

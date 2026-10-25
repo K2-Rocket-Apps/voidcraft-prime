@@ -25,7 +25,14 @@ import java.util.Optional;
  *   ... LumenRuntimeLiveCheck download &lt;empty directory&gt;
  *   ... LumenRuntimeLiveCheck extract &lt;llama tarball&gt; &lt;sherpa bin wheel&gt; &lt;sherpa core wheel&gt;
  *       &lt;empty dir&gt;
+ *   ... LumenRuntimeLiveCheck scan &lt;any directory&gt;
+ *   ... LumenRuntimeLiveCheck gpu &lt;empty game dir&gt; &lt;Gemma 4 E4B gguf&gt;
+ *       [&lt;processor build's llama-server&gt;]
  * </pre>
+ * {@code scan} lists this machine's graphics adapters with the real helpers and prints the recommendation;
+ * {@code gpu} is {@link LumenGpuLiveCheck}: the Vulkan build downloaded through the service's approved plan, and
+ * {@code llama-server} started on the recommended GPU, on an integrated GPU by name, and on the processor, each read
+ * back from its startup log and timed (Windows separates paths on the class path with {@code ;}).
  * Each prints what it did and exits non-zero when a check fails.
  */
 public final class LumenRuntimeLiveCheck {
@@ -35,14 +42,44 @@ public final class LumenRuntimeLiveCheck {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            throw new IllegalArgumentException("llama | download | extract");
+            throw new IllegalArgumentException("llama | download | extract | scan | gpu");
         }
         switch (args[0]) {
             case "llama" -> llama(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]));
             case "download" -> download(Path.of(args[1]));
             case "extract" -> extract(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]), Path.of(args[4]));
+            case "scan" -> scan(Path.of(args[1]));
+            case "gpu" -> LumenGpuLiveCheck.run(Path.of(args[1]), Path.of(args[2]),
+                    args.length > 3 ? Optional.of(Path.of(args[3])) : Optional.empty());
             default -> throw new IllegalArgumentException(args[0]);
         }
+    }
+
+    /**
+     * Scans this machine's graphics adapters with the real helpers and prints what the recommendation makes of them.
+     *
+     * @param dataDir where the Lumen data directory would be
+     * @return the scanned machine
+     */
+    static HardwareProfile scan(Path dataDir) {
+        Platform platform = Platform.current().orElseThrow();
+        GpuProbe.Tools tools = GpuProbe.Tools.find(platform, System.getenv());
+        System.out.println("tools: powershell " + tools.powershell().map(Path::toString).orElse("-") + ", nvidia-smi "
+                + tools.nvidiaSmi().map(Path::toString).orElse("-") + ", vulkaninfo "
+                + tools.vulkaninfo().map(Path::toString).orElse("-"));
+        long started = System.nanoTime();
+        HardwareProfile hardware = GpuProbe.scan(HardwareProfile.probe(dataDir), new SystemProcessRunner(), tools);
+        System.out.printf("scan took %.2f s%n", (System.nanoTime() - started) / 1e9);
+        System.out.println("hardware: " + hardware.summary());
+        for (HardwareProfile.Gpu gpu : hardware.gpus()) {
+            System.out.println("  adapter: " + gpu);
+        }
+        hardware.scan().notes().forEach(note -> System.out.println("  scan: " + note));
+        Recommendation advice = ModelCatalog.recommend(hardware);
+        System.out.println("recommendation: " + advice.headline());
+        advice.reasons().forEach(reason -> System.out.println("  - " + reason));
+        advice.adapters().forEach(verdict -> System.out.println("  * " + verdict.line()));
+        return hardware;
     }
 
     private static void llama(Path server, Path model, Path projector) throws Exception {
@@ -161,25 +198,33 @@ public final class LumenRuntimeLiveCheck {
 
     private static void extract(Path llama, Path sherpaBin, Path sherpaCore, Path directory) throws Exception {
         ProcessRunner runner = new SystemProcessRunner();
+        Platform platform = Platform.current().orElseThrow();
         Path llamaRoot = directory.resolve("llama");
         Archives.Extraction unpacked = Archives.extract(llama, llamaRoot);
         System.out.println("llama: " + unpacked);
-        Path server = llamaRoot.resolve("llama-b11840").resolve("llama-server");
+        // The catalog says where this platform's archive keeps llama-server: in a top folder in the tarballs, at the
+        // root of the Windows zips.
+        Path server = llamaRoot.resolve(ModelCatalog.llamaBuilds(platform).get(0).program("llama-server")
+                .orElseThrow());
         System.out.println("llama-server executable: " + Files.isExecutable(server));
         print("llama-server --version", runner.start(new ProcessRunner.Spec(List.of(server.toString(), "--version"),
                 llamaRoot, Map.of(), Optional.empty())));
 
+        // sherpa-onnx as Lumen installs it: both wheels unpacked, then pip's merge (Issue #526), then the programs run
+        // with exactly the environment the voice gives them (on Windows none: the libraries are beside them).
+        ModelCatalog.RuntimeBuild build = ModelCatalog.sherpaBuild(platform).orElseThrow();
         Path sherpaRoot = directory.resolve("sherpa");
         System.out.println("sherpa bin: " + Archives.extract(sherpaBin, sherpaRoot));
         System.out.println("sherpa core: " + Archives.extract(sherpaCore, sherpaRoot));
-        Platform platform = Platform.current().orElseThrow();
-        Map<String, String> libraries = platform.libraryEnvironment(sherpaRoot.resolve("sherpa_onnx/lib"));
-        Path bin = sherpaRoot.resolve("sherpa_onnx_bin-2.0.0.data/data/bin");
-        print("sherpa-onnx-version", runner.start(new ProcessRunner.Spec(
-                List.of(bin.resolve("sherpa-onnx-version").toString()), sherpaRoot, libraries, Optional.empty())));
-        print("sherpa-onnx-offline-tts --help", runner.start(new ProcessRunner.Spec(
-                List.of(bin.resolve("sherpa-onnx-offline-tts").toString(), "--help"), sherpaRoot, libraries,
-                Optional.empty())));
+        System.out.println("sherpa install: " + SherpaInstall.prepare(build, sherpaRoot));
+        Map<String, String> libraries = platform.os() == Platform.Os.WINDOWS ? Map.of()
+                : platform.libraryEnvironment(sherpaRoot.resolve(build.libraryDirectory()));
+        Path version = sherpaRoot.resolve(build.program("sherpa-onnx-version").orElseThrow());
+        Path tts = sherpaRoot.resolve(build.program("sherpa-onnx-offline-tts").orElseThrow());
+        print("sherpa-onnx-version", runner.start(new ProcessRunner.Spec(List.of(version.toString()), sherpaRoot,
+                libraries, Optional.empty())));
+        print("sherpa-onnx-offline-tts --help", runner.start(new ProcessRunner.Spec(List.of(tts.toString(), "--help"),
+                sherpaRoot, libraries, Optional.empty())));
     }
 
     private static void print(String what, ProcessRunner.Running running) throws InterruptedException {

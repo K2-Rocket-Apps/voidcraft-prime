@@ -79,6 +79,9 @@ public final class LumenSettingsStore {
                 .put("localModel", settings.local().model())
                 .put("localThinking", settings.local().thinking())
                 .put("localThreads", settings.local().threads())
+                .put("localBackend", settings.local().backend().name().toLowerCase(Locale.ROOT))
+                .put("localDevice", settings.local().device())
+                .put("localGpuLayers", settings.local().gpuLayers())
                 .put("consent", consent.build())
                 .put("voice", JsonValue.object()
                         .put("speak", voice.speak())
@@ -87,7 +90,9 @@ public final class LumenSettingsStore {
                         .put("speed", voice.speed())
                         .put("volume", voice.volume())
                         .put("subtitles", voice.subtitles())
-                        .put("wakeWord", voice.wakeWord()).build())
+                        .put("wakeWord", voice.wakeWord())
+                        .put("chime", voice.chime())
+                        .put("acknowledge", voice.acknowledge()).build())
                 .put("persona", JsonValue.object()
                         .put("name", persona.name())
                         .put("tone", persona.tone().id())
@@ -118,6 +123,15 @@ public final class LumenSettingsStore {
         } catch (IllegalArgumentException wrong) {
             local = defaults.local();
         }
+        // The backend override came later: a file without it, or with a value this version does not know, reads as
+        // the recommendation's choice, and each field that is wrong on its own falls back alone.
+        local = local.withBackend(enumOf(LumenSettings.Backend.class, root.string("localBackend"))
+                .orElse(LumenSettings.Backend.AUTO));
+        local = local.withDevice(root.string("localDevice").orElse(""));
+        int layers = root.number("localGpuLayers").map(BigDecimal::intValue).orElse(LumenSettings.Local.AUTO_LAYERS);
+        if (layers >= LumenSettings.Local.AUTO_LAYERS && layers <= LumenSettings.Local.MAX_GPU_LAYERS) {
+            local = local.withGpuLayers(layers);
+        }
         Set<LumenSettings.CloudProvider> consented = EnumSet.noneOf(LumenSettings.CloudProvider.class);
         if (root.get("consent").orElse(JsonValue.NULL) instanceof JsonValue.Obj consent) {
             for (LumenSettings.CloudProvider each : LumenSettings.CloudProvider.values()) {
@@ -135,7 +149,10 @@ public final class LumenSettingsStore {
                         v.number("speed").map(BigDecimal::doubleValue).orElse(voice.speed()),
                         v.number("volume").map(BigDecimal::doubleValue).orElse(voice.volume()),
                         v.bool("subtitles").orElse(voice.subtitles()),
-                        v.bool("wakeWord").orElse(voice.wakeWord()));
+                        v.bool("wakeWord").orElse(voice.wakeWord()),
+                        // Issue #526: a file from before the chime and the acknowledgement reads both on.
+                        v.bool("chime").orElse(voice.chime()),
+                        v.bool("acknowledge").orElse(voice.acknowledge()));
             } catch (IllegalArgumentException wrong) {
                 voice = defaults.voice();
             }
