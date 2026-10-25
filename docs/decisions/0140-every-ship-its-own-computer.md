@@ -116,6 +116,30 @@ do; it is removed with its packets (wire version 2). The operator's `link` switc
 computer answers a crew member anywhere aboard — and when off, the computer serves only a speaker at a Computer
 Station or a console. The station policy no longer lists any remote role.
 
+### D8. Decisions from the independent review (2026-10-24)
+
+Four same-family reviewers with different briefs read the change. What they found was fixed (see the commits) except
+where a decision is recorded here:
+
+- **When a seat opens.** It opens when a crew member's client asks the computer for anything, its catalog included,
+  not only on a tool call: its readings are then warm by the first question. At the cap (256) the seat used least
+  recently that holds no console gives way.
+- **Who is named.** A catalog and a reason name the player at a crewed console to anyone aboard. The bridge readouts
+  already name seated crew on the roster, and in a match only the ship's own crew is told.
+- **Reads without taking.** `autopilot_status` and `combat_status` read the Helm's and ENGAGE ALL's state for a
+  console the computer could take now (free or held by automation) without taking it. A crew member could walk to that
+  console and read it, and taking a console just to read it would stand automation down.
+- **The crew framework's seats outrank the computer.** They are enlisted crew (ADR-0112), and D2 says the computer
+  gives way to any crew member. Return fire does not: it is the ship's automation, and it no longer seats itself over a
+  Tactical claim.
+- **A shared seat shares the pipeline's per-session limits** (8 submissions a tick). With each player limited to
+  8 calls a second and 4 pending actions, this has not been raised.
+- **The computer id is not secret.** `computerIdOf` is a stable mix of the ship's key, so that a player's history
+  survives a restart. It addresses a computer; it is not an access token, since every call is checked against the ship
+  the server says carries the speaker.
+- **Losing the seated Computer Station ends the seat** even when a second station exists; the next call seats at the
+  other one, and its contacts must be read again before a token is used.
+
 ## Why this is not a privileged path
 
 ADR-0002 D5 lets operator kinds differ only in transport, authentication and rate, and AGENTS.md asks that crew,
