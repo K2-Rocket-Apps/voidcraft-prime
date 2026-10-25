@@ -186,9 +186,18 @@ reset = frames(pilot_log, "FREELOOK-RELEASED")
 check(bool(looked and reset) and any(f.get("camera") != reset[-1].get("camera") for f in looked),
       "free-look moves the camera and release returns to the ship-following pose")
 os_stick = stick("OS-MOUSE-HELD")
+check(evidence.get("os_mouse", {}).get("accepted") == 80
+      and "mouseGrabbed=true" in beats.get("OS-MOUSE-HELD", {}).get("pilot", "")
+      and "cursorMode=212995" in beats.get("OS-MOUSE-HELD", {}).get("pilot", ""),
+      "all eighty OS mouse events were accepted while Minecraft held the disabled cursor")
 check("boundary-mouse" in pilot_log and os_stick is not None
       and abs(os_stick[3]) + abs(os_stick[4]) > .01 and neutral("OS-MOUSE-AFTER"),
       "OS relative mouse movement reaches the real steering path and then centers", str(os_stick))
+os_before, os_after = pose("OS-MOUSE-BEFORE"), pose("OS-MOUSE-HELD")
+check(os_before is not None and os_after is not None
+      and os_after[1][0] < os_before[1][0]-.001 and os_after[1][1] < os_before[1][1]-.001,
+      "OS mouse up/right physically pitches up and yaws starboard",
+      str([p[1] for p in (os_before, os_after) if p is not None]))
 
 witness = frames(witness_log)
 positions = [xyz(f, "at") for f in witness]

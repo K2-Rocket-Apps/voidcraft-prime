@@ -255,6 +255,19 @@ def main():
         if "riding=true" not in pilot.act("boardsit"):
             raise RuntimeError("pilot did not sit")
         time.sleep(3)
+        # The space arrival point is over 120 m from the cockpit, outside player tracking range.
+        # Resolve an actual world point after boarding; seated player positions can be ship-local.
+        target = re.fullmatch(r"nose ([-\d.]+) ([-\d.]+) ([-\d.]+)", pilot.act("nose"))
+        if target is None:
+            raise RuntimeError("cannot resolve Halcyon observer position")
+        x, y, z = map(float, target.groups())
+        offset = len(text(witness.log))
+        console(f"execute in voidcraft:space run tp Witness {x+25} {y+10} {z+25} facing {x} {y} {z}")
+        wait(lambda: "remote=Pilot:true" in text(witness.log)[offset:], 60,
+             "nearby witness receives the mounted pilot")
+        EVIDENCE["witness_mounted"] = witness.act("status")
+        time.sleep(1)
+        witness.act("shot fighter-witness-mounted")
 
         def beat(name, seconds=1):
             print("FIGHTER " + name, flush=True)
