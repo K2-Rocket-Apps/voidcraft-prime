@@ -30,6 +30,7 @@ import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBic;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWNativeX11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -118,6 +119,7 @@ public final class SoloPilot {
         String seq = words[0];
         String action = words[1];
         switch (action) {
+            case "window" -> done(seq, "window=" + GLFWNativeX11.glfwGetX11Window(client.getWindow().getWindow()));
             case "find" -> find(client, seq, 0);
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);
@@ -261,8 +263,8 @@ public final class SoloPilot {
     /**
      * Holds one mapping down by its name. For a mapping whose default key vanilla also binds (the Helm's roll right on
      * C and all stop on X share theirs with the hotbar activators), the press of the key itself reaches only one of
-     * the two mappings; a pilot's physical key reaches the Helm through {@code HelmFlightView}'s physical-key check, which
-     * a harness cannot press, so the harness holds the Helm's mapping directly.
+     * the two mappings; a pilot's physical key reaches the Helm through {@code HelmFlightView}'s physical-key check.
+     * A harness cannot press that, so it holds the Helm's mapping directly.
      */
     private static void holdMapping(Minecraft client, String seq, String name, int ticks) {
         KeyMapping mapping = null;

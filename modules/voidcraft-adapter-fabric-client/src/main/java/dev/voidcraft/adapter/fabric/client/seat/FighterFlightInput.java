@@ -1,0 +1,351 @@
+package dev.voidcraft.adapter.fabric.client.seat;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
+import dev.voidcraft.client.seat.FighterMouse;
+import dev.voidcraft.client.seat.FighterPreferences;
+import dev.voidcraft.contract.seat.SeatCommand;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.LoggerFactory;
+
+/** Fighter input is a bounded request through the existing seat channel, never a physics controller. */
+public final class FighterFlightInput {
+    public static final String PREFIX = "key.voidcraft.fighter.";
+    private static final String CATEGORY = "key.categories.voidcraft.fighter";
+    private static final FighterMouse MOUSE = new FighterMouse();
+    private static final Map<String, KeyMapping> KEYS = new LinkedHashMap<>();
+    private static final Map<String, Boolean> PREVIOUS = new LinkedHashMap<>();
+    private static final java.util.Set<Integer> SCANCODES_DOWN = new java.util.HashSet<>();
+    private static FighterPreferences preferences = FighterPreferences.DEFAULT;
+    private static UUID seat;
+    private static boolean fighter;
+    private static boolean looking;
+    private static boolean released;
+    private static boolean hadControl;
+    private static boolean needsNeutral = true;
+    private static boolean capitalTransition;
+    private static SeatCommand.FlightStick last;
+    private static long lastSent;
+
+    private FighterFlightInput() {
+    }
+
+    static void register() {
+        key("forward", GLFW.GLFW_KEY_W);
+        key("back", GLFW.GLFW_KEY_S);
+        key("left", GLFW.GLFW_KEY_A);
+        key("right", GLFW.GLFW_KEY_D);
+        key("up", GLFW.GLFW_KEY_SPACE);
+        key("down", GLFW.GLFW_KEY_LEFT_CONTROL);
+        key("roll_left", GLFW.GLFW_KEY_Q);
+        key("roll_right", GLFW.GLFW_KEY_E);
+        key("brake", GLFW.GLFW_KEY_X);
+        key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
+        key("mode", GLFW.GLFW_KEY_F10);
+        key("stabilization", GLFW.GLFW_KEY_Z);
+        key("damping", GLFW.GLFW_KEY_C);
+        key("sensitivity_down", GLFW.GLFW_KEY_LEFT_BRACKET);
+        key("sensitivity_up", GLFW.GLFW_KEY_RIGHT_BRACKET);
+        key("zoom_in", GLFW.GLFW_KEY_PAGE_UP);
+        key("zoom_out", GLFW.GLFW_KEY_PAGE_DOWN);
+        key("throttle_down", GLFW.GLFW_KEY_F);
+        key("throttle_up", GLFW.GLFW_KEY_R);
+        preferences = FighterPreferences.load(configPath());
+        // Flight mappings poll physical keys. Vanilla must keep its normal event route when keys overlap.
+        KeyMapping.resetMapping();
+    }
+
+    private static void key(String name, int code) {
+        KEYS.put(name, KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(PREFIX + name, InputConstants.Type.KEYSYM, code, CATEGORY)));
+    }
+
+    /** Called on every seat tick, including menus and dismounts. */
+    static void context(Minecraft client) {
+        UUID next = SeatClientState.seated() ? client.player.getVehicle().getUUID() : null;
+        if (!java.util.Objects.equals(next, seat)) {
+            SeatChaseView.reset();
+            seat = next;
+            clear();
+            released = false;
+            fighter = next != null && SeatClientState.chair().map(position ->
+                    client.level.getBlockState(position).is(SeatRegistrations.CONN_SEAT_BLOCK)).orElse(false);
+            if (next != null) {
+                announce(client);
+            }
+        }
+        SeatChaseView.fighter(fighter);
+        boolean available = next != null && client.screen == null && client.isWindowActive();
+        if (!available) {
+            if (!client.isWindowActive()) {
+                SCANCODES_DOWN.clear();
+            }
+            KEYS.keySet().forEach(name -> PREVIOUS.put(name, down(name)));
+            if (looking) {
+                recenter(client);
+            }
+            looking = false;
+            MOUSE.reset();
+            needsNeutral = true;
+            return;
+        }
+        if (pressed("mode")) {
+            fighter = !fighter;
+            clear();
+            // The destination profile emits its own neutral, including that profile's assist semantics.
+            capitalTransition = !fighter;
+            recenter(client);
+            announce(client);
+        }
+        SeatChaseView.fighter(fighter);
+        if (!fighter) {
+            MOUSE.reset();
+            return;
+        }
+        boolean freeLook = down("free_look");
+        if (freeLook != looking) {
+            MOUSE.reset();
+            if (!freeLook) {
+                recenter(client);
+            }
+            looking = freeLook;
+        }
+        boolean changed = false;
+        if (pressed("stabilization")) {
+            preferences = new FighterPreferences(preferences.sensitivity(), !preferences.stabilization(),
+                    preferences.velocityDamping());
+            changed = true;
+        }
+        if (pressed("damping")) {
+            preferences = new FighterPreferences(preferences.sensitivity(), preferences.stabilization(),
+                    !preferences.velocityDamping());
+            changed = true;
+        }
+        int sensitivity = (pressed("sensitivity_up") ? 1 : 0) - (pressed("sensitivity_down") ? 1 : 0);
+        if (sensitivity != 0) {
+            preferences = new FighterPreferences(preferences.sensitivity() + sensitivity * 0.1,
+                    preferences.stabilization(), preferences.velocityDamping());
+            changed = true;
+        }
+        if (changed) {
+            try {
+                preferences.save(configPath());
+            } catch (IOException failed) {
+                LoggerFactory.getLogger("voidcraft/flight").warn("could not save fighter preferences", failed);
+            }
+            announce(client);
+        }
+        if (pressed("zoom_in")) {
+            SeatChaseView.zoom(0.9);
+        }
+        if (pressed("zoom_out")) {
+            SeatChaseView.zoom(1.0 / 0.9);
+        }
+    }
+
+    /** True only for this chair's selected fighter profile. */
+    public static boolean active() {
+        return fighter && SeatClientState.seated();
+    }
+
+    /** Persistent feedback names the player's current bindings and local assist requests. */
+    public static Component hint() {
+        return Component.translatable(active() ? "message.voidcraft.fighter.hint"
+                : "message.voidcraft.fighter.capital_hint", binding("mode"), binding("free_look"), binding("brake"),
+                binding("stabilization"), preferences.stabilization() ? "ON" : "OFF", binding("damping"),
+                preferences.velocityDamping() ? "ON" : "OFF");
+    }
+
+    private static Component binding(String name) {
+        KeyMapping mapping = KEYS.get(name);
+        return mapping == null ? Component.literal("?") : mapping.getTranslatedKeyMessage();
+    }
+
+    /** Sends at most once a tick; a four-tick heartbeat keeps the server's ten-tick deadman alive. */
+    static void tick(Minecraft client) {
+        if (!active()) {
+            return;
+        }
+        boolean control = !released && SeatHelmWords.tokenHeld().orElse(0) == 1;
+        if (!control) {
+            MOUSE.reset();
+            needsNeutral = true;
+            last = null;
+            if (hadControl) {
+                client.player.displayClientMessage(Component.translatable("message.voidcraft.fighter.control_lost"),
+                        true);
+                recenter(client);
+            }
+            hadControl = false;
+            return;
+        }
+        hadControl = true;
+        boolean flying = client.screen == null && client.isWindowActive();
+        if (flying && needsNeutral && neutralKeys()) {
+            needsNeutral = false;
+        }
+        flying &= !needsNeutral;
+        FighterMouse.Axes mouse = MOUSE.consume(preferences.sensitivity());
+        SeatCommand.Stick stick = flying ? new SeatCommand.Stick(axis("left", "right"), axis("up", "down"),
+                axis("forward", "back"), looking ? 0 : mouse.pitch(), looking ? 0 : mouse.yaw(),
+                axis("roll_right", "roll_left")) : SeatCommand.Stick.CENTRED;
+        SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, preferences.stabilization(),
+                preferences.velocityDamping(), flying && down("brake"));
+        long now = SeatClientState.tick();
+        boolean held = !stick.equals(SeatCommand.Stick.CENTRED) || command.brake();
+        if (!command.equals(last) || held && now - lastSent >= 4) {
+            SeatNetworking.send(command);
+            last = command;
+            lastSent = now;
+        }
+        if (flying && !looking) {
+            recenter(client);
+        }
+    }
+
+    /** Intercepts only the local player's mouse turn; Minecraft already applied its mouse options. */
+    public static boolean mouseTurn(Entity entity, double yawDelta, double pitchDelta) {
+        Minecraft client = Minecraft.getInstance();
+        if (entity != client.player || !active() || client.screen != null || !client.isWindowActive()) {
+            return false;
+        }
+        if (down("free_look")) {
+            MOUSE.reset();
+            if (SeatChaseView.on()) {
+                SeatChaseView.orbit(yawDelta * 0.15, pitchDelta * 0.15);
+                return true;
+            }
+            return false;
+        }
+        if (looking) {
+            MOUSE.reset();
+            recenter(client);
+            return true;
+        }
+        if (!released && !needsNeutral && SeatHelmWords.tokenHeld().orElse(0) == 1) {
+            MOUSE.add(yawDelta, pitchDelta);
+        }
+        return true;
+    }
+
+    static int throttleSteps() {
+        return active() ? (pressed("throttle_up") ? 100 : 0) - (pressed("throttle_down") ? 100 : 0) : 0;
+    }
+
+    /** A capital transition first restores its hover intent, without replaying held fighter keys. */
+    static boolean takeCapitalTransition() {
+        boolean changed = capitalTransition;
+        capitalTransition = false;
+        return changed;
+    }
+
+    static void release() {
+        released = true;
+        clear();
+    }
+
+    static void retake() {
+        released = false;
+        clear();
+    }
+
+    static void disconnect() {
+        seat = null;
+        fighter = false;
+        released = false;
+        SCANCODES_DOWN.clear();
+        clear();
+    }
+
+    private static void clear() {
+        MOUSE.reset();
+        KEYS.keySet().forEach(name -> PREVIOUS.put(name, down(name)));
+        last = null;
+        looking = false;
+        hadControl = false;
+        needsNeutral = true;
+        capitalTransition = false;
+        SeatChaseView.recenter();
+    }
+
+    private static void recenter(Minecraft client) {
+        SeatChaseView.recenter();
+        if (client.player != null && client.player.getVehicle() != null) {
+            float yaw = client.player.getVehicle().getYRot();
+            client.player.setYRot(yaw);
+            client.player.yRotO = yaw;
+            client.player.setYHeadRot(yaw);
+            client.player.setXRot(0);
+            client.player.xRotO = 0;
+        }
+    }
+
+    private static int axis(String positive, String negative) {
+        return (down(positive) ? 127 : 0) - (down(negative) ? 127 : 0);
+    }
+
+    private static boolean neutralKeys() {
+        return !down("forward") && !down("back") && !down("left") && !down("right") && !down("up")
+                && !down("down") && !down("roll_left") && !down("roll_right") && !down("brake");
+    }
+
+    private static boolean pressed(String name) {
+        boolean now = down(name);
+        boolean previous = Boolean.TRUE.equals(PREVIOUS.put(name, now));
+        return now && !previous;
+    }
+
+    private static boolean down(String name) {
+        KeyMapping mapping = KEYS.get(name);
+        if (mapping == null) {
+            return false;
+        }
+        InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
+        if (key.getValue() < 0) {
+            return false;
+        }
+        long window = Minecraft.getInstance().getWindow().getWindow();
+        if (key.getType() == InputConstants.Type.MOUSE) {
+            return GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+        }
+        if (key.getType() == InputConstants.Type.SCANCODE) {
+            return SCANCODES_DOWN.contains(key.getValue());
+        }
+        return key.getType() == InputConstants.Type.KEYSYM && InputConstants.isKeyDown(window, key.getValue());
+    }
+
+    /** GLFW has no scan-code polling API, so retain keyboard events for scan-code bindings. */
+    public static void keyEvent(long window, int scanCode, int action) {
+        if (window != Minecraft.getInstance().getWindow().getWindow() || scanCode < 0) {
+            return;
+        }
+        if (action == GLFW.GLFW_RELEASE) {
+            SCANCODES_DOWN.remove(scanCode);
+        } else if (action == GLFW.GLFW_PRESS && Minecraft.getInstance().isWindowActive()) {
+            SCANCODES_DOWN.add(scanCode);
+        }
+    }
+
+    private static java.nio.file.Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("voidcraft-flight.properties");
+    }
+
+    private static void announce(Minecraft client) {
+        if (client.player != null) {
+            client.player.displayClientMessage(Component.translatable(fighter
+                    ? "message.voidcraft.fighter.settings" : "message.voidcraft.fighter.capital",
+                    preferences.stabilization() ? "ON" : "OFF", preferences.velocityDamping() ? "ON" : "OFF",
+                    String.format(java.util.Locale.ROOT, "%.1f", preferences.sensitivity())), true);
+        }
+    }
+}

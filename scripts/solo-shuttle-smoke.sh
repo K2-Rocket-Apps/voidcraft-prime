@@ -40,7 +40,7 @@
 # WHAT IS TEMPORARY, AND RESTORED ON EXIT: SoloPilot.java and its one registration line in the client bootstrap.
 #
 # Usage: scripts/solo-shuttle-smoke.sh
-# Needs: JDK 17, Xvfb. Takes about ten minutes.
+# Needs: JDK 17, Xvfb, libX11 and libXtst. Takes about ten minutes.
 # Exit:  0 only when every assertion in scripts/solo-shuttle-judge.py holds.
 
 set -euo pipefail
@@ -255,6 +255,19 @@ drive() {
     inspect station
     pilot boardsit
     sleep 2
+    # ADR-0140: Conn defaults to fighter. Select capital with the actual mode key before the legacy axis beats.
+    pilot window
+    local window
+    window="$(sed -n 's/.*window=\([0-9]*\).*/\1/p' <<< "$(pilot_said)")"
+    python3 - "${display_number}" "${window}" <<'PYINPUT' >&2
+import importlib.util
+import sys
+spec = importlib.util.spec_from_file_location("fighter_input", "verification/halcyon-fighter-flight/run.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.XInput(sys.argv[1], int(sys.argv[2])).tap("F10")
+PYINPUT
+    sleep 1
     beat SEATED
     inspect station
     pilot status

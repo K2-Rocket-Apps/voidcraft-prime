@@ -13,6 +13,24 @@ import org.junit.jupiter.api.Test;
 class SeatCommandIntentTest {
 
     @Test
+    void fighterIntentKeepsIndependentChoicesAndBrakeIgnoresHeldAxes() {
+        SeatCommand.Stick stick = new SeatCommand.Stick(127, -127, 64, -32, 0, 127);
+        HelmIntent coast = SeatService.intentOf(new SeatCommand.FlightStick(stick, true, false, false));
+        assertTrue(coast.assists().angularDamping());
+        assertFalse(coast.assists().linearDamping());
+        assertTrue(coast.assists().weightSupport());
+        assertFalse(coast.assists().hover());
+        assertEquals(64 / 127.0, coast.translation().z(), 1e-9);
+        HelmIntent drift = SeatService.intentOf(new SeatCommand.FlightStick(stick, false, true, false));
+        assertFalse(drift.assists().angularDamping());
+        assertTrue(drift.assists().linearDamping());
+        HelmIntent brake = SeatService.intentOf(new SeatCommand.FlightStick(stick, false, false, true));
+        assertTrue(brake.emergencyStop());
+        assertTrue(brake.emergencyStopped().assists().weightSupport());
+        assertFalse(brake.emergencyStopped().assists().hover());
+    }
+
+    @Test
     void theStickIsTheHelmIntentWithAnalogAxes() {
         HelmIntent intent = SeatService.intentOf(new SeatCommand.Stick(127, -127, 64, -32, 0, 127));
 

@@ -233,6 +233,13 @@ old files mean and must bump `CrewCodec.VERSION` or `IDENTITIES_VERSION` for tha
 corrupt frame is refused with its own exception, and a byte-flip fuzz over a sample file yields only a success or
 `CorruptCrewDataException`.
 
+ADR-0140 writes ship snapshots as schema 2 because Helm's nested `AssistFlags` gains three components. The schema 1
+reader consumes exactly the original four flags and preserves them, defaulting independent angular damping,
+linear damping and weight support to false; every other field keeps its original shape. A frozen schema 1 frame
+covers all sixteen legacy flag combinations, targets, emergency stop, following task fields, actor identities and
+non-Helm orders. Schema 2 round trips all 128 combinations of the seven flags. `identities.dat` remains schema 1,
+and unsupported snapshot or identity versions still fail closed before any state is installed.
+
 **Revisions, not source versions, decide staleness.** Source versions reset when a ship reloads, so they are kept
 for diagnostics only. A change to the work or its location bumps the task's revision (D2), and an answer for an older
 revision than the task now carries is `STALE_RESULT`: the actor is released with `SOURCE_CHANGED` and the new

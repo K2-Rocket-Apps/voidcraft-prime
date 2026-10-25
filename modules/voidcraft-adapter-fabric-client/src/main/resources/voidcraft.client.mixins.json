@@ -18,6 +18,8 @@
     "PlayerTravelGravityMixin",
     "MinecraftSeatMixin",
     "MouseHandlerSeatMixin",
+    "KeyMappingFighterMixin",
+    "KeyboardHandlerFighterMixin",
     "GuiSeatMixin",
     "GameRendererSeatHandMixin",
     "CameraAccessor",

@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
+import dev.voidcraft.domain.propulsion.PropulsionCommands;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.helm.AssistGains;
 import dev.voidcraft.model.helm.DimensionGravity;
@@ -14,6 +19,7 @@ import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
+import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -226,7 +232,6 @@ class SoloScenarioIntegrationTest {
 
         CrewAction down = ctx.crew().helm(conn, HelmManeuvers.DOWN);
         assertTrue(down.refusedLocally().isEmpty(), down.describe());
-        WorldVector before = velocity(rig, halcyon);
         int ticks = 80;
         double tilt = 0.0;
         List<String> upward = new ArrayList<>();
@@ -247,15 +252,153 @@ class SoloScenarioIntegrationTest {
         assertTrue(tilt < 1.0, "she stays level while Down is held: " + tilt + " degrees");
         assertTrue(upward.isEmpty(), "Down never pushes her up: " + upward);
         double downward = HalcyonHull.DOWN_THRUSTERS.size() * ThrusterRatings.maxThrustNewtons(
-                ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.LIGHT);
+                ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.LIGHT);
         double reachable = downward / mass * ticks / 20.0;
         // Sideways drift is the allocator's residual while it trims her roll, and grows with the thrust she has: it is
         // bounded against the burn (a tenth of it), not in m/s, so a stronger Down is not read as a sideways shove.
         assertTrue(Math.hypot(after.x(), after.z()) < 0.1 * reachable, String.format(
                 "and never sends her sideways or astern: %s against %.3f m/s reachable", after, reachable));
-        assertTrue(before.y() - after.y() > 0.75 * reachable, String.format(
-                "Down slows her climb on her whole downward thrust: %.3f -> %.3f m/s, %.3f m/s reachable",
-                before.y(), after.y(), reachable));
+        // The legacy hover preset servos to -10 m/s; a stronger fit reaches its target before the burn ends.
+        assertEquals(-10.0, after.y(), 1.0, "Down reaches the hover descent target: " + after);
+    }
+
+    /** Real discovered components, mass and inertia, through the production bounded allocator. */
+    @Test
+    void fighterFitHasUsefulAuthorityInEveryForceAndTorqueDirection() {
+        Rig rig = new Rig();
+        ScenarioShip ship = prepareWeightless(rig);
+        List<String> failures = new ArrayList<>();
+        List<ModelVector> axes = List.of(new ModelVector(1, 0, 0), new ModelVector(0, 1, 0),
+                new ModelVector(0, 0, 1));
+        var kinematics = rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(ship.key()))
+                .orElseThrow();
+        for (int axis = 0; axis < 3; axis++) {
+            for (int sign : List.of(-1, 1)) {
+                ModelVector direction = axes.get(axis).scaled(sign);
+                PropulsionSolution translation = allocate(rig, ship,
+                        new AccelerationRequest(direction.scaled(20), ModelVector.ZERO));
+                ModelVector linear = translation.allocation().achieved().forceNewtons()
+                        .scaled(1.0 / kinematics.mass().massKg());
+                double minimum = axis == 2 && sign > 0 ? 5.0 : 2.0;
+                if (linear.dot(direction) < minimum) {
+                    failures.add("translation " + direction + " achieved " + linear + ", minimum " + minimum);
+                }
+                // Assess attitude error against this hull's measured inertia, in the same units as the stick.
+                ModelVector parasiticAngular = kinematics.momentOfInertia().inverseTimes(
+                        translation.allocation().achieved().torqueNewtonMetres());
+                assertTrue(parasiticAngular.length() < 0.03,
+                        "translation attitude error stays below 7.5% of full rotation stick: " + parasiticAngular);
+                PropulsionSolution rotation = allocate(rig, ship,
+                        new AccelerationRequest(ModelVector.ZERO, direction.scaled(0.4)));
+                ModelVector angular = kinematics.momentOfInertia().inverseTimes(
+                        rotation.allocation().achieved().torqueNewtonMetres());
+                if (angular.dot(direction) < 0.3) {
+                    failures.add("rotation " + direction + " achieved " + angular + ", minimum 0.3");
+                }
+                System.out.println("HALCYON FIT axis=" + direction + " linear=" + linear + " angular=" + angular
+                        + " translationAngular=" + parasiticAngular);
+                assertTrue(rotation.allocation().achieved().forceNewtons().length()
+                        / kinematics.mass().massKg() < 0.15,
+                        "turning has bounded parasitic translation: " + rotation.allocation());
+            }
+        }
+        rig.manager.stop();
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    @Test
+    void fighterFitKeepsForwardAuthorityWhileStrafingAndYawing() {
+        Rig rig = new Rig();
+        ScenarioShip ship = prepareWeightless(rig);
+        PropulsionSolution mixed = allocate(rig, ship, new AccelerationRequest(new ModelVector(20, 0, 20),
+                new ModelVector(0, 0.4, 0)));
+        var kinematics = rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(ship.key()))
+                .orElseThrow();
+        ModelVector linear = mixed.allocation().achieved().forceNewtons().scaled(1.0 / kinematics.mass().massKg());
+        ModelVector angular = kinematics.momentOfInertia().inverseTimes(
+                mixed.allocation().achieved().torqueNewtonMetres());
+        rig.manager.stop();
+        System.out.println("HALCYON FIT mixed linear=" + linear + " angular=" + angular);
+        assertTrue(linear.x() > 1.5 && linear.z() > 1.5,
+                "diagonal translation retains forward and side thrust while turning: " + linear);
+        assertTrue(angular.y() > 0.25, "yaw retains physical authority in a combined demand: " + angular);
+    }
+
+    @Test
+    void forwardFlightBrakesThroughTheConnWithinSixSeconds() {
+        Rig rig = new Rig();
+        ScenarioShip ship = prepareWeightless(rig);
+        CrewSeat conn = rig.run.context().crew().seat("braking pilot", ship, StationRoles.CONN, true);
+        rig.harness.runUntil(rig.manager, 3, () -> false);
+        rig.harness.world.setVelocities(ship.key(), new WorldVector(0, 0, 20), WorldVector.ZERO);
+        CrewAction stop = rig.run.context().crew().helm(conn, HelmManeuvers.EMERGENCY_STOP);
+        assertTrue(stop.refusedLocally().isEmpty(), stop.describe());
+        rig.harness.runUntil(rig.manager, 120, () -> false);
+        String report = rig.run.context().crew().drainReport(stop);
+        assertFalse(report.contains("REFUSED"), report);
+        WorldVector after = velocity(rig, ship);
+        System.out.println("HALCYON FIT brake final=" + after + " report=" + report);
+        rig.manager.stop();
+        assertTrue(after.length() < 5.0, "20 m/s forward physically brakes below 5 m/s in 6 s: " + after);
+    }
+
+    @Test
+    void damagedReversersLoseAuthorityAndADeadPlantCannotBrake() {
+        Rig rig = new Rig();
+        ScenarioShip ship = prepareWeightless(rig);
+        AccelerationRequest reverse = new AccelerationRequest(new ModelVector(0, 0, -20), ModelVector.ZERO);
+        double healthy = -allocate(rig, ship, reverse).allocation().achieved().forceNewtons().z();
+        for (ComponentRecord record : rig.harness.registry.recordsOf(ship.key())) {
+            if (HalcyonHull.REVERSE_THRUSTERS.stream().map(ship::local).toList()
+                    .contains(record.placement().cell())) {
+                rig.harness.registry.update(record.key(), ship.key(), record.revision(),
+                        record.health().withCurrent(record.health().maximum() / 2),
+                        ComponentOperatingState.DEGRADED, record.extension(), ComponentCause.DAMAGE,
+                        rig.run.context().now()).orElseThrow();
+            }
+        }
+        PropulsionSolution damaged = allocate(rig, ship, reverse);
+        double reduced = -damaged.allocation().achieved().forceNewtons().z();
+        assertEquals(0.5, reduced / healthy, 0.02, "half integrity means half reverse thrust");
+        assertTrue(damaged.allocation().residual().forceNewtons().length() > 0, "unmet demand stays visible");
+        for (ComponentRecord record : rig.harness.registry.recordsOf(ship.key())) {
+            if (HalcyonHull.REACTORS.stream().map(ship::local).toList().contains(record.placement().cell())
+                    || ship.local(HalcyonHull.BATTERY).equals(record.placement().cell())) {
+                rig.harness.registry.update(record.key(), ship.key(), record.revision(),
+                        record.health().withCurrent(0), ComponentOperatingState.DESTROYED, record.extension(),
+                        ComponentCause.DAMAGE, rig.run.context().now()).orElseThrow();
+            }
+        }
+        rig.harness.runUntil(rig.manager, 40, () -> false);
+        PropulsionSolution starved = allocate(rig, ship, reverse);
+        rig.manager.stop();
+        assertEquals(0.0, starved.allocation().achieved().forceNewtons().length(), 1e-6,
+                "no reactors or storage means no physical braking");
+        assertTrue(starved.feasibility().feasible().isEmpty(), "unpowered actuators are excluded before solving");
+    }
+
+    private static ScenarioShip prepareWeightless(Rig rig) {
+        ScenarioShip ship = rig.run.context().ship(HalcyonHull.SHIP_NAME);
+        var world = rig.harness.world;
+        world.moveToDimension(ship.key(), DimensionGravity.SPACE, world.frameOf(ship.key()).worldAnchor());
+        world.recentreOnBlocks(ship.key(), ScenarioHarness.ENGINE_MASSES);
+        world.setMomentOfInertia(ship.key(), inertiaOfBlocks(1_000));
+        world.integrateRotation(true);
+        world.linearDamping(0);
+        world.gravity(0);
+        rig.harness.physicsStepsPerTick = 3;
+        rig.harness.runUntil(rig.manager, 3, () -> false);
+        return ship;
+    }
+
+    private static PropulsionSolution allocate(Rig rig, ScenarioShip ship, AccelerationRequest request) {
+        var world = rig.harness.world;
+        var propulsion = rig.harness.propulsion;
+        var handle = world.handleOf(ship.key());
+        propulsion.bindActiveShips(world.directory(), world.state());
+        new PropulsionCommands(propulsion, rig.harness.registry).requestAcceleration(
+                PropulsionCommandOrigin.SERVER, handle, request).orElseThrow();
+        return propulsion.solveOne(handle, rig.run.context().now()).orElseThrow();
     }
 
     private static WorldVector velocity(Rig rig, ScenarioShip ship) {

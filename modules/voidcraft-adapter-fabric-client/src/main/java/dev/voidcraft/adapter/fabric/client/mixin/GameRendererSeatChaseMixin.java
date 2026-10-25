@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
@@ -56,12 +57,14 @@ public abstract class GameRendererSeatChaseMixin {
         CameraAccessor camera = (CameraAccessor) mainCamera;
         camera.voidcraft$setDetached(true);
         camera.voidcraft$setRotation(pose.yaw(), pose.pitch());
+        SeatChaseView.applyRoll(mainCamera, pose.roll());
         camera.voidcraft$setPosition(pose.x(), pose.y(), pose.z());
         // The view vanilla builds from the camera's angles, from scratch: the stack is this frame's own, and nothing
         // but the camera's turn (and the mount's) is on it yet.
         PoseStack.Pose last = poseStack.last();
         last.pose().identity();
         last.normal().identity();
+        poseStack.mulPose(Axis.ZP.rotationDegrees(pose.roll()));
         poseStack.mulPose(Axis.XP.rotationDegrees(mainCamera.getXRot()));
         poseStack.mulPose(Axis.YP.rotationDegrees(mainCamera.getYRot() + 180.0f));
         Matrix3f inverse = new Matrix3f(poseStack.last().normal());
