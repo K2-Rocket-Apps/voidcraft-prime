@@ -87,6 +87,8 @@ Stabilization and velocity damping default on. Both request physical counterthru
 the ship still has inertia, and available thrust, damage and power determine how quickly she can turn or stop.
 Fighter weight support does not level pitch/roll. Sensitivity and assist preferences persist in
 `config/voidcraft-flight.properties`; transient input and camera angles do not.
+When Minecraft runs several ticks between rendered frames, they share the same mouse sample. An empty
+catch-up tick therefore cannot erase steering; the next frame without mouse movement centers it.
 
 Opening a screen, losing focus or losing control clears steering. Release held movement keys before resuming
 control after such a transition. A server deadman centers stale active fighter input after ten ticks without

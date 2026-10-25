@@ -73,6 +73,9 @@ class XInput:
         self.x.XDefaultRootWindow.restype = c.c_ulong
         self.x.XFlush.argtypes = [c.c_void_p]
         self.x.XSync.argtypes = [c.c_void_p, c.c_int]
+        self.x.XQueryPointer.argtypes = [c.c_void_p, c.c_ulong, c.POINTER(c.c_ulong), c.POINTER(c.c_ulong),
+                                        c.POINTER(c.c_int), c.POINTER(c.c_int), c.POINTER(c.c_int),
+                                        c.POINTER(c.c_int), c.POINTER(c.c_uint)]
         self.t.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
         self.t.XTestFakeRelativeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_ulong]
         self.window = window
@@ -106,8 +109,18 @@ class XInput:
             self.key(key, False)
 
     def move(self, dx, dy):
-        self.t.XTestFakeRelativeMotionEvent(self.d, dx, dy, 0)
+        accepted = self.t.XTestFakeRelativeMotionEvent(self.d, dx, dy, 0)
         self.x.XFlush(self.d)
+        if not accepted:
+            raise RuntimeError("XTest rejected relative mouse motion")
+
+    def pointer(self):
+        root, child = c.c_ulong(), c.c_ulong()
+        rx, ry, wx, wy, mask = c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+        if not self.x.XQueryPointer(self.d, self.window, c.byref(root), c.byref(child), c.byref(rx), c.byref(ry),
+                                    c.byref(wx), c.byref(wy), c.byref(mask)):
+            raise RuntimeError("cannot query X pointer")
+        return {"root": [rx.value, ry.value], "window": [wx.value, wy.value], "buttons": mask.value}
 
 
 class Client:
@@ -163,6 +176,9 @@ class Client:
 def main():
     os.chdir(ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
+    EVIDENCE.update(source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                    started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    rendering="1280x720, software GL, 15 FPS cap, one llvmpipe worker per client")
     if HARNESS.exists() or "FighterPilot.register()" in BOOTSTRAP.read_text():
         raise RuntimeError("temporary FighterPilot already installed; refusing to overwrite it")
     original = BOOTSTRAP.read_bytes()
@@ -270,6 +286,27 @@ def main():
         time.sleep(1)
         beat("CHASE")
         pilot.act("shot fighter-chase")
+        beat("OS-MOUSE-BEFORE")
+        mouse_probe = {"before": pilot.input.pointer(), "accepted": 0}
+        EVIDENCE["os_mouse"] = mouse_probe
+
+        def os_mouse():
+            for _ in range(80):
+                pilot.input.move(8, -3)
+                mouse_probe["accepted"] += 1
+                time.sleep(.05)
+
+        mouse_thread = threading.Thread(target=os_mouse)
+        mouse_thread.start()
+        time.sleep(.5)
+        beat("OS-MOUSE-HELD")
+        mouse_thread.join(timeout=8)
+        if mouse_thread.is_alive() or mouse_probe["accepted"] != 80:
+            raise RuntimeError("OS mouse driver did not complete its eighty events")
+        mouse_probe["after"] = pilot.input.pointer()
+        time.sleep(.5)
+        beat("OS-MOUSE-AFTER")
+        brake()
         pilot.act("bind key.voidcraft.fighter.forward key.keyboard.h")
         time.sleep(.5)
         pilot.input.key("w", True)
@@ -318,21 +355,6 @@ def main():
             time.sleep(.7)
             beat(name + "-RELEASED")
             brake()
-        beat("OS-MOUSE-BEFORE")
-        def os_mouse():
-            for _ in range(80):
-                pilot.input.move(8, -3)
-                time.sleep(.05)
-        mouse_thread = threading.Thread(target=os_mouse)
-        mouse_thread.start()
-        time.sleep(.5)
-        beat("OS-MOUSE-HELD")
-        mouse_thread.join(timeout=8)
-        if mouse_thread.is_alive():
-            raise RuntimeError("OS mouse driver did not stop")
-        time.sleep(.5)
-        beat("OS-MOUSE-AFTER")
-        brake()
         beat("FREELOOK-BEFORE")
         pilot.input.key("Alt_L", True)
         time.sleep(.4)

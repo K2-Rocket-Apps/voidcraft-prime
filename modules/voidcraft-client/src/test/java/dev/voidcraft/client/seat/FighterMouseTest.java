@@ -5,12 +5,46 @@ import org.junit.jupiter.api.Test;
 
 class FighterMouseTest {
     @Test
+    void catchUpTicksCannotReplaceTheFramesMouseDemandWithNeutral() {
+        FighterMouse mouse = new FighterMouse();
+        mouse.add(20, 10);
+        FighterMouse.Axes first = mouse.consume(1);
+        assertEquals(first, mouse.consume(1));
+        assertEquals(first, mouse.consume(1));
+        mouse.beginFrame();
+        assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1));
+    }
+
+    @Test
+    void lateMouseEventsWaitForTheNextFrameAndAreConsumedOnlyOnce() {
+        FighterMouse mouse = new FighterMouse();
+        mouse.add(20, 10);
+        FighterMouse.Axes first = mouse.consume(1);
+        mouse.add(-10, -20);
+        assertEquals(first, mouse.consume(1));
+        mouse.beginFrame();
+        assertEquals(new FighterMouse.Axes(-64, 32), mouse.consume(1));
+        mouse.beginFrame();
+        assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1));
+    }
+
+    @Test
+    void focusResetClearsAnAlreadyConsumedFrameImmediately() {
+        FighterMouse mouse = new FighterMouse();
+        mouse.add(20, 10);
+        mouse.consume(1);
+        mouse.reset();
+        assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1));
+    }
+
+    @Test
     void rightMouseYawsStarboardAndDownMousePitchesDown() {
         FighterMouse mouse = new FighterMouse();
         mouse.add(20, 10);
         FighterMouse.Axes axes = mouse.consume(1.0);
         assertEquals(-64, axes.yaw());
         assertEquals(32, axes.pitch());
+        mouse.beginFrame();
         assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1.0));
     }
 
@@ -20,6 +54,7 @@ class FighterMouseTest {
         FighterMouse many = new FighterMouse();
         one.add(-16, -12);
         for (int frame = 0; frame < 8; frame++) {
+            many.beginFrame();
             many.add(-2, -1.5);
         }
         assertEquals(one.consume(0.75), many.consume(0.75));

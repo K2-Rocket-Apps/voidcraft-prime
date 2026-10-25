@@ -445,6 +445,8 @@ public final class FighterPilot {
                 .append(String.format(Locale.ROOT, " player=(%.5f,%.5f,%.5f)",
                         client.player.getX(), client.player.getY(), client.player.getZ()))
                 .append(" vanillaForward=").append(client.options.keyUp.isDown())
+                .append(" mouseGrabbed=").append(client.mouseHandler.isMouseGrabbed())
+                .append(" cursorMode=").append(GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR))
                 .append(" cameraType=").append(client.options.getCameraType())
                 .append(" screen=").append(client.screen == null ? "none" : client.screen.getClass().getSimpleName());
         ShipSystemsClientState.projection(shipId).ifPresent(report -> {
@@ -547,13 +549,15 @@ public final class FighterPilot {
                 "FIGHTERFRAME label=%s tick=%d seated=%s active=%s token=%d chase=%s focus=%s menu=%s "
                 + "at=(%.4f,%.4f,%.4f) forward=(%.5f,%.5f,%.5f) up=(%.5f,%.5f,%.5f) "
                 + "camera=(%.4f,%.4f,%.4f) angles=(%.4f,%.4f) cameraDot=%.7f "
-                + "eyeDistance=%.5f seatYaw=%.4f remote=%s",
+                + "eyeDistance=%.5f seatYaw=%.4f mouseGrabbed=%s cursorMode=%d remote=%s",
                 observation, tick, SeatClientState.seated(), FighterFlightInput.active(),
                 SeatHelmWords.tokenHeld().orElse(-1), SeatChaseView.on(), client.isWindowActive(),
                 client.screen == null ? "none" : client.screen.getClass().getSimpleName(),
                 centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, up.x, up.y, up.z,
                 camera.getPosition().x, camera.getPosition().y, camera.getPosition().z,
-                client.player.getYRot(), client.player.getXRot(), dot, eyeDistance, seatYaw, remote));
+                client.player.getYRot(), client.player.getXRot(), dot, eyeDistance, seatYaw,
+                client.mouseHandler.isMouseGrabbed(),
+                GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR), remote));
     }
 
     private static InputConstants.Key key(String name) {

@@ -1,10 +1,16 @@
 package dev.voidcraft.client.seat;
 
-/** Tick-owned mouse demand; render frames add deltas, never packets or physical state (ADR-0140). */
+/** Tick-owned mouse demand; one sample survives all catch-up ticks in a client frame (ADR-0140). */
 public final class FighterMouse {
     private static final double FULL_DEFLECTION = 40.0;
     private double horizontal;
     private double vertical;
+    private Axes sampled;
+
+    /** Start a client frame's tick batch, preserving mouse events accumulated since its last sample. */
+    public void beginFrame() {
+        sampled = null;
+    }
 
     /** Adds Minecraft's sensitivity-adjusted turn deltas; invalid samples are discarded. */
     public void add(double x, double y) {
@@ -14,18 +20,23 @@ public final class FighterMouse {
         }
     }
 
-    /** Consumes exactly one tick's movement. Right is negative yaw; down is positive pitch. */
+    /** Consume once per frame; catch-up ticks retain the sample. Right is negative yaw; down is positive pitch. */
     public Axes consume(double sensitivity) {
+        if (sampled != null) {
+            return sampled;
+        }
         double scale = sensitivity(sensitivity) * 127.0 / FULL_DEFLECTION;
-        Axes axes = new Axes(axis(vertical * scale), axis(-horizontal * scale));
-        reset();
-        return axes;
+        sampled = new Axes(axis(vertical * scale), axis(-horizontal * scale));
+        horizontal = 0;
+        vertical = 0;
+        return sampled;
     }
 
     /** No look, focus or mode transition may retain a steering delta. */
     public void reset() {
         horizontal = 0;
         vertical = 0;
+        sampled = null;
     }
 
     /** The finite, persisted flight sensitivity range. */

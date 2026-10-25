@@ -24,6 +24,8 @@ XTest run. Precise `Entity.turn` calls, labelled
 `boundary-mouse` in the log, exercise the production player-turn mixin at known
 values after Minecraft's sensitivity processing. They do not establish anything
 about raw-input hardware or Minecraft's sensitivity calculation.
+The OS mouse beat records XTest acceptance, X pointer positions, Minecraft mouse capture and the GLFW
+cursor mode. It runs near the start, so an input failure is visible before the remaining flight beats.
 
 `judge.py` reads the server's flight inspections and retained client render
 observations. Missing evidence fails. It checks all six translation directions,

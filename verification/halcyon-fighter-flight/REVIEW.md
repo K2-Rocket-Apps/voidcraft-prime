@@ -1,0 +1,28 @@
+# Independent review record
+
+Separate agent contexts reviewed server authority/input lifetime, client lifecycle and camera,
+the discovered Halcyon fit, crew save migration, and integration with develop. The final integration
+reviews used GPT-6.1 Sol. This is a record of findings and corrections, not a claim of independent
+human playtesting or a cross-model review.
+
+| Finding | Correction and verification |
+|---|---|
+| Repeating Take on the same lease could disarm held-input expiry | Preserve that lease's deadline; `SeatInputStateTest` exercises the sequence |
+| Pending neutral followed by refused navigation could discard the stop | Cancel active fighter demand before the new explicit order, even when it is refused |
+| Returning to capital retained fighter assists | Emit the destination profile's neutral intent; inspect authoritative hover in the live run |
+| Held fighter W could become capital pitch | Require all capital axis keys to be released before accepting fresh input; live held/fresh-W beats |
+| SCANCODE bindings lacked physical state; repeat events could rearm after focus loss | Track actual press/release and ignore repeats for rearming; physical SCANCODE and focus beats |
+| Vanilla third-person/F5 could move requested first-person outside the chair | Own first-person while fighter flight is active and restore the prior option on exit |
+| Direct seat changes inherited camera state | Reset on seat identity change; reviewer checked reset and perspective recapture ordering |
+| Camera roll conventions were easy to invert | Review checked the forward/up basis against mapped Minecraft Camera bytecode; rendered quaternion checks |
+| Physical assertions froze rotation and misunderstood legacy Down | Include block inertia and rotation; test hover descent against its actual climb target |
+| Adding assist fields changed reflected saved crew records | Write schema 2, read bounded schema 1 bytes with additions defaulted off; genuine frozen v1 fixture and all v2 flag combinations |
+| Lumen could accept autopilot and then lose it to the old fighter deadline | Cancel queued/held input through the same chair before the computer order; three regressions and live HOLD-after-deadline probe |
+
+The reviewer reread the final camera, capital transition and Lumen handoff fixes. Focused input-state
+verification ran 14 tests successfully. Full-suite and live results are recorded separately in
+[`docs/halcyon-flight-verification.md`](../../docs/halcyon-flight-verification.md).
+
+Review preserved the new upstream Halcyon computer core, its power assertion, the existing authority
+pipeline and the prerequisite split for #439–#441. It did not qualify the larger capital hulls, physical
+mouse hardware, reference GPU performance, the entire legacy combat scenario, or inaccessible VSW footage.

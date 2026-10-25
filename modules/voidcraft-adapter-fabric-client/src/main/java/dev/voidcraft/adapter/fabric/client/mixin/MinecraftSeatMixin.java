@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import net.minecraft.client.Minecraft;
@@ -16,6 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(Minecraft.class)
 public abstract class MinecraftSeatMixin {
+
+    @Inject(method = "runTick", at = @At("HEAD"))
+    private void voidcraft$beginMouseFrame(boolean renderLevel, CallbackInfo callback) {
+        FighterFlightInput.beginFrame();
+    }
 
     @Inject(method = "handleKeybinds", at = @At("HEAD"))
     private void voidcraft$seatKeysFirst(CallbackInfo callback) {

@@ -15,7 +15,9 @@ G remains the existing Lumen computer key.
 Fighter keys are held translation (W/S forward/back, A/D port/starboard, Space/Ctrl up/down), Q/E roll,
 mouse yaw/pitch, held X brake, V chase/first-person, and held Alt free-look. Flight mappings are separate
 Minecraft KeyMappings. Mouse deltas accumulate between client ticks, are bounded and quantized to the
-existing signed-axis range, and are consumed once; a stationary mouse requests no further rotation.
+existing signed-axis range, and are consumed once per client frame's tick batch. Catch-up ticks in that
+frame retain the sampled demand, so server coalescing cannot replace it with an artificial zero at low
+FPS. The next frame with no movement requests neutral. Lifecycle resets clear both pending and sampled demand.
 Sensitivity is persisted client-side and adjustable with rebindable keys. Angular stabilization and
 linear velocity damping are independent choices, default on. Damping means physical counterthrust;
 it cannot guarantee a stop with damaged, unpowered or insufficient actuators. No instant velocity reset.

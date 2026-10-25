@@ -40,6 +40,11 @@ public final class FighterFlightInput {
     private FighterFlightInput() {
     }
 
+    /** Minecraft runs several catch-up ticks before rendering; they share one mouse sample. */
+    public static void beginFrame() {
+        MOUSE.beginFrame();
+    }
+
     static void register() {
         key("forward", GLFW.GLFW_KEY_W);
         key("back", GLFW.GLFW_KEY_S);

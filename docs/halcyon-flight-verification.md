@@ -4,6 +4,33 @@ The fighter slice belongs to #437 (seat input and assists) and #308 (camera), wi
 [ADR-0140](decisions/0140-halcyon-fighter-flight.md). #283 still owns throttle/autopilot, and #439–#441
 retain the prerequisites for automatic vector-thruster allocation and committed-pose visuals.
 
+## Executed build
+
+On 2026-10-24 (America/Chicago), `./gradlew build --no-daemon --console=plain` passed on production
+commit `bd74dee1`, based on develop `59a17eda`, in 9 minutes 32 seconds. The JUnit reports contain
+9,076 tests, zero failures/errors and four platform-specific skips. Build includes the format, source
+architecture and bytecode architecture gates. Per-module counts are retained in
+[`build-tests.json`](../verification/halcyon-fighter-flight/evidence/build-tests.json).
+
+The Linux verification container has two CPUs, 8 GiB RAM and Temurin 17.0.21+9. Its PID 1 is `tail`,
+which does not reap orphan processes: the first full run waited indefinitely in the upstream Lumen
+process-runner test after its child had already died. A local Linux subreaper launcher corrected the
+environment; all ten process-runner tests and then the full unchanged suite passed. No test was disabled
+and no production process-runner code was changed for this workaround.
+
+## Low-FPS mouse regression
+
+The first complete run passed 105 of 106 checks, including the physical axes, camera, exits and computer
+handoff, but failed OS mouse steering. A diagnostic repeat confirmed that all 80 XTest motions were
+accepted while Minecraft had mouse capture and `GLFW_CURSOR_DISABLED`; it reproduced the failure.
+Minecraft's frame loop runs several catch-up client ticks before its final mouse update. Consuming
+the pending delta on the first tick and sending zero on the next let server coalescing erase steering.
+
+The follow-up retains one mouse sample across a frame's tick batch, without changing packet cadence,
+server coalescing or physics. A new frame samples pending motion afresh; lifecycle resets clear the
+sample immediately. The regression first failed with a neutral second sample and then passed with
+the fix. The final low-FPS live qualification and full follow-up build are still pending.
+
 ## Reproducing the live run
 
 With JDK 17, Xvfb, libX11 and libXtst available, run:
@@ -24,6 +51,9 @@ as admitted stick demand. The detailed coverage and environment variables are in
 [`verification/halcyon-fighter-flight/README.md`](../verification/halcyon-fighter-flight/README.md).
 
 ## Review and regression checks
+
+The [independent review record](../verification/halcyon-fighter-flight/REVIEW.md) links each material
+finding to its correction and verification.
 
 Independent review found and corrected two server input lifetime hazards: an already-held Take must
 not discard a held input's expiry deadline, and a pending neutral followed by a refused navigation
