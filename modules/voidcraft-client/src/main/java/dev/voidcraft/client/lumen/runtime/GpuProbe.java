@@ -86,7 +86,12 @@ public final class GpuProbe {
     private static final Pattern PCI_PNP = Pattern.compile("VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})");
     private static final Pattern VULKAN_DEVICE = Pattern.compile("^GPU(\\d+):\\s*$");
     private static final Pattern VULKAN_FIELD = Pattern.compile("^\\s+(\\w+)\\s*=\\s*(.*?)\\s*$");
-    private static final Pattern INTEL_ARC_DISCRETE = Pattern.compile("(?i)\\barc\\b.*\\b[ab]\\d{2,3}[a-z]?\\b");
+    /**
+     * Intel's discrete Arc GPUs: the A-series (A310 to A770, the mobile A370M and the Pro A40 to A60) and the B500
+     * and B700 series. The integrated Arc parts are named otherwise ("Arc Graphics", "Arc 140V", "Arc B390").
+     */
+    private static final Pattern INTEL_ARC_DISCRETE = Pattern.compile(
+            "(?i)\\barc\\b.*\\b(a\\d{2,3}m?|b[5-9]\\d{2})\\b");
     private static final Pattern AMD_DISCRETE = Pattern.compile(
             "(?i)\\brx\\s*\\d{3,4}|radeon\\s+pro\\s+w|firepro|radeon\\s+vii|instinct");
     private static final Pattern AMD_INTEGRATED = Pattern.compile(
@@ -130,15 +135,15 @@ public final class GpuProbe {
                         .resolve("powershell.exe")).filter(Files::isRegularFile);
                 Optional<Path> smi = first(system.map(s -> s.resolve("nvidia-smi.exe")),
                         programFiles.map(p -> p.resolve("NVIDIA Corporation").resolve("NVSMI")
-                                .resolve("nvidia-smi.exe")), onPath(path, "nvidia-smi.exe"));
+                                .resolve("nvidia-smi.exe")), () -> onPath(path, "nvidia-smi.exe"));
                 Optional<Path> vulkan = first(system.map(s -> s.resolve("vulkaninfo.exe")), Optional.empty(),
-                        onPath(path, "vulkaninfo.exe"));
+                        () -> onPath(path, "vulkaninfo.exe"));
                 return new Tools(powershell, smi, vulkan);
             }
             if (platform.os() == Platform.Os.LINUX) {
                 return new Tools(Optional.empty(), first(Optional.of(Path.of("/usr/bin/nvidia-smi")), Optional.empty(),
-                        onPath(path, "nvidia-smi")), first(Optional.of(Path.of("/usr/bin/vulkaninfo")),
-                                Optional.empty(), onPath(path, "vulkaninfo")));
+                        () -> onPath(path, "nvidia-smi")), first(Optional.of(Path.of("/usr/bin/vulkaninfo")),
+                                Optional.empty(), () -> onPath(path, "vulkaninfo")));
             }
             return NONE;
         }
@@ -168,13 +173,15 @@ public final class GpuProbe {
                     .findFirst();
         }
 
-        private static Optional<Path> first(Optional<Path> a, Optional<Path> b, Optional<Path> c) {
-            for (Optional<Path> candidate : List.of(a, b, c)) {
+        /** The first of the fixed places that holds the tool, and only then {@code PATH}, which is searched lazily. */
+        private static Optional<Path> first(Optional<Path> a, Optional<Path> b,
+                java.util.function.Supplier<Optional<Path>> onPath) {
+            for (Optional<Path> candidate : List.of(a, b)) {
                 if (candidate.isPresent() && Files.isRegularFile(candidate.get())) {
                     return candidate;
                 }
             }
-            return Optional.empty();
+            return onPath.get();
         }
 
         private static Optional<Path> safePath(String first, String... more) {
@@ -587,19 +594,7 @@ public final class GpuProbe {
         if (nvidia.isPresent()) {
             boolean[] used = new boolean[merged.size() + nvidia.get().size()];
             for (NvidiaGpu reported : nvidia.get()) {
-                int match = -1;
-                for (int i = 0; i < merged.size() && match < 0; i++) {
-                    if (!used[i] && merged.get(i).vendor() == HardwareProfile.GpuVendor.NVIDIA
-                            && normalise(merged.get(i).name()).equals(normalise(reported.name()))) {
-                        match = i;
-                    }
-                }
-                for (int i = 0; i < merged.size() && match < 0; i++) {
-                    if (!used[i] && merged.get(i).vendor() == HardwareProfile.GpuVendor.NVIDIA
-                            && merged.get(i).name().equals("NVIDIA GPU")) {
-                        match = i;
-                    }
-                }
+                int match = nvidiaMatch(merged, used, reported.name());
                 if (match >= 0) {
                     HardwareProfile.Gpu gpu = merged.get(match);
                     OptionalLong total = gpu.memoryBytes().isPresent() ? gpu.memoryBytes()
@@ -621,6 +616,43 @@ public final class GpuProbe {
             }
         }
         return List.copyOf(merged);
+    }
+
+    /**
+     * Finds the adapter an {@code nvidia-smi} GPU is: the unmatched NVIDIA adapter of the same name, else one with only
+     * the vendor's name, else one whose name contains the other's (Windows says "NVIDIA Quadro P2000" where older
+     * {@code nvidia-smi} says "Quadro P2000"), else the one unmatched NVIDIA adapter there is.
+     *
+     * @param merged the adapters so far
+     * @param used which are matched already
+     * @param name {@code nvidia-smi}'s name for it
+     * @return its index, or -1 for a GPU no adapter is
+     */
+    private static int nvidiaMatch(List<HardwareProfile.Gpu> merged, boolean[] used, String name) {
+        String wanted = normalise(name);
+        List<Integer> open = new ArrayList<>();
+        for (int i = 0; i < merged.size(); i++) {
+            if (!used[i] && merged.get(i).vendor() == HardwareProfile.GpuVendor.NVIDIA) {
+                open.add(i);
+            }
+        }
+        for (int i : open) {
+            if (normalise(merged.get(i).name()).equals(wanted)) {
+                return i;
+            }
+        }
+        for (int i : open) {
+            if (merged.get(i).name().equals("NVIDIA GPU")) {
+                return i;
+            }
+        }
+        for (int i : open) {
+            String other = normalise(merged.get(i).name());
+            if (!wanted.isEmpty() && (other.contains(wanted) || wanted.contains(other))) {
+                return i;
+            }
+        }
+        return open.size() == 1 ? open.get(0) : -1;
     }
 
     /**
@@ -674,7 +706,8 @@ public final class GpuProbe {
         }
     }
 
+    /** A line without control characters or the byte-order mark a UTF-8 console may start its output with. */
     private static String clean(String line) {
-        return line.replaceAll("\\p{Cntrl}", "").strip();
+        return line.replace("\uFEFF", "").replaceAll("\\p{Cntrl}", "").strip();
     }
 }

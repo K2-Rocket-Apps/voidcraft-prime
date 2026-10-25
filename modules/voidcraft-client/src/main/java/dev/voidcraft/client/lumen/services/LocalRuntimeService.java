@@ -85,8 +85,12 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen/voice");
 
-    /** How long a start waits for the graphics scan before deciding with what is known. */
-    static final long SCAN_WAIT_SECONDS = 60;
+    /**
+     * How long a start waits for the graphics scan before deciding with what is known: longer than the scan's worst
+     * case, three helpers each stopped at {@value GpuProbe#TOOL_TIMEOUT_SECONDS} s and then given 4 s to end and 2 s
+     * to drain their output (78 s).
+     */
+    static final long SCAN_WAIT_SECONDS = 90;
 
     /** How long {@code llama-server --list-devices} may take. */
     static final Duration LIST_DEVICES_TIMEOUT = Duration.ofSeconds(30);
@@ -95,7 +99,8 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     private final RuntimeLayout layout;
     private final ProcessRunner runner;
     private final HttpTransport http;
-    private final GpuProbe.Tools tools;
+    private final java.util.function.Supplier<GpuProbe.Tools> toolFinder;
+    private GpuProbe.Tools tools;
     private final ExecutorService work;
     private final ExecutorService scanner;
     private final Object scanLock = new Object();
@@ -105,6 +110,12 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     private volatile Launch launch;
     private volatile CancelToken serving = new CancelToken();
     private volatile String lastBenchmark = "";
+    /** Guards {@link #stops}, {@link #server} and {@link #serving} between a start and a stop. */
+    private final Object startLock = new Object();
+    /** Counts {@link #stop()} calls, so a start that waited through one knows it was stopped. */
+    private long stops;
+    /** What {@code llama-server --list-devices} last printed, for telling identical cards apart by id. */
+    private volatile List<LlamaStartup.Device> lastListed = List.of();
 
     /**
      * @param gameDir the game directory
@@ -112,16 +123,24 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
      * @param http the download and health-check transport
      */
     public LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http) {
-        this(gameDir, runner, http, Platform.current().map(p -> GpuProbe.Tools.find(p, System.getenv()))
+        // The helpers are looked for on the scan's own thread, the first time a scan runs, never at game start: a
+        // PATH entry on an unreachable drive could otherwise stall the client's start.
+        this(gameDir, runner, http, () -> Platform.current().map(p -> GpuProbe.Tools.find(p, System.getenv()))
                 .orElse(GpuProbe.Tools.NONE));
     }
 
     LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http, GpuProbe.Tools tools) {
+        this(gameDir, runner, http, () -> tools);
+        Objects.requireNonNull(tools, "tools");
+    }
+
+    LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http,
+            java.util.function.Supplier<GpuProbe.Tools> toolFinder) {
         this.gameDir = Objects.requireNonNull(gameDir, "gameDir");
         this.layout = RuntimeLayout.under(gameDir);
         this.runner = Objects.requireNonNull(runner, "runner");
         this.http = Objects.requireNonNull(http, "http");
-        this.tools = Objects.requireNonNull(tools, "tools");
+        this.toolFinder = Objects.requireNonNull(toolFinder, "toolFinder");
         this.work = daemon("voidcraft-lumen-runtime");
         this.scanner = daemon("voidcraft-lumen-gpu-scan");
         this.hardware = HardwareProfile.probe(gameDir);
@@ -152,6 +171,9 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                 return scan;
             }
             CompletableFuture<HardwareProfile> next = CompletableFuture.supplyAsync(() -> {
+                if (tools == null) {
+                    tools = toolFinder.get();
+                }
                 HardwareProfile scanned = GpuProbe.scan(HardwareProfile.probe(gameDir), runner, tools);
                 hardware = scanned;
                 return scanned;
@@ -247,12 +269,31 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         return List.copyOf(backends);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Only GPUs a device can be chosen among are offered: a Mac's one GPU and an adapter known only by its vendor
+     * ("AMD GPU", when sysfs named it and nothing else did) are not, since {@code llama-server} lists neither by that
+     * name. Two cards of one name are offered once by name and, once a start has listed them, again by
+     * {@code llama-server}'s id, as {@code Vulkan1 (NVIDIA GeForce RTX 4070)}, which {@link #resolveDevice} accepts.
+     */
     @Override
     public List<String> devices() {
         List<String> names = new ArrayList<>();
+        List<String> twice = new ArrayList<>();
         for (HardwareProfile.Gpu gpu : hardwareProfile().gpus()) {
-            if (gpu.vulkan() != HardwareProfile.VulkanSupport.NOT_EXPOSED && !names.contains(gpu.name())) {
+            if (gpu.vulkan() == HardwareProfile.VulkanSupport.NOT_EXPOSED || !gpu.deviceNamed()) {
+                continue;
+            }
+            if (names.contains(gpu.name())) {
+                twice.add(gpu.name());
+            } else {
                 names.add(gpu.name());
+            }
+        }
+        for (LlamaStartup.Device listed : lastListed) {
+            if (twice.stream().anyMatch(name -> normalise(name).equals(normalise(listed.name())))) {
+                names.add(listed.id() + " (" + listed.name() + ")");
             }
         }
         return List.copyOf(names);
@@ -389,7 +430,11 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     private void startServer(LumenSettings.Local settings) throws IOException, InterruptedException {
         stop();
-        HardwareProfile machine = awaitScan();
+        long ticket;
+        synchronized (startLock) {
+            ticket = stops;
+        }
+        HardwareProfile machine = awaitScan(ticket);
         Recommendation advice = ModelCatalog.recommend(machine);
         Platform platform = machine.platform()
                 .orElseThrow(() -> new IOException("llama.cpp publishes no build for this platform"));
@@ -413,6 +458,8 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
             } else {
                 List<LlamaStartup.Device> listed = LlamaServerSupervisor.listDevices(runner, executable, environment,
                         LIST_DEVICES_TIMEOUT);
+                lastListed = listed;
+                throwIfStopped(ticket);
                 Optional<LlamaStartup.Device> chosen = resolveDevice(choice, listed, notes);
                 offload = LlamaServerSupervisor.Offload.gpu(chosen.map(LlamaStartup.Device::id), choice.gpuLayers());
                 device = chosen.map(d -> d.name() + " (" + d.id() + ")").orElse(listed.isEmpty() ? "no GPU device"
@@ -423,29 +470,60 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                 CONTEXT_TOKENS, machine.logicalCores()).withEnvironment(environment).withOffload(offload);
         LlamaServerSupervisor started = new LlamaServerSupervisor(runner, http, config);
         CancelToken token = new CancelToken();
-        serving = token;
-        server = started;
-        lastBenchmark = "";
-        launch = new Launch(model, build, choice.useGpu(), device, notes);
+        synchronized (startLock) {
+            // A stop pressed while this start waited for the scan or the device list wins: nothing is launched.
+            throwIfStopped(ticket);
+            serving = token;
+            server = started;
+            lastBenchmark = "";
+            launch = new Launch(model, build, choice.useGpu(), device, choice.gpuLayers(), notes);
+        }
         started.start(token);
         if (settings.threads() > 0) {
             started.limitThreads(settings.threads());
         }
     }
 
-    private HardwareProfile awaitScan() throws InterruptedException {
-        try {
-            return hardwareScan().get(SCAN_WAIT_SECONDS, TimeUnit.SECONDS);
-        } catch (ExecutionException | TimeoutException unfinished) {
-            return hardware;
+    /** Waits for the scan, a quarter second at a time so a stop is noticed at once, and at most the scan's bound. */
+    private HardwareProfile awaitScan(long ticket) throws InterruptedException {
+        CompletableFuture<HardwareProfile> pending = hardwareScan();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SCAN_WAIT_SECONDS);
+        while (System.nanoTime() - deadline < 0) {
+            throwIfStopped(ticket);
+            try {
+                return pending.get(250, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException notYet) {
+                // Look at the stop counter again.
+            } catch (ExecutionException failed) {
+                return hardware;
+            }
+        }
+        return hardware;
+    }
+
+    private void throwIfStopped(long ticket) {
+        synchronized (startLock) {
+            if (stops != ticket) {
+                throw new CancelToken.CancelledException();
+            }
         }
     }
 
+    /**
+     * Stops the server, and a start that has not launched it yet: a start waiting for the graphics scan or for
+     * {@code llama-server --list-devices} launches nothing once this has been called.
+     */
     @Override
     public void stop() {
-        serving.cancel();
-        LlamaServerSupervisor running = server;
-        server = null;
+        CancelToken token;
+        LlamaServerSupervisor running;
+        synchronized (startLock) {
+            stops++;
+            token = serving;
+            running = server;
+            server = null;
+        }
+        token.cancel();
         if (running != null) {
             running.stop();
         }
@@ -503,7 +581,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
             onGpu = startup.gpuLayers();
             layers = startup.totalLayers().orElse(-1);
             if (launched.gpuRequested()) {
-                startup.shortfall().ifPresent(problems::add);
+                startup.shortfall(launched.gpuLayers()).ifPresent(problems::add);
             }
         }
         if (!running.lastFailure().isEmpty()) {
@@ -597,7 +675,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     /** What the last start ran, for the status. */
     private record Launch(ModelCatalog.ModelEntry model, ModelCatalog.RuntimeBuild build, boolean gpuRequested,
-            String device, List<String> notes) {
+            String device, OptionalInt gpuLayers, List<String> notes) {
     }
 
     /**
@@ -664,32 +742,49 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                     throw new IOException("the " + label(wanted) + " runtime is not downloaded; download it first"
                             + " (plan " + runtimePlanId(wanted) + ")");
                 }
-                Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
-                return new Choice(build.get(), true, device, named.isPresent(), layers, List.of());
+                if (wanted == ModelCatalog.Accelerator.METAL) {
+                    // Metal has one GPU, which llama.cpp names after the chip: there is no device to choose.
+                    return new Choice(build.get(), true, Optional.empty(), false, layers, named.isEmpty() ? List.of()
+                            : List.of("Metal uses this Mac's one GPU, so the device setting is not used."));
+                }
+                return new Choice(build.get(), true, named.or(() -> advisedDevice(advice)), named.isPresent(), layers,
+                        List.of());
             }
             default -> {
                 Optional<ModelCatalog.Accelerator> wanted = advice.build().map(ModelCatalog.RuntimeBuild::accelerator);
                 Optional<ModelCatalog.RuntimeBuild> recommended = wanted.flatMap(w -> ModelCatalog.llamaBuild(platform,
                         w)).filter(installed);
+                // Automatic with a GPU or layer count set, on a machine where the recommendation is the processor: the
+                // settings are not dropped silently.
+                List<String> ignored = advice.gpu().isEmpty() && (named.isPresent() || layers.isPresent())
+                        ? List.of("Automatic runs this machine on the processor, so the GPU and layer count you set"
+                                + " are not used; choose Vulkan to use them.") : List.of();
                 if (recommended.isPresent()) {
                     boolean gpu = advice.gpu().isPresent();
                     if (!gpu && recommended.get().accelerator() != ModelCatalog.Accelerator.CPU) {
                         return new Choice(recommended.get(), false, Optional.empty(), false, OptionalInt.empty(),
-                                List.of());
+                                ignored);
                     }
-                    Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
+                    boolean onMetal = recommended.get().accelerator() == ModelCatalog.Accelerator.METAL;
+                    Optional<String> device = onMetal ? Optional.<String>empty()
+                            : named.or(() -> advisedDevice(advice));
                     return new Choice(recommended.get(), gpu, gpu ? device : Optional.empty(),
-                            gpu && named.isPresent(), gpu ? layers : OptionalInt.empty(), List.of());
+                            gpu && !onMetal && named.isPresent(), gpu ? layers : OptionalInt.empty(), ignored);
                 }
                 String missing = wanted.map(w -> "The recommended " + label(w) + " build is not downloaded (plan "
                         + runtimePlanId(w) + "), so ").orElse("");
                 if (advice.gpu().isPresent() && gpuBuild.isPresent()) {
-                    Optional<String> device = named.or(() -> advice.gpu().map(plan -> plan.gpu().name()));
-                    return new Choice(gpuBuild.get(), true, device, named.isPresent(), layers, List.of());
+                    boolean onMetal = gpuBuild.get().accelerator() == ModelCatalog.Accelerator.METAL;
+                    Optional<String> device = onMetal ? Optional.<String>empty()
+                            : named.or(() -> advisedDevice(advice));
+                    return new Choice(gpuBuild.get(), true, device, !onMetal && named.isPresent(), layers, List.of());
                 }
                 if (cpu.isPresent()) {
-                    return new Choice(cpu.get(), false, Optional.empty(), false, OptionalInt.empty(),
-                            missing.isEmpty() ? List.of() : List.of(missing + "the processor build runs."));
+                    List<String> notes = new ArrayList<>(ignored);
+                    if (!missing.isEmpty()) {
+                        notes.add(missing + "the processor build runs.");
+                    }
+                    return new Choice(cpu.get(), false, Optional.empty(), false, OptionalInt.empty(), notes);
                 }
                 if (gpuBuild.isPresent()) {
                     return new Choice(gpuBuild.get(), false, Optional.empty(), false, OptionalInt.empty(),
@@ -702,7 +797,16 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     }
 
     /**
-     * Finds the asked-for GPU among the devices {@code llama-server} lists, by the driver's name.
+     * Finds the asked-for GPU among the devices {@code llama-server} lists:
+     * <ol>
+     *   <li>by its id, such as {@code Vulkan1} (or {@code Vulkan1 (NVIDIA GeForce RTX 4070)}, as {@link #devices()}
+     *       offers two identical cards), which tells identical cards apart;</li>
+     *   <li>by the driver's name, ignoring case and trademark marks; of two identical cards the one with the most
+     *       memory free is taken, as the recommendation chose by free memory;</li>
+     *   <li>only for a name the recommendation gave, and only when it is the one device that fits, by a name that
+     *       contains the other. A name the player chose is never matched loosely: a missing "RTX 3080 Ti" must not
+     *       become a present "RTX 3080".</li>
+     * </ol>
      *
      * @param choice the choice
      * @param listed what {@code llama-server --list-devices} printed
@@ -715,12 +819,27 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         if (choice.deviceName().isEmpty()) {
             return Optional.empty();
         }
-        String wanted = normalise(choice.deviceName().get());
-        Optional<LlamaStartup.Device> found = listed.stream().filter(d -> normalise(d.name()).equals(wanted))
-                .findFirst().or(() -> listed.stream().filter(d -> !wanted.isEmpty()
-                        && (normalise(d.name()).contains(wanted) || wanted.contains(normalise(d.name())))).findFirst());
-        if (found.isPresent()) {
-            return found;
+        String asked = choice.deviceName().get().strip();
+        java.util.regex.Matcher byId = DEVICE_ID.matcher(asked);
+        if (byId.matches()) {
+            Optional<LlamaStartup.Device> found = listed.stream().filter(d -> d.id().equalsIgnoreCase(byId.group(1)))
+                    .findFirst();
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        String wanted = normalise(asked);
+        Optional<LlamaStartup.Device> exact = listed.stream().filter(d -> normalise(d.name()).equals(wanted))
+                .max(java.util.Comparator.comparingLong(LlamaStartup.Device::freeMiB));
+        if (exact.isPresent()) {
+            return exact;
+        }
+        if (!choice.deviceChosenByPlayer() && !wanted.isEmpty()) {
+            List<LlamaStartup.Device> loose = listed.stream().filter(d -> normalise(d.name()).contains(wanted)
+                    || wanted.contains(normalise(d.name()))).toList();
+            if (loose.size() == 1) {
+                return Optional.of(loose.get(0));
+            }
         }
         String devices = listed.isEmpty() ? "none" : String.join(", ", listed.stream()
                 .map(d -> d.name() + " (" + d.id() + ")").toList());
@@ -731,6 +850,19 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         notes.add("llama-server does not list the " + choice.deviceName().get() + " (it lists: " + devices
                 + "), so it chooses the device itself.");
         return Optional.empty();
+    }
+
+    /** A device asked for by {@code llama-server}'s id, with or without its name after it in brackets. */
+    private static final java.util.regex.Pattern DEVICE_ID = java.util.regex.Pattern.compile(
+            "([A-Za-z]+\\d+)(\\s*\\(.*\\))?");
+
+    /**
+     * @param advice the recommendation
+     * @return the name of the GPU it plans onto, when {@code llama-server} could list it by that name
+     */
+    private static Optional<String> advisedDevice(Recommendation advice) {
+        return advice.gpu().map(Recommendation.GpuPlan::gpu).filter(HardwareProfile.Gpu::deviceNamed)
+                .map(HardwareProfile.Gpu::name);
     }
 
     private static String normalise(String name) {

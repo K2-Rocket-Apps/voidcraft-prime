@@ -111,6 +111,15 @@ public record HardwareProfile(Optional<Platform> platform, int logicalCores, Opt
                     unifiedMemory, "", VulkanSupport.UNKNOWN, "");
         }
 
+        /**
+         * @return whether {@code llama-server} could list this adapter by its name: not when the name is only its
+         *     vendor's ("AMD GPU", when Linux's sysfs named it and nothing else did), nor for Apple silicon, whose one
+         *     GPU Metal names after the chip
+         */
+        public boolean deviceNamed() {
+            return !unifiedMemory && !name.equals(vendorName(vendor));
+        }
+
         /** @return this adapter with another kind */
         public Gpu withKind(GpuKind next) {
             return new Gpu(vendor, name, next, memoryBytes, freeMemoryBytes, unifiedMemory, driverVersion, vulkan,

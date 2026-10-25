@@ -333,6 +333,23 @@ class ModelCatalogTest {
     }
 
     @Test
+    @DisplayName("advice against local inference keeps the GPU a model tried anyway would run on")
+    void notAdvisedKeepsTheGpu() {
+        Recommendation mac = ModelCatalog.recommend(machine(MAC_ARM, 8, 8, 4, apple(8)));
+        assertEquals(Recommendation.Verdict.NOT_ADVISED, mac.verdict());
+        assertEquals(ModelCatalog.Accelerator.METAL, mac.build().orElseThrow().accelerator());
+        assertTrue(mac.gpu().isPresent(), "an 8 GiB Mac still runs a model it tries on Metal, not the processor");
+        Recommendation small = ModelCatalog.recommend(scanned(WINDOWS, 8, 12,
+                List.of(discrete("NVIDIA GeForce RTX 4070 Laptop GPU", 8_585_740_288L, 6_091L << 20))));
+        assertEquals(Recommendation.Verdict.NOT_ADVISED, small.verdict());
+        assertEquals(ModelCatalog.Accelerator.VULKAN, small.build().orElseThrow().accelerator());
+        assertEquals(Recommendation.Offload.ALL, small.gpu().orElseThrow().offload());
+        assertTrue(small.adapters().get(0).used());
+        assertTrue(small.reasons().stream().anyMatch(r -> r.startsWith("If you try E2B anyway, the Vulkan build")),
+                small.reasons().toString());
+    }
+
+    @Test
     @DisplayName("before the graphics scan finishes, the advice says it may change")
     void unscannedAdviceSaysSo() {
         Recommendation advice = ModelCatalog.recommend(machine(WINDOWS, 8, 32, 4, Optional.empty()));

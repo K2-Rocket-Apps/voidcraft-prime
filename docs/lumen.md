@@ -145,33 +145,53 @@ times slower on a CPU.
 
 - **What is scanned.** The first time the settings show local inference, Lumen lists every graphics adapter. It runs
   the system's own tools as helper processes, each stopped after 20 s, and never inside the game:
-  - On Windows, PowerShell reads each display adapter and the driver's own 64-bit memory figure. WMI's figure stops
-    at 4 GiB.
+  - On Windows, PowerShell, given a fixed script on standard input, reads each display adapter and the driver's own
+    64-bit memory figure. WMI's figure stops at 4 GiB.
   - `nvidia-smi` reports NVIDIA memory, free memory and the driver.
   - `vulkaninfo --summary` reports which GPUs Vulkan exposes, and whether each is discrete or integrated.
   - Linux keeps its `/sys/class/drm` reading.
 
-  The result is kept until you rescan.
+  The tools are looked for when the first scan runs, not when the game starts. The result is kept until you
+  rescan. A start waits for a scan that is still running, for at most 90 s, longer than its worst case of 78 s.
 - **What is recommended.**
-  - The model goes on a discrete GPU Vulkan exposes, whichever adapter draws the game. Every layer goes there when
-    its need fits in the GPU's free memory with llama.cpp's 1 GiB margin to spare; otherwise part of them do.
-    Measured with b11840's Vulkan build: E2B needs 1,605 MiB and E4B 3,150 MiB; 12B's 7.4 GiB is an estimate.
-  - An AMD integrated GPU is used only when it is the only GPU. On a Radeon 780M it read a 2,152-token prompt 4.7
-    times as fast as the processor build.
+  - The model goes on a discrete GPU Vulkan exposes, whichever adapter draws the game.
+    - Every layer goes there when its need fits in the GPU's free memory with llama.cpp's 1 GiB margin to spare;
+      otherwise part of them do.
+    - Free memory is read only from `nvidia-smi`. For other GPUs the plan uses total memory, and says so.
+    - Measured with b11840's Vulkan build: E2B needs 1,605 MiB and E4B 3,150 MiB. 12B's 7.4 GiB is an estimate.
+  - An AMD integrated GPU is used when no discrete GPU can take the model.
+    - On a Radeon 780M it read a 2,152-token prompt 4.4 to 4.7 times as fast as the processor build, in two runs each.
+    - It wrote 1.45 to 1.6 times as fast.
   - Intel's integrated graphics were not measured, so the processor build is planned for them. Intel's discrete Arc
     GPUs are used like any other discrete GPU.
-  - macOS on Apple silicon uses Metal. macOS on Intel, and Windows and Linux on ARM, have only a processor build.
+  - macOS on Apple silicon uses Metal. Lumen's catalog has only a processor build for macOS on Intel, and for Windows
+    and Linux on ARM.
+  - When local inference is not advised, the GPU stays in the advice: a model you try anyway still runs on it.
   - Each adapter is listed with why it is or is not used.
-- **The override.** *Backend* is Automatic, CPU, Vulkan or Metal. You can also choose the GPU by name and the number
-  of layers to put on it (`-ngl`; Automatic lets llama.cpp fit them to free memory when it starts).
+- **The override.** The Voidcraft menu's Local AI page keeps three settings. Your settings file stores them as
+  `localBackend`, `localDevice` and `localGpuLayers`; a file written before them reads as Automatic.
+  - *Backend*: Automatic, CPU, Vulkan or Metal.
+  - *Device*: a GPU by its driver's name.
+    - Two identical cards are told apart by `llama-server`'s id, such as `Vulkan1`, once a start has listed them.
+    - A name you choose must match exactly: a missing "RTX 3080 Ti" is never taken to be a present "RTX 3080".
+    - Metal has one GPU, so no device is chosen on a Mac.
+  - *GPU layers*: Automatic, or a number for `-ngl`. Automatic lets llama.cpp fit the layers to free memory when it
+    starts; a number you set is not reported as a shortfall.
+  - Automatic on a machine the advice keeps on the processor says so if you set a device or a layer count.
   - A choice whose build is not downloaded is refused, with the plan that fetches it (`runtime-vulkan`,
-    `runtime-cpu`); another build is never run in its place.
+    `runtime-cpu`). Another build is never run in its place.
   - The multimodal projector is not loaded or downloaded. Lumen sends the model text only, and the projector took
     738 MiB of GPU memory.
 - **What really happened.** `llama-server` runs with `-lv 4`, and its startup log is kept apart from the rolling
-  log. The status reads from it the device the model went to, how many layers are on the GPU, and the GPU memory
-  they hold, beside the model and backend. If a GPU was asked for and the model is not wholly on it, the status
-  says why.
+  log.
+  - The status reads from it the device the model went to, how many layers are on the GPU, and the GPU memory they
+    hold, beside the model and backend. If a GPU was asked for and the model is not wholly on it, the status says
+    why.
+  - After a crash, nothing is reported until the restarted server's own log is in.
+  - Stop takes effect at once, even while a start still waits for the scan or the device list: nothing is launched
+    after it.
+- **Not changed.** `llama-server` b11840 keeps a prompt cache of up to 8,192 MiB of main memory by default
+  (`--cache-ram`). Lumen leaves it at that, and its memory advice does not count it.
 
 ## Voice
 
@@ -564,6 +584,17 @@ fit-out's scope.
 
   - **A tool call.** One request with an OpenAI-style `tools` array came back as a structured `tool_calls` entry.
   - **Privacy.** A request without the launch's key was refused (HTTP 401). The log at `-lv 4` held no prompt text.
+  - **Re-run after the review fixes** (same machine and day, the scan's PowerShell fed on standard input).
+    - The adapters, the recommendation, `43/43 layers` on `Vulkan0`, 3,170 MiB dedicated and the tool call were
+      unchanged.
+    - Speeds were lower than the first run, on the same machine:
+
+      | Where | Prompt tokens/s | Generated tokens/s |
+      |---|---|---|
+      | RTX 4070 Laptop GPU | 2,698 | 49.0 |
+      | Radeon 780M | 538 | 18.4 |
+      | Processor build | 121 | 12.8 |
+
 - **Live voice on Windows** (Issue #526, not part of `build`):
   - **How it was run.** `LumenVoiceLiveCheck` (see [Testing voice without a microphone](#testing-voice-without-a-microphone)),
     on 2026-10-24, on the same laptop. It ran against a copy of the owner's own install, unpacked the old way by

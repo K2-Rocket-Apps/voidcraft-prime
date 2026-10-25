@@ -160,6 +160,29 @@ class GpuProbeTest {
     }
 
     @Test
+    @DisplayName("a byte-order mark before the first block does not lose the first adapter")
+    void byteOrderMark() {
+        assertEquals(2, GpuProbe.parseWindowsAdapters("﻿" + WINDOWS, new ArrayList<>()).size());
+    }
+
+    @Test
+    @DisplayName("nvidia-smi's GPU is matched to Windows' adapter when the names differ by a prefix, never duplicated")
+    void nvidiaNamesThatDiffer() {
+        // Constructed, not captured: older drivers' nvidia-smi drops the "NVIDIA " Windows puts in front.
+        String quadro = WINDOWS.substring(0, WINDOWS.indexOf("[adapter]", 1)).replace(
+                "NVIDIA GeForce RTX 4070 Laptop GPU", "NVIDIA Quadro P2000");
+        List<HardwareProfile.Gpu> adapters = GpuProbe.parseWindowsAdapters(quadro, new ArrayList<>());
+        List<HardwareProfile.Gpu> merged = GpuProbe.merge(adapters, Optional.of(GpuProbe.parseNvidiaSmi(
+                "0, Quadro P2000, 5120, 4000, 552.22, 00000000:01:00.0\n")), Optional.empty());
+        assertEquals(1, merged.size(), merged.toString());
+        assertEquals(OptionalLong.of(4_000L << 20), merged.get(0).freeMemoryBytes());
+        assertEquals("552.22", merged.get(0).driverVersion());
+        List<HardwareProfile.Gpu> other = GpuProbe.merge(adapters, Optional.of(GpuProbe.parseNvidiaSmi(
+                "0, Tesla T4, 15360, 15000, 552.22, 00000000:01:00.0\n")), Optional.empty());
+        assertEquals(1, other.size(), "the one NVIDIA adapter there is is the one nvidia-smi reports");
+    }
+
+    @Test
     @DisplayName("nvidia-smi's CSV gives the total and free memory in MiB and the user-facing driver version")
     void readsNvidiaSmi() {
         List<GpuProbe.NvidiaGpu> gpus = GpuProbe.parseNvidiaSmi(NVIDIA_SMI);
@@ -240,6 +263,12 @@ class GpuProbeTest {
                 "Intel(R) Arc(TM) B580 Graphics"));
         assertEquals(HardwareProfile.GpuKind.INTEGRATED, kindOf(HardwareProfile.GpuVendor.INTEL,
                 "Intel(R) Arc(TM) 140V GPU (16GB)"));
+        assertEquals(HardwareProfile.GpuKind.INTEGRATED, kindOf(HardwareProfile.GpuVendor.INTEL,
+                "Intel(R) Arc(TM) B390 GPU"), "Panther Lake's integrated B300 parts are not the discrete B500s");
+        assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.INTEL,
+                "Intel(R) Arc(TM) A370M Graphics"));
+        assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.INTEL,
+                "Intel(R) Arc(TM) Pro A60 Graphics"));
         assertEquals(HardwareProfile.GpuKind.INTEGRATED, kindOf(HardwareProfile.GpuVendor.INTEL,
                 "Intel(R) UHD Graphics 620"));
         assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.AMD,

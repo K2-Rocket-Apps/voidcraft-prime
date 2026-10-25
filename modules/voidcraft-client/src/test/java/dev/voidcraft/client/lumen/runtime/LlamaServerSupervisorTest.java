@@ -250,6 +250,22 @@ class LlamaServerSupervisorTest {
     }
 
     @Test
+    @DisplayName("a crash clears what the dead server said; the restarted one's own startup log replaces it")
+    void crashClearsTheStartupLog() throws Exception {
+        runner.factory = index -> index == 0 ? FakeRunning.live().withStderr(LlamaStartupTest.ALL_ON_RTX)
+                : index == 1 ? FakeRunning.live().withStderr(LlamaStartupTest.PROCESSOR_BUILD)
+                        : FakeRunning.dead(134, "abort " + index);
+        supervisor(config(8)).start(CancelToken.NONE);
+        assertTrue(supervisor.startup().orElseThrow().onGpu());
+        runner.processes.get(0).crash(139, "ggml_abort");
+        await(() -> runner.started.size() == 2 && supervisor.state() == LlamaServerSupervisor.State.READY);
+        assertFalse(supervisor.startup().orElseThrow().onGpu(), "the second launch's log, not the first's");
+        runner.processes.get(1).crash(139, "ggml_abort");
+        await(() -> supervisor.state() == LlamaServerSupervisor.State.FAILED);
+        assertTrue(supervisor.startup().isEmpty(), "a failed server reports no layers on any device");
+    }
+
+    @Test
     @DisplayName("after too many crashes in a row it gives up as FAILED, having backed off 1, 2 and 4 seconds")
     void givesUp() throws Exception {
         runner.factory = index -> index == 0 ? FakeRunning.live() : FakeRunning.dead(134, "abort " + index);

@@ -90,6 +90,34 @@ class HardwareProfileTest {
     }
 
     @Test
+    @DisplayName("with two NVIDIA cards each is named from its own /proc entry, or left unnamed, never another's")
+    void twoNvidiaCards() throws IOException {
+        Path nvidia = temp.resolve("two-nvidia");
+        // The driver names the directories by PCI address; colons are not legal on Windows, so these use dashes.
+        for (String[] gpu : new String[][] {{"0000-01-00.0", "NVIDIA GeForce RTX 4090"},
+                {"0000-02-00.0", "NVIDIA GeForce RTX 3060"}}) {
+            Files.createDirectories(nvidia.resolve(gpu[0]));
+            Files.writeString(nvidia.resolve(gpu[0]).resolve("information"), "Model: \t\t " + gpu[1] + "\n");
+        }
+        assertEquals(Optional.of("NVIDIA GeForce RTX 3060"), HardwareProfile.nvidiaModel(nvidia,
+                Optional.of("0000-02-00.0")));
+        assertEquals(Optional.empty(), HardwareProfile.nvidiaModel(nvidia, Optional.empty()),
+                "no address to match two entries by: unnamed, for the scan to name");
+        assertEquals(Optional.empty(), HardwareProfile.nvidiaModel(nvidia, Optional.of("0000-03-00.0")));
+        Path one = temp.resolve("one-nvidia");
+        Files.createDirectories(one.resolve("0000-01-00.0"));
+        Files.writeString(one.resolve("0000-01-00.0").resolve("information"), "Model: \t\t NVIDIA GeForce RTX 4070\n");
+        assertEquals(Optional.of("NVIDIA GeForce RTX 4070"), HardwareProfile.nvidiaModel(one, Optional.empty()),
+                "the only entry there is names the only card");
+        assertTrue(new HardwareProfile.Gpu(HardwareProfile.GpuVendor.NVIDIA, "NVIDIA GeForce RTX 4070",
+                OptionalLong.empty(), false).deviceNamed());
+        assertFalse(new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD, "AMD GPU", OptionalLong.empty(), false)
+                .deviceNamed(), "a vendor's placeholder is no device name");
+        assertFalse(new HardwareProfile.Gpu(HardwareProfile.GpuVendor.APPLE, "Apple silicon (Metal)",
+                OptionalLong.empty(), true).deviceNamed(), "Metal names the chip, not this");
+    }
+
+    @Test
     @DisplayName("PCI ids are read with or without 0x, and anything else is left unknown")
     void pciIds() {
         assertEquals("10de:2820", HardwareProfile.pciId("0x10de", "0x2820"));
