@@ -125,7 +125,7 @@ class LocalRuntimeServiceTest {
     }
 
     @Test
-    @DisplayName("a file already present at its published size drops out of the plan")
+    @DisplayName("a file already present at its published size drops out of the plan, until a hash finds it damaged")
     void presentFilesDropOut() throws Exception {
         ModelCatalog.CatalogFile tokens = ModelCatalog.KOKORO.file("tokens.txt").orElseThrow();
         // Kokoro and Moonshine each ship a tokens.txt: only Kokoro's is put in place here.
@@ -360,15 +360,7 @@ class LocalRuntimeServiceTest {
         Path smi = Files.writeString(gameDir.resolve("nvidia-smi"), "");
         LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, noNetwork,
                 new GpuProbe.Tools(Optional.empty(), Optional.of(smi), Optional.empty()));
-        ModelCatalog.RuntimeBuild cpu = ModelCatalog.llamaBuild(platform.get(), ModelCatalog.Accelerator.CPU)
-                .orElseThrow();
-        Path server = runtime.layout().program(cpu, "llama-server");
-        Files.createDirectories(server.getParent());
-        Files.writeString(server, "");
-        Path weights = runtime.layout().model(ModelCatalog.GEMMA_4_E2B)
-                .resolve(ModelCatalog.GEMMA_4_E2B.weightsFile().orElseThrow());
-        Files.createDirectories(weights.getParent());
-        Files.writeString(weights, "");
+        installProcessorBuildAndE2b(runtime, platform.get());
         LumenSettings.Local settings = local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id());
 
         java.util.concurrent.CompletableFuture<Void> start = runtime.start(settings);
@@ -494,5 +486,284 @@ class LocalRuntimeServiceTest {
         assertTrue(LocalRuntimeService.SCAN_WAIT_SECONDS >= 3 * (GpuProbe.TOOL_TIMEOUT_SECONDS + 6),
                 "a start waits out the scan's worst case: three helpers, each stopped and drained");
         runtime.shutdown();
+    }
+
+    // --------------------------------------------------------------------------------------------------------------
+    // Second review: queued starts, launch threads, saved device ids, leftover servers, damaged files
+    // --------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Puts the processor build's program and Gemma 4 E2B's weights in place. The weights are a file of their published
+     * size (sparse where the file system allows) with a {@code .verified} record, so the start's check passes without
+     * hashing 2.8 GB.
+     */
+    private static void installProcessorBuildAndE2b(LocalRuntimeService runtime, Platform platform)
+            throws IOException {
+        ModelCatalog.RuntimeBuild cpu = ModelCatalog.llamaBuild(platform, ModelCatalog.Accelerator.CPU).orElseThrow();
+        Path server = runtime.layout().program(cpu, "llama-server");
+        Files.createDirectories(server.getParent());
+        Files.writeString(server, "");
+        ModelCatalog.CatalogFile weights = ModelCatalog.GEMMA_4_E2B.file(ModelCatalog.GEMMA_4_E2B.weightsFile()
+                .orElseThrow()).orElseThrow();
+        Path target = runtime.layout().model(ModelCatalog.GEMMA_4_E2B).resolve(weights.fileName());
+        Files.createDirectories(target.getParent());
+        try (RandomAccessFile file = new RandomAccessFile(target.toFile(), "rw")) {
+            file.setLength(weights.sizeBytes());
+        }
+        Files.writeString(target.resolveSibling(weights.fileName() + ".verified"), weights.sha256() + " "
+                + Files.size(target) + " " + Files.getLastModifiedTime(target).toMillis() + "\n");
+    }
+
+    /** A runner whose llama-server exits while loading (pid 777) and whose other programs succeed at once. */
+    private static final class Launches implements ProcessRunner {
+
+        final List<List<String>> commands = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        long servers() {
+            return commands.stream().filter(command -> command.get(0).contains("llama-server")
+                    && command.contains("-m")).count();
+        }
+
+        @Override
+        public Running start(Spec spec) {
+            commands.add(spec.command());
+            boolean server = spec.command().get(0).contains("llama-server");
+            return new Running() {
+                @Override
+                public boolean alive() {
+                    return false;
+                }
+
+                @Override
+                public Optional<Integer> waitFor(long timeoutMillis) {
+                    return Optional.of(server ? 1 : 0);
+                }
+
+                @Override
+                public String stdout() {
+                    return "";
+                }
+
+                @Override
+                public String stderr() {
+                    return server ? "llama_model_load: error loading model" : "";
+                }
+
+                @Override
+                public java.util.OptionalLong pid() {
+                    return server ? java.util.OptionalLong.of(777) : java.util.OptionalLong.empty();
+                }
+
+                @Override
+                public void stop() {
+                }
+            };
+        }
+    }
+
+    /** A transport whose first request waits until released, holding the runtime's one thread in a download. */
+    private static final class HeldDownload implements HttpTransport {
+
+        final java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+
+        @Override
+        public Response send(Request request) throws IOException, InterruptedException {
+            inside.countDown();
+            release.await();
+            throw new IOException("offline (test)");
+        }
+    }
+
+    private static Optional<Platform> withVulkanBuild() {
+        return Platform.current().filter(p -> ModelCatalog.llamaBuild(p, ModelCatalog.Accelerator.VULKAN).isPresent()
+                && ModelCatalog.llamaBuild(p, ModelCatalog.Accelerator.CPU).isPresent());
+    }
+
+    private java.util.concurrent.CompletableFuture<Void> holdTheRuntimeThread(LocalRuntimeService runtime,
+            HeldDownload http) throws InterruptedException {
+        String plan = LocalRuntimeService.runtimePlanId(ModelCatalog.Accelerator.VULKAN);
+        java.util.concurrent.CompletableFuture<Void> download = runtime.download(plan, runtime.plan(plan),
+                (fraction, line) -> { }, new CancelToken());
+        assertTrue(http.inside.await(30, TimeUnit.SECONDS), "the download holds the runtime's thread");
+        return download;
+    }
+
+    @Test
+    @DisplayName("Stop pressed while a start waits behind a download launches nothing when the download ends")
+    void stopOfAQueuedStart() throws Exception {
+        Optional<Platform> platform = withVulkanBuild();
+        Assumptions.assumeTrue(platform.isPresent(), "needs a Vulkan build to download and a processor build");
+        Launches runner = new Launches();
+        HeldDownload http = new HeldDownload();
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, http, GpuProbe.Tools.NONE);
+        installProcessorBuildAndE2b(runtime, platform.get());
+        java.util.concurrent.CompletableFuture<Void> download = holdTheRuntimeThread(runtime, http);
+        java.util.concurrent.CompletableFuture<Void> start = runtime.start(local(LumenSettings.Backend.CPU)
+                .withModel(ModelCatalog.GEMMA_4_E2B.id()));
+        runtime.stop();
+        assertEquals("stopped", runtime.status());
+        http.release.countDown();
+        assertThrows(ExecutionException.class, () -> download.get(30, TimeUnit.SECONDS));
+        ExecutionException cancelled = assertThrows(ExecutionException.class, () -> start.get(30, TimeUnit.SECONDS));
+        assertTrue(cancelled.getCause() instanceof CancelToken.CancelledException, String.valueOf(cancelled));
+        assertEquals(0, runner.servers(), "no llama-server once the queue drained: " + runner.commands);
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("a second Start with the same settings while one is pending joins it: the model loads once")
+    void doubleStartLoadsOnce() throws Exception {
+        Optional<Platform> platform = withVulkanBuild();
+        Assumptions.assumeTrue(platform.isPresent(), "needs a Vulkan build to download and a processor build");
+        Launches runner = new Launches();
+        HeldDownload http = new HeldDownload();
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, http, GpuProbe.Tools.NONE);
+        installProcessorBuildAndE2b(runtime, platform.get());
+        holdTheRuntimeThread(runtime, http);
+        LumenSettings.Local settings = local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id());
+        java.util.concurrent.CompletableFuture<Void> first = runtime.start(settings);
+        java.util.concurrent.CompletableFuture<Void> second = runtime.start(settings);
+        assertTrue(first == second, "the same start");
+        http.release.countDown();
+        ExecutionException loaded = assertThrows(ExecutionException.class, () -> first.get(30, TimeUnit.SECONDS));
+        assertTrue(loaded.getCause().getMessage().contains("exited while loading"), loaded.getCause().getMessage());
+        assertEquals(1, runner.servers(), "loaded once: " + runner.commands);
+        java.util.concurrent.CompletableFuture<Void> other = runtime.start(settings.withThreads(1));
+        assertTrue(other != first, "a start with other settings is a start of its own");
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("the thread count is given at launch, never by a second load, and a value above the guard is named")
+    void threadsAtLaunch() throws Exception {
+        Optional<Platform> platform = Platform.current().filter(p -> ModelCatalog.llamaBuild(p,
+                ModelCatalog.Accelerator.CPU).isPresent());
+        Assumptions.assumeTrue(platform.isPresent());
+        Launches runner = new Launches();
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, noNetwork, GpuProbe.Tools.NONE);
+        installProcessorBuildAndE2b(runtime, platform.get());
+        LumenSettings.Local one = local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id())
+                .withThreads(1);
+        assertThrows(ExecutionException.class, () -> runtime.start(one).get(30, TimeUnit.SECONDS));
+        assertEquals(1, runner.servers());
+        List<String> command = runner.commands.get(runner.commands.size() - 1);
+        assertEquals("1", command.get(command.indexOf("-t") + 1));
+        int most = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
+        assertThrows(ExecutionException.class, () -> runtime.start(one.withThreads(256)).get(30, TimeUnit.SECONDS));
+        command = runner.commands.get(runner.commands.size() - 1);
+        assertEquals(Integer.toString(most), command.get(command.indexOf("-t") + 1));
+        assertTrue(runtime.runState().problem().contains("You set 256 threads; at most " + most + " are used"),
+                runtime.runState().problem());
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("a llama-server an earlier game left running is ended at the next start, only if it is ours")
+    void leftoverServerIsEnded() throws Exception {
+        Optional<Platform> platform = Platform.current().filter(p -> ModelCatalog.llamaBuild(p,
+                ModelCatalog.Accelerator.CPU).isPresent());
+        Assumptions.assumeTrue(platform.isPresent());
+        Launches runner = new Launches();
+        List<Long> ended = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.Map<Long, LocalRuntimeService.ProcessTable.Running> alive = new java.util.concurrent
+                .ConcurrentHashMap<>();
+        LocalRuntimeService.ProcessTable table = new LocalRuntimeService.ProcessTable() {
+            @Override
+            public Optional<Running> find(long pid) {
+                return Optional.ofNullable(alive.get(pid));
+            }
+
+            @Override
+            public void end(long pid) {
+                ended.add(pid);
+                assertEquals(0, runner.servers(), "ended before the new server is launched");
+            }
+        };
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, noNetwork, () -> GpuProbe.Tools.NONE,
+                table);
+        installProcessorBuildAndE2b(runtime, platform.get());
+        Path ours = runtime.layout().program(ModelCatalog.llamaBuild(platform.get(), ModelCatalog.Accelerator.CPU)
+                .orElseThrow(), "llama-server").toAbsolutePath().normalize();
+        Files.createDirectories(runtime.serverRecord().getParent());
+        Files.writeString(runtime.serverRecord(), "4242 1000 " + ours + "\n");
+        alive.put(4242L, new LocalRuntimeService.ProcessTable.Running(ours.toString(), 1000));
+        LumenSettings.Local settings = local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id());
+        assertThrows(ExecutionException.class, () -> runtime.start(settings).get(30, TimeUnit.SECONDS));
+        assertEquals(List.of(4242L), ended);
+        assertTrue(runtime.runState().problem().contains("Stopped a llama-server an earlier game left running"),
+                runtime.runState().problem());
+        assertTrue(Files.readString(runtime.serverRecord()).startsWith("777 -1 " + ours),
+                "the new launch is recorded in its place");
+
+        // The same id, now another program (the id was reused), or the same program started at another time: not ours.
+        Files.writeString(runtime.serverRecord(), "4243 1000 " + ours + "\n");
+        alive.put(4243L, new LocalRuntimeService.ProcessTable.Running("C:\\Windows\\notepad.exe", 1000));
+        assertThrows(ExecutionException.class, () -> runtime.start(settings.withThreads(1)).get(30, TimeUnit.SECONDS));
+        Files.writeString(runtime.serverRecord(), "4244 1000 " + ours + "\n");
+        alive.put(4244L, new LocalRuntimeService.ProcessTable.Running(ours.toString(), 2000));
+        assertThrows(ExecutionException.class, () -> runtime.start(settings.withThreads(2)).get(30, TimeUnit.SECONDS));
+        assertEquals(List.of(4242L), ended, "a reused id is never ended");
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("a file of the right size that fails its SHA-256 is planned as missing, after one hash off-thread")
+    void damagedFileIsPlannedAgain() throws Exception {
+        Assumptions.assumeTrue(Platform.current().flatMap(ModelCatalog::sherpaBuild).isPresent());
+        LocalRuntimeService runtime = service();
+        ModelCatalog.CatalogFile tokens = ModelCatalog.KOKORO.file("tokens.txt").orElseThrow();
+        Path target = runtime.layout().model(ModelCatalog.KOKORO).resolve("tokens.txt");
+        Files.createDirectories(target.getParent());
+        Files.write(target, new byte[(int) tokens.sizeBytes()]);
+        long kokoroTokens = runtime.plan(LocalRuntimeService.SPEECH).stream()
+                .filter(file -> file.name().equals("tokens.txt")).count();
+        assertEquals(1, kokoroTokens, "counted present until its hash says otherwise (Moonshine's is still missing)");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (runtime.plan(LocalRuntimeService.SPEECH).stream().filter(file -> file.name().equals("tokens.txt"))
+                .count() < 2 && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(2, runtime.plan(LocalRuntimeService.SPEECH).stream()
+                .filter(file -> file.name().equals("tokens.txt")).count(), "the damaged file is to be fetched again");
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("a start refuses weights that fail their SHA-256 instead of loading them")
+    void damagedWeightsAreRefused() throws Exception {
+        Optional<Platform> platform = Platform.current().filter(p -> ModelCatalog.llamaBuild(p,
+                ModelCatalog.Accelerator.CPU).isPresent());
+        Assumptions.assumeTrue(platform.isPresent());
+        Launches runner = new Launches();
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, noNetwork, GpuProbe.Tools.NONE);
+        installProcessorBuildAndE2b(runtime, platform.get());
+        ModelCatalog.CatalogFile weights = ModelCatalog.GEMMA_4_E2B.file(ModelCatalog.GEMMA_4_E2B.weightsFile()
+                .orElseThrow()).orElseThrow();
+        Files.delete(runtime.layout().model(ModelCatalog.GEMMA_4_E2B).resolve(weights.fileName() + ".verified"));
+        ExecutionException refused = assertThrows(ExecutionException.class, () -> runtime.start(
+                local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id())).get(120, TimeUnit.SECONDS));
+        assertTrue(refused.getCause().getMessage().contains("damaged"), refused.getCause().getMessage());
+        assertEquals(0, runner.servers(), "a damaged model is never loaded");
+        runtime.shutdown();
+    }
+
+    @Test
+    @DisplayName("a saved \"Vulkan1 (name)\" is that card only while it still is: after a swap the name decides")
+    void savedIdMustStillBeThatCard() throws IOException {
+        List<String> notes = new ArrayList<>();
+        LocalRuntimeService.Choice saved = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                .withDevice("Vulkan1 (NVIDIA GeForce RTX 3090)"), laptop(), WINDOWS, build -> true);
+        List<LlamaStartup.Device> renumbered = List.of(new LlamaStartup.Device("Vulkan0", "NVIDIA GeForce RTX 3090",
+                24576, 23000), new LlamaStartup.Device("Vulkan1", RTX, 7948, 7180));
+        assertEquals("Vulkan0", LocalRuntimeService.resolveDevice(saved, renumbered, notes).orElseThrow().id(),
+                "the 3090, wherever it is listed now");
+        List<LlamaStartup.Device> swapped = List.of(new LlamaStartup.Device("Vulkan0", RADEON, 48958, 46510),
+                new LlamaStartup.Device("Vulkan1", RTX, 7948, 7180));
+        IOException missing = assertThrows(IOException.class, () -> LocalRuntimeService.resolveDevice(saved, swapped,
+                notes));
+        assertTrue(missing.getMessage().contains("Vulkan1 (NVIDIA GeForce RTX 3090)"), missing.getMessage());
+        assertEquals("Vulkan1", LocalRuntimeService.resolveDevice(saved, List.of(new LlamaStartup.Device("Vulkan1",
+                "NVIDIA GeForce RTX 3090", 24576, 23000)), notes).orElseThrow().id());
     }
 }

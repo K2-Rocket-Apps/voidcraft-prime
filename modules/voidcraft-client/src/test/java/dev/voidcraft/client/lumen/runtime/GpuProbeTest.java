@@ -269,6 +269,10 @@ class GpuProbeTest {
                 "Intel(R) Arc(TM) A370M Graphics"));
         assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.INTEL,
                 "Intel(R) Arc(TM) Pro A60 Graphics"));
+        assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.INTEL,
+                "Intel(R) Arc(TM) Pro B50 Graphics"), "the two-digit Pro B-series are discrete cards");
+        assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.INTEL,
+                "Intel(R) Arc(TM) Pro B60 Graphics"));
         assertEquals(HardwareProfile.GpuKind.INTEGRATED, kindOf(HardwareProfile.GpuVendor.INTEL,
                 "Intel(R) UHD Graphics 620"));
         assertEquals(HardwareProfile.GpuKind.DISCRETE, kindOf(HardwareProfile.GpuVendor.AMD,

@@ -87,11 +87,12 @@ public final class GpuProbe {
     private static final Pattern VULKAN_DEVICE = Pattern.compile("^GPU(\\d+):\\s*$");
     private static final Pattern VULKAN_FIELD = Pattern.compile("^\\s+(\\w+)\\s*=\\s*(.*?)\\s*$");
     /**
-     * Intel's discrete Arc GPUs: the A-series (A310 to A770, the mobile A370M and the Pro A40 to A60) and the B500
-     * and B700 series. The integrated Arc parts are named otherwise ("Arc Graphics", "Arc 140V", "Arc B390").
+     * Intel's discrete Arc GPUs: the A-series (A310 to A770, the mobile A370M and the Pro A40 to A60), the B500 and
+     * B700 series, and the Pro B50 and B60. The integrated Arc parts are named otherwise ("Arc Graphics", "Arc 140V",
+     * and the three-digit "Arc B390").
      */
     private static final Pattern INTEL_ARC_DISCRETE = Pattern.compile(
-            "(?i)\\barc\\b.*\\b(a\\d{2,3}m?|b[5-9]\\d{2})\\b");
+            "(?i)\\barc\\b.*\\b(a\\d{2,3}m?|b[5-9]\\d{1,2})\\b");
     private static final Pattern AMD_DISCRETE = Pattern.compile(
             "(?i)\\brx\\s*\\d{3,4}|radeon\\s+pro\\s+w|firepro|radeon\\s+vii|instinct");
     private static final Pattern AMD_INTEGRATED = Pattern.compile(

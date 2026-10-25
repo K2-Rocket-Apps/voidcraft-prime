@@ -188,8 +188,21 @@ times slower on a CPU.
     hold, beside the model and backend. If a GPU was asked for and the model is not wholly on it, the status says
     why.
   - After a crash, nothing is reported until the restarted server's own log is in.
-  - Stop takes effect at once, even while a start still waits for the scan or the device list: nothing is launched
-    after it.
+  - Stop takes effect at once, even while a start still waits for the scan, the device list, or a download or
+    benchmark ahead of it: nothing is launched after it.
+  - Pressing Start again with the same settings while a start is pending or loading joins that start, so the model
+    is loaded once.
+  - The thread count is given to `llama-server` when it starts. A count above the machine's processors less two is
+    lowered to that, and the status says so.
+  - Before loading the weights, a start checks their SHA-256 (hashing only when their `.verified` record does not
+    match), and refuses damaged weights. The settings never hash a file while they draw:
+    - a file of the right size with no record is hashed on a thread of its own;
+    - if it fails, it is planned again as missing, so it can be approved and replaced.
+  - A `llama-server` left running by a game that ended without stopping it (a crash, a killed launcher) holds GPU
+    memory and a port.
+    - Each launch records its process id, start time and program in `voidcraft/lumen/bin/llama/llama-server.pid`.
+    - The next start ends that process, but only if it is still that program in Lumen's own folder, started at that
+      time.
 - **Not changed.** `llama-server` b11840 keeps a prompt cache of up to 8,192 MiB of main memory by default
   (`--cache-ram`). Lumen leaves it at that, and its memory advice does not count it.
 

@@ -72,6 +72,11 @@ public interface ProcessRunner {
             return stderr();
         }
 
+        /** @return the operating system's process id, when the runner knows it */
+        default java.util.OptionalLong pid() {
+            return java.util.OptionalLong.empty();
+        }
+
         /** Ends it: politely, then forcibly. */
         void stop();
     }
