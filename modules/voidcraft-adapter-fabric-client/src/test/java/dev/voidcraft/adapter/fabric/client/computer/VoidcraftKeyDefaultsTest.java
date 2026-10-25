@@ -34,6 +34,13 @@ class VoidcraftKeyDefaultsTest {
     private static final Path SOURCES = Path.of("modules", "voidcraft-adapter-fabric-client", "src", "main", "java");
     private static final Pattern KEY = Pattern.compile("GLFW\\.(GLFW_KEY_[A-Z0-9_]+)");
 
+    /**
+     * Control sets read only in a context of their own, which take the walking keys over by design: the Halcyon's
+     * fighter flight is read only while its pilot is seated (ADR-0140), where no other Voidcraft binding is. They are
+     * checked against push-to-talk, which works everywhere, and not against each other's keys.
+     */
+    private static final Set<String> OWN_CONTEXT = Set.of("FighterFlightInput.java");
+
     /** Vanilla 1.20.1's keyboard defaults, as {@code net.minecraft.client.Options} sets them (read with javap). */
     private static final Set<Integer> VANILLA = Set.of(GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_S,
             GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_E,
@@ -47,6 +54,11 @@ class VoidcraftKeyDefaultsTest {
     void noTwoShareAKey() throws IOException {
         Map<String, List<String>> where = new LinkedHashMap<>();
         for (Map.Entry<Path, List<String>> registering : defaults().entrySet()) {
+            if (OWN_CONTEXT.contains(registering.getKey().getFileName().toString())) {
+                assertFalse(registering.getValue().contains("GLFW_KEY_I"), registering.getKey()
+                        + " takes push-to-talk's key");
+                continue;
+            }
             for (String key : registering.getValue()) {
                 where.computeIfAbsent(key, any -> new ArrayList<>()).add(registering.getKey().getFileName().toString());
             }
