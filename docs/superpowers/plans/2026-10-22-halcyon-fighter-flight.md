@@ -5,7 +5,7 @@
 **Goal:** Enjoyable held-input mouse flight from the existing Halcyon chair, through physical thrusters.
 **Architecture:** Preserve the seat/station/Helm/allocator/VS chain and a separate legacy capital mode.
 **Tech Stack:** Java 17, Fabric/Minecraft 1.20.1, pinned Valkyrien Skies, Gradle/JUnit.
-**Spec:** ../../decisions/0136-halcyon-fighter-flight.md
+**Spec:** ../../decisions/0140-halcyon-fighter-flight.md
 
 ## Global constraints
 
@@ -27,29 +27,29 @@ Files: contract/seat SeatCommand and SeatCodec; model/helm AssistFlags and Fligh
 domain/helm HelmSystem lifecycle; adapter-fabric/seat SeatService; corresponding tests.
 Interface: FlightStick(Stick stick, boolean stabilization, boolean velocityDamping, boolean brake).
 
-- [ ] Write/run failing codec, assist combination and stale-input/lifecycle tests.
-- [ ] Add bounded flag command, preserve legacy decoder semantics and intent constructors.
-- [ ] Implement assist contributions and server expiry/coalescing through the existing station path.
-- [ ] Run focused suites and inspect results; document any runtime blocker.
+- [x] Write/run failing codec, assist combination and stale-input/lifecycle tests.
+- [x] Add bounded flag command, preserve legacy decoder semantics and intent constructors.
+- [x] Implement assist contributions and server expiry/coalescing through the existing station path.
+- [x] Run focused suites and inspect results; document any runtime blocker.
 
 ## Task 2: Fighter input and camera
 
 Files: client/seat FighterMouse and tests; adapter-fabric-client/seat fighter bindings/settings;
-SeatInput, SeatChaseView, MouseHandlerSeatMixin; client/helm ChaseCamera and tests; lang resources.
+SeatInput, SeatChaseView, EntityTurnGravityMixin; client/helm ChaseCamera and tests; lang resources.
 Consumes Task 1 FlightStick. Mouse deltas are consumed once per tick; no render-frame packets.
 
-- [ ] Write/run failing mouse accumulation/reset/sign/bounds and chase geometry tests.
-- [ ] Implement persisted preferences, rebindable keys, focus/lease clearing and heartbeat.
-- [ ] Intercept player turn for steering; Alt handles look, camera resets without steering jump.
-- [ ] Add mode/assist feedback and user documentation, run focused client suites.
+- [x] Write/run failing mouse accumulation/reset/sign/bounds and chase geometry tests.
+- [x] Implement persisted preferences, rebindable keys, focus/lease clearing and heartbeat.
+- [x] Intercept player turn for steering; Alt handles look, camera resets without steering jump.
+- [x] Add mode/assist feedback and user documentation, run focused client suites.
 
 ## Task 3: Halcyon physical envelope
 
 Files: bootstrap/scenario HalcyonHull; HalcyonHullTest and SoloScenarioIntegrationTest; docs/halcyon.md.
 
-- [ ] Measure baseline force/torque authority and add meaningful physical integration assertions.
-- [ ] Refit existing powered components only where needed for controllable axes and braking.
-- [ ] Verify power connectivity, full-axis signs, damage/starvation and capital invariance.
+- [x] Measure baseline force/torque authority and add meaningful physical integration assertions.
+- [x] Refit existing powered components only where needed for controllable axes and braking.
+- [x] Verify power connectivity, full-axis signs, damage/starvation and capital invariance.
 
 ## Task 4: Runtime, evidence and review
 

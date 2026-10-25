@@ -33,14 +33,14 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * A seated pilot's controls (ADR-0130 D6): turns held keys and the wheel into seat requests, and keeps vanilla's own
- * uses of those inputs out of the way while a Voidcraft seat is ridden. The keys fly and the mouse looks round the
- * cockpit (ADR-0130 Amendment 1); {@link StickComposer.Keys#seat} is the layout.
+ * uses of those inputs out of the way while a Voidcraft seat is ridden. The capital profile keeps
+ * {@link StickComposer.Keys#seat}; the Conn defaults to {@link FighterFlightInput} (ADR-0140).
  *
  * <p>Flight reuses the player's own movement, drop, inventory, jump and sprint bindings and the Helm's attitude
  * bindings; the throttle steps down on the swap-hands key; every seat-only action has a
- * mapping of its own on a key vanilla leaves free, because Minecraft gives one key to one mapping and a seat binding
- * laid over a vanilla key would take that key from vanilla everywhere, not only in the seat. Chat, Escape and every
- * screen keep working: any open screen pauses the seat's input.
+ * mapping of its own on a key vanilla leaves free. Fighter mappings independently poll their bound physical keys;
+ * the keymap hook keeps ordinary event dispatch intact outside the seat. Chat, Escape and every screen keep
+ * working: any open screen pauses the seat's input.
  *
  * <p>Nothing here decides an outcome. Every press is a request the server answers through the station pipeline.
  */
@@ -82,6 +82,7 @@ public final class SeatInput {
     private static final int[] NEUTRAL = new int[6];
 
     private static int[] lastStick = new int[6];
+    private static boolean capitalNeedsNeutral;
     private static int pendingThrottle;
     private static int lastThrottle = -1;
     private static long lastThrottleTick;
@@ -91,6 +92,7 @@ public final class SeatInput {
     }
 
     static void register() {
+        FighterFlightInput.register();
         throttleUp = key("throttle_up", GLFW.GLFW_KEY_R);
         targetReticle = key("target_reticle", GLFW.GLFW_KEY_Y);
         targetNext = key("target_next", GLFW.GLFW_KEY_U);
@@ -159,7 +161,9 @@ public final class SeatInput {
         }
         while (options.keySwapOffhand.consumeClick()) {
             // The swap-hands key steps the throttle down, as R steps it up.
-            pendingThrottle -= 100;
+            if (!FighterFlightInput.active()) {
+                pendingThrottle -= 100;
+            }
         }
         while (options.keyPickItem.consumeClick()) {
             // Nothing to pick from a chair.
@@ -204,8 +208,10 @@ public final class SeatInput {
 
     static void tick(Minecraft minecraft) {
         SeatClientState.advanceTick();
+        FighterFlightInput.context(minecraft);
         LocalPlayer player = minecraft.player;
         if (player == null || !SeatClientState.seated()) {
+            capitalNeedsNeutral = false;
             lastStick = new int[6];
             lastThrottle = -1;
             pendingThrottle = 0;
@@ -226,32 +232,39 @@ public final class SeatInput {
         boolean screenOpen = minecraft.screen != null;
         // Standing up first, and even with a screen open: it is the one control that must always work.
         if (STAND.tick(options.keyShift.isDown())) {
+            FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Stand());
             return;
         }
-        if (screenOpen) {
+        if (screenOpen || !minecraft.isWindowActive()) {
             // A screen takes the keys away (vanilla lifts them), so the stick is centred and the server told: the
             // ship must not go on accelerating or turning on the last demand while chat or a menu is open.
-            if (!Arrays.equals(lastStick, NEUTRAL)) {
+            if (!FighterFlightInput.active() && !Arrays.equals(lastStick, NEUTRAL)) {
                 SeatNetworking.send(new SeatCommand.Stick(0, 0, 0, 0, 0, 0));
                 lastStick = new int[6];
             }
+            FighterFlightInput.tick(minecraft);
             return;
         }
         boolean held = RELEASE.tick(release.isDown());
         if (held) {
+            FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Release());
         } else if (RELEASE.tapped() && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
             // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
+            FighterFlightInput.retake();
         }
         // The Helm flight view's key, V by default: the chase camera behind the ship, and back (ADR-0129 Am. 2).
         while (HelmFlightView.consumeToggle()) {
             SeatChaseView.toggle();
         }
         while (throttleUp.consumeClick()) {
-            pendingThrottle += 100;
+            if (!FighterFlightInput.active()) {
+                pendingThrottle += 100;
+            }
         }
+        pendingThrottle += FighterFlightInput.throttleSteps();
         while (fireGroup.consumeClick()) {
             SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
         }
@@ -295,7 +308,13 @@ public final class SeatInput {
             }
         }
         sendThrottle(player.level().getGameTime());
-        sendStick(options);
+        if (FighterFlightInput.active()) {
+            capitalNeedsNeutral = false;
+            lastStick = new int[6];
+            FighterFlightInput.tick(minecraft);
+        } else {
+            sendStick(options);
+        }
     }
 
     /** Whether any of the ship's point-defence mounts engages on its own, by her readiness report. */
@@ -354,16 +373,28 @@ public final class SeatInput {
     }
 
     private static void sendStick(Options options) {
+        if (FighterFlightInput.takeCapitalTransition()) {
+            capitalNeedsNeutral = true;
+            SeatNetworking.send(SeatCommand.Stick.CENTRED);
+            lastStick = new int[6];
+            return;
+        }
         boolean[] helm = HelmFlightView.attitudeKeysDown();
+        StickComposer.Keys keys = StickComposer.Keys.seat(options.keyUp.isDown(), options.keyDown.isDown(),
+                options.keyLeft.isDown(), options.keyRight.isDown(), options.keyDrop.isDown(),
+                options.keyInventory.isDown(), options.keyJump.isDown(), options.keySprint.isDown(), helm);
+        if (capitalNeedsNeutral) {
+            if (!keys.equals(StickComposer.Keys.NONE) || helm[6]) {
+                return;
+            }
+            capitalNeedsNeutral = false;
+        }
         if (helm[6]) {
             SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM,
                     BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8));
             lastStick = new int[6];
             return;
         }
-        StickComposer.Keys keys = StickComposer.Keys.seat(options.keyUp.isDown(), options.keyDown.isDown(),
-                options.keyLeft.isDown(), options.keyRight.isDown(), options.keyDrop.isDown(),
-                options.keyInventory.isDown(), options.keyJump.isDown(), options.keySprint.isDown(), helm);
         int[] axes = StickComposer.compose(keys);
         if (!Arrays.equals(axes, lastStick)) {
             SeatNetworking.send(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));

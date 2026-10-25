@@ -25,8 +25,10 @@ import java.util.zip.CRC32;
  * (ADR-0112 D10).
  *
  * <p>Frame: a CRC32 of everything after it, the schema version, then the record written by {@link RecordCodec} in
- * its declared component order, with no field count or tag. Version 1 is exactly the shape of the crew model
- * records at the time of writing; a change to any of them is a change to this format, which
+ * its declared component order, with no field count or tag. Version 2 adds independent angular damping, linear
+ * damping and weight support to Helm assist flags. Version 1 remains readable with its four original assist
+ * flags preserved and the three new flags false; every other stored field retains its shape. A change to any
+ * reachable record is a change to this format, which
  * {@code CrewCodecTest.formatIsPinned} makes impossible to miss. Identity marks are a second frame
  * ({@link #IDENTITIES_VERSION}), pinned on their own. A new enum constant or sealed variant is additive and old
  * files still read; a record component added, changed, removed or reordered is not — an old file would be read
@@ -46,8 +48,8 @@ public final class CrewCodec {
             new StationCommandKind("voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
                     CommandDisposition.ACTION), StationCommandKinds.TRACTOR_SET_LENGTH);
 
-    /** The schema this runtime writes and reads for a ship's roster and board. */
-    public static final int VERSION = 1;
+    /** The schema this runtime writes for a ship's roster and board; version 1 also remains readable. */
+    public static final int VERSION = 2;
 
     /**
      * The schema of {@code identities.dat}. Independent of {@link #VERSION} so a snapshot bump cannot refuse the
@@ -154,10 +156,11 @@ public final class CrewCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            if (version != expectedVersion) {
+            boolean legacySnapshot = type == CrewShipSnapshot.class && version == 1;
+            if (version != expectedVersion && !legacySnapshot) {
                 throw new UnsupportedCrewSchemaException("unsupported crew schema " + version);
             }
-            T value = type.cast(RecordCodec.read(in, type));
+            T value = type.cast(legacySnapshot ? RecordCodec.readVersionOneSnapshot(in) : RecordCodec.read(in, type));
             if (in.read() != -1) {
                 throw new CorruptCrewDataException("crew data has trailing bytes");
             }

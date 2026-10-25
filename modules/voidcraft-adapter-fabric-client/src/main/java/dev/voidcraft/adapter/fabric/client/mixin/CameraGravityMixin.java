@@ -72,6 +72,7 @@ public abstract class CameraGravityMixin {
             ChaseCamera.Pose pose = chase.get();
             this.detached = true;
             setRotation(pose.yaw(), pose.pitch());
+            SeatChaseView.applyRoll((Camera) (Object) this, pose.roll());
             setPosition(pose.x(), pose.y(), pose.z());
             return;
         }

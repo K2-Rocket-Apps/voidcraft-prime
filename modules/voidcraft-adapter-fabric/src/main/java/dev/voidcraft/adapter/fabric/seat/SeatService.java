@@ -2,6 +2,8 @@ package dev.voidcraft.adapter.fabric.seat;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.SeatPages;
 import dev.voidcraft.application.seat.SeatGateway;
 import dev.voidcraft.application.seat.SeatStand;
@@ -15,6 +17,7 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.time.TickStamp;
@@ -89,7 +92,7 @@ public final class SeatService {
         int shiftTicks;
         final SeatRateLimit commands = new SeatRateLimit(COMMANDS_PER_SECOND);
         final SeatRateLimit releases = new SeatRateLimit(RELEASES_PER_SECOND);
-        Optional<SeatCommand.Stick> pendingStick = Optional.empty();
+        final SeatInputState input = new SeatInputState();
         SeatStatusProjection lastStatus;
         long lastStatusTick = Long.MIN_VALUE / 2;
         java.util.Set<dev.voidcraft.model.station.CommandDomain> lastClaims = java.util.Set.of();
@@ -176,6 +179,7 @@ public final class SeatService {
         Optional<BridgeStationBlockEntity> station = stationOf(player, seated);
         if (command instanceof SeatCommand.Release) {
             // Never refused; only the answer is rate limited.
+            seated.input.clear();
             station.ifPresent(chair -> chair.releaseSeat(player));
             if (seated.releases.admit(player.serverLevel().getGameTime())) {
                 diagnose("{} released control and stays seated", player.getGameProfile().getName());
@@ -187,16 +191,24 @@ public final class SeatService {
             return;
         }
         BridgeStationBlockEntity chair = station.orElseThrow();
-        if (!(command instanceof SeatCommand.Stick)) {
+        if (!(command instanceof SeatCommand.Stick) && !(command instanceof SeatCommand.FlightStick)) {
             diagnose("{} at the {} seat sent {}", player.getGameProfile().getName(), chair.role().path(), command);
         }
         if (command instanceof SeatCommand.Take) {
+            seated.input.prepareTake(leaseOf(player, seated));
             chair.retake(player);
         } else if (command instanceof SeatCommand.Button button) {
+            if (button.page() == dev.voidcraft.contract.seat.SeatPage.HELM
+                    && (HelmManeuvers.forButton(button.button()).isPresent()
+                    || HelmNavKeys.fixedOrder(button.button()).isPresent()
+                    || button.button() == HelmNavKeys.AUTOPILOT_GOTO)) {
+                seated.input.cancel().ifPresent(safe -> chair.submitFromSeat(player,
+                        StationCommandKinds.HELM_SET_INTENT, new CommandPayload.HelmIntentPayload(intentOf(safe))));
+            }
             chair.handleSeatButton(player, button.page(), button.button());
-        } else if (command instanceof SeatCommand.Stick stick) {
+        } else if (command instanceof SeatCommand.Stick || command instanceof SeatCommand.FlightStick) {
             // Coalesced: only the latest stick of a tick is submitted, as a desired state (ADR-0130 D4).
-            seated.pendingStick = Optional.of(stick);
+            seated.input.offer(command, player.serverLevel().getGameTime(), leaseOf(player, seated));
         } else if (command instanceof SeatCommand.Throttle throttle) {
             chair.submitFromSeat(player, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(throttle.permille(), false));
@@ -209,6 +221,23 @@ public final class SeatService {
             chair.submitFromSeat(player, StationCommandKinds.TARGETING_SELECT,
                     new CommandPayload.TargetSelectionPayload(designate.contactToken(), OptionalInt.empty()));
         }
+    }
+
+    /**
+     * Clears superseded stick input before a computer flight order, through the same neutral as a chair button.
+     *
+     * @param player the computer's operator
+     * @param chair the station submitting the order
+     * @param kind the command kind; throttle and unrelated tools leave manual input alone
+     */
+    public static void beforeComputerCommand(
+            ServerPlayer player, BridgeStationBlockEntity chair, StationCommandKind kind) {
+        Seated seated = SEATED.get(player.getUUID());
+        if (seated == null || stationOf(player, seated).filter(actual -> actual == chair).isEmpty()) {
+            return;
+        }
+        seated.input.beforeComputerCommand(kind).ifPresent(safe -> chair.submitFromSeat(player,
+                StationCommandKinds.HELM_SET_INTENT, new CommandPayload.HelmIntentPayload(intentOf(safe))));
     }
 
     /**
@@ -227,6 +256,19 @@ public final class SeatService {
                         SeatCommand.Stick.deflection(stick.yaw()),
                         SeatCommand.Stick.deflection(stick.roll())),
                 Optional.empty(), Optional.empty(), 1.0, AssistFlags.HOVER, false);
+    }
+
+    /**
+     * Fighter intent keeps weight carried, without hover's levelling or climb servo.
+     *
+     * @param flight the bounded held input and independent assist choices
+     * @return the ordinary Helm intent, admitted by the station pipeline
+     */
+    public static HelmIntent intentOf(SeatCommand.FlightStick flight) {
+        HelmIntent axes = intentOf(flight.stick());
+        return new HelmIntent(axes.translation(), axes.rotation(), Optional.empty(), Optional.empty(), 1.0,
+                new AssistFlags(false, false, false, false, flight.stabilization(), flight.velocityDamping(), true),
+                flight.brake());
     }
 
     private static void diagnose(String format, Object... arguments) {
@@ -273,11 +315,12 @@ public final class SeatService {
                 stand(player, "sneak held");
                 continue;
             }
-            if (seated.pendingStick.isPresent()) {
+            seated.input.poll(player.serverLevel().getGameTime(), leaseOf(player, seated)).ifPresent(command -> {
+                HelmIntent intent = command instanceof SeatCommand.FlightStick flight
+                        ? intentOf(flight) : intentOf((SeatCommand.Stick) command);
                 station.get().submitFromSeat(player, StationCommandKinds.HELM_SET_INTENT,
-                        new CommandPayload.HelmIntentPayload(intentOf(seated.pendingStick.get())));
-                seated.pendingStick = Optional.empty();
-            }
+                        new CommandPayload.HelmIntentPayload(intent));
+            });
             java.util.Set<dev.voidcraft.model.station.CommandDomain> claims = station.get().claimsOf(player);
             if (!claims.equals(seated.lastClaims)) {
                 seated.lastClaims = claims;
@@ -494,12 +537,26 @@ public final class SeatService {
     }
 
     private static Optional<BridgeStationBlockEntity> stationOf(ServerPlayer player, Seated seated) {
+        if (!player.isAlive() || !(player.getVehicle() instanceof VoidcraftSeatEntity vehicle)
+                || !vehicle.getUUID().equals(seated.seat) || !player.level().dimension().equals(seated.level)) {
+            seated.input.clear();
+            return Optional.empty();
+        }
         ServerLevel level = player.server.getLevel(seated.level);
         if (level == null || !level.isLoaded(seated.chair)) {
             return Optional.empty();
         }
         return level.getBlockEntity(seated.chair) instanceof BridgeStationBlockEntity chair
                 ? Optional.of(chair) : Optional.empty();
+    }
+
+    /** A fence for queued input only; every submitted intent still passes the full station pipeline. */
+    private static long leaseOf(ServerPlayer player, Seated seated) {
+        SessionKey session = PhysicalStationHost.sessionKeyOf(ActorKeys.fromUuid(player.getUUID()));
+        return BridgeStationBridge.gateway().flatMap(gateway -> gateway.leaseOf(session))
+                .filter(lease -> seated.station.filter(lease.station()::equals).isPresent())
+                .filter(lease -> !lease.expiredAt(player.serverLevel().getGameTime()))
+                .map(dev.voidcraft.model.station.ControlLease::id).orElse(0L);
     }
 
     private static void sendStatus(ServerPlayer player, SeatStatusProjection status, Seated seated, long now,

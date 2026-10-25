@@ -34,6 +34,23 @@ import org.junit.jupiter.api.Test;
 class HelmConsolePresentationTest {
 
     @Test
+    void independentFighterAssistsRemainDistinctFromHoverAndCombinedDamping() {
+        for (int flags = 0; flags < 8; flags++) {
+            HelmConsoleView view = HelmConsolePresentation.viewOf(true, HelmStatus.IDLE, true,
+                    0, 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 1000,
+                    new ActuatorExclusionSummary(0, 0, 0, 0, 0, 0), 0, 0, 0,
+                    false, false, false, false, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                    Optional.empty(), 0, HelmNavReadings.NONE);
+            assertFalse(view.dampingArmed());
+            assertFalse(view.hoverArmed());
+            assertEquals((flags & 1) != 0, view.angularDampingArmed());
+            assertEquals((flags & 2) != 0, view.linearDampingArmed());
+            assertEquals((flags & 4) != 0, view.weightSupportArmed());
+            assertEquals(Integer.bitCount(flags), view.assistLabels().size());
+        }
+    }
+
+    @Test
     @DisplayName("every HelmStatus has its own distinct text key")
     void everyStatusHasADistinctKey() {
         EnumSet<HelmStatus> seen = EnumSet.noneOf(HelmStatus.class);

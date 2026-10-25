@@ -59,7 +59,43 @@ apply.
 
 ## Flying, fighting and running the ship from the Conn
 
-Every binding below is in **Controls → Voidcraft Command Seat**, apart from the vanilla ones the seat borrows.
+The Halcyon's Conn defaults to **fighter** controls. Captain chairs default to **capital** controls. Press **F10**
+(rebindable) while seated to switch. The strip at the foot of the view shows the active profile and assist keys.
+Fighter bindings are independent entries in **Controls → Voidcraft Fighter Flight**; changing them does not change
+walking controls. The camera key remains in **Voidcraft Helm**, and shared ship-system keys in **Voidcraft Command Seat**.
+
+### Fighter controls
+
+| What | Default | Behavior |
+|---|---|---|
+| Forward / reverse thrust | W / S | Held ship-local translation; releasing centers that axis |
+| Port / starboard strafe | A / D | Held lateral translation |
+| Up / down strafe | Space / Ctrl | Held vertical translation; Shift remains the way out |
+| Yaw / pitch | Mouse | Relative mouse movement becomes bounded analog demand each client tick |
+| Roll left / right | Q / E | Held rotation |
+| Brake | Hold X | Real thrusters oppose linear and angular velocity, even at zero throttle |
+| Angular stabilization | Z | Toggle damping of angular velocity, independent of linear damping |
+| Velocity damping | C | Toggle counterthrust against drift; off allows coasting |
+| Free-look | Hold Alt | Camera only; release centers the view and discards look deltas |
+| Chase / seat first-person | V | Camera only; the rider stays in the same chair |
+| Chase zoom | Page Up / Page Down | 0.5×–2× distance, limited by render distance |
+| Mouse sensitivity | [ / ] | 0.1–4.0 flight multiplier on Minecraft mouse sensitivity |
+| Thrust limit | R / F or wheel | The existing server throttle; does not create forward thrust by itself |
+| Fighter / capital profile | F10 | Centers the old input before switching |
+
+Stabilization and velocity damping default on. Both request physical counterthrust through Helm's allocator;
+the ship still has inertia, and available thrust, damage and power determine how quickly she can turn or stop.
+Fighter weight support does not level pitch/roll. Sensitivity and assist preferences persist in
+`config/voidcraft-flight.properties`; transient input and camera angles do not.
+
+Opening a screen, losing focus or losing control clears steering. Release held movement keys before resuming
+control after such a transition. A server deadman centers stale active fighter input after ten ticks without
+its four-tick heartbeat. This does not bypass seat, lease, permission, proximity or rate-limit checks.
+
+### Capital and shared controls
+
+The table below retains the legacy capital layout. Weapons, targeting, power, shields, focus pages, seat exit
+and control release are shared by both profiles.
 
 | What | Key | Becomes |
 |---|---|---|
@@ -84,9 +120,9 @@ Every binding below is in **Controls → Voidcraft Command Seat**, apart from th
 
 - **Suppressed while seated:** using or dropping items, opening the inventory, swapping hands, picking blocks,
   attacking and hotbar scrolling. Their keys fly the ship instead; standing up gives them back.
-- **Forward and sideways thrust** come from the throttle, not from keys. The seat used to strafe on W/S/A/D and fly
-  pitch and yaw with the mouse; the owner asked for the keys to fly and the mouse to look (ADR-0130 Amendment 1).
-- **Never suppressed:** chat, Escape and the F keys.
+- **Capital mode retains its keyboard-attitude layout** from ADR-0130 Amendment 1. Fighter mode supplies held
+  forward and lateral translation; the throttle limits demanded thrust in both modes.
+- **Always available:** chat, Escape and the held Sneak exit. Avoid assigning flight actions to those keys.
 - **Seat input pauses** whenever any screen is open: the stick is centred and the server told, so the ship
   does not go on accelerating or turning while chat or a menu is open. Seat keys pressed while standing are thrown
   away, not kept to fire when you sit.

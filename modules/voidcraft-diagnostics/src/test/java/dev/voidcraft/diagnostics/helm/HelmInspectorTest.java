@@ -90,6 +90,11 @@ class HelmInspectorTest {
         assertEquals(
                 "stick:t=(0.000,0.000,1.000):r=(0.000,0.000,0.000):throttle=1.000",
                 new HelmInspector(helm).inspect(key).stick());
+        commands.submitIntent(HelmCommandOrigin.CLIENT, ship, new ActorKey(4), token.id(), 3L,
+                new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(), 1.0,
+                        AssistFlags.FIGHTER_HOLD, false), new TickStamp(4));
+        assertEquals(AssistFlags.FIGHTER_HOLD, new HelmInspector(helm).inspect(key).assists(),
+                "inspection must report the independent flags actually held by the server");
     }
 
     private static final class StubState implements ShipStatePort {

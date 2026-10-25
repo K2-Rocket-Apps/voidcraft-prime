@@ -27,14 +27,14 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 686 |
-| ADR files | 142, numbered 0001–0137 and 0139 (0138 is held by the open scenario-casts PR, #524). Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,417 production and 1,196 test-source |
-| Test classes (files containing `@Test`) | 1,087 |
+| Commits on the `develop` base (59a17eda) | 691 |
+| ADR files | 144, numbered through 0140. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,433 production and 1,212 test-source |
+| Test classes (files containing `@Test`) | 1,097 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 113 |
-| Scripts under `scripts/` | 83 |
+| Directories under `verification/` | 114 |
+| Scripts under `scripts/` | 84 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -45,7 +45,7 @@ Snapshot counts as of 2026-10-24. They drift, so refresh them when work moves th
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; the full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 |
 | Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
-| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. ADR-0129 to ADR-0135 are still Proposed, awaiting the owner's acceptance | ADR-0129 to ADR-0132; `scripts/solo-shuttle-smoke.sh`; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md) |
+| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's selectable fighter profile adds mouse steering, independent assists and a full-attitude chase camera through the same Helm/allocator. Capital controls remain separate. Fighter flight is proposed in ADR-0140 | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |
 | Guided torpedoes, magazines, launchers, point defense | Implemented; an unpowered tube still launches (#239, named gap) | ADR-0037/0049; `scripts/torpedo-cascade-smoke.sh` |
@@ -332,7 +332,7 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 | [`VISION.md`](VISION.md) | Canonical vision, per-system status, milestones, and every decision summary |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for human and AI contributors |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Exact build, run, verification, and dependency-update commands |
-| [`docs/decisions/`](docs/decisions) | 142 ADR files numbered 0001–0138 — the authority on every boundary and status claim |
+| [`docs/decisions/`](docs/decisions) | Architecture decisions, including fighter flight ADR-0140 — the authority on every boundary and status claim |
 | [`docs/dev-commands.md`](docs/dev-commands.md) | The `/voidcraftdev` command reference, the fixture rig, and manual walkthroughs |
 | [`docs/fleet-battle.md`](docs/fleet-battle.md) | The Public Alpha match: sides, arena, results, and `/vcmatch` |
 | [`docs/space-content.md`](docs/space-content.md) | The space content file format, operational caps, and honest gaps |

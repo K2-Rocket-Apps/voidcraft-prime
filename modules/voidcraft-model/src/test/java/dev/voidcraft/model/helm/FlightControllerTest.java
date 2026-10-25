@@ -27,6 +27,53 @@ class FlightControllerTest {
 
     private static final AssistGains GAINS = new AssistGains(2.0, 0.4, 1.0, 1.0, 2.0, 0.5, 1.0);
 
+    @Test
+    void fighterDampingChoicesAreIndependentAndNeverLevelAttitude() {
+        for (boolean angular : new boolean[] {false, true}) {
+            for (boolean linear : new boolean[] {false, true}) {
+                AssistFlags flags = new AssistFlags(false, false, false, false, angular, linear, true);
+                HelmIntent intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 1.0, flags, false);
+                AccelerationRequest demand = FlightController.demand(intent,
+                        kinematics(new WorldVector(0, 3, 2), new WorldVector(0.2, 0.4, 0.6)),
+                        GAINS, Optional.empty());
+                assertEquals(linear ? -3.0 : 0.0, demand.linearMetresPerSecondSquared().y(), 1e-12);
+                assertEquals(linear ? -2.0 : 0.0, demand.linearMetresPerSecondSquared().z(), 1e-12);
+                assertEquals(angular ? -0.2 : 0.0, demand.angularRadiansPerSecondSquared().x(), 1e-12);
+                assertEquals(angular ? -0.6 : 0.0, demand.angularRadiansPerSecondSquared().z(), 1e-12);
+                assertEquals(DimensionGravity.metresPerSecondSquared(
+                        new DimensionKey("minecraft", "overworld")),
+                        demand.supportMetresPerSecondSquared().y(), 1e-12);
+                AccelerationRequest tilted = FlightController.demand(intent, pitched(0.4, WorldVector.ZERO),
+                        GAINS, Optional.empty());
+                assertEquals(ModelVector.ZERO, tilted.angularRadiansPerSecondSquared(),
+                        "weight support and stabilization do not level a fighter");
+            }
+        }
+    }
+
+    @Test
+    void fighterVerticalStickIsAccelerationAndBrakeWorksAtZeroThrottle() {
+        AssistFlags flags = new AssistFlags(false, false, false, false, false, false, true);
+        HelmIntent climb = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, flags, false);
+        AccelerationRequest up = FlightController.demand(climb,
+                kinematics(new WorldVector(0, 30, 0), WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(2.0, up.linearMetresPerSecondSquared().y(), 1e-12,
+                "a fighter is not flown by hover's ten metre per second climb servo");
+        HelmIntent brake = climb.emergencyStopped();
+        assertTrue(brake.assists().weightSupport());
+        assertTrue(!brake.assists().hover());
+        AccelerationRequest stopped = FlightController.demand(brake,
+                kinematics(new WorldVector(0, 2, 3), new WorldVector(0.1, 0.2, 0.3)),
+                GAINS, Optional.empty(), 0.0);
+        assertEquals(-3.0, stopped.linearMetresPerSecondSquared().z(), 1e-12);
+        assertEquals(-0.3, stopped.angularRadiansPerSecondSquared().z(), 1e-12);
+        assertTrue(stopped.supportMetresPerSecondSquared().y() > 0.0);
+        assertEquals(0.0, FlightController.demand(brake, pitched(0.4, WorldVector.ZERO),
+                GAINS, Optional.empty(), 0.0).angularRadiansPerSecondSquared().length(), 1e-12);
+    }
+
     private static ShipKinematics kinematics(WorldVector linear, WorldVector angular) {
         return kinematicsIn(new DimensionKey("minecraft", "overworld"), linear, angular);
     }

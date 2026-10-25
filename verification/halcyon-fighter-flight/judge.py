@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Judge retained server authority, physical response and both real clients' observations.
+
+No unit test or requested wrench substitutes for a measured body response here.
+Missing readings fail. Software rendering is not a frame-time performance claim.
+"""
+import json
+import math
+from pathlib import Path
+import re
+import sys
+
+out = Path(sys.argv[1])
+evidence = json.loads((out / "evidence.json").read_text())
+beats = {beat["name"]: beat for beat in evidence["beats"]}
+pilot_log = (out / "pilot.log").read_text(errors="replace")
+witness_log = (out / "witness.log").read_text(errors="replace")
+results = []
+NUMBER = r"[-+0-9.]+"
+STICK = re.compile(r"1 helm: .*?stick:t=\(([^)]+)\):r=\(([^)]+)\)")
+VELOCITY = re.compile(r"9 pose: .*?\| v \(([^)]+)\) m/s \| omega ship "
+                      r"\(pitch (" + NUMBER + r"), yaw (" + NUMBER + r"), roll (" + NUMBER + r")\)")
+STATION = re.compile(r"StationLine\[stationId=(\d+), role=voidcraft:conn, .*?holders=(\d+), "
+                     r"leaseId=Optional(?:\[(\d+)\]|\.empty), holderActor=Optional(?:\[(-?\d+)\]|\.empty)")
+
+
+def check(ok, name, detail=""):
+    results.append(("PASS " if ok else "FAIL ") + name + (": " + detail if detail else ""))
+
+
+def data(name):
+    return beats.get(name, {}).get("server", "")
+
+
+def vector(value):
+    return tuple(float(v.strip()) for v in value.split(","))
+
+
+def stick(name):
+    match = STICK.search(data(name))
+    return vector(match[1]) + vector(match[2]) if match else None
+
+
+def pose(name):
+    match = VELOCITY.search(data(name))
+    return (vector(match[1]), tuple(float(match[i]) for i in (2, 3, 4))) if match else None
+
+
+def frames(log, label=None):
+    found = []
+    for line in log.splitlines():
+        if "FIGHTERFRAME " not in line:
+            continue
+        fields = dict(re.findall(r"([A-Za-z]+)=(\([^)]*\)|\S+)", line.split("FIGHTERFRAME ", 1)[1]))
+        if label is None or fields.get("label") == label:
+            found.append(fields)
+    return found
+
+
+def cross(a, b):
+    return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+
+
+def xyz(frame, key):
+    return vector(frame[key][1:-1])
+
+
+def leased(name):
+    match = STATION.search(data(name))
+    return bool(match and match[2] == "1" and match[3] and match[4])
+
+
+def free(name):
+    match = STATION.search(data(name))
+    return bool(match and match[2] == "0" and match[3] is None and match[4] is None)
+
+
+def neutral(name):
+    axes = stick(name)
+    return axes is not None and max(map(abs, axes)) < .002
+
+
+check(evidence.get("finished") and evidence.get("server_exit") == 0, "bounded run and clean server exit")
+check("level=voidcraft:space" in evidence.get("found", ""), "real Halcyon found in space")
+check(leased("SEATED"), "pilot holds the server's Conn lease")
+check("riding=true" in beats.get("SEATED", {}).get("pilot", ""), "pilot rides the real seat")
+check(neutral("REBIND-OLD-W"), "old W is neutral after fighter forward is rebound to H")
+rebound = stick("REBIND-H-HELD")
+check(rebound is not None and rebound[2] > .99,
+      "actual physical H flies after UI-equivalent KeyMapping rebind", str(rebound))
+check(neutral("REBIND-RESTORED"), "restoring the forward binding leaves no input")
+scan = stick("REBIND-SCANCODE-W")
+check(scan is not None and scan[2] > .99, "physical W flies through a SCANCODE binding", str(scan))
+check(neutral("SCANCODE-RESTORED"), "scan-code release and binding restoration center input")
+
+axes = {"forward": (2, 1), "back": (2, -1), "port": (0, 1), "starboard": (0, -1),
+        "up": (1, 1), "down": (1, -1), "roll-port": (5, -1), "roll-starboard": (5, 1),
+        "yaw-starboard": (4, -1), "yaw-port": (4, 1), "pitch-down": (3, 1), "pitch-up": (3, -1)}
+for name, (slot, sign) in axes.items():
+    held = stick(name + "-HELD")
+    check(held is not None and held[slot]*sign > .2
+          and all(abs(v) < .002 for i, v in enumerate(held) if i != slot),
+          name + " reaches only its intended server stick axis", str(held))
+    check(neutral(name + "-RELEASED"), name + " release centers server input")
+    before, after = pose(name + "-BEFORE"), pose(name + "-HELD")
+    samples = frames(pilot_log, name + "-BEFORE")
+    change = None
+    if before and after:
+        if slot < 3 and samples:
+            frame = samples[-1]
+            forward, up = xyz(frame, "forward"), xyz(frame, "up")
+            direction = (cross(up, forward), up, forward)[slot]
+            change = sum((a-b)*d*sign for a, b, d in zip(after[0], before[0], direction))
+        elif slot >= 3:
+            change = (after[1][slot-3]-before[1][slot-3])*sign
+    check(change is not None and change > (.01 if slot < 3 else .001),
+          name + " moves the physical body in its requested direction", "delta=" + str(change))
+    check("applied=true" in data(name + "-HELD"), name + " is applied by the real physics backend")
+
+for label in ("MENU-NEUTRAL", "FOCUS-NEUTRAL", "FREELOOK-HELD", "FREELOOK-RELEASED",
+              "NO-THROTTLE-CRUISE", "LEASE-RETAKEN", "FIGHTER-RETAKEN"):
+    check(neutral(label), label + " has no pending steering or translation")
+check(any(f.get("menu") == "PauseScreen" for f in frames(pilot_log, "MENU-NEUTRAL")),
+      "menu neutral was sampled while a real menu was open")
+check(any(f.get("focus") == "false" for f in frames(pilot_log, "FOCUS-NEUTRAL")),
+      "focus neutral was sampled while the GLFW window lacked focus")
+
+before, after = pose("BRAKE-BEFORE"), pose("BRAKE-HELD")
+speeds = [math.sqrt(sum(v*v for v in p[0])) for p in (before, after)] if before and after else []
+check(len(speeds) == 2 and speeds[0] > .1 and speeds[1] < speeds[0]-.02,
+      "held X physically reduces coasting speed with velocity damping disabled", str(speeds))
+check(leased("WITNESS-NO-CONTROL"), "witness physical input cannot take the pilot's Conn lease")
+check("unseated Take and flight packet sent" in evidence.get("witness_packet", "")
+      and neutral("WITNESS-NO-CONTROL"), "unseated witness flight packets cannot set Halcyon demand")
+check(free("RELEASED") and "riding=true" in beats.get("RELEASED", {}).get("pilot", ""),
+      "release frees the lease while the pilot stays seated")
+check(leased("LEASE-RETAKEN"), "pilot retakes the same station through its real input")
+check("single fighter packet followed by computer HOLD" in evidence.get("computer_handoff", "")
+      and "autopilot=HOLD/" in data("COMPUTER-HOLD-AFTER-DEADLINE"),
+      "computer HOLD survives the superseded fighter input deadline on the same chair")
+for label in ("POWERED-EXIT", "DEAD-EXIT"):
+    check(free(label) and "riding=false" in beats.get(label, {}).get("pilot", ""),
+          label + " leaves the seat and frees the station")
+check("generation=0" in beats.get("DEAD-PLANT", {}).get("pilot", ""), "dead-plant exit tested at zero generation")
+for key in ("powered_exit_timing", "dead_exit_timing"):
+    match = re.search(r"stood=true after (\d+) ticks", evidence.get(key, ""))
+    check(bool(match and int(match[1]) <= 20), key + " completes within twenty observed client ticks",
+          evidence.get(key, "missing"))
+walking = evidence.get("vanilla_walk", {})
+before = re.search(r"player=\(([^)]+)\)", walking.get("before", ""))
+after = re.search(r"player=\(([^)]+)\)", walking.get("walking", ""))
+walked = math.dist(vector(before[1]), vector(after[1])) if before and after else 0
+check(walked > .05 and "vanillaForward=true" in walking.get("walking", ""),
+      "after exit physical W reaches vanilla movement", "metres=" + str(walked))
+check(any("screen=" + name in evidence.get("vanilla_inventory", "")
+          for name in ("InventoryScreen", "CreativeModeInventoryScreen")),
+      "after exit physical E opens vanilla inventory")
+
+for label in ("CHASE", "roll-port-HELD", "pitch-down-HELD", "FREELOOK-HELD", "FREELOOK-RELEASED"):
+    samples = frames(pilot_log, label)
+    dots = [float(f["cameraDot"]) for f in samples if f.get("chase") == "true"]
+    check(bool(dots) and min(dots) > .995, label + " actual rendered camera agrees with fighter pose",
+          "samples=%d minQuaternionDot=%s" % (len(dots), min(dots) if dots else None))
+for label in ("FIRST-PERSON", "FIRST-PERSON-AFTER-F5", "FIRST-FREELOOK", "FIRST-RECENTERED"):
+    samples = frames(pilot_log, label)
+    distances = [float(f["eyeDistance"]) for f in samples if f.get("chase") == "false"]
+    check(bool(distances) and min(distances) >= 0 and max(distances) < 2,
+          label + " actual camera stays at the seated eye", str(distances))
+    check("cameraType=FIRST_PERSON" in beats.get(label, {}).get("pilot", ""),
+          label + " selects first-person despite the prior vanilla third-person option")
+first_looked = frames(pilot_log, "FIRST-FREELOOK")
+first_reset = frames(pilot_log, "FIRST-RECENTERED")
+look_angle = xyz(first_looked[-1], "angles") if first_looked else None
+reset_angle = xyz(first_reset[-1], "angles") if first_reset else None
+check(look_angle is not None and reset_angle is not None and
+      (abs(look_angle[0]-reset_angle[0]) > 1 or abs(look_angle[1]-reset_angle[1]) > 1),
+      "first-person Alt changes only the pilot's look")
+check(bool(first_reset) and abs(reset_angle[1]) < .05 and
+      abs((reset_angle[0]-float(first_reset[-1]["seatYaw"])+180) % 360 - 180) < .05,
+      "first-person Alt release returns to the chair's local yaw and zero pitch")
+check(neutral("FIRST-FREELOOK") and neutral("FIRST-RECENTERED"),
+      "first-person free-look never steers the server")
+
+looked = frames(pilot_log, "FREELOOK-HELD")
+reset = frames(pilot_log, "FREELOOK-RELEASED")
+check(bool(looked and reset) and any(f.get("camera") != reset[-1].get("camera") for f in looked),
+      "free-look moves the camera and release returns to the ship-following pose")
+os_stick = stick("OS-MOUSE-HELD")
+check("boundary-mouse" in pilot_log and os_stick is not None
+      and abs(os_stick[3]) + abs(os_stick[4]) > .01 and neutral("OS-MOUSE-AFTER"),
+      "OS relative mouse movement reaches the real steering path and then centers", str(os_stick))
+
+witness = frames(witness_log)
+positions = [xyz(f, "at") for f in witness]
+distance = max((math.dist(positions[0], at) for at in positions), default=0) if positions else 0
+check(distance > .2, "second real client sees the rendered Halcyon move", "max metres=" + str(distance))
+check(any("Pilot:true" in f.get("remote", "") for f in witness),
+      "second real client sees the pilot mounted on the seat")
+check(neutral("CAPITAL-MODE-HELD"), "held fighter W cannot become capital pitch across a mode change")
+capital = stick("CAPITAL-PITCH-HELD")
+check(capital is not None and capital[3] > .99 and all(abs(v) < .002 for i, v in enumerate(capital) if i != 3),
+      "fresh physical W retains legacy capital pitch controls", str(capital))
+for label in ("CAPITAL", "FIGHTER-RETAKEN"):
+    expected = "false" if label == "CAPITAL" else "true"
+    check(any(f.get("active") == expected for f in frames(pilot_log, label)),
+          label + " selects the expected profile")
+    hover = "true" if label == "CAPITAL" else "false"
+    check(neutral(label) and "hover=" + hover in data(label),
+          label + " restores its own server-authoritative neutral and hover semantics")
+
+shots = list((out / "screenshots").glob("*/fighter-*.png"))
+check(len(shots) >= 6, "screenshots retained for pilot and witness", str(len(shots)))
+summary = "\n".join(results) + "\n"
+(out / "summary.txt").write_text(summary)
+print(summary, end="")
+sys.exit(any(line.startswith("FAIL ") for line in results))

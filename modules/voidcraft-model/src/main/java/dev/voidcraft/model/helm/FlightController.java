@@ -85,7 +85,8 @@ public final class FlightController {
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
 
-        ModelVector support = intent.assists().hover() ? support(frame) : ModelVector.ZERO;
+        ModelVector support = intent.assists().hover() || intent.assists().weightSupport()
+                ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
             // In the air an emergency stop keeps her weight carried and levels her as it damps every
             // rate (ADR-0064 D10); without hover it only damps.
@@ -118,6 +119,13 @@ public final class FlightController {
         if (assists.damping()) {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
             angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+        } else {
+            if (assists.linearDamping()) {
+                linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
+            }
+            if (assists.angularDamping()) {
+                angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            }
         }
         if (hovering) {
             // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever

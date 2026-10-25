@@ -1,0 +1,45 @@
+package dev.voidcraft.client.seat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+
+class FighterMouseTest {
+    @Test
+    void rightMouseYawsStarboardAndDownMousePitchesDown() {
+        FighterMouse mouse = new FighterMouse();
+        mouse.add(20, 10);
+        FighterMouse.Axes axes = mouse.consume(1.0);
+        assertEquals(-64, axes.yaw());
+        assertEquals(32, axes.pitch());
+        assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1.0));
+    }
+
+    @Test
+    void framePartitionDoesNotChangeTickDemand() {
+        FighterMouse one = new FighterMouse();
+        FighterMouse many = new FighterMouse();
+        one.add(-16, -12);
+        for (int frame = 0; frame < 8; frame++) {
+            many.add(-2, -1.5);
+        }
+        assertEquals(one.consume(0.75), many.consume(0.75));
+    }
+
+    @Test
+    void resetDiscardsLookAndFocusChangesAndBoundsExtremeInput() {
+        FighterMouse mouse = new FighterMouse();
+        mouse.add(10000, -10000);
+        assertEquals(new FighterMouse.Axes(-127, -127), mouse.consume(4));
+        mouse.add(20, 20);
+        mouse.reset();
+        mouse.add(Double.NaN, Double.POSITIVE_INFINITY);
+        assertEquals(new FighterMouse.Axes(0, 0), mouse.consume(1));
+    }
+
+    @Test
+    void sensitivityIsBoundedAndFinite() {
+        assertEquals(1.0, FighterMouse.sensitivity(Double.NaN));
+        assertEquals(0.1, FighterMouse.sensitivity(-1));
+        assertEquals(4.0, FighterMouse.sensitivity(100));
+    }
+}

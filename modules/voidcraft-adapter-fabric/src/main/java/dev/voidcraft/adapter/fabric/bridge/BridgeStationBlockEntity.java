@@ -162,7 +162,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * alone.
      */
     public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 20;
-    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match, bit 3 hover ({@code AssistFlags}). */
+    /**
+     * AssistFlags mask: bits 0–3 damping, heading hold, velocity match, hover; bits 4–6 angular damping,
+     * linear damping and weight support. Existing bits retain their legacy meanings.
+     */
     public static final int HELM_IDX_ASSISTS = 21;
     /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
     public static final int HELM_IDX_EXCL_DESTROYED = 22;
@@ -1539,6 +1542,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
+        }
+        if (player instanceof ServerPlayer operator) {
+            dev.voidcraft.adapter.fabric.seat.SeatService.beforeComputerCommand(operator, this, kind);
         }
         TickStamp now = tick(serverLevel);
         if (kind.domain() != dev.voidcraft.model.station.CommandDomain.VIEWSCREEN) {

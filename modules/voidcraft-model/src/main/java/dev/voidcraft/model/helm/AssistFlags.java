@@ -16,8 +16,12 @@ package dev.voidcraft.model.helm;
  *     altitude when the stick is centred instead of falling out of the sky. Support is not a
  *     maneuver: it never admits a main engine's alignment cone (see
  *     {@link dev.voidcraft.model.propulsion.AccelerationRequest#supportMetresPerSecondSquared})
+ * @param angularDamping independently oppose angular velocity without hover levelling
+ * @param linearDamping independently oppose linear velocity
+ * @param weightSupport carry weight without hover's attitude or climb servo
  */
-public record AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch, boolean hover) {
+public record AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch, boolean hover,
+        boolean angularDamping, boolean linearDamping, boolean weightSupport) {
 
     /** No assists armed. */
     public static final AssistFlags NONE = new AssistFlags(false, false, false, false);
@@ -30,6 +34,21 @@ public record AssistFlags(boolean damping, boolean headingHold, boolean velocity
 
     /** Damping and weight support: an emergency stop, or a helm nobody is flying, in the air. */
     public static final AssistFlags HOLD = new AssistFlags(true, false, false, true);
+
+    /** Fighter control loss: damp both velocities and carry weight without levelling attitude. */
+    public static final AssistFlags FIGHTER_HOLD = new AssistFlags(false, false, false, false, true, true, true);
+
+    /**
+     * The original flags retain their full damping and hover semantics.
+     *
+     * @param damping oppose current linear and angular velocity
+     * @param headingHold drive the bow toward a world heading
+     * @param velocityMatch drive world linear velocity toward a target
+     * @param hover carry weight with legacy attitude and climb servos
+     */
+    public AssistFlags(boolean damping, boolean headingHold, boolean velocityMatch, boolean hover) {
+        this(damping, headingHold, velocityMatch, hover, false, false, false);
+    }
 
     /**
      * The three original assists, without weight support.
@@ -48,6 +67,6 @@ public record AssistFlags(boolean damping, boolean headingHold, boolean velocity
      * @return true when at least one flag is set
      */
     public boolean any() {
-        return damping || headingHold || velocityMatch || hover;
+        return damping || headingHold || velocityMatch || hover || angularDamping || linearDamping || weightSupport;
     }
 }

@@ -1,5 +1,7 @@
 package dev.voidcraft.persistence.crew;
 
+import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.helm.AssistFlags;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -47,7 +49,12 @@ final class RecordCodec {
     }
 
     static Object read(DataInputStream in, Type type) throws IOException {
-        return read(in, type, 0);
+        return read(in, type, 0, false);
+    }
+
+    /** Reads the one historical shape that predates the independent fighter assists. */
+    static CrewShipSnapshot readVersionOneSnapshot(DataInputStream in) throws IOException {
+        return (CrewShipSnapshot) read(in, CrewShipSnapshot.class, 0, true);
     }
 
     /**
@@ -148,7 +155,7 @@ final class RecordCodec {
         }
     }
 
-    private static Object read(DataInputStream in, Type type, int depth) throws IOException {
+    private static Object read(DataInputStream in, Type type, int depth, boolean legacyAssists) throws IOException {
         if (depth > MAX_DEPTH) {
             throw new CorruptCrewDataException("value nests deeper than " + MAX_DEPTH);
         }
@@ -180,7 +187,8 @@ final class RecordCodec {
             }
             throw new CorruptCrewDataException("no " + raw.getSimpleName() + " named " + name);
         } else if (raw == Optional.class) {
-            return in.readBoolean() ? Optional.of(read(in, argument(type), depth + 1)) : Optional.empty();
+            return in.readBoolean() ? Optional.of(read(in, argument(type), depth + 1, legacyAssists))
+                    : Optional.empty();
         } else if (raw == OptionalLong.class) {
             return in.readBoolean() ? OptionalLong.of(in.readLong()) : OptionalLong.empty();
         } else if (raw == OptionalInt.class) {
@@ -196,7 +204,7 @@ final class RecordCodec {
             Type element = argument(type);
             List<Object> elements = new ArrayList<>(size);
             for (int index = 0; index < size; index++) {
-                elements.add(read(in, element, depth + 1));
+                elements.add(read(in, element, depth + 1, legacyAssists));
             }
             if (raw == List.class) {
                 return List.copyOf(elements);
@@ -206,13 +214,17 @@ final class RecordCodec {
                 throw new CorruptCrewDataException("set repeats an element");
             }
             return set;
+        } else if (raw == AssistFlags.class && legacyAssists) {
+            // V1 stores exactly these four bits. The compatibility constructor defaults the new three to false;
+            // reading the current record shape here would consume emergencyStop and the following task fields.
+            return new AssistFlags(in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readBoolean());
         } else if (raw.isRecord()) {
             RecordComponent[] components = raw.getRecordComponents();
             Class<?>[] types = new Class<?>[components.length];
             Object[] parts = new Object[components.length];
             for (int index = 0; index < components.length; index++) {
                 types[index] = components[index].getType();
-                parts[index] = read(in, components[index].getGenericType(), depth + 1);
+                parts[index] = read(in, components[index].getGenericType(), depth + 1, legacyAssists);
             }
             try {
                 Constructor<?> canonical = raw.getDeclaredConstructor(types);
@@ -229,7 +241,7 @@ final class RecordCodec {
             if (concrete == null) {
                 throw new CorruptCrewDataException("no " + raw.getSimpleName() + " named " + name);
             }
-            return read(in, concrete, depth + 1);
+            return read(in, concrete, depth + 1, legacyAssists);
         }
         throw new CorruptCrewDataException(type.getTypeName() + " is not a decodable shape");
     }

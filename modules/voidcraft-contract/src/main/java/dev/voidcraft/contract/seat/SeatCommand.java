@@ -84,6 +84,21 @@ public sealed interface SeatCommand {
         }
     }
 
+    /**
+     * Held fighter input through the same ship-local stick, with independent physical assists.
+     *
+     * @param stick bounded ship-local axes
+     * @param stabilization oppose angular velocity without levelling attitude
+     * @param velocityDamping oppose linear velocity
+     * @param brake ignore held axes and damp both velocities, preserving weight support
+     */
+    record FlightStick(Stick stick, boolean stabilization, boolean velocityDamping, boolean brake)
+            implements SeatCommand {
+        public FlightStick {
+            Objects.requireNonNull(stick, "stick");
+        }
+    }
+
     /** Designate one contact this seat holds, by the token its own report names it with. */
     record Designate(long contactToken) implements SeatCommand {
         public Designate {

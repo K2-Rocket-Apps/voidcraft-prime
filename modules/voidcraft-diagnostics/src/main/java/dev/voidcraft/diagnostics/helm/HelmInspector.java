@@ -1,6 +1,7 @@
 package dev.voidcraft.diagnostics.helm;
 
 import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
@@ -67,7 +68,8 @@ public final class HelmInspector {
                 authority.map(ControlAuthoritySnapshot::feasibleCount).orElse(0),
                 authority.map(ControlAuthoritySnapshot::excludedCount).orElse(0),
                 system.throttleOf(ship).permille(),
-                autopilotLine(system.autopilotOf(ship)));
+                autopilotLine(system.autopilotOf(ship)),
+                intent.assists());
     }
 
     /**
@@ -145,6 +147,7 @@ public final class HelmInspector {
      * @param excludedCount actuators removed before solving
      * @param throttlePermille the Helm throttle lever, in thousandths (Issue #283)
      * @param autopilot the autopilot phrase (Issue #283)
+     * @param assists the independent assists retained by the admitted intent (ADR-0140)
      */
     public record ShipInspection(
             ShipKey ship,
@@ -162,7 +165,8 @@ public final class HelmInspector {
             int feasibleCount,
             int excludedCount,
             int throttlePermille,
-            String autopilot) {
+            String autopilot,
+            AssistFlags assists) {
 
         public ShipInspection {
             Objects.requireNonNull(ship, "ship");
@@ -173,6 +177,7 @@ public final class HelmInspector {
             Objects.requireNonNull(outcome, "outcome");
             Objects.requireNonNull(residual, "residual");
             Objects.requireNonNull(autopilot, "autopilot");
+            Objects.requireNonNull(assists, "assists");
         }
     }
 }
