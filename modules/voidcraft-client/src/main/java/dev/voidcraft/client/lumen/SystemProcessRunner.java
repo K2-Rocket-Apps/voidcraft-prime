@@ -17,8 +17,10 @@ import java.util.concurrent.TimeUnit;
  * <p>The command goes to {@link ProcessBuilder} as a list and never through a shell, so nothing a player or a model
  * types can become a command. Standard output and standard error are each drained on a daemon thread into a buffer that
  * keeps only the last {@value #CAPTURE_LIMIT_BYTES} bytes: {@code llama-server} logs every request for as long as it
- * runs, and an unbounded capture would be a slow leak in a game left open all evening. Draining both pipes also stops a
- * chatty child blocking on a full pipe.
+ * runs, and an unbounded capture would be a slow leak in a game left open all evening. The first
+ * {@value #HEAD_LIMIT_BYTES} bytes of each are kept as well, so a server's startup log (where {@code llama-server} says
+ * which device it put the model on) survives however long it runs. Draining both pipes also stops a chatty child
+ * blocking on a full pipe.
  *
  * <p>Standard input is written on a daemon thread and then closed, so a child that never reads it cannot stall the
  * caller, and a child that reads to end of input (the credential tools) sees the end. With no input the pipe is closed
@@ -28,6 +30,12 @@ public final class SystemProcessRunner implements ProcessRunner {
 
     /** How much of each of standard output and standard error is kept: the most recent bytes. */
     public static final int CAPTURE_LIMIT_BYTES = 64 * 1024;
+
+    /**
+     * How much of the start of each of standard output and standard error is kept: {@code llama-server}'s startup log
+     * at {@code -lv 4} was 20 to 35 KB on b11840.
+     */
+    public static final int HEAD_LIMIT_BYTES = 128 * 1024;
 
     /** How long {@link Running#stop()} waits after asking politely before it kills. */
     public static final long STOP_GRACE_MILLIS = 2_000;
@@ -134,22 +142,25 @@ public final class SystemProcessRunner implements ProcessRunner {
         private final Process process;
         private final TailBuffer stdout = new TailBuffer(CAPTURE_LIMIT_BYTES);
         private final TailBuffer stderr = new TailBuffer(CAPTURE_LIMIT_BYTES);
+        private final HeadBuffer stdoutHead = new HeadBuffer(HEAD_LIMIT_BYTES);
+        private final HeadBuffer stderrHead = new HeadBuffer(HEAD_LIMIT_BYTES);
         private final Thread out;
         private final Thread err;
 
         SystemRunning(Process process) {
             this.process = process;
-            this.out = drainer(process.getInputStream(), stdout, "lumen-process-out-" + process.pid());
-            this.err = drainer(process.getErrorStream(), stderr, "lumen-process-err-" + process.pid());
+            this.out = drainer(process.getInputStream(), stdout, stdoutHead, "lumen-process-out-" + process.pid());
+            this.err = drainer(process.getErrorStream(), stderr, stderrHead, "lumen-process-err-" + process.pid());
         }
 
-        private static Thread drainer(InputStream stream, TailBuffer into, String name) {
+        private static Thread drainer(InputStream stream, TailBuffer into, HeadBuffer head, String name) {
             Thread thread = new Thread(() -> {
                 byte[] chunk = new byte[8_192];
                 try (InputStream in = stream) {
                     int read;
                     while ((read = in.read(chunk)) >= 0) {
                         into.append(chunk, read);
+                        head.append(chunk, read);
                     }
                 } catch (IOException ignored) {
                     // The pipe closed under us when the process was killed; what was read is kept.
@@ -188,6 +199,16 @@ public final class SystemProcessRunner implements ProcessRunner {
         }
 
         @Override
+        public String stdoutHead() {
+            return stdoutHead.text();
+        }
+
+        @Override
+        public String stderrHead() {
+            return stderrHead.text();
+        }
+
+        @Override
         public void stop() {
             if (!process.isAlive()) {
                 return;
@@ -207,6 +228,30 @@ public final class SystemProcessRunner implements ProcessRunner {
             } finally {
                 children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
             }
+        }
+    }
+
+    /** The first {@code capacity} bytes written to it; everything after them is dropped. */
+    static final class HeadBuffer {
+
+        private final byte[] bytes;
+        private int size;
+
+        HeadBuffer(int capacity) {
+            this.bytes = new byte[capacity];
+        }
+
+        synchronized void append(byte[] chunk, int length) {
+            int copied = Math.min(length, bytes.length - size);
+            if (copied > 0) {
+                System.arraycopy(chunk, 0, bytes, size, copied);
+                size += copied;
+            }
+        }
+
+        synchronized String text() {
+            // A cut through a multi-byte character at the end decodes to a replacement character, not an error.
+            return new String(bytes, 0, size, StandardCharsets.UTF_8);
         }
     }
 

@@ -2,6 +2,7 @@ package dev.voidcraft.client.lumen.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -48,35 +49,78 @@ class HardwareProfileTest {
     }
 
     @Test
-    @DisplayName("the most capable adapter in sysfs is named; connectors and virtual adapters are not")
+    @DisplayName("every adapter in sysfs is listed in card order; connectors and virtual adapters are not")
     void readsLinuxGpus() throws IOException {
         Path drm = temp.resolve("drm");
-        card(drm, "card0", "0x8086", null);
-        card(drm, "card1", "0x10de", null);
+        card(drm, "card0", "0x8086", "0x46a6", null);
+        card(drm, "card1", "0x10de", "0x2820", null);
         Files.createDirectories(drm.resolve("card1-DP-1"));
         Files.writeString(Files.createDirectories(drm.resolve("card1-DP-1")).resolve("status"), "connected\n");
         Path nvidia = temp.resolve("nvidia");
-        Files.createDirectories(nvidia.resolve("0000:01:00.0"));
-        Files.writeString(nvidia.resolve("0000:01:00.0").resolve("information"),
+        // The driver names each directory by PCI address ("0000:01:00.0"); a colon is not a legal file name on
+        // Windows, and the probe reads whatever directories are there, so the test names it without one.
+        Files.createDirectories(nvidia.resolve("0000-01-00.0"));
+        Files.writeString(nvidia.resolve("0000-01-00.0").resolve("information"),
                 "Model: \t\t NVIDIA GeForce RTX 4070\nIRQ:   \t\t 140\n");
-        Optional<HardwareProfile.Gpu> gpu = HardwareProfile.linuxGpu(drm, nvidia);
-        assertEquals(HardwareProfile.GpuVendor.NVIDIA, gpu.orElseThrow().vendor());
-        assertEquals("NVIDIA GeForce RTX 4070", gpu.get().name());
-        assertEquals(OptionalLong.empty(), gpu.get().memoryBytes(), "NVIDIA publishes no memory size in sysfs");
+        List<HardwareProfile.Gpu> gpus = HardwareProfile.linuxGpus(drm, nvidia);
+        assertEquals(2, gpus.size(), gpus.toString());
+        assertEquals(HardwareProfile.GpuVendor.INTEL, gpus.get(0).vendor());
+        assertEquals("8086:46a6", gpus.get(0).pciId());
+        HardwareProfile.Gpu geforce = gpus.get(1);
+        assertEquals(HardwareProfile.GpuVendor.NVIDIA, geforce.vendor());
+        assertEquals("NVIDIA GeForce RTX 4070", geforce.name());
+        assertEquals("10de:2820", geforce.pciId());
+        assertEquals(OptionalLong.empty(), geforce.memoryBytes(), "NVIDIA publishes no memory size in sysfs");
+        assertEquals(HardwareProfile.GpuKind.UNKNOWN, geforce.kind(), "sysfs does not say; the scan settles it");
 
         Path amd = temp.resolve("amd");
-        card(amd, "card0", "0x1002", "17163091968");
-        card(amd, "card1", "0x1af4", null);
-        HardwareProfile.Gpu radeon = HardwareProfile.linuxGpu(amd, temp.resolve("absent")).orElseThrow();
-        assertEquals(HardwareProfile.GpuVendor.AMD, radeon.vendor());
-        assertEquals(OptionalLong.of(17_163_091_968L), radeon.memoryBytes());
+        card(amd, "card0", "0x1002", "0x744c", "17163091968");
+        card(amd, "card1", "0x1af4", "0x1050", null);
+        List<HardwareProfile.Gpu> radeon = HardwareProfile.linuxGpus(amd, temp.resolve("absent"));
+        assertEquals(1, radeon.size(), "the virtio adapter is left out");
+        assertEquals(HardwareProfile.GpuVendor.AMD, radeon.get(0).vendor());
+        assertEquals(OptionalLong.of(17_163_091_968L), radeon.get(0).memoryBytes());
 
         Path virtualOnly = temp.resolve("vm");
-        card(virtualOnly, "card0", "0x1af4", null);
-        card(virtualOnly, "card1", "0x1234", null);
-        assertFalse(HardwareProfile.linuxGpu(virtualOnly, temp.resolve("absent")).isPresent(),
+        card(virtualOnly, "card0", "0x1af4", "0x1050", null);
+        card(virtualOnly, "card1", "0x1234", "0x1111", null);
+        assertTrue(HardwareProfile.linuxGpus(virtualOnly, temp.resolve("absent")).isEmpty(),
                 "a virtual adapter speeds nothing up");
-        assertFalse(HardwareProfile.linuxGpu(temp.resolve("no-drm"), temp.resolve("absent")).isPresent());
+        assertTrue(HardwareProfile.linuxGpus(temp.resolve("no-drm"), temp.resolve("absent")).isEmpty());
+    }
+
+    @Test
+    @DisplayName("PCI ids are read with or without 0x, and anything else is left unknown")
+    void pciIds() {
+        assertEquals("10de:2820", HardwareProfile.pciId("0x10de", "0x2820"));
+        assertEquals("10de:2820", HardwareProfile.pciId("10DE", "2820"));
+        assertEquals("1002:1900", HardwareProfile.pciId("0x1002", "0x1900"));
+        assertEquals("", HardwareProfile.pciId("0x10de", "nope"));
+        assertEquals(HardwareProfile.GpuVendor.NVIDIA, HardwareProfile.vendorOf("10de"));
+        assertNull(HardwareProfile.vendorOf("0x1414"), "Microsoft's basic display adapter is virtual");
+    }
+
+    @Test
+    @DisplayName("the summary names every adapter with its kind and memory, or says the scan has not run")
+    void summaryNamesEveryAdapter() {
+        HardwareProfile.Gpu geforce = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.NVIDIA,
+                "NVIDIA GeForce RTX 4070 Laptop GPU", HardwareProfile.GpuKind.DISCRETE, OptionalLong.of(8_585_740_288L),
+                OptionalLong.of(5_947L << 20), false, "617.14", HardwareProfile.VulkanSupport.EXPOSED, "10de:2820");
+        HardwareProfile.Gpu radeon = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD, "AMD Radeon(TM) Graphics",
+                HardwareProfile.GpuKind.INTEGRATED, OptionalLong.of(2_147_483_648L), OptionalLong.empty(), false,
+                "32.0.32015.7029", HardwareProfile.VulkanSupport.EXPOSED, "1002:1900");
+        HardwareProfile machine = new HardwareProfile(Optional.of(new Platform(Platform.Os.WINDOWS,
+                Platform.Arch.X64)), 16, OptionalLong.of(64L << 30), OptionalLong.empty(), OptionalLong.empty(),
+                4L << 30, List.of(geforce, radeon), new HardwareProfile.GpuScan(true, List.of()));
+        String summary = machine.summary();
+        assertTrue(summary.contains("NVIDIA GeForce RTX 4070 Laptop GPU (discrete, 8.0 GiB, 5.8 GiB free, driver"
+                + " 617.14)"), summary);
+        assertTrue(summary.contains("AMD Radeon(TM) Graphics (integrated, 2.0 GiB reserved from main memory, driver"
+                + " 32.0.32015.7029)"), summary);
+        HardwareProfile unscanned = machine.withGpus(List.of(), HardwareProfile.GpuScan.NOT_RUN);
+        assertTrue(unscanned.summary().endsWith("graphics not scanned yet"), unscanned.summary());
+        assertTrue(machine.withGpus(List.of(), new HardwareProfile.GpuScan(true, List.of())).summary()
+                .endsWith("no GPU could be read"));
     }
 
     @Test
@@ -86,9 +130,10 @@ class HardwareProfileTest {
         assertFalse(Files.exists(temp.resolve("a")), "reading the volume makes no directory");
     }
 
-    private static void card(Path drm, String name, String vendor, String vram) throws IOException {
+    private static void card(Path drm, String name, String vendor, String deviceId, String vram) throws IOException {
         Path device = Files.createDirectories(drm.resolve(name).resolve("device"));
         Files.writeString(device.resolve("vendor"), vendor + "\n");
+        Files.writeString(device.resolve("device"), deviceId + "\n");
         if (vram != null) {
             Files.writeString(device.resolve("mem_info_vram_total"), vram + "\n");
         }

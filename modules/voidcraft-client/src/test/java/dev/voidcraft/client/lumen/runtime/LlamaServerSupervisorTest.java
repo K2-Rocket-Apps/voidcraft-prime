@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -72,11 +73,70 @@ class LlamaServerSupervisorTest {
         LlamaServerSupervisor.Config config = config(8);
         assertEquals(List.of(EXE.toString(), "--host", "127.0.0.1", "--port", "41234", "--jinja", "-m",
                 MODEL.toString(), "--mmproj", PROJECTOR.toString(), "-c", "8192", "-t", "6", "--parallel", "1",
-                "--no-webui", "--offline", "--prio", "-1"), LlamaServerSupervisor.command(config, 41_234, 6));
+                "--no-webui", "--offline", "--prio", "-1", "-lv", "4"),
+                LlamaServerSupervisor.command(config, 41_234, 6));
         LlamaServerSupervisor.Config textOnly = LlamaServerSupervisor.Config.of(EXE, MODEL, Optional.empty(), 4_096, 4);
         assertEquals(List.of(EXE.toString(), "--host", "127.0.0.1", "--port", "1", "--jinja", "-m", MODEL.toString(),
-                "-c", "4096", "-t", "2", "--parallel", "1", "--no-webui", "--offline", "--prio", "-1"),
+                "-c", "4096", "-t", "2", "--parallel", "1", "--no-webui", "--offline", "--prio", "-1", "-lv", "4"),
                 LlamaServerSupervisor.command(textOnly, 1, 2));
+    }
+
+    @Test
+    @DisplayName("a GPU build is given --device and -ngl, the processor build neither, as b11840's --help names them")
+    void offloadFlags() {
+        LlamaServerSupervisor.Config base = LlamaServerSupervisor.Config.of(EXE, MODEL, Optional.empty(), 8_192, 16);
+        List<String> auto = LlamaServerSupervisor.command(base.withOffload(LlamaServerSupervisor.Offload.gpu(
+                Optional.of("Vulkan0"), OptionalInt.empty())), 1, 14);
+        assertEquals(List.of("-lv", "4", "--device", "Vulkan0", "-ngl", "auto"), auto.subList(auto.size() - 6,
+                auto.size()));
+        List<String> twenty = LlamaServerSupervisor.command(base.withOffload(LlamaServerSupervisor.Offload.gpu(
+                Optional.empty(), OptionalInt.of(20))), 1, 14);
+        assertEquals(List.of("-lv", "4", "-ngl", "20"), twenty.subList(twenty.size() - 4, twenty.size()),
+                "no --device: llama.cpp chooses, discrete before integrated");
+        List<String> processor = LlamaServerSupervisor.command(base.withOffload(
+                LlamaServerSupervisor.Offload.PROCESSOR), 1, 14);
+        assertEquals(List.of("--device", "none", "-ngl", "0"), processor.subList(processor.size() - 4,
+                processor.size()));
+        assertEquals(List.of(), LlamaServerSupervisor.Offload.NONE.arguments());
+        assertThrows(IllegalArgumentException.class, () -> new LlamaServerSupervisor.Offload(false,
+                Optional.of("Vulkan0"), OptionalInt.empty()), "the processor build has no device to name");
+        assertThrows(IllegalArgumentException.class, () -> LlamaServerSupervisor.Offload.gpu(
+                Optional.of("Vulkan0; rm -rf"), OptionalInt.empty()));
+        assertThrows(IllegalArgumentException.class, () -> LlamaServerSupervisor.Offload.gpu(Optional.empty(),
+                OptionalInt.of(1_000)));
+    }
+
+    @Test
+    @DisplayName("once ready, what the server said about its devices and layers is read from its startup log")
+    void readsTheStartupLog() throws Exception {
+        runner.factory = index -> FakeRunning.live().withStderr(LlamaStartupTest.ALL_ON_RTX);
+        assertTrue(supervisor(config(8)).startup().isEmpty(), "nothing is known before it starts");
+        supervisor.start(CancelToken.NONE);
+        LlamaStartup startup = supervisor.startup().orElseThrow();
+        assertTrue(startup.allLayersOnGpu());
+        assertEquals("NVIDIA GeForce RTX 4070 Laptop GPU (Vulkan0)", startup.deviceNames());
+    }
+
+    @Test
+    @DisplayName("--list-devices is run with the build's environment and read; a failure says why")
+    void listsDevices() throws Exception {
+        runner.factory = index -> FakeRunning.dead(0, "").withStdout("Available devices:\n"
+                + "  Vulkan0: NVIDIA GeForce RTX 4070 Laptop GPU (7948 MiB, 7180 MiB free)\n");
+        List<LlamaStartup.Device> devices = LlamaServerSupervisor.listDevices(runner, EXE,
+                Map.of("PATH", "C:\\lumen\\bin"), Duration.ofSeconds(5));
+        assertEquals(List.of(new LlamaStartup.Device("Vulkan0", "NVIDIA GeForce RTX 4070 Laptop GPU", 7948, 7180)),
+                devices);
+        ProcessRunner.Spec spec = runner.started.get(0);
+        assertEquals(List.of(EXE.toString(), "--list-devices"), spec.command());
+        assertEquals("C:\\lumen\\bin", spec.environment().get("PATH"));
+        runner.factory = index -> FakeRunning.dead(1, "ggml_vulkan: no devices");
+        IOException failed = assertThrows(IOException.class, () -> LlamaServerSupervisor.listDevices(runner, EXE,
+                Map.of(), Duration.ofSeconds(5)));
+        assertTrue(failed.getMessage().contains("exit code 1"), failed.getMessage());
+        runner.factory = index -> FakeRunning.live();
+        assertThrows(IOException.class, () -> LlamaServerSupervisor.listDevices(runner, EXE, Map.of(),
+                Duration.ofMillis(1)), "a hung listing is stopped");
+        assertFalse(runner.processes.get(runner.processes.size() - 1).alive());
     }
 
     @Test
@@ -325,6 +385,7 @@ class LlamaServerSupervisorTest {
         private volatile boolean alive;
         private volatile int exitCode;
         private volatile String stderr = "";
+        private volatile String stdout = "";
 
         static FakeRunning live() {
             FakeRunning running = new FakeRunning();
@@ -336,6 +397,16 @@ class LlamaServerSupervisorTest {
             FakeRunning running = new FakeRunning();
             running.crash(code, stderr);
             return running;
+        }
+
+        FakeRunning withStderr(String text) {
+            stderr = text;
+            return this;
+        }
+
+        FakeRunning withStdout(String text) {
+            stdout = text;
+            return this;
         }
 
         void crash(int code, String error) {
@@ -356,7 +427,7 @@ class LlamaServerSupervisorTest {
 
         @Override
         public String stdout() {
-            return "";
+            return stdout;
         }
 
         @Override

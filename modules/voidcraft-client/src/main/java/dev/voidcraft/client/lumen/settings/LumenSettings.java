@@ -82,17 +82,82 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
     }
 
     /**
+     * Where the local model runs (ADR-0136 D10): the recommendation's choice, or the player's override.
+     */
+    public enum Backend {
+        /** What the recommendation chose for this machine. */
+        AUTO,
+        /** The processor only, whatever GPU the machine has. */
+        CPU,
+        /** A GPU through llama.cpp's Vulkan build (Windows and Linux on x64). */
+        VULKAN,
+        /** Apple silicon's GPU through llama.cpp's Metal build (macOS on arm64). */
+        METAL
+    }
+
+    /**
      * @param model the catalog id of the local model
      * @param thinking whether it may think before answering (slower on a CPU)
      * @param threads threads it may use, 0 for the runtime's own choice
+     * @param backend where it runs: the recommendation's choice or an override
+     * @param device the GPU it runs on, by the name its driver gives it (such as {@code NVIDIA GeForce RTX 4070 Laptop
+     *     GPU}); {@code ""} for the recommendation's choice
+     * @param gpuLayers the layers put on the GPU, {@link #AUTO_LAYERS} for as many as its free memory holds
      */
-    public record Local(String model, boolean thinking, int threads) {
+    public record Local(String model, boolean thinking, int threads, Backend backend, String device, int gpuLayers) {
+
+        /** {@link #gpuLayers()}: as many layers as the GPU's free memory holds, decided by llama.cpp at launch. */
+        public static final int AUTO_LAYERS = -1;
+
+        /** The most layers a number may name. */
+        public static final int MAX_GPU_LAYERS = 999;
 
         public Local {
             model = Text.clean(model);
             if (threads < 0 || threads > 256) {
                 throw new IllegalArgumentException("threads must be 0 to 256");
             }
+            Objects.requireNonNull(backend, "backend");
+            device = Text.clean(device);
+            if (gpuLayers < AUTO_LAYERS || gpuLayers > MAX_GPU_LAYERS) {
+                throw new IllegalArgumentException("GPU layers must be " + AUTO_LAYERS + " (automatic) to "
+                        + MAX_GPU_LAYERS);
+            }
+        }
+
+        /** The settings as they were before the backend could be chosen: the recommendation decides. */
+        public Local(String model, boolean thinking, int threads) {
+            this(model, thinking, threads, Backend.AUTO, "", AUTO_LAYERS);
+        }
+
+        /** @return these settings with another model */
+        public Local withModel(String next) {
+            return new Local(next, thinking, threads, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with thinking on or off */
+        public Local withThinking(boolean next) {
+            return new Local(model, next, threads, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with another thread limit, 0 for the runtime's own */
+        public Local withThreads(int next) {
+            return new Local(model, thinking, next, backend, device, gpuLayers);
+        }
+
+        /** @return these settings with another backend */
+        public Local withBackend(Backend next) {
+            return new Local(model, thinking, threads, next, device, gpuLayers);
+        }
+
+        /** @return these settings with another GPU, {@code ""} for the recommendation's */
+        public Local withDevice(String next) {
+            return new Local(model, thinking, threads, backend, next, gpuLayers);
+        }
+
+        /** @return these settings with another layer count, {@link #AUTO_LAYERS} for automatic */
+        public Local withGpuLayers(int next) {
+            return new Local(model, thinking, threads, backend, device, next);
         }
     }
 

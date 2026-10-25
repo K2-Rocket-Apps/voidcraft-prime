@@ -56,6 +56,22 @@ public interface ProcessRunner {
         /** @return everything it wrote to standard error so far, bounded by the runner */
         String stderr();
 
+        /**
+         * @return the first bytes it wrote to standard output, bounded by the runner and kept however much it writes
+         *     after them; a runner that keeps only one buffer answers {@link #stdout()}
+         */
+        default String stdoutHead() {
+            return stdout();
+        }
+
+        /**
+         * @return the first bytes it wrote to standard error (a server's startup log), bounded by the runner and kept
+         *     however much it writes after them; a runner that keeps only one buffer answers {@link #stderr()}
+         */
+        default String stderrHead() {
+            return stderr();
+        }
+
         /** Ends it: politely, then forcibly. */
         void stop();
     }

@@ -134,6 +134,110 @@ public final class LumenServices {
          * @return a line describing its speed
          */
         CompletableFuture<String> benchmark();
+
+        /**
+         * One graphics adapter, as the settings screen lists it.
+         *
+         * @param name what its driver calls it; the value {@link LumenSettings.Local#device()} takes to choose it
+         * @param description its kind, memory, free memory, driver and whether Vulkan sees it, in one line
+         * @param used whether the recommendation runs the model on it
+         * @param reason why it is or is not used, such as "Vulkan, all layers on the GPU." or "not used: integrated,
+         *     it shares system memory, and the NVIDIA GeForce RTX 4070 Laptop GPU is faster."
+         */
+        record Adapter(String name, String description, boolean used, String reason) {
+
+            public Adapter {
+                Objects.requireNonNull(name, "name");
+                Objects.requireNonNull(description, "description");
+                Objects.requireNonNull(reason, "reason");
+            }
+        }
+
+        /**
+         * What the running model really is, read back from {@code llama-server}'s own startup log rather than from
+         * what was asked of it.
+         *
+         * @param state {@code stopped}, {@code starting}, {@code ready}, {@code restarting} or {@code failed}
+         * @param model the model it loaded: the catalog's name and the file's own name
+         * @param backend the build and how it is used: {@code processor build}, {@code Vulkan}, {@code Metal}, or a
+         *     GPU build kept on the processor
+         * @param device where its weights went, such as {@code NVIDIA GeForce RTX 4070 Laptop GPU (Vulkan0)} or
+         *     {@code processor}
+         * @param offload one line, such as {@code 43/43 layers on NVIDIA GeForce RTX 4070 Laptop GPU (Vulkan0), 3150
+         *     MiB of GPU memory}; {@code ""} until the server has loaded the model
+         * @param gpuLayers the layers on a GPU, -1 until known
+         * @param layers the model's layers, -1 until known
+         * @param speed the last benchmark, {@code ""} before one
+         * @param problem why a GPU that was asked for is not used, or only partly, why another build runs than the
+         *     one recommended, or why the server failed; {@code ""} when there is nothing to explain
+         */
+        record RunState(String state, String model, String backend, String device, String offload, int gpuLayers,
+                int layers, String speed, String problem) {
+
+            public RunState {
+                Objects.requireNonNull(state, "state");
+                Objects.requireNonNull(model, "model");
+                Objects.requireNonNull(backend, "backend");
+                Objects.requireNonNull(device, "device");
+                Objects.requireNonNull(offload, "offload");
+                Objects.requireNonNull(speed, "speed");
+                Objects.requireNonNull(problem, "problem");
+            }
+        }
+
+        /** @return the recommendation's headline, such as "Suggested: Gemma 4 E4B (4-bit) on the ... (Vulkan, ...)" */
+        default String advice() {
+            return "";
+        }
+
+        /** @return why the recommendation chose what it did, one sentence each */
+        default List<String> adviceReasons() {
+            return List.of();
+        }
+
+        /** @return every graphics adapter found, with what the recommendation decided for it */
+        default List<Adapter> adapters() {
+            return List.of();
+        }
+
+        /** @return what each source of the graphics scan said (Windows, nvidia-smi, vulkaninfo), one line each */
+        default List<String> scanNotes() {
+            return List.of();
+        }
+
+        /** @return whether the graphics scan is running; {@link #adapters()} and the advice change when it ends */
+        default boolean scanning() {
+            return false;
+        }
+
+        /** @return the graphics scan run again, done when it ends */
+        default CompletableFuture<Void> rescan() {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        /** @return the backends this platform can run, {@link LumenSettings.Backend#AUTO} first */
+        default List<LumenSettings.Backend> backends() {
+            return List.of(LumenSettings.Backend.AUTO, LumenSettings.Backend.CPU);
+        }
+
+        /** @return the GPUs that may be named in {@link LumenSettings.Local#device()} ({@code ""} means automatic) */
+        default List<String> devices() {
+            return List.of();
+        }
+
+        /**
+         * @param settings the local settings
+         * @return the plan id that downloads the {@code llama-server} build these settings need, when it is not
+         *     installed yet (pass it to {@link #plan}); empty when it is
+         */
+        default Optional<String> runtimePlan(LumenSettings.Local settings) {
+            return Optional.empty();
+        }
+
+        /** @return what the running model really is; {@link #status()} is the same in one line */
+        default RunState runState() {
+            return new RunState(status(), "", "", "", "", -1, -1, "", "");
+        }
     }
 
     /** Progress of long work. */

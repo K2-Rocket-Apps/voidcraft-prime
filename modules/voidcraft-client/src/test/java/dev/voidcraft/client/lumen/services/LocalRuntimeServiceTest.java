@@ -8,16 +8,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.lumen.CancelToken;
 import dev.voidcraft.client.lumen.LumenServices;
 import dev.voidcraft.client.lumen.ProcessRunner;
+import dev.voidcraft.client.lumen.runtime.GpuProbe;
+import dev.voidcraft.client.lumen.runtime.HardwareProfile;
 import dev.voidcraft.client.lumen.runtime.HttpTransport;
+import dev.voidcraft.client.lumen.runtime.LlamaStartup;
 import dev.voidcraft.client.lumen.runtime.ModelCatalog;
 import dev.voidcraft.client.lumen.runtime.Platform;
+import dev.voidcraft.client.lumen.runtime.Recommendation;
 import dev.voidcraft.client.lumen.runtime.SherpaFixture;
 import dev.voidcraft.client.lumen.runtime.SherpaInstall;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
+import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Assumptions;
@@ -39,7 +48,8 @@ class LocalRuntimeServiceTest {
     };
 
     private LocalRuntimeService service() {
-        return new LocalRuntimeService(gameDir, noProcesses, noNetwork);
+        // No graphics helper is found, so the scan starts no process either.
+        return new LocalRuntimeService(gameDir, noProcesses, noNetwork, GpuProbe.Tools.NONE);
     }
 
     @Test
@@ -155,6 +165,147 @@ class LocalRuntimeServiceTest {
         assertTrue(refused.getCause().getMessage().contains("not installed")
                 || refused.getCause().getMessage().contains("not downloaded"), refused.getCause().getMessage());
         assertFalse(runtime.hardware().isBlank());
+        assertEquals("stopped", runtime.runState().state());
+        runtime.shutdown();
+    }
+
+    // --------------------------------------------------------------------------------------------------------------
+    // GPU builds and the backend the player chose
+    // --------------------------------------------------------------------------------------------------------------
+
+    private static final Platform WINDOWS = new Platform(Platform.Os.WINDOWS, Platform.Arch.X64);
+    private static final ModelCatalog.RuntimeBuild CPU_BUILD = ModelCatalog.llamaBuild(WINDOWS,
+            ModelCatalog.Accelerator.CPU).orElseThrow();
+    private static final ModelCatalog.RuntimeBuild VULKAN_BUILD = ModelCatalog.llamaBuild(WINDOWS,
+            ModelCatalog.Accelerator.VULKAN).orElseThrow();
+    private static final String RTX = "NVIDIA GeForce RTX 4070 Laptop GPU";
+    private static final String RADEON = "AMD Radeon(TM) Graphics";
+
+    /** The recommendation for the RTX 4070 laptop, from the readings its scan made. */
+    private static Recommendation laptop() {
+        HardwareProfile.Gpu rtx = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.NVIDIA, RTX,
+                HardwareProfile.GpuKind.DISCRETE, OptionalLong.of(8_585_740_288L), OptionalLong.of(6_091L << 20),
+                false, "617.14", HardwareProfile.VulkanSupport.EXPOSED, "10de:2820");
+        HardwareProfile.Gpu radeon = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD, RADEON,
+                HardwareProfile.GpuKind.INTEGRATED, OptionalLong.of(2_147_483_648L), OptionalLong.empty(), false,
+                "32.0.32015.7029", HardwareProfile.VulkanSupport.EXPOSED, "1002:1900");
+        return ModelCatalog.recommend(new HardwareProfile(Optional.of(WINDOWS), 16, OptionalLong.of(64L << 30),
+                OptionalLong.of(40L << 30), OptionalLong.of(100L << 30), 4L << 30, List.of(rtx, radeon),
+                new HardwareProfile.GpuScan(true, List.of())));
+    }
+
+    private static LumenSettings.Local local(LumenSettings.Backend backend) {
+        return new LumenSettings.Local(ModelCatalog.GEMMA_4_E4B.id(), false, 0).withBackend(backend);
+    }
+
+    @Test
+    @DisplayName("automatic runs the recommended Vulkan build on the RTX even when the processor build is also here")
+    void automaticPrefersTheRecommendedGpuBuild() throws IOException {
+        LocalRuntimeService.Choice choice = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), laptop(),
+                WINDOWS, build -> true);
+        assertEquals(VULKAN_BUILD, choice.build(), "the processor build sorted first no longer wins");
+        assertTrue(choice.useGpu());
+        assertEquals(Optional.of(RTX), choice.deviceName());
+        assertFalse(choice.deviceChosenByPlayer());
+        assertTrue(choice.gpuLayers().isEmpty(), "automatic layers: -ngl auto");
+        assertTrue(choice.notes().isEmpty());
+    }
+
+    @Test
+    @DisplayName("with only the processor build here, automatic runs it and says what to download")
+    void automaticFallsBackAndSaysSo() throws IOException {
+        LocalRuntimeService.Choice choice = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), laptop(),
+                WINDOWS, Set.of(CPU_BUILD)::contains);
+        assertEquals(CPU_BUILD, choice.build());
+        assertFalse(choice.useGpu());
+        assertTrue(choice.notes().get(0).contains("plan runtime-vulkan"), choice.notes().toString());
+    }
+
+    @Test
+    @DisplayName("CPU runs the processor build, or keeps a GPU build off the GPU when it is the only one")
+    void cpuIsHonoured() throws IOException {
+        LocalRuntimeService.Choice both = LocalRuntimeService.choose(local(LumenSettings.Backend.CPU), laptop(),
+                WINDOWS, build -> true);
+        assertEquals(CPU_BUILD, both.build());
+        assertFalse(both.useGpu());
+        LocalRuntimeService.Choice vulkanOnly = LocalRuntimeService.choose(local(LumenSettings.Backend.CPU),
+                laptop(), WINDOWS, Set.of(VULKAN_BUILD)::contains);
+        assertEquals(VULKAN_BUILD, vulkanOnly.build());
+        assertFalse(vulkanOnly.useGpu(), "--device none -ngl 0");
+        assertTrue(vulkanOnly.notes().get(0).contains("--device none"));
+    }
+
+    @Test
+    @DisplayName("Vulkan with a named GPU and layer count is passed on; a missing build or an absent backend fails")
+    void vulkanIsHonoured() throws IOException {
+        LocalRuntimeService.Choice igpu = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                .withDevice(RADEON).withGpuLayers(20), laptop(), WINDOWS, build -> true);
+        assertEquals(VULKAN_BUILD, igpu.build());
+        assertEquals(Optional.of(RADEON), igpu.deviceName());
+        assertTrue(igpu.deviceChosenByPlayer());
+        assertEquals(20, igpu.gpuLayers().getAsInt());
+        IOException missing = assertThrows(IOException.class, () -> LocalRuntimeService.choose(
+                local(LumenSettings.Backend.VULKAN), laptop(), WINDOWS, Set.of(CPU_BUILD)::contains));
+        assertTrue(missing.getMessage().contains("plan runtime-vulkan"), missing.getMessage());
+        IOException metal = assertThrows(IOException.class, () -> LocalRuntimeService.choose(
+                local(LumenSettings.Backend.METAL), laptop(), WINDOWS, build -> true));
+        assertTrue(metal.getMessage().contains("publishes no Metal build for windows-x64"), metal.getMessage());
+        assertThrows(IOException.class, () -> LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO),
+                laptop(), WINDOWS, build -> false));
+    }
+
+    @Test
+    @DisplayName("a GPU is found among llama-server's devices by its driver's name; one the player named must be there")
+    void devicesAreResolvedByName() throws IOException {
+        List<LlamaStartup.Device> listed = List.of(new LlamaStartup.Device("Vulkan0", RTX, 7948, 7180),
+                new LlamaStartup.Device("Vulkan1", RADEON, 48958, 46510));
+        List<String> notes = new ArrayList<>();
+        LocalRuntimeService.Choice named = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                .withDevice("AMD Radeon Graphics"), laptop(), WINDOWS, build -> true);
+        assertEquals("Vulkan1", LocalRuntimeService.resolveDevice(named, listed, notes).orElseThrow().id(),
+                "trademark marks do not matter");
+        LocalRuntimeService.Choice gone = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                .withDevice("NVIDIA GeForce RTX 5090"), laptop(), WINDOWS, build -> true);
+        IOException refused = assertThrows(IOException.class, () -> LocalRuntimeService.resolveDevice(gone, listed,
+                notes));
+        assertTrue(refused.getMessage().contains("it lists: " + RTX + " (Vulkan0), " + RADEON + " (Vulkan1)"),
+                refused.getMessage());
+        LocalRuntimeService.Choice advised = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), laptop(),
+                WINDOWS, build -> true);
+        assertEquals(Optional.empty(), LocalRuntimeService.resolveDevice(advised, List.of(), notes),
+                "the recommendation's GPU not listed: llama.cpp chooses, and the status says so");
+        assertTrue(notes.get(0).contains("does not list the " + RTX), notes.toString());
+    }
+
+    @Test
+    @DisplayName("a language model's plan is its weights and the recommended build; a runtime plan is one build")
+    void plansFetchWhatRuns() throws Exception {
+        Assumptions.assumeTrue(Platform.current().flatMap(p -> ModelCatalog.llamaBuild(p,
+                ModelCatalog.Accelerator.CPU)).isPresent());
+        LocalRuntimeService runtime = service();
+        runtime.hardwareScan().get(30, TimeUnit.SECONDS);
+        List<String> names = runtime.plan(ModelCatalog.GEMMA_4_E4B.id()).stream()
+                .map(LumenServices.LocalRuntime.PlannedFile::name).toList();
+        assertTrue(names.contains("gemma-4-E4B-it-Q4_0.gguf"), names.toString());
+        assertTrue(names.stream().noneMatch(name -> name.startsWith("mmproj")),
+                "the projector is never loaded, so it is not downloaded: " + names);
+        assertEquals(1, names.stream().filter(name -> name.startsWith("llama-" + ModelCatalog.LLAMA_RELEASE))
+                .count(), names.toString());
+        String cpu = LocalRuntimeService.runtimePlanId(ModelCatalog.Accelerator.CPU);
+        assertEquals("runtime-cpu", cpu);
+        List<LumenServices.LocalRuntime.PlannedFile> runtimeOnly = runtime.plan(cpu);
+        assertEquals(1, runtimeOnly.size());
+        assertTrue(runtimeOnly.get(0).name().startsWith("llama-" + ModelCatalog.LLAMA_RELEASE + "-bin-"));
+        assertEquals(Optional.of(cpu), runtime.runtimePlan(local(LumenSettings.Backend.CPU)));
+        ModelCatalog.RuntimeBuild build = ModelCatalog.llamaBuild(Platform.current().orElseThrow(),
+                ModelCatalog.Accelerator.CPU).orElseThrow();
+        Path server = runtime.layout().program(build, "llama-server");
+        Files.createDirectories(server.getParent());
+        Files.writeString(server, "");
+        assertTrue(runtime.plan(cpu).isEmpty(), "an installed build is not fetched again");
+        assertEquals(Optional.empty(), runtime.runtimePlan(local(LumenSettings.Backend.CPU)));
+        assertTrue(runtime.backends().containsAll(List.of(LumenSettings.Backend.AUTO, LumenSettings.Backend.CPU)));
+        assertFalse(runtime.scanning());
         runtime.shutdown();
     }
 }
