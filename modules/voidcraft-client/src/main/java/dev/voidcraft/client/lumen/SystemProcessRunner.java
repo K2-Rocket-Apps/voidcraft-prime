@@ -209,6 +209,11 @@ public final class SystemProcessRunner implements ProcessRunner {
         }
 
         @Override
+        public java.util.OptionalLong pid() {
+            return java.util.OptionalLong.of(process.pid());
+        }
+
+        @Override
         public void stop() {
             if (!process.isAlive()) {
                 return;

@@ -51,8 +51,18 @@ import org.slf4j.LoggerFactory;
  * approves exactly the files they were shown. Archives are verified, unpacked into the runtime directory and then
  * deleted.
  *
- * <p><b>Cheap to show.</b> Planning for the screen looks only at whether a file is there at its published size;
- * downloading re-plans with full SHA-256 checks and refuses if anything would be fetched that the player was not shown.
+ * <p><b>Cheap to show, and honest.</b> Planning for the screen never hashes: a file at its published size counts as
+ * present when its {@code .verified} record matches it, or when a hash already made of it, at that size and
+ * modification time, passed. A file at its size with neither is hashed on a thread of its own, and one that fails its
+ * SHA-256 is planned as missing from then on, so it is shown, approved and replaced. Downloading re-plans with full
+ * SHA-256 checks and refuses if anything would be fetched that the player was not shown, and a start checks the
+ * model's weights before it loads them.
+ *
+ * <p><b>One start at a time.</b> Start and Stop act on the caller's thread: a start queued behind a download, a
+ * benchmark or another start is cancelled by a Stop pressed before it runs, and a second Start with the same settings
+ * while one is pending or loading joins it rather than loading the model twice. A {@code llama-server} left running
+ * by a game that ended without stopping it (a crash, a killed launcher) is recorded by process id and command and
+ * stopped at the next start, if it is still ours.
  *
  * <p><b>The graphics scan.</b> The first time the screen asks about this machine, {@link GpuProbe#scan} runs on a
  * thread of its own (its helpers are bounded, so it ends in seconds), and its result is kept until
@@ -116,6 +126,72 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     private long stops;
     /** What {@code llama-server --list-devices} last printed, for telling identical cards apart by id. */
     private volatile List<LlamaStartup.Device> lastListed = List.of();
+    /** The start that has not finished yet, and the settings it was asked with; guarded by {@link #startLock}. */
+    private CompletableFuture<Void> pendingStart;
+    private LumenSettings.Local pendingSettings;
+    private final ProcessTable processes;
+    private final ExecutorService verifier;
+    /** Each hashed file's verdict at the size and modification time it was hashed at. */
+    private final java.util.Map<Path, Verdict> verdicts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<Path> verifying = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** A file's SHA-256 verdict, valid while its size and modification time are these. */
+    private record Verdict(long size, long modified, boolean matches) {
+    }
+
+    /**
+     * The operating system's processes, as the leftover-server check reads and ends them; a seam so tests can name
+     * processes that are not there.
+     */
+    interface ProcessTable {
+
+        /** The real processes, through {@link ProcessHandle}. */
+        ProcessTable SYSTEM = new ProcessTable() {
+            @Override
+            public Optional<Running> find(long pid) {
+                return ProcessHandle.of(pid).filter(ProcessHandle::isAlive).map(handle -> new Running(
+                        handle.info().command().orElse(""),
+                        handle.info().startInstant().map(java.time.Instant::toEpochMilli).orElse(-1L)));
+            }
+
+            @Override
+            public void end(long pid) {
+                ProcessHandle.of(pid).ifPresent(handle -> {
+                    handle.destroy();
+                    try {
+                        handle.onExit().get(2, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException | TimeoutException stillThere) {
+                        // It did not leave politely.
+                    }
+                    if (handle.isAlive()) {
+                        handle.destroyForcibly();
+                    }
+                });
+            }
+        };
+
+        /**
+         * @param command its executable's path
+         * @param startMillis when it started, -1 when unknown
+         */
+        record Running(String command, long startMillis) {
+        }
+
+        /**
+         * @param pid a process id
+         * @return the process, when it is alive
+         */
+        Optional<Running> find(long pid);
+
+        /**
+         * Ends a process: politely, then forcibly.
+         *
+         * @param pid its id
+         */
+        void end(long pid);
+    }
 
     /**
      * @param gameDir the game directory
@@ -136,6 +212,12 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
 
     LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http,
             java.util.function.Supplier<GpuProbe.Tools> toolFinder) {
+        this(gameDir, runner, http, toolFinder, ProcessTable.SYSTEM);
+    }
+
+    LocalRuntimeService(Path gameDir, ProcessRunner runner, HttpTransport http,
+            java.util.function.Supplier<GpuProbe.Tools> toolFinder, ProcessTable processes) {
+        this.processes = Objects.requireNonNull(processes, "processes");
         this.gameDir = Objects.requireNonNull(gameDir, "gameDir");
         this.layout = RuntimeLayout.under(gameDir);
         this.runner = Objects.requireNonNull(runner, "runner");
@@ -143,6 +225,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         this.toolFinder = Objects.requireNonNull(toolFinder, "toolFinder");
         this.work = daemon("voidcraft-lumen-runtime");
         this.scanner = daemon("voidcraft-lumen-gpu-scan");
+        this.verifier = daemon("voidcraft-lumen-verify");
         this.hardware = HardwareProfile.probe(gameDir);
     }
 
@@ -325,7 +408,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     public List<PlannedFile> plan(String modelId) {
         List<PlannedFile> plan = new ArrayList<>();
         for (Wanted wanted : plannedFiles(modelId, recommendation())) {
-            if (!presentBySize(wanted)) {
+            if (!present(wanted)) {
                 plan.add(new PlannedFile(wanted.file().fileName(), wanted.file().host(), wanted.file().sizeBytes(),
                         wanted.file().licence()));
             }
@@ -355,8 +438,15 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         Set<String> shown = new LinkedHashSet<>();
         approved.forEach(file -> shown.add(file.name()));
         for (DownloadPlan.Item item : plan.toFetch()) {
+            // The plan hashed every file of its size: one it would fetch again failed its SHA-256, and is shown as
+            // missing from now on.
+            boolean damaged = Downloader.presence(item.file(), item.target()) != Downloader.Presence.MISSING;
+            if (damaged) {
+                remember(item.target(), false);
+            }
             if (!shown.contains(item.file().fileName())) {
-                throw new IOException(item.file().fileName() + " would be downloaded but was not in the plan you"
+                throw new IOException(item.file().fileName() + (damaged ? " is damaged (its SHA-256 does not match)"
+                        + " and would be downloaded again" : " would be downloaded") + ", but was not in the plan you"
                         + " approved; look at the plan again.");
             }
         }
@@ -414,26 +504,41 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         return report;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The start is decided here, on the caller's thread, and run on the runtime's own: a {@link #stop()} called
+     * after this returns cancels it however long it waits behind a download or a benchmark. A second start with the
+     * same settings while this one is pending or loading is this one; a start with other settings replaces it.
+     */
     @Override
     public CompletableFuture<Void> start(LumenSettings.Local settings) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                startServer(settings);
-            } catch (IOException failed) {
-                throw new java.util.concurrent.CompletionException(failed);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new java.util.concurrent.CompletionException(interrupted);
+        Objects.requireNonNull(settings, "settings");
+        synchronized (startLock) {
+            if (pendingStart != null && !pendingStart.isDone() && settings.equals(pendingSettings)) {
+                return pendingStart;
             }
-        }, work);
+            // Any earlier start that has not launched yet is superseded, as by a stop.
+            long ticket = ++stops;
+            CompletableFuture<Void> next = CompletableFuture.runAsync(() -> {
+                try {
+                    startServer(settings, ticket);
+                } catch (IOException failed) {
+                    throw new java.util.concurrent.CompletionException(failed);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new java.util.concurrent.CompletionException(interrupted);
+                }
+            }, work);
+            pendingStart = next;
+            pendingSettings = settings;
+            return next;
+        }
     }
 
-    private void startServer(LumenSettings.Local settings) throws IOException, InterruptedException {
-        stop();
-        long ticket;
-        synchronized (startLock) {
-            ticket = stops;
-        }
+    private void startServer(LumenSettings.Local settings, long ticket) throws IOException, InterruptedException {
+        throwIfStopped(ticket);
+        stopRunning();
         HardwareProfile machine = awaitScan(ticket);
         Recommendation advice = ModelCatalog.recommend(machine);
         Platform platform = machine.platform()
@@ -446,10 +551,23 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         if (!Files.exists(weights)) {
             throw new IOException(model.name() + " is not downloaded yet");
         }
+        ModelCatalog.CatalogFile weightsFile = model.file(model.weightsFile().orElseThrow()).orElseThrow();
+        if (!verifiedBeforeStart(weightsFile, weights)) {
+            throw new IOException(model.name() + "'s weights are damaged (their SHA-256 does not match the catalog's);"
+                    + " download the model again");
+        }
+        throwIfStopped(ticket);
         ModelCatalog.RuntimeBuild build = choice.build();
         Path executable = layout.program(build, "llama-server");
         java.util.Map<String, String> environment = build.platform().libraryEnvironment(layout.libraries(build));
         List<String> notes = new ArrayList<>(choice.notes());
+        endLeftoverServer(notes);
+        int most = LlamaServerSupervisor.defaultThreads(machine.logicalCores());
+        int threads = settings.threads() > 0 ? Math.min(settings.threads(), most) : most;
+        if (settings.threads() > most) {
+            notes.add("You set " + settings.threads() + " threads; at most " + most + " are used, leaving the game two"
+                    + " of this machine's " + machine.logicalCores() + ".");
+        }
         LlamaServerSupervisor.Offload offload = LlamaServerSupervisor.Offload.NONE;
         String device = "processor";
         if (build.accelerator() != ModelCatalog.Accelerator.CPU) {
@@ -466,9 +584,11 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                         : "llama.cpp's choice");
             }
         }
-        LlamaServerSupervisor.Config config = LlamaServerSupervisor.Config.of(executable, weights, Optional.empty(),
-                CONTEXT_TOKENS, machine.logicalCores()).withEnvironment(environment).withOffload(offload);
-        LlamaServerSupervisor started = new LlamaServerSupervisor(runner, http, config);
+        // The thread count is given at launch: setting it afterwards would load the model a second time.
+        LlamaServerSupervisor.Config config = new LlamaServerSupervisor.Config(executable, weights, Optional.empty(),
+                CONTEXT_TOKENS, threads, environment, LlamaServerSupervisor.DEFAULT_READY_TIMEOUT,
+                LlamaServerSupervisor.DEFAULT_MAX_RESTARTS, offload);
+        LlamaServerSupervisor started = new LlamaServerSupervisor(recording(executable), http, config);
         CancelToken token = new CancelToken();
         synchronized (startLock) {
             // A stop pressed while this start waited for the scan or the device list wins: nothing is launched.
@@ -479,8 +599,67 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
             launch = new Launch(model, build, choice.useGpu(), device, choice.gpuLayers(), notes);
         }
         started.start(token);
-        if (settings.threads() > 0) {
-            started.limitThreads(settings.threads());
+    }
+
+    /** @return where the running {@code llama-server}'s process id and command are kept, for the next start */
+    Path serverRecord() {
+        return layout.llamaBin().resolve("llama-server.pid");
+    }
+
+    /**
+     * @param executable the {@code llama-server} being launched
+     * @return a runner that records each launch's process id, start time and command in {@link #serverRecord()}
+     */
+    private ProcessRunner recording(Path executable) {
+        return spec -> {
+            ProcessRunner.Running running = runner.start(spec);
+            java.util.OptionalLong pid = running.pid();
+            if (pid.isPresent()) {
+                long started = processes.find(pid.getAsLong()).map(ProcessTable.Running::startMillis).orElse(-1L);
+                try {
+                    Files.createDirectories(serverRecord().getParent());
+                    Files.writeString(serverRecord(), pid.getAsLong() + " " + started + " "
+                            + executable.toAbsolutePath().normalize() + "\n", java.nio.charset.StandardCharsets.UTF_8);
+                } catch (IOException unwritable) {
+                    LOG.warn("could not record llama-server's process id: {}", unwritable.getMessage());
+                }
+            }
+            return running;
+        };
+    }
+
+    /**
+     * Ends a {@code llama-server} an earlier game left running, which holds GPU memory and a port, so the next
+     * {@code -ngl auto} would fit fewer layers. Only a process that is still the one recorded is ended: the same id,
+     * the same start time where it was known, and an executable inside this runtime's own directory.
+     *
+     * @param notes told what was ended
+     */
+    private void endLeftoverServer(List<String> notes) {
+        Path record = serverRecord();
+        if (!Files.isRegularFile(record)) {
+            return;
+        }
+        try {
+            String[] fields = Files.readString(record, java.nio.charset.StandardCharsets.UTF_8).strip().split(" ", 3);
+            if (fields.length == 3) {
+                long pid = Long.parseLong(fields[0]);
+                long started = Long.parseLong(fields[1]);
+                Path command = Path.of(fields[2]).toAbsolutePath().normalize();
+                Optional<ProcessTable.Running> found = processes.find(pid);
+                boolean ours = command.startsWith(layout.root().toAbsolutePath().normalize())
+                        && found.isPresent() && !found.get().command().isEmpty()
+                        && Path.of(found.get().command()).toAbsolutePath().normalize().equals(command)
+                        && (started < 0 || found.get().startMillis() < 0 || found.get().startMillis() == started);
+                if (ours) {
+                    processes.end(pid);
+                    notes.add("Stopped a llama-server an earlier game left running (process " + pid + ").");
+                    LOG.info("ended a leftover llama-server, process {} ({})", pid, command);
+                }
+            }
+            Files.deleteIfExists(record);
+        } catch (IOException | RuntimeException unreadable) {
+            LOG.warn("could not read the llama-server record {}: {}", record, unreadable.getMessage());
         }
     }
 
@@ -515,10 +694,17 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
      */
     @Override
     public void stop() {
+        synchronized (startLock) {
+            stops++;
+        }
+        stopRunning();
+    }
+
+    /** Stops the running server, if there is one, without touching a start that has not launched yet. */
+    private void stopRunning() {
         CancelToken token;
         LlamaServerSupervisor running;
         synchronized (startLock) {
-            stops++;
             token = serving;
             running = server;
             server = null;
@@ -526,6 +712,11 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         token.cancel();
         if (running != null) {
             running.stop();
+            try {
+                Files.deleteIfExists(serverRecord());
+            } catch (IOException unremovable) {
+                LOG.warn("could not remove the llama-server record: {}", unremovable.getMessage());
+            }
         }
     }
 
@@ -645,6 +836,7 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         stop();
         work.shutdownNow();
         scanner.shutdownNow();
+        verifier.shutdownNow();
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -799,8 +991,10 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
     /**
      * Finds the asked-for GPU among the devices {@code llama-server} lists:
      * <ol>
-     *   <li>by its id, such as {@code Vulkan1} (or {@code Vulkan1 (NVIDIA GeForce RTX 4070)}, as {@link #devices()}
-     *       offers two identical cards), which tells identical cards apart;</li>
+     *   <li>by its id, such as {@code Vulkan1}, which tells identical cards apart. Given as
+     *       {@code Vulkan1 (NVIDIA GeForce RTX 4070)}, as {@link #devices()} offers two identical cards, the card at
+     *       that id must still be the one named: after a card is changed or the devices are numbered differently, the
+     *       name decides, by the rules below, so the model never runs on another GPU without a word;</li>
      *   <li>by the driver's name, ignoring case and trademark marks; of two identical cards the one with the most
      *       memory free is taken, as the recommendation chose by free memory;</li>
      *   <li>only for a name the recommendation gave, and only when it is the one device that fits, by a name that
@@ -822,10 +1016,16 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
         String asked = choice.deviceName().get().strip();
         java.util.regex.Matcher byId = DEVICE_ID.matcher(asked);
         if (byId.matches()) {
+            Optional<String> named = byId.group(2) == null ? Optional.empty() : Optional.of(byId.group(2).strip()
+                    .replaceAll("^\\(|\\)$", "").strip());
             Optional<LlamaStartup.Device> found = listed.stream().filter(d -> d.id().equalsIgnoreCase(byId.group(1)))
-                    .findFirst();
+                    .filter(d -> named.isEmpty() || normalise(d.name()).equals(normalise(named.get()))).findFirst();
             if (found.isPresent()) {
                 return found;
+            }
+            if (named.isPresent()) {
+                // That id is now another card, or none: the name is what the player chose.
+                asked = named.get();
             }
         }
         String wanted = normalise(asked);
@@ -942,17 +1142,82 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                 .allMatch(program -> Files.isRegularFile(layout.program(build, program)));
     }
 
-    private boolean presentBySize(Wanted wanted) {
+    /**
+     * Whether a planned file is here, without hashing on the caller's thread (the screen's): its size and its
+     * {@code .verified} record, or a verdict already made of it at its size and modification time. A file of the
+     * right size with neither counts as here while it is hashed on the verifier's thread; if it fails, the next plan
+     * shows it missing.
+     */
+    private boolean present(Wanted wanted) {
         Path target = wanted.directory().resolve(wanted.file().fileName());
+        switch (Downloader.presence(wanted.file(), target)) {
+            case MISSING:
+                return false;
+            case VERIFIED:
+                return true;
+            default:
+                break;
+        }
+        Optional<Boolean> known = verdict(target);
+        if (known.isPresent()) {
+            return known.get();
+        }
+        if (verifying.add(target)) {
+            try {
+                verifier.execute(() -> {
+                    try {
+                        remember(target, Downloader.verify(wanted.file(), target, CancelToken.NONE));
+                    } catch (IOException | RuntimeException unreadable) {
+                        remember(target, false);
+                    } finally {
+                        verifying.remove(target);
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException shutDown) {
+                verifying.remove(target);
+            }
+        }
+        return true;
+    }
+
+    /** Checks a model's weights before a start loads them; hashes only when no record or verdict says. */
+    private boolean verifiedBeforeStart(ModelCatalog.CatalogFile file, Path target) throws IOException {
+        if (Downloader.presence(file, target) == Downloader.Presence.VERIFIED) {
+            return true;
+        }
+        Optional<Boolean> known = verdict(target);
+        if (known.isPresent()) {
+            return known.get();
+        }
+        boolean matches = Downloader.verify(file, target, CancelToken.NONE);
+        remember(target, matches);
+        return matches;
+    }
+
+    private Optional<Boolean> verdict(Path target) {
+        Verdict known = verdicts.get(target);
         try {
-            return Files.isRegularFile(target) && Files.size(target) == wanted.file().sizeBytes();
-        } catch (IOException unreadable) {
-            return false;
+            if (known != null && Files.size(target) == known.size()
+                    && Files.getLastModifiedTime(target).toMillis() == known.modified()) {
+                return Optional.of(known.matches());
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    private void remember(Path target, boolean matches) {
+        try {
+            verdicts.put(target, new Verdict(Files.size(target), Files.getLastModifiedTime(target).toMillis(),
+                    matches));
+        } catch (IOException | RuntimeException gone) {
+            verdicts.remove(target);
         }
     }
 
     private long missing(List<Wanted> wanted) {
-        return wanted.stream().filter(file -> !presentBySize(file)).mapToLong(file -> file.file().sizeBytes()).sum();
+        return wanted.stream().filter(file -> !present(file)).mapToLong(file -> file.file().sizeBytes()).sum();
     }
 
     private static List<Downloader.Wanted> toDownloader(List<Wanted> wanted) {
