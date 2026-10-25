@@ -66,11 +66,17 @@ from `main`, which has no Lumen code.
   The gate's own delay is 312 ms (was 712 ms) by trace; end-to-end A/B runs were too noisy under the other agents'
   builds to show it cleanly.
 
-## Not done
+## Follow-up after the merge into lumen/rework (7c56c9f0)
 
-- `checkFormat`, `checkArchitectureSources`, full `build` not run after the last edits.
-- docs/lumen.md voice sections and the AGENTS.md pointer for the dev seams not written yet.
+- docs/lumen.md voice sections, ADR-0139 Amendment 1 and the AGENTS.md pointer written.
+- Push-to-talk's silent-microphone headline is now "The microphone gives only silence: check Windows' input device,
+  its level and noise suppression.", only for a key held 1.5 s or more with every sample within 8 of zero
+  (`LocalVoiceTest.quietIsNotSilent` checks a quiet room is not flagged).
+- `checkFormat`: only the menu classes' long lines remain (ControlsPage, DownloadPlanRows, LumenCloudPage,
+  LumenVoicePage; not this part's files). `checkArchitectureSources`: clean. Lumen + computer tests: 367 run, 9 failed,
+  all the known Windows-only ones.
+
+## Still not done
+
 - No real spoken microphone test (the laptop mic gives near silence; see above). No Minecraft launch (as instructed).
-- The settings screen (not mine) still says "Hold B (rebindable) to talk." (LumenSettingsScreen line ~419) and does not
-  yet show `health()`, the preview's `Spoken` result, or the chime/acknowledgement toggles.
 - No independent review of this change.

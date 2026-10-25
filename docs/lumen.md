@@ -67,7 +67,9 @@ are still two computers.
 ## Talking to Lumen
 
 - **G** opens Lumen from anywhere aboard, or over any console without closing it.
-- **B** is push-to-talk, once you turn it on in Lumen's settings.
+- **I** is push-to-talk, once you turn it on in Lumen's Voice settings. It was **B** until Issue #526, but a seated
+  pilot's fire-group key has B too, and Minecraft gives one key to one binding. Minecraft saves every key, so a game
+  that already ran with B keeps it until you rebind it under Controls.
 - **"Lumen"** wakes it hands-free, once you turn on **Enable Wake Word** (see [The wake word](#the-wake-word)).
 - Both keys can be rebound under *Voidcraft: Lumen ship computer*.
 
@@ -120,6 +122,9 @@ history kept per server before ADR-0140 is not read: it cannot be told apart by 
 - **Voice**:
   - Spoken replies, push-to-talk, the voice, speed (0.5x to 2.0x), volume, subtitles and a preview.
   - **Enable Wake Word** (off by default), with its own download and a live status line.
+  - The activation **chime** and the spoken **acknowledgement** (both on by default; see
+    [The chime and the acknowledgement](#the-chime-and-the-acknowledgement)).
+  - The speech runtime's state, from its check before first use (see [The check before first use](#the-check-before-first-use)).
 - **General**:
   - The computer's name, how it addresses you, its tone, your standing instructions, alerts aloud, and keeping history.
 
@@ -173,13 +178,164 @@ times slower on a CPU.
 Speech recognition (Moonshine through sherpa-onnx) and speech synthesis (Kokoro through sherpa-onnx) run on your
 machine, outside the game. Only the transcript of what you said goes to your model; no audio leaves your machine.
 
+### Installing the speech runtime on Windows
+
+sherpa-onnx comes as two Python wheels: one with the programs and one with the libraries they load, `onnxruntime.dll`
+1.28 among them. A wheel is a zip, so Lumen unpacks it without Python. But unpacking a wheel is not installing it:
+pip puts both wheels' libraries in the same folder as the programs, and a plain unzip leaves them apart.
+
+On Windows that broke every voice feature (Issue #526):
+
+- Windows looks for a DLL in the program's own folder, then in `System32`, and only then on `PATH`.
+- Windows ML keeps an `onnxruntime.dll` 1.17 in `System32`.
+- So every sherpa-onnx program loaded 1.17, asked it for API version 28, was refused ("The requested API version
+  [28] is not available, only API versions [1, 17] are supported in this build"), and crashed.
+
+Lumen now does what pip does (`SherpaInstall`):
+
+- It copies the core wheel's three DLLs beside the programs, in `sherpa_onnx_bin-2.0.0.data/data/Scripts`.
+- It copies each one only if its bytes match the SHA-256 the wheel's own `RECORD` gives, and only if the wheel's
+  second copy, under `sherpa_onnx/lib`, is identical.
+- It copies under a temporary name, checks the copy, and then moves it into place.
+
+**An install made before the fix is repaired in place**, the next time voice is used: the libraries are already on
+disk, so nothing is downloaded. A library that does not match its record is refused, and the voice check names the
+file. Linux and macOS are unchanged: their loaders read `LD_LIBRARY_PATH` and `DYLD_LIBRARY_PATH` before their system
+directories.
+
+### The check before first use
+
+A downloaded model is not a working voice. So once a session, off the game's thread, before the first program runs,
+Lumen checks the runtime. It is started by the first use: the wake word turning on, push-to-talk, a spoken reply or
+a preview.
+
+1. It prepares the runtime: on Windows, the libraries beside the programs, as above.
+2. It runs `sherpa-onnx-version` (about 30 ms) and checks the ONNX Runtime the program reports. That program does not
+   crash on the wrong library; it prints `onnxruntime version : 1.17.1` and exits normally. So the version is the
+   evidence, not the exit code.
+3. When Kokoro is installed, it synthesizes one short line with your voice settings and requires it to be audible.
+   The line is the acknowledgement ("Yes?"), which is kept for the wake word.
+
+Its outcome is shown on the Voice page:
+
+| State | Meaning |
+|---|---|
+| Not checked yet (`UNCHECKED`) | Nothing has used voice this session. |
+| Checking (`CHECKING`) | The check is running. The wake word does not open the microphone, and push-to-talk and speech wait for it. |
+| Ready (`READY`) | The programs start, with the versions they reported (sherpa-onnx 2.0.0, ONNX Runtime 1.28.2), and Kokoro spoke. |
+| Missing (`MISSING`) | The runtime or a model is not downloaded. It is checked again, at most every 10 s, once files appear. |
+| Failed (`FAILED`) | It is here but does not work. The headline and detail say why. |
+
+After a failure, every use fails with the same cause, and nothing is run against a broken runtime. It is checked
+again when you press Preview, when you turn the wake word off and on, or when the Voice page asks for it
+(`Voice.checkHealth(true)`), as it should after a speech download.
+
+### The chime and the acknowledgement
+
+- **The chime.** When the wake word is heard, a short rising two-note computer chime plays at once, at your voice
+  volume. Push-to-talk plays it as the microphone opens. It is made in code, so there is no sound file and no licence.
+- **The acknowledgement.** When you say "Lumen" alone and then wait, Lumen answers "Yes?", or "Yes, Captain?" with
+  the persona's form of address, before you give the order. It is synthesized ahead of time for your voice, speed and
+  form of address, so it plays without delay. It is not said:
+  - when you have already started the order ("Lumen … raise shields");
+  - when it is not ready yet.
+- **Both are on by default**, and each has a setting.
+- **The wake word does not listen to either**, so neither can wake Lumen or become an order. Anything you say over
+  the acknowledgement, before it ends, is not heard; wait for it, or keep talking straight after the chime.
+
+### When voice goes wrong
+
+Every voice failure is one short line in Lumen's chat, with the whole technical detail (the program's own error
+output, the versions, what to do) folded under it, and the same in the game's log (`voidcraft/lumen/voice`). The same
+failure is reported once, not every time it recurs. Some of the lines:
+
+- "Voice recognition is unavailable: Windows loaded an incompatible onnxruntime.dll."
+- "Spoken replies are unavailable: the speech runtime crashed."
+- "The speech runtime is unavailable: a library the speech runtime needs is missing."
+- "The speech runtime is unavailable: the game folder's path is too long for Windows."
+  - Windows cannot start a program from a path over 259 characters.
+- "The microphone is unavailable: no microphone could be opened."
+- "Sound output is unavailable: no speaker could be opened."
+- **"The microphone gives only silence: check Windows' input device, its level and noise suppression."**
+  - This means push-to-talk was held for 1.5 s or more, and every sample the microphone delivered was within 8 of
+    zero, out of 32,768.
+  - A voice near a working microphone peaks in the thousands, and a quiet room's own noise in the tens. So this is a
+    muted microphone, the wrong input device, or a driver whose noise suppression removes everything.
+  - A shorter press is only "Push-to-talk heard nothing.", so changing your mind is not reported as a broken
+    microphone.
+  - The wake word does not say this in the chat, because a quiet room through noise suppression is also silent. After
+    a minute of it, its status line says the microphone has heard only silence.
+
+A preview reports **Played** only once its sound has reached the speaker. Otherwise it reports what went wrong, in the
+same words.
+
+### How fast it is
+
+Measured on 2026-10-24 on an HP Victus 16 (Ryzen 7 8845HS, Windows 11) with the live check below. The ranges are with
+the machine idle; with other builds running, each step took up to about half as long again.
+
+| Step | Time |
+|---|---|
+| Keyword spotter, one run (almost all of it loading the model) | 0.96–1.04 s |
+| Moonshine, one utterance | 1.12–1.30 s |
+| Kokoro, to the first sentence's audio | 2.6–3.0 s; later sentences are made while earlier ones play |
+| The chime, after "Lumen" ends | 1.2–1.5 s |
+| The acknowledgement, after "Lumen." ends | about 2.7 s |
+| An order taken, after its last word | 1.8–2.4 s |
+| The preview, to its first sentence | about 3.6 s, longer on the first press of a session, which includes the check |
+
+Since Issue #526 a short utterance is checked for the wake word after 300 ms of quiet instead of 700 ms
+([ADR-0139](decisions/0139-lumen-wake-word.md) Amendment 1), which brings the chime about 400 ms sooner. The spotter
+was measured on one thread and on two, and two were no faster, so it keeps one.
+
+### Testing voice without a microphone
+
+Two developer-only seams, both off unless set, let a harness drive the whole pipeline in a real client. Each logs a
+warning when it is on.
+
+- `-Dvoidcraft.lumen.dev.micWav=<file.wav>` replaces every microphone Lumen opens, push-to-talk's and the wake word's,
+  with that file.
+  - Each time a capture opens, the file plays from its start at real-time pace, then silence until it closes.
+  - It goes through `MicrophoneCapture`'s own line seam, resampled to the rate the capture asks for, so the detector,
+    spotter and recognizer get it exactly as they would get a microphone.
+  - The wake word opens its capture only after the runtime check passes, so the file starts then.
+- `-Dvoidcraft.lumen.dev.speakerTee=<directory>` writes every clip Lumen plays to that directory as well as playing it:
+  the chime, the acknowledgement, each sentence of a reply, the preview.
+  - The clips are WAVs at the volume they were played at, numbered in the order they started:
+    `lumen-0001-chime.wav`, `lumen-0002-acknowledgement.wav`, `lumen-0003-speech-1-0.wav`.
+  - A later session numbers on from the highest number already there.
+
+**The live check.** `LumenVoiceLiveCheck` runs the real programs, models, speaker and default microphone. It is
+tagged `live`, so `build` never runs it.
+
+```
+LUMEN_VOICE_GAME_DIR=<a copied game directory> ./gradlew lumenLiveEval --tests "*LumenVoiceLiveCheck"
+```
+
+It writes inside that directory (it repairs the runtime there, as the game would), so point it at a copy, never at a
+player's own instance. `LUMEN_VOICE_OUT` chooses where its clips go. It:
+
+1. repairs and re-checks the install;
+2. runs `sherpa-onnx-version`;
+3. times Kokoro, the keyword spotter (one thread and two) and Moonshine on "Lumen, raise shields.";
+4. plays the chime and a sentence on the default output at half volume;
+5. records the default microphone for a few seconds while the speaker plays. The recording is analysed in memory and
+   kept nowhere;
+6. drives the wake word through `LocalVoice` on the WAV-microphone seam: "Lumen, raise shields.", then "Lumen … raise
+   shields" with a short pause, then "Lumen." and a wait for the acknowledgement;
+7. presses Preview;
+8. runs the utterance gate before and after the early check.
+
 ## The wake word
 
-With **Enable Wake Word** on (Lumen's settings, Voice), you need not hold B. Aboard your ship, say **"Lumen"**:
+With **Enable Wake Word** on (Lumen's settings, Voice), you need not hold push-to-talk. Aboard your ship, say
+**"Lumen"**:
 
-- **"Lumen, raise shields."** The words after the name are the order, as if you had said them with push-to-talk.
-- **"Lumen."** On its own, the action bar says Lumen is listening, and whatever you say in the next six seconds is the
-  order. You need not wait for the prompt: "Lumen … raise shields", with a pause, works too.
+- **"Lumen, raise shields."** The chime plays as the name is heard. The words after the name are the order, as if you
+  had said them with push-to-talk.
+- **"Lumen."** On its own: the chime, then "Yes?" (see [The chime and the acknowledgement](#the-chime-and-the-acknowledgement)).
+  Whatever you say in the next six seconds after it is the order. You need not wait for the prompt: "Lumen … raise
+  shields", with a pause, works too.
 - **"OK, Lumen, …"** or **"Hey Lumen, …"** works too. The name must come first, after at most two such words.
 
 When it listens:
@@ -209,7 +365,8 @@ have them yet. Turning the setting on shows the files on the Voice tab, and noth
 - **Turning it off.** The microphone closes within a tick, and anything heard but not yet acted on is dropped.
 
 **What it costs.** Nothing in silence. Each sentence it checks costs about a second of one processor core, at most
-one at a time and at least 1.5 seconds apart.
+one at a time and at least 1.5 seconds apart. A sentence whose start was checked at a pause and turned out not to be
+the name ("Okay … Lumen, set course") is checked once more, whole, when it ends.
 
 The wake word is always "Lumen", even if you rename the computer.
 
@@ -341,7 +498,15 @@ fit-out's scope.
   - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
     downloads, the credential stores against fake processes, and voice against fake audio.
   - The wake word ([ADR-0139](decisions/0139-lumen-wake-word.md)): `WakeWordTest`, `UtteranceDetectorTest`,
-    `SherpaKeywordSpotterTest` and `WakeWordListenerTest`.
+    `SherpaKeywordSpotterTest` and `WakeWordListenerTest`. Its Amendment 1 is covered there too: the cues, the early
+    check and its second look, the window judged by the speech's start, the order begun while the name was checked.
+  - The voice on Windows (Issue #526):
+    - `SherpaInstallTest`: an old install repaired in place, a damaged library refused, Linux left alone.
+    - `SherpaRuntimeCheckTest`: `System32`'s 1.17 refused by its version.
+    - `VoiceProblemTest`: each failure's words.
+    - `LocalVoiceTest`: the check, a failed runtime failing every use with its cause, reported once; a preview
+      reported only after its sound reached the speaker; the silent microphone and no false alarm for a quiet room.
+    - `ChimeTest`, `DevAudioTest`, and `VoidcraftKeyDefaultsTest` (no two default keys alike).
 - **By hand, against the real programs** (ADR-0139 D5): the real keyword spotter and Moonshine on 36 utterances in
   four Kokoro voices, clean and with noise added, to choose the keyword's boost and threshold. 21 of 24 wake words
   were heard, and every false wake was "luminous", which the transcript check refuses.
@@ -399,6 +564,25 @@ fit-out's scope.
 
   - **A tool call.** One request with an OpenAI-style `tools` array came back as a structured `tool_calls` entry.
   - **Privacy.** A request without the launch's key was refused (HTTP 401). The log at `-lv 4` held no prompt text.
+- **Live voice on Windows** (Issue #526, not part of `build`):
+  - **How it was run.** `LumenVoiceLiveCheck` (see [Testing voice without a microphone](#testing-voice-without-a-microphone)),
+    on 2026-10-24, on the same laptop. It ran against a copy of the owner's own install, unpacked the old way by
+    Lumen's setup, and the owner's downloaded models.
+  - **Before the fix.** `sherpa-onnx-version` printed ONNX Runtime 1.17.1, and Kokoro crashed with the API 28
+    refusal, exit -1073741819: the owner's failure, reproduced.
+  - **The repair.** It copied the three DLLs in 251 ms with nothing downloaded, and the next check found it ready.
+    The version program then reported 1.28.2.
+  - **The programs.**
+    - Kokoro spoke "Lumen, raise shields." audibly, with no espeak data (its lexicons are enough).
+    - The keyword spotter heard LUMEN in it.
+    - Moonshine wrote "Lumen rays shields".
+  - **Output.** The chime and a sentence played on the default output device, and each line reported played.
+  - **The wake word**, on the WAV-microphone seam with Kokoro's voice:
+    - all three ways of saying the order were taken;
+    - the acknowledgement came only when "Lumen." was said and then left alone;
+    - the speaker tee caught the chimes and the acknowledgement.
+  - **Preview.** It reported played.
+  - The times are in [How fast it is](#how-fast-it-is).
 
 What has **not** been verified:
 
@@ -409,7 +593,17 @@ What has **not** been verified:
   - the wake word, its Voice tab and its hand-over to push-to-talk.
 - On a real machine's credential store: macOS Keychain, Secret Service and Windows DPAPI were exercised only through
   fake processes.
-- Against a real microphone or speaker, including the wake word's real-world rate of missed and false wakes.
+- **No person has spoken to Lumen yet.** Every wake word and order above came from Kokoro's voice in a WAV file.
+  - On the laptop the checks ran on, the default microphone ("Microphone Array (AMD Audio Device)") delivered near
+    digital silence in every format: peaks of 1 or 2 out of 32,768, even while its own speaker played a sentence
+    beside it, with Windows reporting the device unmuted at full volume.
+  - So speaker-to-microphone tests were not possible, and the microphone's real behaviour with a voice is unknown. The
+    likely causes are the driver's noise suppression or echo cancellation, or a hardware mute. The silent-microphone
+    message above exists for this case.
+  - Also not measured: the wake word's real-world rate of missed and false wakes, how a real echo of the chime affects
+    Moonshine, and how often a player starts talking over the acknowledgement.
+- The Voice page drawn with the runtime's state, the preview's result and the chime and acknowledgement settings.
+  Another part of Issue #526 owns that page.
 - A GPU on Linux or macOS, an Intel or discrete AMD GPU, or Gemma 4 12B on any GPU: the GPU runs above were on one
   Windows laptop, with E2B and E4B only.
 - How a model on the GPU that draws the game affects the game's frame time.

@@ -323,6 +323,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0139](docs/decisions/0139-lumen-wake-word.md)) listens for "Lumen" with sherpa-onnx's keyword spotter, on the
   player's machine and only aboard a ship whose computer works, and confirms it with Moonshine's transcript
   (`WakeWordListener`). See [`docs/lumen.md`](docs/lumen.md).
+- **Lumen's voice, without a person at the microphone** (Issue #526): `-Dvoidcraft.lumen.dev.micWav=<file.wav>` makes
+  every microphone Lumen opens hear that WAV at real-time pace, then silence, and `-Dvoidcraft.lumen.dev.speakerTee=<dir>`
+  also writes every clip it plays (chime, acknowledgement, reply sentences, preview) there as numbered WAVs; both are off
+  unless set and log a warning when on. `LUMEN_VOICE_GAME_DIR=<a copied game dir> ./gradlew lumenLiveEval --tests
+  "*LumenVoiceLiveCheck"` (not part of `build`; it repairs the runtime in that directory, so never a player's own) runs
+  the real sherpa-onnx programs, models, speaker and default microphone, and times every step. On Windows the speech
+  runtime's DLLs are put beside its programs (`SherpaInstall`), and `LocalVoice` checks the runtime once a session
+  before first use. See [`docs/lumen.md`](docs/lumen.md) ("Testing voice without a microphone").
 - **Hull silhouettes** ([ADR-0134](docs/decisions/0134-hull-silhouette-knowledge-field.md), milestone M-E): a contact
   classified at `BETTER` or `DEEP` may be sent its exterior-only voxel shell on `voidcraft:hull_silhouette`, gated by the
   `HULL_SILHOUETTE` knowledge field. The shell is built on demand by `HullSilhouetteService` (budgeted section reads)

@@ -23,7 +23,8 @@ class VoiceProblemTest {
     void incompatibleLibrary() {
         VoiceProblem problem = VoiceProblem.of(VoiceProblem.Stage.WAKE_WORD, new CompletionException(
                 new SherpaProcess.ProgramFailedException("the wake-word spotter", 0xC0000005, REFUSAL))).orElseThrow();
-        assertEquals("The wake word is unavailable: Windows loaded an incompatible onnxruntime.dll.", problem.headline());
+        assertEquals("The wake word is unavailable: Windows loaded an incompatible onnxruntime.dll.",
+                problem.headline());
         assertTrue(problem.detail().contains("API version 28"), problem.detail());
         assertTrue(problem.detail().contains("version 1.17.1"), problem.detail());
         assertTrue(problem.detail().contains("System32"), problem.detail());
@@ -80,13 +81,16 @@ class VoiceProblemTest {
     }
 
     @Test
-    @DisplayName("a microphone that hears only digital silence is said to be perhaps muted, wherever it is noticed")
+    @DisplayName("a microphone that gives only digital silence says where to look, wherever it is noticed")
     void silentMicrophone() {
         VoiceProblem problem = VoiceProblem.of(VoiceProblem.Stage.RECOGNITION,
                 new VoiceProblem.SilentMicrophoneException(2_400)).orElseThrow();
         assertEquals(VoiceProblem.Stage.MICROPHONE, problem.stage());
-        assertEquals("The microphone hears only silence: it may be muted.", problem.headline());
-        assertTrue(problem.detail().contains("2.4 s") && problem.detail().contains("microphone-mute key"),
+        assertEquals("The microphone gives only silence: check Windows' input device, its level and noise"
+                + " suppression.", problem.headline());
+        assertTrue(problem.headline().length() < 100, "one short line for the chat");
+        assertTrue(problem.detail().contains("2.4 s") && problem.detail().contains("microphone-mute key")
+                && problem.detail().contains("noise suppression") && problem.detail().contains("Sound > Input"),
                 problem.detail());
         assertEquals("The microphone is unavailable: no microphone could be opened.", VoiceProblem.of(
                 VoiceProblem.Stage.MICROPHONE, "no microphone opened at 16, 44.1 or 48 kHz").headline());

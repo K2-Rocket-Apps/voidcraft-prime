@@ -370,7 +370,8 @@ public final class WakeWordListener {
         }
         if (loudestSinceOpened <= VoiceProblem.SILENT_PEAK && now - openedAt >= SILENT_MICROPHONE_MILLIS) {
             return "listening; the microphone has heard only silence for " + (now - openedAt) / 1000
-                    + " s (if you have been talking, it is muted)" + counts;
+                    + " s (if you have been talking, check Windows' input device and its noise suppression)"
+                    + counts;
         }
         if (job != null) {
             return (job.transcribing ? "transcribing" : "checking for the wake word") + counts;
