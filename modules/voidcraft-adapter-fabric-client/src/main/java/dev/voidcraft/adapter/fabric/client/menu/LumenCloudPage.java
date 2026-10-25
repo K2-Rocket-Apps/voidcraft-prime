@@ -21,8 +21,6 @@ import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Lumen's Cloud AI page (ADR-0136 D10, D11): the provider (Gemini, OpenRouter, or the player's own OpenAI-compatible
@@ -51,6 +49,8 @@ final class LumenCloudPage implements MenuPage {
     private HoloTextField model;
     private HoloTextField url;
     private HoloTextField key;
+    /** The account the key field was built for. */
+    private String keyAccount = "";
     private volatile Component testLine = Component.empty();
     private volatile int testArgb = MenuForm.NOTE;
     private volatile boolean testing;
@@ -106,13 +106,13 @@ final class LumenCloudPage implements MenuPage {
             }
         });
         form.card(Component.translatable("screen.voidcraft.menu.cloud.card.key"), () -> {
-            key = form.row(Component.translatable("screen.voidcraft.lumen_settings.key"), box -> {
-                HoloTextField field = MenuPage.field(form.font(), box, 512, "",
-                        Component.translatable("screen.voidcraft.menu.cloud.key.hint"));
-                field.setFormatter((text, cursor) -> FormattedCharSequence.forward("*".repeat(text.length()),
-                        Style.EMPTY));
-                return field;
-            });
+            // A key typed and not yet saved survives the page being built again (a resize, a switch), but never moves
+            // to another provider's field.
+            String typed = key != null && account.equals(keyAccount) ? key.getValue() : "";
+            keyAccount = account;
+            key = form.row(Component.translatable("screen.voidcraft.lumen_settings.key"), box -> MenuPage.field(
+                    form.font(), box, 512, typed, Component.translatable("screen.voidcraft.menu.cloud.key.hint"))
+                    .secret());
             form.keys(null,
                     box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.cloud.key.save"),
                             Component.translatable("screen.voidcraft.menu.cloud.key.save.hint"), 0x7CE38B,

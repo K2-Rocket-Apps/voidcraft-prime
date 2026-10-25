@@ -62,6 +62,31 @@ Branch `worktree-agent-a15f1355394271780`, rebased on `lumen/rework` 00329dc1 (n
   1945 tests, 9 failed, all the known Windows-only ones (ArchivesTest, CredentialStoresTest x2, MacKeychainStoreTest
   x3, SecretToolStoreTest x3).
 
+## Third pass (on lumen/rework 1cc4f591, review findings)
+
+- Secret field: `HoloTextField.secret()` masks with `*`, narrates "<label> edit box: N characters, hidden"
+  (`screen.voidcraft.menu.secret.narration`), and copy/cut never reach the clipboard (`keyPressed` swallows copy, cut
+  only deletes; `getHighlighted()` is empty). Paste works. The Cloud page's key field uses it, and a key typed but not
+  saved survives the page being rebuilt for the same provider only.
+- Resize: `VoidcraftMenuScreen.repositionElements()` is `rebuild()`, so F11/window/GUI-scale changes keep what was
+  typed, the focus and the scroll.
+- Sliders: `HoloSlider` hands its value on only when let go of (mouse release, the screen's `mouseReleased` for a
+  release off the track, arrow key lifted, another control taking focus, rebuild/close via `settle()`), so a drag is
+  one save. The Local page's Stop runs `LocalRuntimeService.stop()` on its own daemon thread.
+- History: turning Keep history off (on the transition, not every save) deletes all of the profile's history, in a
+  world or at the title screen, under the profile UUID, its offline UUID and the in-world UUID:
+  `HistoryStore.deleteAll` removes `<uuid>/<server>/<computer>.json`, the legacy `<uuid>/<server>.json`, `.json.tmp`,
+  and emptied folders, never following links. A launch with history off sweeps the same. `Histories` reads and writes
+  nothing while it is off. `HistoryStoreTest` covers it.
+- Adoption: `ProfileSettingsFile` writes the adopted settings anew via `adopted()`: no cloud consent, CLOUD mode falls
+  back to the default, no persona notes, no custom URL (it may carry credentials); everything else carried.
+- Voice preview: an exceptional completion shows "The sample could not be played." with no class name; the cause goes to
+  the log.
+- Witness `checks` phase (`--phases menu,checks`): history-forgotten, secret-copy, secret-narration, secret-kept,
+  typed-kept, slider-drag, slider-release, all PASS in `build/reports/lumen-ui-pass3/report.txt` (the first run caught
+  vanilla's `setFocused` dropping and retaking focus on a click, which committed the click's value: focus loss is now
+  judged by the screen, not the slider).
+
 ## Commands run
 
 - `.\gradlew.bat classes clientClasses --dependency-verification=lenient --console=plain` (compiles)

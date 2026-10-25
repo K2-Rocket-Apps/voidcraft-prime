@@ -6,10 +6,15 @@ launch files, with no other Gradle process using the outputs. This script never 
 temporary witness (verification/lumen-ui/LumenUiWitness.java.txt) against the pinned runClient classpath into the
 GENERATED client classes, adds its entrypoint to the GENERATED fabric.mod.json, and restores both on exit.
 
-Two launches share one game directory under --out, never the repository's run/ folder:
+Each phase is a launch, and they share one game directory under --out, never the repository's run/ folder:
 
   menu   no world: the title screen with the Voidcraft key at each size, the real key pressed, and every menu page
          at each size, scrolled through and audited; the computer's name typed on the General page and saved.
+  checks no world (not run unless named): what a frame cannot show, judged in the client. Turning Keep history off at
+         the title screen deletes the profile's conversations, per ship and the old per-server files; the Cloud
+         page's key field narrates only its length and gives nothing to copy; text typed and not entered survives a
+         resize (the key on Cloud, the name on General); a Voice slider dragged and let go of off its track saves
+         once, on release, and not while it is held.
   world  a superflat world: /voidcraftdev space go, /voidcraftdev ship spawn endeavour, the player walked to her
          Computer Station and right-clicking it; typed orders, the consoles panel's Take key, a line opened, the G
          overlay, and the pause menu with its Voidcraft key, at each size. The second launch has a fresh offline
@@ -251,6 +256,37 @@ def main():
             check("a name typed on the title screen's menu is saved", saved, ", ".join(file.name for file in files))
             client.stop()
             check("menu client exits", client.process.poll() is not None)
+
+        if "checks" in phases:
+            client = launch("checks")
+
+            def verdicts(command, names, settle=0.3):
+                start = client.control(command, settle)
+                for name in names:
+                    found = re.search(r"LUMENUI CHECK " + re.escape(name) + r" (PASS|FAIL) (.*)",
+                                      text(client.log)[start:])
+                    check(name, found is not None and found.group(1) == "PASS",
+                          found.group(2) if found else "no verdict")
+
+            # The witness's own string, never a real key: the checks prove it is never narrated or copyable.
+            secret = "witness-not-a-key-0123456789"
+            client.control("size {} {} {}".format(*OWNER), 1.0)
+            client.control("title", 2.0)
+            verdicts("check history", ["history-forgotten"])
+            client.control("menu LUMEN_CLOUD", 1.0)
+            verdicts("check secret " + secret, ["secret-copy", "secret-narration"])
+            client.control("size 1280 720 2", 2.5)
+            verdicts("check secret-kept " + str(len(secret)), ["secret-kept"])
+            captured(client, "checks-cloud-resized-1280x720@2")
+            client.control("page LUMEN_GENERAL", 0.6)
+            client.control("check fill Vega", 0.2)
+            client.control("size {} {} {}".format(*OWNER), 2.5)
+            verdicts("check field Vega", ["typed-kept"])
+            client.control("page LUMEN_VOICE", 0.6)
+            verdicts("check slider", ["slider-drag", "slider-release"])
+            captured(client, "checks-voice-after-slider-" + tag(OWNER))
+            client.stop()
+            check("checks client exits", client.process.poll() is not None)
 
         if "world" in phases:
             client = launch("world")

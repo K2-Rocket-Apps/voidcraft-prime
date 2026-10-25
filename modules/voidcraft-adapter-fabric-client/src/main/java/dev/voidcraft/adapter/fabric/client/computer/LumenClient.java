@@ -20,12 +20,15 @@ import dev.voidcraft.model.computer.LumenToolStatus;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
@@ -173,32 +176,68 @@ public final class LumenClient {
     private synchronized LumenSettings loadSettings() {
         if (settings == null) {
             Path config = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-lumen");
-            UUID profile = Minecraft.getInstance().getUser().getProfileId();
-            if (profile == null) {
-                String name = Minecraft.getInstance().getUser().getName();
-                profile = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
-            }
-            settingsFile = ProfileSettingsFile.locate(config, profile);
+            settingsFile = ProfileSettingsFile.locate(config, profile());
             settingsStore = new LumenSettingsStore(settingsFile);
-            settings = settingsStore.load();
+            LumenSettings loaded = settingsStore.load();
+            settings = loaded;
+            if (!loaded.keepHistory()) {
+                // History is off: anything still kept (by an older build, or a deletion that failed) goes now.
+                forgetHistory();
+            }
         }
         return settings;
     }
 
+    /** The Minecraft profile the game was started with, or the offline UUID its name gives when it has none. */
+    private static UUID profile() {
+        UUID profile = Minecraft.getInstance().getUser().getProfileId();
+        return profile != null ? profile : offline(Minecraft.getInstance().getUser().getName());
+    }
+
+    private static UUID offline(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Path historyDirectory() {
+        return FabricLoader.getInstance().getGameDir().resolve("voidcraft").resolve("lumen").resolve("history");
+    }
+
     /**
-     * Saves and uses new settings.
+     * Deletes every conversation this profile kept on this machine, in a world or at the title screen alike: under the
+     * profile's UUID, the offline UUID its name gives (an offline-mode server's), and the UUID the server gave the
+     * player in the world they are in, which may be neither.
+     */
+    private void forgetHistory() {
+        Set<UUID> players = new LinkedHashSet<>();
+        players.add(profile());
+        players.add(offline(Minecraft.getInstance().getUser().getName()));
+        Histories open = histories;
+        if (open != null) {
+            players.add(open.player);
+        }
+        for (UUID player : players) {
+            try {
+                HistoryStore.deleteAll(historyDirectory(), player);
+            } catch (IOException | RuntimeException undeletable) {
+                LOG.warn("could not delete a ship computer conversation: {}", undeletable.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Saves and uses new settings. Turning history off deletes every conversation kept, rather than keeping it to come
+     * back when it is turned on again; from then on nothing is written until it is turned on.
      *
      * @param next the settings
      */
     public void saveSettings(LumenSettings next) {
-        settings();
+        LumenSettings before = settings();
         settings = next;
         if (controller != null) {
             controller.useSettings(next);
         }
-        if (!next.keepHistory() && histories != null) {
-            // Turning history off forgets it, rather than keeping it to come back when it is turned on again.
-            histories.deleteAll();
+        if (before.keepHistory() && !next.keepHistory()) {
+            forgetHistory();
         }
         if (settingsStore != null) {
             try {
@@ -215,8 +254,8 @@ public final class LumenClient {
         if (client.player == null) {
             return;
         }
-        histories = new Histories(FabricLoader.getInstance().getGameDir().resolve("voidcraft").resolve("lumen")
-                .resolve("history"), client.player.getUUID(), serverIdentity(client));
+        histories = new Histories(historyDirectory(), client.player.getUUID(), serverIdentity(client),
+                () -> settings().keepHistory());
         LumenSettings settings = settings();
         controller = new LumenController(settings, computer -> (tool, arguments) -> call(tool, arguments, computer),
                 () -> catalog,
@@ -355,45 +394,40 @@ public final class LumenClient {
         return answer;
     }
 
-    /** Each ship computer's conversation in a file of its own, for one player on one server. */
+    /**
+     * Each ship computer's conversation in a file of its own, for one player on one server; nothing is read or written
+     * while the player has history off, whoever asks.
+     */
     private static final class Histories implements LumenController.Histories {
 
         private final Path directory;
         private final UUID player;
         private final String server;
+        private final BooleanSupplier keeping;
 
-        Histories(Path directory, UUID player, String server) {
+        Histories(Path directory, UUID player, String server, BooleanSupplier keeping) {
             this.directory = directory;
             this.player = player;
             this.server = server;
+            this.keeping = keeping;
         }
 
         @Override
         public void load(long computer, Conversation into) {
-            new HistoryStore(HistoryStore.fileFor(directory, player, server, computer)).load(into);
+            if (keeping.getAsBoolean()) {
+                new HistoryStore(HistoryStore.fileFor(directory, player, server, computer)).load(into);
+            }
         }
 
         @Override
         public void save(long computer, Conversation from) {
+            if (!keeping.getAsBoolean()) {
+                return;
+            }
             try {
                 new HistoryStore(HistoryStore.fileFor(directory, player, server, computer)).save(from);
             } catch (IOException unwritable) {
                 LOG.warn("could not save the ship computer conversation: {}", unwritable.getMessage());
-            }
-        }
-
-        void deleteAll() {
-            Path folder = HistoryStore.fileFor(directory, player, server, 1L).getParent();
-            try (var files = java.nio.file.Files.list(folder)) {
-                files.filter(file -> file.getFileName().toString().endsWith(".json")).forEach(file -> {
-                    try {
-                        java.nio.file.Files.deleteIfExists(file);
-                    } catch (IOException undeletable) {
-                        LOG.warn("could not delete a ship computer conversation: {}", undeletable.getMessage());
-                    }
-                });
-            } catch (IOException | java.io.UncheckedIOException missing) {
-                // Nothing kept on this server yet.
             }
         }
     }
