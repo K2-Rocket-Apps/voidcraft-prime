@@ -86,7 +86,7 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
      * @param next the page
      */
     public void show(MenuSection next) {
-        page().keep();
+        settle();
         section = next;
         lastSection = next;
         scroll = 0;
@@ -95,12 +95,31 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     /** Builds the page again, keeping what was typed, the scroll and which control had the keyboard. */
     void rebuild() {
-        page().keep();
+        settle();
         int focused = focusedIndex();
         rebuildWidgets();
         if (focused >= 0 && focused < content.size()) {
             setFocused(content.get(focused).widget());
         }
+    }
+
+    /**
+     * Before the page's controls are thrown away: a slider still being moved hands on its position, and the page keeps
+     * what was typed into its fields.
+     */
+    private void settle() {
+        for (MenuForm.Placed placed : content) {
+            if (placed.widget() instanceof HoloSlider slider) {
+                slider.commit();
+            }
+        }
+        page().keep();
+    }
+
+    /** A resize (F11, the window dragged, the GUI scale changed) builds the page again as {@link #rebuild} does. */
+    @Override
+    protected void repositionElements() {
+        rebuild();
     }
 
     /**
@@ -187,7 +206,12 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     @Override
     public void setFocused(@Nullable GuiEventListener listener) {
+        GuiEventListener before = getFocused();
         super.setFocused(listener);
+        if (before != listener && before instanceof HoloSlider slider) {
+            // Another control took the keyboard: a slider moved by its arrow keys is let go of.
+            slider.commit();
+        }
         for (MenuForm.Placed placed : content) {
             if (placed.widget() == listener) {
                 int top = placed.y() - scroll;
@@ -373,6 +397,16 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
     }
 
     @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        // Vanilla tells only the control under the pointer: a slider dragged off its own track is let go of here.
+        boolean handled = super.mouseReleased(mouseX, mouseY, button);
+        if (getFocused() instanceof HoloSlider slider) {
+            slider.commit();
+        }
+        return handled;
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (layout.content().contains(mouseX, mouseY) && dropdowns.stream().noneMatch(HoloDropdown::isOpen)) {
             scrollBy((int) Math.round(-delta * 24));
@@ -430,12 +464,12 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     @Override
     public void removed() {
-        page().keep();
+        settle();
     }
 
     @Override
     public void onClose() {
-        page().keep();
+        settle();
         if (minecraft != null) {
             minecraft.setScreen(parent);
         }

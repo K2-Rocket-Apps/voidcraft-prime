@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Lumen's Voice page (ADR-0136 D11, ADR-0139, Issue #526): the speech runtime, its download and its check; spoken
@@ -21,6 +23,8 @@ import net.minecraft.network.chat.Component;
  * <p>A check or a preview that failed shows one sentence; everything it said is behind its <i>Details</i> key.
  */
 final class LumenVoicePage implements MenuPage {
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen");
 
     private final VoidcraftMenuScreen screen;
     private boolean wakeReady;
@@ -203,11 +207,11 @@ final class LumenVoicePage implements MenuPage {
             if (spoken != null) {
                 previewed = spoken;
             } else {
-                Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+                // The runtime reports every failure it knows of as a FAILED outcome in words, shown as it says it;
+                // anything else is a fault for the log, and the player is told only that the sample did not play.
+                LOG.warn("the voice sample failed", failure.getCause() != null ? failure.getCause() : failure);
                 previewed = new LumenServices.Voice.Spoken(LumenServices.Voice.Spoken.Outcome.FAILED,
-                        Component.translatable("screen.voidcraft.menu.voice.preview.failed",
-                                cause.getClass().getSimpleName()).getString(),
-                        String.valueOf(cause.getMessage()));
+                        Component.translatable("screen.voidcraft.menu.voice.preview.failed").getString(), "");
             }
             if (Minecraft.getInstance().screen == screen) {
                 screen.rebuild();

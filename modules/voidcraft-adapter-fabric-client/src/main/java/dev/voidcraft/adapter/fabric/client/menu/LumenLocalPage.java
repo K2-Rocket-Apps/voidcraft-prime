@@ -9,9 +9,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Lumen's Local AI page (ADR-0136 D10, Issue #526): this machine, every graphics adapter the scan found and what the
@@ -24,6 +29,15 @@ final class LumenLocalPage implements MenuPage {
 
     /** The GPU layers slider's steps: automatic, 0 to 99, then all. */
     private static final int LAYER_STEPS = 101;
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/lumen");
+
+    /** Where the Stop key's stop runs, one at a time. */
+    private static final ExecutorService STOPPER = Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "voidcraft-lumen-stop");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final VoidcraftMenuScreen screen;
     private volatile Component runLine = Component.empty();
@@ -230,10 +244,8 @@ final class LumenLocalPage implements MenuPage {
                         Component.translatable("screen.voidcraft.menu.local.start.hint"), 0x7CE38B,
                         button -> start(local)),
                 box -> MenuPage.key(box, Component.translatable("screen.voidcraft.lumen_settings.stop"),
-                        Component.translatable("screen.voidcraft.menu.local.stop.hint"), 0xFF8A65, button -> {
-                            local.stop();
-                            say(Component.translatable("screen.voidcraft.menu.local.stopped"), MenuForm.NOTE);
-                        }),
+                        Component.translatable("screen.voidcraft.menu.local.stop.hint"), 0xFF8A65,
+                        button -> stop(local)),
                 box -> MenuPage.key(box, Component.translatable("screen.voidcraft.lumen_settings.benchmark"),
                         Component.translatable("screen.voidcraft.menu.local.benchmark.hint"), 0x38E1FF,
                         button -> benchmark(local)));
@@ -321,6 +333,20 @@ final class LumenLocalPage implements MenuPage {
                         say(Component.translatable("screen.voidcraft.menu.local.start_failed",
                                 Optional.ofNullable(cause.getMessage()).orElse(cause.getClass().getSimpleName())),
                                 MenuForm.BAD);
+                    }
+                }));
+    }
+
+    /** Stops the model server on a thread of its own: stopping waits for the process to end, never the game. */
+    private void stop(LumenServices.LocalRuntime local) {
+        say(Component.translatable("screen.voidcraft.menu.local.stopping"), MenuForm.NOTE);
+        CompletableFuture.runAsync(local::stop, STOPPER).whenComplete((done, failure) -> Minecraft.getInstance()
+                .execute(() -> {
+                    if (failure == null) {
+                        say(Component.translatable("screen.voidcraft.menu.local.stopped"), MenuForm.NOTE);
+                    } else {
+                        LOG.warn("the local model did not stop", failure);
+                        say(Component.translatable("screen.voidcraft.menu.local.stop_failed"), MenuForm.BAD);
                     }
                 }));
     }

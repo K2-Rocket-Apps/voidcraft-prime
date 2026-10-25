@@ -117,11 +117,16 @@ A unique prefix of a tool's name is enough.
 
 ## Settings (client-side, per player)
 
-Settings are kept on your own machine in `config/voidcraft-lumen/<your-uuid>.json`, and never sent to a server. Your
-conversation with each ship's computer is kept in `voidcraft/lumen/history/<your-uuid>/<server>/<computer>.json`, one
-file per ship and words only, unless you turn history off, which deletes that server's files. `<server>` is a hash of the
-server's address and `<computer>` the number the server gives that ship's computer, so neither names anything. A
-history kept per server before ADR-0140 is not read: it cannot be told apart by ship.
+Settings are kept on your own machine in `config/voidcraft-lumen/<your-uuid>.json`, named after the Minecraft profile
+the game was started with, and never sent to a server. A profile with no file of its own yet starts from a copy of the
+newest earlier one, without its cloud consent, its standing instructions or its custom endpoint, and in the typed
+console if it had chosen a cloud provider: those belong to the player who made them. Your conversation with each ship's
+computer is kept in `voidcraft/lumen/history/<your-uuid>/<server>/<computer>.json`, one file per ship and words only.
+`<server>` is a hash of the server's address and `<computer>` the number the server gives that ship's computer, so
+neither names anything. A history kept per server before ADR-0140 (`<your-uuid>/<server>.json`) is not read: it cannot
+be told apart by ship. Turning history off, in a world or at the title screen, deletes every one of those files for your
+profile, on every server, and nothing is written again until it is turned back on; a launch with history off deletes
+any that are left.
 
 - **Answers from**: typed console only (the default), a local model, or a cloud model.
 - **Cloud**:
@@ -570,10 +575,13 @@ copied into the client for one run and taken out again afterwards. Run them with
   words: "Raise the shields and hold station here.", "How are our shields?", "Follow the drone." Each is judged by
   what the server did and by whether the answer asked for permission. The model must already be in the game
   directory's `voidcraft/lumen` folder.
-- **`python scripts/lumen-ui-smoke.py [--phases menu,world] [--sizes 1920x1080@4,1280x720@2] [--sections ...]`**
+- **`python scripts/lumen-ui-smoke.py [--phases menu,checks,world] [--sizes 1920x1080@4,1280x720@2] [--sections ...]`**
   (`verification/lumen-ui/LumenUiWitness.java.txt`): the Voidcraft key on the title screen and the pause menu, every
   menu page at each size (scrolled through, every frame audited with the client's own font for text that is cut off
-  or overlapping), and, in a world, the Computer Station, the consoles panel, the G overlay and the pause menu. It
+  or overlapping), and, in a world, the Computer Station, the consoles panel, the G overlay and the pause menu. The
+  `checks` phase (run only when named) judges in the client what a frame cannot show: Keep history turned off at the
+  title screen deletes the profile's conversations, the API key field narrates only its length and gives nothing to
+  copy, typed text survives a resize, and a slider saves once, when it is let go of, not while it is dragged. It
   runs in a game directory of its own under `--out`, never the repository's `run/`. Build first with
   `./gradlew classes clientClasses jar`: the launch runs the subprojects' jars from `build/subprojects/*/libs`.
   `report.txt` holds PASS or FAIL per check, and the frames that were reviewed are kept in `verification/lumen-ui/frames/`.
