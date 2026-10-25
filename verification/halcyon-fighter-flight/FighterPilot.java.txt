@@ -151,7 +151,7 @@ public final class FighterPilot {
                         return true;
                     }
                     var request = new dev.voidcraft.contract.computer.LumenRequest.Call(
-                            900001, "autopilot_order", "{\"mode\":\"hold\"}");
+                            900001, "autopilot_order", "{\"mode\":\"hold\"}", 0);
                     var buffer = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
                     buffer.writeByteArray(dev.voidcraft.contract.computer.LumenCodec.encode(request));
                     net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(channel, buffer);
