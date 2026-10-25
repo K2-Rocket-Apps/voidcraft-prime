@@ -73,6 +73,7 @@ public final class LumenAiTour {
     private static int originY;
     private static int originZ;
     private static CompletableFuture<Void> runtime;
+    private static CompletableFuture<Void> scan;
     private static int turnStart;
     private static long turnTicks;
 
@@ -160,9 +161,13 @@ public final class LumenAiTour {
                 }
             }
             case MODEL -> {
-                // The plan for the recommended build is known only once the graphics scan has finished.
-                if (LumenClient.get().local().map(LumenServices.LocalRuntime::scanning).orElse(false)
-                        && ++attempts < 20 * 120) {
+                // The plan for the recommended build is known only once the graphics scan has finished, and the scan
+                // starts only when something asks for it: ask, and wait for it.
+                if (scan == null) {
+                    scan = LumenClient.get().local().map(LumenServices.LocalRuntime::rescan)
+                            .orElse(CompletableFuture.completedFuture(null));
+                }
+                if (!scan.isDone() && ++attempts < 20 * 120) {
                     waitTicks = 10;
                 } else {
                     startModel();
@@ -277,19 +282,27 @@ public final class LumenAiTour {
     private static void script() {
         Minecraft client = Minecraft.getInstance();
         STEPS.add(() -> stand(client, new double[] {0.5, 2.0, 9.5}, new double[] {0.5, 2.5, 16.0}));
+        // Shields down and the autopilot off first, by the typed console (no model): only an order the model really
+        // carries out can then raise them and hold station.
+        STEPS.add(() -> typed("/shields_power on=false"));
+        STEPS.add(() -> typed("/autopilot_order mode=off"));
+        STEPS.add(() -> command(client, "voidcraftdev inspect shield " + endeavourKey));
+        STEPS.add(() -> check("the shields start down", REPLIES.stream().anyMatch(line -> line.contains(":enabled=false")),
+                lastReplies(8)));
         STEPS.add(() -> order("Raise the shields and hold station here."));
         STEPS.add(() -> {
             List<ChatLog.Entry> turn = turn();
             check("the model carried out both orders", applied(turn, "shields_power")
                     && applied(turn, "autopilot_order"), describe(turn));
             check("no answer asked for permission", !askedPermission(turn), describe(turn));
+            repliesBefore = REPLIES.size();
             command(client, "voidcraftdev inspect shield " + endeavourKey);
             command(client, "voidcraftdev inspect helm " + endeavourKey);
         });
         STEPS.add(() -> {
-            check("the server holds the shields up", REPLIES.stream().anyMatch(line -> line.contains(":enabled=true")),
+            check("the server holds the shields up", since().stream().anyMatch(line -> line.contains(":enabled=true")),
                     lastReplies(10));
-            check("the server holds station", REPLIES.stream().anyMatch(line -> line.startsWith("helm nav:")
+            check("the server holds station", since().stream().anyMatch(line -> line.startsWith("helm nav:")
                     && line.toUpperCase(Locale.ROOT).contains("HOLD")), lastReplies(10));
         });
         STEPS.add(() -> order("How are our shields?"));
@@ -306,9 +319,10 @@ public final class LumenAiTour {
             check("the model selects the drone and follows it", applied(turn, "navigation_set_target")
                     && applied(turn, "autopilot_order"), describe(turn));
             check("no answer asked for permission", !askedPermission(turn), describe(turn));
+            repliesBefore = REPLIES.size();
             command(client, "voidcraftdev inspect helm " + endeavourKey);
         });
-        STEPS.add(() -> check("the server's autopilot follows", REPLIES.stream().anyMatch(line -> line.startsWith(
+        STEPS.add(() -> check("the server's autopilot follows", since().stream().anyMatch(line -> line.startsWith(
                 "helm nav:") && line.toUpperCase(Locale.ROOT).contains("FOLLOW")), lastReplies(6)));
         STEPS.add(() -> {
             client.gui.getChat().clearMessages(false);
@@ -332,6 +346,14 @@ public final class LumenAiTour {
         if (phase == Phase.RUN) {
             waitTicks = 60;
         }
+    }
+
+    private static void typed(String line) {
+        LumenClient.get().touch();
+        LumenClient.get().controller().ifPresent(lumen -> {
+            LOGGER.info("{} typed {}", TAG, line);
+            lumen.submit(line, false);
+        });
     }
 
     private static void order(String words) {
@@ -429,6 +451,12 @@ public final class LumenAiTour {
         } else {
             LOGGER.error("{} FAILED {} of {} checks: {}", TAG, FAILURES.size(), checks, String.join("; ", FAILURES));
         }
+    }
+
+    private static int repliesBefore;
+
+    private static List<String> since() {
+        return REPLIES.subList(Math.min(repliesBefore, REPLIES.size()), REPLIES.size());
     }
 
     private static String lastReplies(int count) {

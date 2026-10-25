@@ -140,6 +140,10 @@ public final class ShipComputerSeats {
     private final StationGateway gateway;
     private final Ports ports;
     private final Map<ShipKey, Held> seats = new LinkedHashMap<>();
+    // The replication hooks ask these once per session and observer on every publish: kept beside the seats.
+    private final java.util.Set<SessionKey> sessions = new java.util.HashSet<>();
+    private final java.util.Set<Long> observers = new java.util.HashSet<>();
+    private final java.util.Set<ActorKey> actors = new java.util.HashSet<>();
     private final List<Consumer<Seat>> ended = new ArrayList<>();
     private long nextSlot;
     private int nextIncarnation = 1;
@@ -205,7 +209,7 @@ public final class ShipComputerSeats {
         if (station.isEmpty()) {
             return Opened.refused(Outcome.NO_STATION);
         }
-        if (seats.size() >= MAX_SEATS) {
+        if (seats.size() >= MAX_SEATS && !evictIdlest(tick)) {
             return Opened.refused(Outcome.FULL);
         }
         SessionKey session = new SessionKey(SESSION_BASE + nextSlot, nextIncarnation);
@@ -226,8 +230,22 @@ public final class ShipComputerSeats {
         Held now = new Held(seat);
         now.lastUsed = tick.tick();
         seats.put(ship, now);
-        lastWatch = Math.max(lastWatch, tick.tick());
+        sessions.add(session);
+        observers.add(session.session());
+        actors.add(actor);
         return new Opened(Outcome.OPEN, Optional.of(seat), Optional.empty());
+    }
+
+    /** At the cap: the seat used longest ago that holds no console gives way, so a crew member asking is served. */
+    private boolean evictIdlest(TickStamp tick) {
+        Held idlest = null;
+        for (Held held : seats.values()) {
+            if (gateway.claimsOf(held.seat.session(), held.seat.ship().ship()).isEmpty()
+                    && (idlest == null || held.lastUsed < idlest.lastUsed)) {
+                idlest = held;
+            }
+        }
+        return idlest != null && close(idlest.seat.ship().ship(), tick, Outcome.IDLE);
     }
 
     /**
@@ -248,13 +266,7 @@ public final class ShipComputerSeats {
      * @return true for a seat this class opened and still holds
      */
     public boolean ownsSession(SessionKey session) {
-        Objects.requireNonNull(session, "session");
-        for (Held held : seats.values()) {
-            if (held.seat.session().equals(session)) {
-                return true;
-            }
-        }
-        return false;
+        return sessions.contains(Objects.requireNonNull(session, "session"));
     }
 
     /**
@@ -264,12 +276,7 @@ public final class ShipComputerSeats {
      * @return true for a seat this class holds now
      */
     public boolean ownsObserver(long sessionId) {
-        for (Held held : seats.values()) {
-            if (held.seat.session().session() == sessionId) {
-                return true;
-            }
-        }
-        return false;
+        return observers.contains(sessionId);
     }
 
     /**
@@ -279,13 +286,7 @@ public final class ShipComputerSeats {
      * @return true for an actor of a seat this class holds now
      */
     public boolean ownsActor(ActorKey actor) {
-        Objects.requireNonNull(actor, "actor");
-        for (Held held : seats.values()) {
-            if (held.seat.actor().equals(actor)) {
-                return true;
-            }
-        }
-        return false;
+        return actors.contains(Objects.requireNonNull(actor, "actor"));
     }
 
     /**
@@ -330,6 +331,9 @@ public final class ShipComputerSeats {
         if (held == null) {
             return false;
         }
+        sessions.remove(held.seat.session());
+        observers.remove(held.seat.session().session());
+        actors.remove(held.seat.actor());
         gateway.release(held.seat.session(), tick);
         gateway.closeSession(held.seat.session(), tick);
         for (Consumer<Seat> forget : ended) {

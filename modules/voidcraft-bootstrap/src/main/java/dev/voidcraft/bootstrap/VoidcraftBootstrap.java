@@ -1750,6 +1750,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         bridgeReadouts.useLumenSeats(session -> shipComputerSeats.ownsSession(session.key()), stationGateway::claimsOf,
                 observer -> shipComputerSeats.ownsActor(new dev.voidcraft.model.actor.ActorKey(observer)));
         scienceReplication.useLumenSeats(observer -> shipComputerSeats.ownsObserver(observer.value()));
+        // A seat that closes is not an online player, so its readouts' delivery cursors are never cleared by a send;
+        // the seat that opens again comes back under the same actor, and an unchanged readout would never reach the
+        // computer's emptied tap. Forget its cursors as a disconnect does: the next seat is sent everything afresh.
+        shipComputerSeats.onEnded(seat -> bridgeReadouts.disconnect(seat.actor()));
+        fireResults.useLumenSeats(shipComputerSeats::ownsSession);
+        shipComputerSeats.onEnded(seat -> fireResults.disconnect(seat.actor()));
         // ADR-0140 D4: a ship a run builds is named to her crew by the name she was built under.
         dev.voidcraft.bootstrap.scenario.ScenarioContext.useShipNamer(lumenRuntime::nameShip);
         shipAlertReplication.useLumen(lumenRuntime.seats());

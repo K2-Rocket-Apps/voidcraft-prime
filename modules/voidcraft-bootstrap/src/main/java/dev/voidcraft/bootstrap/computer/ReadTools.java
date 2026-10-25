@@ -253,7 +253,10 @@ final class ReadTools {
         if (display.isPresent()) {
             return LumenToolResult.ok(JsonValue.object()
                     .put("faces", JsonValue.array(List.of()))
-                    .put("explanation", "This ship has no shield emitters.").build());
+                    // The display lists no faces both for a ship with no shield bank and for one whose shield state
+                    // could not be read this tick: say only what is known.
+                    .put("explanation", "The ship's systems display shows no shield faces: either she has no shield"
+                            + " emitters, or their state could not be read just now. Ask again shortly.").build());
         }
         return notYet();
     }

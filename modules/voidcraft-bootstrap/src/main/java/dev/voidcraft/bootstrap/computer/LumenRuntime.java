@@ -46,10 +46,12 @@ public final class LumenRuntime {
     private final AnnounceTool announce;
     private final ConsoleClaims claims;
     private final ServerLumenCallers callers;
+    private final OutageGrace grace;
 
     private LumenRuntime(LumenService service, ShipComputers computers, ShipComputerSeats shipSeats,
-            AnnounceTool announce, ConsoleClaims claims, ServerLumenCallers callers) {
+            AnnounceTool announce, ConsoleClaims claims, ServerLumenCallers callers, OutageGrace grace) {
         this.callers = callers;
+        this.grace = grace;
         this.service = service;
         this.computers = computers;
         this.shipSeats = shipSeats;
@@ -81,6 +83,7 @@ public final class LumenRuntime {
         Objects.requireNonNull(claims, "claims");
         ShipComputers computers = new ShipComputers(components, ComputerPowerPort.ofAllocation(allocation),
                 config::enabled);
+        OutageGrace grace = new OutageGrace(ship -> computers.statusOf(ship).availability().operational());
         ShipComputerSeats shipSeats = new ShipComputerSeats(gateway, new ShipComputerSeats.Ports() {
             @Override
             public Optional<ShipHandle> active(dev.voidcraft.model.ship.ShipKey ship) {
@@ -93,7 +96,7 @@ public final class LumenRuntime {
 
             @Override
             public boolean computerOperational(dev.voidcraft.model.ship.ShipKey ship) {
-                return computers.statusOf(ship).availability().operational();
+                return grace.holds(ship);
             }
         });
         ServerLumenCallers callers = new ServerLumenCallers(server, ships, gateway, permissions, matchSides,
@@ -101,10 +104,14 @@ public final class LumenRuntime {
         LumenService[] holder = new LumenService[1];
         AnnounceTool announce = new AnnounceTool(() -> holder[0]);
         LumenService service = new LumenService(callers, LumenBridge.outbound(), permissions, config::enabled)
-                .reportFailuresTo((tool, failure) -> LOG.warn("ship computer tool {} failed", tool, failure));
+                .reportFailuresTo((tool, failure) -> LOG.warn("ship computer tool {} failed", tool, failure))
+                // The ship's seat journals what it submits under the ship's actor: this is the record of who asked.
+                .reportActionsTo((caller, tool, arguments) -> LOG.info(
+                        "ship computer of {} (ship#{}): {} ordered {} {}", caller.shipName(),
+                        caller.ship().map(ship -> ship.value()).orElse(0L), caller.name(), tool, arguments.toJson()));
         holder[0] = service;
         BridgeStationBridge.installShipComputers(shipSeats);
-        LumenRuntime runtime = new LumenRuntime(service, computers, shipSeats, announce, claims, callers);
+        LumenRuntime runtime = new LumenRuntime(service, computers, shipSeats, announce, claims, callers, grace);
         // Each ship computer's seat has projections of its own, kept under its actor and its session: forgotten when it
         // closes, or ships coming and going would grow them for the server's life.
         shipSeats.onEnded(seat -> {
@@ -175,7 +182,9 @@ public final class LumenRuntime {
      */
     public void tick(TickStamp tick) {
         service.tick(tick);
-        claims.returnYieldingUnless(ship -> computers.statusOf(ship).availability().operational(), tick);
+        grace.advance(tick.tick());
+        // A moment's outage does not end what the computer holds for her crew (OutageGrace); a longer one does.
+        claims.returnYieldingUnless(grace::holds, tick);
         shipSeats.tick(tick);
     }
 

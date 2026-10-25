@@ -10,14 +10,19 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.contract.computer.LumenConsole;
 import dev.voidcraft.domain.computer.ShipComputers;
 import dev.voidcraft.domain.match.MatchSideRegistry;
+import dev.voidcraft.domain.ship.ProximityQuery;
+import dev.voidcraft.domain.ship.ProximityVerdict;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.computer.ComputerStatus;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationPermissions;
+import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSession;
@@ -308,8 +313,24 @@ public final class ServerLumenCallers implements LumenCallers {
         return new LumenCaller.Seat(session, station.id(), station.role(), domains, operator);
     }
 
+    /**
+     * The console the player holds a session at, while they are within its reach. A console's session outlives the
+     * player's walking away by its lease, and the ship's own seat skips the proximity check a key press passes: a
+     * session they left must not keep them aboard, or make them a crew member at a console, for that long.
+     */
     private Optional<StationDescriptor> physicalStation(ActorKey actor) {
-        return gateway.stationOfSession(PhysicalStationHost.sessionKeyOf(actor)).flatMap(gateway::descriptor);
+        return gateway.stationOfSession(PhysicalStationHost.sessionKeyOf(actor)).flatMap(gateway::descriptor)
+                .filter(station -> withinReach(actor, station));
+    }
+
+    private boolean withinReach(ActorKey actor, StationDescriptor station) {
+        ShipResult<ShipHandle> handle = ships.directory().resolve(station.ship());
+        if (!handle.isAvailable()) {
+            return false;
+        }
+        ShipResult<ProximityVerdict> verdict = ships.proximity().evaluate(new ProximityQuery(actor,
+                handle.orElseThrow(), station.cell(), StationPolicy.standard().proximityMetres()));
+        return verdict.isAvailable() && verdict.orElseThrow() == ProximityVerdict.WITHIN;
     }
 
     /** The ship that carries the player; their own console's ship only when nothing carries them. */

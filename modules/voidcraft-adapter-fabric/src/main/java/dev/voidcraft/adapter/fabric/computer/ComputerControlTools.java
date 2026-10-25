@@ -128,6 +128,10 @@ final class ComputerControlTools {
             if (taken.refusal().isPresent()) {
                 return ConsoleActionTool.done(LumenToolStatus.UNAVAILABLE, taken.refusal().get());
             }
+            if (taken.claim().isPresent()) {
+                // The claim is decided on the next drain (a crew member may sit down first): answer with that.
+                return ConsoleActionTool.answer(taken.claim(), arguments, taken.note().replace(" to do this.", "."));
+            }
             return new ToolReply.Done(LumenToolResult.ok(JsonValue.object().put("console", nameOf(console))
                     .put("computer", taken.note()).build()));
         }

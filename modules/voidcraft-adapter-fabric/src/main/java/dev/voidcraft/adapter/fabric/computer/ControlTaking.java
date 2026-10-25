@@ -48,12 +48,18 @@ final class ControlTaking {
      *
      * @param refusal why the computer cannot take them, in words for the speaker, when it cannot
      * @param note what it did, in words the answer carries, empty when it held them already
+     * @param claim the claim's acknowledgement when one was submitted: the pipeline decides it on the next drain
      */
-    record Taken(Optional<String> refusal, String note) {
+    record Taken(Optional<String> refusal, String note, Optional<CommandAcknowledgement> claim) {
 
         Taken {
             Objects.requireNonNull(refusal, "refusal");
             Objects.requireNonNull(note, "note");
+            Objects.requireNonNull(claim, "claim");
+        }
+
+        Taken(Optional<String> refusal, String note) {
+            this(refusal, note, Optional.empty());
         }
 
         static Taken refused(String why) {
@@ -121,7 +127,7 @@ final class ControlTaking {
             return Taken.refused("The computer could not take the " + named + " controls: "
                     + LumenExplanations.of(reason));
         }
-        return new Taken(Optional.empty(), note);
+        return new Taken(Optional.empty(), note, claim);
     }
 
     /**

@@ -105,6 +105,27 @@ final class ConsoleActionTool implements ComputerTool {
             return done(LumenToolStatus.REFUSED, "The console carrying this out does not hold that contact on its own"
                     + " sensors, so it cannot act on it. Read sensor_contacts again and use a contact it shows.");
         }
+        // Every check an order can fail comes before the computer takes a console for it: a refused order must leave
+        // the crew's consoles, the ship's automation and any course flown through them as they were.
+        Plan plan;
+        try {
+            plan = planner.plan(new Context(caller, forSeat.get(), seat.ship(), status.get()));
+        } catch (IllegalArgumentException | ArithmeticException outOfRange) {
+            return done(LumenToolStatus.INVALID_ARGUMENTS, String.valueOf(outOfRange.getMessage()));
+        }
+        if (plan instanceof Plan.Refuse refuse) {
+            return done(LumenToolStatus.REFUSED, refuse.explanation());
+        }
+        if (plan instanceof Plan.Engage engage) {
+            if (seat.engageRunning() == engage.engage()) {
+                return done(LumenToolStatus.REFUSED, engage.engage() ? "ENGAGE ALL is already running."
+                        : "ENGAGE ALL is not running.");
+            }
+            if (engage.engage() && engage.rules() == dev.voidcraft.model.automation.EngagementRules.PURSUIT
+                    && !seat.designates()) {
+                return done(LumenToolStatus.REFUSED, "A pursuit needs a designated target first.");
+            }
+        }
         String note = "";
         if (seat.computer()) {
             ControlTaking.Taken taken = ControlTaking.forOrder(caller, seat, descriptor.anyOf(), tick);
@@ -113,26 +134,15 @@ final class ConsoleActionTool implements ComputerTool {
             }
             note = taken.note();
         }
-        Plan plan;
-        try {
-            plan = planner.plan(new Context(caller, forSeat.get(), seat.ship(), status.get()));
-        } catch (IllegalArgumentException | ArithmeticException outOfRange) {
-            return done(LumenToolStatus.INVALID_ARGUMENTS, String.valueOf(outOfRange.getMessage()));
-        }
         Optional<CommandAcknowledgement> ack;
-        if (plan instanceof Plan.Refuse refuse) {
-            return done(LumenToolStatus.REFUSED, refuse.explanation());
-        } else if (plan instanceof Plan.Submit submit) {
+        if (plan instanceof Plan.Submit submit) {
             ack = seat.submit(submit.kind(), submit.target(), submit.payload());
         } else {
             Plan.Engage engage = (Plan.Engage) plan;
-            if (seat.engageRunning() == engage.engage()) {
-                return done(LumenToolStatus.REFUSED, engage.engage() ? "ENGAGE ALL is already running."
-                        : "ENGAGE ALL is not running.");
-            }
-            if (engage.engage() && engage.rules() == dev.voidcraft.model.automation.EngagementRules.PURSUIT
-                    && !seat.designates()) {
-                return done(LumenToolStatus.REFUSED, "A pursuit needs a designated target first.");
+            if (!engage.engage() && !seat.engageRunning()) {
+                // ENGAGE ALL held Tactical, and taking that console from it stood it down: that was the order.
+                return new ToolReply.Done(LumenToolResult.ok(JsonValue.object().put("asked", arguments)
+                        .put("result", "ENGAGE ALL has stood down.").put("computer", note).build()));
             }
             ack = seat.engage(engage.engage(), engage.rules());
         }

@@ -66,6 +66,8 @@ public final class LumenService {
     /** The most players subscribed to status at once. */
     public static final int MAX_SUBSCRIBERS = 512;
 
+    /** The one argument that names a contact by a seat's own token (ADR-0140 D5). */
+    private static final String CONTACT_TOKEN = "contact_token";
     private static final int SECOND = 20;
     private static final int MINUTE = 1_200;
 
@@ -74,10 +76,13 @@ public final class LumenService {
     private final StationPermissions permissions;
     private final BooleanSupplier enabled;
     private BiConsumer<String, RuntimeException> failures = (tool, failure) -> { };
+    private ActionLog actions = (caller, tool, arguments) -> { };
     private final Map<String, ComputerTool> tools = new LinkedHashMap<>();
     private final Map<ActorKey, Rate> rates = new LinkedHashMap<>();
     private final Map<PendingKey, Pending> pending = new LinkedHashMap<>();
     private final Map<ActorKey, ComputerView> subscribers = new LinkedHashMap<>();
+    // The sensor picture each speaker last read from: a contact token means something only in the picture it came from.
+    private final Map<ActorKey, SessionKey> pictures = new LinkedHashMap<>();
     private long lastStatusTick = Long.MIN_VALUE;
 
     /**
@@ -103,6 +108,30 @@ public final class LumenService {
     public LumenService reportFailuresTo(BiConsumer<String, RuntimeException> sink) {
         this.failures = Objects.requireNonNull(sink, "sink");
         return this;
+    }
+
+    /**
+     * Where every action order is reported as it is carried out, for the record of who ordered what: the composition
+     * root logs it. A command a ship computer's seat submits is journaled under the ship's actor, not the speaker's.
+     *
+     * @param sink receives the speaker, the tool and its arguments
+     * @return this service
+     */
+    public LumenService reportActionsTo(ActionLog sink) {
+        this.actions = Objects.requireNonNull(sink, "sink");
+        return this;
+    }
+
+    /** Who gave which order to a ship's computer. */
+    @FunctionalInterface
+    public interface ActionLog {
+
+        /**
+         * @param caller who gave it, aboard which ship
+         * @param tool the action tool
+         * @param arguments what was asked
+         */
+        void ordered(LumenCaller caller, String tool, JsonValue.Obj arguments);
     }
 
     /**
@@ -236,6 +265,7 @@ public final class LumenService {
     public void disconnect(ActorKey actor) {
         rates.remove(actor);
         subscribers.remove(actor);
+        pictures.remove(actor);
         pending.values().removeIf(waiting -> waiting.actor.equals(actor));
     }
 
@@ -327,17 +357,23 @@ public final class LumenService {
                     + "'. Ask for the catalog to see what exists.");
         }
         LumenToolDescriptor descriptor = tool.descriptor();
-        callers.prepare(actor, tick);
         LumenCaller caller = callers.resolve(actor);
         if (caller.ship().isEmpty()) {
             return LumenToolResult.of(LumenToolStatus.NOT_ABOARD,
                     "You are not aboard a ship, so there is no ship's computer to ask.");
         }
         if (call.computer() != 0 && call.computer() != caller.computerId()) {
-            // ADR-0140 D4: an order given to one ship's computer is never carried out by the next ship's.
+            // ADR-0140 D4: an order given to one ship's computer is never carried out by the next ship's, nor does it
+            // open a seat on her.
             return LumenToolResult.of(LumenToolStatus.WRONG_COMPUTER, "That request was meant for the computer of"
                     + " the ship the speaker was aboard before; they are now aboard " + aboard(caller)
                     + ", and nothing was done. Ask again if it is wanted here.");
+        }
+        callers.prepare(actor, tick);
+        caller = callers.resolve(actor);
+        if (caller.ship().isEmpty()) {
+            return LumenToolResult.of(LumenToolStatus.NOT_ABOARD,
+                    "You are not aboard a ship, so there is no ship's computer to ask.");
         }
         if (!caller.computer().availability().operational()) {
             return new LumenToolResult(LumenToolStatus.COMPUTER_OFFLINE, JsonValue.object()
@@ -363,6 +399,20 @@ public final class LumenService {
         if (descriptor.kind() == LumenToolKind.ACTION && pendingOf(actor) >= MAX_PENDING_PER_ACTOR) {
             return LumenToolResult.of(LumenToolStatus.RATE_LIMITED,
                     "Earlier commands are still waiting for the ship's answer; wait for them first.");
+        }
+        Optional<SessionKey> picture = caller.seat().map(LumenCaller.Seat::session);
+        if (descriptor.kind() == LumenToolKind.READ) {
+            picture.ifPresent(session -> pictures.put(actor, session));
+        } else if (arguments.members().containsKey(CONTACT_TOKEN) && picture.isPresent()
+                && !picture.get().equals(pictures.get(actor))) {
+            // The seat the computer reads through was opened again (or another took its place) since this speaker's
+            // contacts were read: its picture numbers its contacts afresh, so an old token could name another ship.
+            return LumenToolResult.of(LumenToolStatus.UNAVAILABLE, "The ship's sensor picture has been renewed since"
+                    + " its contacts were last read, so that contact token may now name another ship. Read"
+                    + " sensor_contacts again and use a token from it.");
+        }
+        if (descriptor.kind() == LumenToolKind.ACTION) {
+            actions.ordered(caller, descriptor.name(), arguments);
         }
         ToolReply reply;
         try {
