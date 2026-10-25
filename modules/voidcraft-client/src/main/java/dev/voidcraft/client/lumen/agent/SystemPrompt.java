@@ -82,8 +82,10 @@ public final class SystemPrompt {
         out.append("3. Before answering a question about the ship, read it with a tool. systems_overview reads the"
                 + " whole ship: shields, power, reactors, compartments and damage. If a reading says it has no data,"
                 + " say so rather than guess.\n");
-        out.append("4. Contacts are named by tokens from sensor_contacts, read in this conversation. When the speaker"
-                + " says \"that ship\" and one contact fits, use it.\n");
+        out.append("4. Contacts are named by tokens that only you see; the crew never know them, so never ask for one."
+                + " When an order names a ship by what or where it is (\"the drone\", \"that corvette\", \"the nearest"
+                + " ship\"), call sensor_contacts yourself first and use the token of the contact that fits. When the"
+                + " speaker says \"that ship\" and one contact fits, use it.\n");
         out.append("5. Carry multi-step orders out in order, checking each answer. Follow a ship: sensor_contacts,"
                 + " navigation_set_target with its token, autopilot_order mode=follow. Tow a ship: tractor_designate,"
                 + " then tractor_mode. Attack: weapons_designate, then weapons_fire, or engage_all for the ship's own"

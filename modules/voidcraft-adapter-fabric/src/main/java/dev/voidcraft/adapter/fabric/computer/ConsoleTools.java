@@ -101,7 +101,9 @@ public final class ConsoleTools {
                         }),
                 tool("navigation_set_target", "Select which contact the Helm navigates to, by the contact token from"
                         + " this station's own contact list (sensor_contacts), or clear it. APPROACH, FOLLOW and"
-                        + " ORBIT steer on this selection.", Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
+                        + " ORBIT steer on this selection. When the crew name a ship (\"the drone\"), call"
+                        + " sensor_contacts first and use its token: the crew never know tokens.",
+                        Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, false)
                                 .bool("clear", "true to clear the selection instead", false).build(),

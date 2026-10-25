@@ -150,6 +150,7 @@ public final class LumenAiTour {
             case AWAIT_DRONE -> {
                 if (droneSpawned) {
                     phase = Phase.MODEL;
+                    attempts = 0;
                     waitTicks = 100;
                 } else if (++attempts > 3_000) {
                     fail("spawn", "the drone never reported");
@@ -158,7 +159,15 @@ public final class LumenAiTour {
                     waitTicks = 2;
                 }
             }
-            case MODEL -> startModel();
+            case MODEL -> {
+                // The plan for the recommended build is known only once the graphics scan has finished.
+                if (LumenClient.get().local().map(LumenServices.LocalRuntime::scanning).orElse(false)
+                        && ++attempts < 20 * 120) {
+                    waitTicks = 10;
+                } else {
+                    startModel();
+                }
+            }
             case AWAIT_MODEL -> awaitModel();
             case RUN -> next();
             case TURN -> awaitTurn();
@@ -251,8 +260,8 @@ public final class LumenAiTour {
             LumenServices.LocalRuntime local = LumenClient.get().local().orElseThrow();
             LumenServices.LocalRuntime.RunState state = local.runState();
             LOGGER.info("{} model running: {}", TAG, state);
-            check("the model runs on the GPU", state.toString().toLowerCase(Locale.ROOT).contains("vulkan")
-                    || state.toString().toLowerCase(Locale.ROOT).contains("gpu"), state.toString());
+            check("the model runs on the GPU", state.gpuLayers() > 0 && state.gpuLayers() == state.layers(),
+                    state.toString());
             script();
             phase = Phase.RUN;
             waitTicks = 20;

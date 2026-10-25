@@ -23,6 +23,7 @@ import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -176,7 +177,10 @@ final class ReadTools {
                         .put("actsFrom", seat.role().equals(StationRoles.COMPUTER)
                                 ? "the ship's own computer seat at her Computer Station"
                                 : "the speaker's own " + seat.role().path() + " station")
-                        .putStrings("controlsNow", caller.domains().stream().map(Enum::name).sorted().toList()),
+                        // What it holds or could take now, as words: the typed console prints this to the player.
+                        .putStrings("canReach", caller.domains().stream()
+                                .map(domain -> domain.name().toLowerCase(Locale.ROOT).replace('_', ' ')).sorted()
+                                .toList()),
                 () -> body.put("actsFrom", caller.seatless().isEmpty() ? "nowhere right now" : caller.seatless()));
         caller.own().ifPresent(own -> body.put("speakerAt", own.role().path()));
         return body.build();
