@@ -17,7 +17,9 @@ import net.minecraft.network.chat.Component;
  * this server runs the ship computer; the server says the player is aboard a ship whose computer is operational; and
  * push-to-talk is neither held nor still transcribing, because push-to-talk then has the microphone. Otherwise the
  * microphone is closed and nothing heard is kept. An order is checked against the same conditions when it arrives, so
- * one heard just before the player left the ship, or the computer went down, is dropped.
+ * one heard just before the computer went down is dropped. It goes only to the computer that heard the wake word
+ * (ADR-0140 D4): one the player has walked away from before the order was transcribed is dropped with a notice, and
+ * never carried out by the ship they are aboard now.
  *
  * <p>It also hands the voice runtime the player's settings each tick, for the chime and the spoken acknowledgement
  * (Issue #526), and puts every voice failure the runtime reports, the wake word's or a reply's, in the conversation as
@@ -75,6 +77,9 @@ final class WakeWordClient {
     /** Hands each event to the game's thread. */
     private static final class Relay implements LumenServices.Voice.WakeEvents {
 
+        /** The computer that heard the wake word, for the order that follows it; game thread only. */
+        private LumenController.Hearing hearing;
+
         @Override
         public void listening() {
             Minecraft.getInstance().execute(() -> actionBar("screen.voidcraft.lumen.wake_listening"));
@@ -83,6 +88,8 @@ final class WakeWordClient {
         @Override
         public void woke() {
             Minecraft.getInstance().execute(() -> {
+                // Every order follows a wake, so the order is for the computer aboard when the name was heard.
+                hearing = LumenClient.get().controller().map(LumenController::hearing).orElse(null);
                 if (allowed()) {
                     actionBar("screen.voidcraft.lumen.wake_heard");
                 }
@@ -103,13 +110,21 @@ final class WakeWordClient {
         public void order(String text) {
             Minecraft.getInstance().execute(() -> {
                 Optional<LumenController> controller = LumenClient.get().controller();
-                if (controller.isEmpty() || !allowed()) {
+                if (controller.isEmpty()) {
                     return;
                 }
-                // As push-to-talk does: a new spoken order stops the last one and anything being said.
-                controller.get().cancel();
-                LumenClient.get().touch();
-                controller.get().submit(text, true);
+                LumenController lumen = controller.get();
+                LumenController.Hearing heard = hearing != null ? hearing : lumen.hearing();
+                hearing = null;
+                if (!allowed() && heard.computer() == lumen.computer()) {
+                    // Still aboard the ship that heard it, but she can no longer take orders by voice.
+                    return;
+                }
+                // As push-to-talk does: a new spoken order stops the last one and anything being said. One heard
+                // aboard a ship the player has since left is dropped, with a notice.
+                if (lumen.submitHeard(text, heard)) {
+                    LumenClient.get().touch();
+                }
             });
         }
 

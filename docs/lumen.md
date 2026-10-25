@@ -77,6 +77,28 @@ Lumen can do the same wherever you are aboard: it works through the ship's own c
 when you sit at one that has the controls an order needs. A ship with a computer but no Computer Station (the Halcyon,
 the hangar shuttle) acts only through the seat you sit in.
 
+### How an order is carried out
+
+- **One order at a time.** A line typed while Lumen is still carrying out an order is refused ("Lumen is still working
+  on the last order"). Cancel stops it, and so do a new spoken order and boarding another ship. The next order is then
+  taken at once and starts when the cancelled one has finished stopping. Nothing that order was still waiting for
+  reaches the new one.
+- **A spoken order belongs to the ship you spoke it aboard.** Lumen notes the ship when the microphone opens (the
+  push-to-talk press, or the wake word). If you have left that ship before your words are transcribed, the order is
+  dropped with "You left the Endeavour before the order was heard; say it again." The ship you are aboard now never
+  carries it out.
+- **Each step sees what the last one changed.** After an order that changes the ship, Lumen waits up to 1.5 s before
+  its next step for the tool list the server sends after that order's answer. A console it has just taken is then
+  usable in that step.
+- **It never reports an action no tool performed.** Sometimes a model says something was done ("Shields are being
+  raised", "has been designated as the navigation target") when no command was applied in that order. That answer is
+  not shown. The model is told nothing was sent and asked once more to carry the order out or say why it cannot. If it
+  makes the claim again, the answer is shown, but it starts with "No command was sent." A reading after a read tool
+  ("All shields are raised") and small talk are never held back. The patterns are in `ActionClaims`.
+- **Changing models keeps each ship's conversation working.** Each ship's conversation remembers which model it was
+  last carried on with. When another model takes it up, it keeps the words and drops the tool calls, so one provider's
+  call data (Gemini's thought signatures) is never sent to another.
+
 ### The typed console
 
 A line starting with `/`, and every line when no model is set up, is a tool command, run with no model:
@@ -364,6 +386,8 @@ When it listens:
 - Not while you hold push-to-talk, which works exactly as before and has the microphone while it is held.
 - Never while Lumen is speaking, nor for a moment after, so its own replies, announcements and alerts cannot wake it.
   You cannot interrupt Lumen by voice; push-to-talk still cuts it off.
+- The order goes to the ship you were aboard when it heard "Lumen". If you have left her by the time the order is
+  transcribed, it is dropped with a note; see [How an order is carried out](#how-an-order-is-carried-out).
 
 Everything happens on your machine. A small keyword model listens for the name (sherpa-onnx's keyword spotter, run as
 its own program outside the game, like Moonshine and Kokoro). When it hears something like "Lumen", Moonshine
@@ -547,7 +571,10 @@ copied into the client for one run and taken out again afterwards. Run them with
   - The computer's availability, the claims and each ship's own computer seat: `ComputerConsoleClaimsTest`,
     `ShipComputerSeatsTest` and `LumenServiceTest`.
   - The tool protocol and its codec: `LumenCodecTest`.
-  - The agent loop against a fake model and fake tools: `LumenAgentTest`.
+  - The agent loop against a fake model and fake tools: `LumenAgentTest`, including the catalog awaited after an
+    action and the answers held back for claiming what no tool did (`ActionClaimsTest` holds the patterns).
+  - The controller's turns, ships and spoken orders against a fake model behind the HTTP seam:
+    `LumenControllerTest`.
   - The providers against canned HTTP answers, the typed console, settings, history, the runtime supervisor and
     downloads, the credential stores against fake processes, and voice against fake audio.
   - The wake word ([ADR-0139](decisions/0139-lumen-wake-word.md)): `WakeWordTest`, `UtteranceDetectorTest`,

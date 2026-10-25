@@ -36,6 +36,15 @@ import java.util.function.Supplier;
  * {@link TypedConsole}: one tool, by name, no model. Anything else is one agent turn on Lumen's own thread, one turn at
  * a time; the player cancels with {@link #cancel()}.
  *
+ * <p><b>One order at a time.</b> A line given while an order is being carried out is refused with a notice. Once that
+ * order is cancelled (by the player, by a new spoken order, or by boarding another ship) the next one is taken at once
+ * and starts as soon as the cancelled one has unwound: turns run one after another on one thread, so two never share
+ * a conversation, and a cancelled turn leaves nothing of what arrived late in it.
+ *
+ * <p><b>Spoken orders belong to the ship they were spoken aboard.</b> The computer that hears one is taken when the
+ * microphone opens ({@link #hearing()}); if the player has left that ship by the time the words are transcribed, the
+ * order is dropped with a notice rather than carried out by the ship they are aboard now ({@link #submitHeard}).
+ *
  * <p><b>Nothing here decides anything about the ship.</b> Every tool call is a request the server decides.
  */
 public final class LumenController {
@@ -107,12 +116,25 @@ public final class LumenController {
     private volatile LumenSettings settings;
     private volatile SpeechOut speech = SpeechOut.SILENT;
     private volatile Histories histories = Histories.NONE;
-    private volatile CancelToken running;
-    private volatile String lastProvider = "";
+    /** Every turn not yet unwound, the running one first; guarded by itself. */
+    private final List<CancelToken> turns = new ArrayList<>();
     private long lastAlert = Long.MIN_VALUE / 2;
     private final List<Raised> recentAlerts = new ArrayList<>();
 
     private record Raised(String text, long atMillis) {
+    }
+
+    /**
+     * The ship's computer an order is spoken to, taken when the microphone opens (ADR-0140 D4).
+     *
+     * @param computer the computer, zero when the player was aboard no ship
+     * @param shipName her name, empty when aboard none
+     */
+    public record Hearing(long computer, String shipName) {
+
+        public Hearing {
+            Objects.requireNonNull(shipName, "shipName");
+        }
     }
 
     /** One ship's computer as this player knows it: its own words, its own log, and calls addressed to it. */
@@ -122,6 +144,8 @@ public final class LumenController {
         final Conversation conversation = new Conversation();
         final ToolGateway tools;
         volatile String name;
+        /** The model whose tool calls the conversation holds, empty for none yet; read and written by turns only. */
+        String provider = "";
 
         Ship(long computer, String name, ToolGateway tools) {
             this.computer = computer;
@@ -186,6 +210,12 @@ public final class LumenController {
         return active.name;
     }
 
+    /** @return the ship's computer that hears an order spoken now: take it when the microphone opens */
+    public Hearing hearing() {
+        Ship ship = active;
+        return new Hearing(ship.computer, ship.name);
+    }
+
     /** @return the settings in force */
     public LumenSettings settings() {
         return settings;
@@ -218,9 +248,11 @@ public final class LumenController {
         this.histories = Objects.requireNonNull(kept, "kept");
     }
 
-    /** @return whether an agent turn is running */
+    /** @return whether an agent turn is running, or waiting for a cancelled one to unwind */
     public boolean busy() {
-        return running != null;
+        synchronized (turns) {
+            return !turns.isEmpty();
+        }
     }
 
     /**
@@ -288,47 +320,97 @@ public final class LumenController {
             console(ship, text);
             return;
         }
-        if (running != null) {
+        CancelToken cancel = new CancelToken();
+        if (!begin(cancel)) {
             ship.log.add(ChatLog.Kind.NOTICE, "Lumen is still working on the last order. Cancel it first, or wait.");
             return;
         }
         ProviderFactory.Choice choice = providers.choose(settings, this::settings);
         if (choice.provider().isEmpty()) {
+            end(cancel);
             ship.log.add(ChatLog.Kind.NOTICE, choice.problem().orElse("No model is set up."));
             console(ship, text);
             return;
         }
         ChatProvider provider = choice.provider().get();
-        if (!provider.describe().equals(lastProvider)) {
-            // A provider's own tool-call fields (Gemini's thought signatures) mean nothing to another provider and can
-            // make it refuse the request: a switch keeps the words and drops the calls.
-            keepWordsOnly(ship.conversation);
-            lastProvider = provider.describe();
-        }
-        CancelToken cancel = new CancelToken();
-        running = cancel;
         Briefing briefing = new Briefing(catalog, settings.persona(), spoken, provider.cloud());
         LumenAgent agent = new LumenAgent(provider, ship.tools, clock);
         worker.execute(() -> {
             try {
-                agent.run(ship.conversation, text, briefing, event -> show(ship, event), cancel);
+                // Here rather than on the game's thread: a cancelled turn of this ship's may still have been unwinding
+                // in her conversation until this one started.
+                if (!provider.describe().equals(ship.provider)) {
+                    // A provider's own tool-call fields (Gemini's thought signatures) mean nothing to another provider
+                    // and can make it refuse the request: a conversation last carried on with another model keeps its
+                    // words and drops its calls. Each ship's conversation remembers its own model.
+                    keepWordsOnly(ship.conversation);
+                    ship.provider = provider.describe();
+                }
+                agent.run(ship.conversation, text, briefing, event -> show(ship, event, cancel), cancel);
             } catch (RuntimeException failed) {
                 ship.log.add(ChatLog.Kind.ERROR, "Lumen stopped because of an internal error.",
                         List.of(failed.getClass().getName() + ": " + failed.getMessage()));
                 ship.conversation.closeUnfinishedTurn();
             } finally {
-                running = null;
+                end(cancel);
             }
         });
     }
 
-    /** Stops the running turn and anything being said. */
-    public void cancel() {
-        CancelToken token = running;
-        if (token != null) {
-            token.cancel();
+    /**
+     * Takes one order the player spoke (push-to-talk or the wake word), for the computer that heard it (ADR-0140 D4).
+     * Aboard that ship still, it is the newest order: it stops the one being carried out and anything being said, and
+     * is carried out once that has unwound. Aboard another ship, or none, it is dropped with a notice: the ship the
+     * player is aboard now did not hear it.
+     *
+     * @param line the words heard
+     * @param heard the computer that heard them, taken when the microphone opened
+     * @return whether it was taken
+     */
+    public boolean submitHeard(String line, Hearing heard) {
+        Objects.requireNonNull(heard, "heard");
+        String text = Objects.requireNonNull(line, "line").strip();
+        if (text.isEmpty()) {
+            return false;
         }
+        Ship ship = active;
+        if (ship.computer != heard.computer()) {
+            ship.log.add(ChatLog.Kind.NOTICE, heard.computer() == 0
+                    ? "You were aboard no ship when you gave that order; say it again."
+                    : "You left the " + (heard.shipName().isEmpty() ? "ship" : heard.shipName())
+                            + " before the order was heard; say it again.");
+            return false;
+        }
+        cancel();
+        submit(text, true);
+        return true;
+    }
+
+    /** Stops the running turn, any order waiting for it, and anything being said. */
+    public void cancel() {
+        List<CancelToken> live;
+        synchronized (turns) {
+            live = List.copyOf(turns);
+        }
+        live.forEach(CancelToken::cancel);
         speech.stop();
+    }
+
+    /** Admits a turn unless one not cancelled is running or waiting. */
+    private boolean begin(CancelToken turn) {
+        synchronized (turns) {
+            if (turns.stream().anyMatch(other -> !other.cancelled())) {
+                return false;
+            }
+            turns.add(turn);
+            return true;
+        }
+    }
+
+    private void end(CancelToken turn) {
+        synchronized (turns) {
+            turns.remove(turn);
+        }
     }
 
     /** Forgets the conversation with this ship's computer, and its screen. */
@@ -409,7 +491,7 @@ public final class LumenController {
         });
     }
 
-    private void show(Ship ship, AgentEvent event) {
+    private void show(Ship ship, AgentEvent event, CancelToken turn) {
         if (event instanceof AgentEvent.ToolRequested requested) {
             ship.log.add(ChatLog.Kind.TOOL, requested.tool() + " " + requested.arguments());
         } else if (event instanceof AgentEvent.ToolAnswered answered) {
@@ -417,8 +499,9 @@ public final class LumenController {
             ship.log.add(ChatLog.Kind.RESULT, answered.tool() + ": " + lines.get(0), lines.subList(1, lines.size()));
         } else if (event instanceof AgentEvent.Replied replied) {
             ship.log.add(ChatLog.Kind.LUMEN, replied.text());
-            // An answer about a ship the player has left is kept in her log, and not said aloud aboard another.
-            if (settings.voice().speak() && ship == active) {
+            // An answer about a ship the player has left is kept in her log, and not said aloud aboard another; nor is
+            // one that arrived as its order was cancelled, after the speech was stopped for the next.
+            if (settings.voice().speak() && ship == active && !turn.cancelled()) {
                 speech.speak(replied.text());
             }
         } else if (event instanceof AgentEvent.Retrying retrying) {
