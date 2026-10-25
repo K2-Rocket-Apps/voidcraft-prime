@@ -16,6 +16,9 @@ import net.minecraft.network.chat.Component;
  *
  * <p>The activation chime plays as the microphone opens, when the player has it on (Issue #526), and a failure is
  * shown as one {@link VoiceProblem}: what stopped working, in a sentence, with the technical detail under it.
+ *
+ * <p>The order is for the computer aboard when the key was pressed (ADR-0140 D4): if the player has left that ship by
+ * the time the words are transcribed, it is dropped with a notice, never carried out by the ship they are aboard now.
  */
 final class PushToTalk {
 
@@ -25,6 +28,7 @@ final class PushToTalk {
     private boolean transcribing;
     private boolean heldInScreen;
     private boolean refusedThisPress;
+    private LumenController.Hearing hearing;
 
     private PushToTalk() {
     }
@@ -94,6 +98,7 @@ final class PushToTalk {
                 return;
             }
             listening = true;
+            hearing = controller.get().hearing();
             // Issue #526: the computer's chirp says the microphone is open, as the wake word's does.
             voice.get().chime(controller.get().settings().voice());
             LumenClient.get().touch();
@@ -101,6 +106,7 @@ final class PushToTalk {
         } else if (!held && listening) {
             listening = false;
             transcribing = true;
+            LumenController.Hearing heard = hearing;
             actionBar("screen.voidcraft.lumen.transcribing");
             voice.get().stopListening().whenComplete((text, failure) -> Minecraft.getInstance().execute(() -> {
                 transcribing = false;
@@ -114,8 +120,9 @@ final class PushToTalk {
                     controller.get().log().add(ChatLog.Kind.NOTICE, "Push-to-talk heard nothing.");
                     return;
                 }
-                LumenClient.get().touch();
-                controller.get().submit(text, true);
+                if (controller.get().submitHeard(text, heard)) {
+                    LumenClient.get().touch();
+                }
             }));
         }
     }

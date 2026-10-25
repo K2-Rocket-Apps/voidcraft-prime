@@ -87,6 +87,13 @@ them aboard another. Every call carries the computer it was made for; the server
 (`WRONG_COMPUTER`) and does nothing, and the agent ends the turn there. Ships of the same name are different computers.
 A history kept per server before this change is not read: it cannot be told apart by ship.
 
+A spoken order is for the computer the player was with when the microphone opened (the push-to-talk press, the wake
+word). If the player is with another by the time the words are transcribed, the client drops the order with a notice
+("You left the Endeavour before the order was heard; say it again.") and sends nothing, so the ship they walked onto
+never carries out an order spoken aboard the one they left. The order a switch cancels stops; the next order, on either
+ship, is taken at once and runs when the cancelled one has unwound. Each conversation also remembers which model it
+was carried on with, so a provider's own tool-call data is dropped from it before another provider reads it.
+
 ### D5. The computer reads what its own seat would be shown
 
 The computer's seat is an observer like any seat. Its sensor picture is the one its contact tokens come from (the
@@ -107,7 +114,15 @@ question is the answer only when an order could mean different things (two conta
 It names the ship, the speaker's place and who has each console, and says what the computer starts keeps running. It
 contains no permission or confirmation framing. Refusals state facts. The catalog that follows an order is answered by
 the server when its one-second limit lapses rather than dropped, and the agent waits up to 1.5 s for it before the
-next round, so a round is never planned on the catalog from before a console was taken.
+next round, so a round is never planned on the catalog from before a console was taken. The wait is for a catalog
+received after the action's answer, whose version is read on the thread that delivers that answer. A catalog received
+earlier was computed before the order was decided, even one received after the call was sent. The reply to the
+request every submit makes arrives while the model is still thinking, and the first version of this wait took it for
+the catalog that followed the order.
+
+The converse holds as well: the computer never reports an action no tool performed. A final answer that says the ship
+did something (`ActionClaims`), in a turn where no action tool answered APPLIED, is not shown. The model is asked again
+once, told that nothing was sent. If it repeats the claim, the answer is shown after "No command was sent."
 
 ### D7. The shipboard link is removed
 
@@ -169,5 +184,12 @@ any picture but its own seat's; any order from a player who is not aboard her an
   (wire version 2), `LumenControllerTest.oneComputerPerShip` and `historyPerComputer`, `LumenAgentTest`
   (`waitsForTheNextCatalog` with the real asynchronous ordering, `wrongComputerEndsTheTurn`), `ConversationAndPromptTest`
   (no permission framing), `ShipNameWordsTest`.
+- After review: `LumenAgentTest.aCatalogFromBeforeTheAnswerDoesNotCount` and `aCatalogStraightAfterTheAnswerCounts`
+  (the D6 wait), `anUnbackedClaimIsAskedAgain`, `aClaimAfterOnlyAReadIsAskedAgain`, `aClaimMadeTwiceIsMarked` and
+  `plainAnswersAreNotAskedAgain` with `ActionClaimsTest` (the converse). `LumenControllerTest`:
+  `aSpokenOrderReplacesTheRunningOne` and `theFirstOrderAfterBoardingIsTaken` (an order after a cancel or a switch is
+  taken, and never runs beside the cancelled one); `eachConversationRemembersItsModel`;
+  `aSpokenOrderBelongsToTheShipItWasSpokenAboard`. `aCatalogFromBeforeTheAnswerDoesNotCount` and the four controller
+  tests were each run with their defect put back, and each failed with the reviewer's symptom.
 - `LumenLiveEval` (`@Tag("live")`) now plays the ship by these rules and fails a run whose final answer asks permission.
 - The live client checks on the owner's Windows laptop are in the pull request's evidence.
