@@ -3,6 +3,8 @@ package dev.voidcraft.client.lumen.services;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +16,7 @@ import dev.voidcraft.client.lumen.voice.Chime;
 import dev.voidcraft.client.lumen.voice.MicrophoneCapture;
 import dev.voidcraft.client.lumen.voice.Pcm;
 import dev.voidcraft.client.lumen.voice.VoiceProblem;
+import dev.voidcraft.client.lumen.voice.WakeWordListener;
 import dev.voidcraft.client.lumen.voice.WavCodec;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -51,6 +54,7 @@ class LocalVoiceTest {
     private final Speakers speakers = new Speakers();
     private final Problems problems = new Problems();
     private volatile short[] microphone = new short[0];
+    private volatile CountDownLatch preparing;
     private LocalVoice voice;
 
     @AfterEach
@@ -74,6 +78,15 @@ class LocalVoiceTest {
                 bin.resolve("sherpa-onnx-offline-tts"), bin.resolve("sherpa-onnx-keyword-spotter"),
                 bin.resolve("sherpa-onnx-version"), bin, kokoro, moonshine, root.resolve("kws"), root.resolve("cache"),
                 () -> {
+                    CountDownLatch wait = preparing;
+                    try {
+                        if (wait != null && !wait.await(10, TimeUnit.SECONDS)) {
+                            throw new IOException("the test never let the preparation go on");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted", interrupted);
+                    }
                     prepared.incrementAndGet();
                     return "copied onnxruntime.dll beside the programs";
                 });
@@ -205,12 +218,63 @@ class LocalVoiceTest {
         assertEquals(0, speakers.written.size());
         voice.chime(settings);
         speakers.awaitDone(Chime.clip().length() * 2);
-        assertTrue(voice.cueing(), "its echo is still dying away");
+        assertEquals(WakeWordListener.Cue.CHIME, voice.cue(), "its echo is still dying away");
         short[] heard = speakers.samples();
         assertEquals(Chime.clip().length(), heard.length);
         assertEquals(Math.round(Chime.clip().peak() * 0.5), peak(heard), 1);
         clock.addAndGet(LocalVoice.CUE_TAIL_MILLIS + 1);
-        assertFalse(voice.cueing());
+        assertEquals(WakeWordListener.Cue.NONE, voice.cue());
+    }
+
+    @Test
+    @DisplayName("a speed dragged through thirty values makes one acknowledgement, for the last, once it stands still")
+    void acknowledgementWaitsForTheSettings() throws Exception {
+        voice();
+        LumenSettings.Voice wake = LumenSettings.Voice.DEFAULTS.withWakeWord(true);
+        voice.useSettings(LumenSettings.DEFAULTS.withVoice(wake));
+        assertTrue(voice.checkHealth(false).get(10, TimeUnit.SECONDS).ready());
+        assertEquals(List.of("Yes?"), programs.spoken, "the check's own line, kept as the acknowledgement");
+        LumenSettings.Voice last = wake;
+        for (int step = 1; step <= 30; step++) {
+            clock.addAndGet(50);
+            last = wake.withSpeed(1.0 + step * 0.02);
+            voice.useSettings(LumenSettings.DEFAULTS.withVoice(last));
+        }
+        clock.addAndGet(LocalVoice.ACKNOWLEDGEMENT_SETTLE_MILLIS - 50);
+        voice.wake(false, false);
+        Thread.sleep(200);
+        assertEquals(1, programs.spoken.size(), "nothing is made while the settings keep changing");
+        clock.addAndGet(50);
+        voice.wake(false, false);
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        while (programs.spoken.size() < 2 && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        voice.useSettings(LumenSettings.DEFAULTS.withVoice(last));
+        voice.wake(false, false);
+        Thread.sleep(200);
+        assertEquals(2, programs.spoken.size(), "one, once they stood still: " + programs.spoken);
+        String scale = "--kokoro-length-scale=" + 1.0 / last.speed();
+        assertTrue(programs.started.get(programs.started.size() - 1).command().contains(scale),
+                "made for the last speed: " + programs.started.get(programs.started.size() - 1).command());
+    }
+
+    @Test
+    @DisplayName("a check asked for again while one runs is run once more after it, not answered by the stale one")
+    void checkAgainWhileChecking() throws Exception {
+        voice();
+        preparing = new CountDownLatch(1);
+        var first = voice.checkHealth(false);
+        var again = voice.checkHealth(true);
+        assertNotSame(first, again);
+        assertSame(again, voice.checkHealth(true), "every request while it runs shares the one more check");
+        assertSame(first, voice.checkHealth(false), "one that does not ask again is answered by the running check");
+        preparing.countDown();
+        assertTrue(first.get(10, TimeUnit.SECONDS).ready());
+        assertTrue(again.get(10, TimeUnit.SECONDS).ready());
+        assertEquals(2, prepared.get(), "the second check ran, after the first had ended");
+        assertEquals(List.of("sherpa-onnx-version", "sherpa-onnx-offline-tts", "sherpa-onnx-version",
+                "sherpa-onnx-offline-tts"), programs.names());
     }
 
     @Test

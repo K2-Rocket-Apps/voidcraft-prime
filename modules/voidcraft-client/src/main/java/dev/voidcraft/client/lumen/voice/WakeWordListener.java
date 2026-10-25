@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Hands-free Lumen (Issue #522, ADR-0139): while it is wanted, a continuous capture is cut into utterances, an
@@ -26,11 +27,22 @@ import java.util.function.LongSupplier;
  * utterance Lumen starts speaking over is dropped, so a reply, an announcement or an alert aloud can neither wake
  * Lumen nor end up in an order.
  *
- * <p><b>Nor its chime.</b> The activation chime and the spoken acknowledgement (Issue #526) are <i>cues</i>: while one
- * sounds, and for a moment after, the room is not listened to unless the player was already in the middle of a
- * sentence, which then keeps being heard to its end. So a cue can never start an utterance, wake Lumen or become an
- * order, and the chime that answers "Lumen" mid-sentence does not cut off the order after it. A cue does not stop work
- * in flight, and while the acknowledgement plays the follow-up window waits for it to finish.
+ * <p><b>Nor its chime, and never a clipped order</b> (Issue #526). The activation chime and the spoken acknowledgement
+ * are <i>cues</i>, heard for their length and a moment after through one of {@link UtteranceDetector}'s gates:
+ * <ul>
+ *   <li>The <b>chime</b> through {@link UtteranceDetector.Gate#VOICE_BAND}: only sound below about 1 kHz counts,
+ *       where a voice is and the chime's two notes are not. Its echo starts nothing, and a player who begins the order
+ *       while it sounds is heard from their first word.</li>
+ *   <li>The <b>acknowledgement</b>, which is speech, through {@link UtteranceDetector.Gate#CLOSED}: nothing starts, as
+ *       while Lumen speaks, and an utterance that sound heard under the cue runs into (less quiet between them than
+ *       ends an utterance) is marked as begun over it.</li>
+ * </ul>
+ * Lumen's own voice and its echo are watched through the closed gate the same way. An utterance marked as begun over
+ * Lumen is never taken as the order after the name, the one thing said without the name that is carried out: the
+ * player is told to say it again ({@link #CLIPPED_NOTICE}) and the window opens afresh. Any other is listened to as
+ * usual, since without its start it can wake Lumen only if what is left still opens with the name. An utterance already
+ * under way when a cue begins is heard to its end, so a chime that answers the head of a long sentence cuts nothing
+ * off. A cue stops no work in flight, and while the acknowledgement plays the follow-up window waits for it to finish.
  *
  * <p><b>Bounded.</b> At most one spotter or recognizer process runs at a time, and spotter runs start at least
  * {@value #MIN_SPOT_GAP_MILLIS} ms apart. An utterance that ends while one is still running is let go.
@@ -71,6 +83,10 @@ public final class WakeWordListener {
     /** How long listening pauses after them. */
     public static final long COOLDOWN_MILLIS = 30_000;
 
+    /** What the player is told when the order after the name began over Lumen's voice: its acknowledgement, a reply. */
+    public static final String CLIPPED_NOTICE =
+            "Lumen didn't catch the start of that over its own voice. Say it again.";
+
     /** Spotter failures in a row that close the capture. */
     public static final int SPOTTER_FAILURE_LIMIT = 3;
 
@@ -82,6 +98,16 @@ public final class WakeWordListener {
      * has their answer.
      */
     public static final long SILENT_MICROPHONE_MILLIS = 60_000;
+
+    /** What is sounding from Lumen besides its spoken replies, for the gate to hear the room through. */
+    public enum Cue {
+        /** Nothing. */
+        NONE,
+        /** The activation chime, or its echo dying away: a voice can be told from it by pitch. */
+        CHIME,
+        /** The spoken acknowledgement, or its echo: speech, which a voice cannot be told from. */
+        SPEECH
+    }
 
     /** The continuous capture, {@link MicrophoneCapture}'s stream in the client. */
     public interface Microphone {
@@ -162,7 +188,7 @@ public final class WakeWordListener {
     private final KeywordSpotter spotter;
     private final SpeechRecognizer recognizer;
     private final BooleanSupplier speaking;
-    private final BooleanSupplier cueing;
+    private final Supplier<Cue> cue;
     private final LongSupplier clock;
     private final Events events;
     private final UtteranceDetector detector;
@@ -188,9 +214,14 @@ public final class WakeWordListener {
     private boolean decided;
     private Job owned;
     private boolean followUpUtterance;
+    /** The utterance under way had its early head refused while it went on, and is spotted whole when it ends. */
+    private boolean respotOwed;
+    /** Lumen's own voice is being heard out: what was under way when it began has been dropped. */
+    private boolean muted;
     /** The latest utterance that ended while a job was in flight: the order after "Lumen" said alone. */
     private Pcm held;
     private long heldStartedAt;
+    private boolean heldOverCue;
 
     /**
      * @param microphone the continuous capture
@@ -216,7 +247,7 @@ public final class WakeWordListener {
      */
     public WakeWordListener(Microphone microphone, KeywordSpotter spotter, SpeechRecognizer recognizer,
             BooleanSupplier speaking, LongSupplier clock, Events events, UtteranceDetector detector) {
-        this(microphone, spotter, recognizer, speaking, () -> false, clock, events, detector);
+        this(microphone, spotter, recognizer, speaking, () -> Cue.NONE, clock, events, detector);
     }
 
     /**
@@ -224,19 +255,19 @@ public final class WakeWordListener {
      * @param spotter the keyword spotter
      * @param recognizer the speech recognizer push-to-talk uses
      * @param speaking whether Lumen is speaking now
-     * @param cueing whether a cue (the chime, the acknowledgement) is sounding now or its echo is dying away
+     * @param cue which cue is sounding now, or its echo dying away
      * @param clock milliseconds, monotonic
      * @param events what the player is told
      * @param detector how the stream is cut into utterances
      */
     public WakeWordListener(Microphone microphone, KeywordSpotter spotter, SpeechRecognizer recognizer,
-            BooleanSupplier speaking, BooleanSupplier cueing, LongSupplier clock, Events events,
+            BooleanSupplier speaking, Supplier<Cue> cue, LongSupplier clock, Events events,
             UtteranceDetector detector) {
         this.microphone = Objects.requireNonNull(microphone, "microphone");
         this.spotter = Objects.requireNonNull(spotter, "spotter");
         this.recognizer = Objects.requireNonNull(recognizer, "recognizer");
         this.speaking = Objects.requireNonNull(speaking, "speaking");
-        this.cueing = Objects.requireNonNull(cueing, "cueing");
+        this.cue = Objects.requireNonNull(cue, "cue");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.events = Objects.requireNonNull(events, "events");
         this.detector = Objects.requireNonNull(detector, "detector");
@@ -370,8 +401,7 @@ public final class WakeWordListener {
         }
         if (loudestSinceOpened <= VoiceProblem.SILENT_PEAK && now - openedAt >= SILENT_MICROPHONE_MILLIS) {
             return "listening; the microphone has heard only silence for " + (now - openedAt) / 1000
-                    + " s (if you have been talking, check Windows' input device and its noise suppression)"
-                    + counts;
+                    + " s (if you have been talking, " + VoiceProblem.inputDeviceHint() + ")" + counts;
         }
         if (job != null) {
             return (job.transcribing ? "transcribing" : "checking for the wake word") + counts;
@@ -399,24 +429,40 @@ public final class WakeWordListener {
         if (speaking.getAsBoolean()) {
             lastSpoke = now;
         }
-        if (now - lastSpoke < SELF_TAIL_MILLIS || now < cooldownUntil) {
+        if (now < cooldownUntil) {
             mute();
             return;
         }
-        if (cueing.getAsBoolean() && !detector.inUtterance()) {
-            // A cue is sounding: the room is not heard, so the cue cannot start an utterance. A follow-up window open
-            // while the acknowledgement plays waits for it, so the player's six seconds start when it has finished.
-            if (followUpUntil > now) {
-                followUpUntil = Math.max(followUpUntil, now + FOLLOW_UP_MILLIS);
+        if (now - lastSpoke < SELF_TAIL_MILLIS) {
+            // Lumen's own voice: what was under way when it began is dropped, once, and the room is then only watched,
+            // so a sentence still being said when the tail ends is known to have begun under it.
+            if (!muted) {
+                mute();
+                muted = true;
             }
+            hear(samples, UtteranceDetector.Gate.CLOSED, now);
             return;
         }
-        List<UtteranceDetector.Event> cut = detector.accept(samples);
-        for (UtteranceDetector.Event event : cut) {
+        muted = false;
+        Cue sounding = cue.get();
+        if (sounding == Cue.SPEECH && followUpUntil > now) {
+            // The window open while the acknowledgement plays waits for it: the player's six seconds start after it.
+            followUpUntil = Math.max(followUpUntil, now + FOLLOW_UP_MILLIS);
+        }
+        UtteranceDetector.Gate gate = detector.inUtterance() ? UtteranceDetector.Gate.OPEN : switch (sounding) {
+            case CHIME -> UtteranceDetector.Gate.VOICE_BAND;
+            case SPEECH -> UtteranceDetector.Gate.CLOSED;
+            case NONE -> UtteranceDetector.Gate.OPEN;
+        };
+        hear(samples, gate, now);
+    }
+
+    private void hear(short[] samples, UtteranceDetector.Gate gate, long now) {
+        for (UtteranceDetector.Event event : detector.accept(samples, gate)) {
             if (event instanceof UtteranceDetector.Event.Head head) {
                 head(head.audio(), head.early(), now - head.sinceStartMillis(), now);
             } else if (event instanceof UtteranceDetector.Event.Ended ended) {
-                ended(ended.audio(), now - ended.sinceStartMillis(), now);
+                ended(ended.audio(), ended.overCue(), now - ended.sinceStartMillis(), now);
             }
         }
     }
@@ -437,7 +483,9 @@ public final class WakeWordListener {
         }
     }
 
-    private void ended(Pcm audio, long startedAt, long now) {
+    private void ended(Pcm audio, boolean overCue, long startedAt, long now) {
+        boolean respot = respotOwed;
+        respotOwed = false;
         Job mine = owned;
         // An utterance no job took at its head (the spotter was busy, or it never had one) is decided now, whole: it
         // may be the order after "Lumen" said alone, if it began in the window that opened while it was going on.
@@ -448,21 +496,25 @@ public final class WakeWordListener {
         followUpUtterance = false;
         if (followUp) {
             followUpUntil = Long.MIN_VALUE;
-            if (job == null) {
+            if (overCue) {
+                // The order after the name, begun over Lumen: what is left of it is not carried out.
+                clipped(now);
+            } else if (job == null) {
                 followUp(audio);
             } else {
-                hold(audio, startedAt);
+                hold(audio, startedAt, false);
             }
             return;
         }
         if (undecided) {
-            if (canSpot(now)) {
+            // An utterance whose early head was refused while it went on is owed its whole spotting, gap or no gap.
+            if (canSpot(now) || (respot && job == null && now >= cooldownUntil)) {
                 Job next = new Job(false);
                 next.whole = audio;
                 job = next;
                 spot(next, audio, now);
             } else if (job != null) {
-                hold(audio, startedAt);
+                hold(audio, startedAt, overCue);
             }
             return;
         }
@@ -472,18 +524,19 @@ public final class WakeWordListener {
                 transcribe(mine);
             }
         } else if (job != null) {
-            hold(audio, startedAt);
+            hold(audio, startedAt, overCue);
         }
     }
 
     /**
      * Keeps the latest utterance that ended while another was still being checked. If that other turns out to be
      * "Lumen" said alone, this one is the order: "Lumen … raise shields" is not lost to the second or two the check
-     * takes. Anything else drops it.
+     * takes. Anything else drops it. One begun over Lumen is kept as such, so it is never taken as that order.
      */
-    private void hold(Pcm audio, long startedAt) {
+    private void hold(Pcm audio, long startedAt, boolean overCue) {
         held = audio;
         heldStartedAt = startedAt;
+        heldOverCue = overCue;
     }
 
     private void followUp(Pcm audio) {
@@ -551,9 +604,11 @@ public final class WakeWordListener {
                 job = again;
                 spot(again, again.whole, clock.getAsLong());
             } else if (spotting.early && owned == spotting) {
-                // The player is still going on: "Okay … Lumen, set course" is spotted again, whole, when it ends.
+                // The player is still going on: "Okay … Lumen, set course" is spotted again, whole, when it ends,
+                // whether or not the spotter's gap has passed by then.
                 owned = null;
                 decided = false;
+                respotOwed = true;
             }
             return;
         }
@@ -584,6 +639,7 @@ public final class WakeWordListener {
         long now = clock.getAsLong();
         Pcm next = held;
         long nextStartedAt = heldStartedAt;
+        boolean nextOverCue = heldOverCue;
         held = null;
         if (failure != null) {
             // The cause is kept: a recognizer that cannot start is told apart from one that heard nothing.
@@ -610,7 +666,11 @@ public final class WakeWordListener {
             if (next != null && nextStartedAt < followUpUntil) {
                 // "Lumen … raise shields": the order was said while the name was checked; it is not asked for.
                 followUpUntil = Long.MIN_VALUE;
-                followUp(next);
+                if (nextOverCue) {
+                    clipped(now);
+                } else {
+                    followUp(next);
+                }
             } else if (!detector.inUtterance()) {
                 events.awaiting();
             }
@@ -634,12 +694,22 @@ public final class WakeWordListener {
         }
     }
 
+    /**
+     * The order after the name began while Lumen spoke and went on after: its start was not heard, so what is left
+     * of it is not carried out. The player is asked for it again and the window opens afresh.
+     */
+    private void clipped(long now) {
+        followUpUntil = now + FOLLOW_UP_MILLIS;
+        events.notice(CLIPPED_NOTICE);
+    }
+
     /** Lumen is speaking: drop the utterance under way, and its spotting, but not a whole one being transcribed. */
     private void mute() {
         detector.reset();
         decided = false;
         owned = null;
         followUpUtterance = false;
+        respotOwed = false;
         if (job != null && job.whole == null) {
             job.cancel.cancel();
             job = null;
@@ -662,6 +732,8 @@ public final class WakeWordListener {
         decided = false;
         owned = null;
         followUpUtterance = false;
+        respotOwed = false;
+        muted = false;
         followUpUntil = Long.MIN_VALUE;
         held = null;
     }

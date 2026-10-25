@@ -288,8 +288,8 @@ class LumenVoiceLiveCheck {
             public void stop() {
                 capture.stop();
             }
-        }, spotter, moonshine, () -> false, () -> false, () -> System.nanoTime() / 1_000_000L, events,
-                new UtteranceDetector(config));
+        }, spotter, moonshine, () -> false, () -> WakeWordListener.Cue.NONE, () -> System.nanoTime() / 1_000_000L,
+                events, new UtteranceDetector(config));
         long opened = System.nanoTime() / 1_000_000L;
         long deadline = System.nanoTime() + 60_000_000_000L;
         while (System.nanoTime() < deadline && events.orders.size() < 3) {

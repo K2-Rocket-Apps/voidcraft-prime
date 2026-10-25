@@ -457,27 +457,40 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                         "Downloading " + item.file().fileName());
             }
         }, cancel);
-        for (Wanted want : wanted) {
-            if (want.build().isPresent()) {
-                Path archive = want.directory().resolve(want.file().fileName());
-                if (Files.exists(archive)) {
-                    progress.update(1, "Unpacking " + want.file().fileName());
-                    Archives.extract(archive, layout.build(want.build().get()));
-                    Files.deleteIfExists(archive);
+        // Issue #526: a speech download unpacks and prepares the sherpa-onnx build under that build's lock, so the
+        // voice's own check, which holds it too, never runs a program half unpacked or copies a library beside this
+        // one.
+        boolean speech = modelId.equals(SPEECH) || modelId.equals(WAKE);
+        Optional<ModelCatalog.RuntimeBuild> sherpa = speech ? Platform.current().flatMap(ModelCatalog::sherpaBuild)
+                : Optional.empty();
+        var unpacking = sherpa.map(build -> SherpaInstall.lock(layout.build(build))).orElse(null);
+        if (unpacking != null) {
+            unpacking.lock();
+        }
+        try {
+            for (Wanted want : wanted) {
+                if (want.build().isPresent()) {
+                    Path archive = want.directory().resolve(want.file().fileName());
+                    if (Files.exists(archive)) {
+                        progress.update(1, "Unpacking " + want.file().fileName());
+                        Archives.extract(archive, layout.build(want.build().get()));
+                        Files.deleteIfExists(archive);
+                    }
                 }
             }
-        }
-        if (modelId.equals(SPEECH) || modelId.equals(WAKE)) {
-            // Issue #526: unpacking the two wheels is not installing them. On Windows their libraries go beside the
-            // programs, as pip would put them, or every program loads System32's older onnxruntime.dll and crashes.
-            Optional<ModelCatalog.RuntimeBuild> sherpa = Platform.current().flatMap(ModelCatalog::sherpaBuild);
             if (sherpa.isPresent()) {
+                // Unpacking the two wheels is not installing them. On Windows their libraries go beside the
+                // programs, as pip would put them, or every program loads System32's older onnxruntime.dll and crashes.
                 progress.update(1, "Installing the speech runtime's libraries...");
                 SherpaInstall.Report report = SherpaInstall.prepare(sherpa.get(), layout.build(sherpa.get()));
                 LOG.info("speech runtime after download: {}", report.detail());
                 if (!report.ready()) {
                     throw new IOException("the speech runtime is incomplete after its download: " + report.detail());
                 }
+            }
+        } finally {
+            if (unpacking != null) {
+                unpacking.unlock();
             }
         }
         progress.update(1, "Done.");
@@ -827,8 +840,17 @@ public final class LocalRuntimeService implements LumenServices.LocalRuntime {
                 layout.program(build, "sherpa-onnx-offline-tts"), layout.program(build, "sherpa-onnx-keyword-spotter"),
                 layout.program(build, "sherpa-onnx-version"), layout.libraries(build),
                 layout.model(ModelCatalog.KOKORO), layout.model(ModelCatalog.MOONSHINE),
-                layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache(),
-                () -> prepareSpeechRuntime().detail()));
+                layout.model(ModelCatalog.KWS_GIGASPEECH), layout.cache(), new LocalVoice.Preparation() {
+                    @Override
+                    public String prepare() throws IOException {
+                        return prepareSpeechRuntime().detail();
+                    }
+
+                    @Override
+                    public java.util.concurrent.locks.Lock lock() {
+                        return SherpaInstall.lock(layout.build(build));
+                    }
+                }));
     }
 
     /** Stops the server; the game is closing. */

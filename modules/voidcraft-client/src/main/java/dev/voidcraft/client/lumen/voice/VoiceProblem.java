@@ -1,6 +1,7 @@
 package dev.voidcraft.client.lumen.voice;
 
 import dev.voidcraft.client.lumen.CancelToken;
+import dev.voidcraft.client.lumen.runtime.Platform;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
@@ -116,22 +117,71 @@ public record VoiceProblem(Stage stage, String headline, String detail) {
      * its speaker played a sentence beside it, with Windows reporting the device unmuted at full volume).
      *
      * @param millis how long the key was held
-     * @return the problem
+     * @return the problem, with the advice for this machine's operating system
      */
     public static VoiceProblem silentMicrophone(long millis) {
-        return new VoiceProblem(Stage.MICROPHONE, "The microphone gives only silence: check Windows' input device, its"
-                + " level and noise suppression.", String.format(java.util.Locale.ROOT, "For the %.1f s push-to-talk"
-                        + " was held, every sample the microphone delivered was within %d of zero (out of 32,768): no"
-                        + " voice reached Lumen at all.%n"
-                        + "Lumen records from Windows' default input device. In Settings > System > Sound > Input,"
-                        + " check that the microphone you speak into is the one chosen and that its volume is up.%n"
-                        + "Check the keyboard's microphone-mute key (on many laptops a key with a crossed-out"
-                        + " microphone, often with a light) and the microphone's own switch.%n"
-                        + "A driver's noise suppression or voice processing (in the device's Properties, or the"
-                        + " maker's audio app) can remove everything that is not close to the microphone; try it"
-                        + " off.%n"
-                        + "In Settings > Privacy & security > Microphone, desktop apps must be allowed the"
-                        + " microphone.", millis / 1000.0, SILENT_PEAK));
+        return silentMicrophone(millis, thisOs());
+    }
+
+    /**
+     * The same, with the advice for a given operating system.
+     *
+     * @param millis how long the key was held
+     * @param os the operating system the advice is for; empty for one with no advice of its own
+     * @return the problem
+     */
+    static VoiceProblem silentMicrophone(long millis, Optional<Platform.Os> os) {
+        String measured = String.format(java.util.Locale.ROOT, "For the %.1f s push-to-talk was held, every sample the"
+                + " microphone delivered was within %d of zero (out of 32,768): no voice reached Lumen at all.",
+                millis / 1000.0, SILENT_PEAK);
+        String mute = "Check the keyboard's microphone-mute key (on many laptops a key with a crossed-out microphone,"
+                + " often with a light) and the microphone's own switch.";
+        return switch (os.orElse(Platform.Os.LINUX)) {
+            case WINDOWS -> new VoiceProblem(Stage.MICROPHONE, "The microphone gives only silence: check Windows'"
+                    + " input device, its level and noise suppression.", String.join("\n", measured,
+                    "Lumen records from Windows' default input device. In Settings > System > Sound > Input, check that"
+                            + " the microphone you speak into is the one chosen and that its volume is up.",
+                    mute,
+                    "A driver's noise suppression or voice processing (in the device's Properties, or the maker's"
+                            + " audio app) can remove everything that is not close to the microphone; try it off.",
+                    "In Settings > Privacy & security > Microphone, desktop apps must be allowed the microphone."));
+            case MACOS -> new VoiceProblem(Stage.MICROPHONE, "The microphone gives only silence: check the input"
+                    + " device and its level in System Settings > Sound.", String.join("\n", measured,
+                    "Lumen records from the input device chosen in System Settings > Sound > Input. Check that it is"
+                            + " the microphone you speak into and that its input volume is up.",
+                    mute,
+                    "In System Settings > Privacy & Security > Microphone, the launcher that runs Minecraft must be"
+                            + " allowed the microphone: until it is, macOS gives it silence."));
+            case LINUX -> new VoiceProblem(Stage.MICROPHONE, "The microphone gives only silence: check your sound"
+                    + " settings' input device and its mute.", String.join("\n", measured,
+                    "Lumen records from the default capture device (PipeWire or PulseAudio, through Java Sound's ALSA"
+                            + " lines). In your sound settings, or pavucontrol's Input Devices, check that the"
+                            + " microphone you speak into is the default and is neither muted nor turned down; in"
+                            + " alsamixer its Capture switch must be on.",
+                    mute,
+                    "A launcher in a sandbox (a Flatpak) must be given the microphone."));
+        };
+    }
+
+    /**
+     * A few words on where to look when the microphone gives silence, for a status line.
+     *
+     * @return the hint for this machine's operating system
+     */
+    public static String inputDeviceHint() {
+        return inputDeviceHint(thisOs());
+    }
+
+    static String inputDeviceHint(Optional<Platform.Os> os) {
+        return switch (os.orElse(Platform.Os.LINUX)) {
+            case WINDOWS -> "check Windows' input device and its noise suppression";
+            case MACOS -> "check the input device in System Settings > Sound, and the microphone permission";
+            case LINUX -> "check your sound settings' input device, and that it is not muted";
+        };
+    }
+
+    private static Optional<Platform.Os> thisOs() {
+        return Platform.parseOs(System.getProperty("os.name", ""));
     }
 
     /**

@@ -36,6 +36,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +81,9 @@ public final class LocalVoice implements LumenServices.Voice {
     /** The quietest peak the check's test line may have and still count as speech: about -36 dBFS. */
     static final int SPOKEN_PEAK = 500;
 
+    /** How long the voice settings must stand still before the acknowledgement is made for them ahead of time. */
+    static final long ACKNOWLEDGEMENT_SETTLE_MILLIS = 1_000;
+
     /** The least time between two checks a runtime found missing starts by itself, as files arrive. */
     static final long MISSING_RECHECK_MILLIS = 10_000;
 
@@ -100,6 +105,15 @@ public final class LocalVoice implements LumenServices.Voice {
          * @throws IOException when the runtime is damaged beyond a repair in place, or is not downloaded
          */
         String prepare() throws IOException;
+
+        /**
+         * @return the lock a download holds while it unpacks the runtime (Issue #526), held by the check from its
+         *     preparation to the end of its version run so it never runs a program half unpacked; by default one
+         *     nobody else holds
+         */
+        default Lock lock() {
+            return new ReentrantLock();
+        }
     }
 
     /**
@@ -157,10 +171,18 @@ public final class LocalVoice implements LumenServices.Voice {
     private volatile Health health = Health.UNCHECKED;
     private volatile Throwable healthCause;
     private CompletableFuture<Health> checking;
+    /** The check asked for again while {@link #checking} runs, to start when it ends; null when none is. */
+    private CompletableFuture<Health> recheck;
     private long lastMissingCheck = Long.MIN_VALUE / 2;
 
-    private final AtomicInteger cuesPlaying = new AtomicInteger();
-    private volatile long cueQuietUntil = Long.MIN_VALUE;
+    private final AtomicInteger chimesPlaying = new AtomicInteger();
+    private final AtomicInteger spokenCuesPlaying = new AtomicInteger();
+    private volatile long chimeQuietUntil = Long.MIN_VALUE;
+    private volatile long spokenQuietUntil = Long.MIN_VALUE;
+    /** The acknowledgement's synthesis in flight, stopped when settings it was made for have changed again. */
+    private CancelToken acknowledgementCancel = new CancelToken();
+    /** When the acknowledgement is next made ahead of time, once the settings have stood still; or never. */
+    private volatile long warmAt = Long.MAX_VALUE;
     private String acknowledgementKey = "";
     private CompletableFuture<Pcm> acknowledgement;
 
@@ -242,11 +264,41 @@ public final class LocalVoice implements LumenServices.Voice {
         return health;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A check asked for again while one is running is not answered by the running one, which may have started
+     * before what the caller is asking about (a download that has just finished): one more check is queued to start
+     * when the running one ends, and every such request until then shares it.
+     */
     @Override
     public CompletableFuture<Health> checkHealth(boolean again) {
         synchronized (checkLock) {
+            if (recheck != null) {
+                return again ? recheck : checking;
+            }
             if (checking != null && !checking.isDone()) {
-                return checking;
+                if (!again) {
+                    return checking;
+                }
+                // Set before the running check can end, so its ending, even at once on this thread, clears it.
+                CompletableFuture<Health> queued = new CompletableFuture<>();
+                recheck = queued;
+                checking.whenComplete((done, error) -> {
+                    CompletableFuture<Health> started;
+                    synchronized (checkLock) {
+                        recheck = null;
+                        started = startCheck();
+                    }
+                    started.whenComplete((result, failure) -> {
+                        if (failure != null) {
+                            queued.completeExceptionally(failure);
+                        } else {
+                            queued.complete(result);
+                        }
+                    });
+                });
+                return queued;
             }
             Health now = health;
             long at = clock.getAsLong();
@@ -255,28 +307,34 @@ public final class LocalVoice implements LumenServices.Voice {
             if (!due) {
                 return CompletableFuture.completedFuture(now);
             }
-            lastMissingCheck = at;
-            health = new Health(Health.State.CHECKING, "Checking the speech runtime...", "", now.sherpaOnnx(),
-                    now.onnxRuntime());
-            CompletableFuture<Health> started = runCheck().handle((result, error) -> {
-                Health done = result != null ? result : failed(error, "", "");
-                synchronized (checkLock) {
-                    health = done;
-                }
-                if (done.ready()) {
-                    healthCause = null;
-                    reported.clear();
-                    LOG.info("speech runtime ready: {}", String.join("; ", done.detailLines()));
-                    warmAcknowledgement();
-                } else {
-                    LOG.warn("speech runtime {}: {}\n{}", done.state().name().toLowerCase(Locale.ROOT),
-                            done.headline(), done.detail());
-                }
-                return done;
-            });
-            checking = started;
-            return started;
+            return startCheck();
         }
+    }
+
+    /** Starts a check; the caller holds {@link #checkLock}. */
+    private CompletableFuture<Health> startCheck() {
+        Health now = health;
+        lastMissingCheck = clock.getAsLong();
+        health = new Health(Health.State.CHECKING, "Checking the speech runtime...", "", now.sherpaOnnx(),
+                now.onnxRuntime());
+        CompletableFuture<Health> started = runCheck().handle((result, error) -> {
+            Health done = result != null ? result : failed(error, "", "");
+            synchronized (checkLock) {
+                health = done;
+            }
+            if (done.ready()) {
+                healthCause = null;
+                reported.clear();
+                LOG.info("speech runtime ready: {}", String.join("; ", done.detailLines()));
+                warmAcknowledgement();
+            } else {
+                LOG.warn("speech runtime {}: {}\n{}", done.state().name().toLowerCase(Locale.ROOT),
+                        done.headline(), done.detail());
+            }
+            return done;
+        });
+        checking = started;
+        return started;
     }
 
     private CompletableFuture<Health> runCheck() {
@@ -284,26 +342,14 @@ public final class LocalVoice implements LumenServices.Voice {
         LumenSettings.Voice voice = voiceSeen;
         String line = acknowledgementText(address);
         return CompletableFuture.supplyAsync(() -> {
-            String prepared;
+            // A download unpacking the runtime holds this while it does: the check waits, rather than run a program
+            // half written, and a download that starts now waits for the check's version run to end.
+            Lock unpacking = paths.preparation().lock();
+            unpacking.lock();
             try {
-                Files.createDirectories(paths.temporary());
-                prepared = paths.preparation().prepare();
-            } catch (IOException | RuntimeException damaged) {
-                return new Step(failed(damaged, "", ""), null, "");
-            }
-            if (!Files.isRegularFile(paths.version())) {
-                String detail = prepared + "\n" + paths.version() + " is not there.";
-                healthCause = new VoiceProblem.VoiceUnavailableException("the speech runtime is not downloaded yet",
-                        detail);
-                return new Step(new Health(Health.State.MISSING, "The speech runtime is not downloaded yet.",
-                        detail, "", ""), null, prepared);
-            }
-            try {
-                SherpaRuntimeCheck.Versions versions = SherpaRuntimeCheck.run(runner, paths.version(),
-                        paths.libraries(), paths.temporary(), CancelToken.NONE);
-                return new Step(null, versions, prepared);
-            } catch (IOException | RuntimeException broken) {
-                return new Step(failed(broken, "", ""), null, prepared);
+                return prepareAndRunVersion();
+            } finally {
+                unpacking.unlock();
             }
         }, work).thenCompose(step -> {
             if (step.done() != null) {
@@ -336,6 +382,31 @@ public final class LocalVoice implements LumenServices.Voice {
                 return ready(step.versions(), detail);
             });
         });
+    }
+
+    /** The check's first half: the runtime made ready to run, and its version program asked what it loads. */
+    private Step prepareAndRunVersion() {
+        String prepared;
+        try {
+            Files.createDirectories(paths.temporary());
+            prepared = paths.preparation().prepare();
+        } catch (IOException | RuntimeException damaged) {
+            return new Step(failed(damaged, "", ""), null, "");
+        }
+        if (!Files.isRegularFile(paths.version())) {
+            String detail = prepared + "\n" + paths.version() + " is not there.";
+            healthCause = new VoiceProblem.VoiceUnavailableException("the speech runtime is not downloaded yet",
+                    detail);
+            return new Step(new Health(Health.State.MISSING, "The speech runtime is not downloaded yet.", detail,
+                    "", ""), null, prepared);
+        }
+        try {
+            SherpaRuntimeCheck.Versions versions = SherpaRuntimeCheck.run(runner, paths.version(), paths.libraries(),
+                    paths.temporary(), CancelToken.NONE);
+            return new Step(null, versions, prepared);
+        } catch (IOException | RuntimeException broken) {
+            return new Step(failed(broken, "", ""), null, prepared);
+        }
     }
 
     /** What the check's first half left: a finished outcome, or the versions to go on with. */
@@ -384,10 +455,12 @@ public final class LocalVoice implements LumenServices.Voice {
         if (!before.equals(settings.voice()) || !addressBefore.equals(address)) {
             warmAcknowledgement();
         }
+        warmIfDue();
     }
 
     @Override
     public void wake(boolean wanted, boolean enabled) {
+        warmIfDue();
         WakeWordListener listener;
         boolean turnedOn;
         synchronized (this) {
@@ -506,7 +579,7 @@ public final class LocalVoice implements LumenServices.Voice {
     public void chime(LumenSettings.Voice settings) {
         voiceSeen = settings;
         if (settings.chime()) {
-            playCue(Chime.clip(), settings.volume(), "chime");
+            playCue(Chime.clip(), settings.volume(), "chime", false);
         }
     }
 
@@ -627,25 +700,41 @@ public final class LocalVoice implements LumenServices.Voice {
         return voice.voiceId() + "|" + voice.speed() + "|" + line;
     }
 
-    /** @return whether a cue is sounding or its echo is dying away, so the wake word must not listen */
-    boolean cueing() {
-        return cuesPlaying.get() > 0 || clock.getAsLong() < cueQuietUntil;
+    /**
+     * @return which cue is sounding, or its echo dying away, for the wake word to hear the room through: the
+     *     acknowledgement wins over the chime, since a voice cannot be told from it
+     */
+    WakeWordListener.Cue cue() {
+        long now = clock.getAsLong();
+        if (spokenCuesPlaying.get() > 0 || now < spokenQuietUntil) {
+            return WakeWordListener.Cue.SPEECH;
+        }
+        if (chimesPlaying.get() > 0 || now < chimeQuietUntil) {
+            return WakeWordListener.Cue.CHIME;
+        }
+        return WakeWordListener.Cue.NONE;
     }
 
-    private void playCue(Pcm clip, double volume, String label) {
-        cuesPlaying.incrementAndGet();
+    private void playCue(Pcm clip, double volume, String label, boolean spoken) {
+        AtomicInteger playing = spoken ? spokenCuesPlaying : chimesPlaying;
+        playing.incrementAndGet();
         AudioPlayer.Playback playback;
         try {
             playback = player.play(clip, volume, label);
         } catch (RuntimeException refused) {
-            cuesPlaying.decrementAndGet();
+            playing.decrementAndGet();
             LOG.warn("the {} could not be queued: {}", label, refused.toString());
             return;
         }
         playback.finished().whenComplete((outcome, error) -> {
             // The quiet after it is set before the count falls, so the wake word never hears a gap between them.
-            cueQuietUntil = Math.max(cueQuietUntil, clock.getAsLong() + CUE_TAIL_MILLIS);
-            cuesPlaying.decrementAndGet();
+            long quiet = clock.getAsLong() + CUE_TAIL_MILLIS;
+            if (spoken) {
+                spokenQuietUntil = Math.max(spokenQuietUntil, quiet);
+            } else {
+                chimeQuietUntil = Math.max(chimeQuietUntil, quiet);
+            }
+            playing.decrementAndGet();
             if (outcome == AudioPlayer.Outcome.UNAVAILABLE) {
                 report(VoiceProblem.of(VoiceProblem.Stage.PLAYBACK, player.availability().reason()));
             }
@@ -664,11 +753,24 @@ public final class LocalVoice implements LumenServices.Voice {
             LOG.debug("the acknowledgement is not made yet; Lumen listens without it");
             return;
         }
-        playCue(clip, voice.volume(), "acknowledgement");
+        playCue(clip, voice.volume(), "acknowledgement", true);
     }
 
-    /** Makes the acknowledgement ahead of time, when the wake word could use it and the runtime works. */
+    /**
+     * Asks for the acknowledgement to be made ahead of time, once the settings have stood still for
+     * {@value #ACKNOWLEDGEMENT_SETTLE_MILLIS} ms: a speed dragged through thirty values on a slider asks thirty times,
+     * and only the last is made. {@link #warmIfDue} makes it, from the client's ticks.
+     */
     private void warmAcknowledgement() {
+        warmAt = clock.getAsLong() + ACKNOWLEDGEMENT_SETTLE_MILLIS;
+    }
+
+    /** Makes the acknowledgement when it was asked for and the settings have since stood still. */
+    private void warmIfDue() {
+        if (clock.getAsLong() < warmAt) {
+            return;
+        }
+        warmAt = Long.MAX_VALUE;
         LumenSettings.Voice voice = voiceSeen;
         if (voice.wakeWord() && voice.acknowledge() && health.ready() && unavailable().isEmpty()) {
             acknowledgementFor(voice, acknowledgementText(address));
@@ -682,7 +784,12 @@ public final class LocalVoice implements LumenServices.Voice {
         }
         acknowledgementKey = key;
         long started = clock.getAsLong();
-        acknowledgement = synthesizer().synthesize(line, convert(voice).withEnabled(true), CancelToken.NONE);
+        // One at a time: the one for settings that have since changed is stopped, not left to hold a voice thread. It
+        // is stopped off this thread, which may hold the wake word's lock: stopping a process can wait for it to exit.
+        CancelToken stale = acknowledgementCancel;
+        CompletableFuture.runAsync(stale::cancel);
+        acknowledgementCancel = new CancelToken();
+        acknowledgement = synthesizer().synthesize(line, convert(voice).withEnabled(true), acknowledgementCancel);
         acknowledgement.whenComplete((pcm, error) -> {
             if (error != null) {
                 VoiceProblem.of(VoiceProblem.Stage.SPEECH, error).ifPresent(this::report);
@@ -786,7 +893,7 @@ public final class LocalVoice implements LumenServices.Voice {
             }, spotter, recognizer(), () -> {
                 Speaker talking = speaker;
                 return talking != null && talking.speaking();
-            }, this::cueing, clock, relay(), new UtteranceDetector());
+            }, this::cue, clock, relay(), new UtteranceDetector());
         }
         return wake;
     }
@@ -808,7 +915,7 @@ public final class LocalVoice implements LumenServices.Voice {
             public void woke() {
                 LumenSettings.Voice voice = voiceSeen;
                 if (voice.chime()) {
-                    playCue(Chime.clip(), voice.volume(), "chime");
+                    playCue(Chime.clip(), voice.volume(), "chime", false);
                 }
                 LOG.info("wake word heard");
                 WakeEvents to = wakeEvents;

@@ -256,7 +256,10 @@ Lumen now does what pip does (`SherpaInstall`):
 - It copies the core wheel's three DLLs beside the programs, in `sherpa_onnx_bin-2.0.0.data/data/Scripts`.
 - It copies each one only if its bytes match the SHA-256 the wheel's own `RECORD` gives, and only if the wheel's
   second copy, under `sherpa_onnx/lib`, is identical.
-- It copies under a temporary name, checks the copy, and then moves it into place.
+- It copies under a temporary name of its own, checks the copy, and then moves it into place.
+- It works on one build at a time. A speech download unpacks and prepares the build while holding that build's lock,
+  and the check below holds it from preparing the runtime to the end of the version program. So two preparations never
+  share a half-written copy, and the check never runs a program the download is still unpacking.
 
 **An install made before the fix is repaired in place**, the next time voice is used: the libraries are already on
 disk, so nothing is downloaded. A library that does not match its record is refused, and the voice check names the
@@ -288,7 +291,8 @@ Its outcome is shown on the Voice page:
 
 After a failure, every use fails with the same cause, and nothing is run against a broken runtime. It is checked
 again when you press Preview, when you turn the wake word off and on, or when the Voice page asks for it
-(`Voice.checkHealth(true)`), as it should after a speech download.
+(`Voice.checkHealth(true)`), as it should after a speech download. Asked for again while a check is running, it runs
+once more after that check ends, rather than taking the answer of one that may have started before the download did.
 
 ### The chime and the acknowledgement
 
@@ -296,12 +300,19 @@ again when you press Preview, when you turn the wake word off and on, or when th
   volume. Push-to-talk plays it as the microphone opens. It is made in code, so there is no sound file and no licence.
 - **The acknowledgement.** When you say "Lumen" alone and then wait, Lumen answers "Yes?", or "Yes, Captain?" with
   the persona's form of address, before you give the order. It is synthesized ahead of time for your voice, speed and
-  form of address, so it plays without delay. It is not said:
+  form of address, so it plays once the settings have stood still for a second: dragging the speed slider makes it
+  once, for the speed you stop at, and a version still being made for an earlier setting is stopped. It is not said:
   - when you have already started the order ("Lumen … raise shields");
   - when it is not ready yet.
 - **Both are on by default**, and each has a setting.
-- **The wake word does not listen to either**, so neither can wake Lumen or become an order. Anything you say over
-  the acknowledgement, before it ends, is not heard; wait for it, or keep talking straight after the chime.
+- **Neither can wake Lumen or become an order, and neither clips your order.**
+  - While the chime sounds, the wake word hears only the voice band, below about 1 kHz. The chime's two notes are
+    above it, so its echo starts nothing. If you start the order during the chime, it is heard from your first word.
+  - The acknowledgement is speech, so nothing is heard while it plays, nor for a quarter of a second after. An order
+    you start over it and are still saying when it ends has lost its start. It is not carried out: Lumen says in its
+    chat "Lumen didn't catch the start of that over its own voice. Say it again." and waits another six seconds.
+  - The same holds for anything you start saying over one of Lumen's replies while it waits for your order.
+  - So the quickest way is to keep talking straight after the chime, or to wait for the "Yes?".
 
 ### When voice goes wrong
 
@@ -317,6 +328,8 @@ failure is reported once, not every time it recurs. Some of the lines:
 - "The microphone is unavailable: no microphone could be opened."
 - "Sound output is unavailable: no speaker could be opened."
 - **"The microphone gives only silence: check Windows' input device, its level and noise suppression."**
+  - That is the Windows line. On macOS it points to System Settings > Sound and the microphone permission, and on Linux
+    to your sound settings' input device (pavucontrol, alsamixer). The wake word's status line names the same place.
   - This means push-to-talk was held for 1.5 s or more, and every sample the microphone delivered was within 8 of
     zero, out of 32,768.
   - A voice near a working microphone peaks in the thousands, and a quiet room's own noise in the tens. So this is a
@@ -428,7 +441,8 @@ have them yet. Turning the setting on shows the files on the Voice tab, and noth
 
 **What it costs.** Nothing in silence. Each sentence it checks costs about a second of one processor core, at most
 one at a time and at least 1.5 seconds apart. A sentence whose start was checked at a pause and turned out not to be
-the name ("Okay … Lumen, set course") is checked once more, whole, when it ends.
+the name ("Okay … Lumen, set course") is checked once more, whole, when it ends, even if that is sooner than 1.5
+seconds after the first check.
 
 The wake word is always "Lumen", even if you rename the computer.
 
