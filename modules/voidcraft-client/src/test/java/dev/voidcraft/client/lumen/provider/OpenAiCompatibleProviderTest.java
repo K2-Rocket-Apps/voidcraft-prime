@@ -81,6 +81,10 @@ class OpenAiCompatibleProviderTest {
         assertEquals("Bearer " + KEY, headers.get(0).get("Authorization"));
         assertEquals("low", body.string("reasoning_effort").orElseThrow());
         assertEquals("auto", body.string("tool_choice").orElseThrow());
+        ChatProvider.Request asked = request(List.of(new ChatMessage.User("follow the drone")));
+        String must = provider.body(new ChatProvider.Request(asked.messages(), asked.tools(), asked.maxTokens(), true));
+        assertEquals("required", JsonParser.parseObject(must, OpenAiCompatibleProvider.ANSWER).string("tool_choice")
+                .orElseThrow(), "a round that must act says so");
     }
 
     @Test

@@ -134,7 +134,7 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
                         .put("description", tool.description())
                         .put("parameters", tool.parameters()).build()).build());
             }
-            body.put("tools", JsonValue.array(tools)).put("tool_choice", "auto");
+            body.put("tools", JsonValue.array(tools)).put("tool_choice", request.mustCallTool() ? "required" : "auto");
         }
         endpoint.reasoningEffort().ifPresent(effort -> body.put("reasoning_effort", effort));
         if (endpoint.kind() == Endpoint.Kind.LOCAL) {

@@ -316,8 +316,10 @@ public final class LumenAiTour {
         STEPS.add(() -> order("Follow the drone."));
         STEPS.add(() -> {
             List<ChatLog.Entry> turn = turn();
-            check("the model selects the drone and follows it", applied(turn, "navigation_set_target")
-                    && applied(turn, "autopilot_order"), describe(turn));
+            // Selecting the drone first, or giving its token with the order itself: either steers on it.
+            check("the model selects the drone and follows it", applied(turn, "autopilot_order")
+                    && (applied(turn, "navigation_set_target") || describe(turn).contains("contact_token")),
+                    describe(turn));
             check("no answer asked for permission", !askedPermission(turn), describe(turn));
             repliesBefore = REPLIES.size();
             command(client, "voidcraftdev inspect helm " + endeavourKey);

@@ -207,6 +207,7 @@ public final class LumenAgent {
         int retries = 0;
         int reasks = 0;
         int nudges = 0;
+        boolean mustCallTool = false;
         boolean applied = false;
         String note = "";
         while (true) {
@@ -225,8 +226,12 @@ public final class LumenAgent {
             messages.add(new ChatMessage.System(SystemPrompt.write(briefing) + (lastRound ? LAST_NOTE : note)));
             note = "";
             messages.addAll(conversation.messages());
-            ChatProvider.Request request = new ChatProvider.Request(messages,
-                    lastRound ? List.of() : specs(catalog, briefing.offerUnavailable()), MAX_REPLY_TOKENS);
+            List<ChatProvider.ToolSpec> offered = lastRound ? List.of() : specs(catalog, briefing.offerUnavailable());
+            // After an answer that said something was done when nothing was, the round must call a tool: a small model
+            // told so in words still answered "I am now ordering the ship to follow it" (2026-10-25).
+            ChatProvider.Request request = new ChatProvider.Request(messages, offered, MAX_REPLY_TOKENS,
+                    mustCallTool && !offered.isEmpty());
+            mustCallTool = false;
             ChatProvider.Reply reply = null;
             while (reply == null) {
                 try {
@@ -272,11 +277,13 @@ public final class LumenAgent {
                 // With no tool run at all, any report of what the ship did is made up; after reads, only a report
                 // that something was done is (the reading itself says "shields are raised").
                 boolean unbacked = !applied && !words.isEmpty()
-                        && (calls == 0 ? ActionClaims.claimsAnything(words) : ActionClaims.claimsAnAction(words));
+                        && (calls == 0 ? ActionClaims.claimsAnything(words) || ActionClaims.statesTheShip(words)
+                                : ActionClaims.claimsAnAction(words));
                 if (unbacked && !lastRound && nudges < MAX_CLAIM_NUDGES) {
                     // Not an answer either: it says the ship did what no command did. Not kept, shown or spoken.
                     nudges++;
                     note = CLAIM_NOTE;
+                    mustCallTool = true;
                     continue;
                 }
                 AgentEvent.End end = !lastRound ? AgentEvent.End.ANSWERED

@@ -481,6 +481,9 @@ class LumenAgentTest {
         assertEquals(List.of("shields_power {\"on\":true}", "autopilot_order {\"mode\":\"hold\"}"), carried);
         assertTrue(systemPrompt(asked.get(1)).endsWith(LumenAgent.CLAIM_NOTE), "asked again, told nothing was sent");
         assertFalse(systemPrompt(asked.get(2)).contains(LumenAgent.CLAIM_NOTE), "the note is for one round only");
+        assertFalse(asked.get(0).mustCallTool(), "a first round may answer in words");
+        assertTrue(asked.get(1).mustCallTool(), "the round after an unbacked claim must call a tool");
+        assertFalse(asked.get(2).mustCallTool(), "and only that round");
         assertEquals(List.of("Shields are up. Holding station."), replies());
         assertTrue(conversation.messages().stream().noneMatch(message -> message instanceof ChatMessage.Assistant
                 assistant && assistant.text().contains("being raised")), "the made-up answer is not kept");

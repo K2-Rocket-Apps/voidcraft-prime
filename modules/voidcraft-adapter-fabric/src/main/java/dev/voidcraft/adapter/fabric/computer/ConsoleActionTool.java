@@ -35,7 +35,7 @@ import java.util.Optional;
 final class ConsoleActionTool implements ComputerTool {
 
     /** What a tool asks for, from validated arguments. */
-    sealed interface Plan permits Plan.Submit, Plan.Engage, Plan.Refuse {
+    sealed interface Plan permits Plan.Submit, Plan.Sequence, Plan.Engage, Plan.Refuse {
 
         /**
          * One command envelope.
@@ -45,6 +45,23 @@ final class ConsoleActionTool implements ComputerTool {
          * @param payload its payload
          */
         record Submit(StationCommandKind kind, CommandTarget target, CommandPayload payload) implements Plan {
+        }
+
+        /**
+         * Several envelopes from the same seat, in order, as a crew member presses one key after another: one order
+         * a small model can give in one call. The pipeline drains them in sequence; the last one's answer is the
+         * reply, and a step refused at submit stops the rest.
+         *
+         * @param steps the envelopes, in order, at least one
+         */
+        record Sequence(java.util.List<Submit> steps) implements Plan {
+
+            public Sequence {
+                steps = java.util.List.copyOf(steps);
+                if (steps.isEmpty()) {
+                    throw new IllegalArgumentException("a sequence has at least one step");
+                }
+            }
         }
 
         /**
@@ -137,6 +154,15 @@ final class ConsoleActionTool implements ComputerTool {
         Optional<CommandAcknowledgement> ack;
         if (plan instanceof Plan.Submit submit) {
             ack = seat.submit(submit.kind(), submit.target(), submit.payload());
+        } else if (plan instanceof Plan.Sequence sequence) {
+            ack = Optional.empty();
+            for (Plan.Submit step : sequence.steps()) {
+                ack = seat.submit(step.kind(), step.target(), step.payload());
+                if (ack.isEmpty() || ack.get().status() == CommandStatus.REJECTED
+                        || ack.get().status() == CommandStatus.SUPERSEDED) {
+                    break;
+                }
+            }
         } else {
             Plan.Engage engage = (Plan.Engage) plan;
             if (!engage.engage() && !seat.engageRunning()) {
