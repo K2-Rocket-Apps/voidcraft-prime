@@ -10,6 +10,7 @@ import dev.voidcraft.client.lumen.agent.ToolGateway;
 import dev.voidcraft.client.lumen.provider.JdkHttpTransport;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
 import dev.voidcraft.client.lumen.settings.LumenSettingsStore;
+import dev.voidcraft.client.lumen.settings.ProfileSettingsFile;
 import dev.voidcraft.contract.computer.ComputerView;
 import dev.voidcraft.contract.computer.LumenReply;
 import dev.voidcraft.contract.computer.LumenRequest;
@@ -66,6 +67,8 @@ public final class LumenClient {
     private long lastCatalogSent = Long.MIN_VALUE / 2;
     private LumenController controller;
     private LumenSettingsStore settingsStore;
+    private Path settingsFile;
+    private volatile LumenSettings settings;
     private Histories histories;
     private LumenServices.KeyVault keys;
     private LumenServices.LocalRuntime local;
@@ -150,11 +153,46 @@ public final class LumenClient {
     }
 
     /**
+     * The player's settings on this machine (Issue #526): read the first time they are asked for, at the title screen
+     * as much as in a world, from the file named after the Minecraft profile the game was started with
+     * ({@link ProfileSettingsFile}). Joining a world uses them as they are; nothing is read again.
+     *
+     * @return the settings in force
+     */
+    public LumenSettings settings() {
+        LumenSettings loaded = settings;
+        return loaded != null ? loaded : loadSettings();
+    }
+
+    /** @return where the settings are kept */
+    public Optional<Path> settingsFile() {
+        settings();
+        return Optional.ofNullable(settingsFile);
+    }
+
+    private synchronized LumenSettings loadSettings() {
+        if (settings == null) {
+            Path config = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-lumen");
+            UUID profile = Minecraft.getInstance().getUser().getProfileId();
+            if (profile == null) {
+                String name = Minecraft.getInstance().getUser().getName();
+                profile = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+            }
+            settingsFile = ProfileSettingsFile.locate(config, profile);
+            settingsStore = new LumenSettingsStore(settingsFile);
+            settings = settingsStore.load();
+        }
+        return settings;
+    }
+
+    /**
      * Saves and uses new settings.
      *
      * @param next the settings
      */
     public void saveSettings(LumenSettings next) {
+        settings();
+        settings = next;
         if (controller != null) {
             controller.useSettings(next);
         }
@@ -177,12 +215,9 @@ public final class LumenClient {
         if (client.player == null) {
             return;
         }
-        Path config = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-lumen");
-        String player = client.player.getUUID().toString();
-        settingsStore = new LumenSettingsStore(config.resolve(player + ".json"));
         histories = new Histories(FabricLoader.getInstance().getGameDir().resolve("voidcraft").resolve("lumen")
                 .resolve("history"), client.player.getUUID(), serverIdentity(client));
-        LumenSettings settings = settingsStore.load();
+        LumenSettings settings = settings();
         controller = new LumenController(settings, computer -> (tool, arguments) -> call(tool, arguments, computer),
                 () -> catalog,
                 new ProviderFactory(new JdkHttpTransport(),
