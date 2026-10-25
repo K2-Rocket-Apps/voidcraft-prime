@@ -129,6 +129,34 @@ class LlamaStartupTest {
     }
 
     @Test
+    @DisplayName("a layer count the player set is not reported as memory that ran out")
+    void requestedLayersAreNoShortfall() {
+        LlamaStartup startup = LlamaStartup.parse(HALF_ON_RTX);
+        assertEquals(Optional.empty(), startup.shortfall(OptionalInt.of(21)), "21 layers asked for, 21 on the GPU");
+        assertEquals(Optional.empty(), startup.shortfall(OptionalInt.of(5)));
+        assertTrue(startup.shortfall(OptionalInt.of(30)).orElseThrow().startsWith("only 21 of 43 layers fit"),
+                "30 asked for and 21 placed is a real shortfall");
+        assertTrue(startup.shortfall(OptionalInt.empty()).isPresent(), "automatic layers: the memory is the reason");
+    }
+
+    @Test
+    @DisplayName("GPU buffers are told from host buffers by exclusion, so a backend's own names count as GPU memory")
+    void gpuBuffersByExclusion() {
+        // Constructed, not captured: Metal's buffer names were not seen on this machine, which is why the rule names
+        // the host's buffers (CPU*, AMX, *_Host) rather than the GPUs'.
+        LlamaStartup startup = LlamaStartup.parse("""
+                load_tensors: offloaded 36/36 layers to GPU
+                load_tensors:   CPU_Mapped model buffer size =   100.00 MiB
+                load_tensors:          AMX model buffer size =    50.00 MiB
+                load_tensors: Metal_Mapped model buffer size =  1400.00 MiB
+                llama_kv_cache:      Metal KV buffer size =    60.00 MiB
+                sched_reserve:  Vulkan_Host compute buffer size =    50.00 MiB
+                """);
+        assertTrue(startup.onGpu());
+        assertEquals(1460.0, startup.gpuTotalMiB(), 0.001);
+    }
+
+    @Test
     @DisplayName("the processor build's \"offloaded 43/43 layers to GPU\" is not GPU use")
     void theProcessorBuildIsNotAGpu() {
         LlamaStartup startup = LlamaStartup.parse(PROCESSOR_BUILD);

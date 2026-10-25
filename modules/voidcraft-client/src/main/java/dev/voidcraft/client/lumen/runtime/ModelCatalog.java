@@ -787,12 +787,25 @@ public final class ModelCatalog {
                 threads, reasons, plan, choice.verdicts(plan));
     }
 
+    /**
+     * Advises against local inference, but keeps the GPU: a player who tries a model anyway is helped most by the GPU
+     * that would carry it, so the smallest tier's plan on the chosen GPU (and its build) stays in the advice. Without
+     * this, an 8 GiB Mac would run its Metal build on the processor.
+     */
     private static Recommendation notAdvised(GpuChoice choice, RuntimeBuild cpuBuild, int threads,
             List<String> reasons) {
-        Optional<RuntimeBuild> build = Optional.ofNullable(cpuBuild).or(choice::build)
+        Optional<Recommendation.GpuPlan> plan = choice.plan(GEMMA_4_E2B);
+        Optional<RuntimeBuild> build = plan.isPresent() ? choice.build() : Optional.ofNullable(cpuBuild)
+                .or(choice::build)
                 .or(() -> llamaBuilds(choice.hardware().platform().orElseThrow()).stream().findFirst());
-        return new Recommendation(Recommendation.Verdict.NOT_ADVISED, Optional.empty(), build, threads, reasons,
-                Optional.empty(), choice.verdicts(Optional.empty()));
+        List<String> all = new ArrayList<>(reasons);
+        if (plan.isPresent()) {
+            for (String line : choice.buildReasons(plan)) {
+                all.add("If you try E2B anyway, " + Character.toLowerCase(line.charAt(0)) + line.substring(1));
+            }
+        }
+        return new Recommendation(Recommendation.Verdict.NOT_ADVISED, Optional.empty(), build, threads, all, plan,
+                choice.verdicts(plan));
     }
 
     private static boolean fits(ModelEntry model, long headroom) {

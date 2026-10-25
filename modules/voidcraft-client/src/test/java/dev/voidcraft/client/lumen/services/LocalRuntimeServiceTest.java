@@ -308,4 +308,191 @@ class LocalRuntimeServiceTest {
         assertFalse(runtime.scanning());
         runtime.shutdown();
     }
+
+    // --------------------------------------------------------------------------------------------------------------
+    // Review fixes: a stop during a start, device names, settings the advice cannot use
+    // --------------------------------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("Stop pressed while a start waits for the graphics scan launches no llama-server afterwards")
+    void stopDuringStartLaunchesNothing() throws Exception {
+        Optional<Platform> platform = Platform.current();
+        Assumptions.assumeTrue(platform.isPresent() && platform.get().os() != Platform.Os.MACOS
+                && ModelCatalog.llamaBuild(platform.get(), ModelCatalog.Accelerator.CPU).isPresent(),
+                "the scan runs nvidia-smi on Windows and Linux, and the processor build exists there");
+        java.util.concurrent.CountDownLatch scanning = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        List<List<String>> started = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ProcessRunner runner = spec -> {
+            started.add(spec.command());
+            boolean helper = spec.command().get(0).contains("nvidia-smi");
+            if (helper) {
+                scanning.countDown();
+            }
+            return new ProcessRunner.Running() {
+                @Override
+                public boolean alive() {
+                    return false;
+                }
+
+                @Override
+                public Optional<Integer> waitFor(long timeoutMillis) throws InterruptedException {
+                    // The helper hangs until released; llama-server "exits while loading".
+                    return helper && !release.await(timeoutMillis, TimeUnit.MILLISECONDS) ? Optional.empty()
+                            : Optional.of(helper ? 0 : 1);
+                }
+
+                @Override
+                public String stdout() {
+                    return "";
+                }
+
+                @Override
+                public String stderr() {
+                    return helper ? "" : "llama_model_load: error loading model";
+                }
+
+                @Override
+                public void stop() {
+                }
+            };
+        };
+        Path smi = Files.writeString(gameDir.resolve("nvidia-smi"), "");
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, runner, noNetwork,
+                new GpuProbe.Tools(Optional.empty(), Optional.of(smi), Optional.empty()));
+        ModelCatalog.RuntimeBuild cpu = ModelCatalog.llamaBuild(platform.get(), ModelCatalog.Accelerator.CPU)
+                .orElseThrow();
+        Path server = runtime.layout().program(cpu, "llama-server");
+        Files.createDirectories(server.getParent());
+        Files.writeString(server, "");
+        Path weights = runtime.layout().model(ModelCatalog.GEMMA_4_E2B)
+                .resolve(ModelCatalog.GEMMA_4_E2B.weightsFile().orElseThrow());
+        Files.createDirectories(weights.getParent());
+        Files.writeString(weights, "");
+        LumenSettings.Local settings = local(LumenSettings.Backend.CPU).withModel(ModelCatalog.GEMMA_4_E2B.id());
+
+        java.util.concurrent.CompletableFuture<Void> start = runtime.start(settings);
+        assertTrue(scanning.await(10, TimeUnit.SECONDS), "the start is waiting for the scan's nvidia-smi");
+        runtime.stop();
+        ExecutionException stopped = assertThrows(ExecutionException.class, () -> start.get(10, TimeUnit.SECONDS),
+                "the stop ends the waiting start at once, not when the scan finishes");
+        assertTrue(stopped.getCause() instanceof CancelToken.CancelledException, String.valueOf(stopped.getCause()));
+        release.countDown();
+        runtime.hardwareScan().get(10, TimeUnit.SECONDS);
+        assertTrue(started.stream().noneMatch(command -> command.get(0).contains("llama-server")),
+                "nothing was launched after the stop: " + started);
+        assertEquals("stopped", runtime.status());
+
+        // The same start, not stopped, does launch llama-server: the fixture would have caught a launch.
+        ExecutionException loaded = assertThrows(ExecutionException.class, () -> runtime.start(settings)
+                .get(30, TimeUnit.SECONDS));
+        assertTrue(loaded.getCause().getMessage().contains("exited while loading"), loaded.getCause().getMessage());
+        assertTrue(started.stream().anyMatch(command -> command.get(0).contains("llama-server")));
+        runtime.shutdown();
+    }
+
+    /** A Mac with Apple silicon and 36 GiB, as its cheap probe describes it. */
+    private static Recommendation mac() {
+        Platform macArm = new Platform(Platform.Os.MACOS, Platform.Arch.ARM64);
+        return ModelCatalog.recommend(new HardwareProfile(Optional.of(macArm), 10, OptionalLong.of(36L << 30),
+                OptionalLong.of(20L << 30), OptionalLong.of(100L << 30), 4L << 30, List.of(new HardwareProfile.Gpu(
+                        HardwareProfile.GpuVendor.APPLE, "Apple silicon (Metal)", OptionalLong.of(36L << 30), true)),
+                new HardwareProfile.GpuScan(true, List.of())));
+    }
+
+    @Test
+    @DisplayName("Metal is given no --device name, so no Mac start says llama-server does not list its GPU")
+    void metalHasNoDeviceName() throws IOException {
+        Platform macArm = new Platform(Platform.Os.MACOS, Platform.Arch.ARM64);
+        LocalRuntimeService.Choice automatic = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), mac(),
+                macArm, build -> true);
+        assertEquals(ModelCatalog.Accelerator.METAL, automatic.build().accelerator());
+        assertTrue(automatic.useGpu());
+        assertEquals(Optional.empty(), automatic.deviceName(), "not \"Apple silicon (Metal)\"");
+        List<String> notes = new ArrayList<>();
+        assertEquals(Optional.empty(), LocalRuntimeService.resolveDevice(automatic, List.of(
+                new LlamaStartup.Device("MTL0", "Apple M2 Pro", 27648, 27648)), notes));
+        assertTrue(notes.isEmpty(), notes.toString());
+        LocalRuntimeService.Choice named = LocalRuntimeService.choose(local(LumenSettings.Backend.METAL)
+                .withDevice("Apple M2 Pro"), mac(), macArm, build -> true);
+        assertEquals(Optional.empty(), named.deviceName());
+        assertTrue(named.notes().get(0).contains("one GPU"), named.notes().toString());
+        HardwareProfile.Gpu sysfs = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.AMD, "AMD GPU",
+                HardwareProfile.GpuKind.DISCRETE, OptionalLong.of(16L << 30), OptionalLong.empty(), false, "",
+                HardwareProfile.VulkanSupport.UNKNOWN, "1002:744c");
+        Platform linux = new Platform(Platform.Os.LINUX, Platform.Arch.X64);
+        Recommendation unnamed = ModelCatalog.recommend(new HardwareProfile(Optional.of(linux), 16,
+                OptionalLong.of(64L << 30), OptionalLong.empty(), OptionalLong.empty(), 4L << 30, List.of(sysfs),
+                new HardwareProfile.GpuScan(true, List.of())));
+        LocalRuntimeService.Choice linuxChoice = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO),
+                unnamed, linux, build -> true);
+        assertTrue(linuxChoice.useGpu());
+        assertEquals(Optional.empty(), linuxChoice.deviceName(), "a vendor's placeholder is no device name");
+    }
+
+    @Test
+    @DisplayName("devices are matched by id first, then exactly by name (the freer of twins), and a chosen name"
+            + " never loosely")
+    void devicesByIdThenExactName() throws IOException {
+        List<LlamaStartup.Device> twins = List.of(new LlamaStartup.Device("Vulkan0", RTX, 7948, 1200),
+                new LlamaStartup.Device("Vulkan1", RTX, 7948, 7180),
+                new LlamaStartup.Device("Vulkan2", RADEON, 48958, 46510));
+        List<String> notes = new ArrayList<>();
+        LocalRuntimeService.Choice advised = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), laptop(),
+                WINDOWS, build -> true);
+        assertEquals("Vulkan1", LocalRuntimeService.resolveDevice(advised, twins, notes).orElseThrow().id(),
+                "of two identical cards, the one with the most memory free, as the recommendation chose");
+        for (String asked : List.of("Vulkan0", "vulkan0", "Vulkan0 (" + RTX + ")")) {
+            LocalRuntimeService.Choice byId = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                    .withDevice(asked), laptop(), WINDOWS, build -> true);
+            assertEquals("Vulkan0", LocalRuntimeService.resolveDevice(byId, twins, notes).orElseThrow().id(), asked);
+        }
+        List<LlamaStartup.Device> ampere = List.of(new LlamaStartup.Device("Vulkan0", "NVIDIA GeForce RTX 3080",
+                10240, 9000));
+        LocalRuntimeService.Choice ti = LocalRuntimeService.choose(local(LumenSettings.Backend.VULKAN)
+                .withDevice("NVIDIA GeForce RTX 3080 Ti"), laptop(), WINDOWS, build -> true);
+        assertThrows(IOException.class, () -> LocalRuntimeService.resolveDevice(ti, ampere, notes),
+                "a missing 3080 Ti is not the 3080 that is there");
+        assertTrue(notes.isEmpty(), notes.toString());
+    }
+
+    @Test
+    @DisplayName("Automatic on a machine the advice keeps on the processor says the GPU and layers set are unused")
+    void automaticSaysWhatItIgnores() throws IOException {
+        HardwareProfile.Gpu uhd = new HardwareProfile.Gpu(HardwareProfile.GpuVendor.INTEL, "Intel(R) UHD Graphics 620",
+                HardwareProfile.GpuKind.INTEGRATED, OptionalLong.of(128L << 20), OptionalLong.empty(), false, "",
+                HardwareProfile.VulkanSupport.EXPOSED, "8086:5917");
+        Recommendation processor = ModelCatalog.recommend(new HardwareProfile(Optional.of(WINDOWS), 8,
+                OptionalLong.of(32L << 30), OptionalLong.empty(), OptionalLong.empty(), 4L << 30, List.of(uhd),
+                new HardwareProfile.GpuScan(true, List.of())));
+        assertTrue(processor.gpu().isEmpty());
+        LocalRuntimeService.Choice choice = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO)
+                .withDevice("Intel(R) UHD Graphics 620").withGpuLayers(20), processor, WINDOWS, build -> true);
+        assertFalse(choice.useGpu());
+        assertTrue(choice.notes().get(0).contains("choose Vulkan to use them"), choice.notes().toString());
+        LocalRuntimeService.Choice plain = LocalRuntimeService.choose(local(LumenSettings.Backend.AUTO), processor,
+                WINDOWS, build -> true);
+        assertTrue(plain.notes().isEmpty(), "nothing set, nothing to say");
+    }
+
+    @Test
+    @DisplayName("the graphics helpers are looked for on the scan's thread when it first runs, not at construction")
+    void toolsAreFoundLazily() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger finds = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> thread =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        LocalRuntimeService runtime = new LocalRuntimeService(gameDir, noProcesses, noNetwork, () -> {
+            finds.incrementAndGet();
+            thread.set(Thread.currentThread().getName());
+            return GpuProbe.Tools.NONE;
+        });
+        assertEquals(0, finds.get(), "constructing the service, at game start, looks for nothing");
+        runtime.hardwareScan().get(10, TimeUnit.SECONDS);
+        runtime.rescanHardware().get(10, TimeUnit.SECONDS);
+        assertEquals(1, finds.get(), "found once, then kept");
+        assertEquals("voidcraft-lumen-gpu-scan", thread.get());
+        assertTrue(LocalRuntimeService.SCAN_WAIT_SECONDS >= 3 * (GpuProbe.TOOL_TIMEOUT_SECONDS + 6),
+                "a start waits out the scan's worst case: three helpers, each stopped and drained");
+        runtime.shutdown();
+    }
 }

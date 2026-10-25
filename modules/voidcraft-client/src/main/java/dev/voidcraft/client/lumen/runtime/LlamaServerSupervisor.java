@@ -495,7 +495,7 @@ public final class LlamaServerSupervisor implements AutoCloseable {
 
     /**
      * @return what the current launch said about where the model went, read from its startup log once it answered
-     *     {@code /health}; empty before then
+     *     {@code /health}; empty before then, and from a crash until the restarted server is ready
      */
     public Optional<LlamaStartup> startup() {
         synchronized (lock) {
@@ -687,6 +687,8 @@ public final class LlamaServerSupervisor implements AutoCloseable {
                             && ticker.nanos() - readySince >= STABLE_NANOS;
                     // A crash is judged once: the dead process must never look stable again on a later pass.
                     readyProcess = null;
+                    // What the dead process said is no longer true; the next launch's own log replaces it once ready.
+                    startup = null;
                     state = State.RESTARTING;
                     lock.notifyAll();
                 }
