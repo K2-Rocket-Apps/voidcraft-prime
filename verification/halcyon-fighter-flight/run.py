@@ -27,7 +27,7 @@ HARNESS = CLIENT_SOURCE / "seat/FighterPilot.java"
 BOOTSTRAP = CLIENT_SOURCE / "VoidcraftClientBootstrap.java"
 PROCESSES = []
 HANDLES = []
-EVIDENCE = {"coverage_revision": 2,
+EVIDENCE = {"coverage_revision": 3,
             "input": "XTest physical keyboard; Entity.turn boundary mouse plus XTest OS mouse", "beats": []}
 
 
@@ -78,6 +78,7 @@ class XInput:
                                         c.POINTER(c.c_int), c.POINTER(c.c_int), c.POINTER(c.c_int),
                                         c.POINTER(c.c_int), c.POINTER(c.c_uint)]
         self.t.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        self.t.XTestFakeButtonEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
         self.t.XTestFakeRelativeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_ulong]
         self.window = window
         self.held = set()
@@ -99,15 +100,22 @@ class XInput:
         (self.held.add if down else self.held.discard)(key)
         self.x.XSync(self.d, 0)
 
-    def tap(self, key):
+    def tap(self, key, duration=.18):
         self.key(key, True)
-        time.sleep(.18)
+        time.sleep(duration)
         self.key(key, False)
         time.sleep(.25)
 
     def release(self):
         for key in tuple(self.held):
             self.key(key, False)
+
+    def click(self, button):
+        for down in (True, False):
+            if not self.t.XTestFakeButtonEvent(self.d, button, int(down), 0):
+                raise RuntimeError("XTest rejected mouse button " + str(button))
+            self.x.XSync(self.d, 0)
+            time.sleep(.2)
 
     def move(self, dx, dy):
         accepted = self.t.XTestFakeRelativeMotionEvent(self.d, dx, dy, 0)
@@ -293,16 +301,46 @@ def main():
             pilot.input.key(key, False)
 
         def brake():
-            pilot.input.key("x", True)
+            pilot.input.key("Control_L", True)
             time.sleep(4)
-            pilot.input.key("x", False)
+            pilot.input.key("Control_L", False)
             time.sleep(.5)
 
         beat("SEATED")
+        # Real Conn controls while Direct Mouselook is active; no dev fire or substitute station seat.
+        systems_start = len(text(server_log))
+        pilot.input.tap("y")
+        time.sleep(2)
+        lock_start = len(text(server_log))
+        console("voidcraftdev inspect lock " + ship)
+        time.sleep(1)
+        if not re.search(r"state=(LOCKED|ACQUIRING)", text(server_log)[lock_start:]):
+            pilot.input.tap("u")
+        for _ in range(30):
+            console("voidcraftdev inspect lock " + ship)
+            time.sleep(1)
+            if "state=LOCKED" in text(server_log)[systems_start:]:
+                break
+        pilot.input.click(1)
+        time.sleep(6)
+        pilot.input.click(3)
+        time.sleep(6)
+        pilot.input.tap("F6")
+        time.sleep(1)
+        beat("SOLO-ENGINE-PIPS")
+        pilot.input.tap("F9")
+        time.sleep(1)
+        beat("SOLO-BALANCED-PIPS")
+        pilot.input.tap("KP_8")
+        time.sleep(2)
+        beat("SOLO-SYSTEMS")
+        EVIDENCE["solo_systems"] = text(server_log)[systems_start:]
         pilot.input.tap("v")
         time.sleep(1)
         beat("CHASE")
         pilot.act("shot fighter-chase")
+        hold("Shift_L", 2.5)
+        beat("SHIFT-RESERVED")
         beat("OS-MOUSE-BEFORE")
         mouse_probe = {"before": pilot.input.pointer(), "accepted": 0}
         EVIDENCE["os_mouse"] = mouse_probe
@@ -352,7 +390,7 @@ def main():
         time.sleep(.7)
         beat("SCANCODE-RESTORED")
         for name, key in (("forward", "w"), ("back", "s"), ("port", "a"), ("starboard", "d"),
-                          ("up", "space"), ("down", "Control_L"), ("roll-port", "q"), ("roll-starboard", "e")):
+                          ("up", "space"), ("down", "c"), ("roll-port", "q"), ("roll-starboard", "e")):
             brake()
             beat(name + "-BEFORE")
             pilot.input.key(key, True)
@@ -364,6 +402,31 @@ def main():
             pilot.input.key(key, False)
             time.sleep(.8)
             beat(name + "-RELEASED")
+        brake()
+        beat("DIAGONAL-BEFORE")
+        for key in ("w", "d", "space"):
+            pilot.input.key(key, True)
+        time.sleep(1)
+        beat("DIAGONAL-HELD")
+        for key in ("w", "d", "space"):
+            pilot.input.key(key, False)
+        pilot.act("frames 4")
+        beat("DIAGONAL-RELEASED")
+        brake()
+        pilot.input.tap("x", .01)  # A quick toggle entirely between slow render frames must survive.
+        pilot.act("frames 4")
+        beat("DAMPERS-OFF")
+        hold("d", 2)
+        pilot.act("frames 4")
+        beat("DRIFT-BEFORE")
+        drift_turn = pilot.start("turn 20 0 40")
+        pilot.done(drift_turn)
+        pilot.act("frames 4")
+        beat("DRIFT-AFTER-TURN")
+        pilot.input.tap("x", .01)
+        pilot.act("frames 4")
+        time.sleep(2)
+        beat("DAMPERS-STOP")
         brake()
         for name, yaw, pitch in (("yaw-starboard", 35, 0), ("yaw-port", -35, 0),
                                  ("pitch-down", 0, 35), ("pitch-up", 0, -35)):
@@ -457,14 +520,14 @@ def main():
         time.sleep(.7)
         brake()
         beat("NO-THROTTLE-CRUISE")
-        pilot.input.tap("c")  # damping off: coast is deliberate, and X must still brake physically
+        pilot.input.tap("x")  # damping off: coast is deliberate, and X must still brake physically
         hold("w", 3)
         beat("BRAKE-BEFORE")
-        pilot.input.key("x", True)
+        pilot.input.key("Control_L", True)
         time.sleep(3)
         beat("BRAKE-HELD")
-        pilot.input.key("x", False)
-        pilot.input.tap("c")
+        pilot.input.key("Control_L", False)
+        pilot.input.tap("x")
         pilot.act("shot fighter-after-brake")
         witness.act("shot fighter-witness")
         witness.input.key("w", True)
@@ -499,7 +562,7 @@ def main():
         pilot.input.tap("F10")
         beat("FIGHTER-RETAKEN")
         exit_sequence = pilot.start("watchexit")
-        hold("Shift_L", 1.4)
+        hold("backslash", 1.4)
         EVIDENCE["powered_exit_timing"] = pilot.done(exit_sequence)
         beat("POWERED-EXIT")
         time.sleep(.7)
@@ -521,11 +584,11 @@ def main():
         time.sleep(2)
         cx, cy, cz = map(int, chair.split(","))
         console("execute in voidcraft:space run fill %d %d %d %d %d %d air" %
-                (cx-1, cy-2, cz-14, cx+1, cy-2, cz-13))
+                (cx-1, cy-2, cz-14, cx+1, cy-2, cz-12))
         wait(lambda: "generation=0" in pilot.act("status"), 40, "dead plant")
         beat("DEAD-PLANT")
         exit_sequence = pilot.start("watchexit")
-        hold("Shift_L", 1.4)
+        hold("backslash", 1.4)
         EVIDENCE["dead_exit_timing"] = pilot.done(exit_sequence)
         beat("DEAD-EXIT")
         console("stop")

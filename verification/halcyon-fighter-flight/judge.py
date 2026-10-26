@@ -128,7 +128,7 @@ check(any(f.get("focus") == "false" for f in frames(pilot_log, "FOCUS-NEUTRAL"))
 before, after = pose("BRAKE-BEFORE"), pose("BRAKE-HELD")
 speeds = [math.sqrt(sum(v*v for v in p[0])) for p in (before, after)] if before and after else []
 check(len(speeds) == 2 and speeds[0] > .1 and speeds[1] < speeds[0]-.02,
-      "held X physically reduces coasting speed with velocity damping disabled", str(speeds))
+      "held brake physically reduces coasting speed with velocity damping disabled", str(speeds))
 check(leased("WITNESS-NO-CONTROL"), "witness physical input cannot take the pilot's Conn lease")
 check("unseated Take and flight packet sent" in evidence.get("witness_packet", "")
       and neutral("WITNESS-NO-CONTROL"), "unseated witness flight packets cannot set Halcyon demand")
@@ -262,6 +262,66 @@ if evidence.get("coverage_revision", 1) >= 2:
     returned = frames(pilot_log, "FPV-RETURNED")
     check(bool(returned) and all(f.get("fpv") == "false" and 0 <= float(f["eyeDistance"]) < 2
                                 for f in returned), "F4 returns the camera to the actual chair")
+
+if evidence.get("coverage_revision", 1) >= 3:
+    systems = evidence.get("solo_systems", "")
+    check("state=LOCKED" in systems, "the Conn targeting keys acquire a real target lock in Direct Mouselook")
+    rows = re.compile(r"Bank\[bank=WeaponBank\[family=(\w+), sector=(\w+)\], counts=\[([0-9, ]+)\]\]")
+    fired = set()
+    for line in systems.splitlines():
+        if "bank fire result for Pilot on ship " not in line:
+            continue
+        for family, sector, counts in rows.findall(line):
+            if int(counts.split(",")[0]) > 0:
+                fired.add(family)
+    check(bool(fired & {"PHASER", "BEAM"}), "physical left mouse fires the Conn's real bank", str(fired))
+    check("LAUNCHER" in fired, "physical right mouse launches the Conn's real torpedo salvo")
+    check("power=E8" in data("SOLO-ENGINE-PIPS") and "power=E4 S4 W4" in data("SOLO-BALANCED-PIPS"),
+          "F6 and F9 operate authoritative power pips from the same pilot chair")
+    allocations = sorted(int(v) for v in re.findall(
+        r"Pilot at the conn seat sent Button\[page=ENGINEERING, button=(\d+)\]", systems))
+    check(allocations == [51, 52, 54, 56, 58, 60]
+          and not re.search(r"shield\.set_allocation[/ ](?:REFUSED|REJECTED)", systems),
+          "keypad 8 operates all six installed shield faces through the Conn", str(allocations))
+    check(leased("SOLO-SYSTEMS") and "riding=true" in beats.get("SOLO-SYSTEMS", {}).get("pilot", ""),
+          "weapons, targets, shields and power are operated without leaving the pilot chair")
+    check(leased("SHIFT-RESERVED") and "riding=true" in beats.get("SHIFT-RESERVED", {}).get("pilot", "")
+          and neutral("SHIFT-RESERVED"), "holding Shift beyond the sneak failsafe never ejects or invents thrust")
+    diagonal = stick("DIAGONAL-HELD")
+    check(diagonal is not None and diagonal[:3] == (-1.0, 1.0, 1.0) and diagonal[3:] == (0.0, 0.0, 0.0),
+          "W+D+Space request independent forward/starboard/up thrusters", str(diagonal))
+    before, after = pose("DIAGONAL-BEFORE"), pose("DIAGONAL-HELD")
+    basis = frames(pilot_log, "DIAGONAL-BEFORE")
+    local_change = []
+    if before and after and basis:
+        forward, up = xyz(basis[-1], "forward"), xyz(basis[-1], "up")
+        delta = tuple(a-b for a, b in zip(after[0], before[0]))
+        local_change = [sum(a*b for a, b in zip(delta, axis)) * sign
+                        for axis, sign in ((cross(up, forward), -1), (up, 1), (forward, 1))]
+    check(len(local_change) == 3 and min(local_change) > .01,
+          "diagonal input physically accelerates along all three requested local axes", str(local_change))
+    check(neutral("DIAGONAL-RELEASED"), "releasing diagonal keys centers every translation axis")
+    check("linearDamping=false" in data("DAMPERS-OFF") and "angularDamping=true" in data("DAMPERS-OFF"),
+          "a brief X press disables linear dampeners without changing rotational stabilization")
+    drift_before, drift_after = pose("DRIFT-BEFORE"), pose("DRIFT-AFTER-TURN")
+    speed_before = math.sqrt(sum(x*x for x in drift_before[0])) if drift_before else 0
+    speed_after = math.sqrt(sum(x*x for x in drift_after[0])) if drift_after else 0
+    drift_alignment = (sum(a*b for a, b in zip(drift_before[0], drift_after[0])) / (speed_before*speed_after)
+                       if speed_before > .1 and speed_after > .1 else 0)
+    check(speed_before > 1 and .75 < speed_after/speed_before < 1.25 and drift_alignment > .95
+          and neutral("DRIFT-AFTER-TURN"), "dampeners off preserves world momentum while turning",
+          "speed=%s -> %s, velocity dot=%s" % (speed_before, speed_after, drift_alignment))
+    earlier, later = frames(pilot_log, "DRIFT-BEFORE"), frames(pilot_log, "DRIFT-AFTER-TURN")
+    turned = (math.degrees(math.acos(max(-1, min(1, sum(a*b for a, b in zip(
+        xyz(earlier[-1], "forward"), xyz(later[-1], "forward"))))))) if earlier and later else 0)
+    check(turned > 5, "the ship actually changes facing during the unpowered drift", "degrees=" + str(turned))
+    stopped = pose("DAMPERS-STOP")
+    stopped_speed = math.sqrt(sum(x*x for x in stopped[0])) if stopped else float("inf")
+    check("linearDamping=true" in data("DAMPERS-STOP") and neutral("DAMPERS-STOP")
+          and stopped_speed < speed_after * .75, "X restores physical counterthrust and reduces unwanted drift",
+          "speed=" + str(stopped_speed))
+    menu = beats.get("MENU-NEUTRAL", {}).get("pilot", "")
+    check("mouseGrabbed=false" in menu, "opening a GUI releases mouse capture normally")
 
 shots = list((out / "screenshots").glob("*/fighter-*.png"))
 check(len(shots) >= 6, "screenshots retained for pilot and witness", str(len(shots)))

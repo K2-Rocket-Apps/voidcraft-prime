@@ -115,15 +115,16 @@ chargers and all six 2 W shield chargers alongside the 954 W steady load.
 
 ### Flight
 
-The Conn chair defaults to the fighter profile: mouse yaw/pitch, held WASD translation, Space/Ctrl vertical
-strafe, Q/E roll and X braking. F10 switches to the existing capital profile. V selects the chase view;
+The Conn chair defaults to Direct Mouselook: mouse yaw/pitch, held WASD translation, Space/C vertical
+strafe, Q/E roll, X inertial dampeners and held Ctrl braking. Hold Backslash to exit; Shift is reserved
+for a future boost option, which is not implemented. F10 switches to the existing capital profile. V selects the chase view;
 F4 selects an exterior FPV view with the holograms retained. In FLIGHT, F12 cycles the chair's exterior
 camera hologram through chase, bow, port, starboard and overhead. Alt temporarily looks around.
 All fighter bindings appear in Minecraft Controls. See
 [`command-experience.md`](command-experience.md) for sensitivity, assists and lifecycle behavior.
 
 Angular stabilization stops rotation without leveling the ship. Velocity damping uses counterthrust;
-turn it off with C to coast, and hold X to brake. Acceleration and stopping remain bounded by available
+turn it off with X to coast, and hold Ctrl to brake. Acceleration and stopping remain bounded by available
 thrust, power, damage and inertia. The lift-family engines retain the existing engine-pip floor for weight
 support, including those mounted horizontally. The throttle still scales pilot demand through #283.
 Stabilized fighter input requests up to 90°/s, with angular acceleration capped at 2 rad/s² before

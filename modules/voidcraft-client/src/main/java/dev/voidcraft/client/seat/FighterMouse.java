@@ -2,7 +2,9 @@ package dev.voidcraft.client.seat;
 
 /** Tick-owned mouse demand; one sample survives all catch-up ticks in a client frame (ADR-0140). */
 public final class FighterMouse {
-    private static final double FULL_DEFLECTION = 40.0;
+    // Minecraft's Entity.turn uses 0.15 degrees per sensitivity-adjusted mouse unit. At the 90 degree/s
+    // server target, 30 units in 50 ms request the same angle, before physical acceleration/rate limits.
+    private static final double FULL_DEFLECTION = 30.0;
     private double horizontal;
     private double vertical;
     private Axes sampled;

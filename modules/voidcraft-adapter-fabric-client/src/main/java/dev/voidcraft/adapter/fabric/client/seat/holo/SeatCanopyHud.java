@@ -150,7 +150,7 @@ public final class SeatCanopyHud {
     private static void hint(GuiGraphics graphics, Minecraft minecraft, int width, int height,
             AccessibilityConfig accessibility, boolean cockpit) {
         Component text = Component.translatable("voidcraft.seat.holo.hint",
-                minecraft.options.keyShift.getTranslatedKeyMessage(),
+                dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput.exitKey(),
                 SeatInput.releaseKey().orElse(Component.literal("?")));
         graphics.drawCenteredString(minecraft.font, text, width / 2, cockpit ? (int) (height * 0.585) : height - 46,
                 ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility));

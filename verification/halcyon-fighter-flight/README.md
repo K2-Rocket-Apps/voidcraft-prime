@@ -60,3 +60,10 @@ Screenshots are copied to the report's `screenshots/Pilot/` and `screenshots/Wit
 directories and remain in each client's game directory as well.
 The run measures behavior under software rendering; it does not claim reference
 hardware performance, physical mouse hardware coverage, or external footage.
+
+Coverage revision 3 follows the owner's Mode #2 contract: C-down, X dampeners (including very short
+physical taps), Ctrl brake and Backslash exit. It checks diagonal motion, turning while coasting,
+linear damping restoration, Shift held beyond the server sneak deadline without ejecting the pilot,
+and mouse release for GUIs. Before the flight it uses the Conn's actual target/weapon/shield/power
+keys, including OS left/right mouse clicks, and checks the server's lock, fire results and power pips.
+The dead-plant destruction includes all four current reactors plus storage.

@@ -7,6 +7,10 @@ Implement under existing #437 (controls/solo operation), #308 (cameras) and PR #
 `develop`. #283 retains throttle/assists; #439–#441 retain vector-thruster prerequisites. Do not
 create duplicate issues or merge automatically. Preserve the separate capital/multi-crew mode.
 
+Owner clarification in the same session: **mention boost, but do not build it now. No further
+subagents unless the owner is asked first.** Implement Method #2 on the existing single-player
+Halcyon. Shift is reserved for the future option; this revision adds no boost action or afterburner.
+
 The owner's complete specification follows, preserved as requirements rather than a completion claim.
 
 ## Owner specification
@@ -111,8 +115,8 @@ new mandatory owner defaults.
   display its actual binding even with the plant dead, and retain safe capital/vanilla exit behavior.
 - No existing ship afterburner/boost capability was found in the inspected flight pipeline. Engine
   power pips are already available but are not an afterburner. Do not invent extra force or silently
-  change the player's power distribution to pretend Shift boost exists. Report unsupported boost
-  honestly and keep any missing capability in the existing issues.
+  change the player's power distribution to pretend Shift boost exists. Boost is explicitly deferred
+  by the owner: documentation only, with no boost key handler or placeholder capability in this PR.
 - Keep existing Conn weapons, target selection, shield focus, power pips, throttle and Lumen access
   available while flying. Do not create a parallel station system or grant unavailable equipment.
 

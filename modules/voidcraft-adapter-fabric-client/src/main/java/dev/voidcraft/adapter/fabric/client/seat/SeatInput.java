@@ -247,7 +247,7 @@ public final class SeatInput {
             releasePressed = true;
         }
         // Standing up first, and even with a screen open: it is the one control that must always work.
-        if (STAND.tick(options.keyShift.isDown())) {
+        if (STAND.tick(FighterFlightInput.active() ? FighterFlightInput.exitHeld() : options.keyShift.isDown())) {
             FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Stand());
             return;

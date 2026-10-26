@@ -41,7 +41,7 @@ Blockbench files by hand. The parts are static: nothing on the chair animates ye
     a ship.
   - You sit, facing over the chair's front.
   - You ride with the ship: the cockpit holds still while space turns outside.
-- **Stand up:** hold **Sneak** for 0.6 s.
+- **Stand up:** in Direct Mouselook hold **\\** (Backslash, rebindable) for 0.6 s; in capital mode hold **Sneak**.
 - **Release control without standing:** hold **Backspace** for 1 s. A tap of Backspace takes the station back.
 
 **Getting out always works**, whatever state the ship is in:
@@ -51,7 +51,8 @@ Blockbench files by hand. The parts are static: nothing on the chair animates ye
 - a lost lease, or an exhausted rate limit.
 
 STAND and RELEASE are not ship commands, so nothing on the ship can refuse them. If the client's own seat layer has
-failed, holding Sneak for 2 s stands you up anyway: the server counts the held key itself. A rider the seat service
+failed, the server also honors two seconds of vanilla sneak state. Direct Mouselook maps its dedicated
+exit binding onto that state; Shift is reserved and cannot eject the pilot. Capital mode keeps Sneak. A rider the seat service
 has no record of (a stand that failed half way) gets vanilla's sneak dismount at once. You are put in the first clear
 cell in front of the chair, beside it, behind it or on top of it. If none is clear you are still put on top of it,
 even into a low ceiling: standing is never refused for want of room. Sitting gives no shelter: air and vacuum still
@@ -59,23 +60,23 @@ apply.
 
 ## Flying, fighting and running the ship from the Conn
 
-The Halcyon's Conn defaults to **fighter** controls. Captain chairs default to **capital** controls. Press **F10**
+The Halcyon's Conn defaults to **Direct Mouselook** controls. Captain chairs default to **capital** controls. Press **F10**
 (rebindable) while seated to switch. The strip at the foot of the view shows the active profile and assist keys.
-Fighter bindings are independent entries in **Controls → Voidcraft Fighter Flight**; changing them does not change
+Fighter bindings are independent entries in **Controls → Voidcraft Direct Mouselook**; changing them does not change
 walking controls. The camera key remains in **Voidcraft Helm**, and shared ship-system keys in **Voidcraft Command Seat**.
 
-### Fighter controls
+### Direct Mouselook controls
 
 | What | Default | Behavior |
 |---|---|---|
 | Forward / reverse thrust | W / S | Held ship-local translation; releasing centers that axis |
 | Port / starboard strafe | A / D | Held lateral translation |
-| Up / down strafe | Space / Ctrl | Held vertical translation; Shift remains the way out |
+| Up / down strafe | Space / C | Held vertical translation |
 | Yaw / pitch | Mouse | Relative mouse movement becomes bounded analog demand each client tick |
 | Roll left / right | Q / E | Held rotation |
-| Brake | Hold X | Real thrusters oppose linear and angular velocity, even at zero throttle |
+| Brake | Hold Ctrl | Real thrusters oppose linear and angular velocity, even at zero throttle |
 | Angular stabilization | Z | Toggle damping of angular velocity, independent of linear damping |
-| Velocity damping | C | Toggle counterthrust against drift; off allows coasting |
+| Inertial dampeners | X | Toggle counterthrust against drift; off allows coasting |
 | Free-look | Hold Alt | Camera only; release centers the view and discards look deltas |
 | Chase / seat first-person | V | Camera only; the rider stays in the same chair |
 | Chase zoom | Page Up / Page Down | 0.5×–2× distance, limited by render distance |
@@ -84,16 +85,22 @@ walking controls. The camera key remains in **Voidcraft Helm**, and shared ship-
 | Fighter / capital profile | F10 | Centers the old input before switching |
 | Exterior FPV | F4 | Moves the view beyond the bow while you remain seated; holograms stay visible |
 | Exterior hologram angle | F12 | In FLIGHT: chase, bow, port, starboard and overhead |
+| Exit chair | Hold Backslash | Works with the plant dead or control released |
+| Future boost | Shift reserved | Documentation only; no boost implementation in this revision |
 
 Stabilization and velocity damping default on. Both request physical counterthrust through Helm's allocator;
 the ship still has inertia, and available thrust, damage and power determine how quickly she can turn or stop.
 Fighter weight support does not level pitch/roll. Sensitivity and assist preferences persist in
-`config/voidcraft-flight.properties`; transient input and camera angles do not.
+`config/voidcraft-flight.properties`; transient input and camera angles do not. A one-time migration
+updates the former untouched Ctrl-down/X-brake/C-damping trio. Custom layouts are preserved; the
+Controls screen and HUD show the actual bindings.
 When Minecraft runs several ticks between rendered frames, they share the same mouse sample. An empty
 catch-up tick therefore cannot erase steering; the next frame without mouse movement centers it.
 Mouse demand is normalized by the time between samples, so a given mouse speed has the same scale
 at different frame rates. Stabilized fighter input requests up to 90°/s; the real engines determine
-the achieved turn. Releasing the mouse stops rotation without returning an inverted ship upright.
+the achieved turn. Neutral mouse immediately requests zero angular rate; real counterthrust brakes
+the remaining rotation without returning an inverted ship upright. The requested look scale is
+Minecraft's 0.15° per sensitivity-adjusted mouse unit, before physical rate/acceleration limits.
 The FLIGHT camera projection shares the existing viewscreen budget. Unsupported graphics or a blocked
 camera show an explicit unavailable state; an obstructed main FPV falls back to the chair.
 
@@ -104,7 +111,8 @@ its four-tick heartbeat. This does not bypass seat, lease, permission, proximity
 ### Capital and shared controls
 
 The table below retains the legacy capital layout. Weapons, targeting, power, shields, focus pages, seat exit
-and control release are shared by both profiles.
+and control release use the same server capabilities in both profiles; the dedicated fighter exit
+binding above replaces capital Sneak.
 
 | What | Key | Becomes |
 |---|---|---|

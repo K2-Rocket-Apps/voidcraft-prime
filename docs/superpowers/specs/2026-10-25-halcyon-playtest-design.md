@@ -1,5 +1,9 @@
 # Halcyon playtest revision
 
+**Superseded clarification:** the owner selected Method #2, full 6DOF and no auto-leveling on
+2026-10-26. Read [the control contract](../../halcyon-control-contract.md); historical pending
+questions below are resolved by it. Boost is documentation-only and new subagents need owner approval.
+
 The owner tested the first Halcyon fighter build and reported that high-DPI mouse steering feels too
 slow and does not follow the mouse naturally. They requested a new exterior-camera hologram while
 seated in FLIGHT, selectable feed angles, and a keyboard toggle to move the main view outside the

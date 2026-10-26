@@ -8,11 +8,17 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 /** Client preferences only; no stick, authority, seat identity or camera state is saved. */
-public record FighterPreferences(double sensitivity, boolean stabilization, boolean velocityDamping) {
+public record FighterPreferences(double sensitivity, boolean stabilization, boolean velocityDamping,
+        int bindingsVersion) {
     public static final FighterPreferences DEFAULT = new FighterPreferences(1.0, true, true);
+
+    public FighterPreferences(double sensitivity, boolean stabilization, boolean velocityDamping) {
+        this(sensitivity, stabilization, velocityDamping, FighterBindings.VERSION);
+    }
 
     public FighterPreferences {
         sensitivity = FighterMouse.sensitivity(sensitivity);
+        bindingsVersion = Math.max(1, bindingsVersion);
     }
 
     /** Reads a small local settings file, falling back to defaults for missing or invalid values. */
@@ -22,7 +28,7 @@ public record FighterPreferences(double sensitivity, boolean stabilization, bool
             values.load(reader);
             double sensitivity = Double.parseDouble(values.getProperty("sensitivity", "1.0"));
             return new FighterPreferences(sensitivity, enabled(values, "stabilization"),
-                    enabled(values, "velocityDamping"));
+                    enabled(values, "velocityDamping"), Integer.parseInt(values.getProperty("bindingsVersion", "1")));
         } catch (IOException | IllegalArgumentException invalid) {
             return DEFAULT;
         }
@@ -34,6 +40,7 @@ public record FighterPreferences(double sensitivity, boolean stabilization, bool
         values.setProperty("sensitivity", Double.toString(sensitivity));
         values.setProperty("stabilization", Boolean.toString(stabilization));
         values.setProperty("velocityDamping", Boolean.toString(velocityDamping));
+        values.setProperty("bindingsVersion", Integer.toString(bindingsVersion));
         Path parent = path.toAbsolutePath().getParent();
         Files.createDirectories(parent);
         try (Writer writer = Files.newBufferedWriter(path)) {

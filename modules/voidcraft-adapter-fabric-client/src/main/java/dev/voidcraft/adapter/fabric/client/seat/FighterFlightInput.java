@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
 import dev.voidcraft.client.seat.FighterMouse;
 import dev.voidcraft.client.seat.FighterPreferences;
+import dev.voidcraft.client.seat.FighterBindings;
 import dev.voidcraft.contract.seat.SeatCommand;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ public final class FighterFlightInput {
     private static final Map<String, KeyMapping> KEYS = new LinkedHashMap<>();
     private static final Map<String, Boolean> PREVIOUS = new LinkedHashMap<>();
     private static final java.util.Set<Integer> SCANCODES_DOWN = new java.util.HashSet<>();
+    private static final java.util.Set<String> PRESSED = new java.util.HashSet<>();
     private static FighterPreferences preferences = FighterPreferences.DEFAULT;
     private static UUID seat;
     private static boolean fighter;
@@ -51,14 +53,15 @@ public final class FighterFlightInput {
         key("left", GLFW.GLFW_KEY_A);
         key("right", GLFW.GLFW_KEY_D);
         key("up", GLFW.GLFW_KEY_SPACE);
-        key("down", GLFW.GLFW_KEY_LEFT_CONTROL);
+        key("down", GLFW.GLFW_KEY_C);
         key("roll_left", GLFW.GLFW_KEY_Q);
         key("roll_right", GLFW.GLFW_KEY_E);
-        key("brake", GLFW.GLFW_KEY_X);
+        key("brake", GLFW.GLFW_KEY_LEFT_CONTROL);
+        key("stand", GLFW.GLFW_KEY_BACKSLASH);
         key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
         key("mode", GLFW.GLFW_KEY_F10);
         key("stabilization", GLFW.GLFW_KEY_Z);
-        key("damping", GLFW.GLFW_KEY_C);
+        key("damping", GLFW.GLFW_KEY_X);
         key("sensitivity_down", GLFW.GLFW_KEY_LEFT_BRACKET);
         key("sensitivity_up", GLFW.GLFW_KEY_RIGHT_BRACKET);
         key("zoom_in", GLFW.GLFW_KEY_PAGE_UP);
@@ -86,12 +89,14 @@ public final class FighterFlightInput {
             fighter = next != null && SeatClientState.chair().map(position ->
                     client.level.getBlockState(position).is(SeatRegistrations.CONN_SEAT_BLOCK)).orElse(false);
             if (next != null) {
+                migrateBindings(client);
                 announce(client);
             }
         }
         SeatChaseView.fighter(fighter);
         boolean available = next != null && client.screen == null && client.isWindowActive();
         if (!available) {
+            PRESSED.clear();
             if (!client.isWindowActive()) {
                 SCANCODES_DOWN.clear();
             }
@@ -163,12 +168,23 @@ public final class FighterFlightInput {
         return fighter && SeatClientState.seated();
     }
 
+    /** A dedicated exit action also drives vanilla sneak as the server's channel-independent failsafe. */
+    public static boolean exitHeld() {
+        Minecraft client = Minecraft.getInstance();
+        return active() && client.screen == null && client.isWindowActive() && down("stand");
+    }
+
+    /** The way out must name the actual binding, even when the plant is dead. */
+    public static Component exitKey() {
+        return active() ? binding("stand") : Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage();
+    }
+
     /** Persistent feedback names the player's current bindings and local assist requests. */
     public static Component hint() {
         return Component.translatable(active() ? "message.voidcraft.fighter.hint"
                 : "message.voidcraft.fighter.capital_hint", binding("mode"), binding("free_look"), binding("brake"),
                 binding("stabilization"), preferences.stabilization() ? "ON" : "OFF", binding("damping"),
-                preferences.velocityDamping() ? "ON" : "OFF");
+                preferences.velocityDamping() ? "ON" : "OFF", exitKey());
     }
 
     private static Component binding(String name) {
@@ -274,6 +290,7 @@ public final class FighterFlightInput {
 
     private static void clear() {
         MOUSE.reset();
+        PRESSED.clear();
         KEYS.keySet().forEach(name -> PREVIOUS.put(name, down(name)));
         last = null;
         looking = false;
@@ -307,7 +324,7 @@ public final class FighterFlightInput {
     private static boolean pressed(String name) {
         boolean now = down(name);
         boolean previous = Boolean.TRUE.equals(PREVIOUS.put(name, now));
-        return now && !previous;
+        return PRESSED.remove(name) || now && !previous;
     }
 
     private static boolean down(String name) {
@@ -330,7 +347,7 @@ public final class FighterFlightInput {
     }
 
     /** GLFW has no scan-code polling API, so retain keyboard events for scan-code bindings. */
-    public static void keyEvent(long window, int scanCode, int action) {
+    public static void keyEvent(long window, int keyCode, int scanCode, int action) {
         if (window != Minecraft.getInstance().getWindow().getWindow() || scanCode < 0) {
             return;
         }
@@ -338,6 +355,33 @@ public final class FighterFlightInput {
             SCANCODES_DOWN.remove(scanCode);
         } else if (action == GLFW.GLFW_PRESS && Minecraft.getInstance().isWindowActive()) {
             SCANCODES_DOWN.add(scanCode);
+            KEYS.forEach((name, mapping) -> {
+                InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(mapping);
+                if (bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() == keyCode
+                        || bound.getType() == InputConstants.Type.SCANCODE && bound.getValue() == scanCode) {
+                    PRESSED.add(name);
+                }
+            });
+        }
+    }
+
+    private static void migrateBindings(Minecraft client) {
+        boolean missing = !java.nio.file.Files.exists(configPath());
+        if (!missing && preferences.bindingsVersion() >= FighterBindings.VERSION) {
+            return;
+        }
+        Map<String, String> current = new LinkedHashMap<>();
+        KEYS.forEach((name, key) -> current.put(name, KeyBindingHelper.getBoundKeyOf(key).getName()));
+        FighterBindings.migrateDefaults(missing ? 1 : preferences.bindingsVersion(), current)
+                .forEach((name, key) -> KEYS.get(name).setKey(InputConstants.getKey(key)));
+        KeyMapping.resetMapping();
+        client.options.save();
+        preferences = new FighterPreferences(preferences.sensitivity(), preferences.stabilization(),
+                preferences.velocityDamping());
+        try {
+            preferences.save(configPath());
+        } catch (IOException failed) {
+            LoggerFactory.getLogger("voidcraft/flight").warn("could not save flight binding migration", failed);
         }
     }
 
@@ -350,7 +394,7 @@ public final class FighterFlightInput {
             client.player.displayClientMessage(Component.translatable(fighter
                     ? "message.voidcraft.fighter.settings" : "message.voidcraft.fighter.capital",
                     preferences.stabilization() ? "ON" : "OFF", preferences.velocityDamping() ? "ON" : "OFF",
-                    String.format(java.util.Locale.ROOT, "%.1f", preferences.sensitivity())), true);
+                    String.format(java.util.Locale.ROOT, "%.1f", preferences.sensitivity()), exitKey()), true);
         }
     }
 }

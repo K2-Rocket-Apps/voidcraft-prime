@@ -39,8 +39,7 @@ The initial functional baseline still felt too slow to the owner. `09aeec19` nor
 by elapsed time and explicitly selects fighter handling in the existing server controller: a 90°/s
 rate target, 4/s rate-error gain and 2 rad/s² angular acceleration bound. The 691-block refit supplies
 real pitch/yaw/roll authority without changing global engine ratings or capital gains. F4 selects
-exterior FPV with holograms, and F12 cycles the chair's FLIGHT camera feed. No auto-level preference
-has been assumed while the owner considers inverted-neutral behavior.
+exterior FPV with holograms, and F12 cycles the chair's FLIGHT camera feed. The later owner contract now explicitly selects no auto-leveling and Method #2 Direct Mouselook.
 
 The focused command passed (43 s, zero source-architecture violations):
 

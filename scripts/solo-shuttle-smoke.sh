@@ -378,7 +378,7 @@ PYINPUT
     local cx cy cz
     IFS=, read -r cx cy cz <<< "$(recall CHAIR)"
     beat BLACKOUT
-    echo "execute in voidcraft:space run fill $((cx - 1)) $((cy - 2)) $((cz - 14)) $((cx + 1)) $((cy - 2)) $((cz - 13)) air"
+    echo "execute in voidcraft:space run fill $((cx - 1)) $((cy - 2)) $((cz - 14)) $((cx + 1)) $((cy - 2)) $((cz - 12)) air"
     local dark=0
     while [ "${dark}" -lt 20 ]; do
         sleep 1

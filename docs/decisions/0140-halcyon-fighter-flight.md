@@ -12,8 +12,8 @@ The existing capital profile and console presets retain their behavior. Conn sea
 Captain chairs default to capital. A rebindable F10 mode key switches the client profile while seated;
 G remains the existing Lumen computer key.
 
-Fighter keys are held translation (W/S forward/back, A/D port/starboard, Space/Ctrl up/down), Q/E roll,
-mouse yaw/pitch, held X brake, V chase/first-person, and held Alt free-look. Flight mappings are separate
+Fighter keys are held translation (W/S forward/back, A/D port/starboard, Space/C up/down), Q/E roll,
+mouse yaw/pitch, held Ctrl brake, X inertial dampeners, V chase/first-person, and held Alt free-look. Flight mappings are separate
 Minecraft KeyMappings. Mouse deltas accumulate between client ticks, are bounded and quantized to the
 existing signed-axis range, and are consumed once per client frame's tick batch. Catch-up ticks in that
 frame retain the sampled demand, so server coalescing cannot replace it with an artificial zero at low
@@ -48,15 +48,21 @@ Only the server's admitted fighter-seat command selects FIGHTER. In the existing
 stabilized fighter input requests 90°/s at full stick with a 4/s rate-error gain, bounded to 2 rad/s².
 Unstabilized fighter input requests bounded angular acceleration instead. Emergency braking uses the
 same rate damping at any throttle. Allocation, inertia, damage and power remain the physical limits;
-capital, navigation and automation gains remain unchanged. No automatic leveling is added: the owner
-is still deciding the desired inverted-neutral behavior.
+capital, navigation and automation gains remain unchanged. The owner selected Direct Mouselook on
+2026-10-26 with no auto-leveling; see `docs/halcyon-control-contract.md`. Mouse units follow Minecraft's
+0.15° sensitivity-adjusted look scale before physical limits. The next neutral frame requests zero
+rate immediately; actual stopping remains finite counterthrust.
 
 Send at most one flight input per client tick, and a heartbeat every four ticks while held. The server
 coalesces input and clears stale fighter demand after ten ticks without a heartbeat. Lifecycle commands
 remain outside the rate limiter. Clear pending input on release, stand, lease loss and session change.
 UI/focus loss centers the client; retaking control cannot replay pre-release input. The release/retake
 timer consumes queued press events so a short tap between client ticks is retained; a completed hold
-never becomes a retake. A computer flight
+never becomes a retake. Fighter toggle keys also retain actual press events between ticks. A rebindable
+Backslash hold exits in Direct Mouselook, feeding both the explicit lifecycle request and vanilla sneak
+state for the server failsafe. Ordinary Shift cannot eject that pilot; capital Sneak stays unchanged.
+Boost is documentation-only by owner direction. Client binding-layout version 2 migrates only the
+untouched older Ctrl-down/X-brake/C-damping trio; custom bindings are preserved. A computer flight
 order follows the same cancellation path before submission, so the old fighter deadline cannot cancel
 an accepted Lumen maneuver or autopilot; throttle and unrelated computer tools keep manual input. A server validates
 the sender's actual chair; packets never identify a ship or nominate a force/pose.
