@@ -6,10 +6,13 @@ public final class FighterMouse {
     private double horizontal;
     private double vertical;
     private Axes sampled;
+    private long frameNanos = Long.MIN_VALUE;
+    private long sampledAtNanos = Long.MIN_VALUE;
 
-    /** Start a client frame's tick batch, preserving mouse events accumulated since its last sample. */
-    public void beginFrame() {
+    /** Start a frame at a monotonic time, preserving mouse events accumulated since its last sample. */
+    public void beginFrame(long nowNanos) {
         sampled = null;
+        frameNanos = nowNanos;
     }
 
     /** Adds Minecraft's sensitivity-adjusted turn deltas; invalid samples are discarded. */
@@ -25,8 +28,14 @@ public final class FighterMouse {
         if (sampled != null) {
             return sampled;
         }
-        double scale = sensitivity(sensitivity) * 127.0 / FULL_DEFLECTION;
+        double elapsed = frameNanos == Long.MIN_VALUE || sampledAtNanos == Long.MIN_VALUE
+                ? 0.05 : (frameNanos - sampledAtNanos) / 1e9;
+        // Normalize mouse speed to a 50 ms sample. Rendering at 15 FPS must not multiply sensitivity compared
+        // with a faster display. The finite window also bounds a stall or a clock discontinuity.
+        elapsed = elapsed <= 0 ? 0.05 : Math.max(0.001, Math.min(0.25, elapsed));
+        double scale = sensitivity(sensitivity) * 127.0 / FULL_DEFLECTION * 0.05 / elapsed;
         sampled = new Axes(axis(vertical * scale), axis(-horizontal * scale));
+        sampledAtNanos = frameNanos;
         horizontal = 0;
         vertical = 0;
         return sampled;
@@ -37,6 +46,7 @@ public final class FighterMouse {
         horizontal = 0;
         vertical = 0;
         sampled = null;
+        sampledAtNanos = frameNanos;
     }
 
     /** The finite, persisted flight sensitivity range. */

@@ -242,6 +242,10 @@ public final class SeatInput {
         }
         Options options = minecraft.options;
         boolean screenOpen = minecraft.screen != null;
+        boolean releasePressed = false;
+        while (release.consumeClick()) {
+            releasePressed = true;
+        }
         // Standing up first, and even with a screen open: it is the one control that must always work.
         if (STAND.tick(options.keyShift.isDown())) {
             FighterFlightInput.release();
@@ -258,7 +262,7 @@ public final class SeatInput {
             FighterFlightInput.tick(minecraft);
             return;
         }
-        boolean held = RELEASE.tick(release.isDown());
+        boolean held = RELEASE.tick(release.isDown(), releasePressed);
         if (held) {
             FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Release());

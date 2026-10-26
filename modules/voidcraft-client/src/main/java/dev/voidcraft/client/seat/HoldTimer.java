@@ -23,8 +23,13 @@ public final class HoldTimer {
      * @return true on the one tick the hold completes
      */
     public boolean tick(boolean down) {
+        return tick(down, false);
+    }
+
+    /** Includes press events that began and ended between tick samples. */
+    public boolean tick(boolean down, boolean pressed) {
         if (!down) {
-            boolean tapped = held > 0 && !fired;
+            boolean tapped = (held > 0 || pressed) && !fired;
             held = 0;
             fired = false;
             lastTap = tapped;

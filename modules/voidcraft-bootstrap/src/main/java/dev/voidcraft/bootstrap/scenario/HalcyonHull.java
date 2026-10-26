@@ -50,9 +50,9 @@ import java.util.Set;
  *       one seat is the Conn, whose role holds every domain, so her pilot talks to the computer from it.
  *   <li><b>Chin</b> ({@code z = 11}): two light phaser arrays either side of a light torpedo launcher and its two
  *       magazines, all facing the bow, so her weapons bear where she points.
- *   <li><b>Nacelles</b> ({@code x = ±5}): structure carrying four of her ten light lift engines. They are hull, not a
+ *   <li><b>Nacelles</b> ({@code x = ±5}): structure carrying four of her ten standard lift engines. They are hull, not
  *       warp drive; Voidcraft has none, and the Halcyon claims none.
- *   <li><b>Every axis</b>: two standard directional engines astern, two light reversing engines at the bow,
+ *   <li><b>Every axis</b>: two standard directional engines astern, two standard reversing engines at the bow,
  *       a standard strafing engine at each corner, four in the roof, six light shield emitters and a
  *       point-defence mount aft on the roof; a search array and a survey array in blisters on the chin, both
  *       looking forward.
@@ -131,7 +131,7 @@ public final class HalcyonHull {
     /**
      * The ship computer's core (ADR-0136 D2), set into engineering's deck beside the spine like her reactors and
      * battery: a belly cell, one block for one (the routed conduit that ran through it before the Lumen computer
-     * fit-out now runs round it), so her 686 blocks, her mass and her seal stand as they were. The spine conduit
+     * fit-out now runs round it), preserving that cell's mass and seal. The spine conduit
      * touches it, so it is fed from her reactors.
      */
     public static final BlockCell COMPUTER_CORE = new BlockCell(1, 0, -8);
@@ -172,22 +172,20 @@ public final class HalcyonHull {
             new BlockCell(NACELLE, 0, -8), new BlockCell(-NACELLE, 0, -3), new BlockCell(NACELLE, 0, -3),
             new BlockCell(-3, 0, 8), new BlockCell(3, 0, 8), new BlockCell(-3, 0, 3), new BlockCell(3, 0, 3),
             new BlockCell(-3, 0, -6), new BlockCell(3, 0, -6));
-    /** Strafe and yaw: one at each end of each side, exhausting outboard; the aft pair in the nacelles' flanks. */
+    /** Strafe and yaw: bow and stern arms, exhausting outboard, each fed from the belly beneath it. */
     public static final List<BlockCell> SIDE_THRUSTERS = List.of(
-            new BlockCell(-HALF_WIDTH, 2, CANOPY_FROM - 1), new BlockCell(HALF_WIDTH, 2, CANOPY_FROM - 1),
+            new BlockCell(-HALF_WIDTH, 1, BOW - 1), new BlockCell(HALF_WIDTH, 1, BOW - 1),
             new BlockCell(-NACELLE, 1, -9), new BlockCell(NACELLE, 1, -9));
     /** Astern: at the bow either side of the canopy, exhausting forward. */
     public static final List<BlockCell> REVERSE_THRUSTERS =
             List.of(new BlockCell(-3, 1, BOW), new BlockCell(3, 1, BOW));
     /**
-     * Down: in the roof, exhausting up, over her centre of mass. Nothing else on her pushes down, and in
-     * voidcraft:space Down and the hover's hold ask them for more than they have; 6 m aft (where they were) that was
-     * a pitch couple only an aft lift engine, pushing up, could cancel, and she tipped 40 degrees still climbing.
-     * Two pairs since the owner found one pair (0.29 m/s^2) too slow a descent: the second pair stands a metre astern
-     * of the first, so the four still centre on her centre of mass.
+     * Down: pairs fore and aft, exhausting up. Their combined centroid stays over her centre of mass for descent,
+     * while the separated arms let either pair oppose the belly engines for rapid pitch. Bunching all four near
+     * the centre limited pitch to about 0.8 rad/s² even when the pilot asked for more.
      */
-    public static final List<BlockCell> DOWN_THRUSTERS = List.of(new BlockCell(-2, ROOF, 0), new BlockCell(2, ROOF, 0),
-            new BlockCell(-2, ROOF, -1), new BlockCell(2, ROOF, -1));
+    public static final List<BlockCell> DOWN_THRUSTERS = List.of(new BlockCell(-3, ROOF, 5), new BlockCell(3, ROOF, 5),
+            new BlockCell(-3, ROOF, -6), new BlockCell(3, ROOF, -6));
 
     private HalcyonHull() {
     }
@@ -357,6 +355,11 @@ public final class HalcyonHull {
                 }
                 ship.set(new BlockCell(side * (NACELLE + 1), 1, WING_FORE + 1), SLOPE, BlockFacing.SOUTH);
             }
+            // Balance the port airlock's structure with a short starboard underside strake. At full down thrust,
+            // the old 48 mm lateral mass offset caused an unwanted roll; these real blocks bring it below 5 mm.
+            for (int z = -7; z <= -3; z++) {
+                ship.set(new BlockCell(-NACELLE - 1, 0, z), SLOPE_UNDER, BlockFacing.WEST);
+            }
             // The airlock's walls: the lock is one cell (x = 3, z = -1) between the two hatches, and the inner
             // hatch stands in a short wall of its own, with a lintel over it.
             ship.fill(new BlockCell(2, 1, 0), new BlockCell(3, 3, 0), PLATING);
@@ -401,9 +404,9 @@ public final class HalcyonHull {
                 place(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.NORTH);
             }
             for (BlockCell engine : LIFT_ENGINES) {
-                place(engine, light(ThrusterTypes.LIFT_ENGINE_BLOCK), BlockFacing.DOWN);
+                place(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
             }
-            BlockTypeId thruster = light(ThrusterTypes.LIFT_ENGINE_BLOCK);
+            BlockTypeId thruster = ThrusterTypes.LIFT_ENGINE_BLOCK;
             for (BlockCell cell : SIDE_THRUSTERS) {
                 place(cell, ThrusterTypes.LIFT_ENGINE_BLOCK, cell.x() < 0 ? BlockFacing.WEST : BlockFacing.EAST);
             }

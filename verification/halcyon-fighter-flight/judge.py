@@ -217,6 +217,52 @@ for label in ("CAPITAL", "FIGHTER-RETAKEN"):
     check(neutral(label) and "hover=" + hover in data(label),
           label + " restores its own server-authoritative neutral and hover semantics")
 
+if evidence.get("coverage_revision", 1) >= 2:
+    chair = frames(pilot_log, "CHAIR-CAMERA")
+    check(any(f.get("hud") == "true" and f.get("feed") == "true" and f.get("mode") == "FLIGHT"
+              for f in chair), "chair FLIGHT presents an actual retained exterior image with its hologram HUD")
+    for name in ("EXTERIOR-FPV", "FPV-RECENTERED", "FPV-LOOP-RELEASED"):
+        samples = frames(pilot_log, name)
+        check(bool(samples) and all(f.get("fpv") == "true" and f.get("hud") == "true"
+                                   and float(f["cameraDot"]) > .995 for f in samples),
+              name + " keeps the hologram HUD and the correct full-attitude virtual camera")
+        check(bool(samples) and min(float(f["eyeDistance"]) for f in samples) > 3
+              and "riding=true" in beats.get(name, {}).get("pilot", ""),
+              name + " moves only the camera outside while the pilot remains mounted")
+    for angle, axis, sign in (("CHASE", 2, -1), ("BOW", 2, 1), ("PORT", 0, 1),
+                               ("STARBOARD", 0, -1), ("ABOVE", 1, 1)):
+        samples = [f for f in frames(pilot_log, "FEED-" + angle)
+                   if f.get("feed") == "true" and f.get("feedEye") != "none"]
+        offset = None
+        if samples:
+            frame = samples[-1]
+            delta = tuple(a-b for a, b in zip(xyz(frame, "feedEye"), xyz(frame, "at")))
+            forward, up = xyz(frame, "forward"), xyz(frame, "up")
+            direction = (cross(up, forward), up, forward)[axis]
+            offset = sum(a*b for a, b in zip(delta, direction)) * sign
+        check(offset is not None and offset > 10, "F12 renders the " + angle + " exterior angle",
+              "ship-relative offset=" + str(offset))
+        command = stick("FEED-" + angle)
+        check(command is not None and command[2] > .99,
+              "switching to " + angle + " leaves held forward thrust active")
+    check(neutral("FPV-FREELOOK") and neutral("FPV-RECENTERED"),
+          "FPV free-look and recenter never become a steering command")
+    loop = frames(pilot_log, "FPV-PITCH-LOOP")
+    travel = sum(math.acos(max(-1, min(1, sum(x*y for x, y in zip(xyz(a, "forward"), xyz(b, "forward"))))))
+                 for a, b in zip(loop, loop[1:]))
+    inversion = min((sum(x*y for x, y in zip(xyz(loop[0], "up"), xyz(f, "up"))) for f in loop), default=1)
+    check(travel > 2 * math.pi and inversion < -.8,
+          "physical mouse pitch completes a full loop through inversion", "degrees=" + str(math.degrees(travel)))
+    check(bool(loop) and all(f.get("fpv") == "true" and f.get("hud") == "true"
+                            and float(f["cameraDot"]) > .995 for f in loop),
+          "FPV and holograms follow the complete physical loop without a world-up camera snap")
+    released = pose("FPV-LOOP-RELEASED")
+    check(neutral("FPV-LOOP-RELEASED") and released is not None and abs(released[1][0]) < .3,
+          "releasing loop input physically damps pitch below 0.3 rad/s")
+    returned = frames(pilot_log, "FPV-RETURNED")
+    check(bool(returned) and all(f.get("fpv") == "false" and 0 <= float(f["eyeDistance"]) < 2
+                                for f in returned), "F4 returns the camera to the actual chair")
+
 shots = list((out / "screenshots").glob("*/fighter-*.png"))
 check(len(shots) >= 6, "screenshots retained for pilot and witness", str(len(shots)))
 summary = "\n".join(results) + "\n"

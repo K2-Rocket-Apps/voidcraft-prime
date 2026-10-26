@@ -296,6 +296,11 @@ public final class ViewscreenRenderer {
         return TARGETS.pictureFor(Long.MAX_VALUE);
     }
 
+    /** @return where the retained local exterior image was rendered, for camera diagnostics */
+    public static Optional<ViewscreenPose> seatPose() {
+        return TARGETS.visualPose();
+    }
+
     /** Drops only the local exterior image, preserving ordinary viewscreens. */
     public static void clearSeatView() {
         TARGETS.clearVisual();

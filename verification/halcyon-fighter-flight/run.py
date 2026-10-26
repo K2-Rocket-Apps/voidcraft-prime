@@ -27,7 +27,8 @@ HARNESS = CLIENT_SOURCE / "seat/FighterPilot.java"
 BOOTSTRAP = CLIENT_SOURCE / "VoidcraftClientBootstrap.java"
 PROCESSES = []
 HANDLES = []
-EVIDENCE = {"input": "XTest physical keyboard; Entity.turn boundary mouse plus XTest OS mouse", "beats": []}
+EVIDENCE = {"coverage_revision": 2,
+            "input": "XTest physical keyboard; Entity.turn boundary mouse plus XTest OS mouse", "beats": []}
 
 
 def text(path):
@@ -177,6 +178,7 @@ def main():
     os.chdir(ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     EVIDENCE.update(source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                    source_status=subprocess.check_output(["git", "status", "--porcelain"], text=True),
                     started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                     rendering="1280x720, software GL, 15 FPS cap, one llvmpipe worker per client")
     if HARNESS.exists() or "FighterPilot.register()" in BOOTSTRAP.read_text():
@@ -392,6 +394,42 @@ def main():
         time.sleep(.7)
         beat("FIRST-RECENTERED")
         pilot.act("shot fighter-first-person")
+        pilot.input.tap("1")
+        time.sleep(1)
+        beat("CHAIR-CAMERA")
+        pilot.act("shot fighter-chair-camera")
+        pilot.input.tap("F4")
+        time.sleep(1)
+        beat("EXTERIOR-FPV")
+        pilot.act("shot fighter-exterior-fpv")
+        for angle in ("BOW", "PORT", "STARBOARD", "ABOVE", "CHASE"):
+            pilot.input.key("w", True)
+            pilot.input.tap("F12")
+            time.sleep(.8)
+            beat("FEED-" + angle)
+            pilot.act("shot fighter-feed-" + angle.lower())
+            pilot.input.key("w", False)
+            brake()
+        pilot.input.key("Alt_L", True)
+        time.sleep(.4)
+        pilot.act("turn 45 20 10")
+        beat("FPV-FREELOOK")
+        pilot.input.key("Alt_L", False)
+        time.sleep(.7)
+        beat("FPV-RECENTERED")
+        beat("FPV-LOOP-BEFORE")
+        pilot.act("observe FPV-PITCH-LOOP")
+        # A genuine full loop through the same bounded input path; no body orientation is injected.
+        loop = pilot.start("turn 0 45 180")
+        EVIDENCE["full_loop"] = pilot.done(loop)
+        pilot.act("shot fighter-fpv-loop")
+        pilot.act("observe idle")
+        time.sleep(1)
+        beat("FPV-LOOP-RELEASED")
+        brake()
+        pilot.input.tap("F4")
+        time.sleep(.7)
+        beat("FPV-RETURNED")
         pilot.input.tap("v")
         time.sleep(.7)
         pilot.input.key("w", True)

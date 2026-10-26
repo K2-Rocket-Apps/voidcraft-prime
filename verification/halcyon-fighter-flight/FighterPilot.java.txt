@@ -545,11 +545,15 @@ public final class FighterPilot {
         String remote = client.level.players().stream().filter(p -> p != client.player)
                 .map(p -> p.getGameProfile().getName() + ":" + (p.getVehicle() instanceof VoidcraftSeatEntity))
                 .sorted().collect(java.util.stream.Collectors.joining(","));
+        var feed = dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.seatPose();
+        String feedEye = feed.map(p -> String.format(Locale.ROOT, "(%.4f,%.4f,%.4f)",
+                p.eye().x(), p.eye().y(), p.eye().z())).orElse("none");
         LOGGER.info(String.format(Locale.ROOT,
                 "FIGHTERFRAME label=%s tick=%d seated=%s active=%s token=%d chase=%s focus=%s menu=%s "
                 + "at=(%.4f,%.4f,%.4f) forward=(%.5f,%.5f,%.5f) up=(%.5f,%.5f,%.5f) "
                 + "camera=(%.4f,%.4f,%.4f) angles=(%.4f,%.4f) cameraDot=%.7f "
-                + "eyeDistance=%.5f seatYaw=%.4f mouseGrabbed=%s cursorMode=%d remote=%s",
+                + "eyeDistance=%.5f seatYaw=%.4f mouseGrabbed=%s cursorMode=%d remote=%s "
+                + "fpv=%s hud=%s feed=%s feedEye=%s mode=%s",
                 observation, tick, SeatClientState.seated(), FighterFlightInput.active(),
                 SeatHelmWords.tokenHeld().orElse(-1), SeatChaseView.on(), client.isWindowActive(),
                 client.screen == null ? "none" : client.screen.getClass().getSimpleName(),
@@ -557,7 +561,11 @@ public final class FighterPilot {
                 camera.getPosition().x, camera.getPosition().y, camera.getPosition().z,
                 client.player.getYRot(), client.player.getXRot(), dot, eyeDistance, seatYaw,
                 client.mouseHandler.isMouseGrabbed(),
-                GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR), remote));
+                GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR), remote,
+                SeatChaseView.exteriorFpvResolved(),
+                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud(),
+                dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.seatPicture().isPresent(),
+                feedEye, SeatClientState.mode()));
     }
 
     private static InputConstants.Key key(String name) {

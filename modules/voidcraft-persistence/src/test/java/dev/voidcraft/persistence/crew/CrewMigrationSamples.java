@@ -39,6 +39,35 @@ final class CrewMigrationSamples {
     private CrewMigrationSamples() {
     }
 
+    /** V2's seven independent flags, followed by non-Helm tasks with non-default tails. */
+    static CrewShipSnapshot versionTwoSnapshot() {
+        CrewShipSnapshot base = snapshot();
+        List<CrewTask> tasks = new ArrayList<>();
+        for (int mask = 0; mask < 128; mask++) {
+            CrewTask task = base.tasks().get(mask & 15);
+            CrewWork.StationOrder order = (CrewWork.StationOrder) task.work();
+            HelmIntent old = ((CommandPayload.HelmIntentPayload) order.payload()).intent();
+            AssistFlags flags = new AssistFlags((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0,
+                    (mask & 8) != 0, (mask & 16) != 0, (mask & 32) != 0, (mask & 64) != 0);
+            HelmIntent intent = new HelmIntent(old.translation(), old.rotation(), old.headingTarget(),
+                    old.velocityTarget(), old.throttle(), flags, old.emergencyStop());
+            CrewWork work = new CrewWork.StationOrder(order.kind(), order.target(),
+                    new CommandPayload.HelmIntentPayload(intent));
+            tasks.add(copy(task, mask + 1L, work));
+        }
+        for (int i = 16; i < base.tasks().size(); i++) {
+            tasks.add(copy(base.tasks().get(i), 129L + i - 16, base.tasks().get(i).work()));
+        }
+        return new CrewShipSnapshot(base.ship(), base.revision(), base.savedTick(), base.actors(), tasks);
+    }
+
+    private static CrewTask copy(CrewTask task, long id, CrewWork work) {
+        return new CrewTask(new CrewTaskId(id), task.ship(), task.role(), work, task.priority(), task.location(),
+                task.reachability(), "v2:" + id, task.sourceVersion(), task.state(), task.assignee(), task.attempts(),
+                task.notBeforeTick(), task.createdTick(), task.openSinceTick(), task.revision(), task.lastOutcome(),
+                task.endReason());
+    }
+
     static CrewShipSnapshot snapshot() {
         CrewActor actor = new CrewActor(new ActorKey(4_700_000_000_000_000_123L), SHIP,
                 Set.of(StationRoles.HELM, StationRoles.TACTICAL),

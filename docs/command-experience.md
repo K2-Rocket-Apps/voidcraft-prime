@@ -82,6 +82,8 @@ walking controls. The camera key remains in **Voidcraft Helm**, and shared ship-
 | Mouse sensitivity | [ / ] | 0.1–4.0 flight multiplier on Minecraft mouse sensitivity |
 | Thrust limit | R / F or wheel | The existing server throttle; does not create forward thrust by itself |
 | Fighter / capital profile | F10 | Centers the old input before switching |
+| Exterior FPV | F4 | Moves the view beyond the bow while you remain seated; holograms stay visible |
+| Exterior hologram angle | F12 | In FLIGHT: chase, bow, port, starboard and overhead |
 
 Stabilization and velocity damping default on. Both request physical counterthrust through Helm's allocator;
 the ship still has inertia, and available thrust, damage and power determine how quickly she can turn or stop.
@@ -89,6 +91,11 @@ Fighter weight support does not level pitch/roll. Sensitivity and assist prefere
 `config/voidcraft-flight.properties`; transient input and camera angles do not.
 When Minecraft runs several ticks between rendered frames, they share the same mouse sample. An empty
 catch-up tick therefore cannot erase steering; the next frame without mouse movement centers it.
+Mouse demand is normalized by the time between samples, so a given mouse speed has the same scale
+at different frame rates. Stabilized fighter input requests up to 90°/s; the real engines determine
+the achieved turn. Releasing the mouse stops rotation without returning an inverted ship upright.
+The FLIGHT camera projection shares the existing viewscreen budget. Unsupported graphics or a blocked
+camera show an explicit unavailable state; an obstructed main FPV falls back to the chair.
 
 Opening a screen, losing focus or losing control clears steering. Release held movement keys before resuming
 control after such a transition. A server deadman centers stale active fighter input after ten ticks without

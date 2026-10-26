@@ -18,7 +18,9 @@ Minecraft KeyMappings. Mouse deltas accumulate between client ticks, are bounded
 existing signed-axis range, and are consumed once per client frame's tick batch. Catch-up ticks in that
 frame retain the sampled demand, so server coalescing cannot replace it with an artificial zero at low
 FPS. The next frame with no movement requests neutral. Lifecycle resets clear both pending and sampled demand.
-Sensitivity is persisted client-side and adjustable with rebindable keys. Angular stabilization and
+Samples are normalized to their elapsed monotonic time (a bounded 1–250 ms window, 50 ms reference),
+so equal mouse speed has equal demand at different frame rates. Sensitivity is persisted client-side
+and adjustable with rebindable keys. Angular stabilization and
 linear velocity damping are independent choices, default on. Damping means physical counterthrust;
 it cannot guarantee a stop with damaged, unpowered or insufficient actuators. No instant velocity reset.
 
@@ -27,22 +29,34 @@ and brake flags (one flag byte). Legacy Stick retains hover leveling. New Assist
 independent angular damping, linear damping and weight support without hover's attitude leveling;
 existing constructors preserve all legacy semantics. The bridge readout now carries all seven flags;
 its existing unversioned, consume-exactly wire convention requires matching client/server builds for
-Helm readouts. Crew snapshots write schema 2 because a station order can contain a Helm intent. The schema 1
+Helm readouts. Crew snapshots write schema 3 because a station order can contain a Helm intent. The schema 1
 reader preserves the original four assist flags and defaults the three new flags to false, consuming exactly
 the legacy bytes before emergency stop and the remaining task fields. Frozen schema 1 bytes cover every
-legacy assist combination and preserve actor/task identities and metadata; schema 2 covers all seven flags.
+legacy assist combination and preserve actor/task identities and metadata. A frozen schema 2 fixture covers
+all 128 seven-flag combinations and following task fields. Both legacy readers default the new handling
+component to LEGACY. Schema 3 round-trips both handling profiles and all seven flags (256 combinations).
 Crew identity high-water marks retain their independent schema 1; unknown future versions still fail closed.
 The seat command adds
 a previously unused kind with the existing version and bounds: older readers refuse that kind;
 legacy command bytes remain unchanged. Status words retain assist bits 0–3 and add bits 4–6 for
 angular damping, linear damping and weight support. Fighter support carries weight in gravity but
 does not level the ship or replace vertical thrust with hover's climb servo. Braking damps linear and
-angular velocity through the same allocator at any throttle. No new gains/force law or gimbal solver.
+angular velocity through the same allocator at any throttle. There is no new force backend or gimbal solver.
+
+The playtest revision adds explicit `HelmIntent.Handling`: old constructors and saved orders retain LEGACY.
+Only the server's admitted fighter-seat command selects FIGHTER. In the existing `FlightController`,
+stabilized fighter input requests 90°/s at full stick with a 4/s rate-error gain, bounded to 2 rad/s².
+Unstabilized fighter input requests bounded angular acceleration instead. Emergency braking uses the
+same rate damping at any throttle. Allocation, inertia, damage and power remain the physical limits;
+capital, navigation and automation gains remain unchanged. No automatic leveling is added: the owner
+is still deciding the desired inverted-neutral behavior.
 
 Send at most one flight input per client tick, and a heartbeat every four ticks while held. The server
 coalesces input and clears stale fighter demand after ten ticks without a heartbeat. Lifecycle commands
 remain outside the rate limiter. Clear pending input on release, stand, lease loss and session change.
-UI/focus loss centers the client; retaking control cannot replay pre-release input. A computer flight
+UI/focus loss centers the client; retaking control cannot replay pre-release input. The release/retake
+timer consumes queued press events so a short tap between client ticks is retained; a completed hold
+never becomes a retake. A computer flight
 order follows the same cancellation path before submission, so the old fighter deadline cannot cancel
 an accepted Lumen maneuver or autopilot; throttle and unrelated computer tools keep manual input. A server validates
 the sender's actual chair; packets never identify a ship or nominate a force/pose.
@@ -60,6 +74,16 @@ the chosen zoom/render-distance envelope, or another hull covers the exterior an
 back to the chair. Fighter mode temporarily owns first-person/V chase selection and restores the previous
 vanilla perspective on exit.
 
+F4 toggles a separate exterior FPV pose ahead of the hull's forward bound without moving the rider or
+adding a camera entity. The ship quaternion carries pitch through vertical and inversion; Alt remains
+free-look. The existing loaded-distance and collision boundary can fall back to the actual chair.
+The main HUD remains visible in resolved FPV. F12 cycles a private FLIGHT camera hologram through
+chase, bow, port, starboard and overhead. The chair projection and FPV HUD inset sample the same local
+512×288 image. It shares the existing two-target viewscreen pool, one pass per frame and adaptive
+refresh budget; secondary passes cannot recursively schedule it or overwrite the main HUD state.
+It requests no extra chunks, grants no tactical disclosure and never claims an authoritative LIVE
+signal. Unsupported graphics, blocked cameras and absent images have explicit presentation states.
+
 ## Physical fit and dependencies
 
 Inspect HalcyonHull and real allocation before changing the fit. Existing light maneuver thrusters
@@ -68,11 +92,13 @@ actuator authority. Prefer a bounded existing-component refit with power/connect
 never change global component ratings to conceal the weak layout. Record achieved versus requested
 acceleration, damage and starvation behavior; do not claim the old unmeasured handling targets passed.
 
-The measured refit retains all 686 cells and their conduit routes: six standard lift-family engines
-(two forward, four lateral) and sixteen light lift-family engines on the other directions. Their fixed
-axes contribute to simultaneous strafe/forward/turn demands without the main-engine alignment cone
-excluding forward drive. Every force and moment still comes from placed components. New spawns use the
-fit; already placed ships retain their blocks. Numeric results and limitations are in `docs/halcyon.md`.
+The playtest refit has 691 cells and 22 standard lift-family engines (176 W total), using existing
+global component ratings. Forward lateral engines move to `(±4, 1, 9)` and roof engines to
+`(±3, 4, 5)` / `(±3, 4, −6)` for longer yaw and pitch arms. Five starboard belly wedges balance the
+port airlock's mass. Every load remains connected to real conduit. Fixed axes contribute to mixed
+demands without the main-engine alignment cone excluding forward drive. Every force and moment still
+comes from placed components. New spawns use the fit; already placed ships retain their blocks.
+Numeric results and limitations are in `docs/halcyon.md`.
 
 #439 retains bounded gimbal allocation research/ADR and numeric fixtures. #440 remains gated by #439,
 #426 and #430; #441 follows #440/#431/#157 for committed-pose visuals and integration. Later automatic

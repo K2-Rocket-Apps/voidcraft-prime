@@ -42,7 +42,7 @@ public final class FighterFlightInput {
 
     /** Minecraft runs several catch-up ticks before rendering; they share one mouse sample. */
     public static void beginFrame() {
-        MOUSE.beginFrame();
+        MOUSE.beginFrame(System.nanoTime());
     }
 
     static void register() {

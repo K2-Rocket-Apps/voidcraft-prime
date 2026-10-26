@@ -43,6 +43,17 @@ server must still report HOLD. This verifies command handoff, uses no external
 model, and is distinct from the physical-key movement measurements.
 Both clients connect over TCP; the witness never receives a flight lease.
 
+Coverage revision 2 also checks the actual retained chair camera image, F4 exterior FPV with HUD and
+the rider still mounted, each F12 camera position while W remains held, FPV free-look, a physical
+full pitch loop through inversion, rotational braking after release, and F4's return to the chair.
+The local image has no bridge viewer key: diagnostics read its own completed pose. Each angle gets
+a separate acceleration/braking window rather than an unbounded continuous burn across all five.
+
+`evidence/baseline-r7/` retains the earlier 108/108 passing baseline, including real OS mouse movement.
+It predates the revised handling and exterior camera coverage. Reproduce its judgement with
+`python3 verification/halcyon-fighter-flight/judge.py verification/halcyon-fighter-flight/evidence/baseline-r7`.
+It must not be presented as qualification of coverage revision 2.
+
 Reports go to `build/reports/halcyon-fighter-flight/`: `server.log`, `pilot.log`,
 `witness.log`, compilation and Xvfb logs, `evidence.json`, and `summary.txt`.
 Screenshots are copied to the report's `screenshots/Pilot/` and `screenshots/Witness/`

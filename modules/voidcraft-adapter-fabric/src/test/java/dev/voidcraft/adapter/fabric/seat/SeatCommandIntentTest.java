@@ -6,11 +6,54 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.seat.SeatCommand;
 import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.AssistGains;
+import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** What the seat channel turns a stick into, and how much of it a seat may send (ADR-0130 D2, D4). */
 class SeatCommandIntentTest {
+
+    @Test
+    void fighterRequestsFastBoundedTurnsWithoutChangingTheCapitalYawRate() {
+        SeatCommand.Stick yaw = new SeatCommand.Stick(0, 0, 0, 0, 127, 0);
+        HelmIntent fighter = SeatService.intentOf(new SeatCommand.FlightStick(yaw, true, false, false));
+        assertEquals(2.0, angularDemand(fighter, 0).y(), 1e-9, "rapid initial response through real allocation");
+        assertTrue(angularDemand(fighter, 1.0).y() > 1.0,
+                "a fighter still accelerates past the old nineteen-degrees-per-second ceiling");
+        assertEquals(0.0, angularDemand(fighter, Math.PI / 2).y(), 1e-9,
+                "full stabilized stick settles at ninety degrees per second");
+        assertEquals(0.3, angularDemand(SeatService.intentOf(yaw), 0).y(), 1e-9,
+                "capital hover keeps its original quarter-radian-per-second yaw servo");
+        HelmIntent centred = SeatService.intentOf(new SeatCommand.FlightStick(
+                SeatCommand.Stick.CENTRED, true, false, false));
+        assertEquals(-2.0, angularDemand(centred, 1).y(), 1e-9, "release brakes with the same available thrusters");
+    }
+
+    private static ModelVector angularDemand(HelmIntent intent, double yawRate) {
+        var body = new ShipKinematics(new ShipHandle(new ShipKey(1), ShipEpoch.INITIAL),
+                new ShipFrame(dev.voidcraft.model.helm.DimensionGravity.SPACE, new ModelPoint(0, 0, 0),
+                        new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1),
+                new MassProperties(1000, new ModelPoint(0, 0, 0)),
+                new InertiaTensor(1000, 0, 0, 0, 1000, 0, 0, 0, 1000),
+                WorldVector.ZERO, new WorldVector(0, yawRate, 0), new TickStamp(1), 1);
+        return FlightController.demand(intent, body, AssistGains.STANDARD, Optional.empty())
+                .angularRadiansPerSecondSquared();
+    }
 
     @Test
     void fighterIntentKeepsIndependentChoicesAndBrakeIgnoresHeldAxes() {

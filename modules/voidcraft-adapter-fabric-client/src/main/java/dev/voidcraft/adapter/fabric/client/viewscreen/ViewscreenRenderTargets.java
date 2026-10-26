@@ -373,6 +373,16 @@ public final class ViewscreenRenderTargets {
         return slot == null || slot.pose == null ? Optional.empty() : Optional.of(slot.pose);
     }
 
+    /** The completed local observer's pose; it has no authoritative viewer identity. */
+    public Optional<ViewscreenPose> visualPose() {
+        for (Slot slot : slots) {
+            if (slot.panelId == Long.MAX_VALUE && slot.ready && slot.target != null) {
+                return Optional.ofNullable(slot.pose);
+            }
+        }
+        return Optional.empty();
+    }
+
     /**
      * The ship whose bridge tactical picture the full-screen view's current image of a view carries: the
      * ship the panel is on, which drew the image's overlay, not whichever ship the viewer stands on.
