@@ -1,6 +1,7 @@
 package dev.voidcraft.client.lumen;
 
 import dev.voidcraft.client.lumen.chat.ChatProvider;
+import dev.voidcraft.client.lumen.provider.AnthropicProvider;
 import dev.voidcraft.client.lumen.provider.Endpoint;
 import dev.voidcraft.client.lumen.provider.HttpTransport;
 import dev.voidcraft.client.lumen.provider.OpenAiCompatibleProvider;
@@ -8,6 +9,7 @@ import dev.voidcraft.client.lumen.settings.LumenSettings;
 import java.net.URI;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -117,6 +119,8 @@ public final class ProviderFactory {
             endpoint = switch (provider) {
                 case GEMINI -> Endpoint.gemini(settings.cloud().model());
                 case OPENROUTER -> Endpoint.openRouter(settings.cloud().model());
+                case ANTHROPIC -> Endpoint.anthropic(settings.cloud().model());
+                case MISTRAL -> Endpoint.mistral(settings.cloud().model());
                 case CUSTOM -> Endpoint.custom(URI.create(settings.customUrl()), settings.cloud().model());
             };
         } catch (IllegalArgumentException wrong) {
@@ -124,17 +128,24 @@ public final class ProviderFactory {
         }
         String account = endpoint.kind().account();
         String customUrl = settings.customUrl();
-        return Choice.of(new OpenAiCompatibleProvider(endpoint, transport, () -> keys.apply(account), () -> {
+        Supplier<Optional<String>> key = () -> keys.apply(account);
+        BooleanSupplier consented = () -> {
             LumenSettings now = live.get();
             return now.consentedTo(provider) && now.cloud().provider() == provider
                     && (provider != LumenSettings.CloudProvider.CUSTOM || now.customUrl().equals(customUrl));
-        }));
+        };
+        if (endpoint.kind() == Endpoint.Kind.ANTHROPIC) {
+            return Choice.of(new AnthropicProvider(endpoint, transport, key, consented));
+        }
+        return Choice.of(new OpenAiCompatibleProvider(endpoint, transport, key, consented));
     }
 
     private static String name(LumenSettings.CloudProvider provider) {
         return switch (provider) {
             case GEMINI -> "Gemini";
             case OPENROUTER -> "OpenRouter";
+            case ANTHROPIC -> "Claude";
+            case MISTRAL -> "Mistral";
             case CUSTOM -> "your endpoint";
         };
     }

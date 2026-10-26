@@ -23,8 +23,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * Lumen's Cloud AI page (ADR-0136 D10, D11): the provider (Gemini, OpenRouter, or the player's own OpenAI-compatible
- * endpoint) and its model, the API key, the consent, and a connection test.
+ * Lumen's Cloud AI page (ADR-0136 D10, D11): the provider (Gemini, OpenRouter, Claude, Mistral, or the player's own
+ * OpenAI-compatible endpoint) and its model (picked from the provider's list, or typed), the API key, the consent, and
+ * a connection test.
  *
  * <p><b>The key.</b> Typed into a masked field, stored by the operating system's credential store when Save is pressed,
  * and never shown, logged or written to Voidcraft's files. Every credential-store call runs off the game's thread: a
@@ -46,6 +47,8 @@ final class LumenCloudPage implements MenuPage {
     private final VoidcraftMenuScreen screen;
     /** Whether each account has a key stored, as last read; absent while it is being read. */
     private final Map<String, Boolean> keyStored = new HashMap<>();
+    /** Whether the player chose Other in the model picker, to type an id the list does not hold. */
+    private boolean typingModel;
     private HoloTextField model;
     private HoloTextField url;
     private HoloTextField key;
@@ -88,14 +91,40 @@ final class LumenCloudPage implements MenuPage {
                         LumenClient.get().saveSettings(LumenClient.get().settings()
                                 .withCloud(new LumenSettings.Cloud(chosen, chosen.defaultModel())));
                         testLine = Component.empty();
+                        typingModel = false;
                         // The fields hold the old provider's model and address: not to be folded into the new one.
                         model = null;
                         url = null;
                         screen.rebuild();
                     }));
-            model = form.row(Component.translatable("screen.voidcraft.lumen_settings.model"), box -> MenuPage.field(
-                    form.font(), box, LumenSettings.MAX_TEXT_CHARS, settings.cloud().model(),
-                    Component.literal(provider.defaultModel())));
+            // A picker of the provider's known models, with "Other" to type any id the provider accepts. An id that is
+            // not on the list is shown as Other, so a model chosen before the picker existed is never hidden.
+            List<String> known = provider.knownModels();
+            String current = settings.cloud().model();
+            boolean typed = known.isEmpty() || typingModel || !known.contains(current);
+            model = null;
+            if (!known.isEmpty()) {
+                List<Component> options = new ArrayList<>();
+                known.forEach(id -> options.add(Component.literal(id)));
+                options.add(Component.translatable("screen.voidcraft.menu.cloud.model.other"));
+                form.row(Component.translatable("screen.voidcraft.menu.cloud.model.pick"), box -> MenuPage.choice(box,
+                        options, typed ? known.size() : known.indexOf(current), index -> {
+                            keep();
+                            typingModel = index == known.size();
+                            if (!typingModel) {
+                                LumenClient.get().saveSettings(LumenClient.get().settings().withCloud(
+                                        new LumenSettings.Cloud(provider, known.get(index))));
+                                testLine = Component.empty();
+                            }
+                            model = null;
+                            screen.rebuild();
+                        }));
+            }
+            if (typed) {
+                model = form.row(Component.translatable("screen.voidcraft.lumen_settings.model"), box -> MenuPage.field(
+                        form.font(), box, LumenSettings.MAX_TEXT_CHARS, current,
+                        Component.literal(provider.defaultModel())));
+            }
             form.help(Component.translatable("screen.voidcraft.menu.cloud.model.help." + account));
             if (provider == LumenSettings.CloudProvider.CUSTOM) {
                 url = form.row(Component.translatable("screen.voidcraft.lumen_settings.url"), box -> MenuPage.field(
@@ -285,11 +314,11 @@ final class LumenCloudPage implements MenuPage {
 
     @Override
     public void keep() {
-        if (model == null) {
-            return;
-        }
         LumenSettings settings = LumenClient.get().settings();
-        LumenSettings next = settings.withCloud(new LumenSettings.Cloud(settings.cloud().provider(), model.getValue()));
+        LumenSettings next = settings;
+        if (model != null) {
+            next = next.withCloud(new LumenSettings.Cloud(settings.cloud().provider(), model.getValue()));
+        }
         if (url != null) {
             next = next.withCustomUrl(url.getValue());
         }

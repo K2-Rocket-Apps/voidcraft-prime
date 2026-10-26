@@ -8,6 +8,7 @@ import dev.voidcraft.client.lumen.agent.Persona;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +35,20 @@ class LumenSettingsStoreTest {
         assertEquals(settings, store.load());
         String text = Files.readString(dir.resolve("player.json"), StandardCharsets.UTF_8);
         assertFalse(text.toLowerCase().contains("key"), "no API key field exists to leak");
+    }
+
+    @Test
+    @DisplayName("Claude and Mistral, their models and their consent survive a save and a load")
+    void newProviders() throws Exception {
+        LumenSettingsStore store = new LumenSettingsStore(dir.resolve("claude.json"));
+        for (LumenSettings.CloudProvider provider : List.of(LumenSettings.CloudProvider.ANTHROPIC,
+                LumenSettings.CloudProvider.MISTRAL)) {
+            LumenSettings settings = LumenSettings.DEFAULTS.withMode(LumenSettings.Mode.CLOUD)
+                    .withCloud(new LumenSettings.Cloud(provider, provider.knownModels().get(1)))
+                    .withConsent(provider, true);
+            store.save(settings);
+            assertEquals(settings, store.load());
+        }
     }
 
     @Test
