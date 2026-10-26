@@ -4,6 +4,10 @@ These instructions apply to every human or AI contributor in this repository, re
 
 ## Before starting
 
+For Halcyon/single-pilot flight, read [the owner's Direct Mouselook control contract](docs/halcyon-control-contract.md).
+The 2026-10-26 decision selects Mode #2, full 6DOF and no auto-leveling; it supersedes the earlier pending
+inverted-neutral question. It contains the owner's exact specification, key defaults and architecture constraints.
+
 1. Read `VISION.md`, then the architecture and technology documents linked from it.
 2. Work from one approved GitHub issue. Do not invent an implementation task because it sounds adjacent or useful.
 3. Read the issue's prerequisites and confirm that blocking issues are closed or that an explicit integration plan exists.

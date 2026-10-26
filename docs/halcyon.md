@@ -4,6 +4,9 @@ The Halcyon is a single-seat craft: one pilot flies, fights and runs her from on
 ([ADR-0130](decisions/0130-conn-role-and-seat-command-channel.md)), through the same station pipeline a full bridge
 crew uses. She is generated in code (`HalcyonHull`) and built like every other scenario hull, through the Ship API.
 
+The owner's current requirements are preserved in [the Direct Mouselook control contract](halcyon-control-contract.md).
+That document governs the ongoing Mode #2 revision; verification status is tracked separately.
+
 ## Getting one
 
 | Command | What it does |
