@@ -29,7 +29,39 @@ the pending delta on the first tick and sending zero on the next let server coal
 The follow-up retains one mouse sample across a frame's tick batch, without changing packet cadence,
 server coalescing or physics. A new frame samples pending motion afresh; lifecycle resets clear the
 sample immediately. The regression first failed with a neutral second sample and then passed with
-the fix. The final low-FPS live qualification and full follow-up build are still pending.
+the fix. Baseline r7 subsequently passed all 108 checks, including OS mouse steering and the remote
+mounted pilot. Its retained evidence is in
+[`baseline-r7`](../verification/halcyon-fighter-flight/evidence/baseline-r7); it predates the playtest revisions.
+
+## Owner playtest revisions
+
+The initial functional baseline still felt too slow to the owner. `09aeec19` normalizes mouse samples
+by elapsed time and explicitly selects fighter handling in the existing server controller: a 90°/s
+rate target, 4/s rate-error gain and 2 rad/s² angular acceleration bound. The 691-block refit supplies
+real pitch/yaw/roll authority without changing global engine ratings or capital gains. F4 selects
+exterior FPV with holograms, and F12 cycles the chair's FLIGHT camera feed. No auto-level preference
+has been assumed while the owner considers inverted-neutral behavior.
+
+The focused command passed (43 s, zero source-architecture violations):
+
+```sh
+./gradlew :test --tests '*SeatInputTest' --tests '*FighterMouseTest' \
+  --tests '*SoloScenarioIntegrationTest' --tests '*HalcyonHullTest' \
+  --tests '*SeatCommandIntentTest' --tests '*SeatCamera*Test' \
+  --tests '*SeatExteriorCameraTest' --tests '*ViewscreenRenderTargetsTest' \
+  :voidcraft-model:test --tests '*FlightControllerTest' \
+  :voidcraft-persistence:test --tests '*CrewCodec*Test' \
+  compileClientJava checkFormat checkArchitectureSources --no-daemon --console=plain
+```
+
+Revised live run r8 passed 120 checks and failed 10. It physically traversed 635° of pitch and
+retained FPV/HUD through inversion, but a quick retake tap was lost between client ticks and the
+camera measurements mistakenly queried a bridge viewer key for the private local image. The tap
+regression failed before the queued-press correction and passed afterward. The image now exposes
+its own completed pose. One held-W sample was neutral during a long continuous burn at software
+rendering speeds; the server deadman remains unchanged. Camera-angle tests now use separate
+acceleration/braking windows. This failed run used `946600db` plus uncommitted handling/fit changes,
+not clean `946600db`, and is not final acceptance. Repeat r9 starts from clean `09aeec19`.
 
 ## Reproducing the live run
 
@@ -70,8 +102,11 @@ accepting a fresh press. Physical integration tests use the production
 discovered components, allocator, mass and inertia, including rotation while braking.
 
 The crew-record compatibility review added a schema 1 reader and a frozen legacy fixture instead
-of only changing the format pin. Schema 2 writes all seven assist flags; v1 preserves the original
-four and defaults the additions off. Crew identity files retain their independent schema version.
+of only changing the format pin. The playtest revision writes schema 3 and preserves both frozen
+v1 and v2 files with LEGACY handling. V1 preserves the original four flags and defaults additions
+off; v2 preserves all seven. Current tests cover 256 assist/profile combinations. Crew identity
+files retain their independent schema version. The fresh review of this revision did not run:
+the separate agent tool returned a usage-limit error. Keep that review gate open.
 
 Integration with develop's Lumen computer exposed another lifetime hazard: an accepted computer flight
 order could be cancelled ten ticks later by the old fighter deadline. Computer maneuver/autopilot
@@ -94,3 +129,17 @@ Public VSW descriptions and release notes were researched, and official gallery 
 Actual gameplay video could not be accessed; no timestamp-specific behavior or matching VSW flight
 feel is claimed. Sources and the exact evidence gaps are recorded in
 [`valkyrien-flight-research.md`](valkyrien-flight-research.md).
+
+## Repeat-run corrections
+
+Run r9 at `09aeec19` passed 128/130 checks. All revised camera angles, FPV/HUD, full-loop, retake,
+capital and computer-handoff checks passed. The Down-release evidence window closed before the
+server printed its inspection: the full server log records neutral at that beat. The OS-mouse
+release inspection still caught an input event batch under the slow software renderer. The harness
+now waits for complete bounded server inspection output and four actual main render frames after
+the last OS mouse event, and excludes secondary render callbacks from its observations. These
+changes preserve the neutral assertions and the server deadman. A new run must pass them.
+
+The power-budget regression independently failed at 1,152 W versus the 1,158 W simultaneous combat
+fit. A fourth existing light reactor replaces one belly plating cell, giving 1,536 W without changing
+the 691-block mass/inertia or global ratings. Final qualification must include this physical fit.

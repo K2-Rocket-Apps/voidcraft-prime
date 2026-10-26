@@ -279,6 +279,8 @@ def main():
             for probe in ("flight", "station"):
                 console("voidcraftdev inspect " + probe + " " + ship)
             time.sleep(seconds)
+            wait(lambda: "9 pose:" in text(server_log)[offset:]
+                 and "stations: bound=" in text(server_log)[offset:], 20, name + " server inspections")
             chunk = text(server_log)[offset:]
             EVIDENCE["beats"].append({"name": name, "server": chunk,
                                       "pilot": pilot.act("status")})
@@ -319,6 +321,9 @@ def main():
         if mouse_thread.is_alive() or mouse_probe["accepted"] != 80:
             raise RuntimeError("OS mouse driver did not complete its eighty events")
         mouse_probe["after"] = pilot.input.pointer()
+        # Drain the OS event batch, then sample neutral in subsequent main frames. A wall-clock sleep
+        # can finish before the slow software renderer has polled the final XTest events.
+        pilot.act("frames 4")
         time.sleep(.5)
         beat("OS-MOUSE-AFTER")
         brake()

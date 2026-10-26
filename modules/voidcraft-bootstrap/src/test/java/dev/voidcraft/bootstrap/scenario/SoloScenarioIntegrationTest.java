@@ -87,6 +87,10 @@ class SoloScenarioIntegrationTest {
         rig.harness.runUntil(rig.manager, 200, () -> false);
         read.reactors(halcyon).values().forEach(status ->
                 assertEquals(ReactorMode.RUNNING, status.state().mode(), "her light core runs with no cap: " + status));
+        // 954 W steady fit + two 96 W phaser chargers + six 2 W shield chargers. The 16 watt-tick
+        // light battery cannot cover a sustained shortfall while weapons and shields recover together.
+        int capacity = read.reactors(halcyon).values().stream().mapToInt(s -> s.declaredCapacityWatts()).sum();
+        assertTrue(capacity >= 1158, "the real plant carries the simultaneous 1158 W combat fit: " + capacity);
         // ADR-0136 (the Lumen computer fit-out): her core in engineering's deck is served. She has no Computer
         // Station: her pilot talks to the computer from the Conn (docs/halcyon.md).
         ShipComputerFit.assertFitted(rig.harness, halcyon, "the Halcyon", 1, 0);

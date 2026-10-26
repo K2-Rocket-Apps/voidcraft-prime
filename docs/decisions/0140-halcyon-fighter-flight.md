@@ -95,7 +95,9 @@ acceleration, damage and starvation behavior; do not claim the old unmeasured ha
 The playtest refit has 691 cells and 22 standard lift-family engines (176 W total), using existing
 global component ratings. Forward lateral engines move to `(±4, 1, 9)` and roof engines to
 `(±3, 4, 5)` / `(±3, 4, −6)` for longer yaw and pitch arms. Five starboard belly wedges balance the
-port airlock's mass. Every load remains connected to real conduit. Fixed axes contribute to mixed
+port airlock's mass. A fourth light reactor in an existing belly cell raises generation to 1,536 W: the refit
+otherwise exceeded the old 1,152 W plant by 6 W during simultaneous phaser/shield recharge.
+Every load remains connected to real conduit. Fixed axes contribute to mixed
 demands without the main-engine alignment cone excluding forward drive. Every force and moment still
 comes from placed components. New spawns use the fit; already placed ships retain their blocks.
 Numeric results and limitations are in `docs/halcyon.md`.

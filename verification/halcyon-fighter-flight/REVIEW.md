@@ -33,3 +33,15 @@ fourth `computer` argument, zero for server-resolved identity. Runtime integrati
 Review preserved the new upstream Halcyon computer core, its power assertion, the existing authority
 pipeline and the prerequisite split for #439–#441. It did not qualify the larger capital hulls, physical
 mouse hardware, reference GPU performance, the entire legacy combat scenario, or inaccessible VSW footage.
+
+## Playtest revision review status
+
+The new exterior camera and handling revision (`946600db`, `09aeec19`) still needs an independent
+review. A fresh GPT-6.1 Sol reviewer was requested, but the tool returned a usage-limit error before
+it performed any review. The camera author and implementing agent's own checks do not satisfy
+AGENTS.md's separate-context review bar. Keep PR #530 draft and this gate open.
+
+Implementer verification found and corrected a between-tick retake-tap loss, an incorrect camera
+measurement namespace, and physical mass asymmetry in the refit. Focused regression execution
+passed; final live/build evidence is tracked in the verification document. These are implementer
+findings, not independent-review findings.

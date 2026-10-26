@@ -37,7 +37,7 @@ writes their models (true slopes, as `voidcraft_mesh_v1` meshes) and the glass t
 |---|---|---|
 | Cockpit | z 6–10 | The Conn seat (0, 2, 7) facing the bow, raised a cell on a plinth so the seated eye stands about 1.3 m over the dash; the plinth runs one cell forward as a step (0, 1, 8), so the cell a pilot stands up into has a floor under it. A clear canopy from the dash up: the windshield, both sides from the deck, and the roof, raked at the front and bevelled at the shoulders. The dash rises to a plated coaming (y = 1) in one slope across the cockpit, which hides the deck's machinery from the seat; above it nothing opaque stands between the seated eye and space |
 | Cabin | z −3 to 5 | The port airlock: one cell at (3, 1, −1) between an inner hatch (x = 2) and an outer one (x = 4), its controller in the deck under the lock. Light life support and the gravity generator |
-| Engineering | z −9 to −5 | Behind a bulkhead with a doorway: three light reactor cores, light storage and the ship computer's core (1, 0, −8) in the deck |
+| Engineering | z −9 to −5 | Behind a bulkhead with a doorway: four light reactor cores, light storage and the ship computer's core (1, 0, −8) in the deck |
 | Chin | z = 11–12 | At deck level, below the pilot's sightline: two light phaser arrays either side of a light torpedo launcher and its two magazines, all facing the bow, with a sloped lip ahead of each magazine (z = 12). Over them two sensor blisters, the search and survey arrays, either side of a sloped ridge and between sloped shoulders that run down to the bow |
 | Nacelles | x = ±5, z −10 to −2 | Structure with bevelled tops and a light strip down each flank. Four of her ten lift engines and the aft strafing thrusters are on them. They are hull, not a warp drive: Voidcraft has none, and she claims none |
 | Wings | x = ±6 to ±7, z −8 to −2 | One cell thick off each nacelle, a bevelled tip and leading edge, clear of the airlock's outer door |
@@ -46,7 +46,7 @@ writes their models (true slopes, as `voidcraft_mesh_v1` meshes) and the glass t
 
 Her systems are light class (ADR-0070), except her 22 standard directional engines (ADR-0140).
 
-- **Power:** 3 reactor cores and 1 storage block.
+- **Power:** 4 reactor cores and 1 storage block.
 - **Weapons:**
   - 2 phaser arrays;
   - 1 launcher with 2 magazines;
@@ -88,7 +88,7 @@ conduit through plating to each load, and `HalcyonHullTest` checks every one.
 
 ### Power
 
-Her three light cores (384 W each, 1,152 W) carry her whole fit at once, point defence's 400 W included. They run
+Her four light cores (384 W each, 1,536 W) carry her whole fit at once, point defence's 400 W included. They run
 with no cap. The cap the sandbox puts on Endeavour and Strake cores is for #241, the standard core's overheat. These
 are light cores, and the in-process tests assert they stay RUNNING.
 
@@ -106,8 +106,9 @@ Measured in process (`SoloScenarioIntegrationTest` and a debug dump):
 | Each standard directional engine (22) | 8 W (176 W total) |
 | Each emitter (while charging) | 2 W |
 
-With one core, point defence, the sensors, the phasers and the emitters were shed by priority. With three, nothing
-is shed.
+With one core, point defence, the sensors, the phasers and the emitters were shed by priority. With four, the 1,158 W peak fit leaves 378 W of generation headroom. The fourth core replaces a
+belly plating cell at `(1, 0, −5)`; it adds no hull cells or mass. The peak includes both 96 W phaser
+chargers and all six 2 W shield chargers alongside the 954 W steady load.
 
 ### Flight
 

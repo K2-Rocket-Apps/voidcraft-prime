@@ -59,6 +59,7 @@ public final class FighterPilot {
     private static Pending pending;
     private static String observation = "idle";
     private static long lastFrameTick = -1;
+    private static long mainFrames;
     private static int turnTicks;
     private static String turnSequence;
     private static double turnYaw;
@@ -136,6 +137,16 @@ public final class FighterPilot {
         String seq = words[0];
         String action = words[1];
         switch (action) {
+            case "frames" -> {
+                long until = mainFrames + Integer.parseInt(words[2]);
+                pending = c -> {
+                    if (mainFrames < until) {
+                        return false;
+                    }
+                    done(seq, "main frames elapsed");
+                    return true;
+                };
+            }
             case "computer-handoff" -> {
                 // Protocol lifetime probe, distinct from the physical-key movement beats. No force is injected.
                 SeatNetworking.send(new dev.voidcraft.contract.seat.SeatCommand.FlightStick(
@@ -509,6 +520,10 @@ public final class FighterPilot {
 
     /** Logs the camera after world rendering, together with the rendered ship transform and remote rider. */
     private static void frame(Minecraft client) {
+        if (dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()) {
+            return;
+        }
+        mainFrames++;
         if (client.player == null || client.level == null || shipId < 0 || chair == null) {
             return;
         }

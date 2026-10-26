@@ -45,7 +45,7 @@ import java.util.Set;
  *       panels forward, over and to either side, with a clear deck in front of the seat to stand up into.
  *   <li><b>Cabin</b> ({@code z = -3..5}): a port-side airlock (one cell between an inner and an outer pressure door,
  *       its controller in the lock's deck), the light life-support unit and the gravity generator.
- *   <li><b>Engineering</b> ({@code z = -9..-5}), behind a bulkhead with a walk-through doorway: three light reactor
+ *   <li><b>Engineering</b> ({@code z = -9..-5}), behind a bulkhead with a walk-through doorway: four light reactor
  *       cores, storage and the ship computer's core (ADR-0136 D2) in the deck. She carries no Computer Station: her
  *       one seat is the Conn, whose role holds every domain, so her pilot talks to the computer from it.
  *   <li><b>Chin</b> ({@code z = 11}): two light phaser arrays either side of a light torpedo launcher and its two
@@ -119,11 +119,11 @@ public final class HalcyonHull {
     public static final BlockCell CONN_STEP = new BlockCell(0, 1, 8);
 
     /**
-     * Her plant: three light cores (384 W each, ADR-0070), which carry her whole fit at once, point defence's 400 W
-     * included, measured in process (ADR-0130). The first is the one her network is traced from.
+     * Her plant: four light cores (384 W each, ADR-0070), carrying the stronger flight fit even while both
+     * phasers and all shield faces recharge. The first is the one her network is traced from.
      */
     public static final List<BlockCell> REACTORS = List.of(new BlockCell(-1, 0, -7), new BlockCell(-1, 0, -6),
-            new BlockCell(1, 0, -6));
+            new BlockCell(1, 0, -6), new BlockCell(1, 0, -5));
     public static final BlockCell REACTOR = REACTORS.get(0);
     public static final BlockCell BATTERY = new BlockCell(1, 0, -7);
     public static final BlockCell LIFE_SUPPORT = new BlockCell(-3, 1, 2);
