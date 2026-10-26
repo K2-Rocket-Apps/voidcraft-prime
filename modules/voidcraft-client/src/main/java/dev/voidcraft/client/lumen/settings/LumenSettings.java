@@ -2,6 +2,7 @@ package dev.voidcraft.client.lumen.settings;
 
 import dev.voidcraft.client.lumen.agent.Persona;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -48,16 +49,32 @@ public record LumenSettings(Mode mode, Cloud cloud, String customUrl, Local loca
     /** A cloud provider. */
     public enum CloudProvider {
         /** Google's Gemini API. */
-        GEMINI("gemini-2.5-flash"),
+        GEMINI("gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"),
         /** OpenRouter. */
-        OPENROUTER("google/gemma-4-26b-a4b-it"),
+        OPENROUTER("google/gemma-4-26b-a4b-it", "google/gemma-4-26b-a4b-it", "google/gemma-4-31b-it"),
+        /** Anthropic's Claude, through the native Messages API. */
+        ANTHROPIC("claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+                "claude-fable-5-1"),
+        /** Mistral AI. */
+        MISTRAL("mistral-large-latest", "mistral-large-latest", "mistral-medium-latest", "mistral-small-latest",
+                "ministral-8b-latest"),
         /** An OpenAI-compatible endpoint the player names. */
         CUSTOM("model");
 
         private final String defaultModel;
+        private final List<String> knownModels;
 
-        CloudProvider(String defaultModel) {
+        CloudProvider(String defaultModel, String... knownModels) {
             this.defaultModel = defaultModel;
+            this.knownModels = List.of(knownModels);
+        }
+
+        /**
+         * @return the model ids the settings picker lists, the default among them; any other id can still be typed.
+         *     Empty for an endpoint the player names, whose models are not known
+         */
+        public List<String> knownModels() {
+            return knownModels;
         }
 
         /** @return the model offered first */

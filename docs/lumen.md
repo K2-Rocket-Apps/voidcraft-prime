@@ -130,7 +130,17 @@ any that are left.
 
 - **Answers from**: typed console only (the default), a local model, or a cloud model.
 - **Cloud**:
-  - Gemini, OpenRouter, or your own OpenAI-compatible HTTPS endpoint, with a model id.
+  - Claude (Anthropic), Gemini, Mistral AI, OpenRouter, or your own OpenAI-compatible HTTPS endpoint.
+  - **Model picker.** Each provider's page lists its known models in a dropdown (Claude: Opus 5.5, Sonnet 5.5, Haiku
+    5.5, Fable 5.1; Mistral: Large, Medium, Small, Ministral 8B; Gemini: 2.5 Flash, Flash-Lite, Pro). **Other** takes
+    any model id your key can use, and a model chosen before the picker existed is shown there.
+  - **Claude** is spoken to through Anthropic's native Messages API (`POST /v1/messages`, `x-api-key`), not an
+    OpenAI-compatible shim. The Claude 5 models always think, so Lumen asks for `low` effort, and a tool-using turn's
+    thinking blocks go back with it unchanged (the API refuses the next request otherwise). `tool_choice` is never
+    forced, because the newest models refuse it: when Lumen needs a tool call it says so in the system prompt.
+  - **Mistral** uses its OpenAI-compatible chat endpoint (`https://api.mistral.ai/v1/chat/completions`).
+  - Each provider has its own key (credential-store accounts `anthropic`, `mistral`, `gemini`, `openrouter`,
+    `custom`) and its own consent.
   - Your API key is stored in the operating system's credential store (macOS Keychain, Linux Secret Service via
     `secret-tool`, Windows DPAPI), or for the session only when none is available. It is never written to the
     settings file.

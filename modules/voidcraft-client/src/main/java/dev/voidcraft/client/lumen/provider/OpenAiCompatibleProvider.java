@@ -19,8 +19,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * A chat model behind an OpenAI-compatible {@code /chat/completions} endpoint (ADR-0136 D10): Gemini, OpenRouter, a
- * player's own endpoint, or the local {@code llama-server}. One request per call, no streaming, tools as functions.
+ * A chat model behind an OpenAI-compatible {@code /chat/completions} endpoint (ADR-0136 D10): Gemini, OpenRouter,
+ * Mistral, a player's own endpoint, or the local {@code llama-server}. One request per call, no streaming, tools as
+ * functions.
  *
  * <p><b>What is sent.</b> The conversation and the tool list, nothing else: no player id, no server address, no world
  * name. A cloud endpoint is refused before anything is sent unless the player consented to that provider.
@@ -103,6 +104,8 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
             case LOCAL -> "the local model";
             case GEMINI -> "Gemini";
             case OPENROUTER -> "OpenRouter";
+            case MISTRAL -> "Mistral";
+            case ANTHROPIC -> "Claude";
             case CUSTOM -> "your endpoint";
         };
         return name + " (" + endpoint.model() + ")";
@@ -250,26 +253,7 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
     }
 
     private ProviderException failure(HttpTransport.Response response) {
-        int status = response.status();
-        String said = providerMessage(response.body());
-        ProviderException.Kind kind;
-        if (status == 401 || status == 403) {
-            kind = ProviderException.Kind.AUTH;
-        } else if (status == 429) {
-            kind = ProviderException.Kind.RATE_LIMITED;
-        } else if (status >= 500) {
-            kind = ProviderException.Kind.SERVER;
-        } else {
-            kind = ProviderException.Kind.REFUSED;
-        }
-        Optional<Duration> retryAfter = status == 429 || status >= 500
-                ? response.retryAfter().or(() -> retryDelay(response.body()))
-                : Optional.empty();
-        // The wait goes before the provider's own words, which are cut short and open with boilerplate.
-        String message = describe() + " answered HTTP " + status
-                + retryAfter.map(wait -> " (try again in " + spoken(wait) + ")").orElse("")
-                + (said.isEmpty() ? "." : ": " + said);
-        return new ProviderException(kind, message, retryAfter);
+        return ProviderFailures.of(describe(), response);
     }
 
     /** Gemini's {@code google.rpc.RetryInfo}, {@code {"error":{"details":[{"retryDelay":"41s"}]}}}, or a list of it. */
@@ -326,8 +310,9 @@ public final class OpenAiCompatibleProvider implements ChatProvider {
         if (!(root instanceof JsonValue.Obj obj)) {
             return "";
         }
+        // OpenAI, Gemini and Anthropic nest it under "error"; Mistral puts a plain "message" at the top.
         String message = obj.get("error").filter(JsonValue.Obj.class::isInstance).map(JsonValue.Obj.class::cast)
-                .flatMap(error -> error.string("message")).orElse("");
+                .flatMap(error -> error.string("message")).or(() -> obj.string("message")).orElse("");
         message = message.replaceAll("[\\p{Cntrl}]", " ").strip();
         return message.length() > MAX_ERROR_CHARS ? message.substring(0, MAX_ERROR_CHARS) + "..." : message;
     }
