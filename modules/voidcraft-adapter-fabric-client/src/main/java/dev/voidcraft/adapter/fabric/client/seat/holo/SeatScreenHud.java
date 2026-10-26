@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.SeatShipSchematic;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleText;
@@ -171,6 +172,11 @@ final class SeatScreenHud {
             texts(ink, layout, in, nowMs, noPower, steady);
             CockpitDash.words(ink, layout.dash, in, scene.globe(), scene.worldToSeat());
             targetBarWords(ink, layout, in);
+            if (in.mode() == SeatMode.FLIGHT && SeatClientState.seated() && SeatChaseView.exteriorFpvResolved()
+                    && content > 0.05 && schematicSteady) {
+                SeatCameraFeed.paint(graphics, (int) (ink.width * 0.355), (int) (ink.height * 0.125),
+                        (int) (ink.width * 0.29), (int) (ink.height * 0.235), true);
+            }
         } finally {
             graphics.pose().popPose();
         }

@@ -284,6 +284,30 @@ public final class ViewscreenRenderer {
         return TARGETS.pictureForShip(shipId);
     }
 
+    /** One client-local exterior observer; never requests world data or supplies a tactical picture. */
+    public static void submitSeatView(ViewscreenPose pose) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitVisual(pose);
+        }
+    }
+
+    /** @return the local exterior image, separate from every ship's authoritative viewer */
+    public static Optional<ViewscreenRenderTargets.Picture> seatPicture() {
+        return TARGETS.pictureFor(Long.MAX_VALUE);
+    }
+
+    /** Drops only the local exterior image, preserving ordinary viewscreens. */
+    public static void clearSeatView() {
+        TARGETS.clearVisual();
+    }
+
+    /** Samples a retained image into a HUD or a hologram texture; it schedules no render. */
+    public static void drawPicture(net.minecraft.client.gui.GuiGraphics graphics, int x, int y, int width,
+            int height, ViewscreenRenderTargets.Picture picture) {
+        graphics.flush();
+        ViewscreenFullscreenScreen.drawTarget(graphics, x, y, width, height, picture);
+    }
+
     /** @return where the full-screen view's current image of a view was taken from */
     public static Optional<ViewscreenPose> poseForView(long viewKey) {
         return TARGETS.poseForView(viewKey);
@@ -453,7 +477,7 @@ public final class ViewscreenRenderer {
         hash = mix(hash, panel.width());
         hash = mix(hash, panel.height());
         long positive = hash & Long.MAX_VALUE;
-        return positive == 0L ? 1L : positive;
+        return positive == 0L ? 1L : positive == Long.MAX_VALUE ? Long.MAX_VALUE - 1 : positive;
     }
 
     private static long mix(long current, long value) {

@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraFeed;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -56,6 +57,8 @@ public final class SeatInput {
     public static final int WHEEL_STEP_PERMILLE = 20;
 
     private static KeyMapping throttleUp;
+    private static KeyMapping exteriorFpv;
+    private static KeyMapping cameraAngle;
     private static KeyMapping targetReticle;
     private static KeyMapping targetNext;
     private static KeyMapping targetRelease;
@@ -93,6 +96,8 @@ public final class SeatInput {
 
     static void register() {
         FighterFlightInput.register();
+        exteriorFpv = key("exterior_fpv", GLFW.GLFW_KEY_F4);
+        cameraAngle = key("camera_angle", GLFW.GLFW_KEY_F12);
         throttleUp = key("throttle_up", GLFW.GLFW_KEY_R);
         targetReticle = key("target_reticle", GLFW.GLFW_KEY_Y);
         targetNext = key("target_next", GLFW.GLFW_KEY_U);
@@ -128,6 +133,13 @@ public final class SeatInput {
     /** @return the release-control key's current binding, for the hint that names it; empty before registration */
     public static java.util.Optional<net.minecraft.network.chat.Component> releaseKey() {
         return release == null ? java.util.Optional.empty() : java.util.Optional.of(release.getTranslatedKeyMessage());
+    }
+
+    /** The two local camera controls, in the pilot's own bindings. */
+    public static net.minecraft.network.chat.Component cameraHint() {
+        return net.minecraft.network.chat.Component.translatable("voidcraft.seat.camera.controls",
+                exteriorFpv == null ? "?" : exteriorFpv.getTranslatedKeyMessage(),
+                cameraAngle == null ? "?" : cameraAngle.getTranslatedKeyMessage());
     }
 
     private static KeyMapping key(String name, int glfwKey) {
@@ -258,6 +270,15 @@ public final class SeatInput {
         // The Helm flight view's key, V by default: the chase camera behind the ship, and back (ADR-0129 Am. 2).
         while (HelmFlightView.consumeToggle()) {
             SeatChaseView.toggle();
+        }
+        while (exteriorFpv.consumeClick()) {
+            // F3+F4 is vanilla's game-mode switcher; leave the debug chord with vanilla.
+            if (!InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_F3)) {
+                SeatChaseView.toggleFpv();
+            }
+        }
+        while (cameraAngle.consumeClick()) {
+            SeatCameraFeed.nextAngle();
         }
         while (throttleUp.consumeClick()) {
             if (!FighterFlightInput.active()) {

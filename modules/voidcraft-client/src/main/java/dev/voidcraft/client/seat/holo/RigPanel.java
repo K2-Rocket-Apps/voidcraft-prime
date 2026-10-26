@@ -29,6 +29,8 @@ public enum RigPanel {
     LEFT_MFD(-24.0, -27.0, 0.7, 0.26, 0.18, 360, 250, false),
     /** M2: the focus mode's right display, low on the right. */
     RIGHT_MFD(24.0, -27.0, 0.7, 0.26, 0.18, 360, 250, false),
+    /** The occupant's exterior camera in FLIGHT, above the forward sight line. */
+    CAMERA(0.0, 10.0, 1.0, 0.46, 0.26, 640, 360, false),
     /** G: the radar globe on the dash. A volume: its centre, and its diameter as its width. */
     GLOBE(0.0, -32.0, 0.75, 0.30, 0.30, 0, 0, true);
 
