@@ -88,6 +88,9 @@ for number in range(1, 7):
         check((out / "screenshots/Pilot" / ("comparison-" + str(number) + "-" + camera + ".png")).exists(),
               prefix + " " + camera + " screenshot retained")
 check("bank fire result for Pilot" in e.get("keyboard_fire", ""), "free-cursor weapon clicks reach server systems")
+aim_settled = pose("STYLE-5-AIM-SETTLED")
+check(aim_settled is not None and max(map(abs, aim_settled[1])) < .03,
+      "Aim-and-follow converges with real angular braking", aim_settled)
 check(neutral("STYLE-4-MOUSE-IGNORED"), "Keyboard Helm ignores relative and OS mouse steering")
 check("mouseGrabbed=false" in e.get("keyboard_weapon_cursor", ""), "weapon clicks preserve keyboard free cursor")
 check("mouseGrabbed=true" in e.get("keyboard_alt", ""), "Alt captures keyboard free-look")

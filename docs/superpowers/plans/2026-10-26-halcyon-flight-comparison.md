@@ -36,14 +36,14 @@ Files: model `helm/PilotControlStyle.java`; application `scenario/ScenarioStage.
 `scenario/HalcyonFlightScenario.java`, `ScenarioCatalog.java`; corresponding fake-stage/scenario tests.
 
 Interfaces: stable style ids 1..6 (`DIRECT_MOUSELOOK` id 2 is default); bounded chair `flight_style`
-property; `ScenarioStage.configurePilotChair(DimensionKey, BlockCell, PilotControlStyle)` stages only
+property plus `flight_comparison=false` on normal chairs; `ScenarioStage.configurePilotChair(DimensionKey, BlockCell, PilotControlStyle)` stages only
 that property after the existing blueprint is committed. Refuse a non-chair instead of guessing.
 
-- [ ] Test six equal discovered physical fits, distinct settings and cleanup through ScenarioManager.
-- [ ] Add style property/default and narrow scenario-stage configuration port with real/fake adapters.
-- [ ] Register `halcyon-flight`, use existing Halcyon builders/keepers, numbered names and spaced pads.
-- [ ] Add practical access/briefing and HUD style names without replacing system-page number keys.
-- [ ] Run focused scenario/framework/asset checks and commit the independent scenario slice.
+- [x] Test six equal discovered physical fits, distinct settings and cleanup through ScenarioManager.
+- [x] Add style property/default and narrow scenario-stage configuration port with real/fake adapters.
+- [x] Register `halcyon-flight`, use existing Halcyon builders/keepers, numbered names and spaced pads.
+- [x] Add practical access/briefing and HUD style names without replacing system-page number keys.
+- [x] Run focused scenario/framework/asset checks and commit the independent scenario slice.
 
 ### Task 2: Six bounded steering behaviors
 
@@ -55,11 +55,11 @@ orientation, keyboard pitch/yaw/roll and sensitivity; returns bounded pitch/yaw/
 optional virtual-stick/aim offsets for display. Its reset discards all targets and pending deltas.
 Existing `FighterMouse` remains Method #2's sampler; all styles use existing FlightStick transport.
 
-- [ ] Test virtual-stick retention/recenter, direct next-frame neutral and keyboard mouse isolation.
-- [ ] Test drone roll recovery/manual override/inversion/vertical reference and no leveling elsewhere.
-- [ ] Test aim quaternion shortest error, target convergence and resets; Acro default damping off.
-- [ ] Implement style-specific input, rebindable arrows and reset control, visible offsets/mode hint.
-- [ ] Keep assist defaults local to a comparison seat so Acro does not overwrite the normal saved preference.
+- [x] Test virtual-stick retention/recenter, direct next-frame neutral and keyboard mouse isolation.
+- [x] Test drone roll recovery/manual override/inversion/vertical reference and no leveling elsewhere.
+- [x] Test aim quaternion shortest error, target convergence and resets; Acro default damping off.
+- [x] Implement style-specific input, rebindable arrows and reset control, visible offsets/mode hint.
+- [x] Keep assist defaults local to a comparison seat so Acro does not overwrite the normal saved preference.
 - [ ] Implement keyboard cursor ownership with reliable GUI/exit/mode restoration; test its boundaries.
 - [ ] Run focused client/controller/authority/format/architecture checks and commit.
 
@@ -72,7 +72,12 @@ Files: existing flight harness plus a six-ship comparison runner/judge; retained
   Partial: 143/148; re-entry still failed, so a shorter observation-only diagnostic follows.
 - [ ] Run new scenario in a real client/server; visit all six chairs, assert independent styles and real
   response, capture their HUDs, check exit/re-entry and scenario cleanup. Do not claim subjective feel.
-- [ ] Have the same one authorized reviewer review the concrete added diff; fix and execute regressions.
+- [x] Have the same one authorized reviewer review the concrete added diff; fix and execute regressions.
 - [ ] Run `./gradlew build --no-daemon --console=plain` under the local subreaper/JDK17 launcher.
 - [ ] Retain exact source/evidence and jar hash; update #437/#308 and PR #530 scope, CI and mergeability.
 - [ ] Report controls, how to spawn/test all six, what remains and the unchanged no-merge boundary.
+
+Execution notes: `fd7ddc5c` adds the scenario and six input styles. `b277a527` isolates all comparison
+assists (including #2), adds the real-client comparison runner, and corrects stale synthetic sneak after
+fighter exit. Focused checks passed in 57 s. The same authorized reviewer found the preference leak;
+its regression was observed failing before the correction. Live comparison and full qualification remain pending.

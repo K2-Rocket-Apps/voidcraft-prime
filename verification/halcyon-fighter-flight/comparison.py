@@ -1,5 +1,6 @@
 """Six real chairs, normal dev boarding/right-click admission and physical keyboard/mouse controls."""
 import re
+import math
 import time
 
 
@@ -9,6 +10,34 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
     evidence["comparison_guis"] = {}
     config = pilot.dir / "config/voidcraft-flight.properties"
     evidence["preferences_before"] = config.read_text()
+    def observed_motion():
+        source = evidence["beats"][-1]["server"]
+        match = re.search(r"9 pose: .*?\| v \(([^)]+)\) m/s \| omega ship "
+                          r"\(pitch ([-+0-9.]+), yaw ([-+0-9.]+), roll ([-+0-9.]+)\)", source)
+        if not match:
+            return None
+        velocity = tuple(float(v.strip()) for v in match[1].split(","))
+        angular = tuple(float(match[i]) for i in (2, 3, 4))
+        return velocity, angular
+
+    def measure_until(name, ship, predicate):
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            beat(name, ship_id=ship)
+            motion = observed_motion()
+            if motion is not None and predicate(motion):
+                return
+        raise RuntimeError("physical condition did not arrive: " + name)
+
+    def stop(name, ship):
+        pilot.input.key("Control_L", True)
+        try:
+            measure_until(name, ship, lambda m: math.dist(m[0], (0, 0, 0)) < .35
+                          and max(map(abs, m[1])) < .03)
+        finally:
+            pilot.input.key("Control_L", False)
+        time.sleep(.3)
+
     hold("backslash", 1.4)
     for number in range(1, 7):
         prefix = "STYLE-" + str(number)
@@ -29,19 +58,16 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
         pilot.act("shot comparison-" + str(number) + "-chase")
         # All six still translate with the physical W key and stop with actual opposing engines.
         pilot.input.key("w", True)
-        time.sleep(1)
-        beat(prefix + "-FORWARD", ship_id=ship)
+        measure_until(prefix + "-FORWARD", ship, lambda m: math.dist(m[0], (0, 0, 0)) > 2)
         pilot.input.key("w", False)
-        brake()
-        beat(prefix + "-STOPPED", ship_id=ship)
+        stop(prefix + "-STOPPED", ship)
         if number == 4:
             pilot.act("turn 40 0 12")
             pilot.input.move(100, -40)
             pilot.act("frames 4")
             beat(prefix + "-MOUSE-IGNORED", ship_id=ship)
             pilot.input.key("Right", True)
-            time.sleep(1)
-            beat(prefix + "-ROTATING", ship_id=ship)
+            measure_until(prefix + "-ROTATING", ship, lambda m: m[1][1] < -.05)
             pilot.input.key("Right", False)
             fire_start = len(server_log.read_text(errors="replace"))
             pilot.input.click(1)
@@ -56,24 +82,24 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
             time.sleep(.5)
             evidence["keyboard_cursor_restored"] = pilot.act("status")
         else:
-            turning = pilot.start("turn 25 0 60")
-            time.sleep(.8)
-            beat(prefix + "-ROTATING", ship_id=ship)
+            turning = pilot.start("turn 25 0 120")
+            measure_until(prefix + "-ROTATING", ship, lambda m: m[1][1] < -.05)
             pilot.done(turning)
         pilot.act("frames 4")
         time.sleep(.3)
         beat(prefix + "-MOUSE-STOPPED", ship_id=ship)
+        if number == 5:
+            measure_until(prefix + "-AIM-SETTLED", ship, lambda m: max(map(abs, m[1])) < .03)
         if number in (1, 5):
             pilot.input.tap("Home")
-        brake()
+        stop(prefix + "-ROTATION-STOPPED", ship)
         # Drone should correct the bank; other styles keep it. Never set a ship orientation here.
         pilot.input.key("e", True)
-        time.sleep(.5)
-        beat(prefix + "-BANKING", ship_id=ship)
+        measure_until(prefix + "-BANKING", ship, lambda m: m[1][2] > .15)
         pilot.input.key("e", False)
         time.sleep(3)
         beat(prefix + "-BANK-RELEASED", ship_id=ship)
-        brake()
+        stop(prefix + "-SETTLED", ship)
         if number == 2:
             pilot.input.tap("x")
             pilot.input.tap("z")
@@ -85,9 +111,10 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
         if number == 5:
             pilot.act("turn 50 -20 1")
             pilot.act("shot comparison-5-aim")
-        pilot.act("menu")
+        menu = pilot.start("menu 60")
+        time.sleep(.5)
         evidence["comparison_guis"][str(number)] = pilot.act("status")
-        pilot.act("close")
+        pilot.done(menu)
         pilot.act("frames 4")
         time.sleep(.4)
         beat(prefix + "-GUI-RESTORED", ship_id=ship)
@@ -99,7 +126,7 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
             pilot.act("turn 30 -15 1")
             pilot.act("shot comparison-1-stick")
             pilot.input.tap("Home")
-        brake()
+        stop(prefix + "-SETTLED", ship)
         exiting = pilot.start("watchexit")
         hold("backslash", 1.4)
         evidence["comparison_exits"][str(number)] = pilot.done(exiting)

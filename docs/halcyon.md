@@ -12,6 +12,7 @@ That document governs the ongoing Mode #2 revision; verification status is track
 | Command | What it does |
 |---|---|
 | `/voidcraftdev ship spawn halcyon` | Builds a Halcyon on a pad beside you. Her port airlock cycles as you walk up to it. `ship despawn <n>` takes her away |
+| `/voidcraftdev scenario halcyon-flight` | Six identical Halcyons with six independent chair control styles; no scripted attacker. Use `scenario halcyon-flight board 1` through `6`, then right-click the chair. See [the comparison controls](halcyon-flight-comparison.md) |
 | `/voidcraftdev scenario solo` | Builds a Halcyon with the sandbox's shielded target drone 72 m off her bow. The drone is crewed by one scripted gunner. It holds fire until somebody holds her Conn, then designates and fires every 8 s. VICTORY when the drone's combat status (ADR-0121) leaves the fight. DEFEAT when hers does for 60 s, or she is destroyed. UNDECIDED after 15 minutes |
 
 Board her through the port airlock (the hatch is on her `+x` side, amidships), walk forward to the cockpit, and

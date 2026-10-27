@@ -736,6 +736,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
+- `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
+  response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
+  harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

@@ -2213,9 +2213,9 @@
   "key.voidcraft.fighter.zoom_out": "Chase camera zoom out",
   "key.voidcraft.fighter.throttle_down": "Reduce thrust limit",
   "key.voidcraft.fighter.throttle_up": "Increase thrust limit",
-  "message.voidcraft.fighter.settings": "DIRECT MOUSELOOK · stabilization %s · dampeners %s · mouse %s · hold %s to exit",
+  "message.voidcraft.fighter.settings": "FLIGHT · stabilization %s · dampeners %s · mouse %s · hold %s to exit",
   "message.voidcraft.fighter.capital": "CAPITAL · keyboard attitude and legacy Helm controls",
   "message.voidcraft.fighter.control_lost": "Flight control lost · inputs cleared",
-  "message.voidcraft.fighter.hint": "DIRECT [%s mode] · %s look · %s brake · %s stab %s · %s damp %s · hold %s exit",
+  "message.voidcraft.fighter.hint": "FLIGHT [%s mode] · %s look · %s brake · %s stab %s · %s damp %s · hold %s exit",
   "message.voidcraft.fighter.capital_hint": "CAPITAL · %s switch to Direct Mouselook"
 }
