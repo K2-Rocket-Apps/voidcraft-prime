@@ -69,7 +69,7 @@ def main():
     streams = []
 
     def check(name, success, detail=""):
-        line = ("PASS " if success else "FAIL ") + name + (": " + detail if detail else "")
+        line = (("PASS " if success else "FAIL ") + name + (": " + detail if detail else "")).rstrip()
         print(line, flush=True)
         report.append(line)
         if not success:

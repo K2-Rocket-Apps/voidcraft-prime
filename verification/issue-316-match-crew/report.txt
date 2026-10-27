@@ -9,10 +9,10 @@ PASS kit issued aboard: CrewA's stored inventory is on disk
 PASS the two clients crew two different ships: {'Endeavour A1', 'Endeavour B1'}
 PASS CrewA stands within 2 m of Endeavour A1's Helm console: 1.12 m (player (39998.5, 130.0, 39909.5), console (39998.5, 130.5, 39910.5))
 PASS CrewA is in Adventure
-PASS CrewA holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating", 
+PASS CrewA holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating",
 PASS CrewB stands within 2 m of Endeavour B1's Helm console: 1.12 m (player (40002.50000002608, 129.9999999999998, 40092.49999998696), console (40002.5, 130.5, 40091.5))
 PASS CrewB is in Adventure
-PASS CrewB holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating", 
+PASS CrewB holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating",
 PASS CrewA's client window found: :91
 PASS CrewA's client window found: :91
 PASS CrewA's client window found: :91
