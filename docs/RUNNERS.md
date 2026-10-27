@@ -156,10 +156,13 @@ both departures are required by the rules themselves rather than exceptions to t
   `packages`, no `actions`, no `id-token` — and the job consumes no repository or
   organization secret; the job token is the whole credential.
 
-It occupies the shared VM, so its job joins `voidcraft-prime-shared-runner` like CI
-does, keeping one active Voidcraft workflow at a time. A per-channel workflow group
-(`voidcraft-prime-release-${{ github.ref_name }}`) additionally keeps a develop
-release from cancelling a qa or main one.
+It does **not** join `voidcraft-prime-shared-runner`: a concurrency group keeps one running and one
+pending run and a newer pending run cancels the older one, so sharing it made releases and CI cancel
+each other, and the deploy agent only installs a commit that has a passing `ci.yml` push run. Instead the
+release job waits (cheaply, polling) until CI for the same commit has passed, then rebuilds from the
+runner's warm build cache in seconds, so a release is only ever published for a CI-green commit and it
+occupies the VM only briefly. A per-channel workflow group (`voidcraft-prime-release-${{ github.ref_name }}`)
+keeps a develop release from cancelling a qa or main one.
 
 Two properties are worth keeping when this workflow changes:
 
