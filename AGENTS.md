@@ -9,6 +9,9 @@ The 2026-10-26 decision selects Mode #2, full 6DOF and no auto-leveling; it supe
 inverted-neutral question. It contains the owner's exact specification, key defaults and architecture constraints.
 For this owner-directed Halcyon work, boost is documentation-only for now, and any further subagent work
 requires asking the owner first. Preserve these session preferences in subsequent handoffs.
+The later [six-ship comparison request](docs/halcyon-flight-comparison.md) adds a separate playable
+scenario: four supplied control styles plus two original alternatives. Six explicitly overrides the
+attachment's four-only wording; Method #2 remains the normal default. One code-review agent is authorized.
 
 1. Read `VISION.md`, then the architecture and technology documents linked from it.
 2. Work from one approved GitHub issue. Do not invent an implementation task because it sounds adjacent or useful.

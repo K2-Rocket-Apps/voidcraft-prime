@@ -11,6 +11,10 @@ Owner clarification in the same session: **mention boost, but do not build it no
 subagents unless the owner is asked first.** Implement Method #2 on the existing single-player
 Halcyon. Shift is reserved for the future option; this revision adds no boost action or afterburner.
 
+The subsequent [six-ship flight comparison request](halcyon-flight-comparison.md) adds a separate
+scenario for trying the four supplied control concepts and two original alternatives. It does not
+replace Method #2 as the normal default. The owner explicitly approved one code-review agent.
+
 The owner's complete specification follows, preserved as requirements rather than a completion claim.
 
 ## Owner specification
