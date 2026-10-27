@@ -28,8 +28,11 @@ env:
   GRADLE_CACHE_LIMIT_MIB: '12288'
 
 # Per-channel serialisation of whole releases, so develop/qa/main do not block each
-# other. The release job additionally joins the shared `voidcraft-prime-shared-runner`
-# group at job level, because it now runs on the 6-vCPU VM that group protects.
+# other. The release job is deliberately NOT in the shared `voidcraft-prime-shared-runner`
+# group: a group holds one running and one pending run, and a newer pending run cancels the
+# older one, so sharing it made releases and CI cancel each other (CI runs for develop
+# commits were cancelled, and the deploy agent only deploys commits with a passing CI run).
+# The release is cheap instead: it waits for CI of the same commit, then reuses CI's build cache.
 concurrency:
   group: voidcraft-prime-release-${{ github.ref_name }}
   cancel-in-progress: false
@@ -56,12 +59,39 @@ jobs:
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     permissions:
       contents: write
-    concurrency:
-      group: voidcraft-prime-shared-runner
-      cancel-in-progress: false
-    timeout-minutes: 90
+      actions: read
+    # Up to 150 min waiting for CI of this commit, then the (cache-warm) build and publish.
+    timeout-minutes: 240
 
     steps:
+      - name: Wait for CI to pass on this exact commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # The deploy agent only installs a release whose commit has a successful ci.yml push run, so a
+          # release for a commit CI did not pass is useless and is not published. Waiting here also means
+          # the build below finds CI's outputs in the runner's Gradle build cache and takes seconds.
+          # workflow_dispatch has no CI run of its own, so it is allowed through.
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
+            echo "Event ${GITHUB_EVENT_NAME}: not a push, skipping the CI wait."
+            exit 0
+          fi
+          deadline=$(( $(date +%s) + 150 * 60 ))
+          while :; do
+            result="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&per_page=20" \
+              -q '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'")] | sort_by(.run_number) | last | (.status // "none") + "/" + (.conclusion // "")')"
+            echo "$(date -u +%H:%M:%S) CI for ${GITHUB_SHA:0:7}: ${result:-none/}"
+            case "${result}" in
+              completed/success) exit 0 ;;
+              completed/*) echo "CI for this commit ended as ${result#completed/}; not releasing a commit CI did not pass." >&2; exit 1 ;;
+            esac
+            if [ "$(date +%s)" -ge "${deadline}" ]; then echo "Gave up waiting for CI after 150 minutes." >&2; exit 1; fi
+            sleep 30
+          done
+
       - name: Reset the workspace and bound the cache
         shell: bash
         run: |
