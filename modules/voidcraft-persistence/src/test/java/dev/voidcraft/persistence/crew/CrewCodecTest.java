@@ -44,16 +44,16 @@ import org.junit.jupiter.api.Test;
 class CrewCodecTest {
 
     /**
-     * The shape version 2 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
+     * The shape version 3 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
      * station command payload included. When it changes, decide which kind of change it was before updating it.
      * A new enum constant or a new sealed variant is additive — no old file names it — so only this value changes.
      * A record component added, removed, retyped or reordered, or a constant or variant renamed or removed, makes
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
-    private static final String FORMAT_V2 =
-            // ADR-0140 adds three AssistFlags components. V1 remains readable through its explicit old-shape reader
-            // and frozen legacy fixture; new snapshots must use v2 so the following bytes cannot shift silently.
-            "80cf3e96e18ca2b57770db8e72c06961db0caab583f32fcdba4cf7883017827f";
+    private static final String FORMAT_V3 =
+            // ADR-0140 adds explicit Helm handling. Frozen v1/v2 frames retain their original flags and default
+            // to LEGACY handling; the versioned reader must not consume their following task bytes.
+            "86c19ef6c69a2ebbd7d4821fc45113dc9ff2525fc0c6691714c00c967d3b0c4d";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -93,7 +93,7 @@ class CrewCodecTest {
         describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(FORMAT_V2, digest,
+        assertEquals(FORMAT_V3, digest,
                 "the crew model shape changed; review byte compatibility before updating the schema pin:\n" + shape);
     }
 

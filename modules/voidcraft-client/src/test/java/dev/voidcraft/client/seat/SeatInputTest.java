@@ -94,6 +94,20 @@ class SeatInputTest {
     }
 
     @Test
+    void aTapEntirelyBetweenTicksSurvivesButACompletedHoldNeverRetakes() {
+        HoldTimer timer = new HoldTimer(3);
+        assertFalse(timer.tick(false, true));
+        assertTrue(timer.tapped(), "the queued key press survives a slow render frame");
+        timer.tick(false, false);
+        assertFalse(timer.tapped(), "the tap fires once");
+        timer.tick(true, true);
+        timer.tick(true, false);
+        assertTrue(timer.tick(true, true));
+        timer.tick(false, true);
+        assertFalse(timer.tapped(), "key repeat from a completed release cannot retake the controls");
+    }
+
+    @Test
     @DisplayName("the number keys choose a mode; others keep the current one")
     void modes() {
         assertEquals(SeatMode.POWER, SeatMode.FLIGHT.orSlot(2));

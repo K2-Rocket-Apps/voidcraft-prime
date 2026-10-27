@@ -65,6 +65,36 @@ public final class SeatCanopyHud {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         holds(graphics, minecraft, width, height, accessibility, cockpit);
+        if (FighterFlightInput.active()) {
+            String style = minecraft.font.plainSubstrByWidth(
+                    FighterFlightInput.styleHint().getString(), width - 12);
+            graphics.fill(3, height - 27, Math.min(width - 3, minecraft.font.width(style) + 9),
+                    height - 15, 0xB0000000);
+            graphics.drawString(minecraft.font, style, 6, height - 25, 0xFFBDEEF2);
+            if (FighterFlightInput.style() == dev.voidcraft.model.helm.PilotControlStyle.MOUSE_HELM) {
+                int x = width / 2;
+                int y = height / 2;
+                graphics.renderOutline(x - 24, y - 24, 49, 49, 0x8877CEDD);
+                int sx = x + (int) (FighterFlightInput.stickHorizontal() * 24);
+                int sy = y + (int) (FighterFlightInput.stickVertical() * 24);
+                graphics.fill(sx - 2, sy - 2, sx + 3, sy + 3, 0xFFFFCC66);
+            }
+        }
+        if (FighterFlightInput.active()) {
+            var aim = FighterFlightInput.aimDirection();
+            var view = CameraViewPose.of(minecraft, width, height);
+            if (aim.isPresent() && view.isPresent()) {
+                var point = new dev.voidcraft.client.hud.ViewProjection.ViewPoint();
+                var direction = aim.orElseThrow();
+                if (dev.voidcraft.client.hud.ViewProjection.directionToView(view.orElseThrow(),
+                        direction.x, direction.y, direction.z, point)) {
+                    int x = (int) point.screenX();
+                    int y = (int) point.screenY();
+                    graphics.renderOutline(x - 5, y - 5, 11, 11, 0xFFFFCC66);
+                    graphics.drawString(minecraft.font, "AIM", x + 8, y - 4, 0xFFFFCC66);
+                }
+            }
+        }
         String controls = minecraft.font.plainSubstrByWidth(FighterFlightInput.hint().getString(), width - 12);
         graphics.fill(3, height - 14, Math.min(width - 3, minecraft.font.width(controls) + 9), height - 1, 0xB0000000);
         graphics.drawString(minecraft.font, controls, 6, height - 12, 0xFFBDEEF2);
@@ -150,7 +180,7 @@ public final class SeatCanopyHud {
     private static void hint(GuiGraphics graphics, Minecraft minecraft, int width, int height,
             AccessibilityConfig accessibility, boolean cockpit) {
         Component text = Component.translatable("voidcraft.seat.holo.hint",
-                minecraft.options.keyShift.getTranslatedKeyMessage(),
+                dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput.exitKey(),
                 SeatInput.releaseKey().orElse(Component.literal("?")));
         graphics.drawCenteredString(minecraft.font, text, width / 2, cockpit ? (int) (height * 0.585) : height - 46,
                 ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility));

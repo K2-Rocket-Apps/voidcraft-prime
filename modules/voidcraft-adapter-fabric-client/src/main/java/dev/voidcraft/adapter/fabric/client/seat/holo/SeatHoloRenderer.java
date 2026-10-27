@@ -13,6 +13,9 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.SeatShipHologram;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
@@ -83,7 +86,7 @@ public final class SeatHoloRenderer {
 
     /** The sheets in their boot order. */
     private static final RigPanel[] SHEETS = {RigPanel.STATUS, RigPanel.OWN_SHIP, RigPanel.TARGET,
-        RigPanel.LEFT_MFD, RigPanel.RIGHT_MFD};
+        RigPanel.LEFT_MFD, RigPanel.RIGHT_MFD, RigPanel.CAMERA};
     /** The sheets offered for painting this frame, stalest first (render thread only). */
     private static final RigPanel[] PAINT_ORDER = new RigPanel[SHEETS.length];
 
@@ -171,7 +174,8 @@ public final class SeatHoloRenderer {
         // Seated, or folding away in the moment after standing up: the fold is the HUD's own to draw.
         return LIFECYCLE.visible()
                 && (SeatClientState.seated() || LIFECYCLE.state() == HoloRigLifecycle.State.SHUTTING_DOWN)
-                && Minecraft.getInstance().options.getCameraType().isFirstPerson() && !HelmFlightView.chasing();
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                && (!HelmFlightView.chasing() || SeatChaseView.exteriorFpvResolved());
     }
 
     /** @return this frame's HUD scene, empty while no rig is drawn */
@@ -180,6 +184,10 @@ public final class SeatHoloRenderer {
     }
 
     private static void render(WorldRenderContext context) {
+        if (RenderPass.secondary()) {
+            return;
+        }
+        SeatCameraFeed.beginMainFrame();
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = context.world();
         if (level == null || context.matrixStack() == null || context.camera() == null) {
@@ -192,13 +200,15 @@ public final class SeatHoloRenderer {
         // The chase view stands outside her, as third person does: the rig is drawn round the chair, not as the HUD.
         // Only while this frame's camera really is the chase camera: asked for, but with her not yet rendered, the
         // camera is still the seat's, and so is the HUD.
-        boolean firstPerson = minecraft.options.getCameraType().isFirstPerson() && !HelmFlightView.chasing();
+        boolean firstPerson = minecraft.options.getCameraType().isFirstPerson()
+                && (!HelmFlightView.chasing() || SeatChaseView.exteriorFpvResolved());
         // Lit whatever the camera: in first person the rig is the screen HUD, in third person it stands round the
         // chair.
         boolean lit = chair.isPresent() && SeatClientState.status().isPresent();
         if (chair.isPresent()) {
             if (!chair.get().equals(lastChair)) {
                 TEXTURES.invalidate();
+                SeatCameraFeed.reset();
             }
             lastChair = chair.get();
         }
@@ -216,8 +226,9 @@ public final class SeatHoloRenderer {
         SeatFrame frame = new SeatFrame(lastChair.getX(), lastChair.getY(), lastChair.getZ(), facing.getStepX(),
                 facing.getStepZ());
         Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(level, lastChair);
-        Matrix4dc shipToWorld = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(level, id))
-                .orElse(new Matrix4d());
+        Optional<Matrix4dc> renderTransform = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(level, id));
+        Matrix4dc shipToWorld = renderTransform.orElse(new Matrix4d());
+        renderTransform.ifPresent(render -> SeatCameraFeed.prepare(level, ship, frame, render));
         Vec3 camera = context.camera().getPosition();
         HoloRigLifecycle.Frame look = LIFECYCLE.frame(now, reduced);
         Inputs inputs = inputs(ship, camera, accessibility, frame, shipToWorld);
@@ -233,12 +244,16 @@ public final class SeatHoloRenderer {
         // stands in the cockpit is the physical projection: the dash's radar globe and its emitters. The flat sheets
         // and the miniature are what the chair projects for a camera behind it.
         boolean sheets = !firstPerson;
+        boolean cameraSheet = SeatClientState.seated() && SeatClientState.mode() == SeatMode.FLIGHT
+                && !SeatChaseView.exteriorFpvResolved();
 
         TEXTURES.beginFrame();
-        if (sheets && look.content() > 0.0) {
+        if ((sheets || cameraSheet) && look.content() > 0.0) {
             int due = 0;
             for (int order = 0; order < SHEETS.length; order++) {
-                if (LIFECYCLE.sheet(look, order, now, reduced).content() > 0.0) {
+                RigPanel panel = SHEETS[order];
+                if ((panel == RigPanel.CAMERA ? cameraSheet : sheets)
+                        && LIFECYCLE.sheet(look, order, now, reduced).content() > 0.0) {
                     PAINT_ORDER[due++] = SHEETS[order];
                 }
             }
@@ -247,8 +262,14 @@ public final class SeatHoloRenderer {
             int hash = painted.contentHash();
             for (int index = 0; index < due; index++) {
                 RigPanel panel = PAINT_ORDER[index];
-                TEXTURES.paintIfDue(panel, hash * 31 + panel.ordinal(), false, now,
-                        graphics -> SeatPanelPainter.paint(panel, graphics, minecraft.font, painted));
+                boolean image = panel == RigPanel.CAMERA;
+                TEXTURES.paintIfDue(panel, hash * 31 + panel.ordinal(), image, now, graphics -> {
+                    if (image) {
+                        SeatCameraFeed.paint(graphics, 0, 0, panel.pixelsWide(), panel.pixelsHigh(), true);
+                    } else {
+                        SeatPanelPainter.paint(panel, graphics, minecraft.font, painted);
+                    }
+                });
             }
         }
 
@@ -262,10 +283,10 @@ public final class SeatHoloRenderer {
         RenderSystem.depthMask(false);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         try {
-            if (sheets) {
-                int order = 0;
-                for (RigPanel panel : SHEETS) {
-                    HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
+            int order = 0;
+            for (RigPanel panel : SHEETS) {
+                HoloRigLifecycle.Frame sheet = LIFECYCLE.sheet(look, order++, now, reduced);
+                if (panel == RigPanel.CAMERA ? cameraSheet : sheets) {
                     drawSheet(draw, panel, sheet, look, accessibility);
                 }
             }

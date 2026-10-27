@@ -24,6 +24,8 @@ XTest run. Precise `Entity.turn` calls, labelled
 `boundary-mouse` in the log, exercise the production player-turn mixin at known
 values after Minecraft's sensitivity processing. They do not establish anything
 about raw-input hardware or Minecraft's sensitivity calculation.
+The OS mouse beat records XTest acceptance, X pointer positions, Minecraft mouse capture and the GLFW
+cursor mode. It runs near the start, so an input failure is visible before the remaining flight beats.
 
 `judge.py` reads the server's flight inspections and retained client render
 observations. Missing evidence fails. It checks all six translation directions,
@@ -41,9 +43,35 @@ server must still report HOLD. This verifies command handoff, uses no external
 model, and is distinct from the physical-key movement measurements.
 Both clients connect over TCP; the witness never receives a flight lease.
 
+Coverage revision 2 also checks the actual retained chair camera image, F4 exterior FPV with HUD and
+the rider still mounted, each F12 camera position while W remains held, FPV free-look, a physical
+full pitch loop through inversion, rotational braking after release, and F4's return to the chair.
+The local image has no bridge viewer key: diagnostics read its own completed pose. Each angle gets
+a separate acceleration/braking window rather than an unbounded continuous burn across all five.
+
+`evidence/baseline-r7/` retains the earlier 108/108 passing baseline, including real OS mouse movement.
+It predates the revised handling and exterior camera coverage. Reproduce its judgement with
+`python3 verification/halcyon-fighter-flight/judge.py verification/halcyon-fighter-flight/evidence/baseline-r7`.
+It must not be presented as qualification of coverage revision 2.
+
 Reports go to `build/reports/halcyon-fighter-flight/`: `server.log`, `pilot.log`,
 `witness.log`, compilation and Xvfb logs, `evidence.json`, and `summary.txt`.
 Screenshots are copied to the report's `screenshots/Pilot/` and `screenshots/Witness/`
 directories and remain in each client's game directory as well.
 The run measures behavior under software rendering; it does not claim reference
 hardware performance, physical mouse hardware coverage, or external footage.
+
+Coverage revision 3 follows the owner's Mode #2 contract: C-down, X dampeners (including very short
+physical taps), Ctrl brake and Backslash exit. It checks diagonal motion, turning while coasting,
+linear damping restoration, Shift held beyond the server sneak deadline without ejecting the pilot,
+and mouse release for GUIs. Before the flight it uses the Conn's actual target/weapon/shield/power
+keys, including OS left/right mouse clicks, and checks the server's lock, fire results and power pips.
+The dead-plant destruction includes all four current reactors plus storage.
+
+Coverage revision 4 adds a labelled keyboard-boundary regression: open a GUI, press/release X and
+close it before the next flight tick. This must not queue a dampener toggle. This probe is explicitly
+not an OS-keyboard test; the separate XTest checks still cover physical input. Re-entry after walking
+and inventory use requires the real server mount, with at most three ordinary chair uses and every
+result retained. A predicted client `SUCCESS` alone never qualifies as a successful re-entry.
+Another labelled press/release boundary probe exercises F10 from capital mode, ensuring that a
+brief profile-switch press survives even when fighter control is currently inactive.

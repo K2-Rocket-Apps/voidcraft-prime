@@ -941,6 +941,15 @@ public final class DevCommands {
                                                 StringArgumentType.getString(ctx, "name"), builder))
                                         .executes(ctx -> runLines(ctx, () -> startCast(ctx,
                                                 StringArgumentType.getString(ctx, "assignments"))))));
+        name.then(Commands.literal("board").then(Commands.argument("number", IntegerArgumentType.integer(1, 6))
+                .executes(ctx -> runLines(ctx, () -> {
+                    ServerPlayer player = ctx.getSource().getPlayer();
+                    if (player == null || player.isPassenger()) {
+                        throw new DevCommandGatewayException("stand up first and run board as a player");
+                    }
+                    return requireGateway().scenarioBoard(StringArgumentType.getString(ctx, "name"),
+                            player.getUUID(), IntegerArgumentType.getInteger(ctx, "number"));
+                }))));
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
                 .then(Commands.literal("status").executes(ctx -> runLines(ctx,

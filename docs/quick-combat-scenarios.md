@@ -12,6 +12,7 @@ pasting or scripting.
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
+/voidcraftdev scenario halcyon-flight   six Halcyons to compare six single-pilot control styles
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
 /voidcraftdev scenario sandbox ship tempest     her sister, the 244,000-block USS Tempest: the same ship and systems at a fifth of the size

@@ -28,10 +28,10 @@ Snapshot counts as of 2026-10-27. They drift, so refresh them when work moves th
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 744, before Issue #316's merge |
+| Commits on `develop` | 748, through `c4758fbb` |
 | ADR files | 147, numbered through 0143. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,487 production and 1,242 test-source |
-| Test classes (files containing `@Test`) | 1,125 |
+| Java files under `modules/` | 2,496 production and 1,249 test-source |
+| Test classes (files containing `@Test`) | 1,132 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
 | Directories under `verification/` | 118 |
@@ -46,7 +46,7 @@ Snapshot counts as of 2026-10-27. They drift, so refresh them when work moves th
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; the full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 |
 | Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
-| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's selectable fighter profile adds mouse steering, independent assists and a full-attitude chase camera through the same Helm/allocator. Capital controls remain separate. Fighter flight is proposed in ADR-0140 | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
+| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |
 | Guided torpedoes, magazines, launchers, point defense | Implemented; an unpowered tube still launches (#239, named gap) | ADR-0037/0049; `scripts/torpedo-cascade-smoke.sh` |

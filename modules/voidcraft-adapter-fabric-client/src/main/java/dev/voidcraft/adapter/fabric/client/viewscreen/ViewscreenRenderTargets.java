@@ -109,6 +109,26 @@ public final class ViewscreenRenderTargets {
         passesThisFrame = 0;
     }
 
+    /** Offers the occupant's one local exterior image to the same bounded pool. */
+    public void submitVisual(ViewscreenPose pose) {
+        submit(Long.MAX_VALUE, 0L, 0.0, ViewscreenSignalState.NO_SIGNAL, Objects.requireNonNull(pose, "pose"));
+        findCandidate(Long.MAX_VALUE).visual = true;
+    }
+
+    /** Invalidates the local image at angle, chair and connection boundaries. */
+    public void clearVisual() {
+        for (Candidate candidate : candidates) {
+            if (candidate.visual) {
+                candidate.clear();
+            }
+        }
+        for (Slot slot : slots) {
+            if (slot.panelId == Long.MAX_VALUE) {
+                slot.release();
+            }
+        }
+    }
+
     /** Retains the nearest tile observation for one validated panel identity in this frame. */
     public void submit(
             long panelId,
@@ -244,8 +264,10 @@ public final class ViewscreenRenderTargets {
                 // The picture's own pose and field of view: the reticle is part of the image, so it is on the
                 // ship in the image wherever and however large the image is shown (ADR-0066 D3).
                 profiler.push("overlay");
-                ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
-                        candidate.shipId, candidate.view, candidate.track, image);
+                if (!candidate.visual) {
+                    ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
+                            candidate.shipId, candidate.view, candidate.track, image);
+                }
             } finally {
                 profiler.popPush("finish");
                 ViewscreenWorldRenderer.finish(slot.target);
@@ -349,6 +371,16 @@ public final class ViewscreenRenderTargets {
     public Optional<ViewscreenPose> poseForView(long viewKey) {
         Slot slot = readyView(viewKey);
         return slot == null || slot.pose == null ? Optional.empty() : Optional.of(slot.pose);
+    }
+
+    /** The completed local observer's pose; it has no authoritative viewer identity. */
+    public Optional<ViewscreenPose> visualPose() {
+        for (Slot slot : slots) {
+            if (slot.panelId == Long.MAX_VALUE && slot.ready && slot.target != null) {
+                return Optional.ofNullable(slot.pose);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -553,6 +585,7 @@ public final class ViewscreenRenderTargets {
         private long panelId;
         private long viewKey;
         private long shipId;
+        private boolean visual;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
         private ViewscreenPose pose;
@@ -575,13 +608,14 @@ public final class ViewscreenRenderTargets {
             distanceMetres = nextDistanceMetres;
             signal = nextSignal;
             pose = nextPose;
+            visual = false;
         }
 
         private boolean eligible(long currentFrame) {
             return frame == currentFrame
                     && panelId > 0L
                     && distanceMetres <= ViewscreenRenderPlan.MAX_DISTANCE_METRES
-                    && (signal == ViewscreenSignalState.LIVE || signal == ViewscreenSignalState.DEGRADED);
+                    && (visual || signal == ViewscreenSignalState.LIVE || signal == ViewscreenSignalState.DEGRADED);
         }
 
         private void clear() {
@@ -589,6 +623,7 @@ public final class ViewscreenRenderTargets {
             panelId = 0L;
             viewKey = 0L;
             shipId = 0L;
+            visual = false;
             distanceMetres = 0.0;
             signal = ViewscreenSignalState.NO_SIGNAL;
             pose = null;

@@ -4,6 +4,15 @@ These instructions apply to every human or AI contributor in this repository, re
 
 ## Before starting
 
+For Halcyon/single-pilot flight, read [the owner's Direct Mouselook control contract](docs/halcyon-control-contract.md).
+The 2026-10-26 decision selects Mode #2, full 6DOF and no auto-leveling; it supersedes the earlier pending
+inverted-neutral question. It contains the owner's exact specification, key defaults and architecture constraints.
+For this owner-directed Halcyon work, boost is documentation-only for now, and any further subagent work
+requires asking the owner first. Preserve these session preferences in subsequent handoffs.
+The later [six-ship comparison request](docs/halcyon-flight-comparison.md) adds a separate playable
+scenario: four supplied control styles plus two original alternatives. Six explicitly overrides the
+attachment's four-only wording; Method #2 remains the normal default. One code-review agent is authorized.
+
 1. Read `VISION.md`, then the architecture and technology documents linked from it.
 2. Work from one approved GitHub issue. Do not invent an implementation task because it sounds adjacent or useful.
 3. Read the issue's prerequisites and confirm that blocking issues are closed or that an explicit integration plan exists.
@@ -728,6 +737,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
+- `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
+  response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
+  harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

@@ -2,17 +2,24 @@ package dev.voidcraft.adapter.fabric.client.seat;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraFeed;
+import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
 import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.helm.ChaseCameraBoom;
 import dev.voidcraft.client.helm.FighterChaseCamera;
+import dev.voidcraft.client.helm.SeatCameraState;
+import dev.voidcraft.client.helm.SeatExteriorCamera;
+import dev.voidcraft.client.seat.holo.SeatFrame;
+import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.Optional;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
@@ -32,7 +39,7 @@ import org.joml.Vector3d;
  */
 public final class SeatChaseView {
 
-    private static boolean on;
+    private static final SeatCameraState SELECTION = new SeatCameraState();
     private static boolean fighter;
     private static CameraType previousCameraType;
     private static final FighterChaseCamera FIGHTER_CAMERA = new FighterChaseCamera();
@@ -43,16 +50,29 @@ public final class SeatChaseView {
 
     /** Turns the view on or off; the seat's input reads the key. */
     static void toggle() {
-        on = !on;
+        SELECTION.toggleChase();
         BOOM.reset();
+    }
+
+    /** Selects an exterior forward eye without moving the seated rider. */
+    static void toggleFpv() {
+        SELECTION.toggleFpv();
+        FIGHTER_CAMERA.recenter();
+        BOOM.reset();
+    }
+
+    /** @return whether this frame resolved the exterior forward camera, with the chair HUD retained */
+    public static boolean exteriorFpvResolved() {
+        return SELECTION.resolved() == SeatCameraState.Mode.EXTERIOR_FPV && SeatClientState.seated();
     }
 
     /** Back to the seat's own camera: on standing up, and at each connection boundary. */
     public static void reset() {
         fighter(false);
-        on = false;
+        SELECTION.reset();
         FIGHTER_CAMERA.reset();
         BOOM.reset();
+        SeatCameraFeed.reset();
     }
 
     /** Selects the seated input profile; changing it clears the previous profile's camera state. */
@@ -109,7 +129,7 @@ public final class SeatChaseView {
      * @return whether it is asked for
      */
     public static boolean on() {
-        return on && SeatClientState.seated();
+        return SELECTION.requested() != SeatCameraState.Mode.CHAIR && SeatClientState.seated();
     }
 
     /**
@@ -119,10 +139,46 @@ public final class SeatChaseView {
      */
     public static Optional<ChaseCamera.Pose> camera() {
         if (!on()) {
+            SELECTION.resolve(false);
             return Optional.empty();
         }
         Minecraft client = Minecraft.getInstance();
-        return fighter ? fighterCamera(client) : HelmFlightView.chaseOfShipCarrying(client);
+        Optional<ChaseCamera.Pose> pose = SELECTION.requested() == SeatCameraState.Mode.EXTERIOR_FPV
+                ? forwardCamera(client) : fighter ? fighterCamera(client) : HelmFlightView.chaseOfShipCarrying(client);
+        SELECTION.resolve(pose.isPresent());
+        return pose;
+    }
+
+    private static Optional<ChaseCamera.Pose> forwardCamera(Minecraft client) {
+        if (client.player == null || client.level == null || SeatClientState.chair().isEmpty()) {
+            return Optional.empty();
+        }
+        var chair = SeatClientState.chair().orElseThrow();
+        var state = client.level.getBlockState(chair);
+        if (!(state.getBlock() instanceof CommandSeatBlock)) {
+            return Optional.empty();
+        }
+        Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
+        Optional<Matrix4dc> transform = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id));
+        Optional<BlockRegion> extent = ship.flatMap(id -> VsClientShipTransforms.blockExtent(client.level, id));
+        if (transform.isEmpty() || extent.isEmpty()) {
+            return Optional.empty();
+        }
+        Direction facing = state.getValue(CommandSeatBlock.FACING);
+        SeatFrame frame = new SeatFrame(chair.getX(), chair.getY(), chair.getZ(), facing.getStepX(), facing.getStepZ());
+        double radius = CameraCollisionGeometry.nearPlaneRadius(RenderSystem.getProjectionMatrix());
+        ViewscreenPose optics = SeatExteriorCamera.forward(transform.get(), extent.get(), frame, radius + 0.1);
+        Vec3 eye = new Vec3(optics.eye().x(), optics.eye().y(), optics.eye().z());
+        Vector3d origin = transform.get().transformPosition(new Vector3d(chair.getX() + 0.5,
+                chair.getY() + 1.29, chair.getZ() + 0.5));
+        double limit = client.options.getEffectiveRenderDistance() * 16.0 * 0.75;
+        double clear = VsChaseCameraCollision.clearFraction(client.level, eye, eye, radius);
+        if (!Double.isFinite(clear) || clear < 1 || eye.distanceToSqr(new Vec3(origin.x, origin.y, origin.z))
+                > limit * limit) {
+            return Optional.empty();
+        }
+        return Optional.of(SeatExteriorCamera.mainPose(SeatExteriorCamera.look(optics,
+                FIGHTER_CAMERA.orbitYaw(), FIGHTER_CAMERA.orbitPitch())));
     }
 
     private static Optional<ChaseCamera.Pose> fighterCamera(Minecraft client) {

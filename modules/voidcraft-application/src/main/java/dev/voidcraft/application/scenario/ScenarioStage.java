@@ -33,6 +33,13 @@ import java.util.UUID;
  */
 public interface ScenarioStage {
 
+    /** Configure an existing pilot chair after its ordinary hull build, without changing its physical fit. */
+    default void configurePilotChair(DimensionKey dimension, dev.voidcraft.model.space.BlockCell chair,
+            dev.voidcraft.model.helm.PilotControlStyle style) {
+        throw new ScenarioStageException("this stage cannot configure pilot chairs");
+    }
+
+
     /**
      * The world's vertical build limits in a dimension.
      *

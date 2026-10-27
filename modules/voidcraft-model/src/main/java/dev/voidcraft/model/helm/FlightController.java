@@ -29,6 +29,11 @@ public final class FlightController {
 
     private static final double MAX_LINEAR_METRES_PER_SECOND_SQUARED = 50.0;
     private static final double MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED = 8.0;
+    /** Fighter full-stick target: ninety degrees per second, still limited by the installed thrusters. */
+    public static final double FIGHTER_TURN_RADIANS_PER_SECOND = Math.PI / 2;
+    /** Bounded rate error response; raw and stabilized flight share this physical acceleration ceiling. */
+    public static final double FIGHTER_ANGULAR_ACCELERATION = 2.0;
+    private static final double FIGHTER_RATE_GAIN = 4.0;
 
     private FlightController() {
     }
@@ -84,13 +89,15 @@ public final class FlightController {
         ShipFrame frame = kinematics.frame();
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
+        boolean fighter = intent.handling() == HelmIntent.Handling.FIGHTER;
 
         ModelVector support = intent.assists().hover() || intent.assists().weightSupport()
                 ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
             // In the air an emergency stop keeps her weight carried and levels her as it damps every
             // rate (ADR-0064 D10); without hover it only damps.
-            ModelVector angular = intent.assists().hover()
+            ModelVector angular = fighter ? fighterAngular(ModelVector.ZERO, angularVelocity, true)
+                    : intent.assists().hover()
                     ? stabilise(frame, angularVelocity, ModelVector.ZERO, gains)
                     : angularVelocity.scaled(-gains.dampingAngularPerSecond());
             return new AccelerationRequest(
@@ -110,7 +117,9 @@ public final class FlightController {
                 stickTranslation.scaled(
                         intent.throttle() * stickScale * gains.stickLinearMetresPerSecondSquared()),
                 MAX_LINEAR_METRES_PER_SECOND_SQUARED);
-        ModelVector angular = clamp(new ModelVector(
+        ModelVector angular = fighter
+                ? fighterAngular(stickRotation, angularVelocity, assists.angularDamping() || assists.damping())
+                : clamp(new ModelVector(
                 stickRotation.x() * gains.stickAngularRadiansPerSecondSquared(),
                 stickRotation.y() * gains.stickAngularRadiansPerSecondSquared(),
                 stickRotation.z() * gains.stickAngularRadiansPerSecondSquared()),
@@ -118,12 +127,14 @@ public final class FlightController {
 
         if (assists.damping()) {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
-            angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            if (!fighter) {
+                angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            }
         } else {
             if (assists.linearDamping()) {
                 linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
             }
-            if (assists.angularDamping()) {
+            if (assists.angularDamping() && !fighter) {
                 angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
             }
         }
@@ -163,8 +174,16 @@ public final class FlightController {
         }
         return new AccelerationRequest(
                 clamp(linear, MAX_LINEAR_METRES_PER_SECOND_SQUARED),
-                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
+                clamp(angular, fighter ? FIGHTER_ANGULAR_ACCELERATION : MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
                 support);
+    }
+
+    private static ModelVector fighterAngular(ModelVector stick, ModelVector velocity, boolean stabilized) {
+        // Rate targets replace patrol gains (0.4 / 1.2 = 19 degrees/s). Real allocation still limits the response.
+        ModelVector demand = stabilized
+                ? stick.scaled(FIGHTER_TURN_RADIANS_PER_SECOND).minus(velocity).scaled(FIGHTER_RATE_GAIN)
+                : stick.scaled(FIGHTER_ANGULAR_ACCELERATION);
+        return clamp(demand, FIGHTER_ANGULAR_ACCELERATION);
     }
 
     /**

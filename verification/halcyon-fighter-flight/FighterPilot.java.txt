@@ -59,6 +59,7 @@ public final class FighterPilot {
     private static Pending pending;
     private static String observation = "idle";
     private static long lastFrameTick = -1;
+    private static long mainFrames;
     private static int turnTicks;
     private static String turnSequence;
     private static double turnYaw;
@@ -136,6 +137,16 @@ public final class FighterPilot {
         String seq = words[0];
         String action = words[1];
         switch (action) {
+            case "frames" -> {
+                long until = mainFrames + Integer.parseInt(words[2]);
+                pending = c -> {
+                    if (mainFrames < until) {
+                        return false;
+                    }
+                    done(seq, "main frames elapsed");
+                    return true;
+                };
+            }
             case "computer-handoff" -> {
                 // Protocol lifetime probe, distinct from the physical-key movement beats. No force is injected.
                 SeatNetworking.send(new dev.voidcraft.contract.seat.SeatCommand.FlightStick(
@@ -151,7 +162,7 @@ public final class FighterPilot {
                         return true;
                     }
                     var request = new dev.voidcraft.contract.computer.LumenRequest.Call(
-                            900001, "autopilot_order", "{\"mode\":\"hold\"}");
+                            900001, "autopilot_order", "{\"mode\":\"hold\"}", 0);
                     var buffer = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
                     buffer.writeByteArray(dev.voidcraft.contract.computer.LumenCodec.encode(request));
                     net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(channel, buffer);
@@ -215,7 +226,30 @@ public final class FighterPilot {
                 menuSequence = seq;
                 LOGGER.info("{} {} menu-open", TAG, seq);
             }
-            case "find" -> find(client, seq, 0);
+            case "menu-key-boundary" -> {
+                // Deliberately put a GUI's press/release and close inside one client tick. This boundary
+                // probe is distinct from XTest: it reproduces an event queue race without depending on FPS.
+                client.setScreen(new PauseScreen(false));
+                long window = client.getWindow().getWindow();
+                int code = GLFW.GLFW_KEY_X;
+                int scan = GLFW.glfwGetKeyScancode(code);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_PRESS);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_RELEASE);
+                client.setScreen(null);
+                done(seq, "boundary-key X pressed and released inside GUI before the next flight tick");
+            }
+            case "key-boundary" -> {
+                long window = client.getWindow().getWindow();
+                int code = InputConstants.getKey(words[2]).getValue();
+                int scan = GLFW.glfwGetKeyScancode(code);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_PRESS);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_RELEASE);
+                done(seq, "boundary-key " + words[2] + " pressed and released before the next flight tick");
+            }
+            case "find" -> {
+                requestedStyle = words.length > 2 ? Integer.parseInt(words[2]) : 0;
+                find(client, seq, 0);
+            }
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);
             case "boardsit" -> boardAndSit(client, seq);
@@ -262,6 +296,8 @@ public final class FighterPilot {
     // ------------------------------------------------------------------ the actions
 
     /** Finds the Halcyon's Conn seat among the ships near the player, retrying for up to 30 s. */
+    private static int requestedStyle;
+
     private static void find(Minecraft client, String seq, int attempt) {
         Vec3 at = client.player.position();
         for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
@@ -275,7 +311,9 @@ public final class FighterPilot {
                     for (int z = box.minZ(); z <= box.maxZ(); z++) {
                         BlockPos pos = new BlockPos(x, y, z);
                         BlockState state = client.level.getBlockState(pos);
-                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK)) {
+                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK) && (requestedStyle == 0
+                                || state.getValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_STYLE)
+                                        == requestedStyle)) {
                             shipId = ship.getId();
                             chair = pos;
                             facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -441,10 +479,13 @@ public final class FighterPilot {
         StringBuilder words = new StringBuilder("status riding=")
                 .append(client.player.getVehicle() instanceof VoidcraftSeatEntity)
                 .append(" seated=").append(SeatClientState.seated())
+                .append(" style=").append(FighterFlightInput.style().id())
                 .append(" level=").append(client.level.dimension().location())
                 .append(String.format(Locale.ROOT, " player=(%.5f,%.5f,%.5f)",
                         client.player.getX(), client.player.getY(), client.player.getZ()))
                 .append(" vanillaForward=").append(client.options.keyUp.isDown())
+                .append(" mouseGrabbed=").append(client.mouseHandler.isMouseGrabbed())
+                .append(" cursorMode=").append(GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR))
                 .append(" cameraType=").append(client.options.getCameraType())
                 .append(" screen=").append(client.screen == null ? "none" : client.screen.getClass().getSimpleName());
         ShipSystemsClientState.projection(shipId).ifPresent(report -> {
@@ -507,6 +548,10 @@ public final class FighterPilot {
 
     /** Logs the camera after world rendering, together with the rendered ship transform and remote rider. */
     private static void frame(Minecraft client) {
+        if (dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()) {
+            return;
+        }
+        mainFrames++;
         if (client.player == null || client.level == null || shipId < 0 || chair == null) {
             return;
         }
@@ -543,17 +588,27 @@ public final class FighterPilot {
         String remote = client.level.players().stream().filter(p -> p != client.player)
                 .map(p -> p.getGameProfile().getName() + ":" + (p.getVehicle() instanceof VoidcraftSeatEntity))
                 .sorted().collect(java.util.stream.Collectors.joining(","));
+        var feed = dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.seatPose();
+        String feedEye = feed.map(p -> String.format(Locale.ROOT, "(%.4f,%.4f,%.4f)",
+                p.eye().x(), p.eye().y(), p.eye().z())).orElse("none");
         LOGGER.info(String.format(Locale.ROOT,
                 "FIGHTERFRAME label=%s tick=%d seated=%s active=%s token=%d chase=%s focus=%s menu=%s "
                 + "at=(%.4f,%.4f,%.4f) forward=(%.5f,%.5f,%.5f) up=(%.5f,%.5f,%.5f) "
                 + "camera=(%.4f,%.4f,%.4f) angles=(%.4f,%.4f) cameraDot=%.7f "
-                + "eyeDistance=%.5f seatYaw=%.4f remote=%s",
+                + "eyeDistance=%.5f seatYaw=%.4f mouseGrabbed=%s cursorMode=%d remote=%s "
+                + "fpv=%s hud=%s feed=%s feedEye=%s mode=%s",
                 observation, tick, SeatClientState.seated(), FighterFlightInput.active(),
                 SeatHelmWords.tokenHeld().orElse(-1), SeatChaseView.on(), client.isWindowActive(),
                 client.screen == null ? "none" : client.screen.getClass().getSimpleName(),
                 centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, up.x, up.y, up.z,
                 camera.getPosition().x, camera.getPosition().y, camera.getPosition().z,
-                client.player.getYRot(), client.player.getXRot(), dot, eyeDistance, seatYaw, remote));
+                client.player.getYRot(), client.player.getXRot(), dot, eyeDistance, seatYaw,
+                client.mouseHandler.isMouseGrabbed(),
+                GLFW.glfwGetInputMode(client.getWindow().getWindow(), GLFW.GLFW_CURSOR), remote,
+                SeatChaseView.exteriorFpvResolved(),
+                dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.cockpitHud(),
+                dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.seatPicture().isPresent(),
+                feedEye, SeatClientState.mode()));
     }
 
     private static InputConstants.Key key(String name) {

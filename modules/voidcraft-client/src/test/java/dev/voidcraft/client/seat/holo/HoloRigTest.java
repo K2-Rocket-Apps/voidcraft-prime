@@ -110,6 +110,12 @@ class HoloRigTest {
         }
     }
 
+    @Test
+    void exteriorCameraHasItsOwnPrivateProjection() {
+        assertTrue(java.util.Arrays.stream(RigPanel.values()).anyMatch(panel -> panel.name().equals("CAMERA")
+                && panel.sheet() && !panel.shared()), "the local exterior camera needs its own private sheet");
+    }
+
     // ------------------------------------------------------------------ seat frame
 
     @Test

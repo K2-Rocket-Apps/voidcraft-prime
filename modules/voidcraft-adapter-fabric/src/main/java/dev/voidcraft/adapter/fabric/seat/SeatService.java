@@ -268,7 +268,7 @@ public final class SeatService {
         HelmIntent axes = intentOf(flight.stick());
         return new HelmIntent(axes.translation(), axes.rotation(), Optional.empty(), Optional.empty(), 1.0,
                 new AssistFlags(false, false, false, false, flight.stabilization(), flight.velocityDamping(), true),
-                flight.brake());
+                flight.brake(), HelmIntent.Handling.FIGHTER);
     }
 
     private static void diagnose(String format, Object... arguments) {

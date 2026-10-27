@@ -28,6 +28,33 @@ class FlightControllerTest {
     private static final AssistGains GAINS = new AssistGains(2.0, 0.4, 1.0, 1.0, 2.0, 0.5, 1.0);
 
     @Test
+    void explicitFighterHandlingPreservesInversionAndSeparatesRateDampingFromCoast() {
+        for (boolean angular : new boolean[] {false, true}) {
+            for (boolean linear : new boolean[] {false, true}) {
+                HelmIntent intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 1, new AssistFlags(false, false, false, false, angular, linear, true),
+                        false, HelmIntent.Handling.FIGHTER);
+                var demand = FlightController.demand(intent,
+                        kinematics(new WorldVector(0, 3, 2), new WorldVector(0.1, 0.2, 0.3)),
+                        GAINS, Optional.empty());
+                assertEquals(angular ? new ModelVector(-0.4, -0.8, -1.2) : ModelVector.ZERO,
+                        demand.angularRadiansPerSecondSquared());
+                assertEquals(linear ? -3 : 0, demand.linearMetresPerSecondSquared().y(), 1e-12);
+                for (double tilt : new double[] {0, Math.PI / 2, Math.PI, 3 * Math.PI / 2}) {
+                    assertEquals(ModelVector.ZERO, FlightController.demand(intent,
+                            pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty()).angularRadiansPerSecondSquared(),
+                            "rate stabilization holds an inverted attitude; automatic leveling was not selected");
+                }
+                HelmIntent brake = intent.emergencyStopped();
+                assertEquals(HelmIntent.Handling.FIGHTER, brake.handling());
+                assertEquals(-2, FlightController.demand(brake,
+                        kinematics(WorldVector.ZERO, new WorldVector(0, 1, 0)), GAINS, Optional.empty(), 0)
+                        .angularRadiansPerSecondSquared().y(), 1e-12);
+            }
+        }
+    }
+
+    @Test
     void fighterDampingChoicesAreIndependentAndNeverLevelAttitude() {
         for (boolean angular : new boolean[] {false, true}) {
             for (boolean linear : new boolean[] {false, true}) {

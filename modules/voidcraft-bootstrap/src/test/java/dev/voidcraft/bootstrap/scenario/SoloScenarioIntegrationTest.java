@@ -87,6 +87,10 @@ class SoloScenarioIntegrationTest {
         rig.harness.runUntil(rig.manager, 200, () -> false);
         read.reactors(halcyon).values().forEach(status ->
                 assertEquals(ReactorMode.RUNNING, status.state().mode(), "her light core runs with no cap: " + status));
+        // 954 W steady fit + two 96 W phaser chargers + six 2 W shield chargers. The 16 watt-tick
+        // light battery cannot cover a sustained shortfall while weapons and shields recover together.
+        int capacity = read.reactors(halcyon).values().stream().mapToInt(s -> s.declaredCapacityWatts()).sum();
+        assertTrue(capacity >= 1158, "the real plant carries the simultaneous 1158 W combat fit: " + capacity);
         // ADR-0136 (the Lumen computer fit-out): her core in engineering's deck is served. She has no Computer
         // Station: her pilot talks to the computer from the Conn (docs/halcyon.md).
         ShipComputerFit.assertFitted(rig.harness, halcyon, "the Halcyon", 1, 0);
@@ -252,7 +256,7 @@ class SoloScenarioIntegrationTest {
         assertTrue(tilt < 1.0, "she stays level while Down is held: " + tilt + " degrees");
         assertTrue(upward.isEmpty(), "Down never pushes her up: " + upward);
         double downward = HalcyonHull.DOWN_THRUSTERS.size() * ThrusterRatings.maxThrustNewtons(
-                ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.LIGHT);
+                ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.STANDARD);
         double reachable = downward / mass * ticks / 20.0;
         // Sideways drift is the allocator's residual while it trims her roll, and grows with the thrust she has: it is
         // bounded against the burn (a tenth of it), not in m/s, so a stronger Down is not read as a sideways shove.
@@ -300,6 +304,33 @@ class SoloScenarioIntegrationTest {
                 assertTrue(rotation.allocation().achieved().forceNewtons().length()
                         / kinematics.mass().massKg() < 0.15,
                         "turning has bounded parasitic translation: " + rotation.allocation());
+            }
+        }
+        rig.manager.stop();
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    @Test
+    void fighterFitHasFastTurningAuthorityWithoutAnUncommandedShove() {
+        Rig rig = new Rig();
+        ScenarioShip ship = prepareWeightless(rig);
+        var body = rig.harness.world.state().kinematicsOf(rig.harness.world.handleOf(ship.key())).orElseThrow();
+        List<ModelVector> axes = List.of(new ModelVector(1, 0, 0), new ModelVector(0, 1, 0),
+                new ModelVector(0, 0, 1));
+        List<String> failures = new ArrayList<>();
+        for (int axis = 0; axis < axes.size(); axis++) {
+            for (int sign : List.of(-1, 1)) {
+                ModelVector direction = axes.get(axis).scaled(sign);
+                var wrench = allocate(rig, ship, new AccelerationRequest(ModelVector.ZERO, direction.scaled(2)))
+                        .allocation().achieved();
+                ModelVector angular = body.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres());
+                double minimum = axis == 1 ? 1.5 : 1.9;
+                if (angular.dot(direction) < minimum) {
+                    failures.add(direction + " achieved " + angular + "; needs " + minimum + " rad/s²");
+                }
+                assertTrue(wrench.forceNewtons().length() / body.mass().massKg() < 0.15,
+                        "a rapid turn cannot trade away neutral translation: " + wrench);
+                System.out.println("HALCYON FAST axis=" + direction + " angular=" + angular);
             }
         }
         rig.manager.stop();

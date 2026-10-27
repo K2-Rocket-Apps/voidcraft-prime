@@ -14,6 +14,6 @@ public abstract class KeyboardHandlerFighterMixin {
     @Inject(method = "keyPress", at = @At("HEAD"))
     private void voidcraft$scanCode(long window, int key, int scanCode, int action, int modifiers,
             CallbackInfo callback) {
-        FighterFlightInput.keyEvent(window, scanCode, action);
+        FighterFlightInput.keyEvent(window, key, scanCode, action);
     }
 }

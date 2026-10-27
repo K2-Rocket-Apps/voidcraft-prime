@@ -233,11 +233,13 @@ old files mean and must bump `CrewCodec.VERSION` or `IDENTITIES_VERSION` for tha
 corrupt frame is refused with its own exception, and a byte-flip fuzz over a sample file yields only a success or
 `CorruptCrewDataException`.
 
-ADR-0140 writes ship snapshots as schema 2 because Helm's nested `AssistFlags` gains three components. The schema 1
+ADR-0140 writes ship snapshots as schema 3: schema 2 added three `AssistFlags` components; schema 3 adds
+explicit `HelmIntent.Handling`. Both older versions default handling to LEGACY. The schema 1
 reader consumes exactly the original four flags and preserves them, defaulting independent angular damping,
 linear damping and weight support to false; every other field keeps its original shape. A frozen schema 1 frame
 covers all sixteen legacy flag combinations, targets, emergency stop, following task fields, actor identities and
-non-Helm orders. Schema 2 round trips all 128 combinations of the seven flags. `identities.dat` remains schema 1,
+non-Helm orders. A frozen schema 2 frame covers all 128 seven-flag combinations, actor identities and
+following task fields. Schema 3 round trips all 256 assist/profile combinations. `identities.dat` remains schema 1,
 and unsupported snapshot or identity versions still fail closed before any state is installed.
 
 **Revisions, not source versions, decide staleness.** Source versions reset when a ship reloads, so they are kept

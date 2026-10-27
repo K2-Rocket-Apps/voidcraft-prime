@@ -950,6 +950,23 @@ public final class FabricScenarioStage implements ScenarioStage {
         return BuiltInRegistries.BLOCK.get(id).defaultBlockState();
     }
 
+    @Override
+    public void configurePilotChair(DimensionKey dimension, BlockCell chair,
+            dev.voidcraft.model.helm.PilotControlStyle style) {
+        ServerLevel level = requireLevel(dimension);
+        BlockPos position = new BlockPos(chair.x(), chair.y(), chair.z());
+        if (!level.hasChunkAt(position)) {
+            throw new ScenarioStageException("pilot chair chunk is not loaded: " + chair);
+        }
+        var state = level.getBlockState(position);
+        if (!(state.getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock)) {
+            throw new ScenarioStageException("no pilot chair at " + chair);
+        }
+        level.setBlock(position, state.setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_STYLE,
+                style.id()).setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_COMPARISON, true),
+                net.minecraft.world.level.block.Block.UPDATE_ALL);
+    }
+
     private ServerLevel requireLevel(DimensionKey dimension) {
         ServerLevel level = level(dimension);
         if (level == null) {
