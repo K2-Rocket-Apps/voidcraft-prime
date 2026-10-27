@@ -57,7 +57,12 @@ class MatchResultsPresentationTest {
         assertEquals(-1, MatchResultsPresentation.viewerSide(result, "Spectator"));
         assertEquals("VICTORY", MatchResultsPresentation.verdict(result, 0));
         assertEquals("DEFEAT", MatchResultsPresentation.verdict(result, 1));
-        assertEquals("VICTORY", MatchResultsPresentation.verdict(result, -1));
+        assertEquals("COMPLETE", MatchResultsPresentation.verdict(result, -1),
+                "a spectator or unresolved viewer must not see a crew-relative VICTORY");
+        var draw = new MatchResultsProjection(result.matchId(), result.definition(), "DRAW", "Match drawn", -1,
+                result.ships(), result.actors(), List.of(), List.of());
+        assertEquals("DRAW", MatchResultsPresentation.verdict(draw, -1));
+        assertEquals("DRAW", MatchResultsPresentation.verdict(draw, 0));
         assertEquals("VICTORY", result.outcome(), "local labels must not change the published match result");
     }
 

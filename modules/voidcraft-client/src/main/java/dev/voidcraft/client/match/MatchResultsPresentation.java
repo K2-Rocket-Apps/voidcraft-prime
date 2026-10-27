@@ -52,8 +52,10 @@ public final class MatchResultsPresentation {
     /** A viewer-relative label for the server's winner, never a client decision about victory. */
     public static String verdict(MatchResultsProjection result, int viewerSide) {
         if (viewerSide < -1 || viewerSide > 1) { throw new IllegalArgumentException("invalid viewing team"); }
-        return result.outcome().equals("VICTORY") && viewerSide >= 0 && result.winner() != viewerSide
-                ? "DEFEAT" : result.outcome();
+        if (!result.outcome().equals("VICTORY")) { return result.outcome(); }
+        // Spectators and unresolved viewers get a neutral label; the headline still names the winning team.
+        if (viewerSide < 0) { return "COMPLETE"; }
+        return result.winner() == viewerSide ? "VICTORY" : "DEFEAT";
     }
 
     public static String mode(MatchResultsProjection result) {

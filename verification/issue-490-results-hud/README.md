@@ -8,7 +8,8 @@ Ships and Crew use the same glass frame with selected rows, a scroll indicator, 
 and full-value tooltips. Compact layouts stack the same information above the navigation dock.
 
 The client presents the server's winner relative to an unambiguous public human crew name.
-An unknown or ambiguous viewer retains the published neutral result. The public packet, server
+A spectator or an unknown or ambiguous viewer sees a neutral COMPLETE over a VICTORY report (the
+headline still names the winning team); DRAW and ABANDONED are shown as published. The public packet, server
 credit rules, result archive, delivery and reset behavior are unchanged. No arena coordinates,
 fake radar contacts or invented duration are displayed.
 
@@ -113,3 +114,15 @@ The [compact transition](transition-640x308-victory.png) and
 Other retained images include Ships, Summary, defeat, and both live-delivery client captures.
 
 The PR targets `develop` and remains open for owner review. It is not merged automatically.
+
+## Post-review follow-up (merge with develop)
+
+The final review found that an unresolved viewer saw the crew-relative VICTORY. `verdict()` now returns
+COMPLETE for that case; `MatchResultsPresentationTest` covers it and failed before the fix. The
+maximum-roster stress captures above were taken by an unresolved preview client, so their header corner
+reads VICTORY where the current build draws COMPLETE (a shorter-than-slot label in the same 68 px box at
+scale 1). They were not re-captured: a fresh-cache VM cannot resolve the locked LWJGL 3.3.1 natives
+against Mojang's current 1.20.1 metadata, a pre-existing develop condition outside this issue's scope. The same
+follow-up moves the HUD's literal English labels into `en_us.json` with identical text, adds the team's
+ship count to the compact team tooltip, uses short K/A/R labels only when a wide panel slot is too narrow
+for the full word, and extends the table/detail glass panels to the last drawable row.

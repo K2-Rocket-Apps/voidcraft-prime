@@ -130,8 +130,9 @@ An offline participant receives it if they reconnect before reset. The results H
 glass frame, cyan and violet edge lighting, and a centered outcome emblem between the two team panels.
 Wide layouts highlight kills, assists, repairs, shield/hull damage and shots/hits; compact layouts stack
 the outcome, team counters and separate human and AI Combat and Engineering MVP cards. A losing crew member
-sees **DEFEAT** from the server's published winner and their public crew-side assignment; an unknown or
-ambiguous viewer retains the neutral published outcome. This cosmetic label does not alter the report.
+sees **DEFEAT** from the server's published winner and their public crew-side assignment; a spectator or an
+unknown or ambiguous viewer sees a neutral **COMPLETE** above the headline naming the winning team (a DRAW or
+ABANDONED outcome is shown as published). This cosmetic label does not alter the report.
 **Summary**, **Ships** and **Crew** share the bottom navigation dock. Ships and Crew open compact tables;
 select a row with the mouse or arrow keys and press **Details** or Enter for its exact totals. Mouse wheel,
 Page Up/Down and Home/End scroll; **Back** or Backspace returns to the table. Long names and values have

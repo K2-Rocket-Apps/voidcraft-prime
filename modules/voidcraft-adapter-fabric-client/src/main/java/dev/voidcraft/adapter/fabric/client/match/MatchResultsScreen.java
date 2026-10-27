@@ -192,13 +192,13 @@ public final class MatchResultsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         drawnText.clear();
         MatchHudChrome.frame(graphics, layout, width, height);
-        draw(graphics, "VOIDCRAFT / " + Component.translatable(PREFIX + "hud_title").getString(),
+        draw(graphics, tr("hud_brand", Component.translatable(PREFIX + "hud_title").getString()),
                 layout.left() + 10, layout.top() + 8, layout.width() - 98, ACCENT);
         drawCentered(graphics, verdict, layout.left() + layout.width() - 78, layout.top() + 8, 68,
                 verdict.equals("DEFEAT") ? 0xFFFF93C1 : TEXT, 1.0f);
         String caption = details ? table.get(selected).name()
-                : MatchResultsPresentation.mode(result) + "  /  " + result.ships().size() + " HULLS  /  "
-                        + result.actors().size() + " CREW";
+                : tr("hud_caption", MatchResultsPresentation.mode(result), result.ships().size(),
+                        result.actors().size());
         draw(graphics, caption, layout.left() + 10, layout.top() + 22, layout.width() - 20, DIM);
         if (page == Page.SUMMARY) { summary(graphics); }
         else if (details) { detailRows(graphics); }
@@ -259,7 +259,7 @@ public final class MatchResultsScreen extends Screen {
                     : award.name(), rect.x() + 7, rect.y() + (wide ? 22 : 14), rect.width() - 14, TEXT);
             if (wide && award.actorIndex() >= 0) {
                 var totals = result.actors().get(award.actorIndex()).totals();
-                String detail = index < 2 ? "K " + totals.kills() + " / A " + totals.assists()
+                String detail = index < 2 ? tr("kills_assists", totals.kills(), totals.assists())
                         : Component.translatable(PREFIX + "repairs").getString() + " " + totals.repairs();
                 draw(graphics, detail, rect.x() + 7, rect.y() + 39, rect.width() - 14, DIM);
             }
@@ -274,34 +274,37 @@ public final class MatchResultsScreen extends Screen {
                 rect.width() - 12, color);
         var totals = team.totals();
         if (!wide) {
-            value(graphics, "K " + MatchResultsPresentation.compact(totals.kills()) + " / A "
-                            + MatchResultsPresentation.compact(totals.assists()),
-                    "Mission kills " + totals.kills() + " / Assists " + totals.assists(),
+            value(graphics, tr("kills_assists", MatchResultsPresentation.compact(totals.kills()),
+                            MatchResultsPresentation.compact(totals.assists())),
+                    tr("team_kills_tip", team.ships(), totals.kills(), totals.assists()),
                     rect.x() + 6, rect.y() + 15, rect.width() - 12, TEXT, 1.0f);
-            value(graphics, "S/H " + MatchResultsPresentation.compact(totals.shieldDealt()) + " / "
-                            + MatchResultsPresentation.compact(totals.hullDealt()),
-                    "Shield damage " + totals.shieldDealt() + " / Hull damage " + totals.hullDealt(),
+            value(graphics, tr("team_damage", MatchResultsPresentation.compact(totals.shieldDealt()),
+                            MatchResultsPresentation.compact(totals.hullDealt())),
+                    tr("team_damage_tip", totals.shieldDealt(), totals.hullDealt()),
                     rect.x() + 6, rect.y() + 26, rect.width() - 12, DIM, 1.0f);
             return;
         }
         long operational = result.ships().stream().filter(ship -> ship.side() == team.side()
                 && ship.status().equals("OPERATIONAL")).count();
-        draw(graphics, team.ships() + " HULLS / " + operational + " OPERATIONAL", rect.x() + 6,
+        draw(graphics, tr("team_hulls", team.ships(), operational), rect.x() + 6,
                 rect.y() + 18, rect.width() - 12, DIM);
         int slot = (rect.width() - 12) / 3;
         long[] scores = {totals.kills(), totals.assists(), totals.repairs()};
-        String[] labels = {"KILLS", "ASSISTS", "REPAIRS"};
+        String[] labels = {"label_kills", "label_assists", "label_repairs"};
         for (int index = 0; index < scores.length; index++) {
             int x = rect.x() + 6 + index * slot;
-            draw(graphics, labels[index], x, rect.y() + 39, slot - 2, DIM);
+            String label = tr(labels[index]);
+            // Narrow wide-layout panels fall back to the short form instead of clipping the label.
+            draw(graphics, font.width(label) <= slot - 2 ? label : tr(labels[index] + "_short"), x,
+                    rect.y() + 39, slot - 2, DIM);
             value(graphics, MatchResultsPresentation.compact(scores[index]), Long.toString(scores[index]),
                     x, rect.y() + 53, slot - 2, TEXT, 1.2f);
         }
-        numberBlock(graphics, "SHIELD DAMAGE", totals.shieldDealt(), rect, 78, color);
-        numberBlock(graphics, "HULL DAMAGE", totals.hullDealt(), rect, 111, TEXT);
+        numberBlock(graphics, tr("label_shield_damage"), totals.shieldDealt(), rect, 78, color);
+        numberBlock(graphics, tr("label_hull_damage"), totals.hullDealt(), rect, 111, TEXT);
         long shots = MatchResultsPresentation.shots(totals);
         long hits = MatchResultsPresentation.hits(totals);
-        draw(graphics, "SHOTS / HITS", rect.x() + 6, rect.bottom() - 29, rect.width() - 12, DIM);
+        draw(graphics, tr("label_shots_hits"), rect.x() + 6, rect.bottom() - 29, rect.width() - 12, DIM);
         value(graphics, MatchResultsPresentation.compact(shots) + " / " + MatchResultsPresentation.compact(hits),
                 shots + " / " + hits, rect.x() + 6, rect.bottom() - 15, rect.width() - 12, TEXT, 1.0f);
     }
@@ -315,7 +318,7 @@ public final class MatchResultsScreen extends Screen {
 
     private void tableRows(GuiGraphics graphics) {
         MatchHudChrome.panel(graphics, new Rect(layout.left() + 6, layout.rowsTop() - 24, layout.width() - 12,
-                layout.footerTop() - layout.rowsTop() + 20), ACCENT);
+                layout.footerTop() - layout.rowsTop() + 24), ACCENT);
         draw(graphics, Component.translatable(PREFIX + (page == Page.SHIPS ? "fleet_registry" : "crew_performance"))
                 .getString(), layout.left() + 18, layout.rowsTop() - 22, layout.width() - 28, ACCENT);
         for (var column : layout.columns()) {
@@ -365,7 +368,7 @@ public final class MatchResultsScreen extends Screen {
 
     private void detailRows(GuiGraphics graphics) {
         MatchHudChrome.panel(graphics, new Rect(layout.left() + 6, layout.rowsTop() - 2, layout.width() - 12,
-                layout.footerTop() - layout.rowsTop() - 2), page == Page.CREW ? TEAM_B : ACCENT);
+                layout.footerTop() - layout.rowsTop() + 2), page == Page.CREW ? TEAM_B : ACCENT);
         for (int index = 0; index < layout.visibleRows(); index++) {
             Row row = rows.get(firstRow + index);
             int y = layout.rowsTop() + index * layout.rowHeight();
@@ -400,6 +403,10 @@ public final class MatchResultsScreen extends Screen {
     private void drawScaled(GuiGraphics graphics, String fullText, int x, int y, int maximumWidth,
             int color, float scale) {
         value(graphics, fullText, fullText, x, y, maximumWidth, color, scale);
+    }
+
+    private static String tr(String key, Object... arguments) {
+        return Component.translatable(PREFIX + key, arguments).getString();
     }
 
     private void drawCentered(GuiGraphics graphics, String text, int x, int y, int maximumWidth,
