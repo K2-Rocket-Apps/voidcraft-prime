@@ -54,6 +54,7 @@ public final class ShipAlertReplicationHook {
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private final Map<ShipKey, ShipCondition> handed = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
     private Map<Long, ShipKey> aboard = Map.of();
     private long lastRefresh = Long.MIN_VALUE;
 
@@ -136,19 +137,36 @@ public final class ShipAlertReplicationHook {
         coordinator.disconnect(Objects.requireNonNull(actor, "actor").value());
     }
 
+    /**
+     * Hands every projection this hook delivers to the ship computer's tap too (ADR-0136 D5).
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = java.util.Objects.requireNonNull(tap, "tap");
+    }
+
     private final class FabricSink implements ShipAlertCoordinator.Sink {
 
         @Override
         public boolean send(long observerId, ShipKey ship, ShipAlertProjection projection) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
-            return player != null && engineId != null && ShipAlertSend.projection(player, engineId, projection);
+            boolean queued = player != null && engineId != null
+                    && ShipAlertSend.projection(player, engineId, projection);
+            if (queued && lumen != null) {
+                lumen.alerts(observerId, ship, projection);
+            }
+            return queued;
         }
 
         @Override
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.ALERTS);
+            }
             return player != null && engineId != null && ShipAlertSend.clear(player, engineId);
         }
     }

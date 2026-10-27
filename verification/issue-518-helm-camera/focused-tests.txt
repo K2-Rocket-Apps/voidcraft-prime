@@ -1,0 +1,8 @@
+Final focused root :test (six filters); tests/failures/errors/skipped
+dev.voidcraft.adapter.fabric.client.bridge.ChaseCameraCollisionTest: [1, 0, 0, 0]
+dev.voidcraft.adapter.fabric.client.bridge.HelmFlightHudTest: [7, 0, 0, 0]
+dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenWorldCameraTest: [3, 0, 0, 0]
+dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometryTest: [10, 0, 0, 0]
+dev.voidcraft.client.helm.ChaseCameraBoomTest: [2, 0, 0, 0]
+dev.voidcraft.client.helm.FlightViewGeometryTest: [7, 0, 0, 0]
+TOTAL: [30, 0, 0, 0]

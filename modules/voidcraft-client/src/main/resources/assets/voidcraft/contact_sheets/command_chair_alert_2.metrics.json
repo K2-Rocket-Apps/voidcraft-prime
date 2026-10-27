@@ -1,0 +1,11 @@
+{
+  "model": "command_chair_alert_2",
+  "quad_budget": 303,
+  "quads": 303,
+  "resolution": 128,
+  "texture_png_bytes": 5987,
+  "texture_rgba_bytes": 65536,
+  "textures": [
+    "command_chair_alert_2.png"
+  ]
+}

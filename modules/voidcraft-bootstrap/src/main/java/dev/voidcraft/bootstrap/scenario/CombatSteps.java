@@ -591,7 +591,10 @@ public final class CombatSteps {
                         Set<ProjectileKey> earlier = new HashSet<>();
                         read.rounds(ship).forEach(round -> earlier.add(round.key()));
                         inFlight.value = earlier;
-                        press.value = torpedo ? ctx.crew().launch(side.gunner()) : ctx.crew().fire(side.gunner());
+                        // The mount whose readiness was read, by its slot: W1 on a hull with one weapon.
+                        press.value = torpedo ? ctx.crew().launch(side.gunner())
+                                : side.weapon(ctx).map(mount -> ctx.crew().fire(side.gunner(), mount))
+                                        .orElseGet(() -> ctx.crew().fire(side.gunner()));
                         if (press.value.refusedLocally().isPresent()) {
                             return StepOutcome.fail(press.value.describe());
                         }

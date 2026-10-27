@@ -43,7 +43,8 @@ import java.util.OptionalDouble;
  * @param lock the lock on the designated contact, as the lock component reads it
  * @param otherLocks live locks on other contacts
  * @param contactsHeld contacts the picture holds
- * @param rangeMetres the distance to the believed position, when there is one
+ * @param rangeMetres the distance to the believed position, when there is one, rounded to a step no finer than
+ *     its error ({@link #roundedRange})
  * @param rangeBand the disclosed range band as {@code [bucket, count]}, when there is no position
  * @param bearingDegrees the compass bearing to the believed position, rounded to {@code bearingStep}
  * @param bearingStep the step the bearing is rounded to, in degrees
@@ -80,6 +81,9 @@ public record TargetStatus(
 
     /** The bearing steps a read-out may round to, finest first. */
     static final int[] BEARING_STEPS = {1, 5, 10, 15, 30, 45, 90};
+
+    /** The range steps a read-out may round to, finest first, in metres. */
+    static final int[] RANGE_STEPS = {10, 20, 50, 100, 200, 500, 1000};
 
     public TargetStatus {
         Objects.requireNonNull(source, "source");
@@ -177,7 +181,9 @@ public record TargetStatus(
             double dy = LeadSolution.extrapolated(known.positionY(), known.velocityY(), carry) - eye.eyeY();
             double dz = LeadSolution.extrapolated(known.positionZ(), known.velocityZ(), carry) - eye.eyeZ();
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            range = OptionalDouble.of(distance);
+            // Rounded to a step no finer than the fix's own error, as the bearing is: a loose fix is not told to the
+            // ten metres.
+            range = OptionalDouble.of(roundedRange(distance, TacticalOverlay.errorRadiusMetres(known)));
             if (Math.hypot(dx, dz) > 1e-6) {
                 step = bearingStep(TacticalOverlay.errorRadiusMetres(known), Math.hypot(dx, dz));
                 double degrees = Math.toDegrees(Math.atan2(dx, -dz));
@@ -218,6 +224,25 @@ public record TargetStatus(
             }
         }
         return BEARING_STEPS[BEARING_STEPS.length - 1];
+    }
+
+    /**
+     * A believed distance rounded to the finest of {@link #RANGE_STEPS} no finer than the believed position's own
+     * error, so a range is never shown more exactly than the fix it comes from.
+     *
+     * @param metres the distance to the believed position
+     * @param errorMetres that position's error radius
+     * @return the distance, rounded
+     */
+    static double roundedRange(double metres, double errorMetres) {
+        int step = RANGE_STEPS[RANGE_STEPS.length - 1];
+        for (int candidate : RANGE_STEPS) {
+            if (candidate >= errorMetres) {
+                step = candidate;
+                break;
+            }
+        }
+        return Math.round(metres / step) * (double) step;
     }
 
     /**
@@ -365,7 +390,9 @@ public record TargetStatus(
         }
         if (closingMetresPerSecond.isPresent()) {
             long rate = Math.round(closingMetresPerSecond.getAsDouble());
-            parts[2] = ConsoleText.of(rate > 0 ? Keys.CLOSING_IN : Keys.CLOSING_OUT, rate);
+            // Under half a metre a second either way the range is steady, never "opening 0".
+            parts[2] = rate == 0L ? ConsoleText.of(OverlayKeys.TAG_STEADY)
+                    : ConsoleText.of(rate > 0 ? Keys.CLOSING_IN : Keys.CLOSING_OUT, rate);
         } else {
             parts[2] = ConsoleText.of(Keys.EMPTY);
         }

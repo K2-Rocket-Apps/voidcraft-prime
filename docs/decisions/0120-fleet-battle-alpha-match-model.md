@@ -5,6 +5,8 @@
   "Defaults the owner has not yet chosen", are **Proposed** until the owner approves this pull request or changes
   them.
 - **Measured by:** [ADR-0121](0121-authoritative-ship-combat-status.md) (#312) defines D4's per-ship states.
+- **Amendment 1, Proposed and not accepted:** [ADR-0133](0133-adr-0120-amendment-1-solo-skirmish-proposed.md)
+  (a Solo Skirmish mode, solo craft, Captain claims in matches). Nothing here changes until it is accepted with data.
 - **Decision date:** 2026-10-12
 - **Owning issue:** [#311](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/311), the first issue on the
   Public Alpha critical path of roadmap [#335](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/335).

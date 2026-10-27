@@ -29,6 +29,8 @@ public final class ConsoleScreens {
                 || screen instanceof DamageControlConsoleScreen
                 || screen instanceof OperationsConsoleScreen
                 || screen instanceof BridgeViewportScreen
-                || screen instanceof dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen;
+                || screen instanceof dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen
+                || screen instanceof dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
+                || screen instanceof dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen;
     }
 }

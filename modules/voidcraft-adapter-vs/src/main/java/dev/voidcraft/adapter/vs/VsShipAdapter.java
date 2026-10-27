@@ -582,6 +582,21 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The name the engine keeps for a loaded ship (its slug), for the ship computer to say which ship it is
+     * (ADR-0141). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel
+     * labels, a match's prefix), so the computer never writes one.
+     *
+     * @param ship the Voidcraft key
+     * @return the slug, empty when the ship is not loaded or the engine holds none
+     */
+    public Optional<String> nameOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        VsShipRecord record = byKey.get(ship);
+        LoadedServerShip loaded = record == null ? null : engineShipOf(record);
+        return loaded == null ? Optional.empty() : Optional.ofNullable(loaded.getSlug());
+    }
+
+    /**
      * The active ship a player is aboard, for Issue #161's HUD entitlement.
      *
      * <p>Candidates come from the same three questions, in the same order, that the client's

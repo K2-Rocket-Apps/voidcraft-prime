@@ -7,6 +7,7 @@ import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.lock.LockCause;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.Confidence;
@@ -50,6 +51,7 @@ public final class OverlayFixtures {
         private int age = 0;
         private Provenance provenance = Provenance.OWN_SENSORS;
         private final List<DisclosedField> fields = new ArrayList<>();
+        private Set<CommandDomain> grants = Set.of();
 
         public Contact(long token) {
             this.token = token;
@@ -108,6 +110,12 @@ public final class OverlayFixtures {
             return this;
         }
 
+        /** The command domains the observer's role holds, for the role-gated analysis fields. */
+        public Contact grants(CommandDomain... domains) {
+            grants = Set.of(domains);
+            return this;
+        }
+
         public Contact field(KnowledgeField field, DisclosedValue value) {
             fields.add(new DisclosedField(field, value));
             return this;
@@ -126,7 +134,7 @@ public final class OverlayFixtures {
             // A contact whose depth has decayed to nothing discloses no field at all, not even presence.
             List<DisclosedField> disclosed = tier == ScanTier.NONE ? List.of() : fields;
             return new ContactProjection(new ContactToken(token), state, tier, new Confidence(confidence), age,
-                    provenance, Set.of(), disclosed);
+                    provenance, grants, disclosed);
         }
     }
 

@@ -640,6 +640,7 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         // A helm nobody holds asks for nothing — unless the ship was carrying her own weight when
         // the pilot let go, in which case she holds station (clearControl) rather than falling.
         AccelerationRequest demand = session.token.isEmpty() && !session.intent.assists().hover()
+                && !session.intent.assists().weightSupport()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
                         session.lockedHeading, stickOf(session).fraction());
@@ -942,7 +943,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         // A pilot who walks away from a ship in the air leaves her holding station — stick centred,
         // velocity damped, weight carried — not falling out of the sky because a lease ended. A ship
         // that was never carrying her weight (on the ground, or never flown) stays idle.
-        session.intent = session.intent.assists().hover() ? HelmIntent.HOLD : HelmIntent.IDLE;
+        session.intent = session.intent.assists().hover() ? HelmIntent.HOLD
+                : session.intent.assists().weightSupport() ? HelmIntent.FIGHTER_HOLD : HelmIntent.IDLE;
         session.lastSequence = 0L;
         session.lastAdmittedTick = Optional.empty();
         session.submitsThisTick = 0;

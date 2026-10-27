@@ -218,6 +218,15 @@ public final class SpaceRuntime {
             snapshot.requireLayout(service.layout());
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
+        // ADR-0126 D1: no planet may be drawn through the match arena. Set before boot so the first content applied is
+        // judged against it.
+        dev.voidcraft.bootstrap.match.MatchArena arena =
+                dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties();
+        if (arena.dimension().equals(dev.voidcraft.bootstrap.match.MatchArena.SPACE)) {
+            service.keepClear(List.of(new dev.voidcraft.domain.content.VisualClearance.KeepClear("the match arena",
+                    arena.centre(), Math.sqrt((double) arena.halfX() * arena.halfX() + (double) arena.halfY()
+                            * arena.halfY() + (double) arena.halfZ() * arena.halfZ()))));
+        }
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
         // Issue #414: a vessel template that names a block the game lacks is refused at admission (the engine would
         // build it as air and say nothing).

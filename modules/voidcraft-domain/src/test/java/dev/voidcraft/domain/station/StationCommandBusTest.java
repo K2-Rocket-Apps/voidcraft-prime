@@ -112,6 +112,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_COLOUR));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_ENABLED));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
         bus.register(new RecordingHandler(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
         // Issue #129 declares the airlock cycle and the manual override; this suite submits
@@ -134,6 +135,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_LENGTH));
+        bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
         // Issue #283's Helm throttle and NAVIGATION kinds; the pipeline tests here submit none.
@@ -144,6 +146,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.NAV_SET_TARGET));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SELECT_TARGET));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        bus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -396,6 +399,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_FREQUENCY));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_REINFORCEMENT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_COLOUR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_ENABLED));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_REQUEST_FIRE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
             narrowBus.register(
@@ -413,6 +417,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_LENGTH));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_THROTTLE));
@@ -422,6 +427,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SET_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SELECT_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

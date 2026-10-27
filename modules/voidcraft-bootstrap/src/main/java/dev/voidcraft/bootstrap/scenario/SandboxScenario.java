@@ -4,6 +4,7 @@ import dev.voidcraft.application.damage.DamageClaim;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -313,6 +314,25 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     public static List<ScenarioStep> strake(CrewedShip strake, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad) {
+        return strake(strake, prefix, dx, dz, bow, pad, StrakeHull.blueprint(), StrakeHull.fitted());
+    }
+
+    /**
+     * {@link #strake(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint (ADR-0138:
+     * a scenario that casts her in a role adds what the role needs, such as tractor emitters).
+     *
+     * @param strake her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @param blueprint her blocks
+     * @param fitted what discovery must author on her
+     * @return the setup steps
+     */
+    static List<ScenarioStep> strake(CrewedShip strake, String prefix, int dx, int dz, BlockFacing bow,
+            boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted) {
         String name = strake.name();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
@@ -324,10 +344,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
         steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(dx, 1, dz),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> StrakeHull.blueprint(), StrakeHull.fitted()),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "strake-turn"), name, bow));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "strake-built"), "announce the ship",
-                r -> r.beat(name + " built: " + StrakeHull.blueprint().size() + " blocks, "
+                r -> r.beat(name + " built: " + blueprint.size() + " blocks, "
                         + r.context().systems().registry().recordsOf(strake.ship(r.context()).key()).size()
                         + " components discovered, " + StrakeHull.CONSOLES + " consoles bound")));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), strake,
@@ -401,6 +421,25 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad) {
+        return endeavour(endeavour, prefix, dx, dz, bow, pad, EndeavourHull.blueprint(), fitted());
+    }
+
+    /**
+     * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint
+     * (ADR-0138: a scenario that casts her in a role adds what the role needs, such as tractor emitters).
+     *
+     * @param endeavour her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @param blueprint her blocks
+     * @param fitted what discovery must author on her
+     * @return the setup steps
+     */
+    static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
+            boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
@@ -412,10 +451,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
         steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(dx, 1, dz),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> EndeavourHull.blueprint(), fitted()),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "endeavour-turn"), name, bow));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "endeavour-built"), "announce the ship",
-                r -> r.beat(name + " built: " + EndeavourHull.blueprint().size() + " blocks, "
+                r -> r.beat(name + " built: " + blueprint.size() + " blocks, "
                         + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()
                         + " components discovered, " + EndeavourHull.CONSOLES + " consoles bound")));
 
@@ -438,7 +477,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
-                        StationRoles.OPERATIONS),
+                        StationRoles.OPERATIONS, StationRoles.COMPUTER),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -457,7 +496,8 @@ public final class SandboxScenario implements ScenarioDefinition {
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),
-                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size());
+                HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size(),
+                ComputerCoreTypes.CORE, 1);
     }
 
     private static void briefing(ScenarioRun run, CrewedShip endeavour, Keeper keeper) {
@@ -471,8 +511,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         run.beat("Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it;"
                 + " Captain behind them, with the viewscreen console beside him (one click puts her bow, stern,"
                 + " either side, up, down or a chase view on the screen; the Captain's Viewer page does the same);"
-                + " Science and Damage Control to starboard; Engineering and a viewport to"
-                + " port. A second Engineering console stands by the warp core aft.");
+                + " Science and Damage Control to starboard; Engineering, the Computer Station and a viewport to"
+                + " port. A second Engineering console stands by the warp core aft, and the ship computer's core"
+                + " against engineering's port wall.");
         run.beat("Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has"
                 + " designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the"
                 + " cores and shield allocation. " + DRONE + " stands " + DRONE_RANGE + " m off her bow.");
@@ -533,6 +574,31 @@ public final class SandboxScenario implements ScenarioDefinition {
                 return OUTSIDE;
             }
             if (z >= row - 2.0 && z < row + 3.0 && y >= 1.5 && y < 4.5 && x >= -7.0 && x < -3.0) {
+                return INSIDE;
+            }
+            return ELSEWHERE;
+        }
+
+        /**
+         * Where a point stands relative to the Halcyon's port airlock: a one-cell lock at {@code x = 3, z = -1}
+         * between her inner hatch ({@code x = 2}) and her outer hatch ({@code x = 4}), her deck at {@code y = 1}.
+         *
+         * @param blueprint a point in her blueprint's frame
+         * @return the zone
+         */
+        static Zone halcyon(ModelPoint blueprint) {
+            double x = blueprint.x();
+            double y = blueprint.y();
+            double z = blueprint.z();
+            if (z >= -1.0 && z < 0.0 && y >= 0.5 && y < 3.0 && x >= 3.0 && x < 4.0) {
+                return LOCK;
+            }
+            // Each doorway counts as the side it opens from: a player standing in the outer door
+            // is still outside, and one standing in the inner door is still inside.
+            if (z >= -3.0 && z < 2.0 && y >= -2.0 && y < 3.5 && x >= 4.0 && x < 9.0) {
+                return OUTSIDE;
+            }
+            if (z >= -3.0 && z < 2.0 && y >= 0.5 && y < 3.5 && x >= 0.0 && x < 3.0) {
                 return INSIDE;
             }
             return ELSEWHERE;

@@ -36,12 +36,18 @@ public final class ChaseCamera {
      */
     public static Pose behind(double centreX, double centreY, double centreZ, double forwardX, double forwardY,
             double forwardZ, double lengthMetres) {
+        double length = Double.isFinite(lengthMetres) ? Math.max(0.0, lengthMetres) : 0.0;
+        return behind(centreX, centreY, centreZ, forwardX, forwardY, forwardZ, length, distanceFor(length));
+    }
+
+    /** The same look-at framing, with a collision-resolved horizontal boom length in metres (#518). */
+    public static Pose behind(double centreX, double centreY, double centreZ, double forwardX, double forwardY,
+            double forwardZ, double lengthMetres, double distance) {
         double horizontal = Math.hypot(forwardX, forwardZ);
         // Pointing straight up or down, she has no heading to follow: look along +Z rather than nowhere.
         double aheadX = horizontal < 1e-6 ? 0.0 : forwardX / horizontal;
         double aheadZ = horizontal < 1e-6 ? 1.0 : forwardZ / horizontal;
         double length = Double.isFinite(lengthMetres) ? Math.max(0.0, lengthMetres) : 0.0;
-        double distance = distanceFor(length);
         double eyeX = centreX - aheadX * distance;
         double eyeY = centreY + distance * HEIGHT_SHARE;
         double eyeZ = centreZ - aheadZ * distance;
@@ -75,7 +81,13 @@ public final class ChaseCamera {
      * @param yaw Minecraft yaw, degrees
      * @param pitch Minecraft pitch, degrees, positive looking down
      * @param distance how far behind her centre it stands, metres
+     * @param roll camera-local positive-Z roll, degrees; capital chase keeps this zero
      */
-    public record Pose(double x, double y, double z, float yaw, float pitch, double distance) {
+    public record Pose(double x, double y, double z, float yaw, float pitch, double distance, float roll) {
+
+        /** Existing capital cameras retain their horizon-stable pose. */
+        public Pose(double x, double y, double z, float yaw, float pitch, double distance) {
+            this(x, y, z, yaw, pitch, distance, 0);
+        }
     }
 }

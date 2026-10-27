@@ -39,6 +39,11 @@ public final class CrewGravityHook {
     private final VsShipAdapter ships;
     private final CrewGravityService service;
     private final CrewGravityLedger ledger = new CrewGravityLedger();
+    /**
+     * Players let go by the field because they sat in a command seat, which holds them now. Their "weightless" is
+     * owed, not lost: it is told when they stand up loose, and dropped if a field takes them as they stand.
+     */
+    private final Set<UUID> owedRelease = new HashSet<>();
     private long ticks;
 
     /**
@@ -64,12 +69,19 @@ public final class CrewGravityHook {
             online.add(id);
             if (evaluate) {
                 ledger.evaluated(id, shipHolding(player), wire(player));
+                if (owedRelease.contains(id) && !seated(player)) {
+                    owedRelease.remove(id);
+                    if (!ledger.held(id)) {
+                        CrewGravityPacket.announce(player, false);
+                    }
+                }
             }
             if (ledger.settled(id)) {
                 player.resetFallDistance();
             }
         }
         ledger.retain(online);
+        owedRelease.retainAll(online);
     }
 
     /**
@@ -105,6 +117,7 @@ public final class CrewGravityHook {
      */
     public void disconnect(ServerPlayer player) {
         ledger.forget(player.getUUID());
+        owedRelease.remove(player.getUUID());
     }
 
     /**
@@ -118,7 +131,12 @@ public final class CrewGravityHook {
         return ledger.settled(player.getUUID());
     }
 
-    private static CrewGravityLedger.Wire wire(ServerPlayer player) {
+    /** Whether the player rides a Voidcraft command seat, which holds them in its own frame. */
+    private static boolean seated(ServerPlayer player) {
+        return player.getVehicle() instanceof dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
+    }
+
+    private CrewGravityLedger.Wire wire(ServerPlayer player) {
         return new CrewGravityLedger.Wire() {
             @Override
             public boolean send(CrewGravityPacket.Payload payload) {
@@ -127,6 +145,13 @@ public final class CrewGravityHook {
 
             @Override
             public void announce(boolean held) {
+                // A pilot let go because a command seat holds them now is not weightless yet: the release is told
+                // when they stand up loose (tick), not while they are strapped in.
+                if (!held && seated(player)) {
+                    owedRelease.add(player.getUUID());
+                    return;
+                }
+                owedRelease.remove(player.getUUID());
                 CrewGravityPacket.announce(player, held);
             }
         };

@@ -22,21 +22,25 @@ class CapitalHullCountsTest {
     }
 
     private static Expected expected(HullProfile profile) {
+        // The Lumen computer fit-out (ADR-0136) moved both: two computer cores and a Computer Station on each bridge
+        // (blocks +2, reservations +4), and the grid regrown to feed the cores (Cosco: conduit 35752 to 35795,
+        // breakers 146 to 144, blocks 1,180,242 and 3289 reservations before; Tempest: conduit 13959 to 14144,
+        // blocks 243,707 and 1735 reservations before).
         return switch (profile) {
-            case COSCO -> new Expected(1_180_242L, 1_334, "266 x 156 x 523",
-                    "29 decks, 2310 rooms, 30 zones, 11 stairwells, 8 airlocks, 3289 reservations, 15 lift banks",
-                    "atmosphere/door=3069, atmosphere/airlock_controller=8, power/conduit=35752, power/breaker=146,"
+            case COSCO -> new Expected(1_180_244L, 1_334, "266 x 156 x 523",
+                    "29 decks, 2310 rooms, 30 zones, 11 stairwells, 8 airlocks, 3293 reservations, 15 lift banks",
+                    "atmosphere/door=3069, atmosphere/airlock_controller=8, power/conduit=35795, power/breaker=144,"
                             + " power/generator=80, atmosphere/life_support=60, gravity/generator=60,"
-                            + " shield/emitter=42, weapon/beam_mount=4, weapon/phaser_array=268,"
+                            + " computer/core=2, shield/emitter=42, weapon/beam_mount=4, weapon/phaser_array=268,"
                             + " weapon/spinal_mount=1, tractor/emitter=4, pointdefense/mount=105,"
                             + " launcher/mount=14, launcher/magazine=28, sensor/search_array=3,"
                             + " sensor/survey_array=3, thruster/main_engine=306, thruster/lift_engine=718,"
                             + " thruster/maneuvering=364, viewscreen/hull_camera=7, transit/turbolift=208");
-            case TEMPEST -> new Expected(243_707L, 304, "134 x 85 x 259",
-                    "15 decks, 401 rooms, 21 zones, 9 stairwells, 8 airlocks, 1735 reservations, 13 lift banks",
-                    "atmosphere/door=1081, atmosphere/airlock_controller=8, power/conduit=13959, power/breaker=91,"
+            case TEMPEST -> new Expected(243_709L, 304, "134 x 85 x 259",
+                    "15 decks, 401 rooms, 21 zones, 9 stairwells, 8 airlocks, 1739 reservations, 13 lift banks",
+                    "atmosphere/door=1081, atmosphere/airlock_controller=8, power/conduit=14144, power/breaker=91,"
                             + " power/generator=80, atmosphere/life_support=42, gravity/generator=41,"
-                            + " shield/emitter=49, weapon/beam_mount=4, weapon/phaser_array=207,"
+                            + " computer/core=2, shield/emitter=49, weapon/beam_mount=4, weapon/phaser_array=207,"
                             + " weapon/spinal_mount=1, tractor/emitter=4, pointdefense/mount=58,"
                             + " launcher/mount=14, launcher/magazine=28, sensor/search_array=4,"
                             + " sensor/survey_array=3, thruster/main_engine=226, thruster/lift_engine=208,"

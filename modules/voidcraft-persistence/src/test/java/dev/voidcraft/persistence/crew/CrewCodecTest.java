@@ -44,14 +44,16 @@ import org.junit.jupiter.api.Test;
 class CrewCodecTest {
 
     /**
-     * The shape version 1 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
+     * The shape version 2 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
      * station command payload included. When it changes, decide which kind of change it was before updating it.
      * A new enum constant or a new sealed variant is additive — no old file names it — so only this value changes.
      * A record component added, removed, retyped or reordered, or a constant or variant renamed or removed, makes
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
-    private static final String FORMAT_V1 =
-            "fe02b9a210f8c2913c77e8178c750faaf1a92964f6763a9293cc75e548b8722b";
+    private static final String FORMAT_V2 =
+            // ADR-0140 adds three AssistFlags components. V1 remains readable through its explicit old-shape reader
+            // and frozen legacy fixture; new snapshots must use v2 so the following bytes cannot shift silently.
+            "80cf3e96e18ca2b57770db8e72c06961db0caab583f32fcdba4cf7883017827f";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -91,7 +93,7 @@ class CrewCodecTest {
         describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(FORMAT_V1, digest,
+        assertEquals(FORMAT_V2, digest,
                 "the crew model shape changed; review byte compatibility before updating the schema pin:\n" + shape);
     }
 
@@ -108,12 +110,15 @@ class CrewCodecTest {
                         CommandDisposition.ACTION, new CommandPayload.TractorLengthPayload(100, false)));
         CrewShipSnapshot legacy = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), tasks);
 
-        CrewShipSnapshot restored = codec.decode(codec.encode(legacy));
+        byte[] legacyBytes = codec.encode(legacy);
+        // These tractor payload shapes are unchanged from v1; no Helm assist record is present in this frame.
+        ByteBuffer.wrap(legacyBytes).putInt(Long.BYTES, 1);
+        reframe(legacyBytes);
+        CrewShipSnapshot restored = codec.decode(legacyBytes);
 
         assertEquals(List.of(StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
                 StationCommandKinds.TRACTOR_SET_LENGTH), restored.tasks().stream()
                 .map(task -> ((CrewWork.StationOrder) task.work()).kind()).toList());
-        assertEquals(1, CrewCodec.VERSION, "the name-encoded v1 data remains readable without a schema bump");
     }
 
     private static CrewTask legacyTractorTask(

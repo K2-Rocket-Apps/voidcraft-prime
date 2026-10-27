@@ -143,7 +143,7 @@ public final class PhysicalStationHost {
             return StationSeat.refused(StationSeatDisposition.NO_OWNING_SHIP);
         }
         ShipHandle ship = site.get().ship();
-        SessionKey session = new SessionKey(actor.value(), 1);
+        SessionKey session = sessionKeyOf(actor);
         // The fixed incarnation (ADR-0019 D9) means a still-live session from a previously used
         // console refuses this one with REPLAY_OR_SEQUENCE until it is closed; the client's own
         // menu-close for that console runs after this method returns, so close proactively here
@@ -233,6 +233,17 @@ public final class PhysicalStationHost {
     }
 
     /**
+     * The one session key a player's physical seating uses, at any console or chair (ADR-0019 D9's fixed
+     * incarnation): what releases a seat whose station's block entity is no longer loaded.
+     *
+     * @param actor the player
+     * @return their physical session's key
+     */
+    public static SessionKey sessionKeyOf(ActorKey actor) {
+        return new SessionKey(Objects.requireNonNull(actor, "actor").value(), 1);
+    }
+
+    /**
      * The session a submitted command should carry for an operator currently seated here.
      *
      * @param actor the operator
@@ -240,6 +251,16 @@ public final class PhysicalStationHost {
      */
     public Optional<SessionKey> sessionOf(ActorKey actor) {
         return Optional.ofNullable(sessions.get(Objects.requireNonNull(actor, "actor")));
+    }
+
+    /**
+     * Whether anybody is seated here at all: what a chair asks before it builds its occupant's status pages
+     * (ADR-0130 D5), so an empty chair costs nothing.
+     *
+     * @return true when at least one operator holds a session at this console
+     */
+    public boolean hasSeated() {
+        return !sessions.isEmpty();
     }
 
     /**

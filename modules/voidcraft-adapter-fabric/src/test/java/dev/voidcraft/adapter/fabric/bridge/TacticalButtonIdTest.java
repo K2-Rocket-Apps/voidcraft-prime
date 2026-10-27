@@ -48,6 +48,8 @@ class TacticalButtonIdTest {
         for (ShieldColour colour : ShieldColour.values()) {
             ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId());
         }
+        ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_OFF);
+        ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_ON);
         for (int slot = 1; slot <= BridgeStationBlockEntity.TACTICAL_WEAPON_SLOTS; slot++) {
             ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WEAPON_SLOT_BASE + slot - 1);
         }

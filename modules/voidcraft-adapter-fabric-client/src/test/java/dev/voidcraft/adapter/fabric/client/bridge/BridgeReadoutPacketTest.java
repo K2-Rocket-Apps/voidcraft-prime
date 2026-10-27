@@ -104,6 +104,26 @@ class BridgeReadoutPacketTest {
     }
 
     @Test
+    void everyIndependentAssistCombinationSurvivesTheReadout() {
+        HelmStationProjection template = widestHelm();
+        ControlAuthorityProjection source = template.authority();
+        for (int flags = 0; flags < 128; flags++) {
+            AssistFlags assists = new AssistFlags((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                    (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0, (flags & 64) != 0);
+            ControlAuthorityProjection authority = new ControlAuthorityProjection(source.present(), source.status(),
+                    source.outcome(), source.residual(), source.saturated(), source.feasibleCount(),
+                    source.excludedCount(), assists, source.tokenHeld());
+            HelmStationProjection helm = new HelmStationProjection(true, template.kinematics(), authority,
+                    template.degradedActuators(), template.navTarget(), template.tow());
+            BridgeReadoutProjection readout = new BridgeReadoutProjection(true, 1L,
+                    BridgeAlertProjection.omitted(), helm, EngineeringStationProjection.omitted(), List.of(), 0,
+                    ControlLeaseProjection.omitted(), TacticalStationProjection.omitted(),
+                    ScienceStationProjection.omitted(), DamageControlStationProjection.omitted());
+            assertEquals(assists, roundTrip(readout).helm().authority().assists(), "assist mask " + flags);
+        }
+    }
+
+    @Test
     @DisplayName("ADR-0063 D13: Tactical's view of the bubble colour crosses the wire in one byte, every colour")
     void everyBubbleColourRoundTrips() {
         for (ShieldColour colour : ShieldColour.values()) {
@@ -384,7 +404,7 @@ class BridgeReadoutPacketTest {
                 true,
                 64,
                 8,
-                new AssistFlags(true, true, true),
+                new AssistFlags(true, true, true, true, true, true, true),
                 true);
         return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
                 Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD);

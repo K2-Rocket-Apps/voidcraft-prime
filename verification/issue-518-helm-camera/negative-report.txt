@@ -1,0 +1,22 @@
+PASS negative control changes exactly the collision call
+PASS witness compiles against real client
+PASS client exits cleanly: 0
+PASS no witness or Minecraft failure
+PASS moving ships phase 0
+PASS real framebuffer 0
+PASS moving ships phase 1
+PASS real framebuffer 1
+PASS moving ships phase 2
+PASS real framebuffer 2
+PASS moving ships phase 3
+PASS real framebuffer 3
+PASS moving ships phase 4
+PASS real framebuffer 4
+PASS moving ships phase 5
+PASS real framebuffer 5
+PASS moving ships phase 6
+PASS real framebuffer 6
+PASS moving ships phase 7
+PASS real framebuffer 7
+PASS completed both camera hooks
+PASS disconnect clears camera state

@@ -435,6 +435,15 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         if (assists.hover()) {
             mask |= 0x8;
         }
+        if (assists.angularDamping()) {
+            mask |= 0x10;
+        }
+        if (assists.linearDamping()) {
+            mask |= 0x20;
+        }
+        if (assists.weightSupport()) {
+            mask |= 0x40;
+        }
         return mask;
     }
 
@@ -587,6 +596,21 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role) {
         return designatedShip(knowledge, designations, Objects.requireNonNull(session, "session"),
                 Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
+    }
+
+    @Override
+    public Optional<Long> sameContact(SessionKey from, long token, SessionKey to) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (token <= 0) {
+            return Optional.empty();
+        }
+        return knowledge.knowledgeOf(new ObserverId(from.session()))
+                .flatMap(seat -> seat.byToken(new dev.voidcraft.model.sensor.ContactToken(token)))
+                .map(ContactRecord::target)
+                .flatMap(target -> knowledge.knowledgeOf(new ObserverId(to.session()))
+                        .flatMap(seat -> seat.of(target)))
+                .map(record -> record.token().value());
     }
 
     /**

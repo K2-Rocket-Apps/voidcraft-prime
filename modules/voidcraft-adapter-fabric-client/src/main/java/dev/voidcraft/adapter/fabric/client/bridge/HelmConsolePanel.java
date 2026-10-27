@@ -642,27 +642,17 @@ public final class HelmConsolePanel {
     }
 
     private static void drawAssists(Surface surface, int x, int y, HelmConsoleView view) {
-        boolean any = view.dampingArmed() || view.headingHoldArmed() || view.velocityMatchArmed() || view.hoverArmed();
-        Component value = any ? assistsValue(view) : Component.translatable("voidcraft.helm.assists.none");
+        java.util.List<ConsoleText> labels = view.assistLabels();
+        Component value = Component.translatable("voidcraft.helm.assists.none");
+        if (!labels.isEmpty()) {
+            net.minecraft.network.chat.MutableComponent joined = componentOf(labels.get(0)).copy();
+            for (int index = 1; index < labels.size(); index++) {
+                joined.append(" ").append(componentOf(labels.get(index)));
+            }
+            value = joined;
+        }
         labelled(surface, ConsoleTypography.LABEL, "voidcraft.helm.assists", value, x, y,
                 ConsolePalette.textArgb(ConsoleTypography.LABEL), false);
-    }
-
-    private static Component assistsValue(HelmConsoleView view) {
-        Component value = view.hoverArmed() ? Component.translatable("voidcraft.helm.assists.hover") : null;
-        if (view.dampingArmed()) {
-            Component one = Component.translatable("voidcraft.helm.assists.damping");
-            value = value == null ? one : value.copy().append(" ").append(one);
-        }
-        if (view.headingHoldArmed()) {
-            Component one = Component.translatable("voidcraft.helm.assists.heading_hold");
-            value = value == null ? one : value.copy().append(" ").append(one);
-        }
-        if (view.velocityMatchArmed()) {
-            Component one = Component.translatable("voidcraft.helm.assists.velocity_match");
-            value = value == null ? one : value.copy().append(" ").append(one);
-        }
-        return value;
     }
 
     private static void drawExclusions(

@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
@@ -39,13 +40,13 @@ import java.util.Map;
  * <ul>
  *   <li><b>Bridge</b> ({@code z = 22..34}): Helm and Tactical on the front row facing the main
  *       viewscreen, the Captain, Operations and the viewscreen console behind them, Science and
- *       Damage Control to starboard, Engineering and an instrument viewport to port; a clear
- *       sightline from every front station to the seven-by-four screen.
+ *       Damage Control to starboard, Engineering, the Computer Station (ADR-0136 D3) and an instrument
+ *       viewport to port; a clear sightline from every front station to the seven-by-four screen.
  *   <li><b>Main hall</b> ({@code z = -14..20}): life support, gravity, and the starboard airlock.
  *   <li><b>Engineering</b> ({@code z = -38..-16}): six STANDARD reactor cores in two towers, a
- *       three-block storage bank, a breaker in series on the main bus, and a second Engineering
- *       console.
- *   <li><b>Outside</b>: a bow beam and a torpedo tube buried in the nose with two magazines, STANDARD
+ *       three-block storage bank, a breaker in series on the main bus, a second Engineering
+ *       console, and the ship computer's core (ADR-0136 D2) in the storage bank's row.
+ *   <li><b>Outside</b>: a bow beam and an exposed bow torpedo tube with two magazines, STANDARD
  *       phaser arrays on both nacelles and the stern, a tractor emitter under the keel, six face shield
  *       emitters, four main engines on each nacelle and four retro engines on her wing edges, a bank of
  *       lift engines in the keel, sixteen maneuvering thrusters, point defense and both sensor arrays on
@@ -102,6 +103,19 @@ public final class StrakeHull {
     public static final BlockCell BRIDGE_VIEWPORT = new BlockCell(4, 2, 25);
     public static final BlockCell ENGINEERING_AFT = new BlockCell(0, 2, -27);
     public static final BlockCell BRIDGE_STANDING = new BlockCell(0, 2, 26);
+    /**
+     * The Computer Station (ADR-0136 D3): on the port wall between the instrument viewport and Engineering,
+     * facing into the bridge, its operator standing at {@code (3, 2, 29)}, behind Tactical's.
+     */
+    public static final BlockCell COMPUTER_STATION = new BlockCell(4, 2, 29);
+    /**
+     * The ship computer's core (ADR-0136 D2): a rack in engineering's aft row beside the middle storage block, its
+     * front to the room. It is an 8 W attached load on the plant's own deck conduit, aft of the breaker, so it is fed
+     * with no run of its own. A first site against the starboard wall at {@code (-6, 2, -24)} had to be fed by a
+     * routed run, and that run joined the forward network to the plant round the breaker
+     * ({@code StrakeHullTest.theBreakerIsInSeriesOnTheMainBus}).
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(1, 2, -36);
 
     /** The airlock's row of z: lock, doors and approach all run along {@code x} at this z. */
     public static final int AIRLOCK_Z = 18;
@@ -136,8 +150,8 @@ public final class StrakeHull {
     public static final BlockCell BREAKER = new BlockCell(0, 1, -14);
 
     public static final BlockCell BEAM = new BlockCell(0, 4, BOW);
-    /** Buried in the nose core: a round never tests its own hull, so the tube needs no open muzzle. */
-    public static final BlockCell LAUNCHER = new BlockCell(0, 4, 47);
+    /** Beside the bow beam: the crew's salvo interlock must have a clear muzzle. */
+    public static final BlockCell LAUNCHER = new BlockCell(1, 4, BOW);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-1, 4, 47), new BlockCell(1, 4, 47));
     public static final BlockCell SURVEY_ARRAY = brow(-3, 30);
     public static final BlockCell SEARCH_ARRAY = brow(3, 30);
@@ -174,8 +188,11 @@ public final class StrakeHull {
             new CameraMount(new BlockCell(0, topY(0, 33), 33), BlockFacing.UP),
             new CameraMount(new BlockCell(0, 0, 6), BlockFacing.DOWN));
 
-    /** Console count announced after build (bridge + aft engineering). */
-    public static final int CONSOLES = 10;
+    /**
+     * Console count announced after build (bridge + aft engineering): ten before the Lumen computer fit-out added
+     * the Computer Station (ADR-0136 D3), eleven since.
+     */
+    public static final int CONSOLES = 11;
 
     private StrakeHull() {
     }
@@ -367,7 +384,7 @@ public final class StrakeHull {
             }
         }
 
-        /** The bridge: seven consoles and the main viewscreen, with a clear sightline. */
+        /** The bridge: its consoles and the main viewscreen, with a clear sightline. */
         void bridge() {
             place(HELM, ScenarioHulls.HELM_CONSOLE, BlockFacing.NORTH);
             place(TACTICAL, ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH);
@@ -378,6 +395,7 @@ public final class StrakeHull {
             place(DAMAGE_CONTROL, ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.EAST);
             place(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
             place(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
+            place(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
             for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
                 for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                     place(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -416,6 +434,7 @@ public final class StrakeHull {
             for (BlockCell generator : GRAVITY_GENERATORS) {
                 place(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
             }
+            place(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, BlockFacing.SOUTH);
             place(BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.SOUTH);
             place(LAUNCHER, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.SOUTH);
             for (BlockCell magazine : MAGAZINES) {
@@ -479,11 +498,17 @@ public final class StrakeHull {
             }
             ship.set(new BlockCell(-9, 1, AIRLOCK_Z - 1), CONDUIT);
             ship.set(new BlockCell(-9, 1, AIRLOCK_Z + 1), CONDUIT);
+            // This exposed tube shares the beam's nose feed; the hidden-only router cannot cross its skin.
+            ship.set(new BlockCell(1, 4, BOW - 1), CONDUIT);
             StrakePower wiring = new StrakePower(ship, volume, equipment.keySet());
+            wiring.flood(WARP_CORE);
+            wiring.feed(List.of(BEAM));
+            // Include the authored tube branch once the beam's hidden run has reached the plant.
             wiring.flood(WARP_CORE);
             List<BlockCell> loads = new ArrayList<>();
             loads.addAll(LIFE_SUPPORT);
             loads.addAll(GRAVITY_GENERATORS);
+            loads.add(COMPUTER_CORE);
             loads.addAll(MAIN_ENGINES);
             loads.addAll(RETRO_ENGINES);
             loads.addAll(MANEUVERING);
@@ -679,7 +704,7 @@ public final class StrakeHull {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
-                        StationRoles.OPERATIONS),
+                        StationRoles.OPERATIONS, StationRoles.COMPUTER),
                 PowerTypes.GENERATOR, WARP_CORE.size(),
                 PowerTypes.STORAGE, STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -699,7 +724,8 @@ public final class StrakeHull {
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, OUTER_DOOR.size() + INNER_DOOR.size(),
                 HullCameraTypes.HULL_CAMERA, CAMERAS.size(),
-                GravityGeneratorTypes.GENERATOR, GRAVITY_GENERATORS.size());
+                GravityGeneratorTypes.GENERATOR, GRAVITY_GENERATORS.size(),
+                ComputerCoreTypes.CORE, 1);
     }
 
     /** A hull camera site. */

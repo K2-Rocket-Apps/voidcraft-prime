@@ -27,7 +27,8 @@ import java.util.Objects;
  * fleet ends up drawing its plumes out of its noses. {@link #exhaustDirection()} is the one place
  * the flip happens.
  *
- * @param position the actuator's ship-local application point, on model axes
+ * @param position the application point's displacement from the publication's explicit model anchor,
+ *     on unscaled model axes; the anchor is retained alongside the ship's sample set
  * @param thrustDirection the unit direction of force on the ship, on ship axes
  * @param actuatorClass maneuvering thruster or main engine, which selects the presentation style
  * @param magnitude the applied thrust as a fraction of the rated maximum, in {@code [0, 1]},
@@ -113,7 +114,7 @@ public record ActuatorPlumeSample(
      * (a descriptor's axis, or three bytes off the wire), so normalising once here is what keeps
      * the canonical constructor free to insist on a real unit vector.
      *
-     * @param position the ship-local application point
+     * @param position the application point relative to the publication's explicit model anchor
      * @param direction any non-zero finite direction of force on the ship
      * @param actuatorClass the family
      * @param magnitude the applied fraction of the rating; clamped into {@code [0, 1]} and

@@ -169,6 +169,7 @@ class WeaponFireHandlerTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new ShieldColourHandler(shieldPower));
+        bus.register(new ShieldEnabledHandler(shieldPower));
         bus.register(new WeaponFireHandler(components, weapons));
         bus.register(StationTestSupport.unexercised(
                 StationCommandKinds.ATMOSPHERE_REQUEST_DOOR));
@@ -191,6 +192,7 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE_ALL));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that
@@ -211,6 +213,7 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SET_TRACKS));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         // ADR-0119: tractor designations exist globally, but this suite does not exercise them.

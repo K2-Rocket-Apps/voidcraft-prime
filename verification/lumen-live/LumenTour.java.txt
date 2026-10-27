@@ -1,0 +1,554 @@
+package dev.voidcraft.adapter.fabric.client.computer;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.lumen.ChatLog;
+import dev.voidcraft.client.lumen.LumenController;
+import dev.voidcraft.contract.computer.ComputerView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0141 in a real client. It is never compiled into the mod: it lives in
+ * {@code verification/lumen-live/} as a {@code .java.txt}, and {@code run.py} copies it in for one run and takes it
+ * out again.
+ *
+ * <p>It does what a player does: creates a world, spawns the Endeavour and the Strake in space, stands on the
+ * Endeavour's bridge, and gives her computer orders through Lumen's typed console (the same tool calls a model makes,
+ * so no model is needed). Every check reads either Lumen's own chat log or the server's own {@code inspect} output,
+ * never what the harness assumes:
+ * <ul>
+ *   <li>the computer names the ship it is aboard;
+ *   <li>an order from the bridge floor, at no console, raises the shields and holds station — the computer takes the
+ *       Tactical and Helm controls itself;
+ *   <li>{@code shield_status} reports the faces raised (the owner's "said off when on" report);
+ *   <li>leaving the ship keeps the order running (the server's own Helm inspection);
+ *   <li>boarding the Strake brings up a different computer, with an empty log; coming back finds the Endeavour's;
+ *   <li>a helmsman who sits down takes the Helm back from the computer;
+ *   <li>destroying her computer core takes everything the computer held.
+ * </ul>
+ */
+public final class LumenTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/lumen-tour");
+    private static final String TAG = "LUMENTOUR";
+    private static final Pattern SPAWNED = Pattern.compile("\\[SPAWN\\] ([\\w ]+?) spawned as ship#(\\d+)");
+
+    // EndeavourHull's blueprint reaches x -10..10, y 0..7 and z -16..26 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final List<String> REPLIES = new CopyOnWriteArrayList<>();
+    private static final List<String> FAILURES = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int findAttempts;
+    private static int checks;
+    private static long endeavourEngine;
+    private static long strakeEngine;
+    private static long endeavourKey;
+    private static long strakeKey;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static long endeavourComputer;
+    private static long strakeComputer;
+    private static int endeavourLogSize;
+    private static Vector3d endeavourBridgeWorld;
+    private static Vector3d strakeMiddleWorld;
+
+    private LumenTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(LumenTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                for (String line : message.getString().split("\n")) {
+                    REPLIES.add(line);
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    Matcher spawned = SPAWNED.matcher(line);
+                    if (spawned.find()) {
+                        long key = Long.parseLong(spawned.group(2));
+                        if (spawned.group(1).endsWith("Endeavour")) {
+                            endeavourKey = key;
+                        } else if (spawned.group(1).endsWith("Strake")) {
+                            strakeKey = key;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, SPAWN_ENDEAVOUR, AWAIT_ENDEAVOUR, FIND_ENDEAVOUR, SPAWN_STRAKE,
+        AWAIT_STRAKE, FIND_STRAKE, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SPACE -> {
+                command(client, "voidcraftdev space go");
+                phase = Phase.SPAWN_ENDEAVOUR;
+                waitTicks = 100;
+            }
+            case SPAWN_ENDEAVOUR -> {
+                command(client, "voidcraftdev ship spawn endeavour");
+                phase = Phase.AWAIT_ENDEAVOUR;
+                findAttempts = 0;
+            }
+            case AWAIT_ENDEAVOUR -> await(() -> endeavourKey > 0, Phase.FIND_ENDEAVOUR, "the Endeavour");
+            case FIND_ENDEAVOUR -> findEndeavour(client);
+            case SPAWN_STRAKE -> {
+                command(client, "voidcraftdev ship spawn strake");
+                phase = Phase.AWAIT_STRAKE;
+                findAttempts = 0;
+            }
+            case AWAIT_STRAKE -> await(() -> strakeKey > 0, Phase.FIND_STRAKE, "the Strake");
+            case FIND_STRAKE -> findStrake(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void await(BooleanSupplier reported, Phase then, String what) {
+        if (reported.getAsBoolean()) {
+            phase = then;
+            waitTicks = 60;
+        } else if (++findAttempts > 3_000) {
+            fail("spawn", what + " never reported a spawned ship");
+            finish();
+        } else {
+            waitTicks = 2;
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("lumen-tour",
+                new LevelSettings("lumen-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(140L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        phase = Phase.SPACE;
+        waitTicks = 60;
+    }
+
+    private static void findEndeavour(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47
+                    && box.maxX() - box.minX() < 40) {
+                endeavourEngine = ship.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found the Endeavour: engine {} key {} origin ({},{},{})", TAG, endeavourEngine,
+                        endeavourKey, originX, originY, originZ);
+                phase = Phase.SPAWN_STRAKE;
+                waitTicks = 200;
+                return;
+            }
+        }
+        if (++findAttempts > 120) {
+            fail("find", "no Endeavour-sized ship near the player");
+            finish();
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void findStrake(Minecraft client) {
+        Optional<Vector3d> bridge = shipWorld(client, endeavourEngine, 0, 2, 8);
+        Vec3 at = bridge.map(point -> new Vec3(point.x, point.y, point.z)).orElse(client.player.position());
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 400, at.y - 80, at.z - 400, at.x + 400, at.y + 80, at.z + 400))) {
+            if (ship.getId() != endeavourEngine && ship.getShipAABB() != null) {
+                strakeEngine = ship.getId();
+                LOGGER.info("{} found the Strake: engine {} key {}", TAG, strakeEngine, strakeKey);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 200;
+                return;
+            }
+        }
+        if (++findAttempts > 120) {
+            fail("find", "no second ship near the Endeavour");
+            finish();
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            finish();
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        try {
+            step.action().run();
+        } catch (RuntimeException broken) {
+            fail(step.label(), "threw " + broken);
+        }
+        waitTicks = step.delayTicks();
+    }
+
+    private static void finish() {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        phase = Phase.DONE;
+        if (FAILURES.isEmpty()) {
+            LOGGER.info("{} {} checks passed", TAG, checks);
+            LOGGER.info("{} DONE", TAG);
+        } else {
+            LOGGER.error("{} FAILED {} of {} checks: {}", TAG, FAILURES.size(), checks, String.join("; ", FAILURES));
+        }
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        double[] bridgeFloor = {0.5, 2.0, 9.5};
+        double[] ahead = {0.5, 2.5, 16.0};
+        add("01-board-endeavour", 80, () -> stand(client, endeavourEngine, bridgeFloor, ahead));
+        add("01-bound", 2, () -> {
+            ComputerView view = LumenClient.get().view();
+            endeavourComputer = view.computer();
+            check("aboard the Endeavour, the server names her computer", view.aboard() && view.computer() > 0,
+                    "view=" + view);
+            check("the computer says which ship she is", view.shipName().toLowerCase(Locale.ROOT)
+                    .contains("endeavour"), "shipName=" + view.shipName());
+            controller().ifPresent(lumen -> check("the controller is on the Endeavour's computer",
+                    lumen.computer() == endeavourComputer, "controller=" + lumen.computer()));
+        });
+        add("02-status", 60, () -> typed("/computer_status"));
+        add("02-status-read", 2, () -> {
+            String said = lastResult("computer_status");
+            check("computer_status names the ship and acts from her own seat", said.contains("Endeavour")
+                    && said.contains("computer seat"), said);
+        });
+        add("03-raise-shields", 80, () -> typed("/shields_power on=true"));
+        add("03-raised", 2, () -> {
+            String said = lastResult("shields_power");
+            check("an order from the bridge floor raises the shields with no console of the speaker's", said
+                    .contains("Done"), said);
+            check("the computer says it took Tactical's controls to do it", said.toLowerCase(Locale.ROOT)
+                    .contains("took the tactical"), said);
+        });
+        add("04-shields-settle", 200, () -> command(client, "voidcraftdev inspect shield " + endeavourKey));
+        add("04-shield-status", 60, () -> typed("/shield_status"));
+        add("04-shield-truth", 2, () -> {
+            String said = lastResult("shield_status");
+            check("shield_status reports the faces raised, never an omitted record", said.contains("enabled: yes")
+                    && !said.contains("enabled: no") && !said.contains("present: no"), said);
+            check("the server agrees the shields are up", REPLIES.stream().anyMatch(line -> line.toLowerCase(Locale
+                    .ROOT).contains("enabled=true") || line.toLowerCase(Locale.ROOT).contains("raised")),
+                    "server: " + lastReplies(8));
+        });
+        add("05-hold", 80, () -> typed("/autopilot_order mode=hold"));
+        add("05-held", 2, () -> {
+            String said = lastResult("autopilot_order");
+            check("the computer holds station, taking the Helm itself", said.contains("Done")
+                    && said.toLowerCase(Locale.ROOT).contains("took the helm"), said);
+        });
+        add("06-consoles", 60, () -> typed("/computer_control_status"));
+        add("06-consoles-read", 2, () -> {
+            String said = lastResult("computer_control_status");
+            check("the computer holds the Helm and Tactical", said.contains("COMPUTER"), said);
+        });
+        add("07-station", 40, () -> stand(client, endeavourEngine, new double[] {4.0, 2.0, 12.5},
+                new double[] {5.5, 2.5, 12.5}));
+        add("07-station", 40, () -> use(client, new int[] {5, 2, 12}, Direction.WEST));
+        add("07-station-shot", 2, () -> {
+            LOGGER.info("{} station opened {}", TAG, client.screen == null ? "NOTHING"
+                    : client.screen.getClass().getSimpleName());
+            grab(client, "07-computer-station-endeavour");
+        });
+        add("07-station-close", 10, () -> client.player.closeContainer());
+        add("08-leave", 100, () -> {
+            endeavourLogSize = controller().map(lumen -> lumen.log().entries().size()).orElse(0);
+            // Where both ships are, before they leave this client's view: the way back is by these.
+            endeavourBridgeWorld = shipWorld(client, endeavourEngine, bridgeFloor[0], bridgeFloor[1], bridgeFloor[2])
+                    .orElse(null);
+            strakeMiddleWorld = middleOf(client, strakeEngine).orElse(null);
+            LOGGER.info("{} bridge at {}, Strake middle at {}", TAG, endeavourBridgeWorld, strakeMiddleWorld);
+            if (endeavourBridgeWorld != null) {
+                command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", endeavourBridgeWorld.x + 400,
+                        endeavourBridgeWorld.y + 40, endeavourBridgeWorld.z + 400));
+            }
+        });
+        add("08-left", 2, () -> check("off the ship, no computer is named", !LumenClient.get().view().aboard(),
+                "view=" + LumenClient.get().view()));
+        add("09-still-holding", 200, () -> command(client, "voidcraftdev inspect helm " + endeavourKey));
+        add("09-still-holding-read", 20, () -> check("ten seconds after the speaker left, her autopilot still holds",
+                REPLIES.stream().anyMatch(line -> line.startsWith("helm nav:") && line.toUpperCase(Locale.ROOT)
+                        .contains("HOLD")), "server: " + lastReplies(6)));
+        add("10-board-strake", 200, () -> goTo(client, strakeMiddleWorld, "the Strake"));
+        add("10-strake-bound", 2, () -> {
+            ComputerView view = LumenClient.get().view();
+            strakeComputer = view.computer();
+            check("aboard the Strake, a different computer", view.aboard() && strakeComputer > 0
+                    && strakeComputer != endeavourComputer, "view=" + view);
+            check("the Strake's computer names her", view.shipName().toLowerCase(Locale.ROOT).contains("strake"),
+                    "shipName=" + view.shipName());
+            controller().ifPresent(lumen -> check("the Strake's conversation shows nothing of the Endeavour's",
+                    lumen.log().entries().isEmpty() && lumen.computer() == strakeComputer,
+                    "entries=" + lumen.log().entries().size()));
+        });
+        add("11-strake-status", 60, () -> typed("/computer_status"));
+        add("11-strake-status-read", 2, () -> {
+            String said = lastResult("computer_status");
+            check("the Strake's computer_status names the Strake", said.contains("Strake"), said);
+        });
+        add("12-back", 200, () -> goTo(client, endeavourBridgeWorld, "the Endeavour's bridge"));
+        add("12-back-stand", 60, () -> stand(client, endeavourEngine, bridgeFloor, ahead));
+        add("12-back-bound", 2, () -> {
+            ComputerView view = LumenClient.get().view();
+            check("back aboard the Endeavour, her computer again", view.computer() == endeavourComputer,
+                    "view=" + view);
+            controller().ifPresent(lumen -> check("her conversation is where it was left",
+                    lumen.log().entries().size() >= endeavourLogSize && endeavourLogSize > 0,
+                    "entries=" + lumen.log().entries().size() + " before=" + endeavourLogSize));
+        });
+        add("13-helmsman", 40, () -> stand(client, endeavourEngine, new double[] {-1.5, 2.0, 15.2},
+                new double[] {-1.5, 2.5, 16.5}));
+        add("13-helmsman-sits", 60, () -> use(client, new int[] {-2, 2, 16}, Direction.NORTH));
+        add("13-helmsman-status", 60, () -> typed("/computer_control_status"));
+        add("13-helmsman-read", 2, () -> {
+            String said = lastResult("computer_control_status");
+            check("a helmsman at the Helm has it back; the computer shows it crewed", said.contains("CREWED"), said);
+        });
+        add("13-helmsman-shot", 2, () -> grab(client, "13-helm-taken-back"));
+        add("13-helmsman-stands", 20, () -> client.player.closeContainer());
+        add("14-core-destroyed", 60, () -> command(client, String.format(Locale.ROOT, "setblock %d %d %d air",
+                originX + 6, originY + 2, originZ - 4)));
+        add("14-order-without-core", 80, () -> typed("/shields_power on=false"));
+        add("14-offline", 2, () -> {
+            String said = lastResult("shields_power");
+            check("with her core destroyed the computer is offline and does nothing", said.toLowerCase(Locale.ROOT)
+                    .contains("offline") || said.toLowerCase(Locale.ROOT).contains("no computer"), said);
+        });
+        add("15-claims-gone", 60, () -> command(client, "voidcraftdev inspect helm " + endeavourKey));
+        add("15-claims-gone-read", 20, () -> LOGGER.info("{} after the core: {}", TAG, lastReplies(4)));
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ Lumen
+
+    private static Optional<LumenController> controller() {
+        return LumenClient.get().controller();
+    }
+
+    private static void typed(String line) {
+        LumenClient.get().touch();
+        controller().ifPresentOrElse(lumen -> {
+            LOGGER.info("{} typed {}", TAG, line);
+            lumen.submit(line, false);
+        }, () -> fail("typed", "no Lumen controller to type " + line + " into"));
+    }
+
+    /** The newest RESULT for a tool in the log of the computer the player is with, with its detail lines. */
+    private static String lastResult(String tool) {
+        Optional<LumenController> lumen = controller();
+        if (lumen.isEmpty()) {
+            return "(no controller)";
+        }
+        List<ChatLog.Entry> entries = lumen.get().log().entries();
+        for (int index = entries.size() - 1; index >= 0; index--) {
+            ChatLog.Entry entry = entries.get(index);
+            if (entry.kind() == ChatLog.Kind.RESULT && entry.text().startsWith(tool + ":")) {
+                return entry.text() + " | " + String.join(" | ", entry.detail());
+            }
+        }
+        return "(no answer from " + tool + " yet)";
+    }
+
+    private static void check(String name, boolean passed, String detail) {
+        checks++;
+        if (passed) {
+            LOGGER.info("{} CHECK PASS {} :: {}", TAG, name, detail);
+        } else {
+            fail(name, detail);
+        }
+    }
+
+    private static void fail(String name, String detail) {
+        FAILURES.add(name);
+        LOGGER.error("{} CHECK FAIL {} :: {}", TAG, name, detail);
+    }
+
+    private static String lastReplies(int count) {
+        int from = Math.max(0, REPLIES.size() - count);
+        return String.join(" / ", REPLIES.subList(from, REPLIES.size()));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, long engine, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, engine);
+        if (engine == endeavourEngine) {
+            return transform.map(matrix -> matrix.transformPosition(new Vector3d(originX + x, originY + y,
+                    originZ + z)));
+        }
+        return transform.map(matrix -> matrix.transformPosition(new Vector3d(x, y, z)));
+    }
+
+    /** Puts the player's feet at a ship-local point of the Endeavour, facing a ship-local target. */
+    private static void stand(Minecraft client, long engine, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, engine, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, engine, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            fail("stand", "no transform for ship " + engine);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 1.62);
+    }
+
+    private static void goTo(Minecraft client, Vector3d at, String what) {
+        if (at == null) {
+            fail("go", "no remembered position for " + what);
+            return;
+        }
+        command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", at.x, at.y, at.z));
+    }
+
+    /** The middle of a ship's blocks, a little above her deck, in world space: aboard her by any measure. */
+    private static Optional<Vector3d> middleOf(Minecraft client, long engine) {
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, new AABBd(-3e7, -2048, -3e7, 3e7, 2048,
+                3e7))) {
+            if (ship.getId() != engine || ship.getShipAABB() == null) {
+                continue;
+            }
+            AABBic box = ship.getShipAABB();
+            double cx = (box.minX() + box.maxX()) / 2.0;
+            double cz = (box.minZ() + box.maxZ()) / 2.0;
+            return VsClientShipTransforms.renderShipToWorld(client.level, engine)
+                    .map(matrix -> matrix.transformPosition(new Vector3d(cx, box.minY() + 3.0, cz)));
+        }
+        return Optional.empty();
+    }
+
+    /** Puts the player at the middle of a ship's blocks, a little above her deck: aboard her by any measure. */
+    private static void standInside(Minecraft client, long engine) {
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, new AABBd(-3e7, -2048, -3e7, 3e7, 2048,
+                3e7))) {
+            if (ship.getId() != engine || ship.getShipAABB() == null) {
+                continue;
+            }
+            AABBic box = ship.getShipAABB();
+            double cx = (box.minX() + box.maxX()) / 2.0;
+            double cz = (box.minZ() + box.maxZ()) / 2.0;
+            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, engine);
+            transform.ifPresent(matrix -> {
+                Vector3d at = matrix.transformPosition(new Vector3d(cx, box.minY() + 3.0, cz));
+                command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", at.x, at.y, at.z));
+            });
+            return;
+        }
+        fail("board", "ship " + engine + " is not loaded near the player");
+    }
+
+    private static void teleport(Minecraft client, Vector3d at, Vector3d look, double eyeHeight) {
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + eyeHeight);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            LOGGER.info("{} command /{}", TAG, command);
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        LOGGER.info("{} SHOT {} {}", TAG, name, name + ".png");
+    }
+}

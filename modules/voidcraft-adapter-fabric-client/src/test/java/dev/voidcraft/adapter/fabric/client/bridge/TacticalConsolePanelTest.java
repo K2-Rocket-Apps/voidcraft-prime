@@ -21,6 +21,7 @@ import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.sensor.ScienceHudPresentation.LockRow;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
 import dev.voidcraft.client.tactical.TacticalPage;
@@ -498,7 +499,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
                 TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
-                TacticalConsolePanel.engageSlot()));
+                TacticalConsolePanel.engageSlot(), TacticalConsolePanel.shieldPowerSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -611,6 +612,9 @@ class TacticalConsolePanelTest {
         }
         fit(font, TacticalConsolePanel.shieldColourSlot(), Component.translatable(ShieldColourControl.LABEL_KEY,
                 Component.translatable(ShieldColourControl.UNKNOWN_KEY)), misfits);
+        for (String key : List.of(ShieldPowerControl.OFF_LABEL_KEY, ShieldPowerControl.ON_LABEL_KEY)) {
+            fit(font, TacticalConsolePanel.shieldPowerSlot(), Component.translatable(key), misfits);
+        }
         // ADR-0087: ENGAGE ALL, and DISENGAGE while it runs.
         fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.engage_all"), misfits);
         fit(font, TacticalConsolePanel.engageSlot(), Component.translatable("voidcraft.tactical.disengage"), misfits);
@@ -797,7 +801,7 @@ class TacticalConsolePanelTest {
                 TacticalConsolePanel.pointDefenseSlot(2), TacticalConsolePanel.designateSlot(),
                 TacticalConsolePanel.releaseSlot(), TacticalConsolePanel.plotSlot(),
                 TacticalConsolePanel.plotPageSlot(), TacticalConsolePanel.shieldColourSlot(),
-                TacticalConsolePanel.engageSlot()));
+                TacticalConsolePanel.engageSlot(), TacticalConsolePanel.shieldPowerSlot()));
         for (ShieldRegion region : ShieldRegion.values()) {
             slots.add(TacticalConsolePanel.overchargeSlot(region, false));
             slots.add(TacticalConsolePanel.overchargeSlot(region, true));
@@ -863,7 +867,7 @@ class TacticalConsolePanelTest {
                 continue;
             }
             sawCondition = true;
-            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the ENGAGE ALL key");
+            assertTrue(line.x() + line.width() <= LEFT + slot.x(), line + " runs under the shield ON/OFF key");
         }
         assertTrue(sawCondition, "the condition is still drawn, cut short");
     }
@@ -917,5 +921,23 @@ class TacticalConsolePanelTest {
                 0L, CONFIG);
         assertTrue(quiet.lines.stream().noneMatch(line -> line.text().startsWith("ENGAGE ALL")),
                 "a ship that never engaged shows nothing");
+    }
+
+    @Test
+    void aLongEngageLineStopsShortOfThePageTabs() {
+        // ADR-0135's fourth tab narrowed the band: a long end reason is cut short rather than run under the tabs.
+        LockTracker locks = tracker();
+        TacticalConsoleView view = TacticalConsolePresentation.viewOf(Optional.empty(), List.of(),
+                Optional.of(readout(AlertLevel.CRITICAL, 4)), Optional.empty());
+        Component words = Component.translatable("voidcraft.tactical.engage.ended",
+                "target lost from her sensors, holding station while the crew decide what to do next");
+        Recorder recorder = new Recorder();
+        TacticalConsolePanel.render(recorder, LEFT, TOP, Component.literal("Tactical console"), true, 3, view, locks,
+                0L, CONFIG, true, Optional.of(new TacticalConsolePanel.EngageLine(words, ConsoleState.CRITICAL)));
+        int bandY = TOP + TacticalConsolePanel.ALERT_LINE_Y;
+        int tabs = LEFT + TacticalConsolePanel.tabSlot(0).x();
+        Drawn engage = recorder.lines.stream().filter(line -> line.y() == bandY && line.text().startsWith("ENGAGE"))
+                .findFirst().orElseThrow(() -> new AssertionError("the line is drawn: " + recorder.lines));
+        assertTrue(engage.x() + engage.width() <= tabs, engage + " runs under the page tabs at x=" + tabs);
     }
 }

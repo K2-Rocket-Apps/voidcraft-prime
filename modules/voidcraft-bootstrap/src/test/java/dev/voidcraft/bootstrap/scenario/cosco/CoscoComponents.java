@@ -6,6 +6,8 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules;
@@ -43,7 +45,7 @@ import java.util.Optional;
 
 /**
  * The USS Cosco's components, authored from the blocks her generator emits by the production
- * discovery rules — the same thirteen rule sets, in the same order, that {@code VoidcraftBootstrap}
+ * discovery rules — the same fourteen rule sets, in the same order, that {@code VoidcraftBootstrap}
  * registers — and registered in a production {@link ComponentRegistry} built on the same type catalog.
  *
  * <p>This is discovery's per-block half run over her whole raster at once; the incremental scan, its
@@ -69,6 +71,7 @@ final class CoscoComponents {
         HullCameraDiscoveryRules.registerInto(catalog);
         TurboliftDiscoveryRules.registerInto(catalog);
         GravityGeneratorDiscoveryRules.registerInto(catalog);
+        ComputerCoreDiscoveryRules.registerInto(catalog);
         ThrusterDiscoveryRules.registerInto(catalog);
         ShieldDiscoveryRules.registerInto(catalog);
         SensorDiscoveryRules.registerInto(catalog);
@@ -95,6 +98,7 @@ final class CoscoComponents {
         HullCameraTypes.registerInto(types);
         TurboliftTypes.registerInto(types);
         GravityGeneratorTypes.registerInto(types);
+        ComputerCoreTypes.registerInto(types);
         return types;
     }
 

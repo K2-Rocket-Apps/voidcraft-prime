@@ -232,6 +232,12 @@ public final class DisclosureMatrix {
         // armed. Two buckets: in the fight, or out of it. Which state, and why, are never disclosed.
         put(rows, KnowledgeField.COMBAT_STATUS, absent(), coarse(), coarse(), none(), 1,
                 COMBAT_STATUS_BUCKETS, 0, 0);
+
+        // ADR-0134: whether the contact's exterior shell may be sent, from the tier that classifies it. No role
+        // gate: it is what an optical and radar return resolves, like its size. The shell's resolution follows the
+        // contact's tier (16 cells at BETTER, 32 at DEEP), and it travels on its own channel, never as this field.
+        put(rows, KnowledgeField.HULL_SILHOUETTE, absent(), existence(), existence(), none(), 1,
+                0, 0, 0);
         return new DisclosureMatrix(rows);
     }
 

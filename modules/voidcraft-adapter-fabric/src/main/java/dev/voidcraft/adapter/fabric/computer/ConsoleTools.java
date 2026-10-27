@@ -1,0 +1,505 @@
+package dev.voidcraft.adapter.fabric.computer;
+
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.application.computer.ComputerTool;
+import dev.voidcraft.model.automation.EngagementRules;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.computer.LumenToolDescriptor;
+import dev.voidcraft.model.computer.LumenToolKind;
+import dev.voidcraft.model.computer.ToolSchema;
+import dev.voidcraft.model.firecontrol.AimMode;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSelector;
+import dev.voidcraft.model.firecontrol.FireMount;
+import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.json.JsonValue;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
+import dev.voidcraft.model.power.PowerFamily;
+import dev.voidcraft.model.power.PowerPriority;
+import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.viewscreen.ViewerRequest;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Set;
+
+/**
+ * The ship computer's console actions (ADR-0136 D5): each is exactly one registered command kind, or one console key,
+ * that a seated operator could already send by hand. None reaches an outcome no key can reach, and none carries
+ * authority: the seat's role, claims and lease decide every one.
+ *
+ * <p>Components are named the way the consoles name them — reactor 1, sensor array 2, tractor emitter T3, weapon slot
+ * 4 — in the order the consoles list them, so "the second reactor" means the same thing on the screen and to Lumen.
+ * Contacts are named by the seat's own per-observer token, which the contact tools report.
+ */
+public final class ConsoleTools {
+
+    private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
+
+    private ConsoleTools() {
+    }
+
+    /**
+     * Every console action, in the order a model is shown them.
+     *
+     * @return the tools
+     */
+    public static List<ComputerTool> all() {
+        List<ComputerTool> all = new java.util.ArrayList<>(consoles());
+        all.addAll(ComputerControlTools.all());
+        return List.copyOf(all);
+    }
+
+    private static List<ComputerTool> consoles() {
+        return List.of(
+                // --- Helm: flight and navigation ---
+                tool("helm_set_throttle", "Set the Helm throttle lever, which is forward thrust as a share of full"
+                        + " power. Takes effect through the ship's real engines; an autopilot keeps flying.",
+                        Set.of(CommandDomain.FLIGHT),
+                        ToolSchema.object().integer("percent", "throttle, 0 to 100 percent", 0, 100, true).build(),
+                        c -> submit(StationCommandKinds.HELM_SET_THROTTLE, CommandTarget.NONE,
+                                new CommandPayload.HelmThrottlePayload(integer(c, "percent") * 10, false))),
+                tool("helm_all_stop", "Press the Helm's ALL STOP: the ship brakes to a stop under her own thrust. It"
+                        + " also releases any autopilot course.", Set.of(CommandDomain.FLIGHT), ToolSchema.none(),
+                        c -> helmKey(HelmManeuvers.ALL_STOP.buttonId())),
+                tool("helm_emergency_stop", "Press the Helm's EMERGENCY STOP, the hardest stop the ship can make. Use"
+                        + " only when the crew asks for an emergency stop.", Set.of(CommandDomain.FLIGHT),
+                        ToolSchema.none(), c -> helmKey(HelmManeuvers.EMERGENCY_STOP.buttonId())),
+                tool("helm_power_distribution", "Move the Helm's power pips between engines, shields and weapons (12"
+                        + " pips in all; the other two families rebalance), or put all three back to balanced.",
+                        Set.of(CommandDomain.FLIGHT), ToolSchema.object()
+                                .choice("family", "which family to set, or balance", List.of("engines", "shields",
+                                        "weapons", "balance"), true)
+                                .integer("pips", "pips for that family, 2 to 8 (ignored for balance)", 2, 8, false)
+                                .build(),
+                        c -> {
+                            String family = string(c, "family");
+                            if (family.equals("balance")) {
+                                return submit(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, CommandTarget.NONE,
+                                        CommandPayload.PowerDistributionPayload.balance());
+                            }
+                            return submit(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, CommandTarget.NONE,
+                                    new CommandPayload.PowerDistributionPayload(Optional.of(PowerFamily.valueOf(
+                                            family.toUpperCase(Locale.ROOT))), optionalInteger(c, "pips")
+                                            .orElseThrow(() -> new IllegalArgumentException(
+                                                    "'pips' is needed for engines, shields or weapons"))));
+                        }),
+                tool("navigation_set_target", "Select which contact the Helm navigates to, by the contact token from"
+                        + " this station's own contact list (sensor_contacts), or clear it. APPROACH, FOLLOW and"
+                        + " ORBIT steer on this selection. When the crew name a ship (\"the drone\"), call"
+                        + " sensor_contacts first and use its token: the crew never know tokens.",
+                        Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
+                                .integer("contact_token", "the contact's token from this station's own list", 1,
+                                        Long.MAX_VALUE, false)
+                                .bool("clear", "true to clear the selection instead", false).build(),
+                        c -> {
+                            boolean clear = c.arguments().bool("clear").orElse(false);
+                            OptionalLong token = optionalLong(c, "contact_token");
+                            if (clear == token.isPresent()) {
+                                throw new IllegalArgumentException("give either 'contact_token' or 'clear': true");
+                            }
+                            return submit(StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
+                                    new CommandPayload.NavTargetPayload(token));
+                        }),
+                tool("autopilot_order", "Give the Helm's autopilot an order. off releases it; hold keeps station"
+                        + " where she is; cruise keeps going ahead; goto flies to world coordinates x y z; approach"
+                        + " closes to a standoff from the Helm's selected contact and stops; follow keeps that standoff"
+                        + " as it moves; orbit circles it. For approach, follow and orbit give contact_token (from"
+                        + " sensor_contacts) to steer on that contact in this one call, or leave it out to keep the"
+                        + " Helm's selected contact. The ship flies there under her own engines; progress is in"
+                        + " autopilot_status.",
+                        Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
+                                .choice("mode", "the order", List.of("off", "hold", "cruise", "goto", "approach",
+                                        "follow", "orbit"), true)
+                                .number("x", "goto: world X", -30_000_000, 30_000_000, false)
+                                .number("y", "goto: world Y", -20_000, 20_000, false)
+                                .number("z", "goto: world Z", -30_000_000, 30_000_000, false)
+                                .number("standoff_m", "approach/follow/orbit: hull-to-hull distance in metres",
+                                        AutopilotOrder.MIN_STANDOFF_METRES, AutopilotOrder.MAX_STANDOFF_METRES, false)
+                                .number("aspect_deg", "follow/orbit: bearing off the target, positive to port",
+                                        -180, 180, false)
+                                .integer("contact_token", "approach/follow/orbit: the contact's token from this"
+                                        + " station's own list; selects it for the Helm first", 1, Long.MAX_VALUE,
+                                        false)
+                                .build(),
+                        c -> {
+                            ConsoleActionTool.Plan order = submit(StationCommandKinds.NAV_SET_AUTOPILOT,
+                                    CommandTarget.NONE, new CommandPayload.AutopilotPayload(order(c)));
+                            OptionalLong token = optionalLong(c, "contact_token");
+                            if (token.isEmpty()) {
+                                return order;
+                            }
+                            String mode = c.arguments().string("mode").orElse("");
+                            if (!List.of("approach", "follow", "orbit").contains(mode)) {
+                                throw new IllegalArgumentException("'contact_token' goes with approach, follow or"
+                                        + " orbit");
+                            }
+                            // The Helm's selection first, then the order that steers on it: two key presses at
+                            // the Helm, one call for the model (ADR-0141 D6).
+                            return new ConsoleActionTool.Plan.Sequence(List.of(
+                                    (ConsoleActionTool.Plan.Submit) submit(StationCommandKinds.NAV_SET_TARGET,
+                                            CommandTarget.NONE, new CommandPayload.NavTargetPayload(token)),
+                                    (ConsoleActionTool.Plan.Submit) order));
+                        }),
+                // --- Tactical: weapons and shields ---
+                tool("weapons_designate", "Designate a contact for fire control by its token from this station's own"
+                        + " contact list, optionally aiming at one of its known subsystems. A lock follows from the"
+                        + " ship's sensors, not from this request.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                                .integer("contact_token", "the contact's token from this station's own list", 1,
+                                        Long.MAX_VALUE, true)
+                                .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
+                                        255, false).build(),
+                        c -> submit(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
+                                new CommandPayload.TargetSelectionPayload(longValue(c, "contact_token"),
+                                        optionalInteger(c, "subsystem_index").map(OptionalInt::of)
+                                                .orElse(OptionalInt.empty())))),
+                tool("weapons_release_designation", "Release this station's fire-control designation.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.none(),
+                        c -> submit(StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
+                                new CommandPayload.TargetReleasePayload())),
+                tool("weapons_fire", "Fire the ship's weapons exactly as the Tactical console's fire keys do."
+                        + " all_bearing fires every mount that bears; phasers, beams, spinal and torpedoes fire that"
+                        + " family; weapon_slot or launcher_slot fires one mount (slot needed). Aim at this station's"
+                        + " designation, along each mount's boresight, or designation when held else boresight. The"
+                        + " ship's own fire control decides every shot; each result is reported on the fire-result"
+                        + " channel and by recent_fire_results.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                                .choice("selector", "what to fire", List.of("all_bearing", "phasers", "beams",
+                                        "spinal", "torpedoes", "weapon_slot", "launcher_slot"), true)
+                                .integer("slot", "for weapon_slot or launcher_slot: the console's slot number", 1,
+                                        BankSelector.Mount.MAXIMUM_SLOT, false)
+                                .choice("aim", "where to aim", List.of("designation", "boresight",
+                                        "designation_or_boresight"), false).build(),
+                        c -> submit(StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, new CommandTarget.OnShip(c.ship()),
+                                new CommandPayload.BankFirePayload(selector(c), aim(c)))),
+                tool("point_defense_mode", "Set every point-defense mount to AUTO (engages incoming torpedoes) or"
+                        + " OFF.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                                .choice("mode", "the mode", List.of("auto", "off"), true).build(),
+                        c -> submit(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL, new CommandTarget.OnShip(c.ship()),
+                                new CommandPayload.PointDefenseModeRequestPayload(PointDefenseMode.valueOf(
+                                        string(c, "mode").toUpperCase(Locale.ROOT))))),
+                tool("engage_all", "Press the Tactical console's ENGAGE ALL (or DISENGAGE): the ship's own engagement"
+                        + " automation takes the Helm and Tactical and fights with the ship's real weapons until no"
+                        + " target is left. weapons_free fights everything not friendly; hostile only hostiles;"
+                        + " pursuit pursues this station's designation. Any manual Helm or Tactical control stands it"
+                        + " down. Its progress and why it stopped are in combat_status.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                                .choice("action", "engage or disengage", List.of("engage", "disengage"), true)
+                                .choice("rules", "what it may fight", List.of("weapons_free", "hostile", "pursuit"),
+                                        false).build(),
+                        c -> new ConsoleActionTool.Plan.Engage(string(c, "action").equals("engage"),
+                                EngagementRules.valueOf(c.arguments().string("rules").orElse("weapons_free")
+                                        .toUpperCase(Locale.ROOT)))),
+                tool("shields_power", "Raise (on) or lower (off) the ship's shields.", Set.of(CommandDomain.SHIELDS),
+                        ToolSchema.object().bool("on", "true to raise, false to lower", true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_SET_ENABLED, CommandTarget.NONE,
+                                new CommandPayload.ShieldEnabledPayload(c.arguments().bool("on").orElseThrow()))),
+                tool("shield_boost", "Boost one shield face (overcharge it to 130%) or return it to nominal. A boost"
+                        + " costs power and heat.", Set.of(CommandDomain.SHIELDS), ToolSchema.object()
+                                .choice("face", "the shield face", REGIONS, true)
+                                .bool("boost", "true to boost, false for nominal", true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_SET_OVERCHARGE, new CommandTarget.OnRegion(region(c)),
+                                new CommandPayload.ShieldOverchargePayload(c.arguments().bool("boost").orElseThrow()
+                                        ? 1300 : 1000))),
+                tool("shield_frequency", "Set one shield face's frequency in GHz (1.0 to 100.0). Matching an"
+                        + " attacker's weapon frequency is how a crew fights shield-breaking fire.",
+                        Set.of(CommandDomain.SHIELDS), ToolSchema.object()
+                                .choice("face", "the shield face", REGIONS, true)
+                                .number("ghz", "frequency in GHz", 1.0, 100.0, true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_SET_FREQUENCY, new CommandTarget.OnRegion(region(c)),
+                                new CommandPayload.ShieldFrequencyPayload((int) Math.round(number(c, "ghz") * 10)))),
+                tool("shield_colour", "Set the colour the ship's shield bubble shows.", Set.of(CommandDomain.SHIELDS),
+                        ToolSchema.object().choice("colour", "the colour", List.of("blue", "green", "amber",
+                                "violet"), true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_SET_COLOUR, CommandTarget.NONE,
+                                new CommandPayload.ShieldColourPayload(ShieldColour.valueOf(string(c, "colour")
+                                        .toUpperCase(Locale.ROOT))))),
+                // --- Operations / Tactical: tractor beams ---
+                tool("tractor_designate", "Designate a contact for this station's tractor beams by its token from"
+                        + " this station's own contact list. A designated beam needs a guiding lock on it.",
+                        Set.of(CommandDomain.TRACTOR), ToolSchema.object()
+                                .integer("contact_token", "the contact's token from this station's own list", 1,
+                                        Long.MAX_VALUE, true).build(),
+                        c -> submit(StationCommandKinds.TRACTOR_SELECT_TARGET, CommandTarget.NONE,
+                                new CommandPayload.TargetSelectionPayload(longValue(c, "contact_token"),
+                                        OptionalInt.empty()))),
+                tool("tractor_release_designation", "Release this station's tractor designation.",
+                        Set.of(CommandDomain.TRACTOR), ToolSchema.none(),
+                        c -> submit(StationCommandKinds.TRACTOR_RELEASE_TARGET, CommandTarget.NONE,
+                                new CommandPayload.TargetReleasePayload())),
+                tool("tractor_mode", "Command one tractor emitter (T1, T2, ... as the console numbers them): hold,"
+                        + " pull (reel in to 12 m), push, release, tow (hold at the tow length) or dock (to a hangar"
+                        + " bay). aim designated uses this station's tractor designation; boresight takes the first"
+                        + " hull along the emitter's axis. To retarget a held beam, release first. Whether the beam"
+                        + " latches (range, arc, shields, power, lock) is decided by the ship and reported by"
+                        + " tractor_status.", Set.of(CommandDomain.TRACTOR), ToolSchema.object()
+                                .integer("emitter", "the emitter's number, T1 = 1", 1, 8, true)
+                                .choice("mode", "the mode", List.of("hold", "pull", "push", "release", "tow",
+                                        "dock"), true)
+                                .choice("aim", "designated or boresight", List.of("designated", "boresight"), false)
+                                .build(),
+                        c -> {
+                            TractorMode mode = TractorMode.valueOf(string(c, "mode").toUpperCase(Locale.ROOT));
+                            TractorAim aim = c.arguments().string("aim")
+                                    .map(value -> TractorAim.valueOf(value.toUpperCase(Locale.ROOT)))
+                                    .orElse(mode == TractorMode.RELEASE ? TractorAim.BORESIGHT : TractorAim.DESIGNATED);
+                            return emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
+                                    StationCommandKinds.TRACTOR_SET_MODE, new CommandTarget.OnComponent(key),
+                                    new CommandPayload.TractorModePayload(mode, aim)))
+                                    .orElseGet(() -> refuse("This ship has no tractor emitter T"
+                                            + integer(c, "emitter") + "."));
+                        }),
+                tool("tractor_strength", "Set one tractor emitter's strength, 10 to 100 percent.",
+                        Set.of(CommandDomain.TRACTOR), ToolSchema.object()
+                                .integer("emitter", "the emitter's number, T1 = 1", 1, 8, true)
+                                .integer("percent", "strength percent", 10, 100, true).build(),
+                        c -> emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
+                                StationCommandKinds.TRACTOR_SET_STRENGTH, new CommandTarget.OnComponent(key),
+                                new CommandPayload.TractorStrengthPayload(integer(c, "percent") * 10, false)))
+                                .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter")
+                                        + "."))),
+                tool("tractor_length", "Set one tractor emitter's tow length in metres (the ship clamps it to her"
+                        + " standoff and the beam's range).", Set.of(CommandDomain.TRACTOR), ToolSchema.object()
+                                .integer("emitter", "the emitter's number, T1 = 1", 1, 8, true)
+                                .number("metres", "tow length in metres", 1, 300, true).build(),
+                        c -> emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
+                                StationCommandKinds.TRACTOR_SET_LENGTH, new CommandTarget.OnComponent(key),
+                                new CommandPayload.TractorLengthPayload((int) Math.round(number(c, "metres") * 10),
+                                        false)))
+                                .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter")
+                                        + "."))),
+                // --- Engineering: power ---
+                tool("reactor_command", "Command one reactor (1, 2, ... in the Engineering console's order): scram"
+                        + " (emergency shutdown), shutdown, restart, or flush_coolant.", Set.of(CommandDomain.POWER),
+                        ToolSchema.object()
+                                .integer("reactor", "the reactor's number, 1 first", 1, 64, true)
+                                .choice("command", "what to do", List.of("scram", "shutdown", "restart",
+                                        "flush_coolant"), true).build(),
+                        c -> reactor(c).<ConsoleActionTool.Plan>map(key -> switch (string(c, "command")) {
+                            case "scram" -> submit(StationCommandKinds.REACTOR_SCRAM,
+                                    new CommandTarget.OnComponent(key),
+                                    new CommandPayload.ReactorScramPayload());
+                            case "shutdown" -> submit(StationCommandKinds.REACTOR_SHUTDOWN,
+                                    new CommandTarget.OnComponent(key), new CommandPayload.ReactorShutdownPayload());
+                            case "restart" -> submit(StationCommandKinds.REACTOR_RESTART,
+                                    new CommandTarget.OnComponent(key), new CommandPayload.ReactorRestartPayload());
+                            default -> submit(StationCommandKinds.REACTOR_FLUSH_COOLANT,
+                                    new CommandTarget.OnComponent(key),
+                                    new CommandPayload.ReactorFlushCoolantPayload());
+                        }).orElseGet(() -> refuse("This ship has no reactor " + integer(c, "reactor") + "."))),
+                tool("reactor_set_output", "Set one reactor's output target in watts, or auto to let it follow"
+                        + " demand.", Set.of(CommandDomain.POWER), ToolSchema.object()
+                                .integer("reactor", "the reactor's number, 1 first", 1, 64, true)
+                                .integer("watts", "the target in watts (omit with auto)", 0, 100_000_000, false)
+                                .bool("auto", "true to follow demand", false).build(),
+                        c -> {
+                            boolean auto = c.arguments().bool("auto").orElse(false);
+                            Optional<Integer> watts = optionalInteger(c, "watts");
+                            if (auto == watts.isPresent()) {
+                                throw new IllegalArgumentException("give either 'watts' or 'auto': true");
+                            }
+                            return reactor(c).<ConsoleActionTool.Plan>map(key -> submit(
+                                    StationCommandKinds.REACTOR_SET_TARGET, new CommandTarget.OnComponent(key),
+                                    new CommandPayload.ReactorSetTargetPayload(auto ? -1 : watts.orElseThrow())))
+                                    .orElseGet(() -> refuse("This ship has no reactor " + integer(c, "reactor") + "."));
+                        }),
+                tool("shield_allocation", "Set how much priority one shield face has for power when there is not"
+                        + " enough for everything.", Set.of(CommandDomain.POWER), ToolSchema.object()
+                                .choice("face", "the shield face", REGIONS, true)
+                                .choice("priority", "its power priority", List.of("critical", "high", "normal", "low",
+                                        "shed"), true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_SET_ALLOCATION, new CommandTarget.OnRegion(region(c)),
+                                new CommandPayload.ShieldAllocationPayload(PowerPriority.valueOf(string(c, "priority")
+                                        .toUpperCase(Locale.ROOT))))),
+                // --- Science: sensors ---
+                tool("sensor_mode", "Set one sensor array's mode (1, 2, ... in the Science console's order): passive"
+                        + " (quiet, shorter), active (full) or focused (long, narrow, loud).",
+                        Set.of(CommandDomain.SENSORS), ToolSchema.object()
+                                .integer("array", "the array's number, 1 first", 1, 64, true)
+                                .choice("mode", "the mode", List.of("passive", "active", "focused"), true).build(),
+                        c -> {
+                            List<Long> arrays = c.status().sensorArrayComponentKeys(c.ship());
+                            int index = integer(c, "array");
+                            if (index > arrays.size()) {
+                                return refuse("This ship has no sensor array " + index + ".");
+                            }
+                            return submit(StationCommandKinds.SENSOR_SET_MODE,
+                                    new CommandTarget.OnComponent(new ComponentKey(arrays.get(index - 1))),
+                                    new CommandPayload.SensorModePayload(SensorMode.valueOf(string(c, "mode")
+                                            .toUpperCase(Locale.ROOT))));
+                        }),
+                // --- The main viewer ---
+                tool("viewscreen_view", "Change what the bridge's main viewscreen shows.",
+                        Set.of(CommandDomain.VIEWSCREEN), ToolSchema.object()
+                                .choice("view", "the view", List.of("forward", "aft", "port", "starboard", "up",
+                                        "down", "chase", "track_on", "track_off", "zoom_in", "zoom_out", "reset"), true)
+                                .build(),
+                        c -> submit(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW, CommandTarget.NONE,
+                                new CommandPayload.ViewerRequestPayload(viewer(string(c, "view"))))),
+                // --- The Captain's console claims ---
+                tool("claim_console", "As the Captain, take (or hand back) one console's controls for the Captain's"
+                        + " own seat, exactly as the chair's claim keys do. Only a Captain may claim, and never over"
+                        + " a control another crew member already claimed. (From the Computer Station or a link, use"
+                        + " computer_take_control instead.)", Set.of(CommandDomain.COMMAND),
+                        ToolSchema.object()
+                                .choice("console", "whose controls", List.of("helm", "tactical", "engineering",
+                                        "science", "operations", "damage_control"), true)
+                                .bool("take", "true to take, false to hand back", true).build(),
+                        c -> submit(StationCommandKinds.COMMAND_CLAIM_CONSOLE, CommandTarget.NONE,
+                                new CommandPayload.ConsoleClaimPayload(console(string(c, "console")),
+                                        c.arguments().bool("take").orElseThrow()))));
+    }
+
+    // -----------------------------------------------------------------
+
+    private static ComputerTool tool(String name, String description, Set<CommandDomain> domains, JsonValue.Obj schema,
+            ConsoleActionTool.Planner planner) {
+        return new ConsoleActionTool(new LumenToolDescriptor(name, description, LumenToolKind.ACTION, domains, true,
+                schema), planner);
+    }
+
+    private static ConsoleActionTool.Plan submit(dev.voidcraft.model.station.StationCommandKind kind,
+            CommandTarget target, CommandPayload payload) {
+        return new ConsoleActionTool.Plan.Submit(kind, target, payload);
+    }
+
+    /** A Helm maneuver key's command, as the key submits it, so it works from any seat holding FLIGHT. */
+    private static ConsoleActionTool.Plan helmKey(int buttonId) {
+        return submit(StationCommandKinds.HELM_SET_INTENT, CommandTarget.NONE,
+                new CommandPayload.HelmIntentPayload(HelmManeuvers.forButton(buttonId).orElseThrow()));
+    }
+
+    private static ConsoleActionTool.Plan refuse(String explanation) {
+        return new ConsoleActionTool.Plan.Refuse(explanation);
+    }
+
+    private static AutopilotOrder order(ConsoleActionTool.Context c) {
+        String mode = string(c, "mode");
+        double standoff = c.arguments().number("standoff_m").map(BigDecimal::doubleValue)
+                .orElse(AutopilotOrder.DEFAULT_STANDOFF_METRES);
+        double aspect = c.arguments().number("aspect_deg").map(BigDecimal::doubleValue).orElse(0.0);
+        return switch (mode) {
+            case "off" -> AutopilotOrder.OFF;
+            case "hold" -> AutopilotOrder.HOLD;
+            case "cruise" -> AutopilotOrder.CRUISE;
+            case "goto" -> {
+                Optional<BigDecimal> x = c.arguments().number("x");
+                Optional<BigDecimal> y = c.arguments().number("y");
+                Optional<BigDecimal> z = c.arguments().number("z");
+                if (x.isEmpty() || y.isEmpty() || z.isEmpty()) {
+                    throw new IllegalArgumentException("goto needs 'x', 'y' and 'z'");
+                }
+                yield AutopilotOrder.goTo(new WorldPoint(x.get().doubleValue(), y.get().doubleValue(),
+                        z.get().doubleValue()));
+            }
+            case "approach" -> AutopilotOrder.approach(standoff);
+            case "follow" -> aspect == 0.0 ? AutopilotOrder.follow(standoff) : AutopilotOrder.follow(standoff, aspect);
+            default -> AutopilotOrder.orbit(standoff, aspect);
+        };
+    }
+
+    private static BankSelector selector(ConsoleActionTool.Context c) {
+        String selector = string(c, "selector");
+        Optional<Integer> slot = optionalInteger(c, "slot");
+        return switch (selector) {
+            case "all_bearing" -> new BankSelector.AllBearing();
+            case "phasers" -> new BankSelector.Family(BankFamily.PHASER);
+            case "beams" -> new BankSelector.Family(BankFamily.BEAM);
+            case "spinal" -> new BankSelector.Family(BankFamily.SPINAL);
+            case "torpedoes" -> new BankSelector.Family(BankFamily.LAUNCHER);
+            case "weapon_slot" -> new BankSelector.Mount(FireMount.WEAPON, slot.orElseThrow(
+                    () -> new IllegalArgumentException("weapon_slot needs 'slot'")));
+            default -> new BankSelector.Mount(FireMount.LAUNCHER, slot.orElseThrow(
+                    () -> new IllegalArgumentException("launcher_slot needs 'slot'")));
+        };
+    }
+
+    private static AimMode aim(ConsoleActionTool.Context c) {
+        Optional<String> aim = c.arguments().string("aim");
+        if (aim.isPresent()) {
+            return AimMode.valueOf(aim.get().toUpperCase(Locale.ROOT));
+        }
+        // The console's own defaults: a torpedo needs a designation; every other key fires at the designation when
+        // there is one and along the boresight when not.
+        return string(c, "selector").equals("torpedoes") ? AimMode.DESIGNATION : AimMode.DESIGNATION_OR_BORESIGHT;
+    }
+
+    private static ShieldRegion region(ConsoleActionTool.Context c) {
+        return ShieldRegion.valueOf(string(c, "face").toUpperCase(Locale.ROOT));
+    }
+
+    private static Optional<ComponentKey> emitter(ConsoleActionTool.Context c) {
+        return c.status().tractorEmitterComponentKey(c.ship(), integer(c, "emitter")).map(ComponentKey::new);
+    }
+
+    private static Optional<ComponentKey> reactor(ConsoleActionTool.Context c) {
+        List<Long> reactors = c.status().reactorComponentKeys(c.ship());
+        int index = integer(c, "reactor");
+        return index > reactors.size() ? Optional.empty() : Optional.of(new ComponentKey(reactors.get(index - 1)));
+    }
+
+    private static ViewerRequest viewer(String view) {
+        return switch (view) {
+            case "forward" -> ViewerRequest.SHOW_FWD;
+            case "aft" -> ViewerRequest.SHOW_AFT;
+            case "port" -> ViewerRequest.SHOW_PORT;
+            case "starboard" -> ViewerRequest.SHOW_STBD;
+            case "up" -> ViewerRequest.SHOW_UP;
+            case "down" -> ViewerRequest.SHOW_DOWN;
+            case "chase" -> ViewerRequest.SHOW_CHASE;
+            default -> ViewerRequest.valueOf(view.toUpperCase(Locale.ROOT));
+        };
+    }
+
+    private static final Map<String, StationRole> CONSOLES = Map.of(
+            "helm", StationRoles.HELM,
+            "tactical", StationRoles.TACTICAL,
+            "engineering", StationRoles.ENGINEERING,
+            "science", StationRoles.SCIENCE,
+            "operations", StationRoles.OPERATIONS,
+            "damage_control", StationRoles.DAMAGE_CONTROL);
+
+    private static StationRole console(String name) {
+        return CONSOLES.get(name);
+    }
+
+    private static String string(ConsoleActionTool.Context c, String key) {
+        return c.arguments().string(key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
+    }
+
+    private static int integer(ConsoleActionTool.Context c, String key) {
+        return optionalInteger(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
+    }
+
+    private static Optional<Integer> optionalInteger(ConsoleActionTool.Context c, String key) {
+        return c.arguments().number(key).map(BigDecimal::intValueExact);
+    }
+
+    private static long longValue(ConsoleActionTool.Context c, String key) {
+        return optionalLong(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
+    }
+
+    private static OptionalLong optionalLong(ConsoleActionTool.Context c, String key) {
+        Optional<BigDecimal> value = c.arguments().number(key);
+        return value.isPresent() ? OptionalLong.of(value.get().longValueExact()) : OptionalLong.empty();
+    }
+
+    private static double number(ConsoleActionTool.Context c, String key) {
+        return c.arguments().number(key).map(BigDecimal::doubleValue)
+                .orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
+    }
+}

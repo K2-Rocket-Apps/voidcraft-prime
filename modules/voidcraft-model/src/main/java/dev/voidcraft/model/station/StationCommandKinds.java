@@ -114,6 +114,15 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Whether the ship's shield is raised at all. Tactical's, in the SHIELDS domain, and desired
+     * state: the crew asks for ON or OFF and a newer request supersedes an undrained older one.
+     * The whole ship has one bubble, so the target is the ship itself ({@link CommandTarget#NONE}).
+     */
+    public static final StationCommandKind SHIELD_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "shield.set_enabled", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * A weapon mount's fire request. Tactical's WEAPONS-domain action, alongside SHIELDS: losing
      * one of two fire requests is not the same as losing one of two throttle settings.
      */
@@ -199,6 +208,16 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
             "voidcraft", "tractor.set_mode", CommandDomain.TRACTOR,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Every tractor emitter's commanded mode at once (ADR-0119 Amendment 1): the Operations console's master Hold,
+     * Pull, Push, Tow, Dock and Release. The server decides which emitters are in position to take part. Desired
+     * state on the commanding ship, like the one-emitter kind it widens: a newer master order supersedes an
+     * undrained older one.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE_ALL = new StationCommandKind(
+            "voidcraft", "tractor.set_mode_all", CommandDomain.TRACTOR,
             CommandDisposition.DESIRED_STATE);
 
     /**
@@ -299,6 +318,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRACTOR_RELEASE_TARGET = new StationCommandKind(
             "voidcraft", "tractor.release_target", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * The Captain taking or handing back a console's controls (ADR-0132): one claim per call, every domain of the
+     * named console's role the Captain lacks, all or none. COMMAND domain, so only a role holding it can ask.
+     */
+    public static final StationCommandKind COMMAND_CLAIM_CONSOLE = new StationCommandKind(
+            "voidcraft", "command.claim_console", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -325,6 +351,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_FREQUENCY,
                 SHIELD_SET_REINFORCEMENT,
                 SHIELD_SET_COLOUR,
+                SHIELD_SET_ENABLED,
                 WEAPON_REQUEST_FIRE,
                 LAUNCHER_REQUEST_LAUNCH,
                 POINT_DEFENSE_SET_MODE,
@@ -345,6 +372,8 @@ public final class StationCommandKinds {
                 TRACTOR_SET_LENGTH,
                 WEAPON_SET_ENGAGE_ALL,
                 HELM_SET_POWER_DISTRIBUTION,
-                TARGETING_SET_TRACKS);
+                TARGETING_SET_TRACKS,
+                COMMAND_CLAIM_CONSOLE,
+                TRACTOR_SET_MODE_ALL);
     }
 }

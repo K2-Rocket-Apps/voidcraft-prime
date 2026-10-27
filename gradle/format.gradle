@@ -166,6 +166,10 @@ def scannedPaths = [
     "verification/issue-424-asset-pipeline/capture.sh",
     "verification/issue-424-asset-pipeline/BeamMountPreview.java.txt",
     "verification/issue-424-asset-pipeline/test_asset_pipeline.py",
+    // Issue #494's authored witness and records; framebuffer PNGs and raw logs remain evidence.
+    "verification/issue-494-large-hulls/README.md",
+    "verification/issue-494-large-hulls/REVIEW.md",
+    "verification/issue-494-large-hulls/LargeHullWitness.java.txt",
     // The block render audit, on the same footing: prose, a capture script, a layout script, and a
     // harness this repository authors. Its output is attached to pull requests, not committed.
     "verification/block-render-audit/README.md",
@@ -183,6 +187,12 @@ def scannedPaths = [
     // figure in this README is printed by a test that runs on every build rather than pasted from
     // a run someone has to be trusted about. Just the README, this repository's own prose.
     "verification/issue-187-beam-vfx-followups/README.md",
+    "verification/solo-shuttle/SoloPilot.java.txt",
+    "verification/solo-shuttle/README.md",
+    "verification/halcyon-fighter-flight/README.md",
+    "verification/halcyon-fighter-flight/run.py",
+    "verification/halcyon-fighter-flight/judge.py",
+    "verification/halcyon-fighter-flight/FighterPilot.java.txt",
     "verification/issue-5-vs-lifecycle/build.gradle",
     "verification/issue-5-vs-lifecycle/settings.gradle",
     "verification/issue-5-vs-lifecycle/gradle.properties",

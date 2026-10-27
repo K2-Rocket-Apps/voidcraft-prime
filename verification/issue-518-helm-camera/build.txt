@@ -1,0 +1,497 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+
+> Task :compileClientJava
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\.gradle\loom-cache\remapped_mods\loom_mappings_1_20_1_layered_hash_2198_v2\org\valkyrienskies\valkyrienskies-120-fabric\2.4.11\valkyrienskies-120-fabric-2.4.11.jar(/org/joml/primitives/AABBd.class): warning: [classfile] MethodParameters attribute introduced in version 52.0 class files is ignored in version 46.0 class files
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\GameRendererGravityMixin.java:40: warning: Unable to locate method mapping for @At(INVOKE.<target>) 'Lcom/mojang/blaze3d/systems/RenderSystem;setInverseViewRotationMatrix(Lorg/joml/Matrix3f;)V'
+    @Inject(method = "renderLevel",
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\mixin\ClientLevelShipAnimateTickMixin.java:30: warning: Cannot find target for @Shadow method in net.minecraft.client.multiplayer.ClientLevel
+    @Shadow(remap = false)
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\RenderSystemAccessor.java:19: warning: Unable to locate obfuscation mapping for @Accessor target shaderLightDirections
+    @Accessor("shaderLightDirections")
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:26: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                            ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:42: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                    pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:36: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:38: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:40: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:42: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:44: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:46: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:48: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:50: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:52: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\TacticalPlotView.java:79: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(() -> {
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\hud\TacticalOverlayView.java:147: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(draw);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\model\StaticMeshModel.java:84: warning: [deprecation] LOCATION_BLOCKS in TextureAtlas has been deprecated
+        return sprites.apply(new Material(TextureAtlas.LOCATION_BLOCKS, new ResourceLocation(texture)));
+                                                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\propulsion\ThrusterPlumeRenderer.java:194: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                if (level.hasChunkAt(rawCell)) {
+                         ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\sensor\ScienceHud.java:154: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+            graphics.drawManaged(DRAW_PLOT);
+                    ^
+20 warnings
+
+> Task :processClientResources UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+> Task :jar
+> Task :clientClasses
+> Task :compileTestJava UP-TO-DATE
+> Task :processIncludeJars UP-TO-DATE
+> Task :sourcesJar
+> Task :voidcraft-build-tools:compileJava UP-TO-DATE
+> Task :voidcraft-build-tools:processResources NO-SOURCE
+> Task :voidcraft-build-tools:classes UP-TO-DATE
+> Task :checkAdapterConformanceEvidence UP-TO-DATE
+
+> Task :checkArchitectureBytecode
+# bytecode-boundary-check report
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+classRoots: 10
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\client
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-adapter-fake\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-application\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-contract\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-diagnostics\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-domain\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-model\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-persistence\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-replication\classes\java\main
+violations: 0
+elapsedMillis: 11306
+CLEAN: no module boundary violations in compiled classes.
+
+> Task :remapSourcesJar
+org.cadixdev.mercury.shadow.org.eclipse.jdt.core.compiler.InvalidInputException: Invalid_Character_Constant
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.processSingleQuotes(Scanner.java:2031)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.getNextToken0(Scanner.java:1689)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner$VanguardScanner.getNextToken(Scanner.java:4743)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.disambiguaterecordWithLookAhead(Scanner.java:5302)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.disambiguatedRestrictedIdentifierrecord(Scanner.java:5263)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.internalScanIdentifierOrKeyword(Scanner.java:3721)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.scanIdentifierOrKeyword(Scanner.java:3268)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.getNextToken0(Scanner.java:1902)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.Scanner.getNextToken(Scanner.java:1419)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.AbstractCommentParser.readToken(AbstractCommentParser.java:3186)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.AbstractCommentParser.parseParam(AbstractCommentParser.java:940)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.DocCommentParser.parseTag(DocCommentParser.java:825)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.internal.compiler.parser.AbstractCommentParser.commentParse(AbstractCommentParser.java:286)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.DocCommentParser.parse(DocCommentParser.java:80)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.DocCommentParser.parse(DocCommentParser.java:66)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.ASTConverter.createComment(ASTConverter.java:4679)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.ASTConverter.buildCommentsTable(ASTConverter.java:507)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.ASTConverter.convert(ASTConverter.java:1497)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.CompilationUnitResolver.resolve(CompilationUnitResolver.java:1136)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.CompilationUnitResolver.resolve(CompilationUnitResolver.java:739)
+	at org.cadixdev.mercury.shadow.org.eclipse.jdt.core.dom.ASTParser.createASTs(ASTParser.java:1049)
+	at org.cadixdev.mercury.Mercury.run(Mercury.java:243)
+	at org.cadixdev.mercury.Mercury.rewrite(Mercury.java:198)
+	at net.fabricmc.loom.task.service.SourceRemapperService.remapSourcesJar(SourceRemapperService.java:112)
+	at net.fabricmc.loom.task.RemapSourcesJarTask$RemapSourcesAction.execute(RemapSourcesJarTask.java:90)
+	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
+	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:100)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:62)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:59)
+	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$0(DefaultWorkerExecutor.java:174)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:194)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:127)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:169)
+	at org.gradle.internal.Factories$1.create(Factories.java:31)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:132)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:164)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:133)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+> Task :checkArchitectureSources
+# boundary-rule-check report
+label: voidcraft-modules
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules
+modules: 14
+sourceFiles: 3422
+resourceFiles: 450
+sourceLines: 589651
+references: 58568
+violations: 0
+elapsedMillis: 5712
+CLEAN: no module boundary violations.
+
+> Task :checkArchitecture
+
+> Task :checkCommandChairs FAILED
+conn_seat: lower 296 quads, upper 100 quads
+command_chair: lower 303 quads, upper 100 quads
+FAIL: conn_seat/asset.json differs from the design
+FAIL: conn_seat_back/asset.json differs from the design
+FAIL: command_chair/asset.json differs from the design
+FAIL: command_chair_back/asset.json differs from the design
+The chairs in art/blockbench are not what scripts/chair_design.py draws: run python3 scripts/render-command-chairs.py, then python3 scripts/asset_pipeline.py export.
+
+> Task :remapJar
+
+> Task :testAssetPipeline
+test_adjacent_open_east_surface_cannot_hide_east_face (test_asset_pipeline.AssetPipelineTest.test_adjacent_open_east_surface_cannot_hide_east_face) ... ok
+test_blockbench_5_editor_defaults_can_round_trip (test_asset_pipeline.AssetPipelineTest.test_blockbench_5_editor_defaults_can_round_trip) ... ok
+test_box_uv_change_cannot_be_silently_ignored (test_asset_pipeline.AssetPipelineTest.test_box_uv_change_cannot_be_silently_ignored) ... ok
+test_closed_three_cube_union_hides_face_without_middle_outward_face (test_asset_pipeline.AssetPipelineTest.test_closed_three_cube_union_hides_face_without_middle_outward_face) ... ok
+test_embedded_texture_cannot_override_external_png_unnoticed (test_asset_pipeline.AssetPipelineTest.test_embedded_texture_cannot_override_external_png_unnoticed) ... ok
+test_explicit_null_facings_is_rejected_but_scalar_omission_is_valid (test_asset_pipeline.AssetPipelineTest.test_explicit_null_facings_is_rejected_but_scalar_omission_is_valid) ... ok
+test_faceless_cube_is_rejected_before_it_can_occlude_visible_geometry (test_asset_pipeline.AssetPipelineTest.test_faceless_cube_is_rejected_before_it_can_occlude_visible_geometry) ... ok
+test_incremental_export_does_not_rewrite_unchanged_assets (test_asset_pipeline.AssetPipelineTest.test_incremental_export_does_not_rewrite_unchanged_assets) ... ok
+test_inflated_geometry_cannot_be_silently_ignored (test_asset_pipeline.AssetPipelineTest.test_inflated_geometry_cannot_be_silently_ignored) ... ok
+test_kit_boundary_faces_and_budget (test_asset_pipeline.AssetPipelineTest.test_kit_boundary_faces_and_budget) ... ok
+test_kit_budget_is_bounded_integer_and_enforced (test_asset_pipeline.AssetPipelineTest.test_kit_budget_is_bounded_integer_and_enforced) ... ok
+test_kit_complete_directional_condition_lattice (test_asset_pipeline.AssetPipelineTest.test_kit_complete_directional_condition_lattice) ... ok
+test_kit_covered_faces_must_be_omitted (test_asset_pipeline.AssetPipelineTest.test_kit_covered_faces_must_be_omitted) ... ok
+test_kit_empty_or_null_faces_cannot_export_zero_quads (test_asset_pipeline.AssetPipelineTest.test_kit_empty_or_null_faces_cannot_export_zero_quads) ... ok
+test_kit_generated_metrics_are_owned_and_verified (test_asset_pipeline.AssetPipelineTest.test_kit_generated_metrics_are_owned_and_verified) ... ok
+test_kit_invalid_source_values_report_asset_error (test_asset_pipeline.AssetPipelineTest.test_kit_invalid_source_values_report_asset_error) ... ok
+test_kit_missing_wrong_and_interior_cullface_rejected (test_asset_pipeline.AssetPipelineTest.test_kit_missing_wrong_and_interior_cullface_rejected) ... ok
+test_kit_one_face_slab_still_exports (test_asset_pipeline.AssetPipelineTest.test_kit_one_face_slab_still_exports) ... ok
+test_kit_resolution_scales_uvs_and_rejects_texture_drift (test_asset_pipeline.AssetPipelineTest.test_kit_resolution_scales_uvs_and_rejects_texture_drift) ... ok
+test_kit_scalar_states_variants_and_offline_item (test_asset_pipeline.AssetPipelineTest.test_kit_scalar_states_variants_and_offline_item) ... ok
+test_kit_selector_types_duplicates_and_rotations_rejected (test_asset_pipeline.AssetPipelineTest.test_kit_selector_types_duplicates_and_rotations_rejected) ... ok
+test_kit_self_hidden_union_and_partial_exposure (test_asset_pipeline.AssetPipelineTest.test_kit_self_hidden_union_and_partial_exposure) ... ok
+test_kit_source_only_has_no_block_or_item_registration (test_asset_pipeline.AssetPipelineTest.test_kit_source_only_has_no_block_or_item_registration) ... ok
+test_kit_uv_and_material_resolution_metadata_drift_rejected (test_asset_pipeline.AssetPipelineTest.test_kit_uv_and_material_resolution_metadata_drift_rejected) ... ok
+test_legacy_manifest_still_requires_six_facings (test_asset_pipeline.AssetPipelineTest.test_legacy_manifest_still_requires_six_facings) ... ok
+test_malformed_editor_objects_report_asset_error (test_asset_pipeline.AssetPipelineTest.test_malformed_editor_objects_report_asset_error) ... ok
+test_missing_material_reference_is_rejected (test_asset_pipeline.AssetPipelineTest.test_missing_material_reference_is_rejected) ... ok
+test_missing_texture_is_rejected (test_asset_pipeline.AssetPipelineTest.test_missing_texture_is_rejected) ... ok
+test_new_asset_source_is_discovered_without_code_changes (test_asset_pipeline.AssetPipelineTest.test_new_asset_source_is_discovered_without_code_changes) ... ok
+test_occlusion_proof_work_is_bounded_and_failure_precedes_writes (test_asset_pipeline.AssetPipelineTest.test_occlusion_proof_work_is_bounded_and_failure_precedes_writes) ... ok
+test_out_of_bounds_element_is_rejected (test_asset_pipeline.AssetPipelineTest.test_out_of_bounds_element_is_rejected) ... ok
+test_out_of_range_uv_is_rejected (test_asset_pipeline.AssetPipelineTest.test_out_of_range_uv_is_rejected) ... ok
+test_png_without_pixel_data_is_rejected (test_asset_pipeline.AssetPipelineTest.test_png_without_pixel_data_is_rejected) ... ok
+test_removed_source_leaves_detectable_and_cleanable_exports (test_asset_pipeline.AssetPipelineTest.test_removed_source_leaves_detectable_and_cleanable_exports) ... ok
+test_second_export_is_byte_identical (test_asset_pipeline.AssetPipelineTest.test_second_export_is_byte_identical) ... ok
+test_shared_variant_texture_does_not_duplicate_memory_within_model (test_asset_pipeline.AssetPipelineTest.test_shared_variant_texture_does_not_duplicate_memory_within_model) ... ok
+test_stale_export_is_rejected (test_asset_pipeline.AssetPipelineTest.test_stale_export_is_rejected) ... ok
+test_two_sources_cannot_claim_same_output (test_asset_pipeline.AssetPipelineTest.test_two_sources_cannot_claim_same_output) ... ok
+test_unrecognized_manifest_field_is_rejected (test_asset_pipeline.AssetPipelineTest.test_unrecognized_manifest_field_is_rejected) ... ok
+test_wrong_facing_is_rejected (test_asset_pipeline.AssetPipelineTest.test_wrong_facing_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 1.020s
+
+OK
+
+> Task :testMeshGeometry
+test_bowtie_vertex_two_boxes_touching_at_one_point (test_mesh_geometry.MeshGeometryTests.test_bowtie_vertex_two_boxes_touching_at_one_point) ... ok
+test_box_quantization_and_exact_outward_boundary_culling (test_mesh_geometry.MeshGeometryTests.test_box_quantization_and_exact_outward_boundary_culling) ... ok
+test_closed_frame_folded_coplanar_lip_overlap (test_mesh_geometry.MeshGeometryTests.test_closed_frame_folded_coplanar_lip_overlap) ... ok
+test_closed_topology_folded_shell_intersection_and_t_junction (test_mesh_geometry.MeshGeometryTests.test_closed_topology_folded_shell_intersection_and_t_junction) ... ok
+test_disconnected_and_nested_shells (test_mesh_geometry.MeshGeometryTests.test_disconnected_and_nested_shells) ... ok
+test_duplicate_face_unused_vertex_and_bad_indices (test_mesh_geometry.MeshGeometryTests.test_duplicate_face_unused_vertex_and_bad_indices) ... ok
+test_exact_rational_triangle_intersection_and_coplanar_overlap (test_mesh_geometry.MeshGeometryTests.test_exact_rational_triangle_intersection_and_coplanar_overlap) ... ok
+test_hard_face_limit_before_geometry_work (test_mesh_geometry.MeshGeometryTests.test_hard_face_limit_before_geometry_work) ... ok
+test_maximum_budget_uv_seamed_closed_shell_bounded_pair_work (test_mesh_geometry.MeshGeometryTests.test_maximum_budget_uv_seamed_closed_shell_bounded_pair_work) ... ok
+test_missing_edge_same_direction_edge_and_inward_shell (test_mesh_geometry.MeshGeometryTests.test_missing_edge_same_direction_edge_and_inward_shell) ... ok
+test_nonfinite_off_grid_out_of_bounds_and_invalid_budget (test_mesh_geometry.MeshGeometryTests.test_nonfinite_off_grid_out_of_bounds_and_invalid_budget) ... ok
+test_nonplanar_concave_crossed_and_zero_faces (test_mesh_geometry.MeshGeometryTests.test_nonplanar_concave_crossed_and_zero_faces) ... ok
+test_real_recessed_tapered_bell_and_through_hole_frame (test_mesh_geometry.MeshGeometryTests.test_real_recessed_tapered_bell_and_through_hole_frame) ... ok
+test_triangle_faces_and_exact_grid_fraction (test_mesh_geometry.MeshGeometryTests.test_triangle_faces_and_exact_grid_fraction) ... ok
+test_uv_seams_weld_coordinates_without_changing_source_indices (test_mesh_geometry.MeshGeometryTests.test_uv_seams_weld_coordinates_without_changing_source_indices) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.288s
+
+OK
+
+> Task :checkForceEvidence
+# Issue #11 force/torque/backend evidence check
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-11-force-backends\evidence
+findings: 0
+CLEAN: the committed Issue #11 force evidence satisfies every check.
+
+> Task :checkFormat FAILED
+# format-check report
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime
+paths: modules, build-tools/src, scripts, gradle, docs, .github, verification/issue-4-bootstrap, verification/issue-5-vs-lifecycle/src, verification/issue-5-vs-lifecycle/scripts, verification/issue-5-vs-lifecycle/review, verification/issue-5-vs-lifecycle/README.md, verification/issue-6-ship-api/review, verification/issue-6-ship-api/README.md, verification/issue-7-ship-adapters/README.md, verification/issue-7-ship-adapters/src, verification/issue-7-ship-adapters/scripts, verification/issue-7-ship-adapters/build.gradle, verification/issue-7-ship-adapters/settings.gradle, verification/issue-7-ship-adapters/gradle.properties, verification/issue-8-ship-identity/README.md, verification/issue-8-ship-identity/src, verification/issue-8-ship-identity/scripts, verification/issue-8-ship-identity/build.gradle, verification/issue-8-ship-identity/settings.gradle, verification/issue-8-ship-identity/gradle.properties, verification/issue-11-force-backends/README.md, verification/issue-11-force-backends/review, verification/issue-11-force-backends/src, verification/issue-11-force-backends/scripts, verification/issue-11-force-backends/build.gradle, verification/issue-11-force-backends/settings.gradle, verification/issue-11-force-backends/gradle.properties, verification/issue-14-power-topology/README.md, verification/issue-14-power-topology/review, verification/issue-20-shield-regions/README.md, verification/issue-20-shield-regions/review, verification/issue-12-propulsion-allocation/README.md, verification/issue-12-propulsion-allocation/review, verification/issue-13-helm-flight/README.md, verification/issue-13-helm-flight/review, verification/issue-16-power-allocation/README.md, verification/issue-16-power-allocation/review, verification/issue-18-station-protocol/README.md, verification/issue-18-station-protocol/review, verification/issue-23-damage-pipeline/README.md, verification/issue-23-damage-pipeline/review, verification/issue-24-damage-engine/README.md, verification/issue-24-damage-engine/review, verification/issue-22-shield-frequency/README.md, verification/issue-22-shield-frequency/review, verification/issue-22-shield-feedback-renderer/README.md, verification/issue-22-shield-feedback-renderer/review, verification/issue-37-space-architecture/README.md, verification/issue-37-space-architecture/review, verification/issue-34-sensor-knowledge/README.md, verification/issue-34-sensor-knowledge/review, verification/issue-35-sensor-targeting/README.md, verification/issue-36-locks-ewar/README.md, verification/issue-36-locks-ewar/review, verification/issue-144-fabric-pins/README.md, verification/issue-36-follow-up-decoys-and-jamming/README.md, verification/issue-31-vertical-slice/README.md, verification/issue-110-bridge-readout-channel/README.md, verification/issue-110-bridge-readout-channel/review, verification/issue-27-compartment-topology/README.md, verification/issue-27-compartment-topology/review, verification/issue-28-compartment-topology/README.md, verification/issue-28-compartment-topology/review, verification/issue-19-bridge-vertical-slice/physical-binding/README.md, verification/issue-19-bridge-vertical-slice/physical-binding/review, verification/issue-26-guided-weapons-point-defense/README.md, verification/issue-26-guided-weapons-point-defense/scripts, verification/issue-163-lock-ui/README.md, verification/issue-163-lock-ui/capture.sh, verification/issue-163-lock-ui/LockPreview.java.txt, verification/issue-163-lock-ui/TacticalPreview.java.txt, verification/issue-162-tactical-console/README.md, verification/issue-162-tactical-console/capture.sh, verification/issue-162-tactical-console/TacticalConsolePreview.java.txt, verification/issue-164-tactical-plot/README.md, verification/issue-164-tactical-plot/capture.sh, verification/issue-164-tactical-plot/ContactPlotPreview.java.txt, verification/issue-216-tactical-overlay/README.md, verification/issue-216-tactical-overlay/capture.sh, verification/issue-216-tactical-overlay/OverlayPreview.java.txt, verification/issue-126-repair-assets/README.md, verification/issue-126-repair-assets/capture.sh, verification/issue-126-repair-assets/RepairAssetPreview.java.txt, art/blockbench/beam_mount, verification/issue-424-asset-pipeline/README.md, verification/issue-424-asset-pipeline/capture.sh, verification/issue-424-asset-pipeline/BeamMountPreview.java.txt, verification/issue-424-asset-pipeline/test_asset_pipeline.py, verification/issue-494-large-hulls/README.md, verification/issue-494-large-hulls/REVIEW.md, verification/issue-494-large-hulls/LargeHullWitness.java.txt, verification/block-render-audit/README.md, verification/block-render-audit/capture.sh, verification/block-render-audit/compose.py, verification/block-render-audit/BlockRenderAudit.java.txt, verification/issue-134-layered-hull/README.md, verification/issue-134-layered-hull/capture.sh, verification/issue-134-layered-hull/HullPreview.java.txt, verification/issue-134-layered-hull/generate-assets.py, verification/issue-156-point-defense-presentation/README.md, verification/issue-156-point-defense-presentation/capture.sh, verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt, verification/issue-187-beam-vfx-followups/README.md, verification/issue-5-vs-lifecycle/build.gradle, verification/issue-5-vs-lifecycle/settings.gradle, verification/issue-5-vs-lifecycle/gradle.properties, verification/issue-415-taller-space/README.md, verification/issue-415-taller-space/phase-b, build.gradle, settings.gradle, gradle.properties, gradlew, .gitattributes, AGENTS.md, CONTRIBUTING.md, README.md, VISION.md
+findings: 38
+
+.gitattributes:1: CRLF_LINE_ENDING file contains a carriage return
+gradle/verification-metadata.xml:1: CRLF_LINE_ENDING file contains a carriage return
+verification/block-render-audit/BlockRenderAudit.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/block-render-audit/compose.py:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-126-repair-assets/RepairAssetPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-134-layered-hull/HullPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-134-layered-hull/generate-assets.py:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-156-point-defense-presentation/PointDefensePreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-162-tactical-console/TacticalConsolePreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-163-lock-ui/LockPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-163-lock-ui/TacticalPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-164-tactical-plot/ContactPlotPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-216-tactical-overlay/OverlayPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/bytecode-boundary.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/client-only-entries.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/client-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/dedicated-server-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/environment.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/format-check.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/fresh-clone-build.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/gate-failure-experiments.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/performance-baseline.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/source-boundary.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/linux-x86_64-jdk17/test-summary.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-4-bootstrap/evidence/runner-isolation-probe.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/blueprint-ceiling.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/dedicated-server-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-content-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-discovery-assertions.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-discovery-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-realization-assertions.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-realization-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-taller-live-assertions.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-taller-live-smoke.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-415-taller-space/phase-b/space-taller-migration.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-424-asset-pipeline/BeamMountPreview.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-424-asset-pipeline/test_asset_pipeline.py:1: CRLF_LINE_ENDING file contains a carriage return
+verification/issue-494-large-hulls/LargeHullWitness.java.txt:1: CRLF_LINE_ENDING file contains a carriage return
+
+> Task :checkIdentityPersistenceEvidence
+# Issue #8 ship identity restart evidence check
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-8-ship-identity\evidence
+findings: 0
+CLEAN: the committed Issue #8 identity restart evidence satisfies every check.
+
+> Task :checkLifecycleEvidence
+# Issue #5 lifecycle evidence check
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-5-vs-lifecycle\evidence
+findings: 0
+CLEAN: the committed Issue #5 evidence satisfies every check.
+
+> Task :checkWeaponCombatEvidence
+# Issue #25 weapon combat evidence check
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-25-weapon-combat\evidence
+findings: 0
+CLEAN: the committed Issue #25 weapon combat evidence satisfies every check.
+
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test
+> Task :jacocoTestReport
+> Task :validateAccessWidener NO-SOURCE
+
+> Task :verifyClientOnlyPackaging
+verifyClientOnlyPackaging: 1475 client-only entries are kept off the server.
+
+> Task :verifySelectedPins
+verifySelectedPins: 7 pinned coordinates resolved exactly.
+
+> Task :writeResolutionManifest
+writeResolutionManifest: wrote classpath manifests to C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\reports\dependency-matrix
+
+> Task :voidcraft-adapter-fake:sourcesJar
+> Task :voidcraft-adapter-fake:assemble
+> Task :voidcraft-adapter-fake:compileTestJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:processTestResources NO-SOURCE
+> Task :voidcraft-adapter-fake:testClasses UP-TO-DATE
+> Task :voidcraft-adapter-fake:test
+> Task :voidcraft-adapter-fake:jacocoTestReport
+> Task :voidcraft-adapter-fake:check
+> Task :voidcraft-adapter-fake:build
+> Task :voidcraft-application:sourcesJar
+> Task :assemble
+> Task :voidcraft-application:assemble
+> Task :voidcraft-application:compileTestJava
+> Task :voidcraft-application:processTestResources NO-SOURCE
+> Task :voidcraft-application:testClasses
+> Task :voidcraft-application:test
+> Task :voidcraft-application:jacocoTestReport
+> Task :voidcraft-application:check
+> Task :voidcraft-application:build
+> Task :voidcraft-build-tools:jar
+> Task :voidcraft-build-tools:sourcesJar
+> Task :voidcraft-build-tools:assemble
+> Task :voidcraft-build-tools:compileTestJava
+> Task :voidcraft-build-tools:processTestResources NO-SOURCE
+> Task :voidcraft-build-tools:testClasses
+> Task :voidcraft-build-tools:test
+> Task :voidcraft-build-tools:jacocoTestCoverageVerification
+> Task :voidcraft-build-tools:jacocoTestReport
+> Task :voidcraft-build-tools:check
+> Task :voidcraft-build-tools:build
+> Task :voidcraft-contract:sourcesJar
+> Task :voidcraft-contract:assemble
+> Task :voidcraft-contract:compileTestJava
+> Task :voidcraft-contract:processTestResources NO-SOURCE
+> Task :voidcraft-contract:testClasses
+> Task :voidcraft-contract:test
+> Task :voidcraft-contract:jacocoTestReport
+> Task :voidcraft-contract:check
+> Task :voidcraft-contract:build
+> Task :voidcraft-diagnostics:sourcesJar
+> Task :voidcraft-diagnostics:assemble
+> Task :voidcraft-diagnostics:compileTestJava
+> Task :voidcraft-diagnostics:processTestResources NO-SOURCE
+> Task :voidcraft-diagnostics:testClasses
+> Task :voidcraft-diagnostics:test
+> Task :voidcraft-diagnostics:jacocoTestReport
+> Task :voidcraft-diagnostics:check
+> Task :voidcraft-diagnostics:build
+> Task :voidcraft-domain:sourcesJar
+> Task :voidcraft-domain:assemble
+> Task :voidcraft-domain:compileTestJava
+> Task :voidcraft-domain:processTestResources NO-SOURCE
+> Task :voidcraft-domain:testClasses
+> Task :voidcraft-domain:test
+> Task :voidcraft-domain:jacocoTestReport
+> Task :voidcraft-domain:check
+> Task :voidcraft-domain:build
+> Task :voidcraft-model:sourcesJar
+> Task :voidcraft-model:assemble
+> Task :voidcraft-model:compileTestJava
+> Task :voidcraft-model:processTestResources NO-SOURCE
+> Task :voidcraft-model:testClasses
+> Task :voidcraft-model:test
+> Task :voidcraft-model:jacocoTestReport
+> Task :voidcraft-model:check
+> Task :voidcraft-model:build
+> Task :voidcraft-persistence:sourcesJar
+> Task :voidcraft-persistence:assemble
+> Task :voidcraft-persistence:compileTestJava
+> Task :voidcraft-persistence:processTestResources
+> Task :voidcraft-persistence:testClasses
+> Task :voidcraft-persistence:test
+> Task :voidcraft-persistence:jacocoTestReport
+> Task :voidcraft-persistence:check
+> Task :voidcraft-persistence:build
+> Task :voidcraft-replication:sourcesJar
+> Task :voidcraft-replication:assemble
+> Task :voidcraft-replication:compileTestJava
+> Task :voidcraft-replication:processTestResources NO-SOURCE
+> Task :voidcraft-replication:testClasses
+> Task :voidcraft-replication:test
+> Task :voidcraft-replication:jacocoTestReport
+> Task :voidcraft-replication:check
+> Task :voidcraft-replication:build
+
+[Incubating] Problems report is available at: file:///C:/Users/kihi2024/.codex/worktrees/5084/voidcraft-prime/build/reports/problems/problems-report.html
+
+FAILURE: Build completed with 2 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':checkCommandChairs'.
+> Process 'command 'python3'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':checkFormat'.
+> Process 'command 'C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot\bin\java.exe'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.12/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+BUILD FAILED in 10m 55s
+82 actionable tasks: 58 executed, 24 up-to-date

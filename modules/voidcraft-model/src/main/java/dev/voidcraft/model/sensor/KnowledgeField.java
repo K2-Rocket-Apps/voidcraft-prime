@@ -102,5 +102,14 @@ public enum KnowledgeField {
      * classification scan up, like whether it carries weapons. Appended last so every ordinal a
      * contact payload already carries keeps its meaning.
      */
-    COMBAT_STATUS
+    COMBAT_STATUS,
+
+    /**
+     * Whether the contact's exterior shape may be sent to this observer (ADR-0134, milestone M-E): an existence
+     * flag from a classification scan up, the gate on the {@code voidcraft:hull_silhouette} channel. The shape itself
+     * is never a contact field: it is an exterior-only voxel shell, sent once per change on that channel, coarse
+     * (16 cells along the longest axis) at {@code BETTER} and finer (32) at {@code DEEP}. Appended last, as
+     * {@link #COMBAT_STATUS} was.
+     */
+    HULL_SILHOUETTE
 }

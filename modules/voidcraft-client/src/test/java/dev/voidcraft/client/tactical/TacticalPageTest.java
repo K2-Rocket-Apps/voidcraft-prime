@@ -13,19 +13,20 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Issue #272 (ADR-0071), with the tractor page moved to Operations (ADR-0119): the Tactical pages are Sections,
- * Plot and Banks, in that order and back to Sections; a page appended to {@link TacticalPage} joins that cycle with
- * no other change to the selector.
+ * Plot and Banks, and since plan Phase 4b Target, in that order and back to Sections; a page appended to
+ * {@link TacticalPage} joins that cycle with no other change to the selector.
  */
 class TacticalPageTest {
 
     @Test
-    @DisplayName("the pages are Sections, Plot and Banks, then back to Sections")
+    @DisplayName("the pages are Sections, Plot, Banks and Target, then back to Sections")
     void theSelectorStepsInOrder() {
-        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS),
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET),
                 List.of(TacticalPage.values()), "the pages in the order the selector shows them");
         assertEquals(TacticalPage.PLOT, TacticalPage.SECTIONS.next());
         assertEquals(TacticalPage.BANKS, TacticalPage.PLOT.next());
-        assertEquals(TacticalPage.SECTIONS, TacticalPage.BANKS.next());
+        assertEquals(TacticalPage.TARGET, TacticalPage.BANKS.next());
+        assertEquals(TacticalPage.SECTIONS, TacticalPage.TARGET.next());
     }
 
     @Test

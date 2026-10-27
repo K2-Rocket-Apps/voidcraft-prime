@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.hangar.HangarConsoleTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
@@ -114,7 +115,8 @@ public final class HangarScenario implements ScenarioDefinition {
                 HangarConsoleTypes.CONSOLE, TenderHull.BAYS.size(),
                 PowerTypes.GENERATOR, 2,
                 AtmosphereTypes.DOOR, TenderHull.POD_HATCH.size(),
-                TractorTypes.EMITTER, 1);
+                TractorTypes.EMITTER, 1,
+                ComputerCoreTypes.CORE, 1);
     }
 
     private static BlockRegion padAround(ScenarioRun run, int minX, int maxX, int minZ, int maxZ) {

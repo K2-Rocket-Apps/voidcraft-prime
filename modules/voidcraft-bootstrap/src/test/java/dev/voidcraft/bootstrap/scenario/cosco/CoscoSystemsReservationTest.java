@@ -33,7 +33,7 @@ class CoscoSystemsReservationTest {
     private static final Set<CoscoLayout.ReservationKind> INTERIOR = EnumSet.of(CoscoLayout.ReservationKind.CONSOLE,
             CoscoLayout.ReservationKind.WARP_CORE, CoscoLayout.ReservationKind.REACTOR_CORE,
             CoscoLayout.ReservationKind.SHIELD_GENERATOR, CoscoLayout.ReservationKind.LIFE_SUPPORT,
-            CoscoLayout.ReservationKind.GRAVITY_GENERATOR);
+            CoscoLayout.ReservationKind.GRAVITY_GENERATOR, CoscoLayout.ReservationKind.COMPUTER_CORE);
 
     private static final Set<CoscoLayout.ReservationKind> EXTERIOR = EnumSet.of(CoscoLayout.ReservationKind.PHASER,
             CoscoLayout.ReservationKind.POINT_DEFENSE, CoscoLayout.ReservationKind.TORPEDO_LAUNCHER,
@@ -106,7 +106,7 @@ class CoscoSystemsReservationTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(HullProfile.class)
-    void bothBridgesHaveTheirSixConsolesAndAViewer(HullProfile profile) {
+    void bothBridgesHaveTheirSixConsolesAViewerAndAComputerStation(HullProfile profile) {
         HullExpectations expect = HullExpectations.of(profile);
         CoscoLayout layout = CoscoRaster.of(profile).hull.layout();
         Map<String, Set<String>> roles = new HashMap<>();
@@ -114,10 +114,11 @@ class CoscoSystemsReservationTest {
             roles.computeIfAbsent(r.group(), g -> new TreeSet<>()).add(r.label());
             assertTrue(r.facing().isPresent() && r.access().isPresent(), r.label() + " faces its operator");
         }
-        Set<String> seven = new TreeSet<>(List.of("HELM", "TACTICAL", "CAPTAIN", "SCIENCE", "DAMAGE_CONTROL",
-                "ENGINEERING", "VIEWSCREEN"));
+        // Seven until the Lumen computer fit-out gave each bridge a Computer Station (ADR-0136 D3).
+        Set<String> eight = new TreeSet<>(List.of("HELM", "TACTICAL", "CAPTAIN", "SCIENCE", "DAMAGE_CONTROL",
+                "ENGINEERING", "VIEWSCREEN", "COMPUTER"));
         assertEquals(2, roles.size(), "a main and a battle bridge: " + roles.keySet());
-        roles.forEach((bridge, found) -> assertEquals(seven, found, bridge + "'s consoles"));
+        roles.forEach((bridge, found) -> assertEquals(eight, found, bridge + "'s consoles"));
     }
 
     @ParameterizedTest(name = "{0}")

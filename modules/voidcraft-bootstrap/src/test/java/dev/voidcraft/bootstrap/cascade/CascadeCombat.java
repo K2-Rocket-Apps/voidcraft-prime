@@ -51,6 +51,7 @@ import dev.voidcraft.domain.station.ReactorShutdownHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
+import dev.voidcraft.domain.station.ShieldEnabledHandler;
 import dev.voidcraft.domain.station.ShieldFrequencyHandler;
 import dev.voidcraft.domain.station.ShieldOverchargeHandler;
 import dev.voidcraft.domain.station.ShieldReinforcementHandler;
@@ -276,7 +277,7 @@ final class CascadeCombat {
         // player. Issue #31's CascadeClients waived this; the engagement does not.
         protocol = new StationProtocol(
                 stations, StationPolicy.standard(), StationPermissions.standard(), harness.world.proximity());
-        helmLeases = new HelmLeaseBridge(harness.helmCommands, StationRoles.HELM);
+        helmLeases = new HelmLeaseBridge(harness.helmCommands, HelmLeaseBridge.PILOT_ROLES);
         protocol.addLeaseListener(helmLeases);
         pointDefense = new PointDefenseSystem(
                 harness.registry, harness.allocation, harness.projectiles, harness.world.state());
@@ -308,6 +309,7 @@ final class CascadeCombat {
         bus.register(new ShieldFrequencyHandler(harness.shieldPower));
         bus.register(new ShieldReinforcementHandler(harness.shieldPower));
         bus.register(new ShieldColourHandler(harness.shieldPower));
+        bus.register(new ShieldEnabledHandler(harness.shieldPower));
         bus.register(new WeaponFireHandler(harness.registry, harness.weapons));
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));
@@ -346,6 +348,8 @@ final class CascadeCombat {
                 harness.registry, tractors, ObserverDirectory.ofLedger(harness.knowledge)));
         bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
         bus.register(new dev.voidcraft.domain.station.TractorLengthHandler(harness.registry, tractors));
+        bus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
+                tractors, ObserverDirectory.ofLedger(harness.knowledge)));
         bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
                 new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.
@@ -358,6 +362,8 @@ final class CascadeCombat {
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));
+        dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
+                dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();
         stationDriver = new StationTickDriver(protocol, bus);
         harness.world.lifecycle().addLifecycleListener(stationDriver);

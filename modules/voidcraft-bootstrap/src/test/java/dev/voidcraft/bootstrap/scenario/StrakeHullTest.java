@@ -32,8 +32,11 @@ import org.junit.jupiter.api.Test;
  */
 class StrakeHullTest {
 
-    /** Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes. */
-    static final int BLOCKS = 10_782;
+    /**
+     * Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes: 10,782 until the Lumen
+     * computer fit-out added her computer core and Computer Station (ADR-0136).
+     */
+    static final int BLOCKS = 10_784;
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -73,6 +76,7 @@ class StrakeHullTest {
         indexed(loads, "inner_door", StrakeHull.INNER_DOOR);
         indexed(loads, "life_support", StrakeHull.LIFE_SUPPORT);
         indexed(loads, "gravity", StrakeHull.GRAVITY_GENERATORS);
+        loads.put("computer_core", StrakeHull.COMPUTER_CORE);
         indexed(loads, "main", StrakeHull.MAIN_ENGINES);
         indexed(loads, "retro", StrakeHull.RETRO_ENGINES);
         indexed(loads, "lift", StrakeHull.LIFT_ENGINES);
@@ -150,7 +154,8 @@ class StrakeHullTest {
     void everyExteriorMountLooksOutIntoOpenSpace() {
         Map<BlockCell, Blueprint.Placement> blocks = HULL.blocks();
         Set<String> outward = Set.of("main_engine", "lift_engine", "thruster", "phaser_array", "beam_mount",
-                "tractor_emitter", "hull_camera", "pointdefense_mount", "search_array", "survey_array");
+                "launcher_mount", "tractor_emitter", "hull_camera", "pointdefense_mount", "search_array",
+                "survey_array");
         List<String> buried = new ArrayList<>();
         for (Map.Entry<BlockCell, Blueprint.Placement> entry : blocks.entrySet()) {
             Blueprint.Placement placed = entry.getValue();
@@ -165,6 +170,16 @@ class StrakeHullTest {
             if (blocks.containsKey(ahead)) {
                 buried.add(placed.type().path() + "@" + cell + " facing " + facing
                         + " into " + blocks.get(ahead).type());
+            }
+            if (Set.of("phaser_array", "beam_mount", "launcher_mount").contains(placed.type().path())) {
+                for (int metres = 2; metres <= 128; metres++) {
+                    BlockCell ray = new BlockCell(cell.x() + facing.stepX() * metres,
+                            cell.y() + facing.stepY() * metres, cell.z() + facing.stepZ() * metres);
+                    if (blocks.containsKey(ray)) {
+                        buried.add(placed.type().path() + "@" + cell + " hits own hull at " + ray);
+                        break;
+                    }
+                }
             }
         }
         assertTrue(buried.isEmpty(),

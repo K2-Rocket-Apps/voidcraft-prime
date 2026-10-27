@@ -41,15 +41,34 @@ public final class StationRoles {
      */
     public static final StationRole OPERATIONS = new StationRole("voidcraft", "operations");
 
+    /**
+     * The Conn (ADR-0130): the one seat of a single-seat ship, holding every command domain so one person can
+     * fly, fight and run her through the ordinary station pipeline. It is a role like any other — one station,
+     * one session, one lease, one sensor observer — not a bypass: every command it sends still passes every
+     * stage of the bus, and every outcome is still decided by the domain's own handler.
+     */
+    public static final StationRole CONN = new StationRole("voidcraft", "conn");
+
+    /**
+     * The Computer Station (ADR-0136 D3): the ship computer's own console. It holds {@link CommandDomain#COMMAND} and
+     * {@link CommandDomain#VIEWSCREEN} — the Captain's whole-ship systems view and alert overview, the shared viewer,
+     * and shipwide announcements — and nothing that flies, fights, routes power or works a beam. It is not a takeover
+     * role: it acts on another console only by a yielding claim on a console nobody attends (ADR-0137), which gives way
+     * to any crew member who sits down there and to the Captain's own claims.
+     */
+    public static final StationRole COMPUTER = new StationRole("voidcraft", "computer");
+
     private StationRoles() {
     }
 
     /**
      * The built-in roles, in bridge order.
      *
-     * @return the six roles Issue #18 ships, and the viewer's console ADR-0078 adds
+     * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119), the
+     *     single-seat Conn (ADR-0130) and the Computer Station (ADR-0136)
      */
     public static List<StationRole> builtIn() {
-        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS);
+        return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN,
+                COMPUTER);
     }
 }

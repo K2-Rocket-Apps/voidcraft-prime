@@ -35,6 +35,13 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
             it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
         }
+        // ADR-0126: each space visual layer can be turned off by name, so a before-and-after picture and a
+        // frame-time comparison can be taken from one build.
+        for (String layer : ["cubeBodies", "backdrop", "sunlight", "motes"]) {
+            if ("off".equalsIgnoreCase(System.getProperty("voidcraft.space." + layer, ""))) {
+                it.jvmArgs("-Dvoidcraft.space." + layer + "=off")
+            }
+        }
         // Task #54: keep a scenario's whole surveyed arena force-loaded rather than narrowing it to the ground
         // its ships stand on, forwarded by name so the two can be measured against each other, and so a ship
         // that ever falls where the arena was let go can be told apart from one that falls for another reason.
@@ -78,6 +85,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String runJfr = System.getProperty("voidcraft.runJfr")
         if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
             it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
+        }
+        // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
+        // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.
+        String runGcLog = System.getProperty("voidcraft.runGcLog")
+        if (runGcLog != null && runGcLog.matches("[A-Za-z0-9_./-]{1,200}\\.log")) {
+            it.jvmArgs("-Xlog:gc*:file=" + runGcLog + ":time,uptime")
         }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {

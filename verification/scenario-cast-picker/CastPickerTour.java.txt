@@ -1,0 +1,255 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0138's cast picker. It lives in {@code verification/scenario-cast-picker/} as a
+ * {@code .java.txt}; {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It acts as a player: it types the bare {@code /voidcraftdev scenario tow}, photographs the cast picker that
+ * opens, clicks the Tower dropdown open and photographs its list, clicks the Endeavour in it, reads back the
+ * server's own record of the choice, presses Launch, and reads the start's reply; then it stops the tow, opens the
+ * dogfight's picker, opens its Opponent list, and presses Cancel; and it types a cast naming a ship no role offers.
+ * Clicks are the calls a mouse makes on the open screen ({@code mouseClicked}); the server decides everything.
+ */
+public final class CastPickerTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/cast-picker-tour");
+    private static final String TAG = "CASTTOUR";
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static int stage;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int retries;
+    private static volatile boolean listening;
+
+    private CastPickerTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CastPickerTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                }
+            }
+        });
+    }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void add(String label, int delayTicks, Runnable action) {
+        STEPS.add(new Step(label, delayTicks, action));
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        if (stage == 0) {
+            createWorld(client);
+        } else if (stage == 1) {
+            join(client);
+        } else if (stage == 2 && stepIndex < STEPS.size()) {
+            Step step = STEPS.get(stepIndex++);
+            LOGGER.info("{} step {}", TAG, step.label());
+            try {
+                step.action().run();
+                retries = 0;
+            } catch (NotYet notYet) {
+                // A screen the server opens a few ticks late, after a busy tick: ask again, up to ten seconds.
+                if (++retries <= 20) {
+                    stepIndex--;
+                    waitTicks = 10;
+                    return;
+                }
+                LOGGER.error("{} FAILED at {}: {}", TAG, step.label(), notYet.getMessage());
+                stage = 3;
+                return;
+            } catch (RuntimeException failed) {
+                LOGGER.error("{} FAILED at {}: {}", TAG, step.label(), failed.toString());
+                stage = 3;
+                return;
+            }
+            waitTicks = step.delayTicks();
+            if (stepIndex == STEPS.size()) {
+                LOGGER.info("{} DONE", TAG);
+                stage = 3;
+            }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("scenario-cast-picker",
+                new LevelSettings("scenario-cast-picker", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(136L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        stage = 1;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        listening = true;
+        plan(client);
+        stage = 2;
+        waitTicks = 60;
+    }
+
+    private static void plan(Minecraft client) {
+        add("open the tow's picker", 40, () -> command(client, "voidcraftdev scenario tow"));
+        add("the tow's picker is open", 10, () -> {
+            requireScreen(client, "ScenarioCastScreen");
+            ScenarioCastMenu menu = menu(client);
+            StringBuilder roles = new StringBuilder();
+            for (ScenarioCastMenu.Role role : menu.roles()) {
+                roles.append(" ").append(role.id()).append("=").append(role.options().size());
+            }
+            LOGGER.info("{} PICKER tow title={} roles{}", TAG, menu.title(), roles);
+            grab(client, "01-cast-picker-tow");
+        });
+        add("open the Tower list", 10, () -> click(client, dropdown(client, 0)));
+        add("photograph the Tower list", 10, () -> {
+            HoloDropdown tower = dropdown(client, 0);
+            LOGGER.info("{} LIST tower open={}", TAG, tower.isOpen());
+            grab(client, "02-tower-list-open");
+        });
+        add("choose the Endeavour", 30, () -> {
+            HoloDropdown tower = dropdown(client, 0);
+            // The list opens under its key: the second row is two key-heights below the key's top.
+            double x = tower.getX() + tower.getWidth() / 2.0;
+            double y = tower.getY() + 2.5 * tower.getHeight();
+            client.screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        });
+        add("the server holds the choice", 10, () -> {
+            LOGGER.info("{} CHOSEN tower local={} server={} message={}", TAG, dropdown(client, 0).selected(),
+                    menu(client).selected(0), dropdown(client, 0).getMessage().getString());
+            grab(client, "03-tower-endeavour");
+        });
+        add("press Launch", 200, () -> click(client, button(client, "Launch")));
+        add("photograph the tow being built", 600, () -> grab(client, "04-tow-launched"));
+        add("stop the tow", 100, () -> command(client, "voidcraftdev scenario stop"));
+        add("open the dogfight's picker", 40, () -> command(client, "voidcraftdev scenario dogfight"));
+        add("the dogfight's picker is open", 10, () -> {
+            requireScreen(client, "ScenarioCastScreen");
+            LOGGER.info("{} PICKER dogfight title={} roles={}", TAG, menu(client).title(), menu(client).roles().size());
+            grab(client, "05-cast-picker-dogfight");
+        });
+        add("open the Opponent list", 10, () -> click(client, dropdown(client, 1)));
+        add("photograph the Opponent list", 10, () -> {
+            LOGGER.info("{} LIST opponent open={}", TAG, dropdown(client, 1).isOpen());
+            grab(client, "06-opponent-list-open");
+        });
+        add("close the list", 10, () -> client.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+        add("press Cancel", 40, () -> {
+            LOGGER.info("{} LIST opponent open after Escape={} screen={}", TAG, dropdown(client, 1).isOpen(),
+                    client.screen.getClass().getSimpleName());
+            click(client, button(client, "Cancel"));
+        });
+        add("nothing started", 40, () -> {
+            LOGGER.info("{} AFTER CANCEL screen={}", TAG, client.screen == null ? "none"
+                    : client.screen.getClass().getSimpleName());
+            command(client, "voidcraftdev scenario status");
+        });
+        add("a typed cast with a ship no role offers", 40,
+                () -> command(client, "voidcraftdev scenario dogfight cast fighter=strake opponent=bogus"));
+    }
+
+    private static void requireScreen(Minecraft client, String name) {
+        String open = client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+        if (!name.equals(open)) {
+            throw new NotYet("expected " + name + ", found " + open);
+        }
+    }
+
+    /** A step whose precondition the server has not met yet; it is tried again. */
+    private static final class NotYet extends RuntimeException {
+        NotYet(String message) {
+            super(message);
+        }
+    }
+
+    private static ScenarioCastMenu menu(Minecraft client) {
+        return (ScenarioCastMenu) client.player.containerMenu;
+    }
+
+    private static HoloDropdown dropdown(Minecraft client, int index) {
+        List<HoloDropdown> found = new ArrayList<>();
+        for (var child : client.screen.children()) {
+            if (child instanceof HoloDropdown dropdown) {
+                found.add(dropdown);
+            }
+        }
+        return found.get(index);
+    }
+
+    private static AbstractWidget button(Minecraft client, String label) {
+        for (var child : client.screen.children()) {
+            if (child instanceof HoloButton key && key.getMessage().getString().equals(label)) {
+                return key;
+            }
+        }
+        throw new IllegalStateException("no " + label + " key on " + client.screen.getClass().getSimpleName());
+    }
+
+    private static void click(Minecraft client, AbstractWidget widget) {
+        client.screen.mouseClicked(widget.getX() + widget.getWidth() / 2.0, widget.getY() + widget.getHeight() / 2.0,
+                GLFW.GLFW_MOUSE_BUTTON_LEFT);
+    }
+
+    private static void command(Minecraft client, String text) {
+        LOGGER.info("{} /{}", TAG, text);
+        client.player.connection.sendCommand(text);
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

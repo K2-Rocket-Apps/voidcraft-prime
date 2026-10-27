@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
+import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
 
 /**
  * The client's one live {@link ThrusterPlumeEffects} store and its own tick clock, mirroring
@@ -15,8 +16,10 @@ import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 public final class ThrusterPlumeClientState {
 
     private static final ThrusterPlumeEffects EFFECTS = new ThrusterPlumeEffects();
+    private static final ThrusterTrailHistory TRAILS = new ThrusterTrailHistory();
 
     private static long clientTick;
+    private static Object observedLevel;
 
     private ThrusterPlumeClientState() {
     }
@@ -28,6 +31,32 @@ public final class ThrusterPlumeClientState {
      */
     public static ThrusterPlumeEffects effects() {
         return EFFECTS;
+    }
+
+    public static ThrusterTrailHistory trails() {
+        return TRAILS;
+    }
+
+    /** Dimension changes do not fire connection callbacks; compare the actual level instance. */
+    public static void observeLevel(Object level) {
+        if (level != observedLevel) {
+            reset();
+            observedLevel = level;
+        }
+    }
+
+    /** A nested view may read the primary world's presentation, never replace its lifetime. */
+    public static boolean beginRender(Object level, boolean secondary) {
+        if (secondary) {
+            return level != null && level == observedLevel;
+        }
+        observeLevel(level);
+        return level != null;
+    }
+
+    /** Called on the client thread when model resources reload; live authority is retained. */
+    public static void resourceReloaded() {
+        TRAILS.clear();
     }
 
     /**
@@ -53,5 +82,7 @@ public final class ThrusterPlumeClientState {
      */
     public static void reset() {
         EFFECTS.clear();
+        TRAILS.clear();
+        observedLevel = null;
     }
 }

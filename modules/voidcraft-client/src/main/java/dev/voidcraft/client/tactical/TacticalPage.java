@@ -20,7 +20,13 @@ public enum TacticalPage {
     PLOT("voidcraft.tactical.page.plot"),
 
     /** The weapon banks (Issue #272): a FIRE key per bank, the whole-ship keys and the mount list. */
-    BANKS("voidcraft.tactical.page.banks");
+    BANKS("voidcraft.tactical.page.banks"),
+
+    /**
+     * The designated target as a turning hologram (plan Phase 4b, Tactical v3): its disclosed exterior shell once one
+     * was sent (ADR-0134), its class shape until then, beside the target's read-out and lock.
+     */
+    TARGET("voidcraft.tactical.page.target");
 
     /** A page tab's tooltip (ADR-0119): the page's name ({@code %1$s}) and the number key that chooses it. */
     public static final String TAB_TOOLTIP_KEY = "voidcraft.tactical.page.tab.tooltip";

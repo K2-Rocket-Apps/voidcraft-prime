@@ -80,16 +80,35 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.scenario.DevSettingsNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
+        dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();
+        // Issue #526: the Voidcraft key on the title screen and the pause menu, which opens the Voidcraft menu: Lumen's
+        // setup, before any world, and the client's accessibility switches and controls.
+        dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuRegistrations.registerAll();
         // Issue #37: the sky the server projects for this player in the space dimension.
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
         // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.
         dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer.registerAll();
+        // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
+        dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
+        dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();
+        dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass.registerAll();
+        dev.voidcraft.adapter.fabric.client.space.SpaceMotesRenderer.registerAll();
         net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen::new);
         ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the

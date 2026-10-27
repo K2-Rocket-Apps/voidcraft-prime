@@ -64,6 +64,12 @@ public final class ProductionMaterialCatalog {
         MaterialProfile hull = inert("hull_plate", 12, 5, 12);
         registerVoidcraft(catalog, "hull_plate", hull);
         registerVoidcraft(catalog, "hull_plating", hull);
+        registerVoidcraft(catalog, "hull_slope", hull);
+        registerVoidcraft(catalog, "hull_slope_inverted", hull);
+        // Canopy glass is the hull's weak skin: a beam that a plate stops goes through it.
+        MaterialProfile canopy = inert("canopy_glass", 6, 3, 6);
+        registerVoidcraft(catalog, "canopy_glass", canopy);
+        registerVoidcraft(catalog, "canopy_slope", canopy);
         registerVoidcraft(catalog, "belt_armor", inert("belt_armor", 40, 12, 40));
         registerVoidcraft(catalog, "spall_liner", inert("spall_liner", 6, 2, 0));
         registerVoidcraft(catalog, "structural_rib", inert("structural_rib", 20, 4, 8));
@@ -198,6 +204,12 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
+        // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it
+        // damaged and still running rather than taking it straight from whole to gone; enough hits destroy it, and
+        // with it the ship's computer.
+        catalog.register(new BlockTypeId("voidcraft", "computer_core"), inert("computer_core", 100, 1, 0));
+        // A Computer Station is a bridge console like any other.
+        catalog.register(new BlockTypeId("voidcraft", "computer_station"), system);
     }
 
     private static void register(

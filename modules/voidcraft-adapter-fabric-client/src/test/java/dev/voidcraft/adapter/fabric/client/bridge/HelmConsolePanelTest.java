@@ -152,6 +152,20 @@ class HelmConsolePanelTest {
     }
 
     @Test
+    void fighterAssistsAreReportedInFullOnEitherPage() {
+        HelmConsoleView fighter = HelmConsolePresentation.viewOf(true, HelmStatus.UNDER_CONTROL, true,
+                0, 0, 20, Optional.of(new ShipAttitude(0, 0, 0)), Optional.empty(),
+                0, 0, 5_000_000, 1000, new ActuatorExclusionSummary(0, 0, 0, 0, 0, 0),
+                22, 0, 0, false, false, false, false, true, true, true,
+                Optional.of(control("Pilot")), 0, HelmNavReadings.NONE);
+        for (HelmConsolePanel.Page page : HelmConsolePanel.Page.values()) {
+            Recorder surface = render(fighter, page, DEFAULT_ACCESSIBILITY);
+            assertTrue(surface.text().contains("Assists: STAB DAMP SUPPORT"), surface.text().toString());
+            assertTrue(surface.clipped.isEmpty(), "fighter assist labels fit: " + surface.clipped);
+        }
+    }
+
+    @Test
     @DisplayName("at its fullest every line stays inside its own column and the panel, cut short if it must be")
     void theFullestConsoleStaysInsideItsColumns() {
         for (HelmConsolePanel.Page page : HelmConsolePanel.Page.values()) {
