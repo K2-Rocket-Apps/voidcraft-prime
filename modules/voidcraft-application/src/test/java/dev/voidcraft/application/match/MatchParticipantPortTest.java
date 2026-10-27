@@ -16,6 +16,9 @@ class MatchParticipantPortTest {
             @Override public Optional<String> holdGameMode(UUID id, String mode) { return Optional.empty(); }
             @Override public boolean restoreGameMode(UUID id) { return false; }
             @Override public Optional<String> gameMode(UUID id) { return Optional.empty(); }
+            @Override public boolean holdInventory(UUID id, java.util.List<KitItem> kit) { return false; }
+            @Override public boolean restoreInventory(UUID id) { return true; }
+            @Override public boolean issueKitItems(UUID id, java.util.List<KitItem> items) { return false; }
         };
         assertFalse(port.name(player).contains("31903190"), "names must not smuggle private IDs into results");
     }

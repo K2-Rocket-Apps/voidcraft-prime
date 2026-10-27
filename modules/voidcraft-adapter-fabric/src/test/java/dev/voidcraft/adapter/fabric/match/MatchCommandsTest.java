@@ -73,6 +73,21 @@ class MatchCommandsTest {
     }
 
     @Test
+    void crewIsAPlayersOwnCommandAndNamesOnlyASeat() {
+        CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+        MatchCommands.registerCrew(dispatcher, Optional::empty);
+        // The console is no player: it has no seat to ask for, whatever its level.
+        assertTrue(dispatcher.parse("crew role helm", source(4)).getContext().getNodes().isEmpty());
+        assertTrue(dispatcher.parse("crew", source(4)).getContext().getNodes().isEmpty());
+        // A seat is one word: there is no argument through which a client could name a ship, a side or a player.
+        com.mojang.brigadier.tree.CommandNode<CommandSourceStack> role = dispatcher.getRoot().getChild("crew")
+                .getChild("role");
+        assertEquals(1, role.getChildren().size());
+        assertEquals("seat", role.getChildren().iterator().next().getName());
+        assertTrue(role.getChildren().iterator().next().getChildren().isEmpty());
+    }
+
+    @Test
     void anUnavailableRuntimeIsAFailureNotACrash() throws Exception {
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         MatchCommands.register(dispatcher, Optional::empty);

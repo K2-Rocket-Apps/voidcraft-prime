@@ -2,9 +2,13 @@ package dev.voidcraft.adapter.fabric.match;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.voidcraft.application.match.MatchControl;
 import dev.voidcraft.application.match.MatchRefusedException;
+import dev.voidcraft.application.match.MatchRole;
+import net.minecraft.commands.SharedSuggestionProvider;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -83,17 +87,48 @@ public final class MatchCommands {
                                         IntegerArgumentType.getInteger(context, "count")))))));
     }
 
+    /**
+     * Registers {@code /crew} and {@code /crew role <seat>} (Issue #316): every player's own command, at no operator
+     * level. It names only the seat asked for; who asks is the command's own player, never a name the client typed, and
+     * the runtime decides whether the seat is theirs, rate-limits the request and names why it refuses one.
+     *
+     * @param dispatcher the server's dispatcher
+     * @param control the runtime, or empty while none is composed
+     */
+    public static void registerCrew(CommandDispatcher<CommandSourceStack> dispatcher,
+            Supplier<java.util.Optional<MatchControl>> control) {
+        Objects.requireNonNull(dispatcher, "dispatcher");
+        Objects.requireNonNull(control, "control");
+        dispatcher.register(Commands.literal("crew")
+                .requires(CommandSourceStack::isPlayer)
+                .executes(context -> run(context, control,
+                        match -> match.post(context.getSource().getPlayerOrException().getUUID())))
+                .then(Commands.literal("role")
+                        .then(Commands.argument("seat", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        java.util.Arrays.stream(MatchRole.values()).map(MatchRole::id), builder))
+                                .executes(context -> run(context, control, match -> match.requestRole(
+                                        context.getSource().getPlayerOrException().getUUID(),
+                                        StringArgumentType.getString(context, "seat")))))));
+    }
+
     private static int start(CommandContext<CommandSourceStack> context,
-            Supplier<java.util.Optional<MatchControl>> control, OptionalInt ships, OptionalInt seconds) {
+            Supplier<java.util.Optional<MatchControl>> control, OptionalInt ships, OptionalInt seconds)
+            throws CommandSyntaxException {
         List<UUID> participants = context.getSource().getServer().getPlayerList().getPlayers().stream()
                 .map(ServerPlayer::getUUID).toList();
         return run(context, control, match -> match.start(participants, ships, seconds,
                 context.getSource().getTextName()));
     }
 
+    /** An action that may need the command's own player. */
+    @FunctionalInterface
+    private interface Action {
+        List<String> apply(MatchControl match) throws CommandSyntaxException;
+    }
+
     private static int run(CommandContext<CommandSourceStack> context,
-            Supplier<java.util.Optional<MatchControl>> control,
-            java.util.function.Function<MatchControl, List<String>> action) {
+            Supplier<java.util.Optional<MatchControl>> control, Action action) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         java.util.Optional<MatchControl> match = control.get();
         if (match.isEmpty()) {
