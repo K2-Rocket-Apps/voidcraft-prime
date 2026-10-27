@@ -10,9 +10,10 @@ name: CI
 # single concurrency slot on a 6-vCPU VM, so splitting the gates across files
 # would only make them queue behind each other and make `gh pr checks` racy.
 
+# CI runs on open pull requests (and manually), NOT on pushes. A merge lands the tree the PR's CI already
+# built and tested, so re-running the same pipeline after the merge only delayed the release and queued the
+# next PR behind it. Run it by hand (Actions -> CI -> Run workflow) on a branch if a merge needs a re-check.
 on:
-  push:
-    branches: [main, develop, qa]
   pull_request:
     branches: [main, develop, qa]
   workflow_dispatch:

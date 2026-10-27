@@ -158,11 +158,15 @@ both departures are required by the rules themselves rather than exceptions to t
 
 It does **not** join `voidcraft-prime-shared-runner`: a concurrency group keeps one running and one
 pending run and a newer pending run cancels the older one, so sharing it made releases and CI cancel
-each other, and the deploy agent only installs a commit that has a passing `ci.yml` push run. Instead the
-release job waits (cheaply, polling) until CI for the same commit has passed, then rebuilds from the
-runner's warm build cache in seconds, so a release is only ever published for a CI-green commit and it
-occupies the VM only briefly. A per-channel workflow group (`voidcraft-prime-release-${{ github.ref_name }}`)
+each other. **CI now runs only on open pull requests** (and manually), never on pushes, so a merge
+releases immediately: the PR's CI already built the merged tree on this runner and `--build-cache` makes
+the release build near-instant. A per-channel workflow group (`voidcraft-prime-release-${{ github.ref_name }}`)
 keeps a develop release from cancelling a qa or main one.
+
+The Voidcraft deploy agent no longer needs a push CI run: it accepts a successful `pull_request` run of
+`ci.yml` whose head tree is byte-identical to the release commit's tree (an up-to-date merge), or a manual
+`workflow_dispatch` run of `ci.yml` on that exact commit. A merge of a stale PR has neither, so the agent
+waits up to two hours for a manual CI run on that commit and then rejects the release.
 
 Two properties are worth keeping when this workflow changes:
 
