@@ -834,7 +834,8 @@ public final class FabricScenarioStage implements ScenarioStage {
             throw new ScenarioStageException("no pilot chair at " + chair);
         }
         level.setBlock(position, state.setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_STYLE,
-                style.id()), net.minecraft.world.level.block.Block.UPDATE_ALL);
+                style.id()).setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_COMPARISON, true),
+                net.minecraft.world.level.block.Block.UPDATE_ALL);
     }
 
     private ServerLevel requireLevel(DimensionKey dimension) {

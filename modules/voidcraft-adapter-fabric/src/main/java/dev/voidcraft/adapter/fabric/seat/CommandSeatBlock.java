@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -56,6 +57,9 @@ public final class CommandSeatBlock extends BaseEntityBlock {
     /** Persisted and replicated with the chair; unspecified old states select Method #2. */
     public static final IntegerProperty FLIGHT_STYLE = IntegerProperty.create("flight_style", 1, 6);
 
+    /** Comparison chairs keep all assist changes local, including the Method #2 comparison chair. */
+    public static final BooleanProperty FLIGHT_COMPARISON = BooleanProperty.create("flight_comparison");
+
     private final StationRole role;
     private final ControlSharing sharing;
 
@@ -71,6 +75,7 @@ public final class CommandSeatBlock extends BaseEntityBlock {
         registerDefaultState(getStateDefinition().any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(FLIGHT_STYLE, PilotControlStyle.DIRECT_MOUSELOOK.id())
+                .setValue(FLIGHT_COMPARISON, false)
                 .setValue(BridgeStationBlock.ALERT_LEVEL, 0));
     }
 
@@ -81,7 +86,7 @@ public final class CommandSeatBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, BridgeStationBlock.ALERT_LEVEL, FLIGHT_STYLE);
+        builder.add(FACING, BridgeStationBlock.ALERT_LEVEL, FLIGHT_STYLE, FLIGHT_COMPARISON);
     }
 
     @Nullable

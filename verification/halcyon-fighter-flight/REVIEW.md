@@ -34,21 +34,25 @@ Review preserved the new upstream Halcyon computer core, its power assertion, th
 pipeline and the prerequisite split for #439–#441. It did not qualify the larger capital hulls, physical
 mouse hardware, reference GPU performance, the entire legacy combat scenario, or inaccessible VSW footage.
 
-## Playtest revision review status
+## Method #2 and comparison review
 
-The new exterior camera, handling and Method #2 revision (`946600db` through `f2ecbfc2`) still needs an independent
-review. A fresh GPT-6.1 Sol reviewer was requested, but the tool returned a usage-limit error before
-it performed any review. The camera author and implementing agent's own checks do not satisfy
-AGENTS.md's separate-context review bar. Keep PR #530 draft and this gate open.
+The owner explicitly authorized one further code-review agent. That GPT-6.1 Sol context reviewed
+`820258dc..4f42c44c`, found the dropped brief F10 press in capital mode, and confirmed the correction
+in `4ef10417`. The r13 live regression passed. No other concrete defect was found in that review.
 
-The owner subsequently required asking before any further subagent use. No new reviewer may be
-started without that approval. Continuing the implementer's tests and inspection does not satisfy
-or waive this separate-context gate.
+The same reviewer then inspected the six-style comparison slice at `fd7ddc5c`, without running Gradle
+or changing files. It found one P2: comparison chair #2 saved X/Z changes into normal Method #2
+preferences. The correction distinguishes comparison chairs explicitly, and `FighterAssistsTest`
+first reproduced the failure, then passed with all six comparison choices isolated. Normal Method #2
+persistence still passes. The combined focused tests, client compilation, format and source architecture
+passed in 57 s. The reviewer found no further concrete issue in quaternion/drone steering, cursor routing,
+equal hulls, boarding/cleanup ownership or capital/system-key compatibility.
 
-The owner then explicitly authorized one review agent. GPT-6.1 Sol is reviewing the final Method #2
-diff and GUI guard in a fresh context. Its outcome is pending; no other agent is authorized.
+The implementer's observation-only live diagnostic separately traced failed re-entry to a stale server
+sneak flag after the synthetic exit key. Minecraft sends mounted sneak in vehicle-input packets, while
+its unmounted `wasShiftKeyDown` cache is unchanged. The next empty-hand use therefore opens the orientation
+editor. A normal vanilla sneak-state packet at the fighter dismount boundary now resynchronizes the
+actual vanilla binding. Actual re-entry qualification of that correction is pending.
 
-Implementer verification found and corrected a between-tick retake-tap loss, an incorrect camera
-measurement namespace, and physical mass asymmetry in the refit. Focused regression execution
-passed; final live/build evidence is tracked in the verification document. These are implementer
-findings, not independent-review findings.
+Source review does not qualify subjective mouse feel, a reference GPU, inaccessible VSW footage or the
+broader capital/Cosco acceptance. Final live/build results remain in the verification document.

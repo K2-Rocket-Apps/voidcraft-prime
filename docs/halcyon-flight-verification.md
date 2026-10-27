@@ -33,6 +33,13 @@ A temporary `UsePacketProbe` can observe server use-packet predicates without ch
 `FIGHTER_FLIGHT_USE_PROBE=1 FIGHTER_FLIGHT_DIAG_EXIT=1 scripts/halcyon-fighter-flight-smoke.sh`.
 The diagnostic mode is explicitly not the full qualification; both temporary sources/config are restored.
 
+The shorter diagnostic reproduced re-entry failure on an upright, stationary Halcyon. The server's
+use-packet predicates showed `pendingTeleport=null`, squared distance 2.21, interaction allowed,
+no passenger, alive, and **sneaking=true**. The actual client opened `OrientationScreen`. This isolates
+stale synthetic exit sneak state, not distance, physics, power or seat admission. The client now sends
+the ordinary vanilla sneak action matching its actual vanilla key at the fighter dismount boundary.
+The dedicated live regression will verify this correction; no admission predicate was removed.
+
 ## Low-FPS mouse regression
 
 The first complete run passed 105 of 106 checks, including the physical axes, camera, exits and computer

@@ -182,6 +182,10 @@ class Client:
                             else os.environ.get("FIGHTER_WITNESS_DISPLAY", ":91"), int(match.group(1)))
 
 
+class ComparisonFinished(Exception):
+    """Jump to the shared cleanup/judgement after the separate comparison exercise."""
+
+
 def main():
     os.chdir(ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -250,15 +254,20 @@ def main():
         console("gamemode creative Pilot")
         console("execute as Pilot at Pilot run voidcraftdev space go")
         time.sleep(12)
-        console("execute as Pilot at Pilot run voidcraftdev scenario solo")
-        wait(lambda: "Halcyon assembled as Halcyon=ship#" in text(server_log), 180, "Halcyon assembled")
+        comparison = os.environ.get("FIGHTER_FLIGHT_COMPARISON") == "1"
+        scenario = "halcyon-flight" if comparison else "solo"
+        EVIDENCE["comparison"] = comparison
+        console("execute as Pilot at Pilot run voidcraftdev scenario " + scenario)
+        assembly = "Halcyon 2 Direct Mouselook" if comparison else "Halcyon"
+        wait(lambda: assembly + " assembled as " + assembly + "=ship#" in text(server_log), 240,
+             "Halcyon assembled")
         wait(lambda: "Crews at stations. Phase: RUNNING" in text(server_log), 180, "scenario ready")
-        EVIDENCE["fixture"] = "production solo scenario and Halcyon unchanged before flight"
+        EVIDENCE["fixture"] = "production " + scenario + " scenario and Halcyon fit unchanged before flight"
         time.sleep(8)
-        found = pilot.act("find")
+        found = pilot.act("find 2" if comparison else "find")
         if "found ship=" not in found:
             raise RuntimeError("pilot cannot find Halcyon: " + found)
-        ship = re.findall(r"Halcyon assembled as Halcyon=ship#(\d+)", text(server_log))[-1]
+        ship = re.findall(re.escape(assembly + " assembled as " + assembly) + r"=ship#(\d+)", text(server_log))[-1]
         chair = re.search(r"chair=([-\d,]+)", found).group(1)
         EVIDENCE.update(ship=ship, found=found)
         witness = Client("Witness", os.environ.get("FIGHTER_WITNESS_DISPLAY", ":91"), port)
@@ -267,7 +276,7 @@ def main():
         console("gamemode spectator Witness")
         console("execute as Pilot at Pilot run tp Witness ~25 ~10 ~25")
         time.sleep(8)
-        witness_found = witness.act("find")
+        witness_found = witness.act("find 2" if comparison else "find")
         if "found ship=" not in witness_found:
             raise RuntimeError("witness cannot find Halcyon: " + witness_found)
         EVIDENCE["witness_found"] = witness_found
@@ -290,13 +299,13 @@ def main():
         time.sleep(1)
         witness.act("shot fighter-witness-mounted")
 
-        def beat(name, seconds=1):
+        def beat(name, seconds=1, ship_id=None):
             print("FIGHTER " + name, flush=True)
             console("say FIGHTER-" + name)
             pilot.act("observe " + name)
             offset = len(text(server_log))
             for probe in ("flight", "station"):
-                console("voidcraftdev inspect " + probe + " " + ship)
+                console("voidcraftdev inspect " + probe + " " + (ship_id or ship))
             time.sleep(seconds)
             wait(lambda: "9 pose:" in text(server_log)[offset:]
                  and "stations: bound=" in text(server_log)[offset:], 20, name + " server inspections")
@@ -316,6 +325,15 @@ def main():
             time.sleep(4)
             pilot.input.key("Control_L", False)
             time.sleep(.5)
+
+        if comparison:
+            from comparison import exercise
+            exercise(pilot, witness, console, beat, hold, brake, server_log, EVIDENCE)
+            console("stop")
+            server.wait(timeout=90)
+            EVIDENCE["server_exit"] = server.returncode
+            EVIDENCE["finished"] = True
+            raise ComparisonFinished()
 
         if os.environ.get("FIGHTER_FLIGHT_DIAG_EXIT") == "1":
             EVIDENCE["diagnostic_only"] = True
@@ -635,6 +653,8 @@ def main():
         server.wait(timeout=90)
         EVIDENCE["server_exit"] = server.returncode
         EVIDENCE["finished"] = True
+    except ComparisonFinished:
+        pass
     finally:
         # Restore tracked source before touching X connections or terminating any subprocess.
         BOOTSTRAP.write_bytes(original)
@@ -662,7 +682,8 @@ def main():
                     shutil.copytree(screenshots, OUT / "screenshots" / client.name, dirs_exist_ok=True)
         for handle in HANDLES:
             handle.close()
-    subprocess.run([sys.executable, str(ROOT / "verification/halcyon-fighter-flight/judge.py"), str(OUT)], check=True)
+    judge = "judge_comparison.py" if EVIDENCE.get("comparison") else "judge.py"
+    subprocess.run([sys.executable, str(ROOT / "verification/halcyon-fighter-flight" / judge), str(OUT)], check=True)
 
 
 if __name__ == "__main__":

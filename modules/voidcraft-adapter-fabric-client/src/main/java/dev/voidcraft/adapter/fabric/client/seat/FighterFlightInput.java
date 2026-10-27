@@ -5,6 +5,8 @@ import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
 import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.seat.ComparisonSteering;
+import dev.voidcraft.client.seat.FighterAssists;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import dev.voidcraft.model.helm.PilotControlStyle;
 import org.joml.Quaterniond;
 import dev.voidcraft.client.seat.FighterMouse;
@@ -31,8 +33,8 @@ public final class FighterFlightInput {
     private static final FighterMouse MOUSE = new FighterMouse();
     private static final ComparisonSteering STEERING = new ComparisonSteering();
     private static PilotControlStyle style = PilotControlStyle.DIRECT_MOUSELOOK;
-    private static boolean comparisonStabilization = true;
-    private static boolean comparisonDamping = true;
+    private static boolean comparison;
+    private static FighterAssists assists = new FighterAssists(style, false, FighterPreferences.DEFAULT);
     private static boolean cursorReleased;
     private static final Map<String, KeyMapping> KEYS = new LinkedHashMap<>();
     private static final Map<String, Boolean> PREVIOUS = new LinkedHashMap<>();
@@ -104,10 +106,21 @@ public final class FighterFlightInput {
                 .filter(state -> state.hasProperty(CommandSeatBlock.FLIGHT_STYLE))
                 .map(state -> PilotControlStyle.fromId(state.getValue(CommandSeatBlock.FLIGHT_STYLE)))
                 .orElse(PilotControlStyle.DIRECT_MOUSELOOK);
-        if (!java.util.Objects.equals(next, seat) || nextStyle != style) {
+        boolean nextComparison = SeatClientState.chair().map(position -> client.level.getBlockState(position))
+                .filter(state -> state.hasProperty(CommandSeatBlock.FLIGHT_COMPARISON))
+                .map(state -> state.getValue(CommandSeatBlock.FLIGHT_COMPARISON)).orElse(false);
+        if (!java.util.Objects.equals(next, seat) || nextStyle != style || nextComparison != comparison) {
+            if (seat != null && next == null && fighter && client.player != null && !client.player.isPassenger()) {
+                // Riding sends sneak in vehicle-input packets without updating LocalPlayer.wasShiftKeyDown.
+                // Our synthetic exit key can therefore leave the server sneaking after dismount while the
+                // normal unmounted key is already false. Synchronize the real vanilla key once at this boundary.
+                var action = client.options.keyShift.isDown() ? ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY
+                        : ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY;
+                client.player.connection.send(new ServerboundPlayerCommandPacket(client.player, action));
+            }
             style = nextStyle;
-            comparisonStabilization = style != PilotControlStyle.ACRO_DRIFT;
-            comparisonDamping = style != PilotControlStyle.ACRO_DRIFT;
+            comparison = nextComparison;
+            assists = new FighterAssists(style, comparison, preferences);
             SeatChaseView.reset();
             seat = next;
             clear();
@@ -163,21 +176,11 @@ public final class FighterFlightInput {
         }
         boolean changed = false;
         if (pressed("stabilization")) {
-            if (style == PilotControlStyle.DIRECT_MOUSELOOK) {
-                preferences = new FighterPreferences(preferences.sensitivity(), !preferences.stabilization(),
-                        preferences.velocityDamping());
-            } else {
-                comparisonStabilization = !comparisonStabilization;
-            }
+            preferences = assists.toggleStabilization(preferences);
             changed = true;
         }
         if (pressed("damping")) {
-            if (style == PilotControlStyle.DIRECT_MOUSELOOK) {
-                preferences = new FighterPreferences(preferences.sensitivity(), preferences.stabilization(),
-                        !preferences.velocityDamping());
-            } else {
-                comparisonDamping = !comparisonDamping;
-            }
+            preferences = assists.toggleDamping(preferences);
             changed = true;
         }
         int sensitivity = (pressed("sensitivity_up") ? 1 : 0) - (pressed("sensitivity_down") ? 1 : 0);
@@ -347,11 +350,11 @@ public final class FighterFlightInput {
     }
 
     private static boolean stabilization() {
-        return style == PilotControlStyle.DIRECT_MOUSELOOK ? preferences.stabilization() : comparisonStabilization;
+        return assists.stabilization();
     }
 
     private static boolean damping() {
-        return style == PilotControlStyle.DIRECT_MOUSELOOK ? preferences.velocityDamping() : comparisonDamping;
+        return assists.damping();
     }
 
     /** Display the actual chair setting without replacing the system-page number keys. */

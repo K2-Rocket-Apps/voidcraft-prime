@@ -246,7 +246,10 @@ public final class FighterPilot {
                 FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_RELEASE);
                 done(seq, "boundary-key " + words[2] + " pressed and released before the next flight tick");
             }
-            case "find" -> find(client, seq, 0);
+            case "find" -> {
+                requestedStyle = words.length > 2 ? Integer.parseInt(words[2]) : 0;
+                find(client, seq, 0);
+            }
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);
             case "boardsit" -> boardAndSit(client, seq);
@@ -293,6 +296,8 @@ public final class FighterPilot {
     // ------------------------------------------------------------------ the actions
 
     /** Finds the Halcyon's Conn seat among the ships near the player, retrying for up to 30 s. */
+    private static int requestedStyle;
+
     private static void find(Minecraft client, String seq, int attempt) {
         Vec3 at = client.player.position();
         for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
@@ -306,7 +311,9 @@ public final class FighterPilot {
                     for (int z = box.minZ(); z <= box.maxZ(); z++) {
                         BlockPos pos = new BlockPos(x, y, z);
                         BlockState state = client.level.getBlockState(pos);
-                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK)) {
+                        if (state.is(SeatRegistrations.CONN_SEAT_BLOCK) && (requestedStyle == 0
+                                || state.getValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_STYLE)
+                                        == requestedStyle)) {
                             shipId = ship.getId();
                             chair = pos;
                             facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -472,6 +479,7 @@ public final class FighterPilot {
         StringBuilder words = new StringBuilder("status riding=")
                 .append(client.player.getVehicle() instanceof VoidcraftSeatEntity)
                 .append(" seated=").append(SeatClientState.seated())
+                .append(" style=").append(FighterFlightInput.style().id())
                 .append(" level=").append(client.level.dimension().location())
                 .append(String.format(Locale.ROOT, " player=(%.5f,%.5f,%.5f)",
                         client.player.getX(), client.player.getY(), client.player.getZ()))
