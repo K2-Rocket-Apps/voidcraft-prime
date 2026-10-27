@@ -1,0 +1,59 @@
+PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
+PASS pinned Loom launch classpath exists
+PASS temporary witness compiles against real client
+PASS production server has no developer suite
+PASS client-a receives exactly one DRAW
+PASS client-b receives exactly one DRAW
+PASS both clients decoded identical match UUID and payload: e7d71789-311f-4db4-8fc3-e5ba7b2e3e42 DRAW 2 2 1a2d86f50bf5a093519016d7cd0f67c6fe08da50d920b9185ef3a352602ebef1
+PASS server archive matches public match UUID
+PASS both real clients are archived participants
+PASS client-a real result font/framebuffer audit
+PASS client-b real result font/framebuffer audit
+PASS victory-320x240 real-font capture and screenshot
+PASS draw-320x240 real-font capture and screenshot
+PASS defeat-320x240 real-font capture and screenshot
+PASS victory-640x360 real-font capture and screenshot
+PASS draw-640x360 real-font capture and screenshot
+PASS defeat-640x360 real-font capture and screenshot
+PASS transition-640x308-victory summary transition font audit and screenshot
+PASS transition-640x308-maximum summary transition font audit and screenshot
+PASS transition-640x332-victory summary transition font audit and screenshot
+PASS transition-640x332-maximum summary transition font audit and screenshot
+PASS maximum-320x240-summary screenshot real-font capture
+PASS maximum-320x240-summary every row font audit
+PASS maximum-320x240-summary screenshot
+PASS maximum-320x240-ships screenshot real-font capture
+PASS maximum-320x240-ships every row font audit
+PASS maximum-320x240-ships screenshot
+PASS maximum-320x240-ships every selected detail font audit
+PASS maximum-320x240-crew screenshot real-font capture
+PASS maximum-320x240-crew every row font audit
+PASS maximum-320x240-crew screenshot
+PASS maximum-320x240-crew every selected detail font audit
+PASS maximum-640x360-summary screenshot real-font capture
+PASS maximum-640x360-summary every row font audit
+PASS maximum-640x360-summary screenshot
+PASS maximum-640x360-ships screenshot real-font capture
+PASS maximum-640x360-ships every row font audit
+PASS maximum-640x360-ships screenshot
+PASS maximum-640x360-ships every selected detail font audit
+PASS maximum-640x360-crew screenshot real-font capture
+PASS maximum-640x360-crew every row font audit
+PASS maximum-640x360-crew screenshot
+PASS maximum-640x360-crew every selected detail font audit
+PASS GUI scale 3 uses the compact real GUI viewport
+PASS maximum-gui-scale-3-summary real-font capture and screenshot
+PASS maximum-gui-scale-3-summary every row font audit
+PASS maximum-gui-scale-3-ships real-font capture and screenshot
+PASS maximum-gui-scale-3-ships every row font audit
+PASS maximum-gui-scale-3-ships every selected detail font audit
+PASS maximum-gui-scale-3-crew real-font capture and screenshot
+PASS maximum-gui-scale-3-crew every row font audit
+PASS maximum-gui-scale-3-crew every selected detail font audit
+PASS maximum-gui-scale-3-crew-last scrolling reaches the last crew rows
+PASS maximum-gui-scale-3-crew-detail-last keyboard selection opens last crew details
+PASS maximum-gui-scale-3-ship-detail-last keyboard selection opens last ship details
+PASS ended match resets to IDLE automatically
+PASS reset keeps frozen public statistical totals
+PASS durable reset timing updated after cleanup
+PASS dedicated server exits cleanly
