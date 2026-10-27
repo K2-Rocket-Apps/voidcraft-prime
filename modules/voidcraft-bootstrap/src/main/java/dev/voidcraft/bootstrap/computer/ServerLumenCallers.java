@@ -46,7 +46,8 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p><b>The ship</b> is the one Valkyrien Skies says carries the player, never a seat they still hold aboard another
  * ship and never distance from a block; a player carried by nothing but seated at a console is on that console's
- * ship. A ship a match owns has a computer only for her own crew (ADR-0123).
+ * ship. Lumen is not part of Fleet Battle (ADR-0142): a ship a match owns, and a player who crews one wherever they
+ * stand, resolve as {@link LumenCaller#inMatch}, and no computer seat is ever opened for them.
  *
  * <p><b>The seat</b> the computer reads and acts through is the ship's own computer seat ({@link ShipComputerSeats}),
  * opened by {@link #prepare}. The speaker's own console or chair aboard her, if any, is {@code own}: the computer may
@@ -56,7 +57,7 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p><b>What it can reach</b> is its seat's role and claims, the speaker's own seat's, and every console nobody
  * attends, read with the same {@link ComputerConsoles} facts the claim handler decides on; a console a crew member
- * sits at, the Captain's claim and a match are what it cannot reach, each said in words. Nothing here reads a packet.
+ * sits at and the Captain's claim are what it cannot reach, each said in words. Nothing here reads a packet.
  */
 public final class ServerLumenCallers implements LumenCallers {
 
@@ -104,7 +105,7 @@ public final class ServerLumenCallers implements LumenCallers {
         }
         Optional<StationDescriptor> physical = physicalStation(actor);
         Optional<ShipKey> ship = shipOf(player.get(), physical);
-        if (ship.isEmpty() || !crewOf(actor, ship.get())
+        if (ship.isEmpty() || inMatch(actor, ship)
                 || !computers.statusOf(ship.get()).availability().operational()) {
             return;
         }
@@ -128,7 +129,10 @@ public final class ServerLumenCallers implements LumenCallers {
         String name = player.get().getGameProfile().getName();
         Optional<StationDescriptor> physical = physicalStation(actor);
         Optional<ShipKey> carried = shipOf(player.get(), physical);
-        if (carried.isEmpty() || !crewOf(actor, carried.get())) {
+        if (inMatch(actor, carried)) {
+            return LumenCaller.inMatch(actor, name, carried, carried.map(this::displayName).orElse(""));
+        }
+        if (carried.isEmpty()) {
             return LumenCaller.notAboard(actor, name);
         }
         ShipKey ship = carried.get();
@@ -167,13 +171,12 @@ public final class ServerLumenCallers implements LumenCallers {
             return List.of();
         }
         ShipKey ship = caller.ship().get();
-        boolean match = matchSides.sideOf(ship).isPresent();
         List<LumenConsole> rows = new ArrayList<>();
         for (ComputerConsoles.Console console : new ComputerConsoles(gateway).of(seat.get().session())) {
             if (rows.size() >= LumenConsole.MAX_CONSOLES) {
                 break;
             }
-            String word = match ? "LOCKED" : switch (console.state()) {
+            String word = switch (console.state()) {
                 case FREE -> "FREE";
                 case YOURS -> "COMPUTER";
                 case CREWED -> "CREWED";
@@ -194,7 +197,7 @@ public final class ServerLumenCallers implements LumenCallers {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ActorKey actor = ActorKeys.fromUuid(player.getUUID());
             Optional<ShipKey> on = shipOf(player, physicalStation(actor));
-            if (on.filter(ship::equals).isPresent() && crewOf(actor, ship)) {
+            if (on.filter(ship::equals).isPresent() && !inMatch(actor, on)) {
                 crew.add(actor);
             }
         }
@@ -263,23 +266,17 @@ public final class ServerLumenCallers implements LumenCallers {
     /** Adds what the computer's seat may take without displacing anybody, and says why it may not take the rest. */
     private void reach(ShipKey ship, SessionKey computer, Set<CommandDomain> reachable,
             Map<CommandDomain, String> unreachable) {
-        boolean match = matchSides.sideOf(ship).isPresent();
         for (ComputerConsoles.Console console : new ComputerConsoles(gateway).of(computer)) {
             String named = consoleName(console.role());
             String why = null;
-            if (match) {
-                why = "In a match the ship's computer takes no console's controls; a crew member has to sit at the "
-                        + named + " console.";
-            } else {
-                switch (console.state()) {
-                    case FREE, YOURS, AUTOMATION -> reachable.addAll(console.domains());
-                    case CREWED -> why = crewAt(ship, computer, console.domains()) + " is at the " + named
-                            + " console, so the computer leaves those controls to them.";
-                    case CAPTAIN -> why = "The Captain has claimed the " + named + " controls from the command"
-                            + " chair; the computer cannot use them until the Captain hands them back.";
-                    case ANOTHER_COMPUTER -> why = "A crew member at a Computer Station holds the " + named
-                            + " controls.";
-                }
+            switch (console.state()) {
+                case FREE, YOURS, AUTOMATION -> reachable.addAll(console.domains());
+                case CREWED -> why = crewAt(ship, computer, console.domains()) + " is at the " + named
+                        + " console, so the computer leaves those controls to them.";
+                case CAPTAIN -> why = "The Captain has claimed the " + named + " controls from the command"
+                        + " chair; the computer cannot use them until the Captain hands them back.";
+                case ANOTHER_COMPUTER -> why = "A crew member at a Computer Station holds the " + named
+                        + " controls.";
             }
             if (why != null) {
                 for (CommandDomain domain : console.domains()) {
@@ -354,8 +351,12 @@ public final class ServerLumenCallers implements LumenCallers {
         }
     }
 
-    private boolean crewOf(ActorKey actor, ShipKey ship) {
-        return matchSides.sideOf(ship).isEmpty() || matchSides.crewShipOf(actor).filter(ship::equals).isPresent();
+    /**
+     * Whether a Fleet Battle holds this player (ADR-0142): the ship carrying them is a match ship, or they crew one.
+     * Either way Lumen is off for them, whoever's ship it is.
+     */
+    private boolean inMatch(ActorKey actor, Optional<ShipKey> carried) {
+        return carried.flatMap(matchSides::sideOf).isPresent() || matchSides.crewShipOf(actor).isPresent();
     }
 
     private Optional<ServerPlayer> player(ActorKey actor) {

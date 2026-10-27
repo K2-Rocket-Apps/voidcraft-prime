@@ -87,7 +87,7 @@ later). For the whole match each participant:
 ### Sides and crew (#314)
 
 Each ship is on her slot's side from the tick she stands, and each participant crews one ship
-([ADR-0123](decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md)). Until #316 assigns crew, participants
+([ADR-0123](decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md)). Participants
 are dealt in the order the match was started with: side A, then side B, alternately, and within a side to each ship
 in turn. Each one is told which ship they crew. From that one server assignment:
 
@@ -98,11 +98,42 @@ in turn. Each one is told which ship they crew. From that one server assignment:
 - **Damage.** Her side is her claim. The other side may hit her. Her own side is refused as `FRIENDLY_FIRE` and
   answered `NOT AUTHORISED`. Anyone outside the match is refused as `NOT_IN_MATCH`.
 - **ENGAGE ALL** never chooses, pursues or holds a ship of her own side.
+- **Lumen is off.** A player aboard a match ship, or crewing one anywhere, gets no ship computer: every tool call is
+  answered "Lumen is off in Fleet Battle" (`COMPUTER_OFFLINE`, `MATCH`), no computer seat is opened, and their client
+  sends nothing to a local or cloud model
+  ([ADR-0142](decisions/0142-lumen-off-in-fleet-battle.md)). Survival and ships no match owns are unchanged.
 - **Blocks.** Nobody, participant or not, in any game mode, breaks or places a block on a match ship or in the arena.
   Consoles, doors and repair tools still work.
 
-The reset forgets all of it before it deletes a ship. Seats and NPC crew (#316, #336) and spawning aboard (#318) are
-not part of the runtime yet.
+The reset forgets all of it before it deletes a ship.
+
+### Seats, boarding and kits (#316)
+
+Each participant holds one **seat** of their ship: one of her eight crew consoles (Helm, Tactical, Engineering,
+Captain, Science, Damage Control, Operations, Aft Engineering;
+[ADR-0143](decisions/0143-match-seats-boarding-kits-and-crew-repair.md)). Ships are dealt as above; within a ship each
+participant gets the seat they asked for if nobody got it first, otherwise the first free one in that order. A match
+that would put more people on a ship than she has seats is refused.
+
+- **Boarding.** From the countdown on, each connected participant is put at their console, facing it, wherever the
+  ship is and however she is moving, and told so. One who reconnects, or changes seat, is put at it again.
+- **Kit.** When they are boarded, their own inventory is stored on the server
+  (`<world>/voidcraft/match/held-inventories/`) and replaced with their seat's kit: every seat a conduit splicer, hull
+  sealer and fire suppression with their materials; Engineering, Aft Engineering and Damage Control every repair tool.
+  Kit items cannot be dropped, put in a chest or other container, or hung in a frame. A death loses the kit; the
+  respawn puts them back at their console with a whole kit. Changing seat adds only the tools the new seat carries,
+  and never refills what was used.
+- **Repair.** A ship's own crew repair her with their kit in Adventure, with no operator rights. Nobody else may
+  repair a match ship. Outside a match, repair still needs operator level 2, as before.
+- **Afterwards.** At the reset each participant gets back their own game mode, their own inventory (and no kit item)
+  and the place they stood before they were boarded.
+
+### Changing seat
+
+A participant types `/crew` to see their ship and seat, and `/crew role <seat>` (`helm`, `tactical`, `engineering`,
+`captain`, `science`, `damage_control`, `operations`, `engineering_aft`) to move to a free seat of their own ship. They
+are given its kit and put at its console. A seat a crewmate holds is refused with their name, and so is more than one
+request a second. Seats no human holds will be crewed by NPCs once #336 lands; until then they are simply free.
 
 ## Operating it
 
@@ -126,11 +157,20 @@ with its cause (`match 2 result: VICTORY for Side B, DEFEAT for Side A: every sh
 ## Battle results (#319)
 
 At `ENDED`, every connected participant receives the same final report, with a chat summary as a fallback.
-An offline participant receives it if they reconnect before reset. The screen has an outcome banner, two team
-cards and separate human and AI Combat and Engineering MVP cards. **Ships** and **Crew** open compact tables;
+An offline participant receives it if they reconnect before reset. The results HUD (#490) uses a near-black
+glass frame, cyan and violet edge lighting, and a centered outcome emblem between the two team panels.
+Wide layouts highlight kills, assists, repairs, shield/hull damage and shots/hits; compact layouts stack
+the outcome, team counters and separate human and AI Combat and Engineering MVP cards. A losing crew member
+sees **DEFEAT** from the server's published winner and their public crew-side assignment; a spectator or an
+unknown or ambiguous viewer sees a neutral **COMPLETE** above the headline naming the winning team (a DRAW or
+ABANDONED outcome is shown as published). This cosmetic label does not alter the report.
+**Summary**, **Ships** and **Crew** share the bottom navigation dock. Ships and Crew open compact tables;
 select a row with the mouse or arrow keys and press **Details** or Enter for its exact totals. Mouse wheel,
 Page Up/Down and Home/End scroll; **Back** or Backspace returns to the table. Long names and values have
-tooltips, and the layout is checked at 320×240 and 640×360 GUI sizes with Minecraft's actual font.
+tooltips. Overview counters use compact units while selected details retain exact integers. The layout is
+checked at 320×240 and 640×360 GUI sizes (GUI scale 2), and 427×240 (GUI scale 3), with Minecraft's actual font.
+The HUD uses native GUI geometry and the existing font; it needs no shader or additional resource pack.
+The report does not publish arena coordinates or duration, so the header shows only its mode and roster counts.
 
 The server's event-driven `MatchLedger` observes committed damage, paid shots, launches, completed repairs,
 station leases and combat-status transitions. Shield energy absorbed and hull energy spent are separate.
@@ -206,17 +246,24 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 - `python3 scripts/match-results-smoke.py` boots a production dedicated server and two real clients, checks
   identical final packets and archive UUIDs, automatic reset and final durable timing, and audits all maximum
   roster table/detail pages with the real client font. Captures and logs are retained in
-  `verification/issue-319-match-results/`.
+  `verification/issue-319-match-results/`. The extended #490 run also captures illustrative victory/draw/defeat
+  fixtures through the production public codec and maximum-counter roster pages at GUI scales 2 and 3.
+  See [the HUD evidence](../verification/issue-490-results-hud/README.md) for real framebuffer captures,
+  exact commands and the distinction between live delivery and illustrative visual fixtures.
+- `MatchSeatsTest`, `MatchCrewTest` and `MatchCrewIntegrationTest` (Issue #316): eight seats a hull with a floor and
+  headroom at each; distinct seats, preferences and the fair default; four participants on two moving ships each within
+  2 m of their console, kitted, never in Creative, given back mode, inventory and place; a conduit repaired by her own
+  crew with their kit and refused to the enemy; role requests accepted, refused when held, unknown or flooded.
+  `python3 scripts/match-crew-smoke.py` is the live check on a dedicated server with two real clients.
 - `./gradlew :test --tests '*MatchLedgerFleetCostTest'` measures observer overhead in the existing fleet fixture.
 
 ## What it does not do yet
 
 | Missing | Owner |
 |---|---|
-| Crew assignment beyond the interim deal (sides, IFF, claims and console access are #314's, done) | #316 |
-| Seats offered to players, NPC crew in every unheld seat | #316, #336 |
+| NPC crew in every seat no human holds, their handover and reclaim (seats, boarding, kits and crew repair are done) | #336, then #316 item 5 |
 | Bot crew that fight | #317 |
-| Spawning, death, respawn and rejoin aboard; role kits and stored inventories | #318 |
+| Death, respawn aboard and the reclaim grace (role kits and stored inventories are #316's, done) | #318 |
 | A lobby and queue that start matches | #322 |
 | A fuller admin surface and a permissions-API node | #324 |
 | Several matches at once | #333 |

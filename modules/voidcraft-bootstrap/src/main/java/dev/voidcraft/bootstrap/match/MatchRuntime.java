@@ -3,7 +3,11 @@ package dev.voidcraft.bootstrap.match;
 import dev.voidcraft.application.match.MatchControl;
 import dev.voidcraft.application.match.MatchParticipantPort;
 import dev.voidcraft.application.match.MatchRefusedException;
+import dev.voidcraft.application.match.KitItem;
+import dev.voidcraft.application.match.MatchRole;
 import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.bootstrap.scenario.ScenarioReadouts;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.bootstrap.scenario.ArenaPlan;
 import dev.voidcraft.bootstrap.scenario.CrewedShip;
 import dev.voidcraft.bootstrap.scenario.ScenarioBuild;
@@ -267,6 +271,7 @@ public final class MatchRuntime implements MatchControl {
         this.ledgered = new LedgeredStage(stage, ledger);
         this.sweep = new CrashSweep(ledger.left());
         systems.combat().addListener(statusListener());
+        participants.onRespawn(this::respawned);
     }
 
     /**
@@ -324,6 +329,22 @@ public final class MatchRuntime implements MatchControl {
         final java.util.Set<UUID> heldModes = new LinkedHashSet<>();
         /** Each participant's slot (Issue #314): the ship they crew once she stands. */
         final Map<UUID, Slot> crewOf;
+        /** Each participant's seat on that ship (Issue #316); a role request changes it. */
+        final Map<UUID, MatchRole> roleOf;
+        /** Where each participant stood before they were first boarded, to go back to after the match. */
+        final Map<UUID, ScenarioStage.ObserverSnapshot> boardedFrom = new LinkedHashMap<>();
+        /** Who stands at their console now; one who leaves, or changes seat, is boarded again. */
+        final java.util.Set<UUID> aboard = new LinkedHashSet<>();
+        /** Who holds their seat's kit in place of their own inventory. */
+        final java.util.Set<UUID> heldKits = new LinkedHashSet<>();
+        /** Whose inventory could not be stored: no kit, and no retry until they reconnect. */
+        final java.util.Set<UUID> kitRefused = new LinkedHashSet<>();
+        /** Who died and respawned: boarded again, and issued a whole kit again (a death destroys it). */
+        final java.util.Set<UUID> respawned = new LinkedHashSet<>();
+        /** How many of each kit item each participant has been issued, so a seat change never refills a kit. */
+        final Map<UUID, Map<String, Integer>> issued = new LinkedHashMap<>();
+        /** When each participant last asked for a seat, for the rate limit. */
+        final Map<UUID, Long> lastRoleRequest = new LinkedHashMap<>();
         /** The ships already put on their side. */
         final java.util.Set<ShipKey> sided = new LinkedHashSet<>();
         MatchState state = MatchState.STAGING;
@@ -350,7 +371,8 @@ public final class MatchRuntime implements MatchControl {
         /** The crew entities the reset removed. */
         int crewRemoved;
 
-        Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now) {
+        Match(int number, MatchDefinition definition, List<UUID> people, List<Slot> slots, ScenarioRun run, long now,
+                Map<UUID, MatchCrew.Post> posts) {
             this.number = number;
             this.started = now;
             this.definition = definition;
@@ -359,7 +381,12 @@ public final class MatchRuntime implements MatchControl {
             this.run = run;
             this.stateSince = now;
             slots.forEach(slot -> byName.put(slot.name(), slot));
-            this.crewOf = assignCrew(this.people, definition, this.slots);
+            this.crewOf = new LinkedHashMap<>();
+            this.roleOf = new LinkedHashMap<>();
+            posts.forEach((person, post) -> {
+                crewOf.put(person, post.slot());
+                roleOf.put(person, post.role());
+            });
             this.bounds = new MatchBounds(arena);
         }
 
@@ -371,9 +398,10 @@ public final class MatchRuntime implements MatchControl {
     // ------------------------------------------------------------------ operator surface
 
     @Override
-    public List<String> start(List<UUID> who, OptionalInt shipsPerSide, OptionalInt timeLimitSeconds,
-            String operator) {
+    public List<String> start(List<UUID> who, Map<UUID, MatchRole> preferred, OptionalInt shipsPerSide,
+            OptionalInt timeLimitSeconds, String operator) {
         Objects.requireNonNull(who, "participants");
+        Objects.requireNonNull(preferred, "preferred");
         Objects.requireNonNull(shipsPerSide, "shipsPerSide");
         Objects.requireNonNull(timeLimitSeconds, "timeLimitSeconds");
         Objects.requireNonNull(operator, "operator");
@@ -414,14 +442,21 @@ public final class MatchRuntime implements MatchControl {
             definition = definition.withTimeLimitTicks(seconds * 20);
         }
         List<UUID> people = List.copyOf(new LinkedHashSet<>(who));
-        int number = ++matches;
         List<Slot> slots = slots(definition);
+        Map<UUID, MatchCrew.Post> posts;
+        try {
+            posts = MatchCrew.assign(people, preferred, definition, slots);
+        } catch (IllegalArgumentException refused) {
+            throw new MatchRefusedException(people.size() + " participants do not fit " + definition.seats()
+                    + " seats: " + refused.getMessage());
+        }
+        int number = ++matches;
         long now = systems.now().tick();
         ScenarioContext context = new ScenarioContext(RUN_BASE + number, "match-" + number, systems, ledgered,
                 new ScenarioStartRequest(arena.dimension(), arena.centre(), 0f, Optional.empty()), 0);
         MatchDefinition settled = definition;
         ScenarioRun run = new ScenarioRun(new StagingRun(settled, slots, staging), context, now);
-        Match started = new Match(number, settled, people, slots, run, now);
+        Match started = new Match(number, settled, people, slots, run, now, posts);
         context.audience(this::announceRaw);
         ledger.begin(number);
         try {
@@ -598,6 +633,9 @@ public final class MatchRuntime implements MatchControl {
         if (current.state != MatchState.RESETTING) {
             holdConnected(current);
             assignSides(current);
+        }
+        if (current.state == MatchState.COUNTDOWN || current.state == MatchState.LIVE) {
+            board(current);
         }
         if (current.state == MatchState.COUNTDOWN || current.state == MatchState.LIVE) {
             watchBounds(current, now);
@@ -858,6 +896,33 @@ public final class MatchRuntime implements MatchControl {
         // Issue #315: every entity the match owns (#336's crew) goes with it.
         guard(current, "remove the match's crew entities",
                 () -> current.crewRemoved += stage.removeTaggedEntities(CREW_TAG, Optional.empty()));
+        // Issue #316: everyone goes back where they stood before they were boarded, with their own inventory and
+        // without one match item.
+        for (Map.Entry<UUID, ScenarioStage.ObserverSnapshot> boarded : current.boardedFrom.entrySet()) {
+            guard(current, "return " + boarded.getKey() + " to where they stood", () -> {
+                if (!stage.returnPlayerAcross(boarded.getValue())) {
+                    LOGGER.info("match {}: {} is offline; left where they are", current.number,
+                            boarded.getKey());
+                }
+            });
+        }
+        current.boardedFrom.clear();
+        current.aboard.clear();
+        // A repair in flight is refunded now, into the kit, so the refund is taken back with it rather than landing in
+        // the inventory given back.
+        for (UUID person : current.heldKits) {
+            guard(current, "interrupt " + person + "'s repairs", () -> systems.repairs().interruptActor(
+                    ActorKeys.fromUuid(person), dev.voidcraft.model.repair.RepairFaultCode.INTERRUPTED));
+        }
+        for (UUID person : current.heldKits) {
+            guard(current, "give " + person + " their inventory back", () -> {
+                if (!participants.restoreInventory(person)) {
+                    LOGGER.info("match {}: {} is offline; their inventory is given back when they rejoin",
+                            current.number, person);
+                }
+            });
+        }
+        current.heldKits.clear();
         for (UUID person : current.heldModes) {
             guard(current, "give " + person + " their game mode back", () -> {
                 if (!participants.restoreGameMode(person)) {
@@ -1522,23 +1587,185 @@ public final class MatchRuntime implements MatchControl {
 
     // ------------------------------------------------------------------ sides and crew (Issue #314)
 
+    // ------------------------------------------------------------------ seats, boarding and kits (Issue #316)
+
     /**
-     * Each participant's slot until the queue and crew assignment (#322, #316) choose them: dealt in the order the
-     * match was started with, side A then side B, and within a side to each of its ships in turn, so the sides differ
-     * by at most one participant and so do a side's ships.
+     * Puts every connected participant who is not at their console there: their console's standing cell, a blueprint
+     * cell, made ship-local by her hull origin and a world point by her frame this tick (ADR-0143 D3), so a moving hull
+     * takes them with her. Only those not yet aboard are looked at, so once everyone is boarded a tick reads nothing.
      */
-    static Map<UUID, Slot> assignCrew(List<UUID> people, MatchDefinition definition, List<Slot> slots) {
-        Map<UUID, Slot> crew = new LinkedHashMap<>();
-        MatchSide[] sides = MatchSide.values();
-        int perSide = definition.shipsPerSide();
-        for (int i = 0; i < people.size(); i++) {
-            MatchSide side = sides[i % sides.length];
-            int index = (i / sides.length) % perSide + 1;
-            UUID person = people.get(i);
-            slots.stream().filter(slot -> slot.side() == side && slot.index() == index).findFirst()
-                    .ifPresent(slot -> crew.put(person, slot));
+    private void board(Match current) {
+        if (current.aboard.size() == current.crewOf.size()) {
+            return;
         }
-        return crew;
+        ScenarioReadouts readouts = new ScenarioReadouts(systems);
+        for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
+            UUID person = member.getKey();
+            if (current.aboard.contains(person) || !online(person)) {
+                continue;
+            }
+            try {
+                boardOne(current, readouts, person, member.getValue());
+            } catch (RuntimeException broken) {
+                // One participant who cannot be boarded is logged and tried again; the match goes on.
+                LOGGER.error("match {}: could not board {}", current.number, person, broken);
+            }
+        }
+    }
+
+    private void boardOne(Match current, ScenarioReadouts readouts, UUID person, Slot slot) {
+        ScenarioShip ship = current.run.context().ships().stream()
+                .filter(candidate -> candidate.name().equals(slot.name())).findFirst().orElse(null);
+        if (ship == null) {
+            return;
+        }
+        Optional<ShipFrame> frame = readouts.frame(ship);
+        if (frame.isEmpty()) {
+            return;
+        }
+        MatchRole role = current.roleOf.get(person);
+        MatchSeats.Seat seat = MatchSeats.seat(slot.hull(), role);
+        WorldPoint feet = MatchSeats.feet(frame.orElseThrow(), ship, seat);
+        WorldPoint console = MatchSeats.console(frame.orElseThrow(), ship, seat);
+        Optional<ScenarioStage.ObserverSnapshot> before = stage.boardPlayerAcross(person, arena.dimension(), feet,
+                console);
+        if (before.isEmpty()) {
+            return;
+        }
+        current.boardedFrom.putIfAbsent(person, before.orElseThrow());
+        current.aboard.add(person);
+        // The kit is issued aboard, never where they stood: nothing of it is ever outside the arena (ADR-0143 D4).
+        issueKit(current, person, role);
+        LOGGER.info(String.format(Locale.ROOT, "match %d: %s boarded %s at her %s console: feet %.2f %.2f %.2f,"
+                + " console %.2f %.2f %.2f", current.number, person, slot.name(), role.title(), feet.x(), feet.y(),
+                feet.z(), console.x(), console.y(), console.z()));
+        tellOne(current, person, "[" + current.title() + "] You are at " + slot.name() + "'s " + role.title()
+                + " console. /crew role <seat> moves you to a free one.");
+    }
+
+    /**
+     * Issues a participant their seat's kit: the whole kit the first time and after a respawn, in place of their own
+     * inventory; after a seat change, only what the new seat carries that they were never issued, so a change never
+     * refills what they used.
+     */
+    private void issueKit(Match current, UUID person, MatchRole role) {
+        if (current.kitRefused.contains(person)) {
+            return;
+        }
+        List<KitItem> kit = MatchKit.of(role);
+        boolean whole = !current.heldKits.contains(person) | current.respawned.remove(person);
+        if (whole) {
+            if (participants.holdInventory(person, kit)) {
+                current.heldKits.add(person);
+                Map<String, Integer> given = new LinkedHashMap<>();
+                kit.forEach(item -> given.merge(item.id(), item.count(), Math::max));
+                current.issued.put(person, given);
+            } else {
+                current.kitRefused.add(person);
+                LOGGER.warn("match {}: {}'s inventory could not be held; no kit until they reconnect", current.number,
+                        person);
+            }
+            return;
+        }
+        Map<String, Integer> given = current.issued.computeIfAbsent(person, key -> new LinkedHashMap<>());
+        List<KitItem> more = new ArrayList<>();
+        for (KitItem item : kit) {
+            int owed = item.count() - given.getOrDefault(item.id(), 0);
+            if (owed > 0) {
+                more.add(new KitItem(item.id(), owed));
+                given.merge(item.id(), owed, Integer::sum);
+            }
+        }
+        if (!more.isEmpty()) {
+            participants.issueKitItems(person, more);
+        }
+    }
+
+    /** A participant respawned (the participant port's hook): boarded again, with a whole kit. */
+    private void respawned(UUID person) {
+        Match current = match;
+        if (current != null && current.crewOf.containsKey(person) && current.state != MatchState.RESETTING) {
+            current.aboard.remove(person);
+            current.respawned.add(person);
+        }
+    }
+
+    /** The shortest gap between one participant's seat requests (the rate limit). */
+    static final int ROLE_REQUEST_TICKS = 20;
+
+    @Override
+    public List<String> requestRole(UUID person, String typed) {
+        Objects.requireNonNull(person, "person");
+        Match current = match;
+        if (current == null) {
+            throw new MatchRefusedException("there is no match on this server");
+        }
+        Slot slot = current.crewOf.get(person);
+        if (slot == null) {
+            throw new MatchRefusedException("you are not crew in " + current.title());
+        }
+        if (current.state != MatchState.STAGING && current.state != MatchState.COUNTDOWN
+                && current.state != MatchState.LIVE) {
+            throw new MatchRefusedException(current.title() + " is " + current.state + "; seats are fixed now");
+        }
+        long now = systems.now().tick();
+        Long last = current.lastRoleRequest.get(person);
+        if (last != null && now - last < ROLE_REQUEST_TICKS) {
+            throw new MatchRefusedException("one seat request a second; try again in a moment");
+        }
+        current.lastRoleRequest.put(person, now);
+        MatchRole role = MatchRole.parse(typed).orElseThrow(() -> new MatchRefusedException(
+                "there is no seat called '" + sanitize(typed) + "'; the seats are " + seatNames()));
+        MatchRole held = current.roleOf.get(person);
+        if (role == held) {
+            return List.of("You already hold " + slot.name() + "'s " + role.title() + " seat.");
+        }
+        for (Map.Entry<UUID, Slot> other : current.crewOf.entrySet()) {
+            if (!other.getKey().equals(person) && other.getValue().equals(slot)
+                    && current.roleOf.get(other.getKey()) == role) {
+                throw new MatchRefusedException(participants.name(other.getKey()) + " holds " + slot.name() + "'s "
+                        + role.title() + " seat");
+            }
+        }
+        current.roleOf.put(person, role);
+        // Boarded at the new console on this tick's board pass, while the ship stands, and issued there whatever of
+        // the new seat's kit they were never issued.
+        current.aboard.remove(person);
+        LOGGER.info("match {}: {} moved from {} to {} on {}", current.number, person, held.title(), role.title(),
+                slot.name());
+        return List.of("You hold " + slot.name() + "'s " + role.title() + " seat now"
+                + (current.state == MatchState.STAGING ? "; you are put at it once she stands." : "."));
+    }
+
+    @Override
+    public List<String> post(UUID person) {
+        return crewPostOf(person).map(post -> List.of("You crew " + post.slot().name() + " (" + post.slot().side()
+                .title() + ") at her " + post.role().title() + " seat. Seats: " + seatNames() + "."))
+                .orElseGet(() -> List.of("You are not crew in a match."));
+    }
+
+    /**
+     * @param person a participant
+     * @return their ship and seat, while there is a match
+     */
+    public Optional<MatchCrew.Post> crewPostOf(UUID person) {
+        Match current = match;
+        if (current == null || !current.crewOf.containsKey(person)) {
+            return Optional.empty();
+        }
+        return Optional.of(new MatchCrew.Post(current.crewOf.get(person), current.roleOf.get(person)));
+    }
+
+    private static String seatNames() {
+        return String.join(", ", java.util.Arrays.stream(MatchRole.values()).map(MatchRole::id).toList());
+    }
+
+    private static String sanitize(String typed) {
+        if (typed == null) {
+            return "";
+        }
+        String shown = typed.length() > 32 ? typed.substring(0, 32) + "..." : typed;
+        return shown.replaceAll("[^A-Za-z0-9 _.-]", "?");
     }
 
     /**
@@ -1591,6 +1818,11 @@ public final class MatchRuntime implements MatchControl {
         return current != null && arena.dimension().equals(dimension) && arena.volume().contains(cell);
     }
 
+    /** @return the fixed arena every match of this runtime is fought in (Issue #315) */
+    public MatchArena fixedArena() {
+        return arena;
+    }
+
     /**
      * @param person a participant
      * @return the slot they crew, while there is a match
@@ -1608,16 +1840,22 @@ public final class MatchRuntime implements MatchControl {
      */
     private void holdConnected(Match current) {
         for (UUID person : current.people) {
-            if (current.heldModes.contains(person)) {
+            // A port that cannot say who is connected is a fault of the tick (it resets the match), not swallowed.
+            if (!participants.online(person)) {
+                // Boarded again at their console when they come back (Issue #316), and a store that failed is tried
+                // again then.
+                current.aboard.remove(person);
+                current.kitRefused.remove(person);
                 continue;
             }
-            try {
-                if (participants.online(person)
-                        && participants.holdGameMode(person, MATCH_GAME_MODE).isPresent()) {
-                    current.heldModes.add(person);
+            if (!current.heldModes.contains(person)) {
+                try {
+                    if (participants.holdGameMode(person, MATCH_GAME_MODE).isPresent()) {
+                        current.heldModes.add(person);
+                    }
+                } catch (RuntimeException broken) {
+                    LOGGER.error("match {}: could not set {}'s game mode", current.number, person, broken);
                 }
-            } catch (RuntimeException broken) {
-                LOGGER.error("match {}: could not set {}'s game mode", current.number, person, broken);
             }
         }
     }

@@ -35,6 +35,9 @@ class LumenCodecTest {
                 new LumenToolEntry("helm_autopilot", "Orders the autopilot. é", LumenToolKind.ACTION, false,
                         "needs FLIGHT or NAVIGATION: held at the Helm", "{\"type\":\"object\"}"));
         for (LumenReply reply : List.of(new LumenReply.Status(VIEW), new LumenReply.Status(ComputerView.NOT_ABOARD),
+                // ADR-0142: a match holds the player, aboard a match ship or off one.
+                new LumenReply.Status(new ComputerView(true, ComputerAvailability.MATCH, 0, 0, 0, 0, 7L, "Endeavour")),
+                new LumenReply.Status(new ComputerView(false, ComputerAvailability.MATCH, 0, 0, 0, 0, 0L, "")),
                 new LumenReply.Catalog(3, VIEW, "voidcraft:computer", tools, List.of(
                         new LumenConsole("helm", "COMPUTER", ""), new LumenConsole("tactical", "CREWED", "Ana"))),
                 new LumenReply.Result(4, "helm_autopilot", LumenToolStatus.REFUSED,

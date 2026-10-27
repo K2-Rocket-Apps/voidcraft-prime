@@ -27,8 +27,11 @@ import java.util.Objects;
  */
 public final class LumenCodec {
 
-    /** The wire version: 2 since ADR-0141 (the computer's identity, console states, no link). */
-    public static final int VERSION = 2;
+    /**
+     * The wire version: 2 since ADR-0141 (the computer's identity, console states, no link); 3 since ADR-0142 adds
+     * {@code ComputerAvailability.MATCH}, which an older peer would read as out of range.
+     */
+    public static final int VERSION = 3;
 
     /** The largest serverbound packet. */
     public static final int MAX_REQUEST_BYTES = 4_096;

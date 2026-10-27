@@ -7,6 +7,7 @@ import dev.voidcraft.client.lumen.ui.ChatItems;
 import dev.voidcraft.client.lumen.ui.ComputerActivity;
 import dev.voidcraft.contract.computer.ComputerView;
 import dev.voidcraft.contract.computer.LumenConsole;
+import dev.voidcraft.model.computer.ComputerAvailability;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -105,7 +106,9 @@ public final class LumenScreens {
             return parts;
         }
         ComputerView view = client.view();
-        if (!view.aboard()) {
+        if (view.availability() == ComputerAvailability.MATCH) {
+            parts.add(Component.translatable("screen.voidcraft.lumen.status.availability.match").getString());
+        } else if (!view.aboard()) {
             parts.add(Component.translatable("screen.voidcraft.lumen.status.not_aboard").getString());
         } else {
             parts.add(Component.translatable("screen.voidcraft.lumen.status.availability."
@@ -139,7 +142,9 @@ public final class LumenScreens {
         }
         ComputerView view = client.view();
         StringBuilder line = new StringBuilder("LUMEN - ");
-        if (!view.aboard()) {
+        if (view.availability() == ComputerAvailability.MATCH) {
+            line.append("off in Fleet Battle");
+        } else if (!view.aboard()) {
             line.append("not aboard a ship");
         } else {
             line.append(view.shipName().isEmpty() ? "" : view.shipName() + " - ")

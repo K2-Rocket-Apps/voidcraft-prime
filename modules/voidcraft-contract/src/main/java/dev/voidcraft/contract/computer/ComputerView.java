@@ -42,7 +42,8 @@ public record ComputerView(boolean aboard, ComputerAvailability availability, in
         if (healthPermille < 0 || healthPermille > 1000) {
             throw new IllegalArgumentException("health permille out of range");
         }
-        if (!aboard && availability != ComputerAvailability.NO_CORE && availability != ComputerAvailability.DISABLED) {
+        if (!aboard && availability != ComputerAvailability.NO_CORE && availability != ComputerAvailability.DISABLED
+                && availability != ComputerAvailability.MATCH) {
             throw new IllegalArgumentException("a player not aboard has no computer to describe");
         }
         if (aboard != computer > 0) {

@@ -2,6 +2,8 @@
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen pull request.
 - **Superseded in part by:** [ADR-0141](0141-every-ship-its-own-computer.md): D4's "no session, no lease, no server seat", D7's "a packet never names a ship" and D8's history per server.
+- **Amended by:** [ADR-0142](0142-lumen-off-in-fleet-battle.md): Lumen is off for anyone a Fleet Battle holds;
+  `ComputerAvailability.MATCH`.
 - **Decision date:** 2026-10-24
 - **Owner:** the repository owner's request of 2026-10-24 ("Lumen Intelligent Ship Computer"). No issue was filed for
   it; the request is the issue contract this record answers, and the pull request lists every acceptance criterion
@@ -274,3 +276,24 @@ Two findings were not changed:
   can read it while it is spoken.
 - A local process could take `llama-server`'s port before it binds. The per-launch key means it is never given the
   player's key, but it would be sent their conversation.
+
+## Amendment 1: Claude and Mistral as cloud providers
+
+D10 named one protocol for every provider. Two providers are added and one of them breaks that rule on purpose.
+
+- **Mistral AI** speaks OpenAI-compatible chat completions, so it is one more `Endpoint.Kind` on
+  `OpenAiCompatibleProvider`. Its errors carry a top-level `message`, which `providerMessage` now reads.
+- **Claude** is reached through Anthropic's native Messages API (`AnthropicProvider`), not its OpenAI-compatibility
+  layer, which Anthropic documents as a way to test, not a production path. The reasons it needs its own wire format:
+  tools are `tool_use` / `tool_result` blocks, the system prompt is a top-level field, a tool turn's `thinking`
+  blocks must be returned unchanged, and the newest models refuse a forced `tool_choice`. The thinking blocks ride
+  inside the first tool call's `raw` object so `ChatMessage` is unchanged, and are dropped with the call when another
+  model takes the conversation up, as Gemini's signatures are.
+- It goes through the same `HttpTransport` seam, consent check and key account scheme as the others: no SDK is added,
+  nothing leaves the machine before the player consents to Anthropic, and the key never appears in an error.
+- The settings page lists each provider's known models in a picker with an **Other** entry for any id. The list is a
+  convenience in `LumenSettings.CloudProvider`, not a check: an id the list does not hold is still sent as typed.
+
+Proved by `AnthropicProviderTest` (wire format, thinking round trip, merged tool results, consent, key and error
+handling, the factory's choice, the Mistral endpoint) and `LumenSettingsStoreTest`. Not yet run against the live
+Claude or Mistral APIs: that needs a player's key and was not done here.

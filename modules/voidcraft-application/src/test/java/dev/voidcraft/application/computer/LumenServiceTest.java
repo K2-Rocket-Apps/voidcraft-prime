@@ -137,6 +137,31 @@ class LumenServiceTest {
     }
 
     @Test
+    @DisplayName("in a Fleet Battle the computer is off: aboard a match ship or not, no tool runs and it says so")
+    void offInAFleetBattle() {
+        callers.put(ANA, LumenCaller.inMatch(ANA, "Ana", Optional.of(SHIP), "Endeavour A1"));
+        callers.put(BEN, LumenCaller.inMatch(BEN, "Ben", Optional.empty(), ""));
+        service.handle(ANA, call(1, "ship_overview", "{}"), tick(1));
+        service.handle(ANA, call(2, "helm_throttle", "{\"percent\":40}"), tick(2));
+        service.handle(BEN, call(3, "ship_overview", "{}"), tick(3));
+        for (LumenReply.Result result : results(ANA)) {
+            assertEquals(LumenToolStatus.COMPUTER_OFFLINE, result.status());
+            assertTrue(result.bodyJson().contains("MATCH"), result.bodyJson());
+        }
+        LumenReply.Result offShip = onlyResult(BEN);
+        assertEquals(LumenToolStatus.COMPUTER_OFFLINE, offShip.status(), "a match crew member off her ship too");
+        assertTrue(offShip.bodyJson().contains("Fleet Battle"), offShip.bodyJson());
+        assertEquals(0, readCalls.get());
+        assertEquals(0, actionCalls.get());
+
+        sent.clear();
+        service.handle(BEN, new LumenRequest.Subscribe(true), tick(4));
+        LumenReply.Status status = (LumenReply.Status) sent.get(0).reply();
+        assertEquals(ComputerAvailability.MATCH, status.view().availability(), "the client is told why it is off");
+        assertFalse(status.view().operational());
+    }
+
+    @Test
     @DisplayName("with no seat for the computer to act from, an action is refused with the resolver's own reason")
     void noSeatCannotAct() {
         callers.put(BEN, new LumenCaller(BEN, "Ben", Optional.of(SHIP), WORKING, Optional.empty(), Optional.empty(),

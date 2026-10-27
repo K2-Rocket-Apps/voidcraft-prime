@@ -9,12 +9,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Where an OpenAI-compatible chat completion is sent, and how (ADR-0136 D10). Four kinds, each with what it needs:
- * the player's own {@code llama-server} on loopback, Gemini's OpenAI-compatible endpoint, OpenRouter, or an endpoint
- * the player names, which must be HTTPS unless it is on their own machine.
+ * Where a chat request is sent, and how (ADR-0136 D10). Each kind says what it needs: the player's own
+ * {@code llama-server} on loopback, Gemini's OpenAI-compatible endpoint, OpenRouter, Mistral, an endpoint the player
+ * names (which must be HTTPS unless it is on their own machine), or Anthropic's Messages API for Claude.
  *
  * @param kind which provider
- * @param chatCompletions the full {@code .../chat/completions} URI
+ * @param chatCompletions the full {@code .../chat/completions} URI, or for {@link Kind#ANTHROPIC} the {@code
+ *     /v1/messages} URI
  * @param model the model id the provider knows
  * @param reasoningEffort what to ask a reasoning model for ({@code reasoning_effort}), when the provider takes it
  * @param thinking for {@code llama-server}: whether the chat template may think before answering; off answers a tool
@@ -31,6 +32,12 @@ public record Endpoint(Kind kind, URI chatCompletions, String model, Optional<St
     /** OpenRouter's chat endpoint. */
     public static final URI OPENROUTER = URI.create("https://openrouter.ai/api/v1/chat/completions");
 
+    /** Mistral's chat endpoint. */
+    public static final URI MISTRAL = URI.create("https://api.mistral.ai/v1/chat/completions");
+
+    /** Anthropic's Messages API. */
+    public static final URI ANTHROPIC = URI.create("https://api.anthropic.com/v1/messages");
+
     /** The longest model id accepted. */
     public static final int MAX_MODEL_CHARS = 128;
 
@@ -42,6 +49,10 @@ public record Endpoint(Kind kind, URI chatCompletions, String model, Optional<St
         GEMINI,
         /** OpenRouter. */
         OPENROUTER,
+        /** Anthropic's Claude, through the native Messages API. */
+        ANTHROPIC,
+        /** Mistral AI. */
+        MISTRAL,
         /** An OpenAI-compatible endpoint the player names. */
         CUSTOM;
 
@@ -84,6 +95,26 @@ public record Endpoint(Kind kind, URI chatCompletions, String model, Optional<St
      */
     public static Endpoint openRouter(String model) {
         return new Endpoint(Kind.OPENROUTER, OPENROUTER, model, Optional.empty(), false, Duration.ofSeconds(60));
+    }
+
+    /**
+     * @param model a Mistral model id, such as {@code mistral-large-latest}
+     * @return the Mistral endpoint
+     */
+    public static Endpoint mistral(String model) {
+        return new Endpoint(Kind.MISTRAL, MISTRAL, model, Optional.empty(), false, Duration.ofSeconds(60));
+    }
+
+    /**
+     * @param model a Claude model id, such as {@code claude-sonnet-5-5}
+     * @return the Anthropic endpoint
+     */
+    public static Endpoint anthropic(String model) {
+        // Thinking cannot be switched off on the Claude 5 models, so the ship computer asks for the least of it: one
+        // short decision per step. Older models take no effort and think only when asked to, so they are sent none.
+        Optional<String> effort = model.matches("claude-(fable|mythos|opus|sonnet|haiku)-5(-[0-9]+)?")
+                ? Optional.of("low") : Optional.empty();
+        return new Endpoint(Kind.ANTHROPIC, ANTHROPIC, model, effort, false, Duration.ofSeconds(90));
     }
 
     /**

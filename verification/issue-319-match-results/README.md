@@ -32,6 +32,15 @@ and captures the first detail and last AI crew rows.
 Ellipsized labels have full-value tooltips. Screenshots come from `Screenshot.grab`, not a
 simulated renderer or an operating-system screenshot.
 
+Issue #490 extends the same witness with bounded illustrative victory, draw and viewer-relative
+defeat fixtures, all encoded/decoded by the production public codec. These are screenshot inputs,
+not fought matches, and never enter the production-delivery UUID set. Their crew/ship/side totals
+are conserved; the maximum-counter fixture deliberately tests numeric bounds rather than plausible
+combat. The runner also changes Minecraft's actual GUI scale to 3 (427×240 at a 1280×720 window),
+audits every table/detail page, and exercises final-row keyboard selection. The original #319
+captures remain historical evidence; [#490's evidence](../issue-490-results-hud/README.md) records
+the redesigned screen separately.
+
 On Windows the Java helper has no console window and the witness hides its GLFW window after
 startup. `--visible` keeps the rendering windows visible. On Linux run on a real GPU display or
 provide `DISPLAY` under Xvfb. Rendering still uses a real Minecraft client in either case.

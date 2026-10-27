@@ -31,7 +31,7 @@ final class LumenManual {
                 + " that console has the controls, and otherwise takes the controls of any console nobody is sitting"
                 + " at, standing the ship's own ENGAGE ALL or kept course down if they hold it. It never takes a"
                 + " console a crew member sits at or the Captain has claimed, and gives each one back the moment a"
-                + " crew member sits down or presses one of its keys. A match ship's computer takes no console."
+                + " crew member sits down or presses one of its keys. Lumen is off in Fleet Battle."
                 + " Anyone can do the same from the Computer Station's panel without Lumen.");
         TOPICS.put("power", "Reactors and generators feed networks of conduit; a powered block is fed only when"
                 + " a conduit, generator, reactor, storage or breaker touches one of its faces. When generation"
