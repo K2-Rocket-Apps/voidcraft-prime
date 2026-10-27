@@ -22,7 +22,8 @@ class MatchResultsLangKeysTest {
     private static final String PREFIX = "voidcraft.match.results.";
 
     private static JsonObject lang() throws IOException {
-        try (InputStream stream = MatchResultsLangKeysTest.class.getResourceAsStream("/assets/voidcraft/lang/en_us.json")) {
+        try (InputStream stream = MatchResultsLangKeysTest.class
+                .getResourceAsStream("/assets/voidcraft/lang/en_us.json")) {
             assertNotNull(stream, "en_us.json is on the client classpath");
             try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
