@@ -645,6 +645,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.register(dispatcher,
                         () -> Optional.ofNullable(matchRuntime)));
+        // Issue #316: /crew and /crew role <seat>, every player's own, at no operator level.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.match.MatchCommands.registerCrew(dispatcher,
+                        () -> Optional.ofNullable(matchRuntime)));
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
@@ -1031,7 +1035,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 RepairTuning.defaults(),
                 ships.blocks(),
                 registry,
-                scenarioCrew.accessBefore(repairAccess::validate),
+                // Issue #316: a match ship's own crew repair her by crew membership, not operator level; everyone else
+                // is refused on her, and every other ship is judged by the operator rule as before (ADR-0143 D5).
+                scenarioCrew.accessBefore(dev.voidcraft.bootstrap.match.MatchRepairAccess.of(matchSides,
+                        repairAccess::validateCrew, repairAccess::validate)),
                 scenarioCrew.inventoryBefore(inventoryPort(repairInventory)),
                 Optional.of(new RepairHazardPort() {
                     @Override
@@ -1068,6 +1075,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         RepairActionGateway repairActions = new RepairActionGateway(repairs, repairLocations);
         FabricRepairGateway repairGateway = new FabricRepairGateway(server, repairActions);
         RepairInteractionBridge.install(repairGateway);
+        dev.voidcraft.adapter.fabric.repair.AdventureRepairUse.register();
         damage.addCommitObserver(repairs);
         ships.lifecycle().addLifecycleListener(repairs);
         // ADR-0068: every committed component change and every rebuilt cell, not only a damage

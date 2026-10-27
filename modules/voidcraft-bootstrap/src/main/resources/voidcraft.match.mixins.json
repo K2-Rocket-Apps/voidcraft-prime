@@ -5,6 +5,8 @@
   "mixins": [
     "BlockItemPlaceMixin",
     "BucketItemEmptyMixin",
+    "PlayerDropMixin",
+    "SlotMayPlaceMixin",
     "ChunkMapInvoker",
     "ChunkStorageAccessor",
     "IOWorkerAccessor",

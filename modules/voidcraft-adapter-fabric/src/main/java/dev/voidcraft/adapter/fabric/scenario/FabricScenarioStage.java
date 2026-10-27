@@ -91,6 +91,14 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     /** Observers who were offline when the run was stopped: put back when they rejoin. */
     private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
+    /** Issue #316: match participants who were offline when they were due back where they stood. */
+    private final Map<UUID, ObserverSnapshot> pendingReturn = new HashMap<>();
+    /**
+     * Issue #316: where each participant this server boarded stood before, also written to
+     * {@code <world>/voidcraft/match/held-returns/<uuid>.properties} so that a server which stops before giving it
+     * back gives it back on their next join instead of leaving them where a match's ship was.
+     */
+    private final Map<UUID, ObserverSnapshot> boardedFrom = new HashMap<>();
 
     /** Observers whose game mode alone is being kept safe, by player: what to put back. */
     private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
@@ -191,6 +199,20 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     private void joined(ServerPlayer player) {
+        ObserverSnapshot pending = pendingReturn.remove(player.getUUID());
+        // Or a match on a server that stopped boarded them and never gave their place back.
+        ObserverSnapshot owed = pending != null || boardedFrom.containsKey(player.getUUID()) ? pending
+                : readReturn(player.getUUID()).orElse(null);
+        if (owed != null) {
+            // As below: never across dimensions inside the join itself.
+            server.execute(() -> {
+                ServerPlayer online = server.getPlayerList().getPlayer(owed.player());
+                if (online != null && returnPlayerAcross(owed)) {
+                    online.sendSystemMessage(Component.literal("The match you were in has ended; you are back where"
+                            + " you stood before it."));
+                }
+            });
+        }
         ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
         if (snapshot != null) {
             // JOIN fires inside placeNewPlayer, before the player is added to their level; moving
@@ -213,6 +235,63 @@ public final class FabricScenarioStage implements ScenarioStage {
                             + " game mode is back to what it was."));
                 }
             });
+        }
+    }
+
+    private java.nio.file.Path returnFile(UUID player) {
+        return server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft")
+                .resolve("match").resolve("held-returns").resolve(player + ".properties");
+    }
+
+    private void writeReturn(ObserverSnapshot snapshot) {
+        java.util.Properties out = new java.util.Properties();
+        out.setProperty("dimension", snapshot.dimension().namespace() + ":" + snapshot.dimension().path());
+        out.setProperty("x", Double.toString(snapshot.position().x()));
+        out.setProperty("y", Double.toString(snapshot.position().y()));
+        out.setProperty("z", Double.toString(snapshot.position().z()));
+        out.setProperty("yaw", Float.toString(snapshot.yaw()));
+        out.setProperty("pitch", Float.toString(snapshot.pitch()));
+        out.setProperty("gameMode", snapshot.gameMode());
+        java.nio.file.Path file = returnFile(snapshot.player());
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            try (java.io.OutputStream stream = java.nio.file.Files.newOutputStream(temporary)) {
+                out.store(stream, "Where a match participant stood before boarding (Issue #316)");
+            }
+            java.nio.file.Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.io.IOException failed) {
+            LOGGER.error("could not write {}; a server stop before the match ends leaves {} where they are", file,
+                    snapshot.player(), failed);
+        }
+    }
+
+    private void deleteReturn(UUID player) {
+        try {
+            java.nio.file.Files.deleteIfExists(returnFile(player));
+        } catch (java.io.IOException failed) {
+            LOGGER.error("could not delete {}", returnFile(player), failed);
+        }
+    }
+
+    private Optional<ObserverSnapshot> readReturn(UUID player) {
+        java.nio.file.Path file = returnFile(player);
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        java.util.Properties in = new java.util.Properties();
+        try (java.io.InputStream stream = java.nio.file.Files.newInputStream(file)) {
+            in.load(stream);
+            String[] dimension = in.getProperty("dimension", "minecraft:overworld").split(":", 2);
+            return Optional.of(new ObserverSnapshot(player, new DimensionKey(dimension[0], dimension[1]),
+                    new WorldPoint(Double.parseDouble(in.getProperty("x")), Double.parseDouble(in.getProperty("y")),
+                            Double.parseDouble(in.getProperty("z"))),
+                    Float.parseFloat(in.getProperty("yaw", "0")), Float.parseFloat(in.getProperty("pitch", "0")),
+                    in.getProperty("gameMode", "survival")));
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            LOGGER.error("could not read {}; {} is left where they are", file, player, unreadable);
+            return Optional.empty();
         }
     }
 
@@ -697,6 +776,56 @@ public final class FabricScenarioStage implements ScenarioStage {
         online.fallDistance = 0.0f;
         online.teleportTo(level, feet.x(), feet.y(), feet.z(), yaw, pitch);
         return Optional.of(before);
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        ServerLevel level = level(dimension);
+        if (online == null || level == null) {
+            return Optional.empty();
+        }
+        ObserverSnapshot before = snapshotOf(online);
+        double eyeY = feet.y() + online.getEyeHeight();
+        double dx = lookAt.x() - feet.x();
+        double dy = lookAt.y() - eyeY;
+        double dz = lookAt.z() - feet.z();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        if (!boardedFrom.containsKey(player)) {
+            boardedFrom.put(player, before);
+            writeReturn(before);
+        }
+        online.stopRiding();
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        // ServerPlayer.teleportTo changes dimension itself when the level is another one.
+        online.teleportTo(level, feet.x(), feet.y(), feet.z(), yaw, pitch);
+        return Optional.of(before);
+    }
+
+    @Override
+    public boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        ServerLevel level = level(snapshot.dimension());
+        if (level == null) {
+            return false;
+        }
+        if (online == null) {
+            // Moved back when they next join this server, not left where the match's ship was.
+            pendingReturn.put(snapshot.player(), snapshot);
+            return false;
+        }
+        pendingReturn.remove(snapshot.player());
+        boardedFrom.remove(snapshot.player());
+        deleteReturn(snapshot.player());
+        online.stopRiding();
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        online.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
+                snapshot.yaw(), snapshot.pitch());
+        return true;
     }
 
     @Override

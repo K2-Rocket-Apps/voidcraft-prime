@@ -59,4 +59,44 @@ public interface MatchParticipantPort {
      * @return the game mode they are in now, if connected
      */
     Optional<String> gameMode(UUID player);
+
+    /**
+     * Stores a connected participant's own inventory server-side and gives them a match kit in its place (Issue #316,
+     * ADR-0120 D8). Every kit item is marked as the match's, so it never leaves the match: it cannot be dropped, and
+     * {@link #restoreInventory} takes it back. Asked again while they are held, it replaces the kit and keeps the
+     * inventory it first stored.
+     *
+     * @param player the participant
+     * @param kit what their seat is issued
+     * @return true when they hold the kit now, false when they are not connected
+     */
+    boolean holdInventory(UUID player, java.util.List<KitItem> kit);
+
+    /**
+     * Takes back every match item a participant holds and gives them back the inventory {@link #holdInventory} stored.
+     * One who is offline gets it back when they next join.
+     *
+     * @param player the participant
+     * @return true when it was given back now, false when it waits for them to rejoin
+     */
+    boolean restoreInventory(UUID player);
+
+    /**
+     * Adds more match items to what a held participant carries, each marked as {@link #holdInventory}'s are, without
+     * clearing anything: a seat change's new tools (Issue #316), never a refill of what they used.
+     *
+     * @param player a participant whose inventory is held
+     * @param items what to add
+     * @return true when they were given, false when the participant is not connected or not held
+     */
+    boolean issueKitItems(UUID player, java.util.List<KitItem> items);
+
+    /**
+     * Registers who is told each time a player respawns (a death destroys every match item they carried, and puts them
+     * wherever vanilla respawns them), so the match can board them again and issue the kit again aboard.
+     *
+     * @param listener told the respawned player's identity, on the server thread
+     */
+    default void onRespawn(java.util.function.Consumer<UUID> listener) {
+    }
 }

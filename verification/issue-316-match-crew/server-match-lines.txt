@@ -1,0 +1,24 @@
+[10:19:39] [Server thread/INFO] (voidcraft-match) match 1: IDLE -> STAGING (alpha-fleet-battle, 1 ship(s) a side, time limit 300 s, 2 participant(s), arena voidcraft:space at x=40000 y=128 z=40000, 513 x 257 x 513 m, bows 160 m apart, started by Server)
+[10:19:39] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] STAGING: building 2 ships (16 seats) for 2 participant(s). Everyone is in Adventure for the match.
+[10:20:27] [Server thread/INFO] (voidcraft-match) match 1: STAGING -> COUNTDOWN (every ship is built)
+[10:20:27] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] COUNTDOWN: 2 ships stand. The match goes LIVE in 10 s.
+[10:20:27] [Server thread/INFO] (voidcraft-match) match 1 staging whole server tick: n=238 max=4992.200ms; without a plate assembly max=4992.200ms; with one max=3562.954ms (endeavour-b1-assemble)
+[10:20:28] [Server thread/INFO] (voidcraft-match) match 1: 9da141a5-5bd6-3a8c-9b07-06d27f8b2432 boarded Endeavour A1 at her Helm console: feet 39998.50 130.00 39909.50, console 39998.50 130.50 39910.50
+[10:20:28] [Server thread/INFO] (voidcraft-match) match 1: 087f0785-1155-370e-a469-91556034875a boarded Endeavour B1 at her Helm console: feet 40002.50 130.00 40092.50, console 40002.50 130.50 40091.50
+[10:20:54] [Server thread/INFO] (voidcraft-match) match 1: 087f0785-1155-370e-a469-91556034875a boarded Endeavour B1 at her Helm console: feet 40002.50 130.00 40092.50, console 40002.50 130.50 40091.50
+[10:20:54] [Server thread/INFO] (voidcraft-match) match 1: 9da141a5-5bd6-3a8c-9b07-06d27f8b2432 boarded Endeavour A1 at her Helm console: feet 39998.50 130.00 39909.50, console 39998.50 130.50 39910.50
+[10:21:02] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] The match goes LIVE in 5 s.
+[10:21:06] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] The match goes LIVE in 4 s.
+[10:21:09] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] The match goes LIVE in 3 s.
+[10:21:12] [Server thread/INFO] (voidcraft-match) match 1: 087f0785-1155-370e-a469-91556034875a boarded Endeavour B1 at her Helm console: feet 40002.50 130.00 40092.50, console 40002.50 130.50 40091.50
+[10:21:13] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] The match goes LIVE in 2 s.
+[10:21:16] [Server thread/INFO] (voidcraft-match) match 1: 9da141a5-5bd6-3a8c-9b07-06d27f8b2432 boarded Endeavour A1 at her Helm console: feet 39998.50 130.00 39909.50, console 39998.50 130.50 39910.50
+[10:21:21] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] The match goes LIVE in 1 s.
+[10:21:24] [Server thread/INFO] (voidcraft-match) match 1: COUNTDOWN -> LIVE (countdown complete)
+[10:21:24] [Server thread/INFO] (voidcraft-match) [FLEET BATTLE 1] LIVE: the last side with a ship in the fight wins. Time limit 300 s; a side with no ship operational has 60 s to repair one.
+[10:21:25] [Server thread/INFO] (voidcraft-match) match 1: 087f0785-1155-370e-a469-91556034875a boarded Endeavour B1 at her Helm console: feet 40002.50 130.00 40092.50, console 40002.50 130.50 40091.50
+[10:21:31] [Server thread/INFO] (voidcraft-match) match 1: 9da141a5-5bd6-3a8c-9b07-06d27f8b2432 moved from Helm to Captain on Endeavour A1
+[10:21:31] [Server thread/INFO] (voidcraft-match) match 1: 9da141a5-5bd6-3a8c-9b07-06d27f8b2432 boarded Endeavour A1 at her Captain console: feet 40000.50 130.00 39905.50, console 40000.50 130.50 39906.50
+[10:21:33] [Server thread/INFO] (voidcraft-match) match 1: abort by Server in LIVE
+[10:21:33] [Server thread/INFO] (voidcraft-match) match 1: LIVE -> RESETTING (aborted by Server in LIVE)
+[10:21:35] [Server thread/INFO] (voidcraft-match) match 1: RESETTING -> IDLE (aborted by Server in LIVE)

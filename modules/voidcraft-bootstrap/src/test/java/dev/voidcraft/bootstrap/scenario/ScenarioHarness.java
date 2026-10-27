@@ -329,6 +329,14 @@ final class ScenarioHarness {
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
     final RepairTickDriver repairDriver;
+    /**
+     * The players' repair access port (FabricRepairAccess on a server): refuses everyone unless a test installs the
+     * rule it exercises, such as Issue #316's match crew rule.
+     */
+    dev.voidcraft.domain.repair.RepairAccessPort playerRepairAccess =
+            (action, task) -> Optional.of(RepairFaultCode.INTERRUPTED);
+    /** The players' inventories (FabricRepairInventory on a server): hold nothing unless a test installs some. */
+    RepairInventoryPort playerRepairInventory;
     /** ADR-0112: the shared crew framework, and its tick in P3 after every automation. */
     final dev.voidcraft.domain.crew.CrewSystem crew;
     final dev.voidcraft.application.crew.CrewTickDriver crewDriver;
@@ -580,7 +588,7 @@ final class ScenarioHarness {
 
         // Nobody here is a player: the player port refuses everyone and holds nothing, so only the
         // roster's enlisted crew can repair, exactly as on a live server with no player nearby.
-        RepairInventoryPort nobody = new RepairInventoryPort() {
+        playerRepairInventory = new RepairInventoryPort() {
             @Override
             public Optional<dev.voidcraft.model.repair.RepairReservation> reserve(
                     dev.voidcraft.model.repair.RepairActionKey action,
@@ -599,8 +607,26 @@ final class ScenarioHarness {
         };
         repairs = new RepairSystem(
                 RepairTuning.defaults(), world.blocks(), registry,
-                roster.accessBefore((action, task) -> Optional.of(RepairFaultCode.INTERRUPTED)),
-                roster.inventoryBefore(nobody),
+                roster.accessBefore((action, task) -> playerRepairAccess.validate(action, task)),
+                roster.inventoryBefore(new RepairInventoryPort() {
+                    @Override
+                    public Optional<dev.voidcraft.model.repair.RepairReservation> reserve(
+                            dev.voidcraft.model.repair.RepairActionKey action,
+                            dev.voidcraft.model.repair.RepairToolId tool,
+                            dev.voidcraft.model.repair.RepairMaterial material) {
+                        return playerRepairInventory.reserve(action, tool, material);
+                    }
+
+                    @Override
+                    public void consume(dev.voidcraft.model.repair.RepairReservation reservation) {
+                        playerRepairInventory.consume(reservation);
+                    }
+
+                    @Override
+                    public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
+                        playerRepairInventory.refund(reservation);
+                    }
+                }),
                 Optional.empty(), Optional.empty(), Optional.empty(), damage::nextBlockPlanId);
         repairDriver = new RepairTickDriver(repairs);
         damage.addCommitObserver(repairs);

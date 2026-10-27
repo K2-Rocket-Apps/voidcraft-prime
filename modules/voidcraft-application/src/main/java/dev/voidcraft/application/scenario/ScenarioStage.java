@@ -389,6 +389,33 @@ public interface ScenarioStage {
     boolean returnPlayer(ObserverSnapshot snapshot);
 
     /**
+     * Walks a player aboard from wherever they are, across a dimension change if need be (Issue #316): a match's
+     * arena is in its own dimension, usually {@code voidcraft:space}, and its participants start wherever they stood.
+     * Otherwise exactly {@link #boardPlayer}: game mode and inventory are left alone.
+     *
+     * @param player the player
+     * @param dimension the dimension the ship is in
+     * @param feet where their feet go
+     * @param lookAt what they face
+     * @return where they stood before, dimension included, for {@link #returnPlayerAcross}; empty when offline
+     */
+    default Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        return boardPlayer(player, dimension, feet, lookAt);
+    }
+
+    /**
+     * Puts a player {@link #boardPlayerAcross} moved back where they stood, in the dimension they stood in, from
+     * wherever they are now.
+     *
+     * @param snapshot what {@link #boardPlayerAcross} returned
+     * @return whether they were moved back; false when they are offline
+     */
+    default boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        return returnPlayer(snapshot);
+    }
+
+    /**
      * Puts back only the game mode a snapshot recorded, and never moves the player. A player who is
      * offline now is put back when they rejoin, exactly as {@link #restoreObserver} does for its own
      * bookkeeping; the two are independent and a player may be tracked by at most one of them at a

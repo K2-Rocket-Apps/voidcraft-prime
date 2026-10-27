@@ -206,6 +206,17 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        return stage.boardPlayerAcross(player, dimension, feet, lookAt);
+    }
+
+    @Override
+    public boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        return stage.returnPlayerAcross(snapshot);
+    }
+
+    @Override
     public boolean restoreObserverGameMode(ObserverSnapshot snapshot) {
         return stage.restoreObserverGameMode(snapshot);
     }

@@ -1,0 +1,37 @@
+PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
+PASS pinned Loom launch classpath exists
+PASS production server has no developer suite
+PASS players are not operators
+PASS CrewA carries their own diamonds before the match
+PASS CrewA's client window found: :91
+PASS control: a real Q press drops an ordinary item
+PASS kit issued aboard: CrewA's stored inventory is on disk
+PASS the two clients crew two different ships: {'Endeavour A1', 'Endeavour B1'}
+PASS CrewA stands within 2 m of Endeavour A1's Helm console: 1.12 m (player (39998.5, 130.0, 39909.5), console (39998.5, 130.5, 39910.5))
+PASS CrewA is in Adventure
+PASS CrewA holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating",
+PASS CrewB stands within 2 m of Endeavour B1's Helm console: 1.12 m (player (40002.50000002608, 129.9999999999998, 40092.49999998696), console (40002.5, 130.5, 40091.5))
+PASS CrewB is in Adventure
+PASS CrewB holds the kit and none of their own items: [{Slot: 0b, id: "voidcraft:hull_sealer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 1b, id: "voidcraft:conduit_splicer", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 2b, id: "voidcraft:fire_suppression", Count: 1b, tag: {VoidcraftMatchItem: 1b}}, {Slot: 3b, id: "voidcraft:hull_plating",
+PASS CrewA's client window found: :91
+PASS CrewA's client window found: :91
+PASS CrewA's client window found: :91
+PASS a real Q press dropped no kit item
+PASS the kit item is still in CrewA's hand
+PASS a death spilled no kit item
+PASS CrewB's respawn holds the kit again
+PASS /crew role captain moved CrewA to the Captain's console: 1.12 m
+PASS CrewA is back in Survival
+PASS CrewA has their own items back and no kit item: [{Slot: 0b, id: "minecraft:diamond", Count: 4b}]
+PASS CrewA is back where they stood: 0.00 m
+PASS CrewA's stored inventory is deleted
+PASS CrewB is back in Survival
+PASS CrewB has their own items back and no kit item: [{Slot: 0b, id: "minecraft:bread", Count: 3b}]
+PASS CrewB is back where they stood: 0.00 m
+PASS CrewB's stored inventory is deleted
+PASS the reset left nothing: []
+PASS CrewA's client window found: :91
+PASS CrewA's client window found: :91
+PASS CrewA's client window found: :91
+PASS control: the same Q press drops an ordinary item
+PASS dedicated server exits cleanly
