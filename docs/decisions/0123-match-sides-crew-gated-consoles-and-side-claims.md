@@ -1,6 +1,8 @@
 # ADR-0123: Match sides, crew-gated consoles, and side claims
 
-- **Status:** **Proposed**, 2026-10-13, for the owner to accept with the Issue #314 pull request.
+- **Status:** **Accepted**, 2026-10-26, by the owner (proposed 2026-10-13 with PR #477).
+- **Amended by:** [ADR-0142](0142-lumen-off-in-fleet-battle.md): Lumen takes no part in a match at all, which replaces
+  D3's "a match ship's computer serves only her crew" reading of `ServerLumenCallers`.
 - **Decision date:** 2026-10-13
 - **Owner's choices (2026-10-13):** an alternating crew deal (D1), friendly fire refused and reported (D4), tractors
   on allies refused (D4), and enemy-side ships `HOSTILE` from the start (D2).
@@ -204,9 +206,17 @@ naming one. The side is server state about the match, not a sensor fact, so this
   - Unchanged and passing: `IffAssessorTest`, `IffBootstrapWiringTest`, `StationProtocolTest`,
     `StationAuthorityIntegrationTest`, `DamageProtectionPoliciesTest`, `ScopedDamageClaimsTest`,
     `TractorProtectionPoliciesTest` and the match runtime tests.
-- **Not run:** any live client. The block guard's Fabric callbacks and the console's action-bar line are proved
-  only through the rule they call. A live two-client check belongs to the M1 multi-client harness issue, as #314
-  says.
+- `scripts/match-block-guard-smoke.sh` (added 2026-10-26, the follow-up PR to #477): on a real dedicated server, a
+  server-side Fabric `FakePlayer` in Survival breaks (`ServerPlayerGameMode.destroyBlock`), places stone
+  (`useItemOn`, so `UseBlockCallback` and `BlockItemPlaceMixin`), pours water (`BucketItem.emptyContents`, so
+  `BucketItemEmptyMixin`) and lights fire (`useItemOn` with flint and steel) through `/voidcraftdev match
+  guardprobe`. With no match, a cell in the arena and a control cell 16 blocks outside it take all four; while a
+  match is LIVE all four are refused in the arena and on both match ships while the control still takes them; after
+  the reset the arena takes them again. This is the issue's "Fabric-side test" for a participant not breaking a match
+  ship block. With `MatchBlockRule.holding()` seeded to `false` the same run fails (9 of 12: the arena and both
+  ships answer `CHANGED` to all four), so it decides the guard and not the probe.
+- **Not run:** any live client. A real client's dig and click packets, the console's action-bar line and the
+  explosion filter are left to the M1 multi-client harness (#320).
 
 - **Review:** one independent review by a separate agent context of the same model family (not cross-model; the
   owner did not ask for one), with a security and authority brief. It found no blocker, one major and five minors,

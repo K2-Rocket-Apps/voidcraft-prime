@@ -2,6 +2,8 @@
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen pull request.
 - **Superseded in part by:** [ADR-0141](0141-every-ship-its-own-computer.md): D4's "no session, no lease, no server seat", D7's "a packet never names a ship" and D8's history per server.
+- **Amended by:** [ADR-0142](0142-lumen-off-in-fleet-battle.md): Lumen is off for anyone a Fleet Battle holds;
+  `ComputerAvailability.MATCH`.
 - **Decision date:** 2026-10-24
 - **Owner:** the repository owner's request of 2026-10-24 ("Lumen Intelligent Ship Computer"). No issue was filed for
   it; the request is the issue contract this record answers, and the pull request lists every acceptance criterion

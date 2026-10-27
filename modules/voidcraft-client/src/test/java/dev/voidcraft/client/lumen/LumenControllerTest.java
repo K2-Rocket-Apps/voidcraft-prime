@@ -81,6 +81,34 @@ class LumenControllerTest {
     }
 
     @Test
+    @DisplayName("in a Fleet Battle Lumen is off: no typed command and no model request leaves the machine")
+    void offInAFleetBattle() {
+        Briefing.Catalog match = new Briefing.Catalog(new ComputerView(true, ComputerAvailability.MATCH, 1, 1, 1,
+                1000, 5L, "Endeavour A1"), "", List.of(), List.of(), 2L);
+        LumenSettings cloud = LumenSettings.DEFAULTS.withMode(LumenSettings.Mode.CLOUD)
+                .withConsent(LumenSettings.CloudProvider.GEMINI, true);
+        for (LumenSettings settings : List.of(LumenSettings.DEFAULTS, cloud)) {
+            LumenController lumen = new LumenController(settings, ship, () -> match,
+                    providers(Map.of("gemini", "k"), Optional.empty()), clock::get);
+            lumen.submit("helm_set_throttle 40", false);
+            lumen.submit("raise shields", true);
+            assertFalse(lumen.busy(), "no turn was started");
+            assertTrue(lumen.log().entries().stream().anyMatch(entry -> entry.kind() == ChatLog.Kind.NOTICE
+                    && entry.text().contains("Fleet Battle")), () -> lumen.log().entries().toString());
+            lumen.shutdown();
+        }
+        assertTrue(sent.isEmpty(), "nothing reached the ship");
+
+        Briefing.Catalog offShip = new Briefing.Catalog(new ComputerView(false, ComputerAvailability.MATCH, 0, 0, 0,
+                0, 0L, ""), "", List.of(), List.of(), 3L);
+        LumenController lumen = new LumenController(LumenSettings.DEFAULTS, ship, () -> offShip,
+                providers(Map.of(), Optional.empty()), clock::get);
+        lumen.submit("helm_set_throttle 40", false);
+        assertTrue(sent.isEmpty(), "a match crew member off her ship is refused too");
+        lumen.shutdown();
+    }
+
+    @Test
     @DisplayName("a model that cannot be used yet says what the player must do, and nothing is sent anywhere")
     void modelPreconditions() {
         LumenSettings cloud = LumenSettings.DEFAULTS.withMode(LumenSettings.Mode.CLOUD);

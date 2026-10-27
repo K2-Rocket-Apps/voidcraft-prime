@@ -466,6 +466,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             "repair-tasks", "crew");
 
     private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
+    /** Where {@code /voidcraftdev match guardprobe} acts on the running server (Issue #314); null before it starts. */
+    private volatile dev.voidcraft.bootstrap.match.MatchGuardProbeTargets guardProbeTargets;
     private dev.voidcraft.persistence.match.MatchRecordStore matchRecords;
     /**
      * ADR-0059's developer timescale: decides which server ticks run the P0 to P10 pipeline and
@@ -646,6 +648,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
+            // Issue #314: the block guard's live check, through the engine's own break, place, pour and fire paths.
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.match.MatchGuardProbe.register(dispatcher, () -> {
+                        dev.voidcraft.bootstrap.match.MatchGuardProbeTargets targets = guardProbeTargets;
+                        return targets == null ? List.of() : targets.get();
+                    }));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
                             new dev.voidcraft.adapter.fabric.space.SpaceDiagnostics() {
@@ -2136,6 +2144,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // one of its ships, whatever their game mode.
         dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(new dev.voidcraft.bootstrap.match.MatchBlockRule(
                 () -> matchRuntime, matchSides, ships.locator()));
+        guardProbeTargets = new dev.voidcraft.bootstrap.match.MatchGuardProbeTargets(server, () -> matchRuntime,
+                matchSides, ships);
         // Issue #315: a match's crew entity that loads when no match of its own is running is removed as it loads.
         dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(dev.voidcraft.adapter.fabric.match.MatchEntityGuard
                 .rule(dev.voidcraft.bootstrap.match.MatchRuntime.CREW_TAG, () -> {
@@ -2719,6 +2729,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
+            guardProbeTargets = null;
             dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(null);
             return;
         }
@@ -2888,6 +2899,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock.installUseHandler(null);
             VanillaExplosionIngressBridge.uninstall();
             dev.voidcraft.adapter.fabric.match.MatchBlockGuard.install(null);
+            guardProbeTargets = null;
             dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(null);
             simulationClock = null;
             timescaleBroadcast = null;

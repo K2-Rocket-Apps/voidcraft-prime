@@ -358,6 +358,10 @@ public final class LumenService {
         }
         LumenToolDescriptor descriptor = tool.descriptor();
         LumenCaller caller = callers.resolve(actor);
+        if (caller.computer().availability() == ComputerAvailability.MATCH) {
+            // ADR-0142: checked before "not aboard", so a match crew member off her ship is told the real reason.
+            return offline(caller);
+        }
         if (caller.ship().isEmpty()) {
             return LumenToolResult.of(LumenToolStatus.NOT_ABOARD,
                     "You are not aboard a ship, so there is no ship's computer to ask.");
@@ -376,9 +380,7 @@ public final class LumenService {
                     "You are not aboard a ship, so there is no ship's computer to ask.");
         }
         if (!caller.computer().availability().operational()) {
-            return new LumenToolResult(LumenToolStatus.COMPUTER_OFFLINE, JsonValue.object()
-                    .put("availability", caller.computer().availability().name())
-                    .put("explanation", LumenExplanations.of(caller.computer().availability())).build());
+            return offline(caller);
         }
         Optional<String> blocked = blocked(caller, descriptor);
         if (blocked.isPresent()) {
@@ -457,9 +459,19 @@ public final class LumenService {
         return caller.shipName().isEmpty() ? "another ship" : caller.shipName();
     }
 
+    private static LumenToolResult offline(LumenCaller caller) {
+        return new LumenToolResult(LumenToolStatus.COMPUTER_OFFLINE, JsonValue.object()
+                .put("availability", caller.computer().availability().name())
+                .put("explanation", LumenExplanations.of(caller.computer().availability())).build());
+    }
+
     private static ComputerView view(LumenCaller caller) {
-        return caller.ship().isEmpty() ? ComputerView.NOT_ABOARD
-                : ComputerView.of(caller.computer(), caller.computerId(), caller.shipName());
+        if (caller.ship().isEmpty()) {
+            return caller.computer().availability() == ComputerAvailability.MATCH
+                    ? new ComputerView(false, ComputerAvailability.MATCH, 0, 0, 0, 0, 0L, "")
+                    : ComputerView.NOT_ABOARD;
+        }
+        return ComputerView.of(caller.computer(), caller.computerId(), caller.shipName());
     }
 
     private int pendingOf(ActorKey actor) {

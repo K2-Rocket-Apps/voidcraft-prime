@@ -98,6 +98,10 @@ in turn. Each one is told which ship they crew. From that one server assignment:
 - **Damage.** Her side is her claim. The other side may hit her. Her own side is refused as `FRIENDLY_FIRE` and
   answered `NOT AUTHORISED`. Anyone outside the match is refused as `NOT_IN_MATCH`.
 - **ENGAGE ALL** never chooses, pursues or holds a ship of her own side.
+- **Lumen is off.** A player aboard a match ship, or crewing one anywhere, gets no ship computer: every tool call is
+  answered "Lumen is off in Fleet Battle" (`COMPUTER_OFFLINE`, `MATCH`), no computer seat is opened, and their client
+  sends nothing to a local or cloud model
+  ([ADR-0142](decisions/0142-lumen-off-in-fleet-battle.md)). Survival and ships no match owns are unchanged.
 - **Blocks.** Nobody, participant or not, in any game mode, breaks or places a block on a match ship or in the arena.
   Consoles, doors and repair tools still work.
 

@@ -10,6 +10,7 @@ import dev.voidcraft.client.lumen.chat.ChatProvider;
 import dev.voidcraft.client.lumen.console.ResultText;
 import dev.voidcraft.client.lumen.console.TypedConsole;
 import dev.voidcraft.client.lumen.settings.LumenSettings;
+import dev.voidcraft.model.computer.ComputerAvailability;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -316,6 +317,12 @@ public final class LumenController {
         }
         Ship ship = active;
         ship.log.add(ChatLog.Kind.YOU, text);
+        if (catalog.get().view().availability() == ComputerAvailability.MATCH) {
+            // ADR-0142: no model is asked and no tool is called while a Fleet Battle holds the player. The server
+            // refuses every call too; this keeps a cloud model from being sent the order at all.
+            ship.log.add(ChatLog.Kind.NOTICE, "Lumen is off in Fleet Battle. Fly and fight her from the consoles.");
+            return;
+        }
         if (text.startsWith("/") || settings.mode() == LumenSettings.Mode.CONSOLE_ONLY) {
             console(ship, text);
             return;

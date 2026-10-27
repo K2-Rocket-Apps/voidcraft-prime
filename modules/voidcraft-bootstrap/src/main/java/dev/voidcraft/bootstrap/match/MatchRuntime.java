@@ -1591,6 +1591,11 @@ public final class MatchRuntime implements MatchControl {
         return current != null && arena.dimension().equals(dimension) && arena.volume().contains(cell);
     }
 
+    /** @return the fixed arena every match of this runtime is fought in (Issue #315) */
+    public MatchArena fixedArena() {
+        return arena;
+    }
+
     /**
      * @param person a participant
      * @return the slot they crew, while there is a match
