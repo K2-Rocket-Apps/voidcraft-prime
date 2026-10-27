@@ -27,7 +27,7 @@ HARNESS = CLIENT_SOURCE / "seat/FighterPilot.java"
 BOOTSTRAP = CLIENT_SOURCE / "VoidcraftClientBootstrap.java"
 PROCESSES = []
 HANDLES = []
-EVIDENCE = {"coverage_revision": 3,
+EVIDENCE = {"coverage_revision": 4,
             "input": "XTest physical keyboard; Entity.turn boundary mouse plus XTest OS mouse", "beats": []}
 
 
@@ -341,6 +341,9 @@ def main():
         pilot.act("shot fighter-chase")
         hold("Shift_L", 2.5)
         beat("SHIFT-RESERVED")
+        EVIDENCE["menu_key_boundary"] = pilot.act("menu-key-boundary")
+        pilot.act("frames 4")
+        beat("MENU-KEY-CLOSED")
         beat("OS-MOUSE-BEFORE")
         mouse_probe = {"before": pilot.input.pointer(), "accepted": 0}
         EVIDENCE["os_mouse"] = mouse_probe
@@ -579,7 +582,15 @@ def main():
         pilot.act("shot fighter-vanilla-inventory")
         pilot.act("close")
         time.sleep(.7)
-        if "riding=true" not in pilot.act("boardsit"):
+        EVIDENCE["resit_attempts"] = [pilot.act("boardsit")]
+        # Client SUCCESS is only a prediction. Require a real mount, permitting at most two more
+        # ordinary right-clicks; never create a seat or grant a lease here. Retain every attempt.
+        for _ in range(2):
+            if "riding=true" in EVIDENCE["resit_attempts"][-1]:
+                break
+            time.sleep(1)
+            EVIDENCE["resit_attempts"].append(pilot.act("sit"))
+        if "riding=true" not in EVIDENCE["resit_attempts"][-1]:
             raise RuntimeError("powered resit failed")
         time.sleep(2)
         cx, cy, cz = map(int, chair.split(","))

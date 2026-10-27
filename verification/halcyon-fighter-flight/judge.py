@@ -323,6 +323,14 @@ if evidence.get("coverage_revision", 1) >= 3:
     menu = beats.get("MENU-NEUTRAL", {}).get("pilot", "")
     check("mouseGrabbed=false" in menu, "opening a GUI releases mouse capture normally")
 
+if evidence.get("coverage_revision", 1) >= 4:
+    check("boundary-key X pressed and released inside GUI" in evidence.get("menu_key_boundary", "")
+          and "linearDamping=true" in data("MENU-KEY-CLOSED") and neutral("MENU-KEY-CLOSED"),
+          "a GUI press cannot toggle dampeners after the GUI closes within the same tick")
+    check(any("riding=true" in value for value in evidence.get("resit_attempts", [])),
+          "ordinary chair use restores the actual mount before the power-loss exit test",
+          str(evidence.get("resit_attempts", [])))
+
 shots = list((out / "screenshots").glob("*/fighter-*.png"))
 check(len(shots) >= 6, "screenshots retained for pilot and witness", str(len(shots)))
 summary = "\n".join(results) + "\n"

@@ -67,3 +67,9 @@ linear damping restoration, Shift held beyond the server sneak deadline without 
 and mouse release for GUIs. Before the flight it uses the Conn's actual target/weapon/shield/power
 keys, including OS left/right mouse clicks, and checks the server's lock, fire results and power pips.
 The dead-plant destruction includes all four current reactors plus storage.
+
+Coverage revision 4 adds a labelled keyboard-boundary regression: open a GUI, press/release X and
+close it before the next flight tick. This must not queue a dampener toggle. This probe is explicitly
+not an OS-keyboard test; the separate XTest checks still cover physical input. Re-entry after walking
+and inventory use requires the real server mount, with at most three ordinary chair uses and every
+result retained. A predicted client `SUCCESS` alone never qualifies as a successful re-entry.

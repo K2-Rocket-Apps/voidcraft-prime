@@ -355,6 +355,10 @@ public final class FighterFlightInput {
             SCANCODES_DOWN.remove(scanCode);
         } else if (action == GLFW.GLFW_PRESS && Minecraft.getInstance().isWindowActive()) {
             SCANCODES_DOWN.add(scanCode);
+            // A menu can open and close between client ticks. Its key presses must never queue flight actions.
+            if (!active() || Minecraft.getInstance().screen != null) {
+                return;
+            }
             KEYS.forEach((name, mapping) -> {
                 InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(mapping);
                 if (bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() == keyCode

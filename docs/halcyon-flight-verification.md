@@ -142,3 +142,14 @@ changes preserve the neutral assertions and the server deadman. A new run must p
 The power-budget regression independently failed at 1,152 W versus the 1,158 W simultaneous combat
 fit. A fourth existing light reactor replaces one belly plating cell, giving 1,536 W without changing
 the 691-block mass/inertia or global ratings. Final qualification must include this physical fit.
+
+Run r11 at clean `f2ecbfc2` passed 141/145 checks before aborting on re-entry for the dead-plant test.
+Direct mouse, all axes, diagonals, X toggles, coasting through an 89° facing change, camera feeds/full
+loops, actual Conn weapons/targeting/shields/power and powered exit passed. Powered exit took 13
+observed client ticks. Re-entry returned client `SUCCESS` without an actual server mount; the four
+missing end/dead-plant assertions remain failures. The repeat retains each ordinary-use attempt
+and requires a real mount. No seat or lease is injected and no failing exit assertion is relaxed.
+
+Implementer inspection also found a queued-key GUI edge: a GUI could open, receive X and close
+before the next client tick, leaking that press into flight. The event boundary now excludes GUI
+presses, and coverage revision 4 exercises this exact sequence separately from physical XTest input.

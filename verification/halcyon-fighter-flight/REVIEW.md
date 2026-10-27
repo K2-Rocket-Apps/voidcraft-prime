@@ -36,10 +36,17 @@ mouse hardware, reference GPU performance, the entire legacy combat scenario, or
 
 ## Playtest revision review status
 
-The new exterior camera and handling revision (`946600db`, `09aeec19`) still needs an independent
+The new exterior camera, handling and Method #2 revision (`946600db` through `f2ecbfc2`) still needs an independent
 review. A fresh GPT-6.1 Sol reviewer was requested, but the tool returned a usage-limit error before
 it performed any review. The camera author and implementing agent's own checks do not satisfy
 AGENTS.md's separate-context review bar. Keep PR #530 draft and this gate open.
+
+The owner subsequently required asking before any further subagent use. No new reviewer may be
+started without that approval. Continuing the implementer's tests and inspection does not satisfy
+or waive this separate-context gate.
+
+The owner then explicitly authorized one review agent. GPT-6.1 Sol is reviewing the final Method #2
+diff and GUI guard in a fresh context. Its outcome is pending; no other agent is authorized.
 
 Implementer verification found and corrected a between-tick retake-tap loss, an incorrect camera
 measurement namespace, and physical mass asymmetry in the refit. Focused regression execution

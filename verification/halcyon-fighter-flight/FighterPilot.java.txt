@@ -226,6 +226,18 @@ public final class FighterPilot {
                 menuSequence = seq;
                 LOGGER.info("{} {} menu-open", TAG, seq);
             }
+            case "menu-key-boundary" -> {
+                // Deliberately put a GUI's press/release and close inside one client tick. This boundary
+                // probe is distinct from XTest: it reproduces an event queue race without depending on FPS.
+                client.setScreen(new PauseScreen(false));
+                long window = client.getWindow().getWindow();
+                int code = GLFW.GLFW_KEY_X;
+                int scan = GLFW.glfwGetKeyScancode(code);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_PRESS);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_RELEASE);
+                client.setScreen(null);
+                done(seq, "boundary-key X pressed and released inside GUI before the next flight tick");
+            }
             case "find" -> find(client, seq, 0);
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);
