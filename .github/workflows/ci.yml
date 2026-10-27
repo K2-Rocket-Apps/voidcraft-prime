@@ -46,11 +46,54 @@ env:
   GRADLE_CACHE_LIMIT_MIB: '12288'
 
 jobs:
+  # Merging an up-to-date pull request lands a commit whose git tree is byte-identical to the tree the
+  # PR's CI already built and tested, so running the same pipeline again on the push proves nothing new and
+  # just queues the next PR behind it. On a develop push this job looks for a successful pull_request run
+  # of this workflow on the same tree id (same repository only); when it finds one, the pipeline below is
+  # skipped and this run still ends green, which is what the Voidcraft deploy agent needs. Any difference
+  # in content (a stale PR, a conflict resolution, a direct push) finds nothing and runs the full pipeline.
+  reuse-pr-result:
+    name: Reuse the pull request's CI result
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      covered: ${{ steps.find.outputs.covered }}
+    steps:
+      - name: Look for a passing pull-request run of the identical tree
+        id: find
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          covered=false
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_NAME}" = "develop" ]; then
+            tree="$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" -q .tree.sha)"
+            match="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" \
+              -q '[.workflow_runs[] | select(.conclusion == "success" and .head_commit.tree_id == "'"${tree}"'"
+                    and .head_repository.full_name == "'"${GITHUB_REPOSITORY}"'")] | first | .html_url // empty')"
+            if [ -n "${match}" ]; then
+              covered=true
+              echo "Tree ${tree:0:12} was already built and tested by ${match}; skipping the duplicate pipeline."
+            else
+              echo "No passing pull-request run for tree ${tree:0:12}; running the full pipeline."
+            fi
+          else
+            echo "Not a develop push; running the full pipeline."
+          fi
+          echo "covered=${covered}" >> "${GITHUB_OUTPUT}"
+
   repository-integrity:
     name: Repository integrity
+    needs: reuse-pr-result
     if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      needs.reuse-pr-result.outputs.covered != 'true' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 10
 

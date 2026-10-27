@@ -158,11 +158,16 @@ both departures are required by the rules themselves rather than exceptions to t
 
 It does **not** join `voidcraft-prime-shared-runner`: a concurrency group keeps one running and one
 pending run and a newer pending run cancels the older one, so sharing it made releases and CI cancel
-each other, and the deploy agent only installs a commit that has a passing `ci.yml` push run. Instead the
-release job waits (cheaply, polling) until CI for the same commit has passed, then rebuilds from the
-runner's warm build cache in seconds, so a release is only ever published for a CI-green commit and it
-occupies the VM only briefly. A per-channel workflow group (`voidcraft-prime-release-${{ github.ref_name }}`)
-keeps a develop release from cancelling a qa or main one.
+each other. It builds from the runner's warm `--build-cache` (the PR's CI already built the merged tree),
+so a merge releases within minutes, and it occupies the VM only briefly. A per-channel workflow group
+(`voidcraft-prime-release-${{ github.ref_name }}`) keeps a develop release from cancelling a qa or main one.
+
+**No duplicate CI on develop.** A pull request's CI already built and tested the tree that an up-to-date
+merge produces. On a push to `develop`, the `reuse-pr-result` job in `ci.yml` looks for a successful
+`pull_request` run of the same workflow on the *identical git tree id* (same repository); if one exists
+the pipeline is skipped and the push run still ends green. Any difference in content (stale PR, conflict
+resolution, direct push) finds no match and runs the full pipeline. The Voidcraft deploy agent applies the
+same tree-identity rule when it checks CI, so a merge deploys without a second CI run.
 
 Two properties are worth keeping when this workflow changes:
 
