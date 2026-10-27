@@ -18,6 +18,9 @@ public record ComputerStatus(ComputerAvailability availability, int cores, int i
     /** The server has switched Lumen off. */
     public static final ComputerStatus DISABLED = new ComputerStatus(ComputerAvailability.DISABLED, 0, 0, 0, 0);
 
+    /** A Fleet Battle holds the ship or the player (ADR-0142): Lumen is off. */
+    public static final ComputerStatus MATCH = new ComputerStatus(ComputerAvailability.MATCH, 0, 0, 0, 0);
+
     /** No core aboard. */
     public static final ComputerStatus NO_CORE = new ComputerStatus(ComputerAvailability.NO_CORE, 0, 0, 0, 0);
 

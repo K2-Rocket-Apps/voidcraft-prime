@@ -68,6 +68,8 @@ public final class LumenExplanations {
                     + " console still works by hand.";
             case NO_CORE -> "This ship has no computer core. Fit a computer core on her power network.";
             case DISABLED -> "The server's operator has switched the ship computer off.";
+            case MATCH -> "Lumen is off in Fleet Battle: a match ship is flown and fought by her crew alone. Every"
+                    + " console still works by hand.";
         };
     }
 

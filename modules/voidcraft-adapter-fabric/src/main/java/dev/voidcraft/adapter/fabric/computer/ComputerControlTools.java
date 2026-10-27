@@ -190,8 +190,7 @@ final class ComputerControlTools {
                 "Who has each console's controls, as the ship's computer sees them: FREE (the computer takes it"
                         + " when an order needs it), COMPUTER (the computer holds it), CREWED (a crew member sits"
                         + " there, named; the computer leaves it to them), AUTOMATION (ENGAGE ALL or a kept course;"
-                        + " an order that needs it stands that down), CAPTAIN (claimed from the command chair), or"
-                        + " LOCKED (a match ship: the computer takes no console).",
+                        + " an order that needs it stands that down), or CAPTAIN (claimed from the command chair).",
                 LumenToolKind.READ, Set.of(CommandDomain.COMMAND), true, ToolSchema.none());
 
         @Override
@@ -214,10 +213,10 @@ final class ComputerControlTools {
                 Optional<String> why = console.domains().stream().map(caller.unreachable()::get)
                         .filter(reason -> reason != null).findFirst();
                 String state = switch (console.state()) {
-                    case FREE -> why.isPresent() ? "LOCKED" : "FREE";
+                    case FREE -> "FREE";
                     case YOURS -> "COMPUTER";
                     case CREWED -> "CREWED";
-                    case AUTOMATION -> why.isPresent() ? "LOCKED" : "AUTOMATION";
+                    case AUTOMATION -> "AUTOMATION";
                     case CAPTAIN -> "CAPTAIN";
                     case ANOTHER_COMPUTER -> "COMPUTER_STATION";
                 };

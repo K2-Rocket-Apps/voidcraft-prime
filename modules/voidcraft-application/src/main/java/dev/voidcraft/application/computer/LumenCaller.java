@@ -92,6 +92,21 @@ public record LumenCaller(ActorKey actor, String name, Optional<ShipKey> ship, C
     }
 
     /**
+     * A player a Fleet Battle holds (ADR-0142): aboard a match ship, or crew of one wherever they stand. Lumen is off
+     * for them, so the caller has no seat and reaches nothing.
+     *
+     * @param actor the player
+     * @param name their name
+     * @param ship the ship carrying them, if any, so their client still names her
+     * @param shipName her name, empty when on none
+     * @return the caller
+     */
+    public static LumenCaller inMatch(ActorKey actor, String name, Optional<ShipKey> ship, String shipName) {
+        return new LumenCaller(actor, name, ship, ComputerStatus.MATCH, Optional.empty(), Optional.empty(), Set.of(),
+                Map.of(), ship.map(LumenCaller::computerIdOf).orElse(0L), ship.isPresent() ? shipName : "", "");
+    }
+
+    /**
      * The opaque number a client keeps a ship's conversation under (ADR-0141 D4): the same for every player and every
      * visit, positive, and not the ship's key, which is not a client-facing identifier.
      *

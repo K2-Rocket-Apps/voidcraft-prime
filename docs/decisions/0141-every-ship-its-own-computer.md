@@ -1,6 +1,8 @@
 # ADR-0141: Every ship her own computer — a computer seat of her own, a context per ship, orders without asking
 
 - **Status:** Proposed, 2026-10-24, for the owner's review with the Lumen rework pull request.
+- **Amended by:** [ADR-0142](0142-lumen-off-in-fleet-battle.md): Lumen is off for anyone a Fleet Battle holds;
+  `ComputerAvailability.MATCH`.
 - **Decision date:** 2026-10-24
 - **Issue:** [#526](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/526)
 - **Owner:** the repository owner's report of 2026-10-24, after playing the merged Lumen in a real client: the computer

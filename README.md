@@ -29,13 +29,13 @@ Snapshot counts as of 2026-10-25. They drift, so refresh them when work moves th
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 732, with Issue #526's merge |
-| ADR files | 145, numbered through 0141. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| ADR files | 146, numbered through 0142. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
 | Java files under `modules/` | 2,472 production and 1,236 test-source |
 | Test classes (files containing `@Test`) | 1,119 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
 | Directories under `verification/` | 116 |
-| Scripts under `scripts/` | 85 |
+| Scripts under `scripts/` | 86 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -65,7 +65,7 @@ Snapshot counts as of 2026-10-25. They drift, so refresh them when work moves th
 | Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every ship her own computer and conversation (ADR-0141): every action is a station command from the speaker's console or the ship's own computer seat, which gives way to any crew member and keeps her orders running after the speaker leaves; nothing runs a model on the server. Exercised in a real client on Windows (`verification/lumen-live/`); no person has spoken to it yet | ADR-0136/0137/0139/0141; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval`, `python verification/lumen-live/run.py` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
-| Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh` |
+| Matches (`/vcmatch`): two sides, a fixed arena, results | Implemented as the production match runtime. The M1 exit gate (#320, a multi-client live match) is still open | ADR-0120 (accepted), ADR-0122 to ADR-0125, ADR-0142 (Lumen off in a match); [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh`, `scripts/match-block-guard-smoke.sh` |
 | Space dimension, sector lattice, celestial registry, space content, vessels | **Live.** `voidcraft:space` is composed into the server as a zero-gravity dimension with a per-player sky. Content is realized when a player comes near, and vessels are built from templates. A hull cannot change sector yet, because the Valkyrien Skies `ShipRelocationPort` is `unsupported()` | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
 | Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
@@ -221,7 +221,8 @@ Beyond unit tests, this repository verifies claims it cannot settle in JUnit:
   `shipyard-lint-smoke.sh`, `station-binding-smoke.sh`, `helm-flight-smoke.sh`, `block-built-flight-smoke.sh`,
   `block-built-shield-smoke.sh`, `block-built-sensor-smoke.sh`, `block-built-tractor-smoke.sh`,
   `block-built-weapons-smoke.sh`, `power-block-flight-smoke.sh`, `torpedo-cascade-smoke.sh`,
-  `explosion-ingress-smoke.sh`, `crew-work-smoke.sh`, `match-loop-smoke.sh`, `arena-crash-recovery-smoke.sh`,
+  `explosion-ingress-smoke.sh`, `crew-work-smoke.sh`, `match-loop-smoke.sh`, `match-block-guard-smoke.sh`,
+  `arena-crash-recovery-smoke.sh`,
   `combat-scenarios-live.sh`, `player-usability-live.sh`. The block-built smokes deliberately never install a
   fixture and assert that they did not, so they measure the placement path rather than the test rig.
 - **Real-client scenarios** — `scripts/combat-scenario-smoke.sh` fights a whole two-ship engagement with one

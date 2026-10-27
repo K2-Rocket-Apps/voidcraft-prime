@@ -1620,6 +1620,7 @@
   "screen.voidcraft.lumen.status.availability.destroyed": "Computer destroyed",
   "screen.voidcraft.lumen.status.availability.no_core": "No computer core",
   "screen.voidcraft.lumen.status.availability.disabled": "Computer switched off on this server",
+  "screen.voidcraft.lumen.status.availability.match": "Lumen is off in Fleet Battle",
   "screen.voidcraft.lumen.status.cores": "%s of %s cores",
   "screen.voidcraft.lumen.status.typed": "Typed console",
   "screen.voidcraft.lumen.status.local": "Local %s",

@@ -21,7 +21,13 @@ public enum ComputerAvailability {
     NO_CORE,
 
     /** The server's operator has switched Lumen off. */
-    DISABLED;
+    DISABLED,
+
+    /**
+     * A Fleet Battle holds this ship, or the player crews a ship one holds: Lumen is not part of battle mode
+     * (ADR-0142). Survival and every ship no match owns are unaffected.
+     */
+    MATCH;
 
     /**
      * Whether Lumen may answer and act.
