@@ -73,3 +73,5 @@ close it before the next flight tick. This must not queue a dampener toggle. Thi
 not an OS-keyboard test; the separate XTest checks still cover physical input. Re-entry after walking
 and inventory use requires the real server mount, with at most three ordinary chair uses and every
 result retained. A predicted client `SUCCESS` alone never qualifies as a successful re-entry.
+Another labelled press/release boundary probe exercises F10 from capital mode, ensuring that a
+brief profile-switch press survives even when fighter control is currently inactive.

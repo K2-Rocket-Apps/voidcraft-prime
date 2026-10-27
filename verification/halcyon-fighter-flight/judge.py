@@ -324,6 +324,10 @@ if evidence.get("coverage_revision", 1) >= 3:
     check("mouseGrabbed=false" in menu, "opening a GUI releases mouse capture normally")
 
 if evidence.get("coverage_revision", 1) >= 4:
+    check("boundary-key key.keyboard.f10" in evidence.get("capital_mode_boundary", "")
+          and any(f.get("active") == "true" for f in frames(pilot_log, "FIGHTER-RETAKEN"))
+          and neutral("FIGHTER-RETAKEN") and "hover=false" in data("FIGHTER-RETAKEN"),
+          "a between-tick mode press leaves capital controls and restores neutral fighter handling")
     check("boundary-key X pressed and released inside GUI" in evidence.get("menu_key_boundary", "")
           and "linearDamping=true" in data("MENU-KEY-CLOSED") and neutral("MENU-KEY-CLOSED"),
           "a GUI press cannot toggle dampeners after the GUI closes within the same tick")

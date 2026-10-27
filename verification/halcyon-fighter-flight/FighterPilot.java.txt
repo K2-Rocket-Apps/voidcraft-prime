@@ -238,6 +238,14 @@ public final class FighterPilot {
                 client.setScreen(null);
                 done(seq, "boundary-key X pressed and released inside GUI before the next flight tick");
             }
+            case "key-boundary" -> {
+                long window = client.getWindow().getWindow();
+                int code = InputConstants.getKey(words[2]).getValue();
+                int scan = GLFW.glfwGetKeyScancode(code);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_PRESS);
+                FighterFlightInput.keyEvent(window, code, scan, GLFW.GLFW_RELEASE);
+                done(seq, "boundary-key " + words[2] + " pressed and released before the next flight tick");
+            }
             case "find" -> find(client, seq, 0);
             case "board" -> board(client, seq);
             case "sit" -> sit(client, seq);

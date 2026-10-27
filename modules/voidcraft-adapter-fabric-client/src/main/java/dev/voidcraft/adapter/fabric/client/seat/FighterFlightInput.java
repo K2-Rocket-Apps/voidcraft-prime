@@ -356,10 +356,14 @@ public final class FighterFlightInput {
         } else if (action == GLFW.GLFW_PRESS && Minecraft.getInstance().isWindowActive()) {
             SCANCODES_DOWN.add(scanCode);
             // A menu can open and close between client ticks. Its key presses must never queue flight actions.
-            if (!active() || Minecraft.getInstance().screen != null) {
+            if (!SeatClientState.seated() || Minecraft.getInstance().screen != null) {
                 return;
             }
             KEYS.forEach((name, mapping) -> {
+                // The profile switch must also retain a brief press when the current profile is capital.
+                if (!fighter && !name.equals("mode")) {
+                    return;
+                }
                 InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(mapping);
                 if (bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() == keyCode
                         || bound.getType() == InputConstants.Type.SCANCODE && bound.getValue() == scanCode) {
