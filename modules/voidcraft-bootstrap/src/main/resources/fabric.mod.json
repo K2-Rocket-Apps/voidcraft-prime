@@ -13,6 +13,7 @@
     "issues": "https://github.com/CrazyMan28/voidcraft-prime/issues"
   },
   "license": "LicenseRef-Voidcraft-Prime",
+  "icon": "assets/voidcraft/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [
