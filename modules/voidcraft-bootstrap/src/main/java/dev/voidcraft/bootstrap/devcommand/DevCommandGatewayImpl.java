@@ -174,6 +174,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioBoard(String id, UUID player, int number) {
+        return translating(() -> scenarios.board(id, player, number));
+    }
+
+    @Override
     public List<String> scenarioStop(String id) {
         return translating(() -> scenarios.stop(id));
     }

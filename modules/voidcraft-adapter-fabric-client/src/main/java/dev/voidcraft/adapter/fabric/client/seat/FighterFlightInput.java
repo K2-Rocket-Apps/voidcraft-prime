@@ -2,6 +2,11 @@ package dev.voidcraft.adapter.fabric.client.seat;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
+import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.seat.ComparisonSteering;
+import dev.voidcraft.model.helm.PilotControlStyle;
+import org.joml.Quaterniond;
 import dev.voidcraft.client.seat.FighterMouse;
 import dev.voidcraft.client.seat.FighterPreferences;
 import dev.voidcraft.client.seat.FighterBindings;
@@ -24,6 +29,11 @@ public final class FighterFlightInput {
     public static final String PREFIX = "key.voidcraft.fighter.";
     private static final String CATEGORY = "key.categories.voidcraft.fighter";
     private static final FighterMouse MOUSE = new FighterMouse();
+    private static final ComparisonSteering STEERING = new ComparisonSteering();
+    private static PilotControlStyle style = PilotControlStyle.DIRECT_MOUSELOOK;
+    private static boolean comparisonStabilization = true;
+    private static boolean comparisonDamping = true;
+    private static boolean cursorReleased;
     private static final Map<String, KeyMapping> KEYS = new LinkedHashMap<>();
     private static final Map<String, Boolean> PREVIOUS = new LinkedHashMap<>();
     private static final java.util.Set<Integer> SCANCODES_DOWN = new java.util.HashSet<>();
@@ -44,6 +54,10 @@ public final class FighterFlightInput {
 
     /** Minecraft runs several catch-up ticks before rendering; they share one mouse sample. */
     public static void beginFrame() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.screen != null || !client.isWindowActive()) {
+            resetSteering();
+        }
         MOUSE.beginFrame(System.nanoTime());
     }
 
@@ -56,6 +70,11 @@ public final class FighterFlightInput {
         key("down", GLFW.GLFW_KEY_C);
         key("roll_left", GLFW.GLFW_KEY_Q);
         key("roll_right", GLFW.GLFW_KEY_E);
+        key("pitch_up", GLFW.GLFW_KEY_UP);
+        key("pitch_down", GLFW.GLFW_KEY_DOWN);
+        key("yaw_left", GLFW.GLFW_KEY_LEFT);
+        key("yaw_right", GLFW.GLFW_KEY_RIGHT);
+        key("recenter", GLFW.GLFW_KEY_HOME);
         key("brake", GLFW.GLFW_KEY_LEFT_CONTROL);
         key("stand", GLFW.GLFW_KEY_BACKSLASH);
         key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
@@ -81,7 +100,14 @@ public final class FighterFlightInput {
     /** Called on every seat tick, including menus and dismounts. */
     static void context(Minecraft client) {
         UUID next = SeatClientState.seated() ? client.player.getVehicle().getUUID() : null;
-        if (!java.util.Objects.equals(next, seat)) {
+        PilotControlStyle nextStyle = SeatClientState.chair().map(position -> client.level.getBlockState(position))
+                .filter(state -> state.hasProperty(CommandSeatBlock.FLIGHT_STYLE))
+                .map(state -> PilotControlStyle.fromId(state.getValue(CommandSeatBlock.FLIGHT_STYLE)))
+                .orElse(PilotControlStyle.DIRECT_MOUSELOOK);
+        if (!java.util.Objects.equals(next, seat) || nextStyle != style) {
+            style = nextStyle;
+            comparisonStabilization = style != PilotControlStyle.ACRO_DRIFT;
+            comparisonDamping = style != PilotControlStyle.ACRO_DRIFT;
             SeatChaseView.reset();
             seat = next;
             clear();
@@ -94,6 +120,7 @@ public final class FighterFlightInput {
             }
         }
         SeatChaseView.fighter(fighter);
+        cursor(client);
         boolean available = next != null && client.screen == null && client.isWindowActive();
         if (!available) {
             PRESSED.clear();
@@ -105,7 +132,7 @@ public final class FighterFlightInput {
                 recenter(client);
             }
             looking = false;
-            MOUSE.reset();
+            resetSteering();
             needsNeutral = true;
             return;
         }
@@ -119,26 +146,38 @@ public final class FighterFlightInput {
         }
         SeatChaseView.fighter(fighter);
         if (!fighter) {
-            MOUSE.reset();
+            resetSteering();
             return;
         }
         boolean freeLook = down("free_look");
         if (freeLook != looking) {
-            MOUSE.reset();
+            resetSteering();
             if (!freeLook) {
                 recenter(client);
             }
             looking = freeLook;
         }
+        cursor(client);
+        if (pressed("recenter")) {
+            resetSteering();
+        }
         boolean changed = false;
         if (pressed("stabilization")) {
-            preferences = new FighterPreferences(preferences.sensitivity(), !preferences.stabilization(),
-                    preferences.velocityDamping());
+            if (style == PilotControlStyle.DIRECT_MOUSELOOK) {
+                preferences = new FighterPreferences(preferences.sensitivity(), !preferences.stabilization(),
+                        preferences.velocityDamping());
+            } else {
+                comparisonStabilization = !comparisonStabilization;
+            }
             changed = true;
         }
         if (pressed("damping")) {
-            preferences = new FighterPreferences(preferences.sensitivity(), preferences.stabilization(),
-                    !preferences.velocityDamping());
+            if (style == PilotControlStyle.DIRECT_MOUSELOOK) {
+                preferences = new FighterPreferences(preferences.sensitivity(), preferences.stabilization(),
+                        !preferences.velocityDamping());
+            } else {
+                comparisonDamping = !comparisonDamping;
+            }
             changed = true;
         }
         int sensitivity = (pressed("sensitivity_up") ? 1 : 0) - (pressed("sensitivity_down") ? 1 : 0);
@@ -183,8 +222,8 @@ public final class FighterFlightInput {
     public static Component hint() {
         return Component.translatable(active() ? "message.voidcraft.fighter.hint"
                 : "message.voidcraft.fighter.capital_hint", binding("mode"), binding("free_look"), binding("brake"),
-                binding("stabilization"), preferences.stabilization() ? "ON" : "OFF", binding("damping"),
-                preferences.velocityDamping() ? "ON" : "OFF", exitKey());
+                binding("stabilization"), stabilization() ? "ON" : "OFF", binding("damping"),
+                damping() ? "ON" : "OFF", exitKey());
     }
 
     private static Component binding(String name) {
@@ -199,7 +238,7 @@ public final class FighterFlightInput {
         }
         boolean control = !released && SeatHelmWords.tokenHeld().orElse(0) == 1;
         if (!control) {
-            MOUSE.reset();
+            resetSteering();
             needsNeutral = true;
             last = null;
             if (hadControl) {
@@ -217,11 +256,15 @@ public final class FighterFlightInput {
         }
         flying &= !needsNeutral;
         FighterMouse.Axes mouse = MOUSE.consume(preferences.sensitivity());
+        int roll = axis("roll_right", "roll_left");
+        ComparisonSteering.Axes rotation = flying && !looking
+                ? STEERING.sample(style, mouse, orientation(client), axis("pitch_down", "pitch_up"),
+                        axis("yaw_left", "yaw_right"), roll, stabilization())
+                : new ComparisonSteering.Axes(0, 0, flying ? roll : 0);
         SeatCommand.Stick stick = flying ? new SeatCommand.Stick(axis("left", "right"), axis("up", "down"),
-                axis("forward", "back"), looking ? 0 : mouse.pitch(), looking ? 0 : mouse.yaw(),
-                axis("roll_right", "roll_left")) : SeatCommand.Stick.CENTRED;
-        SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, preferences.stabilization(),
-                preferences.velocityDamping(), flying && down("brake"));
+                axis("forward", "back"), rotation.pitch(), rotation.yaw(), rotation.roll()) : SeatCommand.Stick.CENTRED;
+        SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, stabilization(),
+                damping(), flying && down("brake"));
         long now = SeatClientState.tick();
         boolean held = !stick.equals(SeatCommand.Stick.CENTRED) || command.brake();
         if (!command.equals(last) || held && now - lastSent >= 4) {
@@ -241,7 +284,7 @@ public final class FighterFlightInput {
             return false;
         }
         if (down("free_look")) {
-            MOUSE.reset();
+            resetSteering();
             if (SeatChaseView.on()) {
                 SeatChaseView.orbit(yawDelta * 0.15, pitchDelta * 0.15);
                 return true;
@@ -249,12 +292,13 @@ public final class FighterFlightInput {
             return false;
         }
         if (looking) {
-            MOUSE.reset();
+            resetSteering();
             recenter(client);
             return true;
         }
         if (!released && !needsNeutral && SeatHelmWords.tokenHeld().orElse(0) == 1) {
             MOUSE.add(yawDelta, pitchDelta);
+            STEERING.mouse(style, yawDelta, pitchDelta, preferences.sensitivity(), orientation(client));
         }
         return true;
     }
@@ -288,8 +332,81 @@ public final class FighterFlightInput {
         clear();
     }
 
-    private static void clear() {
+    /** Menus may open and close within one tick; discard retained targets at the actual boundary. */
+    public static void screenChanged() {
+        if (active()) {
+            resetSteering();
+            PRESSED.clear();
+            needsNeutral = true;
+        }
+    }
+
+    private static void resetSteering() {
         MOUSE.reset();
+        STEERING.reset();
+    }
+
+    private static boolean stabilization() {
+        return style == PilotControlStyle.DIRECT_MOUSELOOK ? preferences.stabilization() : comparisonStabilization;
+    }
+
+    private static boolean damping() {
+        return style == PilotControlStyle.DIRECT_MOUSELOOK ? preferences.velocityDamping() : comparisonDamping;
+    }
+
+    /** Display the actual chair setting without replacing the system-page number keys. */
+    public static Component styleHint() {
+        return Component.literal(style.id() + ": " + style.label() + "  ")
+                .append(Component.translatable("message.voidcraft.fighter.recenter", binding("recenter")));
+    }
+
+    public static PilotControlStyle style() {
+        return style;
+    }
+
+    public static java.util.Optional<org.joml.Vector3d> aimDirection() {
+        return style == PilotControlStyle.AIM_FOLLOW ? STEERING.aimDirection() : java.util.Optional.empty();
+    }
+
+    public static double stickHorizontal() {
+        return STEERING.horizontal();
+    }
+
+    public static double stickVertical() {
+        return STEERING.vertical();
+    }
+
+    /** Keyboard Helm deliberately leaves the pointer free; Alt still permits ordinary free-look. */
+    public static boolean freeCursor() {
+        Minecraft client = Minecraft.getInstance();
+        return active() && style == PilotControlStyle.KEYBOARD_HELM && client.screen == null
+                && client.isWindowActive() && !down("free_look");
+    }
+
+    private static void cursor(Minecraft client) {
+        if (freeCursor()) {
+            if (client.mouseHandler.isMouseGrabbed()) {
+                client.mouseHandler.releaseMouse();
+            }
+            cursorReleased = true;
+        } else if (cursorReleased && client.screen == null && client.isWindowActive()) {
+            cursorReleased = false;
+            client.mouseHandler.grabMouse();
+        }
+    }
+
+    private static Quaterniond orientation(Minecraft client) {
+        if (style != PilotControlStyle.DRONE_ASSIST && style != PilotControlStyle.AIM_FOLLOW
+                || client.player == null || client.level == null) {
+            return null;
+        }
+        return VsClientShipTransforms.shipCarrying(client.player)
+                .flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id))
+                .map(matrix -> matrix.getNormalizedRotation(new Quaterniond()).normalize()).orElse(null);
+    }
+
+    private static void clear() {
+        resetSteering();
         PRESSED.clear();
         KEYS.keySet().forEach(name -> PREVIOUS.put(name, down(name)));
         last = null;
@@ -318,7 +435,9 @@ public final class FighterFlightInput {
 
     private static boolean neutralKeys() {
         return !down("forward") && !down("back") && !down("left") && !down("right") && !down("up")
-                && !down("down") && !down("roll_left") && !down("roll_right") && !down("brake");
+                && !down("down") && !down("roll_left") && !down("roll_right") && !down("brake")
+                && (style != PilotControlStyle.KEYBOARD_HELM || !down("pitch_up") && !down("pitch_down")
+                        && !down("yaw_left") && !down("yaw_right"));
     }
 
     private static boolean pressed(String name) {
@@ -401,7 +520,7 @@ public final class FighterFlightInput {
         if (client.player != null) {
             client.player.displayClientMessage(Component.translatable(fighter
                     ? "message.voidcraft.fighter.settings" : "message.voidcraft.fighter.capital",
-                    preferences.stabilization() ? "ON" : "OFF", preferences.velocityDamping() ? "ON" : "OFF",
+                    stabilization() ? "ON" : "OFF", damping() ? "ON" : "OFF",
                     String.format(java.util.Locale.ROOT, "%.1f", preferences.sensitivity()), exitKey()), true);
         }
     }

@@ -70,6 +70,14 @@ final class FakeScenarioStage implements ScenarioStage {
     private int buildTop = 320;
     private int nextPlate;
     int deleted;
+    final Map<BlockCell, dev.voidcraft.model.helm.PilotControlStyle> pilotStyles = new LinkedHashMap<>();
+
+    @Override
+    public void configurePilotChair(DimensionKey dimension, BlockCell chair,
+            dev.voidcraft.model.helm.PilotControlStyle style) {
+        pilotStyles.put(chair, style);
+    }
+
 
     /** Something a heightmap cannot see — an entity, a parked ship — standing in a region. */
     void occupy(BlockRegion region, String what) {

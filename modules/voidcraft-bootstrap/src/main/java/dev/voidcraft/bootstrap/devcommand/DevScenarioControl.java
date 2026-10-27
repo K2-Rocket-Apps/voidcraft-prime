@@ -102,6 +102,11 @@ public interface DevScenarioControl {
         return List.of();
     }
 
+    /** Developer-only access to a numbered comparison ship, preserving normal chair admission. */
+    default List<String> board(String id, UUID player, int number) {
+        throw new DevCommandException("scenario boarding is unavailable");
+    }
+
     /** @return one line per scenario */
     List<String> list();
 

@@ -18,6 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Minecraft.class)
 public abstract class MinecraftSeatMixin {
 
+    @Inject(method = "setScreen", at = @At("HEAD"))
+    private void voidcraft$resetSteeringAtGuiBoundary(net.minecraft.client.gui.screens.Screen screen,
+            CallbackInfo callback) {
+        FighterFlightInput.screenChanged();
+    }
+
     @Inject(method = "runTick", at = @At("HEAD"))
     private void voidcraft$beginMouseFrame(boolean renderLevel, CallbackInfo callback) {
         FighterFlightInput.beginFrame();

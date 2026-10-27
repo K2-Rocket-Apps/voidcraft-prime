@@ -68,7 +68,8 @@ Existing `FighterMouse` remains Method #2's sampler; all styles use existing Fli
 Files: existing flight harness plus a six-ship comparison runner/judge; retained evidence;
 `docs/halcyon-flight-verification.md`, owner docs, ADR-0140, README and review record.
 
-- [ ] Finish current Method #2 run r13 at source `4ef10417` before editing production source.
+- [x] Finish current Method #2 run r13 at source `4ef10417` before editing production source.
+  Partial: 143/148; re-entry still failed, so a shorter observation-only diagnostic follows.
 - [ ] Run new scenario in a real client/server; visit all six chairs, assert independent styles and real
   response, capture their HUDs, check exit/re-entry and scenario cleanup. Do not claim subjective feel.
 - [ ] Have the same one authorized reviewer review the concrete added diff; fix and execute regressions.

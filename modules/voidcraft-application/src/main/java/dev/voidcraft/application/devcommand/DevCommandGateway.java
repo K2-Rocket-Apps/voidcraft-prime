@@ -616,6 +616,11 @@ public interface DevCommandGateway {
      */
     List<String> scenarioStop(String id);
 
+    /** Developer-only access to one of the six comparison ships; never mounts or claims a station. */
+    default List<String> scenarioBoard(String id, UUID player, int number) {
+        throw new DevCommandGatewayException("scenario boarding is unavailable");
+    }
+
     /**
      * Every registered hangar bay (ADR-0076): its number, carrier, state, door and craft.
      *

@@ -17,7 +17,8 @@ public final class ScenarioCatalog {
                 .register(new FleetScenario())
                 .register(new ScaleProbeScenario())
                 .register(new TowScenario())
-                .register(new SoloScenario());
+                .register(new SoloScenario())
+                .register(new HalcyonFlightScenario());
     }
 
     /**

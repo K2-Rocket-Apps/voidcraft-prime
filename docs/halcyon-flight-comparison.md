@@ -16,12 +16,26 @@ Only the already-authorized one code-review agent may be used; implementation st
 | 3 | Drone Assist | Relative pitch/yaw plus roll-level steering when manual roll is released; clearly labelled |
 | 4 | Keyboard Helm | Arrow-key pitch/yaw, Q/E roll; mouse does not steer; cursor can stay free |
 | 5 | Aim-and-follow | Mouse moves a quaternion heading target; bounded steering turns the actual hull toward it |
-| 6 | Acro Drift | Relative mouse applies angular demand with rotational damping initially off; countersteer or brake to stop |
+| 6 | Acro Drift | Relative mouse applies angular demand with angular and linear damping initially off; countersteer or brake to stop |
 
 Styles 5 and 6 are the implementer's designs, as the owner requested. All six retain WASD/Space/C
 translation, Q/E roll, X linear dampeners, existing cameras, weapons, targeting, shields and power.
 Use the same 691-block hull, 22 standard real engines, four reactors, mass and server controller.
 Different steering requests/assist defaults do not confer different engines or authority.
+
+## Trying the mockup
+
+Start `/voidcraftdev scenario halcyon-flight` in space, then use
+`/voidcraftdev scenario halcyon-flight board 1` (replace 1 with 1–6) to stand beside a chair.
+Right-click it normally. Hold Backslash to exit before boarding another. Stop returns each boarding
+player to their original position and removes the six scenario hulls; it does not replace saved ships.
+The commands require the existing developer-command access.
+
+Home recenters the virtual stick or captures a fresh aim heading. Alt free-look and menu/focus/seat
+changes also clear retained steering. Keyboard Helm uses rebindable arrows and a free cursor, while
+clicks still reach the existing weapon controls. Its Alt key temporarily captures free-look.
+X/Z toggle linear/angular assists locally on comparison chairs; Acro begins with both off.
+These comparison defaults do not overwrite saved Method #2 preferences. `[`/`]` adjust shared sensitivity.
 
 ## Design and boundaries
 

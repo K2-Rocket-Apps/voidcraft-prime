@@ -18,6 +18,21 @@ process-runner test after its child had already died. A local Linux subreaper la
 environment; all ten process-runner tests and then the full unchanged suite passed. No test was disabled
 and no production process-runner code was changed for this workaround.
 
+## Current comparison work (2026-10-26 America/Chicago)
+
+The six-style comparison scenario is implemented in the working branch; see
+[its controls and owner request](halcyon-flight-comparison.md). Focused scenario, steering, mouse,
+preference, binding, framework and asset tests plus client compilation, format and source architecture
+checks passed in 41 s. This is not yet a full-build or live qualification of the comparison.
+
+Method #2 r13 at production `4ef10417` passed 143 of 148 checks. The new short-F10 capital-to-fighter
+regression passed, as did flight, cameras and powered exit (14 client ticks). Ordinary chair re-entry
+still failed after three normal use attempts, so the run stopped before the dead-plant exit checks.
+Client `SUCCESS` is only prediction and does not prove admission. The run is partial, not a pass.
+A temporary `UsePacketProbe` can observe server use-packet predicates without changing any decision:
+`FIGHTER_FLIGHT_USE_PROBE=1 FIGHTER_FLIGHT_DIAG_EXIT=1 scripts/halcyon-fighter-flight-smoke.sh`.
+The diagnostic mode is explicitly not the full qualification; both temporary sources/config are restored.
+
 ## Low-FPS mouse regression
 
 The first complete run passed 105 of 106 checks, including the physical axes, camera, exits and computer

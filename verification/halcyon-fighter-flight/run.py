@@ -192,10 +192,21 @@ def main():
     if HARNESS.exists() or "FighterPilot.register()" in BOOTSTRAP.read_text():
         raise RuntimeError("temporary FighterPilot already installed; refusing to overwrite it")
     original = BOOTSTRAP.read_bytes()
+    probe = ROOT / "modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/seat/mixin/UsePacketProbe.java"
+    probe_config = ROOT / "modules/voidcraft-bootstrap/src/main/resources/voidcraft.seat.mixins.json"
+    probe_original = probe_config.read_bytes()
+    probe_enabled = os.environ.get("FIGHTER_FLIGHT_USE_PROBE") == "1"
+    if probe.exists():
+        raise RuntimeError("temporary packet probe already installed")
     server = None
     pilot = witness = None
     server_log = OUT / "server.log"
     try:
+        if probe_enabled:
+            shutil.copyfile(ROOT / "verification/halcyon-fighter-flight/UsePacketProbe.java.txt", probe)
+            config = json.loads(probe_original)
+            config["mixins"].append("UsePacketProbe")
+            probe_config.write_text(json.dumps(config, indent=2) + "\n")
         shutil.copyfile(ROOT / "verification/halcyon-fighter-flight/FighterPilot.java.txt", HARNESS)
         source = original.decode()
         old = "public void onInitializeClient() {"
@@ -305,6 +316,23 @@ def main():
             time.sleep(4)
             pilot.input.key("Control_L", False)
             time.sleep(.5)
+
+        if os.environ.get("FIGHTER_FLIGHT_DIAG_EXIT") == "1":
+            EVIDENCE["diagnostic_only"] = True
+            beat("DIAG-SEATED")
+            hold("backslash", 1.4)
+            beat("DIAG-EXIT")
+            hold("w", 1.5)
+            pilot.input.tap("e")
+            EVIDENCE["inventory"] = pilot.act("status")
+            pilot.act("close")
+            EVIDENCE["resit"] = pilot.act("boardsit")
+            beat("DIAG-RESIT")
+            console("stop")
+            server.wait(timeout=90)
+            EVIDENCE["server_exit"] = server.returncode
+            EVIDENCE["finished"] = True
+            return
 
         beat("SEATED")
         # Real Conn controls while Direct Mouselook is active; no dev fire or substitute station seat.
@@ -611,6 +639,9 @@ def main():
         # Restore tracked source before touching X connections or terminating any subprocess.
         BOOTSTRAP.write_bytes(original)
         HARNESS.unlink(missing_ok=True)
+        if probe_enabled:
+            probe_config.write_bytes(probe_original)
+            probe.unlink(missing_ok=True)
         (OUT / "evidence.json").write_text(json.dumps(EVIDENCE, indent=2) + "\n")
         for proc in reversed(PROCESSES):
             if proc.poll() is None:
