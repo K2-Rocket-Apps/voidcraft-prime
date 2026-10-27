@@ -36,6 +36,8 @@ import java.util.UUID;
 final class FakeScenarioStage implements ScenarioStage {
 
     static final int SURFACE_Y = 62;
+    /** The most cells one pad may cover, as on a live server. */
+    static final long MAX_PAD_CELLS = 16_384L;
     static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
 
     private final FakeShipWorld world;
@@ -63,6 +65,8 @@ final class FakeScenarioStage implements ScenarioStage {
     private int backgroundLooks;
     private int forcedInBackground;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
+    private final List<Optional<UUID>> announcedTo = new ArrayList<>();
+    private final List<Optional<UUID>> obstructionExceptions = new ArrayList<>();
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
@@ -249,6 +253,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        obstructionExceptions.add(except);
         for (Map.Entry<BlockRegion, String> occupant : occupants.entrySet()) {
             BlockRegion other = occupant.getKey();
             if (other.max().x() >= region.min().x() && other.min().x() <= region.max().x()
@@ -310,6 +315,10 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public LaidPad layPad(DimensionKey dimension, BlockRegion region, BlockTypeId block) {
+        if (region.cellCount() > MAX_PAD_CELLS) {
+            // The same cap FabricScenarioStage applies: a hull whose pad passes it fails live and must fail here.
+            throw new ScenarioStageException("a pad may cover at most " + MAX_PAD_CELLS + " cells");
+        }
         for (int x = region.min().x(); x <= region.max().x(); x++) {
             for (int y = region.min().y(); y <= region.max().y(); y++) {
                 for (int z = region.min().z(); z <= region.max().z(); z++) {
@@ -614,6 +623,17 @@ final class FakeScenarioStage implements ScenarioStage {
     @Override
     public void announce(Optional<UUID> player, String line) {
         announcements.add(line);
+        announcedTo.add(player);
+    }
+
+    /** @return who each announcement was addressed to, in order, empty for the log alone */
+    List<Optional<UUID>> announcedTo() {
+        return List.copyOf(announcedTo);
+    }
+
+    /** @return the player each obstruction check let stand in the volume it judged, empty for none */
+    List<Optional<UUID>> obstructionExceptions() {
+        return List.copyOf(obstructionExceptions);
     }
 
     @Override

@@ -21,7 +21,7 @@ public final class ScenarioContext {
     private final String scope;
     private final ScenarioSystems systems;
     private final ScenarioStage stage;
-    private final ScenarioStartRequest request;
+    private ScenarioStartRequest request;
     private final ScenarioResources resources = new ScenarioResources();
     private final ScriptedCrew crew;
     private final Map<String, ScenarioShip> ships = new LinkedHashMap<>();
@@ -88,6 +88,17 @@ public final class ScenarioContext {
 
     public ScenarioStartRequest request() {
         return request;
+    }
+
+    /**
+     * Replaces where and from whom the run was asked, before its survey: a copy measures the ship she copies once the
+     * ship has been read, which for a capital hull is long after the command was typed and may be a long way from
+     * where the ship was.
+     *
+     * @param refreshed the request the survey should judge
+     */
+    void rebase(ScenarioStartRequest refreshed) {
+        this.request = Objects.requireNonNull(refreshed, "refreshed");
     }
 
     /** @return the size this run was started with ({@link ScenarioDefinition#size}), or 0 for none */

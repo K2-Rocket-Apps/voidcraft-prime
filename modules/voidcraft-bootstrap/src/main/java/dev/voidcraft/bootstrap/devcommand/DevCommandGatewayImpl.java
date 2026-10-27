@@ -16,10 +16,12 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
@@ -37,6 +39,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     private final DevHangarControl hangars;
     private final DevShipSpawnControl spawns;
     private final SimulationClock clock;
+    /** The ship each operator will copy next: theirs, for as long as the server runs. */
+    private final Map<ActorKey, ShipKey> selections = new ConcurrentHashMap<>();
 
     /**
      * @param ctx the live systems
@@ -83,6 +87,59 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     public List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
             Optional<UUID> player) {
         return translating(() -> spawns.spawn(kind, dimension, origin, yawDegrees, player));
+    }
+
+    @Override
+    public String shipSelect(ActorKey actor, ShipHandle ship) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(ship, "ship");
+        selections.put(actor, ship.ship());
+        return "selected " + describe(ship) + "; /voidcraftdev ship copy builds a copy beside her";
+    }
+
+    @Override
+    public List<String> shipSelection(ActorKey actor) {
+        Objects.requireNonNull(actor, "actor");
+        ShipKey selected = selections.get(actor);
+        if (selected == null) {
+            return List.of("no ship selected; /voidcraftdev ship select <here|id>");
+        }
+        var resolved = ctx.shipDirectory().resolve(selected);
+        return List.of(resolved.isAvailable()
+                ? "selected " + describe(resolved.orElseThrow())
+                : "selected ship#" + selected.value() + " is not usable now: " + resolved.fault().orElseThrow().code()
+                        + "; select another with /voidcraftdev ship select <here|id>");
+    }
+
+    @Override
+    public List<String> shipCopy(ActorKey actor, Optional<ShipHandle> ship, float yawDegrees, Optional<UUID> player) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(ship, "ship");
+        return translating(() -> {
+            ShipKey source = ship.map(ShipHandle::ship).orElseGet(() -> {
+                ShipKey selected = selections.get(actor);
+                if (selected == null) {
+                    throw new DevCommandException("no ship selected; /voidcraftdev ship select <here|id> first, or"
+                            + " name one: /voidcraftdev ship copy <here|id>");
+                }
+                return selected;
+            });
+            // Resolved again, not trusted from the selection: the ship may have been unloaded or deleted since.
+            DevShips.resolve(ctx, source.value());
+            return spawns.copy(source, yawDegrees, player);
+        });
+    }
+
+    /** A ship as an operator is told of her: key, size and how many components discovery has authored. */
+    private String describe(ShipHandle ship) {
+        var extent = ctx.shipBlocks().extentOf(ship);
+        String size = extent.isAvailable()
+                ? (extent.orElseThrow().max().x() - extent.orElseThrow().min().x() + 1) + " x "
+                        + (extent.orElseThrow().max().y() - extent.orElseThrow().min().y() + 1) + " x "
+                        + (extent.orElseThrow().max().z() - extent.orElseThrow().min().z() + 1) + " cells"
+                : "extent unreadable now (" + extent.fault().orElseThrow().code() + ")";
+        return "ship#" + ship.ship().value() + " (" + size + ", " + ctx.registry().recordsOf(ship.ship()).size()
+                + " components)";
     }
 
     @Override

@@ -154,7 +154,10 @@ each `component#N`.
 | `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), or the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
-| `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` made; a scenario's ships go with `scenario stop`. |
+| `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
+| `/voidcraftdev ship select <here\|id>` | Remembers a ship, any ship, as *your* ship to copy next (the selection is per operator, kept until the server stops). Bare `ship select` says what you have selected. |
+| `/voidcraftdev ship copy` | Builds a second, independent ship from the blocks your selected ship holds *now*, beside her: every block you added, removed or changed since she was spawned or assembled, with its type, facing and built state. Nothing of her runtime state comes with it, and her components are discovered afresh. See "Copying a ship" below. |
+| `/voidcraftdev ship copy <here\|id>` | The same, naming the ship directly and leaving your selection alone. Works from the server console with an id. |
 | `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
@@ -1149,6 +1152,86 @@ build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` nam
 The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `scenario sandbox`
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
+
+## Copying a ship (`ship select`, `ship copy`)
+
+```
+/voidcraftdev ship spawn halcyon          # 1. spawn one (or assemble any ship at all)
+  ...place a phaser, armour, a reactor; break plating; turn a thruster...
+/voidcraftdev ship select here            # 2. stand on her; or: ship select <id>
+/voidcraftdev ship copy                   # 3. an identical, independent ship appears beside her
+/voidcraftdev ship copy <id>              #    or copy by id without selecting
+```
+
+`ship copy` reads the ship **as she stands now**, not her blueprint: any ship Valkyrien Skies holds in the
+Voidcraft ship directory can be copied, including one a hand-placed `/setblock` rewrote, and the copy is an
+ordinary spawn (`ShipSpawnService`, the same run numbers, the same limit of six standing ships, one build at a
+time). `ship spawned` lists it as `Copy of ship#N`; `ship despawn` takes it away with its pad and every chunk
+its build and its scan held. The pieces, in order, are the existing spawn machinery with a scan in front:
+
+1. **Scan** (`ShipScan`, step `copy-scan`). The source's blocks are read through the Ship API's `readSection`
+   (or, for a block port that cannot, `sampleRegion` a 16-cube at a time) at most 32 sections and 5 ms a server
+   tick, into a `ShipSnapshot` of occupied sections. Her shipyard chunks are force-loaded a strip a tick
+   in the background and waited for (`ScenarioBuild.ChunkLoad`, the survey's own loader); a section the port still
+   refuses as `REGION_NOT_RESIDENT` is waited for, never guessed at, and the step's watchdog names how far it got
+   if it never arrives. If she is edited while a scan spans several ticks the scan starts over (up to three times):
+   it notices a block *added or removed* (her extent grows, or the Ship API's exact block count, which it has
+   for ships up to 512 sections, disagrees), but not a block *replaced* in place. The source is only read.
+2. **Survey, pad, build.** The arena is sought beside the **source**, not beside you: from the middle of her
+   world box, at rings 16 blocks clear of it and 72 and 296 blocks beyond that
+   (`ShipCopySite`), sized for the copy's own hull, with the survey's usual refusals (anything or any ship in
+   a site, no ground, a roof). The point is measured when the command is typed and again when the scan ends, so a
+   ship that flew on while she was read is surveyed where she is. You are not the survey's exception, as the player
+   who spawns a ship is: you may be standing where the copy would be built, and are counted as anything else is. In
+   open void (`voidcraft:space`) the pad floats level with her lowest corner.
+   The copy is then assembled on a 7×7 plate and streamed in a section at a time by
+   `ScenarioBuild.streamedShip`, within the build's mutation budget (`-Dvoidcraft.scenario.buildMutationsPerTick`),
+   lowest block on the plate's layer. Production discovery authors every component, console, array and engine from
+   the blocks, exactly as for a ship a player built, and the atmosphere's arrival hold applies.
+3. **Clear the plate.** The assembler's stone plate stays in the copy only where the source had a block;
+   the rest is removed, so the copy holds exactly as many blocks as the source did.
+4. **Settle and check.** Discovery must be idle with the same components found for six ticks. Where the Ship API
+   can count the new ship's blocks (up to 512 sections; each count costs the tick thread tens of milliseconds, and is
+   asked three times: at the scan's start, at its end, and here) the count must equal what was scanned, or the copy fails
+   by name; for a larger ship the beat says the count was not checked back. The beat then names the source's
+   component count and the copy's, for you to compare (they can legitimately differ: a fixture-installed
+   component has no block).
+
+**What crosses and what does not.** Block type, facing and state properties
+([ADR-0144](decisions/0144-block-state-properties-across-the-ship-api.md)): a stair keeps its half and shape, a log
+its axis, a Conn seat its `flight_style` and `flight_comparison`. The properties only Voidcraft's simulation
+paints on its own blocks (`open` on breakers and doors, `heat` on reactor cores, `load` on conduits, `alert_level` on
+consoles and chairs) are *not* copied: the new ship's components project their own. A vanilla block that rewrites
+its own state as it is placed (a hopper's `enabled`, redstone dust's `power`) comes out as the world makes it, not as the
+source held it: the commit accepts a block of the same type and facing when properties were named, where it still
+refuses any other difference. A block port that can only be read a cell at a time carries types and facings but no
+state properties, and the scan's beat says so. Not copied at all: component
+ids and keys, reactor output and mode, shield charge and focus, power and atmosphere state, magazines and any
+inventory, crews, station sessions and leases, the autopilot, locks, damage history, a ship's name, and anything
+held by a block entity beyond its block state. The new ship is a new Valkyrien Skies body with its own ship id.
+
+**Where and how she stands.** Her blocks are the source's, in the source's own ship-local axes, but she is built
+unturned like every spawn: her world heading is a fresh ship's, not the source's. The pad is her footprint plus a
+two-block margin while that is 4,096 cells or fewer. A larger footprint gets a keel strip 13 wide under her middle
+along her longer axis, as the Cosco's pad is, of at most about 8,200 cells: the stage lays a pad in one tick and
+refuses one over 16,384 cells, and the fake stage `ShipCopyIntegrationTest` runs against refuses it too. Once she is
+built, checked and let go, the scan's snapshot is dropped, so a standing copy keeps no copy of what she was read from.
+
+**Limits and refusals.** Refused by name: no such ship or one not usable (`ship#N is not usable: SHIP_UNKNOWN`),
+a ship whose blocks are not resident at the command (stand near her so her chunks load), a spawned ship still being
+built, another spawn still building, six spawned ships already standing, a server whose match holds it. Failing
+mid-build (the source deleted, no clear ground, an edit that will not hold still, a hull over 250,000 sections of
+extent, 16,384 occupied sections, 1,536 blocks across or 315 tall) cancels the run and gives back every pad, chunk and
+ship it took, and tells the player who asked.
+
+`ShipCopyIntegrationTest` is the in-process proof: a Halcyon is spawned and then cut about (a phaser, armour and an
+upside-down waterlogged stair added; plating and a phaser removed; plating changed; her Conn seat set to another
+flight style while wearing an alert), her reactors scrammed, and the copy is compared to her block for block through
+`readSection`, component for component, with the original untouched and the copy's reactors running. It also covers
+a 20,000-block hull read within the per-tick bound, chunks that go missing mid-scan, a source deleted mid-scan, no
+room to build, a copy of a copy, and the refusals. `CopiedHullTest`, `CopiedBlockStateTest`, `BlockPropertiesTest`,
+`VsBlockPropertiesTest` (against real Minecraft block states) and `DevCommandsShipCopyTest` (the commands and their
+permission gate) cover the pieces.
 
 ## Soaking a capital hull's block-change queue (`CAPITAL_SOAK_CYCLES`)
 

@@ -289,6 +289,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
   `captures/`; `STRAKE_FILM=1` films it); see [`docs/uss-strake.md`](docs/uss-strake.md).
+- `/voidcraftdev ship select <here|id>` then `/voidcraftdev ship copy` (or `ship copy <here|id>`) builds a second,
+  independent ship from the blocks any ship holds *now*, beside her: `ShipScan` reads her section by section within a
+  per-tick budget, the copy is streamed by the same build every spawn uses, and production discovery authors her
+  components, so nothing of the source's runtime state crosses. It is an ordinary spawn (`ship spawned`, `ship despawn`).
+  Block state properties other than the facing cross the Ship API ([ADR-0144](docs/decisions/0144-block-state-properties-across-the-ship-api.md));
+  the ones Voidcraft's simulation paints on its own blocks do not (`CopiedBlockState`). See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Copying a ship") and `ShipCopyIntegrationTest`.
 - **Command seats** ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to
   [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): `voidcraft:conn_seat` (role CONN, every
   domain) and `voidcraft:command_chair` (CAPTAIN) are chairs a player right-clicks to sit in. They ride a seat entity in
