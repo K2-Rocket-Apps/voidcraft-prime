@@ -26,8 +26,17 @@ public final class BlockSection {
     /** Cells in a section. */
     public static final int CELLS = EDGE * EDGE * EDGE;
 
-    /** What a cell of the palette holds: the same facts a {@link BlockSample} carries, less its cell. */
-    public record Entry(BlockTypeId type, boolean solid, Optional<BlockFacing> facing) {
+    /**
+     * What a cell of the palette holds: the same facts a {@link BlockSample} carries, less its cell, and the block's
+     * other state properties (ADR-0144), which a whole-structure transfer such as a ship copy carries and a
+     * per-cell sample does not.
+     *
+     * @param type what is in the cell
+     * @param solid whether it blocks movement and seals a compartment boundary
+     * @param facing which way the block was placed, empty when it has no facing
+     * @param properties its state properties other than the facing, none when it declares none
+     */
+    public record Entry(BlockTypeId type, boolean solid, Optional<BlockFacing> facing, BlockProperties properties) {
 
         /** Empty space. */
         public static final Entry AIR = new Entry(BlockTypeId.AIR, false, Optional.empty());
@@ -35,6 +44,18 @@ public final class BlockSection {
         public Entry {
             Objects.requireNonNull(type, "type");
             Objects.requireNonNull(facing, "facing");
+            Objects.requireNonNull(properties, "properties");
+        }
+
+        /**
+         * An entry that carries no state properties beyond its facing.
+         *
+         * @param type what is in the cell
+         * @param solid whether it blocks movement and seals a compartment boundary
+         * @param facing which way the block was placed, empty when it has no facing
+         */
+        public Entry(BlockTypeId type, boolean solid, Optional<BlockFacing> facing) {
+            this(type, solid, facing, BlockProperties.NONE);
         }
 
         /** @return true for empty space */
