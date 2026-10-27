@@ -130,11 +130,20 @@ with its cause (`match 2 result: VICTORY for Side B, DEFEAT for Side A: every sh
 ## Battle results (#319)
 
 At `ENDED`, every connected participant receives the same final report, with a chat summary as a fallback.
-An offline participant receives it if they reconnect before reset. The screen has an outcome banner, two team
-cards and separate human and AI Combat and Engineering MVP cards. **Ships** and **Crew** open compact tables;
+An offline participant receives it if they reconnect before reset. The results HUD (#490) uses a near-black
+glass frame, cyan and violet edge lighting, and a centered outcome emblem between the two team panels.
+Wide layouts highlight kills, assists, repairs, shield/hull damage and shots/hits; compact layouts stack
+the outcome, team counters and separate human and AI Combat and Engineering MVP cards. A losing crew member
+sees **DEFEAT** from the server's published winner and their public crew-side assignment; a spectator or an
+unknown or ambiguous viewer sees a neutral **COMPLETE** above the headline naming the winning team (a DRAW or
+ABANDONED outcome is shown as published). This cosmetic label does not alter the report.
+**Summary**, **Ships** and **Crew** share the bottom navigation dock. Ships and Crew open compact tables;
 select a row with the mouse or arrow keys and press **Details** or Enter for its exact totals. Mouse wheel,
 Page Up/Down and Home/End scroll; **Back** or Backspace returns to the table. Long names and values have
-tooltips, and the layout is checked at 320×240 and 640×360 GUI sizes with Minecraft's actual font.
+tooltips. Overview counters use compact units while selected details retain exact integers. The layout is
+checked at 320×240 and 640×360 GUI sizes (GUI scale 2), and 427×240 (GUI scale 3), with Minecraft's actual font.
+The HUD uses native GUI geometry and the existing font; it needs no shader or additional resource pack.
+The report does not publish arena coordinates or duration, so the header shows only its mode and roster counts.
 
 The server's event-driven `MatchLedger` observes committed damage, paid shots, launches, completed repairs,
 station leases and combat-status transitions. Shield energy absorbed and hull energy spent are separate.
@@ -210,7 +219,10 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 - `python3 scripts/match-results-smoke.py` boots a production dedicated server and two real clients, checks
   identical final packets and archive UUIDs, automatic reset and final durable timing, and audits all maximum
   roster table/detail pages with the real client font. Captures and logs are retained in
-  `verification/issue-319-match-results/`.
+  `verification/issue-319-match-results/`. The extended #490 run also captures illustrative victory/draw/defeat
+  fixtures through the production public codec and maximum-counter roster pages at GUI scales 2 and 3.
+  See [the HUD evidence](../verification/issue-490-results-hud/README.md) for real framebuffer captures,
+  exact commands and the distinction between live delivery and illustrative visual fixtures.
 - `./gradlew :test --tests '*MatchLedgerFleetCostTest'` measures observer overhead in the existing fleet fixture.
 
 ## What it does not do yet

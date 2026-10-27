@@ -6,6 +6,7 @@ import dev.voidcraft.model.match.MatchResults.Role;
 import dev.voidcraft.model.match.MatchResults.Totals;
 import dev.voidcraft.model.match.MatchResults.WeaponCount;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +27,48 @@ public final class MatchResultsPresentation {
     public record TableRow(int index, String name, String secondary, int side, Totals totals) { }
 
     private MatchResultsPresentation() {
+    }
+
+    /** Compact overview counters; the exact value remains in the detail row and hover text. */
+    public static String compact(long value) {
+        if (value < 0) { throw new IllegalArgumentException("a result counter cannot be negative"); }
+        String[] suffix = {"", "k", "M", "B", "T", "P", "E"};
+        BigDecimal number = BigDecimal.valueOf(value);
+        int unit = 0;
+        while (number.compareTo(BigDecimal.valueOf(1000)) >= 0 && unit < suffix.length - 1) {
+            number = number.movePointLeft(3);
+            unit++;
+        }
+        return number.setScale(2, RoundingMode.DOWN).stripTrailingZeros().toPlainString() + suffix[unit];
+    }
+
+    /** Resolve only an unambiguous public human name; no UUID or hidden crew identity is needed. */
+    public static int viewerSide(MatchResultsProjection result, String profileName) {
+        var matches = result.actors().stream().filter(actor -> !actor.ai() && actor.side() >= 0
+                && actor.name().equals(profileName)).toList();
+        return matches.size() == 1 ? matches.get(0).side() : -1;
+    }
+
+    /** A viewer-relative label for the server's winner, never a client decision about victory. */
+    public static String verdict(MatchResultsProjection result, int viewerSide) {
+        if (viewerSide < -1 || viewerSide > 1) { throw new IllegalArgumentException("invalid viewing team"); }
+        if (!result.outcome().equals("VICTORY")) { return result.outcome(); }
+        // Spectators and unresolved viewers get a neutral label; the headline still names the winning team.
+        if (viewerSide < 0) { return "COMPLETE"; }
+        return result.winner() == viewerSide ? "VICTORY" : "DEFEAT";
+    }
+
+    public static String mode(MatchResultsProjection result) {
+        String name = result.definition().split(";", 2)[0];
+        return name.equals("alpha-fleet-battle") ? "FLEET BATTLE" : name;
+    }
+
+    public static long shots(Totals totals) {
+        return totals.weapons().stream().mapToLong(WeaponCount::shots).sum();
+    }
+
+    public static long hits(Totals totals) {
+        return totals.weapons().stream().mapToLong(WeaponCount::hits).sum();
     }
 
     public static Summary summary(MatchResultsProjection result) {
