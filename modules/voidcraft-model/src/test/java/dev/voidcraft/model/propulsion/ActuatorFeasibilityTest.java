@@ -77,8 +77,10 @@ class ActuatorFeasibilityTest {
         assertEquals(new ComponentKey(7), reduced.feasible().get(0).descriptor().key());
 
         Set<ActuatorExclusionReason> seen = EnumSet.copyOf(reduced.exclusions().values());
-        assertEquals(EnumSet.allOf(ActuatorExclusionReason.class), seen,
-                "the fixture must exercise the whole enum");
+        // GRAVITY_HELD is the one reason applied after the reduction, by the propulsion system, which knows
+        // where the hull is: GravityHeldLiftEngineTest (voidcraft-domain) reaches it.
+        assertEquals(EnumSet.complementOf(EnumSet.of(ActuatorExclusionReason.GRAVITY_HELD)), seen,
+                "the fixture must exercise every reason the reduction itself names");
     }
 
     @Test
