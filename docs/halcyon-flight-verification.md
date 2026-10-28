@@ -175,3 +175,20 @@ and requires a real mount. No seat or lease is injected and no failing exit asse
 Implementer inspection also found a queued-key GUI edge: a GUI could open, receive X and close
 before the next client tick, leaking that press into flight. The event boundary now excludes GUI
 presses, and coverage revision 4 exercises this exact sequence separately from physical XTest input.
+
+## Follow-up after owner merge of #530
+
+The owner merged #530 as `892a194b` on 2026-10-27. Follow-up work uses
+`fix/halcyon-flight-followup` and a new PR, retaining #437/#308 ownership.
+Comparison r2 completed the first three ships and reached Keyboard Helm, then the dedicated server
+watchdog stopped it: the crash report records only 6 MiB free in its 1 GiB heap. The stack was in a
+non-blocking flight-probe read; logs continued producing physical observations while the watchdog
+fired. The six-ship harness now allocates 2 GiB to the server; watchdog protection stays enabled.
+This partial run is not a qualification. Ordinary exit/re-entry succeeded across the first four chairs,
+confirming the stale-sneak correction on actual server admission.
+
+A reviewed follow-up defect affects retained/generated mouse styles and computer flight orders.
+Automatic steering now yields to a local flight-replacing Lumen tool before sending it, including
+voice calls without an open GUI, and yields when authoritative autopilot activation is observed.
+Fresh physical flight input resumes manual control. Focused handoff, steering, assist, mouse and
+server input-state tests plus client compilation, format and source architecture passed in 36 s.

@@ -83,6 +83,20 @@ public final class FighterPilot {
         boolean tick(Minecraft client);
     }
 
+    private static void sendComputer(dev.voidcraft.contract.computer.LumenRequest request) {
+        try {
+            // Temporary probe enters the real typed/voice send boundary, including local input handoff.
+            var type = Class.forName("dev.voidcraft.adapter.fabric.client.computer.LumenClientNetworking");
+            var send = type.getDeclaredMethod("send", dev.voidcraft.contract.computer.LumenRequest.class);
+            send.setAccessible(true);
+            if (!Boolean.TRUE.equals(send.invoke(null, request))) {
+                throw new IllegalStateException("computer request was not sent");
+            }
+        } catch (ReflectiveOperationException failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
     private static void tick(Minecraft client) {
         if (client.player == null || client.level == null) {
             return;
@@ -147,6 +161,11 @@ public final class FighterPilot {
                     return true;
                 };
             }
+            case "computer-order" -> {
+                sendComputer(new dev.voidcraft.contract.computer.LumenRequest.Call(
+                        900000 + Integer.parseInt(seq), "autopilot_order", "{\"mode\":\"" + words[2] + "\"}", 0));
+                done(seq, "production client computer order sent: " + words[2]);
+            }
             case "computer-handoff" -> {
                 // Protocol lifetime probe, distinct from the physical-key movement beats. No force is injected.
                 SeatNetworking.send(new dev.voidcraft.contract.seat.SeatCommand.FlightStick(
@@ -163,9 +182,7 @@ public final class FighterPilot {
                     }
                     var request = new dev.voidcraft.contract.computer.LumenRequest.Call(
                             900001, "autopilot_order", "{\"mode\":\"hold\"}", 0);
-                    var buffer = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
-                    buffer.writeByteArray(dev.voidcraft.contract.computer.LumenCodec.encode(request));
-                    net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(channel, buffer);
+                    sendComputer(request);
                     done(seq, "single fighter packet followed by computer HOLD; no more fighter heartbeats");
                     return true;
                 };

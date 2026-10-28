@@ -41,6 +41,7 @@ public final class ComparisonSteering {
                     roll != 0 || !stabilize ? roll : levelRoll(orientation));
             case AIM_FOLLOW -> aim(orientation, roll);
             case DIRECT_MOUSELOOK, ACRO_DRIFT -> new Axes(mouse.pitch(), mouse.yaw(), roll);
+            default -> throw new IllegalArgumentException("use ExperimentalSteering for set 2");
         };
     }
 
@@ -48,6 +49,11 @@ public final class ComparisonSteering {
         horizontal = 0;
         vertical = 0;
         target = null;
+    }
+
+    /** Commit a separately previewed course by value; the preview can subsequently change independently. */
+    void copyTarget(ComparisonSteering preview) {
+        target = preview.target == null ? null : new Quaterniond(preview.target);
     }
 
     /** Normalized retained joystick offsets for a small HUD marker. */

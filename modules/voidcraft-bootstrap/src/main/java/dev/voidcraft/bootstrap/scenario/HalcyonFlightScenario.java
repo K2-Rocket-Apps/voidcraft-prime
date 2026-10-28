@@ -6,14 +6,33 @@ import java.util.List;
 
 /** Six identical, production-fitted Halcyons for a player's flight-control comparison. */
 public final class HalcyonFlightScenario implements ScenarioDefinition {
+    private final int set;
+
+    public HalcyonFlightScenario() {
+        this(1);
+    }
+
+    public HalcyonFlightScenario(int set) {
+        if (set != 1 && set != 2) {
+            throw new IllegalArgumentException("comparison set must be 1 or 2");
+        }
+        this.set = set;
+    }
+
+    /** Each scenario owns exactly six styles; adding another enum value cannot enlarge the original set. */
+    public List<PilotControlStyle> styles() {
+        return java.util.stream.IntStream.rangeClosed((set - 1) * 6 + 1, set * 6)
+                .mapToObj(PilotControlStyle::fromId).toList();
+    }
+
     @Override
     public String id() {
-        return "halcyon-flight";
+        return set == 1 ? "halcyon-flight" : "halcyon-flight-2";
     }
 
     @Override
     public String title() {
-        return "HALCYON FLIGHT COMPARISON";
+        return "HALCYON FLIGHT COMPARISON" + (set == 1 ? "" : " 2");
     }
 
     @Override
@@ -44,11 +63,11 @@ public final class HalcyonFlightScenario implements ScenarioDefinition {
     public List<ScenarioStep> script(ScenarioRun run) {
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
-        for (PilotControlStyle style : PilotControlStyle.values()) {
+        for (PilotControlStyle style : styles()) {
             String name = shipName(style);
             String prefix = "flight-" + style.id();
             CrewedShip ship = new CrewedShip(name);
-            int index = style.id() - 1;
+            int index = (style.id() - 1) % 6;
             steps.addAll(HalcyonHull.build(ship, prefix, (index % 3 - 1) * 64, index / 3 * 64));
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, prefix + "-style", "set the chair's input style", r -> {
                 var context = r.context();
@@ -67,10 +86,10 @@ public final class HalcyonFlightScenario implements ScenarioDefinition {
         }
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "explain the comparison", r -> r.beat(
                 "Six Halcyons stand 64 m apart in two rows of three. Enter any port airlock and right-click the Conn."
-                + " /voidcraftdev scenario halcyon-flight board 1..6 puts you beside the chosen chair."
+                + " /voidcraftdev scenario " + id() + " board 1..6 puts you beside the chosen chair."
                 + " The chair's style appears on your HUD. 1-5 still select system pages; V changes camera,"
                 + " F4 exterior FPV, F12 camera hologram. Hold Backslash to stand. No attacker or time limit."
-                + " /voidcraftdev scenario halcyon-flight stop removes these six ships.")));
+                + " /voidcraftdev scenario " + id() + " stop removes these six ships.")));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "fly", "compare the six flight styles", 5_001,
                 r -> { }, r -> r.stepElapsedTicks() >= 5_000 ? StepOutcome.goTo("fly") : StepOutcome.CONTINUE,
                 r -> "the flight comparison is still available"));

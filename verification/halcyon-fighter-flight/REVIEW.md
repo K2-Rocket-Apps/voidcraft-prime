@@ -56,3 +56,10 @@ actual vanilla binding. Actual re-entry qualification of that correction is pend
 
 Source review does not qualify subjective mouse feel, a reference GPU, inaccessible VSW footage or the
 broader capital/Cosco acceptance. Final live/build results remain in the verification document.
+
+The same authorized reviewer subsequently identified generated Drone/Aim steering cancelling a new
+Lumen order with the existing pilot lease. The follow-up yields before the local typed/voice request
+is sent and also observes authoritative autopilot status. Only a fresh physical key edge or relative
+mouse event retakes manual flight; retained targets and frame-cached axes cannot. Four new handoff
+tests and the existing steering/input regressions, client compile, format and source architecture
+passed in 36 s. Live confirmation is pending. No additional reviewer was spawned.

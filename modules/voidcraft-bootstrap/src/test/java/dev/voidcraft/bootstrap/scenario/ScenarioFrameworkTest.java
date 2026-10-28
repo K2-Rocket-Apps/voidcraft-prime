@@ -181,7 +181,7 @@ class ScenarioFrameworkTest {
             assertThrows(IllegalArgumentException.class, () -> registry.register(script(bad, run -> List.of())), bad);
         }
         assertEquals(List.of("dogfight", "ambush", "damage-control", "shield-stress", "sandbox", "fleet", "scaleprobe",
-                "tow", "solo", "halcyon-flight"),
+                "tow", "solo", "halcyon-flight", "halcyon-flight-2"),
                 ScenarioCatalog.builtIn().all().stream().map(ScenarioDefinition::id).toList());
     }
 

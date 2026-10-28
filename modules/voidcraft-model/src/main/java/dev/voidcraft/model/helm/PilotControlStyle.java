@@ -7,7 +7,13 @@ public enum PilotControlStyle {
     DRONE_ASSIST(3, "Drone Assist"),
     KEYBOARD_HELM(4, "Keyboard Helm"),
     AIM_FOLLOW(5, "Aim-and-follow"),
-    ACRO_DRIFT(6, "Acro Drift");
+    ACRO_DRIFT(6, "Acro Drift"),
+    SPRING_STICK(7, "Spring Stick"),
+    MOUSE_YOKE(8, "Mouse Yoke"),
+    BANKED_TURNS(9, "Banked Turns"),
+    MOUSE_STRAFE(10, "Mouse Strafe"),
+    FLICK_STEPS(11, "Flick Steps"),
+    COURSE_CAST(12, "Course Cast");
 
     private final int id;
     private final String label;
