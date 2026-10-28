@@ -121,6 +121,31 @@ class EndeavourAirlockAndLiftTest {
                 weight / 1e6));
     }
 
+    @Test
+    void theDorsalEnginesPushHerDownWithoutPitchingHer() {
+        // In voidcraft:space nothing else stops a climb: before these she had nothing that pushed down.
+        Map<BlockCell, Blueprint.Placement> blocks = EndeavourHull.blueprint().blocks();
+        assertEquals(4, EndeavourHull.DORSAL_ENGINES.size());
+        double sumX = 0;
+        double sumZ = 0;
+        for (BlockCell engine : EndeavourHull.DORSAL_ENGINES) {
+            Blueprint.Placement placement = blocks.get(engine);
+            assertEquals(ThrusterTypes.MAIN_ENGINE_BLOCK, placement.type(), engine.toString());
+            assertEquals(Optional.of(dev.voidcraft.model.space.BlockFacing.UP), placement.facing(),
+                    engine + " exhausts up, so it pushes down");
+            assertTrue(neighbours(engine).stream().anyMatch(cell -> isConduit(blocks, cell)),
+                    engine + " touches no conduit");
+            assertFalse(blocks.containsKey(new BlockCell(engine.x(), engine.y() + 1, engine.z())),
+                    engine + "'s exhaust is not blocked");
+            sumX += engine.x();
+            sumZ += engine.z();
+        }
+        assertEquals(0.0, sumX, 1e-9, "balanced port and starboard");
+        double centroidZ = blocks.keySet().stream().mapToDouble(BlockCell::z).average().orElseThrow();
+        assertEquals(centroidZ, sumZ / EndeavourHull.DORSAL_ENGINES.size(), 0.25,
+                "centred fore and aft on her centre of mass");
+    }
+
     // ------------------------------------------------------------------ the production systems
 
     @Test
@@ -231,10 +256,20 @@ class EndeavourAirlockAndLiftTest {
         ctx.crew().helm(helm, HelmManeuvers.FORWARD);
         harness.runUntil(manager, 3, () -> false);
         PropulsionSolution forward = solution(ctx, endeavour);
+        // Her four aft mains burn; her four dorsal mains (nozzles up, for space) sit outside their cones.
+        int burning = 0;
+        int outsideTheirCones = 0;
         for (ComponentRecord main : read.components(endeavour.key(), ThrusterTypes.MAIN_ENGINE)) {
-            assertFalse(forward.feasibility().exclusions().containsKey(main.key()),
-                    "a main engine sat out a forward burn: " + forward.feasibility().exclusions().get(main.key()));
+            ActuatorExclusionReason reason = forward.feasibility().exclusions().get(main.key());
+            if (reason == null) {
+                burning++;
+            } else {
+                assertEquals(ActuatorExclusionReason.ALIGNMENT_EXCLUDED, reason, main.key().toString());
+                outsideTheirCones++;
+            }
         }
+        assertEquals(EndeavourHull.MAIN_ENGINES.size(), burning, "every aft main engine burns on Forward");
+        assertEquals(EndeavourHull.DORSAL_ENGINES.size(), outsideTheirCones, "and no dorsal one does");
         assertTrue(forward.allocation().achieved().forceNewtons().z() > 0, forward.toString());
         assertTrue(forward.request().supportMetresPerSecondSquared().y() > 0.5 * g,
                 "still hovering, the tail of the climb easing her lift: " + forward.request());

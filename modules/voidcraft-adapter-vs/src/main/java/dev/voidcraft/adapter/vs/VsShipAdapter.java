@@ -24,6 +24,7 @@ import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
@@ -2352,8 +2353,10 @@ public final class VsShipAdapter {
                 return BlockSection.Entry.AIR;
             }
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            // The state's other properties ride only the section read (ADR-0144): a per-cell sample is what the
+            // discovery rules read on every change, and none of them wants a property, so it does not pay for one.
             return new BlockSection.Entry(new BlockTypeId(id.getNamespace(), id.getPath()), true,
-                    VsBlockFacings.facingOf(state));
+                    VsBlockFacings.facingOf(state), VsBlockProperties.of(state));
         }
 
         // A Ship API commit is not a player's edit. Its writes go through Level.setBlock like anyone's, and
@@ -2424,6 +2427,7 @@ public final class VsShipAdapter {
                             mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
                     BlockState previous = level.getBlockState(pos);
                     BlockState desired;
+                    BlockProperties requested = BlockProperties.NONE;
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         desired = Blocks.AIR.defaultBlockState();
                         removed |= !previous.isAir();
@@ -2433,8 +2437,9 @@ public final class VsShipAdapter {
                         // The default state, unless the plan said which way the block points. A
                         // restoration that dropped the facing put a thruster back aimed north
                         // whatever the player had bolted on; see BlockMutation.SetBlock.
-                        desired = VsBlockFacings.applyFacing(
-                                block.defaultBlockState(), set.facing());
+                        desired = VsBlockProperties.apply(VsBlockFacings.applyFacing(
+                                block.defaultBlockState(), set.facing()), set.properties());
+                        requested = set.properties();
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {
@@ -2442,7 +2447,10 @@ public final class VsShipAdapter {
                                 "unknown block mutation " + mutation.getClass().getName());
                     }
                     level.setBlock(pos, desired, Block.UPDATE_ALL);
-                    if (!level.getBlockState(pos).equals(desired)) {
+                    // A plan that named state properties may meet a block that rewrites its own state when it is
+                    // placed (a hopper's enabled, a wire's power): ADR-0144 D3 says such a property is ignored, not
+                    // refused, so only the block and its facing must have taken.
+                    if (!VsBlockProperties.settledAs(desired, level.getBlockState(pos), requested)) {
                         throw new ShipApiContractViolation(
                                 "live block mutation did not take effect at " + pos);
                     }

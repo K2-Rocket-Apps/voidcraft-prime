@@ -263,6 +263,62 @@ class FlightControllerTest {
     }
 
     @Test
+    @DisplayName("in space the hold keeps her at rest across the world too: nothing else would ever slow her")
+    void spaceHoldKeepsStation() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        double kd = GAINS.dampingLinearPerSecond();
+        AccelerationRequest drifting = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(5, 2, 7), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(-kd * 5, drifting.linearMetresPerSecondSquared().x(), 1e-9, drifting.toString());
+        assertEquals(0.0, drifting.linearMetresPerSecondSquared().y(), 1e-9, "vertical is the climb hold's");
+        assertEquals(-kd * 7, drifting.linearMetresPerSecondSquared().z(), 1e-9, drifting.toString());
+        assertEquals(-kd * 2, drifting.supportMetresPerSecondSquared().y(), 1e-9, "and the climb is held too");
+    }
+
+    @Test
+    @DisplayName("in space a held Forward is the pilot's: no station keeping, so the mains' cone sees Forward alone")
+    void spaceHoldLeavesAHeldKeyAlone() {
+        // A review found the hold's sideways damping in the maneuver tipped Forward out of the mains' 15 degree
+        // cone at 7 m/s of drift, as the climb once did (spaceForwardStaysInTheMainsCone).
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        AccelerationRequest cruising = FlightController.demand(forward,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(12, 0, 20), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(new ModelVector(0, 0, GAINS.stickLinearMetresPerSecondSquared()),
+                cruising.linearMetresPerSecondSquared(), "full Forward and nothing else");
+    }
+
+    @Test
+    @DisplayName("in space the hold pushes only across the world, whatever her attitude")
+    void spaceHoldIsHorizontalWhenTilted() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        // Pitched 20 degrees, moving north at 20 m/s and not climbing.
+        double pitch = Math.toRadians(20.0);
+        Rotation tilted = new Rotation(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2));
+        ShipFrame frame = new ShipFrame(DimensionGravity.SPACE, new ModelPoint(8, 8, 8),
+                new WorldPoint(1000, 70, 2000), tilted, 1.0);
+        ShipKinematics kinematics = new ShipKinematics(new ShipHandle(new ShipKey(1), ShipEpoch.INITIAL), frame,
+                new MassProperties(1000.0, new ModelPoint(8, 8, 8)), new InertiaTensor(1000, 0, 0, 0, 1000, 0, 0, 0,
+                1000), new WorldVector(0, 0, 20), WorldVector.ZERO, new TickStamp(10), 3L);
+        AccelerationRequest holding = FlightController.demand(stop, kinematics, GAINS, Optional.empty());
+        WorldVector world = frame.toWorld(holding.linearMetresPerSecondSquared());
+        assertEquals(0.0, world.y(), 1e-9, "no vertical push from the horizontal hold");
+        assertEquals(-GAINS.dampingLinearPerSecond() * 20, world.z(), 1e-9, "she is braked along her motion");
+    }
+
+    @Test
+    @DisplayName("the flight environment follows the dimension: space where there is no gravity, atmosphere elsewhere")
+    void flightEnvironmentByDimension() {
+        assertEquals(FlightEnvironment.SPACE, FlightEnvironment.of(DimensionGravity.SPACE));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "overworld")));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "the_end")));
+    }
+
+    @Test
     @DisplayName("in space an emergency stop carries no weight either")
     void spaceEmergencyStop() {
         HelmIntent estop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),

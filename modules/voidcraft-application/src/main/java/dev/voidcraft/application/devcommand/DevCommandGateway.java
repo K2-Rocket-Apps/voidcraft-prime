@@ -673,6 +673,46 @@ public interface DevCommandGateway {
     }
 
     /**
+     * Remembers the ship an operator will copy next ({@code /voidcraftdev ship select}). The selection is the
+     * operator's own, kept until the server stops; selecting again replaces it.
+     *
+     * @param actor who selected
+     * @param ship the ship, already resolved
+     * @return what was selected, with its size
+     * @throws DevCommandGatewayException when ships cannot be copied on this server
+     */
+    default String shipSelect(ActorKey actor, ShipHandle ship) {
+        throw new DevCommandGatewayException("ships cannot be copied on this server");
+    }
+
+    /**
+     * What an operator has selected, if anything.
+     *
+     * @param actor who asks
+     * @return the lines to show
+     */
+    default List<String> shipSelection(ActorKey actor) {
+        return List.of("ships cannot be copied on this server");
+    }
+
+    /**
+     * Builds a second ship from the blocks a ship holds now, beside her ({@code /voidcraftdev ship copy}): every block
+     * with its type, facing and built state, none of her runtime state, her components discovered afresh. An ordinary
+     * spawn, so {@link #shipSpawned()} lists it and {@link #shipDespawn} takes it away. The source is only read.
+     *
+     * @param actor who asks, whose selection is copied when {@code ship} is empty
+     * @param ship the ship to copy, or empty for the actor's selection
+     * @param yawDegrees which way the asker faces
+     * @param player who asked, told how the build goes; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when nothing is selected, the ship cannot be read, a spawn is still being
+     *     built, or the server holds as many spawned ships as it allows
+     */
+    default List<String> shipCopy(ActorKey actor, Optional<ShipHandle> ship, float yawDegrees, Optional<UUID> player) {
+        throw new DevCommandGatewayException("ships cannot be copied on this server");
+    }
+
+    /**
      * The ships {@link #shipSpawn} made, built or building, one line each with its number.
      *
      * @return the lines to show

@@ -140,13 +140,19 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     /** One spawned ship: its number, what it is, and the run that built it and holds what it took. */
     private static final class Spawned {
         final int number;
-        final Kind kind;
+        final String shipName;
         final ScenarioRun run;
+        /** Who asked, and is told how it goes. A copy's run does not carry them (see {@link #copy}). */
+        final Optional<UUID> asker;
+        /** What reads the source and builds the copy, for a copy; null for every other spawn. */
+        final ShipCopy copy;
 
-        Spawned(int number, Kind kind, ScenarioRun run) {
+        Spawned(int number, String shipName, ScenarioRun run, Optional<UUID> asker, ShipCopy copy) {
             this.number = number;
-            this.kind = kind;
+            this.shipName = shipName;
             this.run = run;
+            this.asker = asker;
+            this.copy = copy;
         }
 
         Optional<ShipKey> ship() {
@@ -175,6 +181,25 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         Objects.requireNonNull(player, "player");
         Kind kind = Kind.of(kindId).orElseThrow(() -> new DevCommandException("unknown ship '" + kindId
                 + "'; spawn one of " + String.join(", ", kinds())));
+        requireRoom();
+        int number = nextRun++;
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+                new ScenarioStartRequest(dimension, origin, yawDegrees, player, OptionalInt.empty()));
+        ScenarioRun run = new ScenarioRun(new Work("spawn-" + kind.id, () -> kind.arena,
+                each -> steps(kind, number, each)), ctx, systems.now().tick());
+        run.begin();
+        spawned.put(number, new Spawned(number, kind.shipName, run, player, null));
+        LOGGER.info("SPAWN {} {} requested at {} by {}", number, kind.id, origin, player.map(UUID::toString)
+                .orElse("the console"));
+        return List.of(String.format(Locale.ROOT, "Spawning the %s as spawned ship %d: surveying for clear"
+                + " ground beside you. The scenario, if one is running, is not touched.", kind.shipName, number));
+    }
+
+    /**
+     * Refuses a spawn the server cannot take now: another battlefield holds it, it holds as many as it allows, or one
+     * is still being built (a spawn builds one at a time).
+     */
+    private void requireRoom() {
         Optional<String> other = otherBattlefield.get();
         if (other.isPresent()) {
             throw new DevCommandException(other.orElseThrow() + " holds this server; no ship is spawned beside it");
@@ -183,22 +208,49 @@ public final class ShipSpawnService implements DevShipSpawnControl {
             throw new DevCommandException(spawned.size() + " spawned ships already stand, the most this server"
                     + " holds; /voidcraftdev ship despawn <number|all> takes one away");
         }
-        Optional<Spawned> building = spawned.values().stream().filter(s -> s.run.lifecycle() == ScenarioLifecycle.SETUP)
-                .findFirst();
+        Optional<Spawned> building = spawned.values().stream()
+                .filter(each -> each.run.lifecycle() == ScenarioLifecycle.SETUP).findFirst();
         if (building.isPresent()) {
             throw new DevCommandException("spawned ship " + building.orElseThrow().number + " ("
-                    + building.orElseThrow().kind.shipName + ") is still being built; spawn the next when it is done");
+                    + building.orElseThrow().shipName + ") is still being built; spawn the next when it is done");
         }
+    }
+
+    @Override
+    public List<String> copy(ShipKey original, float yawDegrees, Optional<UUID> player) {
+        Objects.requireNonNull(original, "original");
+        Objects.requireNonNull(player, "player");
+        requireRoom();
+        for (Spawned each : spawned.values()) {
+            if (each.ship().equals(Optional.of(original)) && !each.built()) {
+                throw new DevCommandException("ship#" + original.value() + " is spawned ship " + each.number
+                        + ", still being built; copy her when she is done");
+            }
+        }
+        ShipCopySite site = ShipCopySite.of(systems, original);
         int number = nextRun++;
+        ShipCopy copy = new ShipCopy(original, "Copy of ship#" + original.value(), site.rings());
+        // The asker is told how it goes but is not the survey's exception: a spawn lies 24 blocks or more from whoever
+        // asked, and a copy lies beside the ship she copies, so the player may be standing where she would be built
+        // and the survey must see them there like any other entity.
         ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
-                new ScenarioStartRequest(dimension, origin, yawDegrees, player, OptionalInt.empty()));
-        ScenarioRun run = new ScenarioRun(new Work(kind, number), ctx, systems.now().tick());
+                new ScenarioStartRequest(site.dimension(), site.origin(), yawDegrees, Optional.empty(),
+                        OptionalInt.empty()));
+        ctx.audience(line -> stage.announce(player, line));
+        Standing standing = new Standing("the copy is yours; /voidcraftdev ship despawn " + number
+                + " takes it away", "", "it");
+        ScenarioRun run = new ScenarioRun(new Work("spawn-copy", copy::arena, each -> {
+            List<ScenarioStep> steps = new ArrayList<>(copy.steps());
+            addReport(steps, copy.shipName(), number, standing);
+            return steps;
+        }), ctx, systems.now().tick());
         run.begin();
-        spawned.put(number, new Spawned(number, kind, run));
-        LOGGER.info("SPAWN {} {} requested at {} by {}", number, kind.id, origin, player.map(UUID::toString)
-                .orElse("the console"));
-        return List.of(String.format(Locale.ROOT, "Spawning the %s as spawned ship %d: surveying for clear"
-                + " ground beside you. The scenario, if one is running, is not touched.", kind.shipName, number));
+        spawned.put(number, new Spawned(number, copy.shipName(), run, player, copy));
+        LOGGER.info("SPAWN {} copy of ship#{} requested at {} by {}", number, original.value(), site.origin(),
+                player.map(UUID::toString).orElse("the console"));
+        return List.of(String.format(Locale.ROOT, "Copying ship#%d as spawned ship %d: reading her blocks a few"
+                + " sections a tick, then building the copy on clear ground beside her. Nothing of hers changes.",
+                original.value(), number));
     }
 
     @Override
@@ -215,7 +267,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 state = each.run.lifecycle() + ", " + each.run.currentStep().map(ScenarioStep::description)
                         .orElse("finishing");
             }
-            lines.add(String.format(Locale.ROOT, "%d  %s  %s  %s", each.number, each.kind.shipName,
+            lines.add(String.format(Locale.ROOT, "%d  %s  %s  %s", each.number, each.shipName,
                     each.ship().map(key -> "ship#" + key.value()).orElse("no ship yet"), state));
         }
         return lines;
@@ -272,7 +324,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
             }
             if (!run.lifecycle().advancing()) {
                 String line = release(each, "failed: " + run.failure());
-                stage.announce(run.context().request().player(), "[SPAWN] " + line);
+                stage.announce(each.asker, "[SPAWN] " + line);
             }
         }
         if (ticks % SUPERVISE_PERIOD == 0) {
@@ -280,7 +332,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 Optional<ShipKey> ship = each.ship();
                 if (each.built() && ship.isPresent() && gone(ship.orElseThrow())) {
                     String line = release(each, "lost: ship#" + ship.orElseThrow().value() + " is gone");
-                    stage.announce(each.run.context().request().player(), "[SPAWN] " + line);
+                    stage.announce(each.asker, "[SPAWN] " + line);
                 }
             }
         }
@@ -313,6 +365,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     }
 
     /**
+     * The scan of the ship a copy is made from.
+     *
+     * @param number the spawn's number
+     * @return the scan, empty when there is no such spawn or it is not a copy
+     */
+    Optional<ShipScan> scan(int number) {
+        Spawned each = spawned.get(number);
+        return each == null || each.copy == null ? Optional.empty() : Optional.of(each.copy.scan());
+    }
+
+    /**
      * The labels of the steps a spawn is built by, in order.
      *
      * @param number the spawn's number
@@ -342,7 +405,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         }
         int seats = ctx.crew().standDown(systems.now());
         List<String> failures = ctx.resources().releaseAll();
-        String line = String.format(Locale.ROOT, "spawned ship %d (%s) %s; %s", each.number, each.kind.shipName, why,
+        String line = String.format(Locale.ROOT, "spawned ship %d (%s) %s; %s", each.number, each.shipName, why,
                 failures.isEmpty() ? "everything its build held was given back"
                         : "cleanup left: " + String.join("; ", failures));
         if (seats > 0) {
@@ -440,13 +503,19 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                         + " interior doors are on automatic.", "her");
             }
         };
+        addReport(steps, kind.shipName, number, standing);
+        return steps;
+    }
+
+    /** What every spawn ends with: the report, and the step that holds her for as long as she stands. */
+    private static void addReport(List<ScenarioStep> steps, String shipName, int number, Standing standing) {
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "spawned", "report the spawn", r -> {
             ScenarioContext ctx = r.context();
-            ScenarioShip ship = ctx.ship(kind.shipName);
+            ScenarioShip ship = ctx.ship(shipName);
             int components = ctx.systems().registry().recordsOf(ship.key()).size();
-            r.outcome(kind.shipName + " spawned: ship#" + ship.key().value() + ", " + components + " components");
+            r.outcome(shipName + " spawned: ship#" + ship.key().value() + ", " + components + " components");
             r.beat(String.format(Locale.ROOT, "%s spawned as ship#%d at %s: %d components discovered.%s"
-                            + " /voidcraftdev ship despawn %d takes %s away.", kind.shipName, ship.key().value(),
+                            + " /voidcraftdev ship despawn %d takes %s away.", shipName, ship.key().value(),
                     ctx.requireSite().cell(0, 1, 0), components, standing.extra(), number, standing.pronoun()));
         }));
         // Hers until despawned: one step that renews itself before its timeout, so the airlock keeper
@@ -454,16 +523,18 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "stands", standing.hold(), HOLD_TICKS + 1, held -> { },
                 held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("stands") : StepOutcome.CONTINUE,
                 held -> standing.hold()));
-        return steps;
     }
 
-    /** A spawn's steps, run as a scenario run is, reporting as SPAWN. */
-    private record Work(Kind kind, int number) implements ScenarioDefinition {
-
-        @Override
-        public String id() {
-            return "spawn-" + kind.id;
-        }
+    /**
+     * A spawn's steps, run as a scenario run is, reporting as SPAWN.
+     *
+     * @param id what it spawns, such as {@code halcyon} or {@code copy}
+     * @param room the room it needs, asked for each time the survey looks, since a copy cannot know it until it has
+     *     measured the ship it copies
+     * @param script the steps
+     */
+    private record Work(String id, java.util.function.Supplier<ArenaPlan> room,
+            java.util.function.Function<ScenarioRun, List<ScenarioStep>> script) implements ScenarioDefinition {
 
         @Override
         public String title() {
@@ -477,7 +548,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
 
         @Override
         public ArenaPlan arena() {
-            return kind.arena;
+            return room.get();
         }
 
         @Override
@@ -492,7 +563,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
 
         @Override
         public List<ScenarioStep> script(ScenarioRun run) {
-            return steps(kind, number, run);
+            return script.apply(run);
         }
     }
 }

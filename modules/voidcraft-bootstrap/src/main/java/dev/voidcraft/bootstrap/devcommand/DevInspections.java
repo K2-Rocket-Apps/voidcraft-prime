@@ -198,8 +198,12 @@ final class DevInspections {
                 + " weightSupport=" + helm.assists().weightSupport());
         // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
         // what moves the stick when nobody is pressing a key.
+        // The flight environment is never the pilot's to pick: it follows from her dimension.
+        ShipResult<ShipFrame> where = ctx.shipState().frameOf(handle);
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
-                + " power=" + ctx.helmCommands().distributionOf(ship));
+                + " power=" + ctx.helmCommands().distributionOf(ship)
+                + " env=" + (where.isAvailable()
+                        ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN"));
         ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()

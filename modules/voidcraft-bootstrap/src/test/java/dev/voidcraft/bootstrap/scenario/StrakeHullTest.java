@@ -79,6 +79,7 @@ class StrakeHullTest {
         loads.put("computer_core", StrakeHull.COMPUTER_CORE);
         indexed(loads, "main", StrakeHull.MAIN_ENGINES);
         indexed(loads, "retro", StrakeHull.RETRO_ENGINES);
+        indexed(loads, "dorsal", StrakeHull.DORSAL_ENGINES);
         indexed(loads, "lift", StrakeHull.LIFT_ENGINES);
         indexed(loads, "maneuver", StrakeHull.MANEUVERING);
         for (int i = 0; i < StrakeHull.CAMERAS.size(); i++) {
@@ -286,6 +287,10 @@ class StrakeHullTest {
         assertFalse(touches(withoutBreaker, StrakeHull.BEAM), "bow beam still powered with the breaker open");
         List<String> bypassed = new ArrayList<>();
         for (Map.Entry<String, BlockCell> entry : loads().entrySet()) {
+            // The dorsal engines are drive, fed from the plant through the spine as her main engines are.
+            if (entry.getKey().startsWith("dorsal_")) {
+                continue;
+            }
             if (entry.getValue().z() > StrakeHull.BREAKER.z() && touches(withoutBreaker, entry.getValue())) {
                 bypassed.add(entry.getKey() + "@" + entry.getValue());
             }
@@ -293,6 +298,9 @@ class StrakeHullTest {
         assertTrue(bypassed.isEmpty(), "forward loads still powered with the breaker open:\n  "
                 + String.join("\n  ", bypassed));
         assertTrue(touches(withoutBreaker, StrakeHull.MAIN_ENGINES.get(0)), "the plant must keep its own engines");
+        for (BlockCell dorsal : StrakeHull.DORSAL_ENGINES) {
+            assertTrue(touches(withoutBreaker, dorsal), "the plant keeps her dorsal engine " + dorsal + " too");
+        }
     }
 
     @Test

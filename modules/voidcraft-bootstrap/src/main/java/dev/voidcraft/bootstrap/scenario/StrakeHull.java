@@ -48,9 +48,9 @@ import java.util.Map;
  *       console, and the ship computer's core (ADR-0136 D2) in the storage bank's row.
  *   <li><b>Outside</b>: a bow beam and an exposed bow torpedo tube with two magazines, STANDARD
  *       phaser arrays on both nacelles and the stern, a tractor emitter under the keel, six face shield
- *       emitters, four main engines on each nacelle and four retro engines on her wing edges, a bank of
- *       lift engines in the keel, sixteen maneuvering thrusters, point defense and both sensor arrays on
- *       the command blister, and six hull cameras.
+ *       emitters, four main engines on each nacelle and four retro engines on her wing edges, eight main
+ *       engines on her back pushing down, a bank of lift engines in the keel, sixteen maneuvering thrusters, point
+ *       defense and both sensor arrays on the command blister, and six hull cameras.
  * </ul>
  */
 public final class StrakeHull {
@@ -171,6 +171,19 @@ public final class StrakeHull {
     public static final List<BlockCell> RETRO_ENGINES = List.of(
             new BlockCell(-10, 4, 7), new BlockCell(10, 4, 7), new BlockCell(-14, 4, -5), new BlockCell(14, 4, -5));
     public static final List<BlockCell> LIFT_ENGINES = liftEngines();
+    /**
+     * The dorsal engines: eight STANDARD main engines set into her spine either side of its ridge
+     * ({@code x = +-1}, {@code z = -14, -12, -4, -1}, where the spine is two plates deep and a hidden feed can
+     * reach them), nozzles up, so she pushes down. Her four dorsal maneuvering thrusters give 1 MN, under a tenth
+     * of a metre a second squared on her mass: in {@code voidcraft:space}, with no gravity to stop a climb,
+     * braking one from Hover's 10 m/s took the best part of two minutes. These add 20 MN, about 1.9 m/s^2,
+     * centred on her centre of mass so they do not pitch her. They are fed from the plant's side of the breaker
+     * through the spine, as her drive is: opening it isolates the forward half's systems, not her engines. Main
+     * engines for their alignment cone, as the
+     * Endeavour's ({@link EndeavourHull#DORSAL_ENGINES}): unused by an overworld hover, admitted by the hold in
+     * space.
+     */
+    public static final List<BlockCell> DORSAL_ENGINES = dorsalEngines();
     public static final List<BlockCell> MANEUVERING = maneuvering();
 
     public static final BlockCell FORWARD_EMITTER = new BlockCell(0, topY(0, 46), 46);
@@ -266,6 +279,16 @@ public final class StrakeHull {
                 if (StrakeShape.solid(x, 0, z)) {
                     cells.add(new BlockCell(x, 0, z));
                 }
+            }
+        }
+        return List.copyOf(cells);
+    }
+
+    private static List<BlockCell> dorsalEngines() {
+        List<BlockCell> cells = new ArrayList<>();
+        for (int z : new int[] {-14, -12, -4, -1}) {
+            for (int x : new int[] {-1, 1}) {
+                cells.add(new BlockCell(x, topY(x, z), z));
             }
         }
         return List.copyOf(cells);
@@ -459,6 +482,9 @@ public final class StrakeHull {
             for (BlockCell engine : LIFT_ENGINES) {
                 place(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
             }
+            for (BlockCell engine : DORSAL_ENGINES) {
+                place(engine, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.UP);
+            }
             for (BlockCell cell : MANEUVERING) {
                 place(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, maneuveringFacing(cell));
             }
@@ -513,6 +539,7 @@ public final class StrakeHull {
             loads.addAll(RETRO_ENGINES);
             loads.addAll(MANEUVERING);
             loads.addAll(LIFT_ENGINES);
+            loads.addAll(DORSAL_ENGINES);
             loads.addAll(List.of(BEAM, LAUNCHER, SURVEY_ARRAY, SEARCH_ARRAY, POINT_DEFENSE, PORT_PHASER,
                     STARBOARD_PHASER, AFT_PHASER, TRACTOR, FORWARD_EMITTER, AFT_EMITTER, PORT_EMITTER,
                     STARBOARD_EMITTER, DORSAL_EMITTER, VENTRAL_EMITTER));
@@ -717,7 +744,7 @@ public final class StrakeHull {
                 SensorTypes.SURVEY_ARRAY, 1,
                 SensorTypes.SEARCH_ARRAY, 1,
                 PointDefenseTypes.MOUNT, 1,
-                ThrusterTypes.MAIN_ENGINE, MAIN_ENGINES.size() + RETRO_ENGINES.size(),
+                ThrusterTypes.MAIN_ENGINE, MAIN_ENGINES.size() + RETRO_ENGINES.size() + DORSAL_ENGINES.size(),
                 ThrusterTypes.MANEUVERING_THRUSTER, MANEUVERING.size(),
                 ThrusterTypes.LIFT_ENGINE, LIFT_ENGINES.size(),
                 AtmosphereTypes.LIFE_SUPPORT, LIFE_SUPPORT.size(),

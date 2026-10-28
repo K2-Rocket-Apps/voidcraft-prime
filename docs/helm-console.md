@@ -258,6 +258,42 @@ block with an empty hand) turns any nozzle, mount or array to the side you want;
 [`orientation.md`](orientation.md). [ADR-0064](decisions/0064-lift-engines-and-weight-support.md)
 records the decision.
 
+## Flying in space
+
+The Helm flies a ship one of two ways, and picks which from where she is: **ATMOSPHERE** in any
+dimension with gravity, **SPACE** in `voidcraft:space`, where Valkyrien Skies applies none
+(`FlightEnvironment`; `inspect flight` line `1a nav:` ends `env=ATMOSPHERE` or `env=SPACE`). Nothing
+needs switching by hand.
+
+In space there is no weight to carry and nothing that will ever slow her, so hover holds her **still**
+instead of carrying her:
+
+- **Up and Down** climb and sink at the same steady 10 m/s, and **letting go stops her where she is**,
+  as in the overworld. With no gravity to bring a climb back, the hold brakes it with thrusters that
+  push **down**.
+- **All Stop** holds her at rest, not only at her altitude: with no translation key held, the hold damps
+  her speed across the world too, because in space a hull let go at speed would otherwise drift for ever.
+  While you hold Forward (or any key but Up and Down) she is yours: nothing is damped against it, so the
+  main engines' alignment cone sees your key alone.
+- **A hull needs thrust that pushes down to stop a climb in space.** Lift engines only push up. Before
+  this, the Endeavour had nothing that pushed down: one Up press left her rising at 7.4 m/s through
+  every All Stop and Down after it, and the levelling her one-way lift engines made pushed her on a
+  little faster. She now carries four main engines in her spine nozzle **up**
+  (`EndeavourHull.DORSAL_ENGINES`, 10 MN), and the Strake eight (`StrakeHull.DORSAL_ENGINES`, 20 MN, where
+  her four dorsal thrusters gave 1 MN). A ship you build yourself needs the same: a main engine or a thruster
+  nozzle-up near her centre of mass, against a conduit.
+- **A main engine pointing the hold's way is used for it.** Main engines are admitted by their 15° cone
+  against the maneuver you ask for, and the hold is not a maneuver, so dorsal main engines used to sit out
+  every hold: the USS Tempest, whose only down thrust they are, was braked by one 4 MN thruster and climbed
+  on at 9.8 m/s through All Stop and Down, live. In space a main engine whose cone admits the hold's own
+  direction is used for it too (`PropulsionSystem.admittedForTheHold`, from 0.01 m/s² of hold, so a hull at
+  rest does not flicker them). Under gravity nothing changes, and no hover maneuver comes within a dorsal
+  engine's cone, so in the overworld a ship flies exactly as she did before she carried them.
+
+`SpaceHoldIntegrationTest` flies the Endeavour and the Strake in space: Up, All Stop, Down, All Stop, and she
+must stop and stay. `scripts/space-hold-smoke.sh` flies the same on a real server with a real client, and the
+Tempest too with `SPACE_HOLD_TEMPEST=1`.
+
 ## Where every value comes from
 
 | Row | Source |
