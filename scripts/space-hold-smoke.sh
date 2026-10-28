@@ -23,7 +23,9 @@
 #
 # Environment:
 #   SPACE_HOLD_DISPLAY   X display for the client (default :93)
-#   SPACE_HOLD_TEMPEST   1 adds a Tempest leg (her build takes a minute or two and wants a 4 GB server heap)
+#   SPACE_HOLD_TEMPEST   1 adds a Tempest leg (her build takes a minute or two and wants a 4 GB server heap; the
+#                        server watchdog is turned off for it, as the capital-hull scripts do)
+#   SPACE_HOLD_SHIPS     the hulls to fly instead, e.g. "tempest"
 #   SPACE_HOLD_EVIDENCE  1 keeps the screenshots and summary under verification/space-hold/
 #
 # Usage: scripts/space-hold-smoke.sh
@@ -50,6 +52,13 @@ ships="endeavour strake"
 if [ "${SPACE_HOLD_TEMPEST:-0}" = "1" ]; then
     ships="${ships} tempest"
 fi
+ships="${SPACE_HOLD_SHIPS:-${ships}}"
+# A capital hull can keep the server waiting on Valkyrien Skies' physics thread for longer than vanilla's 60 s watchdog
+# allows on a small host; the capital-hull scripts turn it off for the same reason.
+max_tick_time=60000
+case " ${ships} " in
+    *" tempest "*) max_tick_time=-1 ;;
+esac
 # Far from the default pack's Cradle Field, so no content object is near.
 base_x=-6000
 base_y=100
@@ -85,6 +94,7 @@ sync-chunk-writes=false
 enable-status=false
 server-ip=127.0.0.1
 server-port=${server_port}
+max-tick-time=${max_tick_time}
 PROPERTIES
 
 xvfb_pid=""
@@ -99,7 +109,14 @@ cleanup() {
         fi
     done
     [ -n "${client_pid}" ] && kill "${client_pid}" 2>/dev/null
-    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+    pkill -f "Xvfb ${display_number} " 2>/dev/null
+    # Give the client's JVM time to exit, so the next run starts with its memory back.
+    local waited=0
+    while [ "${waited}" -lt 30 ] && pgrep -f "Xvfb ${display_number} " >/dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    sleep 5
 }
 trap cleanup EXIT
 
