@@ -169,7 +169,7 @@ public final class ShipAlertConditions {
     private static boolean faulted(ActuatorExclusionReason reason) {
         return switch (reason) {
             case DESTROYED, INOPERATIVE, HEAT_LOCKED, POWER_STARVED -> true;
-            case DISABLED, ALIGNMENT_EXCLUDED, GRAVITY_HELD -> false;
+            case DISABLED, ALIGNMENT_EXCLUDED -> false;
         };
     }
 

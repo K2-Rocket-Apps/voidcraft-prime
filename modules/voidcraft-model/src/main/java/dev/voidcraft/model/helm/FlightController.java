@@ -155,10 +155,10 @@ public final class FlightController {
                     // point that way. It still rides as support rather than maneuver, for the reason
                     // above: in the maneuver it tipped Forward out of the mains' cone here too.
                     support = climb;
-                    if (!assists.linearDamping()) {
-                        // And nothing in space slows her across the world either, so the hold keeps
-                        // her at rest there too (see stationKeeping).
-                        linear = linear.plus(stationKeeping(frame, linearVelocity, stickTranslation, gains));
+                    if (!assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
+                        // And nothing in space slows her across the world either, so with no translation
+                        // key held the hold keeps her at rest there too (see stationKeeping).
+                        linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
                     }
                 } else {
                     support = carried(frame, climb);
@@ -294,28 +294,22 @@ public final class FlightController {
 
     /**
      * Hover's hold across the world in {@link FlightEnvironment#SPACE}: the hull's velocity off the
-     * world's vertical (which {@link #climb} holds), damped through the linear damping gain on every
-     * ship axis the pilot is not pressing. A pressed axis is the pilot's and is left alone.
+     * world's vertical (which {@link #climb} holds), damped through the linear damping gain. It is
+     * asked for only while no translation key is held, so it never tips a held Forward out of the main
+     * engines' alignment cone, and it pushes only across the world, whatever her attitude.
      *
      * <p>Under gravity a hovering hull coasts horizontally, as All Stop documents, and drag-free air is
-     * what the pilot expects. In space it meant a hull let go at speed was never at rest again, and one
-     * climbing was carried on by every sideways push the levelling made.
+     * what the pilot expects. In space it meant a hull let go at speed was never at rest again.
      *
      * @param frame the tick's frame
      * @param linearVelocity the hull's velocity on ship axes
-     * @param stick the translation stick hover flies, Up and Down already removed
      * @param gains linear damping gain
      * @return the linear acceleration on ship axes
      */
-    static ModelVector stationKeeping(ShipFrame frame, ModelVector linearVelocity, ModelVector stick,
-            AssistGains gains) {
+    static ModelVector stationKeeping(ShipFrame frame, ModelVector linearVelocity, AssistGains gains) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         ModelVector across = linearVelocity.minus(up.scaled(up.dot(linearVelocity)));
-        double kd = gains.dampingLinearPerSecond();
-        return new ModelVector(
-                stick.x() == 0.0 ? -kd * across.x() : 0.0,
-                -kd * across.y(),
-                stick.z() == 0.0 ? -kd * across.z() : 0.0);
+        return across.scaled(-gains.dampingLinearPerSecond());
     }
 
     /**

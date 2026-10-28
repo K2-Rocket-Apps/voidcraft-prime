@@ -42,7 +42,6 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
-import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -62,7 +61,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * Authoritative placement-aware propulsion: feasibility, allocation, and one wrench per tick.
@@ -267,10 +265,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         List<ActuatorSample> samples = samplesOf(key);
         ActuatorGeneration generation = generations.getOrDefault(key, ActuatorGeneration.INITIAL);
         // Alignment judges the maneuver, not the weight support under it (AccelerationRequest).
-        ActuatorFeasibility feasibility = heldInGravity(admittedForTheHold(
+        ActuatorFeasibility feasibility = admittedForTheHold(
                 ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass())), samples,
-                request.supportMetresPerSecondSquared().scaled(kinematics.mass().massKg()), kinematics.frame()),
-                kinematics.frame());
+                request.supportMetresPerSecondSquared(), kinematics.frame());
         if (!canSupport(feasibility, request.supportMetresPerSecondSquared())) {
             // Nothing aboard pushes against gravity: asking for support would only report a
             // residual no actuator can close, and change nothing else the allocator decides.
@@ -294,20 +291,25 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      * part of the request, which there is no weight but the Helm's brake on a climb or a sink.
      *
      * <p>Alignment judges the maneuver alone, so that a held Forward keeps the mains while she drifts
-     * ({@link AccelerationRequest}). But in space that left a capital hull's dorsal main engines out of every hold:
-     * with no maneuver nothing is admitted, and the USS Tempest, whose only down thrust they are, was braked by
-     * one 4 MN thruster against 250,000 tonnes and climbed on at 9.8 m/s through All Stop and Down, live. An engine
-     * the maneuver admits is unaffected, and under gravity, where the support is her weight, nothing changes.
+     * ({@link AccelerationRequest}). But in space that left a hull's dorsal main engines out of every hold: with no
+     * maneuver nothing is admitted, and the USS Tempest, whose only down thrust they are, was braked by one 4 MN
+     * thruster against 250,000 tonnes and climbed on at 9.8 m/s through All Stop and Down, live. An engine the
+     * maneuver admits is unaffected. Under gravity the support is her weight, and nothing changes: a dorsal main
+     * engine's cone never admits an overworld hover's maneuver either, so there she flies as she did without one.
+     *
+     * <p>A hold below {@link #HOLD_ADMISSION_METRES_PER_SECOND_SQUARED} admits nothing, so a hull at rest does not
+     * light and drop those engines on the noise in her velocity.
      *
      * @param reduced the reduction against the maneuver
      * @param samples the samples it was reduced from
-     * @param supportForce the support, in newtons on ship axes
+     * @param support the support acceleration, on ship axes
      * @param frame the tick's frame, whose dimension says whether there is gravity
      * @return the set, with the engines the hold admits moved from the exclusions to the feasible list
      */
     static ActuatorFeasibility admittedForTheHold(ActuatorFeasibility reduced, List<ActuatorSample> samples,
-            ModelVector supportForce, ShipFrame frame) {
-        if (supportForce.length() == 0.0 || FlightEnvironment.of(frame.dimension()) != FlightEnvironment.SPACE
+            ModelVector support, ShipFrame frame) {
+        if (support.length() < HOLD_ADMISSION_METRES_PER_SECOND_SQUARED
+                || FlightEnvironment.of(frame.dimension()) != FlightEnvironment.SPACE
                 || !reduced.exclusions().containsValue(ActuatorExclusionReason.ALIGNMENT_EXCLUDED)) {
             return reduced;
         }
@@ -316,7 +318,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         for (ActuatorSample sample : samples) {
             ActuatorDescriptor descriptor = sample.descriptor();
             if (reduced.exclusions().get(descriptor.key()) == ActuatorExclusionReason.ALIGNMENT_EXCLUDED
-                    && descriptor.alignment().orElseThrow().admits(supportForce)) {
+                    && descriptor.alignment().orElseThrow().admits(support)) {
                 exclusions.remove(descriptor.key());
                 feasible.add(FeasibleActuator.of(descriptor, sample.healthFraction(), sample.powerFraction()));
             }
@@ -328,43 +330,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         return new ActuatorFeasibility(feasible, exclusions);
     }
 
-    /**
-     * Holds back, under gravity, every lift engine that would push the hull down
-     * ({@link ActuatorExclusionReason#GRAVITY_HELD}). A hull carries one for {@code voidcraft:space}, where
-     * nothing else stops a climb; in the overworld gravity does that, and a lift engine pushing down only gave
-     * the allocator a couple against the keel's that changed how she flew (the capture's tow strayed 15 %
-     * through its turn where it had held to 11 %). Down is judged by the same cone as support.
-     *
-     * <p>A lift engine is the main-engine class with no alignment cone ({@link #classOf}): a main engine always
-     * carries one. No component is read, so this costs one pass over the feasible set.
-     *
-     * @param feasibility the reduced set
-     * @param frame the tick's frame, whose dimension says whether there is gravity
-     * @return the set, with the held engines moved to the exclusions
-     */
-    static ActuatorFeasibility heldInGravity(ActuatorFeasibility feasibility, ShipFrame frame) {
-        if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
-            return feasibility;
-        }
-        ModelVector down = frame.toModel(new WorldVector(0.0, -1.0, 0.0));
-        List<FeasibleActuator> kept = new ArrayList<>(feasibility.feasible().size());
-        Map<ComponentKey, ActuatorExclusionReason> exclusions = null;
-        for (FeasibleActuator actuator : feasibility.feasible()) {
-            ActuatorDescriptor descriptor = actuator.descriptor();
-            ModelVector direction = descriptor.thrustDirection();
-            if (descriptor.actuatorClass() == ActuatorClass.MAIN_ENGINE && descriptor.alignment().isEmpty()
-                    && direction.dot(down) >= SUPPORT_CONE_COSINE * direction.length()) {
-                if (exclusions == null) {
-                    exclusions = new TreeMap<>(Comparator.comparingLong(ComponentKey::value));
-                    exclusions.putAll(feasibility.exclusions());
-                }
-                exclusions.put(descriptor.key(), ActuatorExclusionReason.GRAVITY_HELD);
-            } else {
-                kept.add(actuator);
-            }
-        }
-        return exclusions == null ? feasibility : new ActuatorFeasibility(kept, exclusions);
-    }
+    /** The least hold, in m/s^2, that admits a main engine for it ({@link #admittedForTheHold}). */
+    static final double HOLD_ADMISSION_METRES_PER_SECOND_SQUARED = 0.01;
 
     /**
      * The least cosine between an actuator's thrust and the support direction for it to count as

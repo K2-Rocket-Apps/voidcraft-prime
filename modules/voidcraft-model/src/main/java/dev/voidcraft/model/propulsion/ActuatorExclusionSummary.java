@@ -10,7 +10,6 @@ import java.util.Objects;
  * <p>{@link ActuatorFeasibility#exclusions()} names one {@link ActuatorExclusionReason} per
  * excluded actuator, keyed by the numeric {@link ComponentKey} nothing player-facing can render.
  * This is the tally a console shows instead: how many, by reason, never a per-actuator identity.
- * {@link ActuatorExclusionReason#GRAVITY_HELD} is not counted: it is not missing authority.
  *
  * @param destroyed actuators excluded for {@link ActuatorExclusionReason#DESTROYED}
  * @param inoperative actuators excluded for {@link ActuatorExclusionReason#INOPERATIVE}
@@ -59,8 +58,6 @@ public record ActuatorExclusionSummary(
                 case HEAT_LOCKED -> heatLocked++;
                 case POWER_STARVED -> powerStarved++;
                 case ALIGNMENT_EXCLUDED -> alignmentExcluded++;
-                // Held, not lost: a down-pushing lift engine under gravity is not authority the hull is missing.
-                case GRAVITY_HELD -> { }
             }
         }
         return new ActuatorExclusionSummary(

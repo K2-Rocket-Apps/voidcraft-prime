@@ -10,13 +10,13 @@ import java.util.Objects;
  * <p>In {@link #ATMOSPHERE} the hover assist carries her weight, holds her altitude and lets her coast
  * horizontally, as she would under any drag-free sky. In {@link #SPACE} there is no weight to carry and
  * nothing that would ever slow her, so the same assist holds her still: the climb hold pushes up or down
- * on whatever thrusters point that way, and every translation axis the pilot is not pressing is damped
- * to rest. A climb in space stops where the pilot lets go, exactly as it does in the overworld.
+ * on whatever thrusters point that way, and with no translation key held her speed across the world is
+ * damped to rest too. A climb in space stops where the pilot lets go, exactly as it does in the overworld.
  */
 public enum FlightEnvironment {
     /** Under gravity: weight support, altitude hold, horizontal coasting. */
     ATMOSPHERE,
-    /** Weightless: no weight support, and the hold keeps her at rest on every released axis. */
+    /** Weightless: no weight support, and with no key held the hold keeps her at rest. */
     SPACE;
 
     /**

@@ -82,16 +82,16 @@ def main():
         check(ship + " All Stop brings her to rest", abs(s["held1"]["vy"]) < REST_SPEED,
               "vy=%+.3f m/s, speed %.3f m/s" % (s["held1"]["vy"], s["held1"]["speed"]))
         drift = abs(s["held2"]["y"] - s["held1"]["y"])
-        check(ship + " and she stays there", drift < HOLD_DRIFT and abs(s["held2"]["vy"]) < REST_SPEED,
-              "moved %.3f m in 6 s, vy=%+.3f m/s at y=%.2f" % (drift, s["held2"]["vy"], s["held2"]["y"]))
+        check(ship + " and she stays there", drift < HOLD_DRIFT and s["held2"]["speed"] < REST_SPEED,
+              "moved %.3f m in 6 s, speed %.3f m/s at y=%.2f" % (drift, s["held2"]["speed"], s["held2"]["y"]))
         check(ship + " Down sinks her", s["sinking"]["vy"] < -MOVING,
               "vy=%+.3f m/s" % s["sinking"]["vy"])
         low_drift = abs(s["lowheld2"]["y"] - s["lowheld1"]["y"])
         check(ship + " All Stop holds her again, lower",
-              abs(s["lowheld2"]["vy"]) < REST_SPEED and low_drift < HOLD_DRIFT
+              s["lowheld2"]["speed"] < REST_SPEED and low_drift < HOLD_DRIFT
               and s["lowheld2"]["y"] < s["held2"]["y"] - MOVING,
-              "y %.2f -> %.2f, moved %.3f m in 6 s, vy=%+.3f m/s"
-              % (s["held2"]["y"], s["lowheld2"]["y"], low_drift, s["lowheld2"]["vy"]))
+              "y %.2f -> %.2f, moved %.3f m in 6 s, speed %.3f m/s"
+              % (s["held2"]["y"], s["lowheld2"]["y"], low_drift, s["lowheld2"]["speed"]))
         for tag in (ship + "-held", ship + "-low-held"):
             path = os.path.join(shots, tag + ".png")
             check("the client's frame " + tag + " was captured",

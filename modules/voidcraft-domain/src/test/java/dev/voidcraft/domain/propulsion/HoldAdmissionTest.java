@@ -50,7 +50,7 @@ class HoldAdmissionTest {
     @Test
     @DisplayName("in space, with no maneuver, a hold pushing down admits the dorsal main engine")
     void theHoldAdmitsTheDorsalMains() {
-        ModelVector hold = DOWN.scaled(1.0e9);
+        ModelVector hold = DOWN.scaled(5.0);
         ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, ModelVector.ZERO);
         assertEquals(2, reduced.exclusions().size(), "with no maneuver the cones admit nothing");
 
@@ -65,7 +65,7 @@ class HoldAdmissionTest {
     @DisplayName("Forward keeps its own admission, and the hold adds the dorsal engine beside it")
     void forwardIsUnaffected() {
         ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, FORWARD.scaled(1.0e6));
-        ActuatorFeasibility admitted = PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(1.0e6),
+        ActuatorFeasibility admitted = PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(2.0),
                 levelIn(DimensionGravity.SPACE));
         assertEquals(List.of(1L, 2L), admitted.feasible().stream().map(a -> a.descriptor().key().value()).toList(),
                 "in key order");
@@ -73,10 +73,19 @@ class HoldAdmissionTest {
     }
 
     @Test
+    @DisplayName("a hull at rest does not light her dorsal mains on the noise in her velocity")
+    void aHoldBelowTheThresholdAdmitsNothing() {
+        ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, ModelVector.ZERO);
+        assertSame(reduced, PropulsionSystem.admittedForTheHold(reduced, SAMPLES,
+                DOWN.scaled(0.5 * PropulsionSystem.HOLD_ADMISSION_METRES_PER_SECOND_SQUARED),
+                levelIn(DimensionGravity.SPACE)));
+    }
+
+    @Test
     @DisplayName("under gravity the support is her weight, and nothing changes")
     void nothingChangesUnderGravity() {
         ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, ModelVector.ZERO);
-        assertSame(reduced, PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(1.0e9),
+        assertSame(reduced, PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(5.0),
                 levelIn(new DimensionKey("minecraft", "overworld"))));
     }
 }

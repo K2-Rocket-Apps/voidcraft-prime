@@ -29,14 +29,5 @@ public enum ActuatorExclusionReason {
     POWER_STARVED,
 
     /** The demand lies outside the actuator's {@link AlignmentConstraint} admission cone. */
-    ALIGNMENT_EXCLUDED,
-
-    /**
-     * A lift engine that would push the hull down, in a dimension with gravity: gravity already does
-     * that, and the hull flies as she did before she carried one. It is held for weightless flight
-     * ({@code FlightEnvironment.SPACE}), where nothing else stops a climb. Not a fault: nothing is
-     * missing, and no console counts it as lost authority. Applied after the reduction above, by the
-     * propulsion system, which knows where the hull is.
-     */
-    GRAVITY_HELD
+    ALIGNMENT_EXCLUDED
 }
