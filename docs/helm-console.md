@@ -281,14 +281,20 @@ instead of carrying her:
   (`EndeavourHull.DORSAL_LIFT_ENGINES`, 10 MN), and the Strake eight (`StrakeHull.DORSAL_LIFT_ENGINES`,
   20 MN, where her four dorsal thrusters gave 1 MN). A ship you build yourself needs the same: set a lift
   engine or a thruster nozzle-up somewhere near her centre of mass, against a conduit.
+- **A main engine pointing the hold's way is used for it.** Main engines are admitted by their 15° cone
+  against the maneuver you ask for, and the hold is not a maneuver, so a capital hull's dorsal main
+  engines used to sit out every hold: the USS Tempest, whose only down thrust they are, was braked by one
+  4 MN thruster and climbed on at 9.8 m/s through All Stop and Down, live. In space a main engine whose
+  cone admits the hold's own direction is used for it too (`PropulsionSystem.admittedForTheHold`).
 - **Under gravity a lift engine that pushes down is held back** (`GRAVITY_HELD` in `inspect flight`'s
   exclusions, never an alert or a missing-authority count): gravity already pulls her down, and the
   allocator using them against her keel engines changed how she flew (the capture scenario's tow strayed
   15 % through its turn, where it holds to 11 %). So in the overworld a ship flies exactly as she did
   before she carried them; in space they fire.
 
-`SpaceHoldIntegrationTest` flies both hulls in space: Up, All Stop, Down, All Stop, and she must stop
-and stay.
+`SpaceHoldIntegrationTest` flies the Endeavour and the Strake in space: Up, All Stop, Down, All Stop, and she
+must stop and stay. `scripts/space-hold-smoke.sh` flies the same on a real server with a real client, and the
+Tempest too with `SPACE_HOLD_TEMPEST=1`.
 
 ## Where every value comes from
 
