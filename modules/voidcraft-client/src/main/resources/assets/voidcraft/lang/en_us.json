@@ -167,6 +167,7 @@
   "voidcraft.helm.exclusion.heat_locked": "HEAT LOCKED",
   "voidcraft.helm.exclusion.power_starved": "POWER STARVED",
   "voidcraft.helm.exclusion.alignment_excluded": "ALIGNMENT",
+  "voidcraft.helm.exclusion.gravity_held": "HELD FOR SPACE",
   "voidcraft.helm.assists": "Assists",
   "voidcraft.helm.assists.none": "NONE",
   "voidcraft.helm.assists.angular_damping": "STAB",

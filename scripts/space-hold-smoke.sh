@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+#
+# Live check that a ship in voidcraft:space stops where the pilot lets go, as she does in the overworld.
+#
+# A dedicated server and one real development client under Xvfb. For each hull (the Endeavour and the
+# Strake; the Tempest too with SPACE_HOLD_TEMPEST=1) the server builds her in voidcraft:space with
+# `ship spawn`, the client is put beside her in spectator so she is drawn, and the Helm flies her with
+# `/voidcraftdev helm <ship> up|stop|down` (the Helm's own intents, through FlightController, the allocator and
+# P10, under a server grant in place of a console's lease). `scripts/space-hold-judge.py` then decides,
+# from the server's own `inspect flight` pose lines:
+#
+#   1. the Helm reports env=SPACE for her;
+#   2. Up climbs her;
+#   3. All Stop brings her to rest (|vertical speed| < 0.10 m/s) and she stays (moves < 0.5 m in 6 s);
+#   4. Down sinks her, and All Stop holds her again, lower;
+#   5. the client joined, was put in space beside her, and its framebuffer was captured at each hold.
+#
+# What it does NOT establish: that a seated pilot's keys reach the Helm (scripts/player-usability-live.sh and
+# scripts/solo-shuttle-smoke.sh cover that path); frame times (Mesa's software rasteriser).
+#
+# Environment:
+#   SPACE_HOLD_DISPLAY   X display for the client (default :93)
+#   SPACE_HOLD_TEMPEST   1 adds a Tempest leg (her build takes a minute or two and wants a 4 GB server heap)
+#   SPACE_HOLD_EVIDENCE  1 keeps the screenshots and summary under verification/space-hold/
+#
+# Usage: scripts/space-hold-smoke.sh
+# Exit:  0 only when every assertion holds.
+
+set -uo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${repository_root}"
+
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+export PATH="${JAVA_HOME}/bin:${PATH}"
+
+report_dir="build/reports/runtime"
+log_file="${report_dir}/space-hold-smoke.log"
+summary_file="${report_dir}/space-hold-smoke.txt"
+shots_dir="${report_dir}/space-hold-shots"
+run_dir="run"
+client_dir="run-space-hold-client"
+level_name="voidcraft-space-hold-smoke"
+display_number="${SPACE_HOLD_DISPLAY:-:93}"
+player="SpaceHold"
+ships="endeavour strake"
+if [ "${SPACE_HOLD_TEMPEST:-0}" = "1" ]; then
+    ships="${ships} tempest"
+fi
+# Far from the default pack's Cradle Field, so no content object is near.
+base_x=-6000
+base_y=100
+base_z=-6000
+
+mkdir -p "${report_dir}" "${run_dir}" "${client_dir}"
+rm -rf "${run_dir:?}/${level_name}" "${run_dir}/crash-reports" "${shots_dir}"
+mkdir -p "${shots_dir}"
+printf 'eula=true\n' > "${run_dir}/eula.txt"
+: > "${log_file}"
+: > "${summary_file}"
+
+server_port="$(python3 - <<'PY'
+import socket
+with socket.socket() as probe:
+    probe.bind(("127.0.0.1", 0))
+    print(probe.getsockname()[1])
+PY
+)"
+
+cat > "${run_dir}/server.properties" <<PROPERTIES
+level-name=${level_name}
+level-type=minecraft\\:flat
+generate-structures=false
+spawn-npcs=false
+spawn-animals=false
+spawn-monsters=false
+view-distance=8
+simulation-distance=6
+max-players=2
+online-mode=false
+sync-chunk-writes=false
+enable-status=false
+server-ip=127.0.0.1
+server-port=${server_port}
+PROPERTIES
+
+xvfb_pid=""
+client_pid=""
+cleanup() {
+    [ -n "${client_pid}" ] && kill -- "-${client_pid}" 2>/dev/null
+    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+}
+trap cleanup EXIT
+
+wait_for_line() {
+    local pattern="$1"
+    local timeout_seconds="$2"
+    local waited=0
+    while [ "${waited}" -lt "${timeout_seconds}" ]; do
+        if grep -qE -- "${pattern}" "${log_file}"; then
+            return 0
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+shot() {
+    import -display "${display_number}" -window root "${shots_dir}/$1.png" 2>/dev/null \
+        && echo "say SPACEHOLD SHOT $1" || echo "say SPACEHOLD NOSHOT $1"
+}
+
+start_client() {
+    command -v Xvfb >/dev/null 2>&1 || { echo "say SPACEHOLD NOCLIENT xvfb-missing"; return; }
+    Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${report_dir}/space-hold-xvfb.log" 2>&1 &
+    xvfb_pid=$!
+    sleep 2
+    DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain \
+        --args="--gameDir ${repository_root}/${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
+        > "${report_dir}/space-hold-client.log" 2>&1 &
+    client_pid=$!
+}
+
+mark() {
+    echo "say SPACEHOLD $1 $2"
+    sleep 1
+}
+
+fly_one() {
+    local kind="$1"
+    local offset="$2"
+    local x=$((base_x + offset))
+    echo "execute in voidcraft:space run forceload add $((x - 96)) $((base_z - 128)) $((x + 96)) $((base_z + 128))"
+    sleep 3
+    echo "execute in voidcraft:space run voidcraftdev ship spawn ${kind} ${x} ${base_y} ${base_z}"
+    local leg="$3"
+    local spawned=""
+    local waited=0
+    # Each leg despawns its ship, so the leg-th spawn line in the log is this leg's.
+    while [ "${waited}" -lt 600 ] && [ -z "${spawned}" ]; do
+        sleep 2
+        waited=$((waited + 2))
+        spawned="$(grep -oE "spawned as ship#[0-9]+" "${log_file}" | sed -n "${leg}p" | grep -oE '[0-9]+$' || true)"
+    done
+    if [ -z "${spawned}" ]; then
+        echo "say SPACEHOLD NOSPAWN ${kind}"
+        return
+    fi
+    echo "say SPACEHOLD SHIP ${kind} ${spawned}"
+    sleep 20
+    echo "execute in voidcraft:space run tp ${player} $((x + 70)) $((base_y + 30)) $((base_z - 70)) 45 15"
+    sleep 6
+    mark "${kind}" rest; echo "voidcraftdev inspect flight ${spawned}"; sleep 3
+    echo "voidcraftdev helm ${spawned} up"; sleep 4
+    mark "${kind}" climbing; echo "voidcraftdev inspect flight ${spawned}"; sleep 2
+    echo "voidcraftdev helm ${spawned} stop"; sleep 14
+    mark "${kind}" held1; echo "voidcraftdev inspect flight ${spawned}"; sleep 6
+    mark "${kind}" held2; echo "voidcraftdev inspect flight ${spawned}"; sleep 1
+    shot "${kind}-held"
+    echo "voidcraftdev helm ${spawned} down"; sleep 3
+    mark "${kind}" sinking; echo "voidcraftdev inspect flight ${spawned}"; sleep 2
+    echo "voidcraftdev helm ${spawned} stop"; sleep 14
+    mark "${kind}" lowheld1; echo "voidcraftdev inspect flight ${spawned}"; sleep 6
+    mark "${kind}" lowheld2; echo "voidcraftdev inspect flight ${spawned}"; sleep 1
+    shot "${kind}-low-held"
+    echo "voidcraftdev ship despawn all"
+    sleep 10
+}
+
+drive() {
+    wait_for_line 'For help, type' 300 || { echo "stop"; return 0; }
+    start_client
+    if wait_for_line "${player} joined the game" 420; then
+        echo "op ${player}"
+        echo "gamemode spectator ${player}"
+        sleep 5
+    else
+        echo "say SPACEHOLD NOCLIENT join-timeout"
+    fi
+    local offset=0
+    local leg=0
+    for kind in ${ships}; do
+        leg=$((leg + 1))
+        fly_one "${kind}" "${offset}" "${leg}"
+        offset=$((offset + 400))
+    done
+    echo "stop"
+}
+
+heap="3G"
+if [ "${SPACE_HOLD_TEMPEST:-0}" = "1" ]; then
+    heap="5G"
+fi
+
+drive | ./gradlew runServer \
+    -Dvoidcraft.devCommands=true \
+    "-Dvoidcraft.runHeap=${heap}" \
+    --console=plain 2>&1 | tee "${log_file}"
+status="${PIPESTATUS[1]}"
+
+{
+    echo "# space hold live smoke"
+    echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "host: $(uname -srm)"
+    echo "java: $(java -version 2>&1 | head -1)"
+    echo "commit: $(git rev-parse --short HEAD)$(git diff --quiet || echo '+dirty')"
+    echo "ships: ${ships}"
+    echo "gradleExitStatus: ${status}"
+} >> "${summary_file}"
+
+python3 scripts/space-hold-judge.py "${log_file}" "${shots_dir}" ${ships} | tee -a "${summary_file}"
+verdict="${PIPESTATUS[0]}"
+if [ "${status}" -ne 0 ]; then
+    echo "FAIL: runServer exited with status ${status}" | tee -a "${summary_file}"
+    verdict=1
+fi
+
+if [ "${SPACE_HOLD_EVIDENCE:-0}" = "1" ]; then
+    evidence="verification/space-hold"
+    mkdir -p "${evidence}"
+    cp "${summary_file}" "${evidence}/summary.txt"
+    cp "${shots_dir}"/*.png "${evidence}/" 2>/dev/null
+    grep -E "SPACEHOLD|1a nav:|9 pose:" "${log_file}" > "${evidence}/evidence-lines.txt"
+fi
+exit "${verdict}"

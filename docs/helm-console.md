@@ -258,6 +258,38 @@ block with an empty hand) turns any nozzle, mount or array to the side you want;
 [`orientation.md`](orientation.md). [ADR-0064](decisions/0064-lift-engines-and-weight-support.md)
 records the decision.
 
+## Flying in space
+
+The Helm flies a ship one of two ways, and picks which from where she is: **ATMOSPHERE** in any
+dimension with gravity, **SPACE** in `voidcraft:space`, where Valkyrien Skies applies none
+(`FlightEnvironment`; `inspect flight` line `1a nav:` ends `env=ATMOSPHERE` or `env=SPACE`). Nothing
+needs switching by hand.
+
+In space there is no weight to carry and nothing that will ever slow her, so hover holds her **still**
+instead of carrying her:
+
+- **Up and Down** climb and sink at the same steady 10 m/s, and **letting go stops her where she is**,
+  as in the overworld. With no gravity to bring a climb back, the hold brakes it with thrusters that
+  push **down**.
+- **All Stop** holds her at rest on every axis you are not pressing, not only her altitude: the hold
+  damps her speed across the world too, because in space a hull let go at speed would otherwise drift
+  for ever. A key you are holding is yours; only the axes beside it are damped.
+- **A hull needs thrust that pushes down to stop a climb in space.** Lift engines only push up. Before
+  this, the Endeavour had nothing that pushed down: one Up press left her rising at 7.4 m/s through
+  every All Stop and Down after it, and the levelling her one-way lift engines made pushed her on a
+  little faster. She now carries four lift engines in her spine nozzle **up**
+  (`EndeavourHull.DORSAL_LIFT_ENGINES`, 10 MN), and the Strake eight (`StrakeHull.DORSAL_LIFT_ENGINES`,
+  20 MN, where her four dorsal thrusters gave 1 MN). A ship you build yourself needs the same: set a lift
+  engine or a thruster nozzle-up somewhere near her centre of mass, against a conduit.
+- **Under gravity a lift engine that pushes down is held back** (`GRAVITY_HELD` in `inspect flight`'s
+  exclusions, never an alert or a missing-authority count): gravity already pulls her down, and the
+  allocator using them against her keel engines changed how she flew (the capture scenario's tow strayed
+  15 % through its turn, where it holds to 11 %). So in the overworld a ship flies exactly as she did
+  before she carried them; in space they fire.
+
+`SpaceHoldIntegrationTest` flies both hulls in space: Up, All Stop, Down, All Stop, and she must stop
+and stay.
+
 ## Where every value comes from
 
 | Row | Source |

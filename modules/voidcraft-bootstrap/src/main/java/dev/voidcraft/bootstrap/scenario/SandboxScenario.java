@@ -492,7 +492,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 PointDefenseTypes.MOUNT, 1,
                 ThrusterTypes.MAIN_ENGINE, EndeavourHull.MAIN_ENGINES.size(),
                 ThrusterTypes.MANEUVERING_THRUSTER, 18,
-                ThrusterTypes.LIFT_ENGINE, EndeavourHull.LIFT_ENGINES.size(),
+                ThrusterTypes.LIFT_ENGINE, EndeavourHull.LIFT_ENGINES.size() + EndeavourHull.DORSAL_LIFT_ENGINES.size(),
                 AtmosphereTypes.LIFE_SUPPORT, EndeavourHull.LIFE_SUPPORT.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 1,
                 AtmosphereTypes.DOOR, EndeavourHull.OUTER_DOOR.size() + EndeavourHull.INNER_DOOR.size(),

@@ -263,6 +263,42 @@ class FlightControllerTest {
     }
 
     @Test
+    @DisplayName("in space the hold keeps her at rest across the world too: nothing else would ever slow her")
+    void spaceHoldKeepsStation() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        double kd = GAINS.dampingLinearPerSecond();
+        AccelerationRequest drifting = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(5, 2, 7), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(-kd * 5, drifting.linearMetresPerSecondSquared().x(), 1e-9, drifting.toString());
+        assertEquals(0.0, drifting.linearMetresPerSecondSquared().y(), 1e-9, "vertical is the climb hold's");
+        assertEquals(-kd * 7, drifting.linearMetresPerSecondSquared().z(), 1e-9, drifting.toString());
+        assertEquals(-kd * 2, drifting.supportMetresPerSecondSquared().y(), 1e-9, "and the climb is held too");
+    }
+
+    @Test
+    @DisplayName("in space a pressed axis is the pilot's: Forward is not damped against, the drift beside it is")
+    void spaceHoldLeavesThePressedAxisAlone() {
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        AccelerationRequest cruising = FlightController.demand(forward,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(3, 0, 20), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(-GAINS.dampingLinearPerSecond() * 3, cruising.linearMetresPerSecondSquared().x(), 1e-9);
+        assertEquals(GAINS.stickLinearMetresPerSecondSquared(), cruising.linearMetresPerSecondSquared().z(), 1e-9,
+                "full Forward, with nothing taken off it for the speed she already has");
+    }
+
+    @Test
+    @DisplayName("the flight environment follows the dimension: space where there is no gravity, atmosphere elsewhere")
+    void flightEnvironmentByDimension() {
+        assertEquals(FlightEnvironment.SPACE, FlightEnvironment.of(DimensionGravity.SPACE));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "overworld")));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "the_end")));
+    }
+
+    @Test
     @DisplayName("in space an emergency stop carries no weight either")
     void spaceEmergencyStop() {
         HelmIntent estop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),

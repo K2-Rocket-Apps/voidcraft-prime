@@ -121,6 +121,31 @@ class EndeavourAirlockAndLiftTest {
                 weight / 1e6));
     }
 
+    @Test
+    void theDorsalLiftEnginesPushHerDownWithoutPitchingHer() {
+        // In voidcraft:space nothing else stops a climb: before these she had nothing that pushed down.
+        Map<BlockCell, Blueprint.Placement> blocks = EndeavourHull.blueprint().blocks();
+        assertEquals(4, EndeavourHull.DORSAL_LIFT_ENGINES.size());
+        double sumX = 0;
+        double sumZ = 0;
+        for (BlockCell engine : EndeavourHull.DORSAL_LIFT_ENGINES) {
+            Blueprint.Placement placement = blocks.get(engine);
+            assertEquals(ThrusterTypes.LIFT_ENGINE_BLOCK, placement.type(), engine.toString());
+            assertEquals(Optional.of(dev.voidcraft.model.space.BlockFacing.UP), placement.facing(),
+                    engine + " exhausts up, so it pushes down");
+            assertTrue(neighbours(engine).stream().anyMatch(cell -> isConduit(blocks, cell)),
+                    engine + " touches no conduit");
+            assertFalse(blocks.containsKey(new BlockCell(engine.x(), engine.y() + 1, engine.z())),
+                    engine + "'s exhaust is not blocked");
+            sumX += engine.x();
+            sumZ += engine.z();
+        }
+        assertEquals(0.0, sumX, 1e-9, "balanced port and starboard");
+        double centroidZ = blocks.keySet().stream().mapToDouble(BlockCell::z).average().orElseThrow();
+        assertEquals(centroidZ, sumZ / EndeavourHull.DORSAL_LIFT_ENGINES.size(), 0.25,
+                "centred fore and aft on her centre of mass");
+    }
+
     // ------------------------------------------------------------------ the production systems
 
     @Test
@@ -173,7 +198,8 @@ class EndeavourAirlockAndLiftTest {
         // Every lift engine is fed from the trunk.
         Map<ComponentKey, ActuatorExclusionReason> excluded = excluded(ctx, endeavour);
         List<ComponentRecord> lifters = read.components(endeavour.key(), ThrusterTypes.LIFT_ENGINE);
-        assertEquals(EndeavourHull.LIFT_ENGINES.size(), lifters.size(), "every lift engine was discovered");
+        assertEquals(EndeavourHull.LIFT_ENGINES.size() + EndeavourHull.DORSAL_LIFT_ENGINES.size(), lifters.size(),
+                "every lift engine was discovered, keel and spine");
         CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
         // Weigh her as the engine does: her own blocks' mass about their own centre. The plate's
         // centre and 500 kg a block let a lift bank 1.4 m off her real centre pass here and put her
@@ -188,11 +214,22 @@ class EndeavourAirlockAndLiftTest {
         ctx.crew().helm(helm, HelmManeuvers.UP);
         harness.runUntil(manager, 3, () -> false);
         PropulsionSolution up = solution(ctx, endeavour);
+        // The keel's engines carry her; the spine's, which push down, are held under gravity (GRAVITY_HELD), so she
+        // lifts off exactly as she did before she carried them.
+        int lifting = 0;
+        int held = 0;
         for (ComponentRecord lifter : lifters) {
-            assertFalse(excluded(ctx, endeavour).containsKey(lifter.key()), lifter.key() + " "
-                    + excluded(ctx, endeavour).get(lifter.key()));
+            ActuatorExclusionReason reason = excluded(ctx, endeavour).get(lifter.key());
+            if (reason == null) {
+                lifting++;
+            } else {
+                assertEquals(ActuatorExclusionReason.GRAVITY_HELD, reason, lifter.key().toString());
+                held++;
+            }
         }
-        double totalLift = lifters.size() * ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS;
+        assertEquals(EndeavourHull.LIFT_ENGINES.size(), lifting, "every keel engine lifts");
+        assertEquals(EndeavourHull.DORSAL_LIFT_ENGINES.size(), held, "every spine engine is held for space");
+        double totalLift = lifting * ThrusterDiscoveryRules.LIFT_ENGINE_MAX_THRUST_NEWTONS;
         // Up from rest asks her weight plus the climb rate's acceleration, all of it carried as support
         // and none of it as a maneuver (ADR-0064 D9, D10).
         double g = AssistGains.GRAVITY_METRES_PER_SECOND_SQUARED;

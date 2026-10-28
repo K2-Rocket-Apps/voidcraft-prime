@@ -50,7 +50,8 @@ import java.util.List;
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
  *       magazines and both sensor arrays; a hull camera on each of her six faces (ADR-0078), each
  *       where none of her is in its picture and nothing fires through it; four main engines aft; twenty-four lift
- *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
+ *       engines in her keel that carry her weight and let her lift straight off her pad; four more on
+ *       her spine that push her down (a climb in space has nothing else to stop it); eighteen
  *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
  *       six faces; a point-defense mount on the dorsal spine; a light phaser array on each beam
  *       (Issue #271 LIGHT class, not capital); and a light tractor emitter under the keel.
@@ -240,6 +241,18 @@ public final class EndeavourHull {
      * only feet.
      */
     public static final List<BlockCell> LIFT_ENGINES = liftEngines();
+
+    /**
+     * The dorsal lift engines: four lift-engine blocks set into the raised spine either side of its
+     * conduit ({@code x = +-1}, {@code z = 2} and {@code 4}), nozzles up, so she pushes down. Nothing
+     * else aboard her does, and in {@code voidcraft:space}, with no gravity to bring her back, a climb
+     * the Helm could not brake went on for ever: one Up press left her rising at 7.4 m/s through every
+     * All Stop and Down after it. Their centre, {@code z = 3}, is within a fifth of a metre of her block
+     * centroid; at 2.5 MN each they stop her at 4 m/s^2. Under gravity the propulsion system holds them
+     * back (ActuatorExclusionReason.GRAVITY_HELD), so in the overworld she flies exactly as she did.
+     */
+    public static final List<BlockCell> DORSAL_LIFT_ENGINES = List.of(new BlockCell(-1, 6, 2),
+            new BlockCell(1, 6, 2), new BlockCell(-1, 6, 4), new BlockCell(1, 6, 4));
 
     public static final List<BlockCell> MAIN_ENGINES = List.of(new BlockCell(-3, 2, STERN - 1),
             new BlockCell(3, 2, STERN - 1), new BlockCell(-3, 4, STERN - 1), new BlockCell(3, 4, STERN - 1));
@@ -693,6 +706,9 @@ public final class EndeavourHull {
         // Lift engines exhaust down and push up (ADR-0046: the facing is where the exhaust goes).
         for (BlockCell engine : LIFT_ENGINES) {
             ship.set(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
+        }
+        for (BlockCell engine : DORSAL_LIFT_ENGINES) {
+            ship.set(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.UP);
         }
         // Thrusters exhaust along their facing and push the other way (ADR-0046): the side pairs
         // turn her, the forward pair backs her.

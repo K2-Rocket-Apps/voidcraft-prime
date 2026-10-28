@@ -982,10 +982,11 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Wrench residual = solution.map(item -> item.allocation().residual()).orElse(Wrench.ZERO);
         boolean saturated = solution.map(item -> !item.allocation().saturatedKeys().isEmpty()).orElse(false);
         int feasible = solution.map(item -> item.feasibility().feasible().size()).orElse(0);
-        int excluded = solution.map(item -> item.feasibility().exclusions().size()).orElse(0);
         ActuatorExclusionSummary exclusions = solution
                 .map(item -> ActuatorExclusionSummary.tally(item.feasibility().exclusions()))
                 .orElse(ActuatorExclusionSummary.EMPTY);
+        // What the console calls excluded is authority she is missing: a lift engine held under gravity is not.
+        int excluded = exclusions.total();
         HelmStatus status = session.status;
         if (session.token.isPresent() && solution.isPresent()) {
             status = statusFrom(solution.get(), session);

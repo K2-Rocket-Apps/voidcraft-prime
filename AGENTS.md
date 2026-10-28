@@ -744,6 +744,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
+- `scripts/space-hold-smoke.sh` is the live check that a ship in `voidcraft:space` stops where the pilot lets
+  go: a dedicated server and one real client under Xvfb, the Endeavour and the Strake (and the Tempest with
+  `SPACE_HOLD_TEMPEST=1`) built in space and flown Up, All Stop, Down, All Stop through the Helm, judged by
+  `scripts/space-hold-judge.py` from `inspect flight`. See [`docs/helm-console.md`](docs/helm-console.md)
+  ("Flying in space").
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

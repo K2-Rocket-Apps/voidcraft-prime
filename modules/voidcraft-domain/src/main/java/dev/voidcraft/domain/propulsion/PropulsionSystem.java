@@ -14,6 +14,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.helm.FlightEnvironment;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.Wrench;
@@ -21,6 +22,7 @@ import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.propulsion.AccelerationRequest;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorDescriptor;
+import dev.voidcraft.model.propulsion.ActuatorExclusionReason;
 import dev.voidcraft.model.propulsion.ActuatorFeasibility;
 import dev.voidcraft.model.propulsion.ActuatorCommand;
 import dev.voidcraft.model.propulsion.ActuatorSample;
@@ -39,6 +41,8 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -58,6 +62,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Authoritative placement-aware propulsion: feasibility, allocation, and one wrench per tick.
@@ -262,8 +267,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         List<ActuatorSample> samples = samplesOf(key);
         ActuatorGeneration generation = generations.getOrDefault(key, ActuatorGeneration.INITIAL);
         // Alignment judges the maneuver, not the weight support under it (AccelerationRequest).
-        ActuatorFeasibility feasibility =
-                ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass()));
+        ActuatorFeasibility feasibility = heldInGravity(
+                ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass())), kinematics.frame());
         if (!canSupport(feasibility, request.supportMetresPerSecondSquared())) {
             // Nothing aboard pushes against gravity: asking for support would only report a
             // residual no actuator can close, and change nothing else the allocator decides.
@@ -280,6 +285,44 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         solutions.put(key, solution);
         journalTransition(solution);
         return PropulsionResult.of(solution);
+    }
+
+    /**
+     * Holds back, under gravity, every lift engine that would push the hull down
+     * ({@link ActuatorExclusionReason#GRAVITY_HELD}). A hull carries one for {@code voidcraft:space}, where
+     * nothing else stops a climb; in the overworld gravity does that, and a lift engine pushing down only gave
+     * the allocator a couple against the keel's that changed how she flew (the capture's tow strayed 15 %
+     * through its turn where it had held to 11 %). Down is judged by the same cone as support.
+     *
+     * <p>A lift engine is the main-engine class with no alignment cone ({@link #classOf}): a main engine always
+     * carries one. No component is read, so this costs one pass over the feasible set.
+     *
+     * @param feasibility the reduced set
+     * @param frame the tick's frame, whose dimension says whether there is gravity
+     * @return the set, with the held engines moved to the exclusions
+     */
+    static ActuatorFeasibility heldInGravity(ActuatorFeasibility feasibility, ShipFrame frame) {
+        if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
+            return feasibility;
+        }
+        ModelVector down = frame.toModel(new WorldVector(0.0, -1.0, 0.0));
+        List<FeasibleActuator> kept = new ArrayList<>(feasibility.feasible().size());
+        Map<ComponentKey, ActuatorExclusionReason> exclusions = null;
+        for (FeasibleActuator actuator : feasibility.feasible()) {
+            ActuatorDescriptor descriptor = actuator.descriptor();
+            ModelVector direction = descriptor.thrustDirection();
+            if (descriptor.actuatorClass() == ActuatorClass.MAIN_ENGINE && descriptor.alignment().isEmpty()
+                    && direction.dot(down) >= SUPPORT_CONE_COSINE * direction.length()) {
+                if (exclusions == null) {
+                    exclusions = new TreeMap<>(Comparator.comparingLong(ComponentKey::value));
+                    exclusions.putAll(feasibility.exclusions());
+                }
+                exclusions.put(descriptor.key(), ActuatorExclusionReason.GRAVITY_HELD);
+            } else {
+                kept.add(actuator);
+            }
+        }
+        return exclusions == null ? feasibility : new ActuatorFeasibility(kept, exclusions);
     }
 
     /**
