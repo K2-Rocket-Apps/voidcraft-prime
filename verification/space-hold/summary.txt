@@ -1,0 +1,39 @@
+# space hold live smoke
+date: 2026-10-28T05:40:35Z
+host: Linux 6.18.44-fc-v180 x86_64
+java: openjdk version "17.0.20.1" 2026-08-18
+commit: 4ab3ecf8
+ships: endeavour strake tempest
+gradleExitStatus: 0
+PASS the real client joined -- SpaceHold joined the game
+PASS endeavour was built in voidcraft:space -- ship#1
+PASS endeavour was held by the physics engine before she was flown -- SPACEHOLD SETTLED endeavour
+PASS endeavour is flown as SPACE -- env=SPACE
+PASS endeavour Up climbs -- vy=+9.817 m/s, y 111.91 -> 147.77
+PASS endeavour All Stop brings her to rest -- vy=+0.012 m/s, speed 0.012 m/s
+PASS endeavour and she stays there -- moved 0.080 m in 6 s, speed 0.012 m/s at y=182.61
+PASS endeavour Down sinks her -- vy=-9.435 m/s
+PASS endeavour All Stop holds her again, lower -- y 182.61 -> 127.53, moved 0.000 m in 6 s, speed 0.000 m/s
+PASS the client's frame endeavour-held was captured -- build/reports/runtime/space-hold-shots/endeavour-held.png (260498 bytes)
+PASS the client's frame endeavour-low-held was captured -- build/reports/runtime/space-hold-shots/endeavour-low-held.png (266603 bytes)
+PASS strake was built in voidcraft:space -- ship#2
+PASS strake was held by the physics engine before she was flown -- SPACEHOLD SETTLED strake
+PASS strake is flown as SPACE -- env=SPACE
+PASS strake Up climbs -- vy=+9.719 m/s, y 118.78 -> 152.67
+PASS strake All Stop brings her to rest -- vy=+0.008 m/s, speed 0.008 m/s
+PASS strake and she stays there -- moved 0.040 m in 6 s, speed 0.004 m/s at y=201.54
+PASS strake Down sinks her -- vy=-6.960 m/s
+PASS strake All Stop holds her again, lower -- y 201.54 -> 157.00, moved 0.020 m in 6 s, speed 0.002 m/s
+PASS the client's frame strake-held was captured -- build/reports/runtime/space-hold-shots/strake-held.png (227099 bytes)
+PASS the client's frame strake-low-held was captured -- build/reports/runtime/space-hold-shots/strake-low-held.png (232430 bytes)
+PASS tempest was built in voidcraft:space -- ship#3
+PASS tempest was held by the physics engine before she was flown -- SPACEHOLD SETTLED tempest
+PASS tempest is flown as SPACE -- env=SPACE
+PASS tempest Up climbs -- vy=+9.843 m/s, y 160.69 -> 197.97
+PASS tempest All Stop brings her to rest -- vy=+0.000 m/s, speed 0.000 m/s
+PASS tempest and she stays there -- moved 0.010 m in 6 s, speed 0.000 m/s at y=233.60
+PASS tempest Down sinks her -- vy=-9.410 m/s
+PASS tempest All Stop holds her again, lower -- y 233.60 -> 178.77, moved 0.000 m in 6 s, speed 0.000 m/s
+PASS the client's frame tempest-held was captured -- build/reports/runtime/space-hold-shots/tempest-held.png (305822 bytes)
+PASS the client's frame tempest-low-held was captured -- build/reports/runtime/space-hold-shots/tempest-low-held.png (301968 bytes)
+VERDICT PASS
