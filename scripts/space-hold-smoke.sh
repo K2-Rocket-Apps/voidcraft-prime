@@ -140,7 +140,8 @@ shot() {
     local tag="$1"
     local distance="$2"
     local at
-    at="$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 | grep -oE '[-0-9.]+' | tr '\n' ' ')"
+    at="$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 \
+        | sed -E 's/.* at \(//; s/\)$//; s/,//g')"
     if [ -n "${at}" ]; then
         read -r px py pz <<< "${at}"
         echo "execute in voidcraft:space run tp ${player} $(awk -v a="${px}" -v d="${distance}" 'BEGIN{print a + d}') \
