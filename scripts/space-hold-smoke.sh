@@ -86,7 +86,7 @@ generate-structures=false
 spawn-npcs=false
 spawn-animals=false
 spawn-monsters=false
-view-distance=8
+view-distance=16
 simulation-distance=6
 max-players=2
 online-mode=false
@@ -134,12 +134,31 @@ wait_for_line() {
     return 1
 }
 
+# Puts the client's camera off her quarter, at a distance scaled to her size, looking at where the server last said
+# she was (the latest `9 pose:` line), then captures the display.
 shot() {
-    import -display "${display_number}" -window root "${shots_dir}/$1.png" 2>/dev/null \
-        && echo "say SPACEHOLD SHOT $1" || echo "say SPACEHOLD NOSHOT $1"
+    local tag="$1"
+    local distance="$2"
+    local at
+    at="$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 | grep -oE '[-0-9.]+' | tr '\n' ' ')"
+    if [ -n "${at}" ]; then
+        read -r px py pz <<< "${at}"
+        echo "execute in voidcraft:space run tp ${player} $(awk -v a="${px}" -v d="${distance}" 'BEGIN{print a + d}') \
+$(awk -v a="${py}" -v d="${distance}" 'BEGIN{print a + d / 3}') $(awk -v a="${pz}" -v d="${distance}" 'BEGIN{print a - d}') \
+facing ${px} ${py} ${pz}"
+        sleep 5
+    fi
+    import -display "${display_number}" -window root "${shots_dir}/${tag}.png" 2>/dev/null \
+        && echo "say SPACEHOLD SHOT ${tag}" || echo "say SPACEHOLD NOSHOT ${tag}"
 }
 
 start_client() {
+    # Far enough to draw the Tempest from her quarter.
+    if [ -f "${client_dir}/options.txt" ]; then
+        sed -i 's/^renderDistance:.*/renderDistance:16/; s/^tutorialStep:.*/tutorialStep:none/' "${client_dir}/options.txt"
+    else
+        printf 'renderDistance:16\nonboardAdvancementTutorial:false\ntutorialStep:none\n' > "${client_dir}/options.txt"
+    fi
     command -v Xvfb >/dev/null 2>&1 || { echo "say SPACEHOLD NOCLIENT xvfb-missing"; return; }
     Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${report_dir}/space-hold-xvfb.log" 2>&1 &
     xvfb_pid=$!
@@ -187,6 +206,11 @@ fly_one() {
     local kind="$1"
     local offset="$2"
     local x=$((base_x + offset))
+    local view=60
+    case "${kind}" in
+        strake) view=110 ;;
+        tempest) view=150 ;;
+    esac
     echo "execute in voidcraft:space run forceload add $((x - 96)) $((base_z - 128)) $((x + 96)) $((base_z + 128))"
     sleep 3
     echo "execute in voidcraft:space run voidcraftdev ship spawn ${kind} ${x} ${base_y} ${base_z}"
@@ -214,13 +238,13 @@ fly_one() {
     echo "voidcraftdev helm ${spawned} stop"; sleep 14
     mark "${kind}" held1; echo "voidcraftdev inspect flight ${spawned}"; sleep 6
     mark "${kind}" held2; echo "voidcraftdev inspect flight ${spawned}"; sleep 1
-    shot "${kind}-held"
+    shot "${kind}-held" "${view}"
     echo "voidcraftdev helm ${spawned} down"; sleep 3
     mark "${kind}" sinking; echo "voidcraftdev inspect flight ${spawned}"; sleep 2
     echo "voidcraftdev helm ${spawned} stop"; sleep 14
     mark "${kind}" lowheld1; echo "voidcraftdev inspect flight ${spawned}"; sleep 6
     mark "${kind}" lowheld2; echo "voidcraftdev inspect flight ${spawned}"; sleep 1
-    shot "${kind}-low-held"
+    shot "${kind}-low-held" "${view}"
     echo "voidcraftdev ship despawn all"
     sleep 10
 }
