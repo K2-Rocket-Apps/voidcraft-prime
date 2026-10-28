@@ -141,6 +141,8 @@ public final class DevCommands {
                         "you are on " + resolveHere(ctx, requireGateway()))))
                 .then(spawnFixtureCommand())
                 .then(spawnCommand())
+                .then(selectCommand())
+                .then(copyCommand())
                 .then(Commands.literal("spawned").executes(ctx -> runLines(ctx,
                         () -> requireGateway().shipSpawned())))
                 .then(Commands.literal("despawn").then(Commands.argument("which", StringArgumentType.word())
@@ -150,6 +152,53 @@ public final class DevCommands {
                         })
                         .executes(ctx -> runLines(ctx, () -> requireGateway().shipDespawn(
                                 StringArgumentType.getString(ctx, "which"))))));
+    }
+
+    /**
+     * {@code ship select [here|<id>]}: the ship {@code ship copy} will copy. With no argument it says what is
+     * selected. The selection is the operator's own, so two operators do not take each other's.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> selectCommand() {
+        return Commands.literal("select")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().shipSelection(actorFor(ctx))))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shipSelect(actorFor(ctx), resolveShipArgument(ctx, gateway, "ship"));
+                        })));
+    }
+
+    /**
+     * {@code ship copy [here|<id>]}: a second ship built from the blocks a ship holds now, beside her. Bare, it
+     * copies the selected ship ({@code ship select}); named, it copies that one. An ordinary spawn: {@code ship
+     * spawned} lists it and {@code ship despawn} takes it away. From the console it works the same, as the copy is
+     * sited from the source ship, not from a player.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> copyCommand() {
+        return Commands.literal("copy")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().shipCopy(actorFor(ctx), Optional.empty(),
+                        yawOf(ctx), Optional.ofNullable(ctx.getSource().getPlayer()).map(ServerPlayer::getUUID))))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shipCopy(actorFor(ctx), Optional.of(resolveShipArgument(ctx, gateway,
+                                    "ship")), yawOf(ctx), Optional.ofNullable(ctx.getSource().getPlayer())
+                                    .map(ServerPlayer::getUUID));
+                        })));
+    }
+
+    /** Which way the command's player faces, or south from the console. */
+    private static float yawOf(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        return player == null ? 0.0f : player.getYRot();
     }
 
     /**

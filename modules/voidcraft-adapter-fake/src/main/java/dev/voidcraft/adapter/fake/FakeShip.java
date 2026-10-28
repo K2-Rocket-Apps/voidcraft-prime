@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fake;
 
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.MassProperties;
@@ -35,6 +36,7 @@ final class FakeShip {
     private final ShipKey key;
     private final BlockStore blocks = new BlockStore();
     private final Map<BlockCell, BlockFacing> facings = new LinkedHashMap<>();
+    private final Map<BlockCell, BlockProperties> properties = new LinkedHashMap<>();
     private final Map<ActorKey, BlockCell> actors = new LinkedHashMap<>();
     private final ShipPhysicsBridge bridge;
 
@@ -268,6 +270,14 @@ final class FakeShip {
         return facings;
     }
 
+    /**
+     * The state properties other than the facing each placed block was put down with (ADR-0144), for the cells that
+     * have any. Cleared with the facing whenever a commit removes or replaces the cell.
+     */
+    Map<BlockCell, BlockProperties> properties() {
+        return properties;
+    }
+
     Map<ActorKey, BlockCell> actors() {
         return actors;
     }
@@ -298,6 +308,10 @@ final class FakeShip {
 
     Optional<BlockFacing> facingAt(BlockCell cell) {
         return Optional.ofNullable(facings.get(cell));
+    }
+
+    BlockProperties propertiesAt(BlockCell cell) {
+        return properties.getOrDefault(cell, BlockProperties.NONE);
     }
 
     void advanceTo(ShipHandle nextHandle, ShipLifecycleState nextState) {

@@ -4,6 +4,7 @@ import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentTypeId;
@@ -968,9 +969,20 @@ public final class ScenarioBuild {
             int index = next;
             while (index < sections.size()) {
                 List<BlockMutation> section = new ArrayList<>();
-                source.fillSection(sections.get(index), (x, y, z, type, facing) -> section.add(
-                        new BlockMutation.SetBlock(
-                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing)));
+                source.fillSection(sections.get(index), new HullSource.Sink() {
+                    @Override
+                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+                        place(x, y, z, type, facing, BlockProperties.NONE);
+                    }
+
+                    @Override
+                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                            BlockProperties properties) {
+                        section.add(new BlockMutation.SetBlock(
+                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
+                                properties));
+                    }
+                });
                 if (taken > 0 && mutations.size() + section.size() > STREAMED_PLAN_MUTATIONS) {
                     break;
                 }
