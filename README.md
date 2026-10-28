@@ -34,7 +34,7 @@ Snapshot counts as of 2026-10-28. They drift, so refresh them when work moves th
 | Test classes (files containing `@Test`) | 1,140 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 118 |
+| Directories under `verification/` | 119 |
 | Scripts under `scripts/` | 90 |
 
 | System | State | Evidence |
