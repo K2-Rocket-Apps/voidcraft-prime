@@ -15,6 +15,9 @@
 #   4. Down sinks her, and All Stop holds her again, lower;
 #   5. the client joined, was put in space beside her, and its framebuffer was captured at each hold.
 #
+# Before flying, each hull is let go by her drydock clamps and the harness waits until the physics engine holds her
+# (not static, its physics thread within 30 frames of the server); the judge fails a hull that never settled.
+#
 # What it does NOT establish: that a seated pilot's keys reach the Helm (scripts/player-usability-live.sh and
 # scripts/solo-shuttle-smoke.sh cover that path); frame times (Mesa's software rasteriser).
 #
@@ -39,7 +42,7 @@ log_file="${report_dir}/space-hold-smoke.log"
 summary_file="${report_dir}/space-hold-smoke.txt"
 shots_dir="${report_dir}/space-hold-shots"
 run_dir="run"
-client_dir="run-space-hold-client"
+client_dir="run/space-hold-client"
 level_name="voidcraft-space-hold-smoke"
 display_number="${SPACE_HOLD_DISPLAY:-:93}"
 player="SpaceHold"
@@ -127,6 +130,34 @@ mark() {
     sleep 1
 }
 
+# Lets go of her drydock clamps (a capital hull is held until her first thrust) and waits until Valkyrien Skies has
+# her: not pinned static, and its physics thread within 30 frames of what the server published. A 244,000-block hull
+# can take a while; flying her before then measures a body the backend is not yet moving.
+settle() {
+    local ship="$1"
+    local kind="$2"
+    echo "voidcraftdev helm ${ship} up"
+    sleep 1
+    echo "voidcraftdev helm ${ship} stop"
+    local attempt
+    for attempt in $(seq 1 60); do
+        mark "${kind}" "settle${attempt}"
+        echo "voidcraftdev inspect flight ${ship}"
+        sleep 4
+        local block published consumed
+        block="$(awk -v m="SPACEHOLD ${kind} settle${attempt}\$" '$0 ~ m {f=1} f' "${log_file}")"
+        published="$(grep -oE '5 published:v[0-9]+' <<< "${block}" | head -1 | grep -oE '[0-9]+$' || true)"
+        consumed="$(grep -oE 'physics consumed: .* frame=v[0-9]+' <<< "${block}" | head -1 | grep -oE '[0-9]+$' || true)"
+        if grep -q 'static=false' <<< "${block}" && [ -n "${published}" ] && [ -n "${consumed}" ] \
+                && [ $((published - consumed)) -lt 30 ]; then
+            echo "say SPACEHOLD SETTLED ${kind} after ${attempt}"
+            sleep 6
+            return
+        fi
+    done
+    echo "say SPACEHOLD UNSETTLED ${kind}"
+}
+
 fly_one() {
     local kind="$1"
     local offset="$2"
@@ -151,6 +182,7 @@ fly_one() {
     sleep 20
     echo "execute in voidcraft:space run tp ${player} $((x + 70)) $((base_y + 30)) $((base_z - 70)) 45 15"
     sleep 6
+    settle "${spawned}" "${kind}"
     mark "${kind}" rest; echo "voidcraftdev inspect flight ${spawned}"; sleep 3
     echo "voidcraftdev helm ${spawned} up"; sleep 4
     mark "${kind}" climbing; echo "voidcraftdev inspect flight ${spawned}"; sleep 2

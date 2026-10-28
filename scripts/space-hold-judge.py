@@ -33,7 +33,7 @@ def read(log):
                 spawned[ship.group(1)] = ship.group(2)
                 continue
             mark = MARK.search(line)
-            if mark and mark.group(1) not in ("SHIP", "SHOT", "NOSHOT", "NOSPAWN", "NOCLIENT"):
+            if mark and mark.group(1) not in ("SHIP", "SHOT", "NOSHOT", "NOSPAWN", "NOCLIENT", "SETTLED", "UNSETTLED"):
                 current = (mark.group(1), mark.group(2))
                 samples[current] = {}
                 continue
@@ -66,6 +66,9 @@ def main():
         check(ship + " was built in voidcraft:space", ship in spawned, "ship#" + spawned.get(ship, "?"))
         if ship not in spawned:
             continue
+        check(ship + " was held by the physics engine before she was flown",
+              re.search(r"\[Server\] SPACEHOLD SETTLED " + ship + r"\b", text) is not None,
+              "SPACEHOLD SETTLED " + ship)
         s = {phase: samples.get((ship, phase), {}) for phase in
              ("rest", "climbing", "held1", "held2", "sinking", "lowheld1", "lowheld2")}
         if any("y" not in v for v in s.values()):
