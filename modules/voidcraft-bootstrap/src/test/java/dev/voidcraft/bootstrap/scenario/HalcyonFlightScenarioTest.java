@@ -9,17 +9,21 @@ import dev.voidcraft.model.helm.PilotControlStyle;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.Optional;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class HalcyonFlightScenarioTest {
-    @Test
-    void sixIndependentChairsShareTheProductionFitAndCleanUpTogether() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void sixIndependentChairsShareTheProductionFitAndCleanUpTogether(int set) {
+        HalcyonFlightScenario definition = new HalcyonFlightScenario(set);
+        String id = definition.id();
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
-        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new HalcyonFlightScenario()),
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(definition),
                 harness.systems, stage);
         harness.step(null);
-        manager.start("halcyon-flight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+        manager.start(id, new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, 63, 0.5), 0f, Optional.empty()));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
@@ -27,7 +31,7 @@ class HalcyonFlightScenarioTest {
         assertEquals(6, run.context().ships().size());
         assertEquals(6, stage.pilotStyles.size());
         int componentCount = -1;
-        for (PilotControlStyle style : PilotControlStyle.values()) {
+        for (PilotControlStyle style : definition.styles()) {
             ScenarioShip ship = run.context().ship(HalcyonFlightScenario.shipName(style));
             var origin = ship.hullOrigin();
             assertEquals(style, stage.pilotStyles.get(origin.offset(0, 2, 7)));
@@ -40,17 +44,17 @@ class HalcyonFlightScenarioTest {
             assertEquals(4, new ScenarioReadouts(harness.systems).reactors(ship.key()).size());
         }
         assertFalse(new HalcyonFlightScenario().guardsArena(), "players can use every ship");
-        assertTrue(stage.announcements().stream().anyMatch(s -> s.contains("6: Acro Drift")));
+        assertTrue(stage.announcements().stream().anyMatch(s -> s.contains(definition.styles().get(5).label())));
         var player = java.util.UUID.randomUUID();
         ScenarioControl control = new ScenarioControl(manager);
-        control.board("halcyon-flight", player, 2);
+        control.board(id, player, 2);
         var firstDeck = stage.boardedAt(player).orElseThrow();
-        control.board("halcyon-flight", player, 6);
+        control.board(id, player, 6);
         assertFalse(firstDeck.equals(stage.boardedAt(player).orElseThrow()), "visit another actual ship");
         org.junit.jupiter.api.Assertions.assertThrows(dev.voidcraft.bootstrap.devcommand.DevCommandException.class,
                 () -> control.board("solo", player, 1));
         org.junit.jupiter.api.Assertions.assertThrows(dev.voidcraft.bootstrap.devcommand.DevCommandException.class,
-                () -> control.board("halcyon-flight", player, 7));
+                () -> control.board(id, player, 7));
         manager.stop();
         assertEquals(new WorldPoint(0.5, 63, 0.5), stage.returnedTo(player).orElseThrow(),
                 "stop returns the player to before the first board, not into a removed hull");

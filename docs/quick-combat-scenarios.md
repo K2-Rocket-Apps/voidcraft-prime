@@ -645,3 +645,12 @@ Things worth knowing before you type it in a world you care about:
 | — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
 | A launched shuttle or pod: discovery authors every system from her blocks, her reactor feeds them, her Helm, engines, airlock and doors are the production ones | In `hangar`, a docked craft is an inert shell of blocks in the carrier, and a launch builds her as a new ship with the assembler item (a recovery deletes her with `vs delete`), because 2.4.11 cannot carry one ship inside another. Her damage is not carried to the next launch. The service cycles her rear airlock for the players who used her bay's console as they walk up to it, as a door sensor would |
 | The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |
+
+## Second flight comparison
+
+The original `halcyon-flight` remains available. `/voidcraftdev scenario halcyon-flight-2` adds six
+more equal Halcyons: Spring Stick, Mouse Yoke, Banked Turns, Mouse Strafe, Flick Steps and Course Cast.
+Use `/voidcraftdev scenario halcyon-flight-2 board 1` through `board 6`, then right-click the chair.
+Hold Backslash to stand before switching; `... halcyon-flight-2 stop` cleans up the set. The scenario
+manager runs one comparison at a time. [Exact behaviors and research](halcyon-flight-comparison-2.md).
+These are experiments for the owner's playtest, not a replacement for normal Method #2.

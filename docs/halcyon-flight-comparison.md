@@ -175,3 +175,12 @@ Use the existing draft PR #530 as context for Method 2 and preserve that work.
 I want to compare the same four flight systems ChatGPT originally built, under actual Minecraft conditions, before making the final decision.
 
 **Do not create six different modes. Do not substitute your own flight control designs. Recreate these exact four concepts and make them genuinely playable.**
+
+## Second flight comparison
+
+The original `halcyon-flight` remains available. `/voidcraftdev scenario halcyon-flight-2` adds six
+more equal Halcyons: Spring Stick, Mouse Yoke, Banked Turns, Mouse Strafe, Flick Steps and Course Cast.
+Use `/voidcraftdev scenario halcyon-flight-2 board 1` through `board 6`, then right-click the chair.
+Hold Backslash to stand before switching; `... halcyon-flight-2 stop` cleans up the set. The scenario
+manager runs one comparison at a time. [Exact behaviors and research](halcyon-flight-comparison-2.md).
+These are experiments for the owner's playtest, not a replacement for normal Method #2.

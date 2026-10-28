@@ -12,6 +12,9 @@ requires asking the owner first. Preserve these session preferences in subsequen
 The later [six-ship comparison request](docs/halcyon-flight-comparison.md) adds a separate playable
 scenario: four supplied control styles plus two original alternatives. Six explicitly overrides the
 attachment's four-only wording; Method #2 remains the normal default. One code-review agent is authorized.
+The owner's subsequent [second comparison request](docs/halcyon-flight-comparison-2.md) adds
+`halcyon-flight-2`, six additional mouse behaviors. Preserve the first scenario. PR #530 was owner-merged;
+follow-up work is in PR #541. The normal Method #2 choice and no-boost constraint remain.
 
 1. Read `VISION.md`, then the architecture and technology documents linked from it.
 2. Work from one approved GitHub issue. Do not invent an implementation task because it sounds adjacent or useful.

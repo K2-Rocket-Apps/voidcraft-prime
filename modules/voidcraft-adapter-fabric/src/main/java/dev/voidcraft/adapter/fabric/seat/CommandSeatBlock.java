@@ -55,7 +55,7 @@ public final class CommandSeatBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     /** Persisted and replicated with the chair; unspecified old states select Method #2. */
-    public static final IntegerProperty FLIGHT_STYLE = IntegerProperty.create("flight_style", 1, 6);
+    public static final IntegerProperty FLIGHT_STYLE = IntegerProperty.create("flight_style", 1, 12);
 
     /** Comparison chairs keep all assist changes local, including the Method #2 comparison chair. */
     public static final BooleanProperty FLIGHT_COMPARISON = BooleanProperty.create("flight_comparison");

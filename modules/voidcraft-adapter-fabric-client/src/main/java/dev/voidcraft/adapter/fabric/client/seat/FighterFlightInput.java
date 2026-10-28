@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
 import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.seat.ComparisonSteering;
+import dev.voidcraft.client.seat.ExperimentalSteering;
 import dev.voidcraft.client.seat.FighterAssists;
 import dev.voidcraft.client.seat.FighterHandoff;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
@@ -34,9 +35,10 @@ public final class FighterFlightInput {
     private static final String CATEGORY = "key.categories.voidcraft.fighter";
     private static final FighterMouse MOUSE = new FighterMouse();
     private static final ComparisonSteering STEERING = new ComparisonSteering();
+    private static final ExperimentalSteering EXPERIMENTAL = new ExperimentalSteering();
     private static final FighterHandoff HANDOFF = new FighterHandoff();
     private static final String[] FLIGHT_KEYS = {"forward", "back", "left", "right", "up", "down",
-        "roll_left", "roll_right", "brake", "pitch_up", "pitch_down", "yaw_left", "yaw_right"};
+        "roll_left", "roll_right", "brake", "mouse_clutch", "pitch_up", "pitch_down", "yaw_left", "yaw_right"};
     private static boolean mouseMoved;
     private static PilotControlStyle style = PilotControlStyle.DIRECT_MOUSELOOK;
     private static boolean comparison;
@@ -83,6 +85,7 @@ public final class FighterFlightInput {
         key("yaw_left", GLFW.GLFW_KEY_LEFT);
         key("yaw_right", GLFW.GLFW_KEY_RIGHT);
         key("recenter", GLFW.GLFW_KEY_HOME);
+        key("mouse_clutch", GLFW.GLFW_KEY_GRAVE_ACCENT);
         key("brake", GLFW.GLFW_KEY_LEFT_CONTROL);
         key("stand", GLFW.GLFW_KEY_BACKSLASH);
         key("free_look", GLFW.GLFW_KEY_LEFT_ALT);
@@ -275,11 +278,22 @@ public final class FighterFlightInput {
         }
         FighterMouse.Axes mouse = MOUSE.consume(preferences.sensitivity());
         int roll = axis("roll_right", "roll_left");
-        ComparisonSteering.Axes rotation = flying && !looking
-                ? STEERING.sample(style, mouse, orientation(client), axis("pitch_down", "pitch_up"),
-                        axis("yaw_left", "yaw_right"), roll, stabilization())
-                : new ComparisonSteering.Axes(0, 0, flying ? roll : 0);
-        SeatCommand.Stick stick = flying ? new SeatCommand.Stick(axis("left", "right"), axis("up", "down"),
+        ComparisonSteering.Axes rotation = new ComparisonSteering.Axes(0, 0, flying ? roll : 0);
+        int left = axis("left", "right");
+        int up = axis("up", "down");
+        if (flying && !looking) {
+            if (style.id() >= 7) {
+                var axes = EXPERIMENTAL.sample(style, mouse, orientation(client), axis("yaw_left", "yaw_right"),
+                        roll, stabilization(), down("mouse_clutch"));
+                rotation = new ComparisonSteering.Axes(axes.pitch(), axes.yaw(), axes.roll());
+                left = Math.max(-127, Math.min(127, left + axes.left()));
+                up = Math.max(-127, Math.min(127, up + axes.up()));
+            } else {
+                rotation = STEERING.sample(style, mouse, orientation(client), axis("pitch_down", "pitch_up"),
+                        axis("yaw_left", "yaw_right"), roll, stabilization());
+            }
+        }
+        SeatCommand.Stick stick = flying ? new SeatCommand.Stick(left, up,
                 axis("forward", "back"), rotation.pitch(), rotation.yaw(), rotation.roll()) : SeatCommand.Stick.CENTRED;
         SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, stabilization(),
                 damping(), flying && down("brake"));
@@ -318,7 +332,12 @@ public final class FighterFlightInput {
             mouseMoved |= style != PilotControlStyle.KEYBOARD_HELM && Double.isFinite(yawDelta)
                     && Double.isFinite(pitchDelta) && (yawDelta != 0 || pitchDelta != 0);
             MOUSE.add(yawDelta, pitchDelta);
-            STEERING.mouse(style, yawDelta, pitchDelta, preferences.sensitivity(), orientation(client));
+            if (style.id() >= 7) {
+                EXPERIMENTAL.mouse(style, yawDelta, pitchDelta, preferences.sensitivity(), orientation(client),
+                        down("mouse_clutch"));
+            } else {
+                STEERING.mouse(style, yawDelta, pitchDelta, preferences.sensitivity(), orientation(client));
+            }
         }
         return true;
     }
@@ -374,6 +393,7 @@ public final class FighterFlightInput {
     private static void resetSteering() {
         MOUSE.reset();
         STEERING.reset();
+        EXPERIMENTAL.reset();
         mouseMoved = false;
     }
 
@@ -387,6 +407,12 @@ public final class FighterFlightInput {
 
     /** Display the actual chair setting without replacing the system-page number keys. */
     public static Component styleHint() {
+        if (style.id() >= 7) {
+            return Component.literal((style.id() - 6) + ": " + style.label() + "  ")
+                    .append(Component.translatable("message.voidcraft.fighter.style." + style.id(),
+                            binding("mouse_clutch"), binding("yaw_left"), binding("yaw_right"),
+                            binding("stabilization"), binding("recenter")));
+        }
         return Component.literal(style.id() + ": " + style.label() + "  ")
                 .append(Component.translatable("message.voidcraft.fighter.recenter", binding("recenter")));
     }
@@ -396,15 +422,18 @@ public final class FighterFlightInput {
     }
 
     public static java.util.Optional<org.joml.Vector3d> aimDirection() {
+        if (style == PilotControlStyle.FLICK_STEPS || style == PilotControlStyle.COURSE_CAST) {
+            return EXPERIMENTAL.aimDirection();
+        }
         return style == PilotControlStyle.AIM_FOLLOW ? STEERING.aimDirection() : java.util.Optional.empty();
     }
 
     public static double stickHorizontal() {
-        return STEERING.horizontal();
+        return style == PilotControlStyle.SPRING_STICK ? EXPERIMENTAL.horizontal() : STEERING.horizontal();
     }
 
     public static double stickVertical() {
-        return STEERING.vertical();
+        return style == PilotControlStyle.SPRING_STICK ? EXPERIMENTAL.vertical() : STEERING.vertical();
     }
 
     /** Keyboard Helm deliberately leaves the pointer free; Alt still permits ordinary free-look. */
@@ -428,6 +457,8 @@ public final class FighterFlightInput {
 
     private static Quaterniond orientation(Minecraft client) {
         if (style != PilotControlStyle.DRONE_ASSIST && style != PilotControlStyle.AIM_FOLLOW
+                && style != PilotControlStyle.BANKED_TURNS && style != PilotControlStyle.FLICK_STEPS
+                && style != PilotControlStyle.COURSE_CAST
                 || client.player == null || client.level == null) {
             return null;
         }
@@ -467,8 +498,13 @@ public final class FighterFlightInput {
 
     private static int flightKeys() {
         int mask = 0;
-        int count = style == PilotControlStyle.KEYBOARD_HELM ? FLIGHT_KEYS.length : 9;
-        for (int index = 0; index < count; index++) {
+        for (int index = 0; index < FLIGHT_KEYS.length; index++) {
+            if (index == 9 && style != PilotControlStyle.MOUSE_STRAFE && style != PilotControlStyle.COURSE_CAST
+                    || (index == 10 || index == 11) && style != PilotControlStyle.KEYBOARD_HELM
+                    || index >= 12 && style != PilotControlStyle.KEYBOARD_HELM
+                            && style != PilotControlStyle.MOUSE_YOKE) {
+                continue;
+            }
             if (down(FLIGHT_KEYS[index])) {
                 mask |= 1 << index;
             }
@@ -477,10 +513,7 @@ public final class FighterFlightInput {
     }
 
     private static boolean neutralKeys() {
-        return !down("forward") && !down("back") && !down("left") && !down("right") && !down("up")
-                && !down("down") && !down("roll_left") && !down("roll_right") && !down("brake")
-                && (style != PilotControlStyle.KEYBOARD_HELM || !down("pitch_up") && !down("pitch_down")
-                        && !down("yaw_left") && !down("yaw_right"));
+        return flightKeys() == 0;
     }
 
     private static boolean pressed(String name) {

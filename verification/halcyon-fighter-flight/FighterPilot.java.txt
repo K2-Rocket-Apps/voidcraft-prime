@@ -163,7 +163,7 @@ public final class FighterPilot {
             }
             case "computer-order" -> {
                 sendComputer(new dev.voidcraft.contract.computer.LumenRequest.Call(
-                        900002, "autopilot_order", "{\"mode\":\"" + words[2] + "\"}", 0));
+                        900000 + Integer.parseInt(seq), "autopilot_order", "{\"mode\":\"" + words[2] + "\"}", 0));
                 done(seq, "production client computer order sent: " + words[2]);
             }
             case "computer-handoff" -> {

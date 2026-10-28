@@ -71,7 +71,8 @@ public final class SeatCanopyHud {
             graphics.fill(3, height - 27, Math.min(width - 3, minecraft.font.width(style) + 9),
                     height - 15, 0xB0000000);
             graphics.drawString(minecraft.font, style, 6, height - 25, 0xFFBDEEF2);
-            if (FighterFlightInput.style() == dev.voidcraft.model.helm.PilotControlStyle.MOUSE_HELM) {
+            if (FighterFlightInput.style() == dev.voidcraft.model.helm.PilotControlStyle.MOUSE_HELM
+                    || FighterFlightInput.style() == dev.voidcraft.model.helm.PilotControlStyle.SPRING_STICK) {
                 int x = width / 2;
                 int y = height / 2;
                 graphics.renderOutline(x - 24, y - 24, 49, 49, 0x8877CEDD);

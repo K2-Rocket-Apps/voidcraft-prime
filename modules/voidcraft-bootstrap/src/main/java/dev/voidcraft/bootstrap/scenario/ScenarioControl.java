@@ -23,12 +23,12 @@ public final class ScenarioControl implements DevScenarioControl {
     @Override
     public List<String> board(String id, UUID player, int number) {
         ScenarioRun run = manager.active().orElseThrow(() -> new DevCommandException("no active scenario"));
-        if (!id.equals("halcyon-flight") || !run.definition().id().equals(id)
+        if (!(run.definition() instanceof HalcyonFlightScenario comparison) || !run.definition().id().equals(id)
                 || run.lifecycle() != ScenarioLifecycle.RUNNING || number < 1 || number > 6) {
-            throw new DevCommandException("board 1..6 requires a running halcyon-flight comparison");
+            throw new DevCommandException("board 1..6 requires the named running Halcyon flight comparison");
         }
         ScenarioContext context = run.context();
-        var style = dev.voidcraft.model.helm.PilotControlStyle.fromId(number);
+        var style = comparison.styles().get(number - 1);
         var ship = context.ship(HalcyonFlightScenario.shipName(style));
         var frame = new ScenarioReadouts(context.systems()).frame(ship)
                 .orElseThrow(() -> new DevCommandException("this ship has no readable frame"));

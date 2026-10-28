@@ -166,3 +166,12 @@ Automatic gimbal allocation remains in #439–#441 with their existing prerequis
 - **Not dockable.** She is longer than the Tender's 7 × 4 × 9 bay.
 - **Not repairable from the seat.** The pilot stands up and uses the Conduit Splicer, as any crew does.
 - **Not a fixed model.** Her machinery uses today's interim models. #445's future-ship kit may re-skin her.
+
+## Second flight comparison
+
+The original `halcyon-flight` remains available. `/voidcraftdev scenario halcyon-flight-2` adds six
+more equal Halcyons: Spring Stick, Mouse Yoke, Banked Turns, Mouse Strafe, Flick Steps and Course Cast.
+Use `/voidcraftdev scenario halcyon-flight-2 board 1` through `board 6`, then right-click the chair.
+Hold Backslash to stand before switching; `... halcyon-flight-2 stop` cleans up the set. The scenario
+manager runs one comparison at a time. [Exact behaviors and research](halcyon-flight-comparison-2.md).
+These are experiments for the owner's playtest, not a replacement for normal Method #2.

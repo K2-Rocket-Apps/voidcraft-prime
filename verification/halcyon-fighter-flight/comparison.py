@@ -38,11 +38,14 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
             pilot.input.key("Control_L", False)
         time.sleep(.3)
 
+    set_number = evidence.get("comparison_set", 1)
+    scenario = "halcyon-flight-2" if set_number == 2 else "halcyon-flight"
     hold("backslash", 1.4)
-    for number in range(1, 7):
+    for slot in range(1, 7):
+        number = slot + (set_number - 1) * 6
         prefix = "STYLE-" + str(number)
         print("COMPARISON " + prefix, flush=True)
-        console("execute as Pilot at Pilot run voidcraftdev scenario halcyon-flight board " + str(number))
+        console("execute as Pilot at Pilot run voidcraftdev scenario " + scenario + " board " + str(slot))
         time.sleep(3)
         found = pilot.act("find " + str(number))
         ship = re.search(r"Halcyon " + str(number) + r" [^\n]* assembled as [^\n]*=ship#(\d+)",
@@ -82,15 +85,33 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
             time.sleep(.5)
             evidence["keyboard_cursor_restored"] = pilot.act("status")
         else:
-            turning = pilot.start("turn 25 0 120")
-            measure_until(prefix + "-ROTATING", ship, lambda m: m[1][1] < -.05)
-            pilot.done(turning)
+            if number == 10:
+                strafing = pilot.start("turn 25 -20 80")
+                measure_until(prefix + "-MOUSE-STRAFE", ship, lambda m: math.dist(m[0], (0, 0, 0)) > 1)
+                pilot.done(strafing)
+                stop(prefix + "-STRAFE-STOPPED", ship)
+                pilot.input.key("grave", True)
+            if number == 12:
+                pilot.input.key("grave", True)
+                pilot.act("turn 120 -20 1")
+                pilot.act("frames 4")
+                beat(prefix + "-PREVIEW", ship_id=ship)
+                pilot.act("shot comparison-12-preview")
+                pilot.input.key("grave", False)
+                measure_until(prefix + "-ROTATING", ship, lambda m: m[1][1] < -.05)
+            else:
+                turning = pilot.start("turn 25 0 120")
+                measure_until(prefix + "-ROTATING", ship,
+                              lambda m: m[1][2] > .05 if number == 8 else m[1][1] < -.05)
+                pilot.done(turning)
+            if number == 10:
+                pilot.input.key("grave", False)
         pilot.act("frames 4")
         time.sleep(.3)
         beat(prefix + "-MOUSE-STOPPED", ship_id=ship)
-        if number == 5:
+        if number in (5, 11, 12):
             measure_until(prefix + "-AIM-SETTLED", ship, lambda m: max(map(abs, m[1])) < .03)
-        if number in (1, 5):
+        if number in (1, 5, 7, 11, 12):
             pilot.input.tap("Home")
         stop(prefix + "-ROTATION-STOPPED", ship)
         # Drone should correct the bank; other styles keep it. Never set a ship orientation here.
@@ -100,6 +121,13 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
         time.sleep(3)
         beat(prefix + "-BANK-RELEASED", ship_id=ship)
         stop(prefix + "-SETTLED", ship)
+        if number in (3, 5, 9, 11, 12):
+            pilot.act("computer-order hold")
+            pilot.act("frames 35")
+            beat(prefix + "-COMPUTER-HOLD", ship_id=ship)
+            stop(prefix + "-MANUAL-RETAKEN", ship)
+        if number == 7:
+            measure_until(prefix + "-SPRING-CENTERED", ship, lambda m: max(map(abs, m[1])) < .03)
         if number == 2:
             pilot.input.tap("x")
             pilot.input.tap("z")
@@ -138,7 +166,7 @@ def exercise(pilot, witness, console, beat, hold, brake, server_log, evidence):
     if "riding=true" not in evidence["comparison_reentry"]:
         raise RuntimeError("comparison re-entry failed")
     # Stop while occupied verifies normal seat removal and the boarding return snapshot.
-    console("execute as Pilot at Pilot run voidcraftdev scenario halcyon-flight stop")
+    console("execute as Pilot at Pilot run voidcraftdev scenario " + scenario + " stop")
     time.sleep(5)
     evidence["comparison_cleanup"] = pilot.act("status")
     evidence["comparison_cleanup_server"] = server_log.read_text(errors="replace")[-25000:]

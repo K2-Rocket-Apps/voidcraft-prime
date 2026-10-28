@@ -235,6 +235,7 @@ def main():
             "generate-structures=false\nspawn-protection=0\nallow-flight=true\nview-distance=6\n"
             "simulation-distance=6\nmax-players=3\nonline-mode=false\nenforce-secure-profile=false\n"
             "sync-chunk-writes=false\nenable-status=false\nserver-ip=127.0.0.1\nserver-port=" + str(port) + "\n")
+        comparison = os.environ.get("FIGHTER_FLIGHT_COMPARISON") in ("1", "2")
         server = launch(["./gradlew", "runServer", "--no-daemon", "--console=plain",
                          "-Dvoidcraft.devCommands=true", "-Dvoidcraft.bridgeDiagnostics=true",
                          "-Dvoidcraft.runHeap=" + ("2048m" if comparison else "1024m"),
@@ -254,17 +255,21 @@ def main():
         console("gamemode creative Pilot")
         console("execute as Pilot at Pilot run voidcraftdev space go")
         time.sleep(12)
-        comparison = os.environ.get("FIGHTER_FLIGHT_COMPARISON") == "1"
-        scenario = "halcyon-flight" if comparison else "solo"
+        comparison_set = int(os.environ.get("FIGHTER_FLIGHT_COMPARISON", "0"))
+        scenario = ("halcyon-flight-2" if comparison_set == 2 else "halcyon-flight") if comparison else "solo"
+        initial_style = 7 if comparison_set == 2 else 2
+        initial_find = "find " + str(initial_style) if comparison else "find"
+        EVIDENCE["comparison_set"] = comparison_set
         EVIDENCE["comparison"] = comparison
         console("execute as Pilot at Pilot run voidcraftdev scenario " + scenario)
-        assembly = "Halcyon 2 Direct Mouselook" if comparison else "Halcyon"
+        assembly = ("Halcyon 7 Spring Stick" if comparison_set == 2
+                    else "Halcyon 2 Direct Mouselook") if comparison else "Halcyon"
         wait(lambda: assembly + " assembled as " + assembly + "=ship#" in text(server_log), 240,
              "Halcyon assembled")
         wait(lambda: "Crews at stations. Phase: RUNNING" in text(server_log), 180, "scenario ready")
         EVIDENCE["fixture"] = "production " + scenario + " scenario and Halcyon fit unchanged before flight"
         time.sleep(8)
-        found = pilot.act("find 2" if comparison else "find")
+        found = pilot.act(initial_find)
         if "found ship=" not in found:
             raise RuntimeError("pilot cannot find Halcyon: " + found)
         ship = re.findall(re.escape(assembly + " assembled as " + assembly) + r"=ship#(\d+)", text(server_log))[-1]
@@ -276,7 +281,7 @@ def main():
         console("gamemode spectator Witness")
         console("execute as Pilot at Pilot run tp Witness ~25 ~10 ~25")
         time.sleep(8)
-        witness_found = witness.act("find 2" if comparison else "find")
+        witness_found = witness.act(initial_find)
         if "found ship=" not in witness_found:
             raise RuntimeError("witness cannot find Halcyon: " + witness_found)
         EVIDENCE["witness_found"] = witness_found
