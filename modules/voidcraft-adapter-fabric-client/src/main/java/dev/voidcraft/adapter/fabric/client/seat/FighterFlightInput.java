@@ -6,6 +6,8 @@ import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.seat.ComparisonSteering;
 import dev.voidcraft.client.seat.FighterAssists;
+import dev.voidcraft.client.seat.FighterHandoff;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import dev.voidcraft.model.helm.PilotControlStyle;
 import org.joml.Quaterniond;
@@ -32,6 +34,10 @@ public final class FighterFlightInput {
     private static final String CATEGORY = "key.categories.voidcraft.fighter";
     private static final FighterMouse MOUSE = new FighterMouse();
     private static final ComparisonSteering STEERING = new ComparisonSteering();
+    private static final FighterHandoff HANDOFF = new FighterHandoff();
+    private static final String[] FLIGHT_KEYS = {"forward", "back", "left", "right", "up", "down",
+        "roll_left", "roll_right", "brake", "pitch_up", "pitch_down", "yaw_left", "yaw_right"};
+    private static boolean mouseMoved;
     private static PilotControlStyle style = PilotControlStyle.DIRECT_MOUSELOOK;
     private static boolean comparison;
     private static FighterAssists assists = new FighterAssists(style, false, FighterPreferences.DEFAULT);
@@ -258,6 +264,15 @@ public final class FighterFlightInput {
             needsNeutral = false;
         }
         flying &= !needsNeutral;
+        boolean automatic = SeatHelmWords.word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_MODE).orElse(0) != 0;
+        boolean manual = HANDOFF.manual(automatic, flying ? flightKeys() : 0, flying && !looking && mouseMoved);
+        mouseMoved = false;
+        if (!manual) {
+            // Even a centred FlightStick cancels autopilot. Do not send neutral or generated correction here.
+            resetSteering();
+            last = null;
+            return;
+        }
         FighterMouse.Axes mouse = MOUSE.consume(preferences.sensitivity());
         int roll = axis("roll_right", "roll_left");
         ComparisonSteering.Axes rotation = flying && !looking
@@ -300,6 +315,8 @@ public final class FighterFlightInput {
             return true;
         }
         if (!released && !needsNeutral && SeatHelmWords.tokenHeld().orElse(0) == 1) {
+            mouseMoved |= style != PilotControlStyle.KEYBOARD_HELM && Double.isFinite(yawDelta)
+                    && Double.isFinite(pitchDelta) && (yawDelta != 0 || pitchDelta != 0);
             MOUSE.add(yawDelta, pitchDelta);
             STEERING.mouse(style, yawDelta, pitchDelta, preferences.sensitivity(), orientation(client));
         }
@@ -335,6 +352,16 @@ public final class FighterFlightInput {
         clear();
     }
 
+    /** Typed and voice orders share this boundary, before the request is placed on the connection. */
+    public static void computerOrder(String tool) {
+        if (active() && FighterHandoff.replacesFlight(tool)) {
+            HANDOFF.computerOrder(flightKeys());
+            resetSteering();
+            last = null;
+            needsNeutral = true;
+        }
+    }
+
     /** Menus may open and close within one tick; discard retained targets at the actual boundary. */
     public static void screenChanged() {
         if (active()) {
@@ -347,6 +374,7 @@ public final class FighterFlightInput {
     private static void resetSteering() {
         MOUSE.reset();
         STEERING.reset();
+        mouseMoved = false;
     }
 
     private static boolean stabilization() {
@@ -410,6 +438,7 @@ public final class FighterFlightInput {
 
     private static void clear() {
         resetSteering();
+        HANDOFF.reset();
         PRESSED.clear();
         KEYS.keySet().forEach(name -> PREVIOUS.put(name, down(name)));
         last = null;
@@ -434,6 +463,17 @@ public final class FighterFlightInput {
 
     private static int axis(String positive, String negative) {
         return (down(positive) ? 127 : 0) - (down(negative) ? 127 : 0);
+    }
+
+    private static int flightKeys() {
+        int mask = 0;
+        int count = style == PilotControlStyle.KEYBOARD_HELM ? FLIGHT_KEYS.length : 9;
+        for (int index = 0; index < count; index++) {
+            if (down(FLIGHT_KEYS[index])) {
+                mask |= 1 << index;
+            }
+        }
+        return mask;
     }
 
     private static boolean neutralKeys() {

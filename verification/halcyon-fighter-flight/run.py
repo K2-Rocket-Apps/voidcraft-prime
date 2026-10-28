@@ -237,7 +237,7 @@ def main():
             "sync-chunk-writes=false\nenable-status=false\nserver-ip=127.0.0.1\nserver-port=" + str(port) + "\n")
         server = launch(["./gradlew", "runServer", "--no-daemon", "--console=plain",
                          "-Dvoidcraft.devCommands=true", "-Dvoidcraft.bridgeDiagnostics=true",
-                         "-Dvoidcraft.runHeap=1024m",
+                         "-Dvoidcraft.runHeap=" + ("2048m" if comparison else "1024m"),
                          "-Dorg.gradle.jvmargs=-Xmx512m -Dfile.encoding=UTF-8"], server_log, stdin=True)
 
         def console(command):

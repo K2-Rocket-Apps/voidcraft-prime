@@ -72,6 +72,9 @@ final class LumenClientNetworking {
         }
         FriendlyByteBuf buf = PacketByteBufs.create();
         buf.writeByteArray(bytes);
+        if (request instanceof LumenRequest.Call call) {
+            dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput.computerOrder(call.tool());
+        }
         ClientPlayNetworking.send(LumenChannels.REQUEST, buf);
         return true;
     }
