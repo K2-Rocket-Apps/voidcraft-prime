@@ -90,7 +90,15 @@ PROPERTIES
 xvfb_pid=""
 client_pid=""
 cleanup() {
-    [ -n "${client_pid}" ] && kill -- "-${client_pid}" 2>/dev/null
+    # setsid forks, so the background pid is not the client's process group, and Loom keeps the client's arguments
+    # off its command line. Only the client's tree (its Gradle process and the game) runs on this display.
+    local pid
+    for pid in $(pgrep java; pgrep -f gradlew); do
+        if tr '\0' '\n' < "/proc/${pid}/environ" 2>/dev/null | grep -qx "DISPLAY=${display_number}"; then
+            kill "${pid}" 2>/dev/null
+        fi
+    done
+    [ -n "${client_pid}" ] && kill "${client_pid}" 2>/dev/null
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
 }
 trap cleanup EXIT
