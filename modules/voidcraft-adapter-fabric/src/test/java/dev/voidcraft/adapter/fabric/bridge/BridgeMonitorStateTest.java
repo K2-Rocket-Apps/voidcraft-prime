@@ -13,7 +13,7 @@ class BridgeMonitorStateTest {
     @Test
     void changedTelemetryIsCopiedAndCoalescedForTwentyTicks() {
         BridgeMonitorState state = new BridgeMonitorState();
-        int[] source = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
+        int[] source = new int[BridgeMonitorWords.SIZE];
         source[BridgeStationBlockEntity.IDX_PRESENT] = 1;
         source[BridgeStationBlockEntity.ENG_IDX_CEILING] = 350;
         state.observe(source, 1);
@@ -36,19 +36,19 @@ class BridgeMonitorStateTest {
     @Test
     void lostLinkAndMalformedPayloadClearThePriorInstrument() {
         BridgeMonitorState state = new BridgeMonitorState();
-        int[] live = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
+        int[] live = new int[BridgeMonitorWords.SIZE];
         live[BridgeStationBlockEntity.IDX_PRESENT] = 1;
         live[BridgeStationBlockEntity.ENG_IDX_ALARM] = 2;
         state.observe(live, 50);
         state.sent(50);
-        state.observe(new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE], 51);
+        state.observe(new int[BridgeMonitorWords.SIZE], 51);
         assertFalse(state.shouldSend(69));
         assertTrue(state.shouldSend(70));
-        assertArrayEquals(new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE], state.copy());
+        assertArrayEquals(new int[BridgeMonitorWords.SIZE], state.copy());
 
         state.accept(live, 80);
         state.accept(new int[] {1, 2}, 81);
-        assertArrayEquals(new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE], state.copy());
+        assertArrayEquals(new int[BridgeMonitorWords.SIZE], state.copy());
         assertThrows(IllegalArgumentException.class, () -> state.observe(new int[14], 90));
     }
 }

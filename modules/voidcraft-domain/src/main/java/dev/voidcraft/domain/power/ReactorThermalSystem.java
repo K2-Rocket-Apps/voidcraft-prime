@@ -211,7 +211,9 @@ public final class ReactorThermalSystem
                     result.heatRemoved(),
                     result.heatFlushed(),
                     result.alarmLevel(),
-                    result.alarmCause()));
+                    result.alarmCause(),
+                    profile,
+                    ReactorMath.coolingCapacity(before, profile)));
             journalReactorTransition(ship.ship(), node, result, published, tick);
         }
         if (flushes != null && flushes.isEmpty()) {

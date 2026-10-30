@@ -77,7 +77,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 13;
+    public static final int ENGINEERING_STATUS_SIZE = 22;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -126,6 +126,31 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_COUNT = 11;
     /** 1 when its next command goes to every reactor. */
     public static final int ENG_IDX_APPLY_ALL = 12;
+
+    /*
+     * The selected reactor's live power and thermal balance. Every word is one slot, so
+     * every one is clamped to a signed short at the source: vanilla carries a menu slot as a short
+     * on a dedicated server. Stored heat alone reads zero for a healthy reactor that cools what it
+     * makes, so the console also needs what is drawn, what is made, and what is removed.
+     */
+    /** Watts the allocation actually drew from this reactor — not {@link #ENG_IDX_CEILING}, what it may deliver. */
+    public static final int ENG_IDX_UTILIZED = 13;
+    /** The generator's declared capacity in watts. */
+    public static final int ENG_IDX_DECLARED = 14;
+    /** Heat generated this tick. */
+    public static final int ENG_IDX_HEAT_IN = 15;
+    /** Heat the cooling loop removed this tick. */
+    public static final int ENG_IDX_HEAT_REMOVED = 16;
+    /** The most heat this tick's cooling could have removed, given its coolant and cooling damage. */
+    public static final int ENG_IDX_COOLING_CAPACITY = 17;
+    /** Cooling-path damage, 0 intact through 1000 severed. */
+    public static final int ENG_IDX_COOLING_DAMAGE_PERMILLE = 18;
+    /** Where the warning alarm sits on the {@link #ENG_IDX_HEAT_PERMILLE} scale. */
+    public static final int ENG_IDX_HEAT_WARNING_PERMILLE = 19;
+    /** Where the critical (auto-scram) alarm sits on that scale. */
+    public static final int ENG_IDX_HEAT_CRITICAL_PERMILLE = 20;
+    /** The {@code ReactorAlarmCause} ordinal behind the alarm. */
+    public static final int ENG_IDX_ALARM_CAUSE = 21;
 
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;
@@ -670,7 +695,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < ENG_IDX_SELECTED; index++) {
+        for (int index = 0; index < ENGINEERING_STATUS_SIZE; index++) {
+            // The three selection words are this console's own, written below, never the source's.
+            if (index == ENG_IDX_SELECTED || index == ENG_IDX_COUNT || index == ENG_IDX_APPLY_ALL) {
+                continue;
+            }
             target.set(index, index < values.length ? values[index] : 0);
         }
         target.set(ENG_IDX_SELECTED, sel.index(reactors));

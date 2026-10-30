@@ -285,6 +285,26 @@ public final class ReactorMath {
         return Math.max(requested, ceiling - profile.rampDownWattsPerTick());
     }
 
+    /**
+     * The most heat one tick's cooling can remove from a reactor in {@code state}: the profile's
+     * active cooling scaled down by cooling-path damage while coolant remains, never less than the
+     * passive floor.
+     *
+     * <p>This is the very term {@link #tick} takes {@code removed} against, exposed so a console
+     * can set what cooling <em>could</em> remove beside what it <em>did</em> remove
+     * ({@link ReactorTick#heatRemoved()} is capped by the heat actually present). It changes no
+     * rate; it only names the existing one.
+     *
+     * @param state the reactor's state at the start of a tick
+     * @param profile the reactor's tuning profile
+     * @return the effective cooling capacity for that tick, in heat units
+     */
+    public static int coolingCapacity(ReactorState state, ReactorProfile profile) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(profile, "profile");
+        return removalCapacity(state, profile);
+    }
+
     private static int removalCapacity(ReactorState state, ReactorProfile profile) {
         int active = state.coolant() > 0
                 ? Math.toIntExact((long) profile.coolingRemovalPerTick()

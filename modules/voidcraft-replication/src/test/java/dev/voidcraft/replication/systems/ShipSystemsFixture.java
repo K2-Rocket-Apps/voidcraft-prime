@@ -25,6 +25,7 @@ import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -137,7 +138,7 @@ final class ShipSystemsFixture {
         ShipHandle discovered = new ShipHandle(ship, untracked.epoch().next());
         ShipHandle active = new ShipHandle(ship, discovered.epoch().next());
         for (var listener : List.<java.util.function.Consumer<ShipLifecycleTransition>>of(
-                power::onLifecycleTransition, allocation::onLifecycleTransition)) {
+                power::onLifecycleTransition, allocation::onLifecycleTransition, reactors::onLifecycleTransition)) {
             listener.accept(new ShipLifecycleTransition(
                     untracked, discovered, ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED,
                     LifecycleReason.APPEARED_IN_LOADED_SET, stamp()));
@@ -153,6 +154,25 @@ final class ShipSystemsFixture {
                 ship, type, new ComponentPlacement(cell, UP), new ComponentHealth(100, 100),
                 ComponentOperatingState.OPERATIONAL, Optional.of(new PowerLinkExtension(type, declared, 16, true)),
                 ComponentCause.FIXTURE, stamp()).orElseThrow();
+    }
+
+    /** A component of an explicit class, as the graded power blocks author them. */
+    ComponentRecord registerGraded(
+            ShipKey ship, ComponentTypeId type, ComponentGrade grade, BlockCell cell, int declared) {
+        return components.registerGraded(
+                ship, type, grade, new ComponentPlacement(cell, UP), grade.freshHealth(),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(type, declared, declared, true)),
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+    }
+
+    /** One P5 tick for a ship: the topology converges, the allocator solves, the reactors step and commit. */
+    void tickPower(ShipKey ship) {
+        solvePower(ship);
+        ShipHandle handle = new ShipHandle(ship, power.scheduler().epoch(ship));
+        TickStamp stamp = stamp();
+        reactors.step(handle, stamp);
+        reactors.commitQueued(handle, stamp);
     }
 
     ComponentRecord hurt(ComponentRecord record, int health, ComponentOperatingState state) {
