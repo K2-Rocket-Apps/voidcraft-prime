@@ -10,6 +10,7 @@ import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.client.bridge.EngineeringConsoleLayout;
+import dev.voidcraft.client.bridge.EngineeringReactorReadout;
 import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,13 +57,21 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
     private static final int PANEL_BORDER = 0xFFFF8C28;
     private static final int HEADING_COLOR = 0xFFFFD080;
-    private static final int HEAT_WARNING_PERMILLE = 700;
-    private static final int HEAT_CRITICAL_PERMILLE = 1000;
+    /** The mode line, under the title. */
+    private static final int MODE_Y = 20;
     /** The ring gauges' centre row and radius, relative to the panel's top, above the reactor keys. */
-    private static final int GAUGE_Y = 64;
+    private static final int GAUGE_Y = 54;
     private static final int GAUGE_RADIUS = 15;
-    /** The status pills' first row, under the gauges' names. */
-    private static final int PILLS_Y = 96;
+    /** The two rings' centres, from the column's left edge, and where the power rows start beside them. */
+    private static final int HEAT_GAUGE_X = 24;
+    private static final int COOLANT_GAUGE_X = 76;
+    private static final int SIDE_X = 104;
+    /** The four power rows' first row and pitch, beside the rings. */
+    private static final int POWER_ROWS_Y = GAUGE_Y - 19;
+    private static final int POWER_ROW_PITCH = 11;
+    /** The reactor status pills' first row, under the gauges' names, and their pitch. */
+    private static final int PILLS_Y = 88;
+    private static final int PILL_PITCH = 12;
 
     private static final String[] MODE_KEYS = {
         "voidcraft.engineering.mode.running",
@@ -76,6 +85,17 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         "voidcraft.engineering.alarm.warning",
         "voidcraft.engineering.alarm.critical",
         "voidcraft.engineering.alarm.damaging",
+    };
+    /** One key per {@code ReactorAlarmCause}, in ordinal order. */
+    private static final String[] CAUSE_KEYS = {
+        "voidcraft.engineering.alarm.cause.thermal_damage",
+        "voidcraft.engineering.alarm.cause.thermal_critical",
+        "voidcraft.engineering.alarm.cause.thermal_warning",
+        "voidcraft.engineering.alarm.cause.scrammed",
+        "voidcraft.engineering.alarm.cause.restarting",
+        "voidcraft.engineering.alarm.cause.coolant_exhausted",
+        "voidcraft.engineering.alarm.cause.cooling_degraded",
+        "voidcraft.engineering.alarm.cause.none",
     };
     private static final String[] ALERT_KEYS = {
         "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
@@ -197,50 +217,51 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             return;
         }
 
-        int mode = menu.status(BridgeStationBlockEntity.ENG_IDX_MODE);
-        int ceiling = menu.status(BridgeStationBlockEntity.ENG_IDX_CEILING);
-        int target = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
-        int heatPermille = menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_PERMILLE);
-        int coolantPermille = menu.status(BridgeStationBlockEntity.ENG_IDX_COOLANT_PERMILLE);
-        int alarm = menu.status(BridgeStationBlockEntity.ENG_IDX_ALARM);
+        EngineeringReactorReadout reading = reading();
         int shipAlert = menu.status(BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT);
         boolean overloaded = menu.status(BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED) != 0;
         int trips = menu.status(BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS);
 
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ConsoleChrome.fit(font, modeLine(mode), barWidth),
-                left, topPos + 24);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                ConsoleChrome.fit(font, modeLine(reading.modeOrdinal()), barWidth), left, topPos + MODE_Y);
 
         HoloChrome.band(graphics, left, topPos + GAUGE_Y - 23, barWidth, 2 * 23 + 10, PANEL_BORDER);
-        // The reactor's two quantities as ring gauges: heat banded by severity, coolant a plain quantity.
-        ConsoleState heatState = ConsoleBar.stateFor(heatPermille, HEAT_WARNING_PERMILLE, HEAT_CRITICAL_PERMILLE);
+        // The reactor's two stocks as ring gauges: stored heat banded where this reactor's own alarms sit
+        // (the server sends them, because they differ by class), coolant a plain quantity. Stored heat is
+        // not output: a healthy reactor that cools what it makes reads 0%, so what is drawn, made and
+        // removed is read out beside and below it.
+        ConsoleState heatState = reading.heatState();
         Component heatLabel = heatState == ConsoleState.NORMAL || !accessibility.colorSafePalette()
                 ? Component.translatable("voidcraft.engineering.heat")
                 : Component.translatable("voidcraft.engineering.heat").copy().append(" ")
                         .append(Component.translatable(ConsolePalette.cueKey(heatState)));
-        gauge(graphics, left + 24, heatPermille, ConsolePalette.stateArgb(heatState, accessibility), heatLabel);
-        gauge(graphics, left + 76, coolantPermille, ConsolePalette.INFO_FILL,
+        gauge(graphics, left + HEAT_GAUGE_X, reading.heatPermille(),
+                ConsolePalette.stateArgb(heatState, accessibility), heatLabel);
+        gauge(graphics, left + COOLANT_GAUGE_X, reading.coolantPermille(), ConsolePalette.INFO_FILL,
                 Component.translatable("voidcraft.engineering.coolant"));
-        // Beside the rings, the output and the target as read-outs of their own.
-        int sideX = left + 104;
-        int sideWidth = barWidth - 104;
-        readout(graphics, sideX, topPos + GAUGE_Y - 20, sideWidth, "voidcraft.engineering.output",
-                Component.translatable("voidcraft.engineering.watts", ceiling));
-        readout(graphics, sideX, topPos + GAUGE_Y + 2, sideWidth, "voidcraft.engineering.target",
-                target < 0 ? Component.translatable("voidcraft.engineering.target_auto")
-                        : Component.translatable("voidcraft.engineering.watts", target));
+        // Beside the rings, four read-outs that keep apart what a reactor is drawing (output), may
+        // deliver (ceiling), was told to deliver (target) and is rated for.
+        int sideX = left + SIDE_X;
+        int sideWidth = barWidth - SIDE_X;
+        int rowY = topPos + POWER_ROWS_Y;
+        row(graphics, sideX, rowY, sideWidth, "voidcraft.engineering.output", watts(reading.utilizedWatts()));
+        row(graphics, sideX, rowY + POWER_ROW_PITCH, sideWidth, "voidcraft.engineering.ceiling",
+                watts(reading.ceilingWatts()));
+        row(graphics, sideX, rowY + 2 * POWER_ROW_PITCH, sideWidth, "voidcraft.engineering.target",
+                reading.targetWatts() < 0 ? Component.translatable("voidcraft.engineering.target_auto")
+                        : watts(reading.targetWatts()));
+        row(graphics, sideX, rowY + 3 * POWER_ROW_PITCH, sideWidth, "voidcraft.engineering.declared",
+                watts(reading.declaredWatts()));
 
-        int alarmColor = alarm >= 2
-                ? ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility)
-                : alarm == 1 ? ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility)
-                : ConsolePalette.stateArgb(ConsoleState.NORMAL, accessibility);
-        HoloChrome.pill(graphics, font, left, topPos + PILLS_Y, barWidth, alarmLine(alarm), alarmColor);
-        int networkColor = overloaded
-                ? ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility)
-                : ConsolePalette.stateArgb(ConsoleState.NORMAL, accessibility);
-        HoloChrome.pill(graphics, font, left, topPos + PILLS_Y + 13, barWidth, networkLine(overloaded, trips),
-                networkColor);
-        HoloChrome.pill(graphics, font, left, topPos + PILLS_Y + 26, barWidth, shipConditionLine(shipAlert),
-                AlertPalette.levelArgb(shipAlert, accessibility));
+        int pillY = topPos + PILLS_Y;
+        HoloChrome.pill(graphics, font, left, pillY, barWidth, alarmLine(reading), stateColor(reading.alarmState()));
+        HoloChrome.pill(graphics, font, left, pillY + PILL_PITCH, barWidth, balanceLine(reading),
+                stateColor(reading.balanceState()));
+        HoloChrome.pill(graphics, font, left, pillY + 2 * PILL_PITCH, barWidth,
+                Component.translatable("voidcraft.engineering.heat_flow", reading.heatIn(), reading.heatRemoved()),
+                stateColor(reading.balanceState()));
+        HoloChrome.pill(graphics, font, left, pillY + 3 * PILL_PITCH, barWidth, marginLine(reading),
+                stateColor(reading.marginState()));
 
         int right = leftPos + EngineeringConsoleLayout.RIGHT_X;
         EngineeringConsoleLayout.AllocationRow lastRow = layout.allocationRows().get(ShieldRegion.values().length - 1);
@@ -260,17 +281,51 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                     Component.translatable(keyOf("voidcraft.shields.region", region.name())),
                     leftPos + row.labelX(), textY);
         }
+        // Under the shield card, the ship-wide readings that are not this reactor's own.
+        int sidePillY = topPos + lastRow.top() + EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT + 8;
+        HoloChrome.pill(graphics, font, right, sidePillY, EngineeringConsoleLayout.RIGHT_WIDTH,
+                networkLine(overloaded, trips), stateColor(overloaded ? ConsoleState.CRITICAL : ConsoleState.NORMAL));
+        HoloChrome.pill(graphics, font, right, sidePillY + PILL_PITCH, EngineeringConsoleLayout.RIGHT_WIDTH,
+                shipConditionLine(shipAlert), AlertPalette.levelArgb(shipAlert, accessibility));
     }
 
-    /** A small read-out: its name over its value, with a lit rule between. */
-    private void readout(GuiGraphics graphics, int x, int y, int width, String labelKey, Component value) {
+    /** One power row: its name at the left, its value at the right, a faint rule under it. */
+    private void row(GuiGraphics graphics, int x, int y, int width, String labelKey, Component value) {
+        Component fittedValue = ConsoleChrome.fit(font, value, width);
+        int valueWidth = font.width(fittedValue);
         ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT,
-                ConsoleChrome.fit(font, Component.translatable(labelKey), width), x, y);
-        graphics.fill(x, y + 9, x + width, y + 10, HoloChrome.argb(0x70, PANEL_BORDER));
-        graphics.fill(x, y + 9, x + 6, y + 10, PANEL_BORDER);
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ConsoleChrome.fit(font, value, width), x, y + 12);
+                ConsoleChrome.fit(font, Component.translatable(labelKey), width - valueWidth - 3), x, y);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, fittedValue, x + width - valueWidth, y);
+        graphics.fill(x, y + 9, x + width, y + 10, HoloChrome.argb(0x40, PANEL_BORDER));
     }
 
+    /** The selected reactor as the server's synced status reports it, never as this screen remembers it. */
+    private EngineeringReactorReadout reading() {
+        return new EngineeringReactorReadout(
+                menu.status(BridgeStationBlockEntity.ENG_IDX_MODE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_UTILIZED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_CEILING),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_DECLARED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_PERMILLE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_COOLANT_PERMILLE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_IN),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_REMOVED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_COOLING_CAPACITY),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_COOLING_DAMAGE_PERMILLE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_ALARM),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE));
+    }
+
+    private static Component watts(int watts) {
+        return Component.translatable("voidcraft.engineering.watts", watts);
+    }
+
+    private int stateColor(ConsoleState state) {
+        return ConsolePalette.stateArgb(state, AccessibilityHolder.get());
+    }
     /** One ring gauge on the gauge row, its percentage in its middle and its name under it. */
     private void gauge(GuiGraphics graphics, int centreX, int permille, int colorArgb, Component label) {
         int centreY = topPos + GAUGE_Y;
@@ -318,12 +373,40 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 Component.translatable("voidcraft.engineering.mode"), value);
     }
 
-    private static Component alarmLine(int alarm) {
-        Component value = Component.translatable(ALARM_KEYS[Math.min(alarm, ALARM_KEYS.length - 1)]);
-        return Component.translatable("voidcraft.console.label_value",
+    private static Component alarmLine(EngineeringReactorReadout reading) {
+        Component value = Component.translatable(ALARM_KEYS[Math.min(reading.alarmLevel(), ALARM_KEYS.length - 1)]);
+        Component line = Component.translatable("voidcraft.console.label_value",
                 Component.translatable("voidcraft.engineering.alarm"), value);
+        if (!reading.hasAlarmCause()) {
+            return line;
+        }
+        return Component.translatable("voidcraft.engineering.alarm_with_cause", line,
+                Component.translatable(CAUSE_KEYS[Math.min(reading.alarmCauseOrdinal(), CAUSE_KEYS.length - 1)]));
     }
 
+    /**
+     * Whether heat is being made and cooled as fast as it comes — which stored heat alone cannot say.
+     * Heat made against heat removed is what the reactor is doing; the percentage is what it has kept.
+     */
+    private static Component balanceLine(EngineeringReactorReadout reading) {
+        int stored = reading.heatPermille() / 10;
+        return switch (reading.heatBalance()) {
+            case NO_HEAT -> Component.translatable("voidcraft.engineering.balance.no_heat");
+            case COOLED_AS_MADE -> Component.translatable("voidcraft.engineering.balance.cooled_as_made");
+            case STORING -> Component.translatable("voidcraft.engineering.balance.storing", stored);
+            case DRAINING -> Component.translatable("voidcraft.engineering.balance.draining", stored);
+            case HOLDING -> Component.translatable("voidcraft.engineering.balance.holding", stored);
+        };
+    }
+
+    /** What cooling could remove against what the reactor makes: spare when positive, short when not. */
+    private static Component marginLine(EngineeringReactorReadout reading) {
+        int margin = reading.coolingMargin();
+        Component signed = Component.translatable(
+                margin < 0 ? "voidcraft.engineering.margin.short" : "voidcraft.engineering.margin.spare",
+                Math.abs(margin));
+        return Component.translatable("voidcraft.engineering.cooling_margin", reading.coolingCapacity(), signed);
+    }
     private static Component networkLine(boolean overloaded, int trips) {
         Component networkValue = Component.translatable(
                 overloaded ? "voidcraft.engineering.network.overloaded" : "voidcraft.engineering.network.nominal");
@@ -343,5 +426,69 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawReactorTooltip(graphics, mouseX, mouseY);
+    }
+
+    /**
+     * Explains a reading where the pointer rests on it, so the panel itself stays uncrowded: the heat
+     * ring and the heat lines under it say what stored heat is and where its alarms sit, the coolant ring
+     * its loop, and the power rows what each of the four watt figures means.
+     */
+    private void drawReactorTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) == 0) {
+            return;
+        }
+        int left = leftPos + EngineeringConsoleLayout.LEFT_X;
+        int gaugeY = topPos + GAUGE_Y;
+        int reach = GAUGE_RADIUS + 7;
+        EngineeringReactorReadout reading = reading();
+        List<Component> lines = new ArrayList<>();
+        if (within(mouseX, mouseY, left + HEAT_GAUGE_X, gaugeY, reach)
+                || inside(mouseX, mouseY, left, topPos + PILLS_Y + PILL_PITCH,
+                        EngineeringConsoleLayout.LEFT_WIDTH, 3 * PILL_PITCH - 1)) {
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.heat.stored",
+                    reading.heatPermille() / 10));
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.heat.thresholds",
+                    reading.heatWarningPermille() / 10, reading.heatCriticalPermille() / 10));
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.heat.flow",
+                    reading.heatIn(), reading.heatRemoved()));
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.cooling.capacity",
+                    reading.coolingCapacity()));
+            if (reading.coolingDamagePermille() > 0) {
+                lines.add(Component.translatable("voidcraft.engineering.tooltip.cooling.damage",
+                        reading.coolingDamagePermille() / 10));
+            }
+            if (reading.coolingDeficit() && reading.heatIn() > 0) {
+                lines.add(Component.translatable("voidcraft.engineering.tooltip.cooling.deficit"));
+            }
+            if (reading.producingWithNoStoredHeat()) {
+                lines.add(Component.translatable("voidcraft.engineering.tooltip.heat.zero"));
+            }
+        } else if (within(mouseX, mouseY, left + COOLANT_GAUGE_X, gaugeY, reach)) {
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.coolant",
+                    reading.coolantPermille() / 10));
+            if (reading.coolingDamagePermille() > 0) {
+                lines.add(Component.translatable("voidcraft.engineering.tooltip.cooling.damage",
+                        reading.coolingDamagePermille() / 10));
+            }
+        } else if (inside(mouseX, mouseY, left + SIDE_X, topPos + POWER_ROWS_Y,
+                EngineeringConsoleLayout.LEFT_WIDTH - SIDE_X, 4 * POWER_ROW_PITCH)) {
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.output"));
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.ceiling"));
+            lines.add(Component.translatable("voidcraft.engineering.tooltip.declared"));
+        }
+        if (!lines.isEmpty()) {
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+        }
+    }
+
+    private static boolean within(int x, int y, int centreX, int centreY, int radius) {
+        int dx = x - centreX;
+        int dy = y - centreY;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    private static boolean inside(int x, int y, int left, int top, int width, int height) {
+        return x >= left && x < left + width && y >= top && y < top + height;
     }
 }

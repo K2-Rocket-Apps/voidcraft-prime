@@ -17,6 +17,7 @@ import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorState;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.presentation.EmissiveProjectionBudget.CellWrite;
 import dev.voidcraft.model.ship.ShipKey;
@@ -151,7 +152,8 @@ class BlockAppearancePlanTest {
         ReactorState state = new ReactorState(
                 ReactorMode.RUNNING, 100, ReactorState.TARGET_AUTO, heat, 10, 0, 0, 0);
         ReactorStatus status = new ReactorStatus(
-                REACTOR, state, 100, 40, 40, 1, 1, 0, alarm, ReactorAlarmCause.NONE);
+                REACTOR, state, 100, 40, 40, 1, 1, 0, alarm, ReactorAlarmCause.NONE,
+                ReactorTuning.defaults().auxiliary(), 4);
         NetworkLoadStatus network = new NetworkLoadStatus(NET, load, rating, true, load > rating, 0);
         return new ReactorThermalView(SHIP, Map.of(REACTOR, status), Map.of(NET, network), 0);
     }

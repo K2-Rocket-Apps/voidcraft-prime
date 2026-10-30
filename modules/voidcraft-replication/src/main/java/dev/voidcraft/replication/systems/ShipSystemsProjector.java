@@ -24,7 +24,6 @@ import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
-import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
@@ -287,11 +286,8 @@ public final class ShipSystemsProjector {
                 omitted++;
                 continue;
             }
-            ReactorProfile profile = sources.reactors().tuning().profileFor(status.declaredCapacityWatts());
-            long heat = profile.damageHeat() > 0
-                    ? Math.min(ShipSystemsProjection.MAXIMUM_HEAT_PERMILLE,
-                            (long) status.state().heat() * ShipSystemsProjection.FULL_PERMILLE / profile.damageHeat())
-                    : 0L;
+            // The profile the thermal step ran, chosen by declared capacity and component class.
+            long heat = status.heatPermille(ShipSystemsProjection.MAXIMUM_HEAT_PERMILLE);
             int ceiling = status.state().ceilingWatts();
             rows.add(new SystemsReactorRow(
                     record.orElseThrow().placement().cell(),

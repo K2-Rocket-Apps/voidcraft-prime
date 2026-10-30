@@ -4,7 +4,6 @@ import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.power.ReactorShipProjection;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.model.power.NetworkLoadStatus;
-import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.ship.ShipKey;
@@ -48,18 +47,9 @@ public final class ReactorProjector {
         for (ReactorStatus status : view.reactors().values()) {
             output = Math.addExact(output, status.state().ceilingWatts());
             declared = Math.addExact(declared, status.declaredCapacityWatts());
-            ReactorProfile profile = system.tuning()
-                    .profileFor(status.declaredCapacityWatts());
-            if (profile.damageHeat() > 0) {
-                hottest = (int) Math.max(
-                        hottest, Math.min(1_000L,
-                                (long) status.state().heat() * 1_000 / profile.damageHeat()));
-            }
-            if (profile.coolantMax() > 0) {
-                lowestCoolant = (int) Math.min(
-                        lowestCoolant,
-                        (long) status.state().coolant() * 1_000 / profile.coolantMax());
-            }
+            // The profile the thermal step ran, chosen by declared capacity and component class.
+            hottest = Math.max(hottest, status.heatPermille(1_000));
+            lowestCoolant = Math.min(lowestCoolant, status.coolantPermille());
         }
         if (view.reactors().isEmpty()) {
             lowestCoolant = 0;
