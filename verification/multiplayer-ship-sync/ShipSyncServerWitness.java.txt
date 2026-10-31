@@ -13,8 +13,7 @@ import org.apache.logging.log4j.core.config.Configurator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.ServerShip;
-import org.valkyrienskies.core.api.world.ServerShipWorld;
-import org.valkyrienskies.mod.api.ValkyrienSkies;
+import org.valkyrienskies.core.internal.world.VsiServerShipWorld;
 import org.valkyrienskies.mod.common.VSGameUtilsKt;
 import org.valkyrienskies.mod.common.util.MinecraftPlayer;
 
@@ -32,6 +31,7 @@ public final class ShipSyncServerWitness {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
     private static int ticks;
+    private static boolean warned;
 
     private ShipSyncServerWitness() {
     }
@@ -46,7 +46,8 @@ public final class ShipSyncServerWitness {
         if (++ticks % 20 != 0) {
             return;
         }
-        ServerShipWorld world = ValkyrienSkies.api().getServerShipWorld(server);
+        // The core world itself, not the API wrapper: only the core world keeps the tracking map.
+        VsiServerShipWorld world = VSGameUtilsKt.getShipObjectWorld(server);
         if (world == null) {
             return;
         }
@@ -78,15 +79,23 @@ public final class ShipSyncServerWitness {
         }
     }
 
-    private static Map<?, ?> trackedMap(ServerShipWorld world) {
+    private static Map<?, ?> trackedMap(VsiServerShipWorld world) {
         try {
-            for (Method method : world.getClass().getMethods()) {
-                if (method.getParameterCount() == 0 && Map.class.isAssignableFrom(method.getReturnType())
-                        && method.getName().equals("d")) {
-                    return (Map<?, ?>) method.invoke(world);
-                }
+            // playersToTrackedShips: Et.d() in the pinned 2.4.11 core, the only no-argument d() returning a map.
+            Method method = world.getClass().getMethod("d");
+            if (Map.class.isAssignableFrom(method.getReturnType())) {
+                return (Map<?, ?>) method.invoke(world);
+            }
+            if (!warned) {
+                warned = true;
+                LOGGER.warn("SHIPSYNC-SERVER {}.d() returns {}, not the tracking map", world.getClass().getName(),
+                        method.getReturnType().getName());
             }
         } catch (ReflectiveOperationException failed) {
+            if (warned) {
+                return null;
+            }
+            warned = true;
             LOGGER.warn("SHIPSYNC-SERVER cannot read tracked ships: {}", failed.toString());
         }
         return null;
