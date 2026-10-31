@@ -13,7 +13,7 @@ respawn in the overworld and a `/tp` back to the host:
 
 ```
 java.lang.IllegalArgumentException: Received ship create packet for already loaded ship?!
-Received ship data delta for ship with unknown ID!   (hundreds of times, until he reconnected)
+Received ship data delta for ship with unknown ID!   (hundreds of times, until they reconnected)
 ```
 
 Both clients also logged `Removing ship id:N failed because it couldn't be found`, at the moment ships were despawned
