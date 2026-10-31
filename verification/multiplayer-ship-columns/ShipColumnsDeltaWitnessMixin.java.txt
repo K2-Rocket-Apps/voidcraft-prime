@@ -34,6 +34,11 @@ public abstract class ShipColumnsDeltaWitnessMixin {
     @Shadow(remap = false)
     public Iterable<? extends VsiPlayer> d;
 
+    @Shadow(remap = false)
+    public org.valkyrienskies.core.impl.shadow.CR e;
+
+    private static String voidcraft$lastWatching = "";
+
     private static String voidcraft$name(VsiPlayer player) {
         if (player instanceof MinecraftPlayer wrapper && wrapper.getPlayerEntityReference().get() != null) {
             return wrapper.getPlayerEntityReference().get().getGameProfile().getName();
@@ -45,6 +50,31 @@ public abstract class ShipColumnsDeltaWitnessMixin {
     private void voidcraft$begin(CallbackInfo callback) {
         VOIDCRAFT$SENT.clear();
         VOIDCRAFT$SHIPS.clear();
+        // What the pass will read: per player, the ships VS records the player as watching chunks of (CR.a), and the
+        // ships newly watched this tick (CR.b), which a pass leaves out because their create carries them whole.
+        StringBuilder watching = new StringBuilder();
+        if (d != null && e != null) {
+            for (VsiPlayer player : d) {
+                watching.append(voidcraft$name(player)).append("{watching=");
+                java.util.Map<?, ?> ships = (java.util.Map<?, ?>) e.a.get(player);
+                java.util.List<String> entries = new ArrayList<>();
+                if (ships != null) {
+                    for (java.util.Map.Entry<?, ?> entry : ships.entrySet()) {
+                        entries.add(((org.valkyrienskies.core.api.ships.Ship) entry.getKey()).getId() + ":"
+                                + ((java.util.Collection<?>) entry.getValue()).size() + "ch");
+                    }
+                }
+                java.util.Collections.sort(entries);
+                watching.append(entries);
+                java.util.Set<?> fresh = (java.util.Set<?>) e.b.get(player);
+                watching.append(" new=").append(fresh == null ? 0 : fresh.size()).append("} ");
+            }
+        }
+        String now = watching.toString().trim();
+        if (!now.equals(voidcraft$lastWatching)) {
+            voidcraft$lastWatching = now;
+            VOIDCRAFT$LOGGER.info("SHIPCOLS-WATCHING call={} {}", voidcraft$calls, now);
+        }
     }
 
     @WrapOperation(method = "h", remap = false, at = @At(value = "INVOKE", remap = false,

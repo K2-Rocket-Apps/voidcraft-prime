@@ -281,8 +281,9 @@ else:
 print("%.1f %.1f %.1f %.1f %.1f %.1f" % (p + tuple(c)))
 ' "${line}")"
     read -r px py pz cx cy cz <<< "${vantage}"
+    # Three blocks apart, so neither camera is inside the other player.
     send "tp ${name_a} ${px} ${py} ${pz}"
-    send "tp ${name_b} ${px} ${py} ${pz}"
+    send "tp ${name_b} ${px} ${py} $(python3 -I -c "print(${pz} + 3)")"
     sleep 6
     shot_sequence=$((shot_sequence + 1))
     local who

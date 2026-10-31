@@ -71,7 +71,17 @@ public final class ShipColumnsClientWitness {
         }
         for (ClientShip ship : world.getAllShips()) {
             ShipColumnsCensus census = ShipColumnsCensus.of(client.level, ship);
-            LOGGER.info("SHIPCOLS-CLIENT t={} player={} {}", ticks, name, census.line());
+            // On the host: is this client's ship state the integrated server's own object, shared in one JVM?
+            String shared = "";
+            var integrated = client.getSingleplayerServer();
+            if (integrated != null) {
+                var serverWorld = ((org.valkyrienskies.mod.common.IShipObjectWorldServerProvider) integrated)
+                        .getShipObjectWorld();
+                var serverShip = serverWorld == null ? null : serverWorld.getAllShips().getById(ship.getId());
+                shared = serverShip == null ? " sharedActiveSet=noServerShip"
+                        : " sharedActiveSet=" + (serverShip.getActiveChunksSet() == ship.getActiveChunksSet());
+            }
+            LOGGER.info("SHIPCOLS-CLIENT t={} player={} {}{}", ticks, name, census.line(), shared);
             if (!census.columns().equals(lastColumns.put(ship.getId(), census.columns()))) {
                 LOGGER.info("SHIPCOLS-CLIENT-COLUMNS t={} player={} ship={} columns={}", ticks, name, ship.getId(),
                         census.columns());
