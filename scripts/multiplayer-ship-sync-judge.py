@@ -160,6 +160,11 @@ def main():
         check(witness_counts[name] > 0, f"{name}'s client witness reported", f"{witness_counts[name]} lines")
     check(any(SERVER_LINE.search(line) for line in server), "the server witness reported")
     check(bool(order), "the run reached at least one check", ", ".join(order))
+    # A run with no ships proves nothing: every comparison would hold trivially.
+    for name in names:
+        spawned = client_at_check[name].get("spawn")
+        check(spawned is not None and len(spawned[1]) >= 2, f"{name}'s client held the spawned ships at the spawn check",
+              f"{sorted(spawned[1]) if spawned else 'no report'}")
 
     for label in order:
         for name in names:

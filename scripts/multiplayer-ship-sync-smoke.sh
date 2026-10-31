@@ -231,7 +231,8 @@ start_client() {
     echo "CLIENT-START ${who} $(date +%s)" >> "${log}"
     local client_offset
     client_offset="$(wc -l < "${log}")"
-    DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain \
+    # The flag reaches the client's JVM, and with it the integrated server a host runs (gradle/runtime-checks.gradle).
+    DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain -Dvoidcraft.devCommands=true \
         --args="--gameDir ${repository_root}/${dir} --width 854 --height 480 --username ${name} ${join}" \
         >> "${log}" 2>&1 < /dev/null &
     local pid=$!
