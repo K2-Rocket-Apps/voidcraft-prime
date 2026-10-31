@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.mixin;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.netty.buffer.ByteBuf;
@@ -30,6 +31,32 @@ public abstract class ShipColumnsDeltaWitnessMixin {
     private static final List<String> VOIDCRAFT$SENT = new ArrayList<>();
     private static final List<String> VOIDCRAFT$SHIPS = new ArrayList<>();
     private static long voidcraft$calls;
+    private static long voidcraft$sends;
+    private static int voidcraft$failures;
+
+    /** The whole pass: counted, its players logged every 200 calls, and any exception logged before it propagates. */
+    @WrapMethod(method = "h", remap = false)
+    private void voidcraft$wholePass(Operation<Void> original) {
+        if (voidcraft$calls % 200 == 0) {
+            List<String> order = new ArrayList<>();
+            if (d != null) {
+                for (VsiPlayer player : d) {
+                    order.add(voidcraft$name(player));
+                }
+            }
+            VOIDCRAFT$LOGGER.info("SHIPCOLS-PASS call={} players={}", voidcraft$calls, order);
+        }
+        try {
+            original.call();
+        } catch (Throwable failure) {
+            if (voidcraft$failures++ < 20) {
+                VOIDCRAFT$LOGGER.error("SHIPCOLS-PASS-FAILED call={} sent so far={}", voidcraft$calls, VOIDCRAFT$SENT,
+                        failure);
+            }
+            voidcraft$calls++;
+            throw failure;
+        }
+    }
 
     @Shadow(remap = false)
     public Iterable<? extends VsiPlayer> d;
@@ -95,6 +122,10 @@ public abstract class ShipColumnsDeltaWitnessMixin {
             Operation<Void> original) {
         VOIDCRAFT$SENT.add(voidcraft$name(player) + "{" + String.join(",", VOIDCRAFT$SHIPS) + " total="
                 + deltas.readableBytes() + "B}");
+        if (voidcraft$sends++ < 400 || voidcraft$sends % 200 == 0) {
+            VOIDCRAFT$LOGGER.info("SHIPCOLS-SEND call={} to={} ships=[{}] total={}B", voidcraft$calls,
+                    voidcraft$name(player), String.join(",", VOIDCRAFT$SHIPS), deltas.readableBytes());
+        }
         VOIDCRAFT$SHIPS.clear();
         original.call(channel, deltas, player);
     }
