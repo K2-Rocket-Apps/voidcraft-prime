@@ -24,10 +24,10 @@ import org.valkyrienskies.core.impl.shadow.Fs;
 
 /**
  * ADR-0146 against the classes players run: the core the Valkyrien Skies 2.4.11 mod jar ships. The live ship-data delta
- * pass is the server ship world's {@code Et.i()}, with the encoder's body inlined; {@code ER.h()} and {@code Fs.a()} hold
- * the same logic un-inlined but nothing calls them (in the mod jar and in the standalone core artifact alike), which is
- * why a first witness on {@code ER.h()} never fired. Every assumption {@code VsShipDeltaFanOutMixin} makes is pinned
- * here, so a pin change that moves one fails a build rather than a two-player server.
+ * pass is the server ship world's {@code Et.i()}, with the encoder's body inlined; {@code ER.h()} and {@code Fs.a()}
+ * hold the same logic un-inlined but nothing calls them (in the mod jar and in the standalone core artifact alike),
+ * which is why a first witness on {@code ER.h()} never fired. Every assumption {@code VsShipDeltaFanOutMixin} makes is
+ * pinned here, so a pin change that moves one fails a build rather than a two-player server.
  */
 class VsShipDeltaFanOutContractTest {
 
@@ -55,7 +55,8 @@ class VsShipDeltaFanOutContractTest {
                 return copy.openStream();
             }
         }
-        throw new AssertionError(internalName + " is not in the Valkyrien Skies mod jar on the test classpath: " + copies);
+        throw new AssertionError(internalName + " is not in the Valkyrien Skies mod jar on the test classpath: "
+                + copies);
     }
 
     /** Per method name and descriptor: its calls, field accesses, labels and jumps, in order. */
@@ -117,7 +118,8 @@ class VsShipDeltaFanOutContractTest {
             throws IOException {
         List<String> pass = read(SHADOW + "Et").get("i()V");
         assertNotNull(pass, "Et.i()V, the server ship world's network pass, exists");
-        assertEquals(1, count(pass, CODEC_DIFF), "one codec diff: the call the mixin wraps (required, so it must match)");
+        assertEquals(1, count(pass, CODEC_DIFF),
+                "one codec diff: the call the mixin wraps (required, so it must match)");
         assertEquals(1, count(pass, STORE_MEMORY), "one store of the encoder's memory");
         assertEquals(1, count(pass, SEND), "one send of a player's buffer");
         int diff = pass.indexOf(CODEC_DIFF);
@@ -148,7 +150,8 @@ class VsShipDeltaFanOutContractTest {
         int greeting = pass.indexOf(NEW_CREATE);
         int sentWhole = pass.indexOf(SENT_WHOLE);
         int ships = pass.lastIndexOf(NEW_CREATE);
-        assertEquals("INVOKESTATIC kotlin/collections/CollectionsKt.emptyList()Ljava/util/List;", pass.get(greeting - 1),
+        assertEquals("INVOKESTATIC kotlin/collections/CollectionsKt.emptyList()Ljava/util/List;",
+                pass.get(greeting - 1),
                 "the first is the empty create that greets a joining player: it carries no ship");
         assertTrue(pass.indexOf(SEND) < sentWhole, "ships' creates are built after the delta loop's sends");
         assertTrue(greeting < sentWhole && sentWhole < ships,

@@ -31,9 +31,10 @@ import org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil;
  * the pass reads and writes itself, and for each player in turn a buffer holding, per ship, her id and
  * {@code codec.a(encoder.b, tree, buffer)} followed by {@code encoder.b = tree}, and after that loop, for each ship a
  * player newly tracks, a create. {@code VsShipDeltaFanOutMixin} routes that codec call through
- * {@link ShipDeltaFanOut#diff}, which {@link Server#pass} calls exactly there with the pinned codec, and resets a ship's
- * encoder to her current tree when she is sent whole, which {@link Server#create} does exactly where the pass sends
- * creates. The hulls grow from the real assembly plate into the Strake's measured 42 columns, as a live spawn does.
+ * {@link ShipDeltaFanOut#diff}, which {@link Server#pass} calls exactly there with the pinned codec, and resets a
+ * ship's encoder to her current tree when she is sent whole, which {@link Server#create} does exactly where the pass
+ * sends creates. The hulls grow from the real assembly plate into the Strake's measured 42 columns, as a live spawn
+ * does.
  */
 class ShipDeltaFanOutTest {
 
@@ -302,7 +303,8 @@ class ShipDeltaFanOutTest {
         for (boolean fixed : List.of(false, true)) {
             Server server = new Server();
             long strake = server.launch(5, plate(STRAKE_X, STRAKE_Z));
-            // Built in a force-loaded arena nobody tracks (a match's STAGING): no pass diffs her, her memory stays the plate.
+            // Built in a force-loaded arena nobody tracks (a match's STAGING): no pass diffs her, so her encoder's
+            // memory stays the plate.
             for (List<int[]> tick : strakeGrowth(0).subList(0, 2)) {
                 server.grow(strake, tick);
                 server.pass(List.of(), fixed ? new ShipDeltaFanOut() : null);
