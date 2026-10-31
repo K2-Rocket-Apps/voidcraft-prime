@@ -93,12 +93,20 @@ class VsPlayerWrapperContractTest {
     void theEntityIsReachedOnlyThroughTheTwoMethodsTheMixinAnswers() {
         BODIES.forEach((method, ops) -> {
             if (ops.contains("GET " + OWNER + ".playerEntityReference")) {
-                assertTrue(method.startsWith("getPlayer") || method.startsWith("getPlayerEntityReference")
+                // Exact names: getPlayerState also starts with "getPlayer", and must go through getPlayer().
+                assertTrue(method.startsWith("getPlayer()") || method.startsWith("getPlayerEntityReference()")
                         || method.startsWith("<init>"), method + " reads the entity reference directly");
             }
         });
         body("getPlayerEntityReference()Ljava/lang/ref/WeakReference;");
-        BODIES.keySet().stream().filter(key -> key.startsWith("getPlayer(")).findFirst().orElseThrow();
+        String getPlayer = BODIES.keySet().stream().filter(key -> key.startsWith("getPlayer()")).findFirst()
+                .orElseThrow();
+        // Every other entity question calls getPlayer(), which the mixin answers from the newest wrapper.
+        for (String asker : new String[] {"getDimension()", "getPosition(", "getPlayerState()", "isAdmin()"}) {
+            String method = BODIES.keySet().stream().filter(key -> key.startsWith(asker)).findFirst().orElseThrow();
+            assertTrue(body(method).contains("CALL " + OWNER + ".getPlayer"), method + " asks getPlayer()");
+        }
+        assertFalse(body(getPlayer).contains("CALL " + OWNER + ".getUuid"), "getPlayer() asks no identity");
     }
 
     @Test

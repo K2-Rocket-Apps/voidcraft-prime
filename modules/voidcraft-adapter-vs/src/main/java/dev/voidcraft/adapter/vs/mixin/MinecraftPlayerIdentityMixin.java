@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.voidcraft.adapter.vs.player.VsPlayerContinuity;
 import java.lang.ref.WeakReference;
 import java.util.HashSet;
@@ -16,14 +17,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.valkyrienskies.mod.common.util.MinecraftPlayer;
 
 /**
- * ADR-0145: a Valkyrien Skies player wrapper answers with its player's real UUID, and resolves its entity through the
- * wrapper that replaced it at a respawn ({@link VsPlayerContinuity}).
+ * ADR-0145: a Valkyrien Skies player wrapper answers with one identity for the player's whole session, and resolves its
+ * entity through the wrapper that replaced it at a respawn ({@link VsPlayerContinuity}).
  *
- * <p>Every identity question goes through {@code getUuid} in the pinned 2.4.11 class: {@code hashCode} and {@code
- * equals} call it ({@code VsPlayerWrapperContractTest} checks that against the jar), so settling the field there,
- * before anything has hashed the wrapper, fixes the identity everywhere. Every entity question goes through {@code
- * getPlayer} or {@code getPlayerEntityReference}, and the force-watched ships through {@code getForceWatchingShips};
- * each of those is answered by the newest wrapper.
+ * <p>Every identity question goes through {@code getUuid} in the pinned 2.4.11 class: {@code hashCode} and
+ * {@code equals} call it, and no other method reads the field ({@code VsPlayerWrapperContractTest} checks both against
+ * the jar). {@code getUuid} is on Valkyrien Skies' per-tick chunk-tracking loops, so it is modified with
+ * {@code @ModifyReturnValue}, which allocates nothing; after the first call it costs one volatile read. Every entity
+ * question goes through {@code getPlayer} or {@code getPlayerEntityReference}, and the force-watched ships through
+ * {@code getForceWatchingShips}; each is answered by the newest wrapper, before the original body could dereference a
+ * removed entity.
  */
 @Mixin(value = MinecraftPlayer.class, remap = false)
 public abstract class MinecraftPlayerIdentityMixin implements VsPlayerContinuity.Link {
@@ -54,16 +57,26 @@ public abstract class MinecraftPlayerIdentityMixin implements VsPlayerContinuity
         voidcraft$successor = successor;
     }
 
-    @Inject(method = "getUuid", at = @At("HEAD"), remap = false)
-    private void voidcraft$settleIdentity(CallbackInfoReturnable<UUID> callback) {
+    @Override
+    public UUID voidcraft$identity() {
+        return ((MinecraftPlayer) (Object) this).getUuid();
+    }
+
+    @Override
+    public void voidcraft$adoptIdentity(UUID identity) {
+        uuid = identity;
+        voidcraft$settled = true;
+    }
+
+    @ModifyReturnValue(method = "getUuid", at = @At("RETURN"), remap = false)
+    private UUID voidcraft$settleIdentity(UUID captured) {
         if (voidcraft$settled) {
-            return;
+            return uuid;
         }
-        // Nothing asks a wrapper for its identity while its Player is still being constructed (Valkyrien Skies only
-        // stores it in a field there), so the entity's UUID is already the profile's: VsPlayerWrapperContractTest.
         Player entity = playerEntityReference.get();
-        uuid = VsPlayerContinuity.settledUuid(uuid, entity == null ? null : entity.getUUID(), entity != null);
-        voidcraft$settled = VsPlayerContinuity.settled(entity != null, entity != null);
+        uuid = VsPlayerContinuity.settledUuid(uuid, entity == null ? null : entity.getUUID());
+        voidcraft$settled = true;
+        return uuid;
     }
 
     @Inject(method = "getPlayerEntityReference", at = @At("HEAD"), cancellable = true, remap = false)

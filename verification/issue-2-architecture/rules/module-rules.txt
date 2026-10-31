@@ -195,12 +195,10 @@ permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fq
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fs
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
-# ADR-0145: one Valkyrien Skies identity per connected player across respawns, and an idempotent client ship removal.
-# The player wrapper and the duck that hands it out are the two classes the respawn fix must name; the client ship
-# world is named only as a mixin target string. Their contract tests pin each assumption against the 2.4.11 jars.
+# ADR-0145: one Valkyrien Skies identity per connected player across respawns. The player wrapper and the duck that
+# hands it out are the two classes the fix must name; VsPlayerWrapperContractTest pins each assumption against 2.4.11.
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.MinecraftPlayer
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixinducks.world.entity.PlayerDuck
-permit voidcraft-adapter-vs-client org.valkyrienskies.core.impl.game.ships.ShipObjectClientWorld
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.

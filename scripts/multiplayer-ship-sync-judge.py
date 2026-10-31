@@ -24,9 +24,12 @@ CLIENT_LINE = re.compile(r"SHIPSYNC-CLIENT t=(\d+) player=(\S+) dim=(\S+) pos=\S
 CHECK = re.compile(r"SHIPSYNC-CHECK (\S+)")
 ERRORS = {
     "duplicate create": "Received ship create packet for already loaded ship",
-    "remove of an unknown ship": "failed because it couldn't be found",
     "delta for an unknown ship": "Received ship data delta for ship with unknown ID",
 }
+# Valkyrien Skies announces every deleted ship to every player, and its client prints this (and carries on) for one
+# it never held. That is expected; it is a fault only when the ship still exists on the server (ADR-0145).
+FAILED_REMOVE = re.compile(r"^\[(\d\d:\d\d:\d\d)\].*Removing ship id:(\d+) failed because it couldn't be found")
+STAMP = re.compile(r"^\[(\d\d:\d\d:\d\d)\]")
 
 
 def ids(text):
@@ -65,10 +68,14 @@ def main():
     redundant = []
     unsent = []
     existing = []
+    existing_at = []
     for line in server:
         match = SERVER_LINE.search(line)
         if match:
             existing.append(ids(match.group(5)))
+            stamp = STAMP.search(line)
+            if stamp:
+                existing_at.append((stamp.group(1), existing[-1]))
             names_by_uuid[match.group(3)] = match.group(2)
             entity = ENTITY.search(line)
             if entity:
@@ -77,8 +84,9 @@ def main():
             if match.group(2) in sent:
                 tracked[match.group(2)] = (match.group(4), frozenset(sent[match.group(2)]), "packets")
             continue
+        # Only the server thread's own lines: on an integrated host the same log also carries the host client's chat.
         match = JOINED.search(line)
-        if match and "[Server]" not in line and "SHIPSYNC" not in line:
+        if match and "Server thread" in line and "[Server]" not in line and "SHIPSYNC" not in line:
             sent[match.group(1)] = set()
             tracked[match.group(1)] = (dims.get(match.group(1), "?"), frozenset(), "packets")
             continue
@@ -109,7 +117,7 @@ def main():
             tracked[name] = (dims.get(name, "?"), frozenset(belief), "packets")
             continue
         match = CHECK.search(line)
-        if match and "[Server]" in line:
+        if match and "[Server]" in line and "Server thread" in line:
             label = match.group(1)
             if label not in server_at_check:
                 order.append(label)
@@ -117,6 +125,7 @@ def main():
 
     # Each client's holding, per check marker (the marker reaches its log as a chat line).
     client_at_check = {}
+    failed_removes = {}
     error_counts = {}
     witness_counts = {}
     for who, name in zip("ab", names):
@@ -124,12 +133,16 @@ def main():
         per_check = {}
         counts = {key: 0 for key in ERRORS}
         witnessed = 0
+        removes = []
         for line in lines(report / f"client-{who}.log"):
             if line.startswith("CLIENT-START"):
                 held = None
             for key, needle in ERRORS.items():
                 if needle in line:
                     counts[key] += 1
+            failed = FAILED_REMOVE.search(line)
+            if failed:
+                removes.append((failed.group(1), int(failed.group(2))))
             match = CLIENT_LINE.search(line)
             if match and match.group(2) == name:
                 witnessed += 1
@@ -139,6 +152,7 @@ def main():
             if match and "[CHAT]" in line:
                 per_check.setdefault(match.group(1), held)
         client_at_check[name] = per_check
+        failed_removes[name] = removes
         error_counts[name] = counts
         witness_counts[name] = witnessed
 
@@ -180,6 +194,15 @@ def main():
     for name in names:
         for key, count in error_counts[name].items():
             check(count == 0, f"{name}'s client logged no {key}", f"{count} lines")
+        # The ship a failed remove names must already be gone from the server: the first server witness line at or
+        # after the failure (same machine, same clock) no longer lists it.
+        live = []
+        for stamp, ship in failed_removes[name]:
+            after = next((ships for at, ships in existing_at if at >= stamp), frozenset())
+            if ship in after:
+                live.append(f"{ship} at {stamp}")
+        check(not live, f"{name}'s client failed to remove only ships the server had deleted",
+              "; ".join(live) if live else f"{len(failed_removes[name])} announcements of deleted ships")
 
     check(not foreign, "the server addressed every ship packet to the player's own UUID",
           "; ".join(f"{name} as {uuid}" for name, uuid in sorted(foreign)[:6]))
