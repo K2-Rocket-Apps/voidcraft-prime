@@ -1,0 +1,65 @@
+package dev.voidcraft.adapter.vs;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TreeSet;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ServerShip;
+import org.valkyrienskies.core.internal.world.VsiServerShipWorld;
+import org.valkyrienskies.mod.common.IShipObjectWorldServerProvider;
+import org.valkyrienskies.mod.common.VSGameUtilsKt;
+import org.valkyrienskies.mod.common.util.MinecraftPlayer;
+
+/**
+ * TEMPORARY evidence harness for the multiplayer ship-sync investigation. It lives in
+ * {@code verification/multiplayer-ship-sync/} as a {@code .java.txt}; {@code scripts/multiplayer-ship-sync-smoke.sh}
+ * copies it in for a run and removes it afterwards. It is never part of the mod.
+ *
+ * <p>Once a second, and on any tick something about a player changes, it logs where each player is, which entity and
+ * which Valkyrien Skies wrapper stands for them, and which ships exist. What the server <i>sent</i> each client is
+ * logged by {@code ShipSyncSendWitnessMixin}: Valkyrien Skies 2.4.11 keeps no readable record of it
+ * ({@code playersToTrackedShips} stays empty).
+ */
+public final class ShipSyncServerWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+    private static final Map<String, String> last = new HashMap<>();
+    private static int ticks;
+
+    private ShipSyncServerWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("SHIPSYNC-SERVER harness installed");
+        ServerTickEvents.END_SERVER_TICK.register(ShipSyncServerWitness::tick);
+    }
+
+    private static void tick(MinecraftServer server) {
+        ++ticks;
+        VsiServerShipWorld world = ((IShipObjectWorldServerProvider) server).getShipObjectWorld();
+        if (world == null) {
+            return;
+        }
+        TreeSet<Long> all = new TreeSet<>();
+        for (ServerShip ship : world.getAllShips()) {
+            all.add(ship.getId());
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            MinecraftPlayer wrapper = VSGameUtilsKt.getPlayerWrapper(player);
+            String name = player.getGameProfile().getName();
+            String state = player.level().dimension().location() + " alive=" + player.isAlive() + " entity="
+                    + System.identityHashCode(player) + " wrapper=" + System.identityHashCode(wrapper) + " all=" + all;
+            boolean changed = !state.equals(last.get(name));
+            if (ticks % 20 == 0 || changed) {
+                last.put(name, state);
+                LOGGER.info("SHIPSYNC-SERVER t={} player={} uuid={} dim={} pos={},{},{} {}{}", ticks, name,
+                        player.getUUID(), player.level().dimension().location(), (int) player.getX(),
+                        (int) player.getY(), (int) player.getZ(), state, changed ? " CHANGED" : "");
+            }
+        }
+    }
+}

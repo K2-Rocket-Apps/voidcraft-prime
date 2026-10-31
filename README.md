@@ -23,23 +23,23 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-10-28. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-10-31. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 748, through `c4758fbb` |
-| ADR files | 148, numbered through 0144. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,507 production and 1,260 test-source |
-| Test classes (files containing `@Test`) | 1,140 |
+| Commits on `develop` | 769, through `8f71e71c` |
+| ADR files | 149, numbered through 0145. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,511 production and 1,267 test-source |
+| Test classes (files containing `@Test`) | 1,148 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 25 |
-| Directories under `verification/` | 119 |
-| Scripts under `scripts/` | 90 |
+| Directories under `verification/` | 120 |
+| Scripts under `scripts/` | 92 |
 
 | System | State | Evidence |
 |---|---|---|
-| Ship identity, Ship API, VS adapter, block placement | Implemented and composed | ADR-0006/0007/0008; `scripts/dev-ship-spawn-smoke.sh` |
+| Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server | ADR-0006/0007/0008, ADR-0145; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored | ADR-0011/0014/0046; `scripts/block-built-flight-smoke.sh` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |

@@ -1,0 +1,47 @@
+package dev.voidcraft.adapter.vs.client;
+
+import java.util.TreeSet;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.core.api.world.ClientShipWorld;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the multiplayer ship-sync investigation, copied in by
+ * {@code scripts/multiplayer-ship-sync-smoke.sh} and removed afterwards; never part of the mod. Once a second it logs
+ * which ships this client's Valkyrien Skies ship world holds, so the judge can compare it with what the server
+ * believes the client holds.
+ */
+public final class ShipSyncClientWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+    private static int ticks;
+
+    private ShipSyncClientWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("SHIPSYNC-CLIENT harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(ShipSyncClientWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null || ++ticks % 20 != 0) {
+            return;
+        }
+        ClientShipWorld world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            return;
+        }
+        TreeSet<Long> ships = new TreeSet<>();
+        for (ClientShip ship : world.getAllShips()) {
+            ships.add(ship.getId());
+        }
+        LOGGER.info("SHIPSYNC-CLIENT t={} player={} dim={} pos={},{},{} held={}", ticks,
+                client.player.getGameProfile().getName(), client.level.dimension().location(),
+                (int) client.player.getX(), (int) client.player.getY(), (int) client.player.getZ(), ships);
+    }
+}
