@@ -18,6 +18,7 @@ from pathlib import Path
 
 SERVER_LINE = re.compile(r"SHIPSYNC-SERVER t=(\d+) player=(\S+) uuid=(\S+) dim=(\S+) pos=\S+ .* all=\[([^\]]*)\]")
 SEND_LINE = re.compile(r"SHIPSYNC-SEND (CREATE|REMOVE) \[([^\]]*)\] to=(\S+) wrapper=(\d+) entity=(\S+)")
+ENTITY = re.compile(r" entity=(\d+) ")
 JOINED = re.compile(r"(\S+) joined the game")
 CLIENT_LINE = re.compile(r"SHIPSYNC-CLIENT t=(\d+) player=(\S+) dim=(\S+) pos=\S+ held=\[([^\]]*)\]")
 CHECK = re.compile(r"SHIPSYNC-CHECK (\S+)")
@@ -52,6 +53,9 @@ def main():
     # Valkyrien Skies 2.4.11 would itself have to know to stay in step with it.
     server = lines(report / "server.log")
     names_by_uuid = {}
+    names_by_entity = {}
+    ship_dims = {}
+    foreign = set()
     dims = {}
     sent = {}
     tracked = {}
@@ -66,6 +70,9 @@ def main():
         if match:
             existing.append(ids(match.group(5)))
             names_by_uuid[match.group(3)] = match.group(2)
+            entity = ENTITY.search(line)
+            if entity:
+                names_by_entity[entity.group(1)] = match.group(2)
             dims[match.group(2)] = match.group(4)
             if match.group(2) in sent:
                 tracked[match.group(2)] = (match.group(4), frozenset(sent[match.group(2)]), "packets")
@@ -77,10 +84,17 @@ def main():
             continue
         match = SEND_LINE.search(line)
         if match:
-            name = names_by_uuid.get(match.group(3), match.group(3))
+            # By the entity the packet went through: before ADR-0145 Valkyrien Skies addressed a player by a random
+            # per-entity UUID, so the UUID alone would not say who received it.
+            name = names_by_entity.get(match.group(5).split("(")[0]) or names_by_uuid.get(match.group(3), match.group(3))
+            if match.group(3) not in names_by_uuid:
+                foreign.add((name, match.group(3)))
             belief = sent.setdefault(name, set())
             shipped = ids(match.group(2))
             if match.group(1) == "CREATE":
+                # Valkyrien Skies only creates a ship for a player in that ship's dimension.
+                for ship in shipped:
+                    ship_dims.setdefault(ship, dims.get(name, "?"))
                 if belief & shipped:
                     redundant.append(f"create {sorted(belief & shipped)} to {name}")
                 belief |= shipped
@@ -151,10 +165,24 @@ def main():
                   + (f"; missing on client {missing}" if missing else "")
                   + (f"; ghosts on client {ghosts}" if ghosts else ""))
 
+    # Whatever the server believes, a client must not keep a ship of a dimension it has left: that is the ghost a
+    # silently dropped record leaves behind (it collides with it, and is later sent it again).
+    for label in order:
+        for name in names:
+            holding = client_at_check[name].get(label)
+            if holding is None:
+                continue
+            client_dim, held = holding
+            elsewhere = sorted(ship for ship in held if ship_dims.get(ship, client_dim) != client_dim)
+            check(not elsewhere, f"{label}: {name}'s client holds no ship of another dimension",
+                  f"in {client_dim}, holds {[f'{ship}@{ship_dims[ship]}' for ship in elsewhere]}" if elsewhere else "")
+
     for name in names:
         for key, count in error_counts[name].items():
             check(count == 0, f"{name}'s client logged no {key}", f"{count} lines")
 
+    check(not foreign, "the server addressed every ship packet to the player's own UUID",
+          "; ".join(f"{name} as {uuid}" for name, uuid in sorted(foreign)[:6]))
     check(not redundant, "the server sent no create for a ship it had already sent that client",
           "; ".join(redundant[:6]) + (f" (+{len(redundant) - 6} more)" if len(redundant) > 6 else ""))
     # A remove of a ship a client was never sent must name ships the server deleted: the next witness line after it

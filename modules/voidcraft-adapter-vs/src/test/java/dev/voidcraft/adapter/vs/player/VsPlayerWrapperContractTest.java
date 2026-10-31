@@ -22,8 +22,8 @@ import org.valkyrienskies.mod.mixinducks.world.entity.PlayerDuck;
 
 /**
  * ADR-0145 against the pinned Valkyrien Skies 2.4.11 jar on the test classpath: every assumption
- * {@code MinecraftPlayerIdentityMixin} makes about {@code MinecraftPlayer}'s bytecode. A pin change that breaks one fails
- * here, in a build, rather than on a server with two players.
+ * {@code MinecraftPlayerIdentityMixin} makes about {@code MinecraftPlayer}'s bytecode. A pin change that breaks one
+ * fails here, in a build, rather than on a server with two players.
  */
 class VsPlayerWrapperContractTest {
 
@@ -60,7 +60,8 @@ class VsPlayerWrapperContractTest {
 
     private static List<String> body(String nameAndDescriptor) {
         List<String> body = BODIES.get(nameAndDescriptor);
-        assertNotNull(body, () -> "MinecraftPlayer." + nameAndDescriptor + " exists in the pinned jar; has " + BODIES.keySet());
+        assertNotNull(body,
+                () -> "MinecraftPlayer." + nameAndDescriptor + " exists in the pinned jar; has " + BODIES.keySet());
         return body;
     }
 

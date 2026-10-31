@@ -55,7 +55,8 @@ class VsClientShipRemoveContractTest {
                         @Override
                         public void visitMethodInsn(int opcode, String owner, String method, String methodDescriptor,
                                 boolean isInterface) {
-                            body.add("CALL " + method + methodDescriptor.substring(0, methodDescriptor.indexOf(')') + 1));
+                            String parameters = methodDescriptor.substring(0, methodDescriptor.indexOf(')') + 1);
+                            body.add("CALL " + method + parameters);
                         }
                     };
                 }
