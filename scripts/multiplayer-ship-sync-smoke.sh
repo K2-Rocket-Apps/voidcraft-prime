@@ -26,6 +26,8 @@
 #   SHIP_SYNC_DISPLAY_A / SHIP_SYNC_DISPLAY_B   X displays (default :93 and :92)
 #   SHIP_SYNC_PHASES                            default "spawn vacuum kill despawn travel reconnect"
 #   SHIP_SYNC_TAG                               a name for this run's reports (default "run")
+#   SHIP_SYNC_WITHOUT_FIX                       1 takes ADR-0145's three mixins out for this run, for the before half of
+#                                               a before-and-after (they are put back on exit)
 # Exit: 0 only when the judge passes every assertion.
 
 set -euo pipefail
@@ -74,14 +76,9 @@ restore() {
     done
     if [ "${installed}" = 1 ]; then
         rm -f "${server_witness_dst}" "${client_witness_dst}" "${send_mixin_dst}" "${receive_mixin_dst}"
-        python3 -I - "${server_mixins}" "${client_mixins}" <<'PY'
-import sys
-for path, name in ((sys.argv[1], "ShipSyncSendWitnessMixin"), (sys.argv[2], "ShipSyncReceiveWitnessMixin")):
-    text = open(path, encoding="utf-8").read()
-    for form in (',\n    "%s"' % name, '"%s",\n    ' % name):
-        text = text.replace(form, "")
-    open(path, "w", encoding="utf-8").write(text)
-PY
+        # Byte for byte what was there before the run: the witness entries, and the fix's when it was taken out.
+        cp "${report_dir}/voidcraft.mixins.json.before" "${server_mixins}"
+        cp "${report_dir}/voidcraft.vs.client.mixins.json.before" "${client_mixins}"
         sed -i '/^        dev\.voidcraft\.adapter\.vs\.ShipSyncServerWitness\.register();$/d' "${server_bootstrap}"
         sed -i '/^        dev\.voidcraft\.adapter\.vs\.client\.ShipSyncClientWitness\.register();$/d' "${client_bootstrap}"
     fi
@@ -94,6 +91,8 @@ if [ -e "${server_witness_dst}" ] || [ -e "${client_witness_dst}" ] || grep -q S
     echo "FAIL: a witness harness is still installed; restore it first" >&2
     exit 2
 fi
+cp "${server_mixins}" "${report_dir}/voidcraft.mixins.json.before"
+cp "${client_mixins}" "${report_dir}/voidcraft.vs.client.mixins.json.before"
 cp "${evidence}/ShipSyncServerWitness.java.txt" "${server_witness_dst}"
 cp "${evidence}/ShipSyncClientWitness.java.txt" "${client_witness_dst}"
 cp "${evidence}/ShipSyncSendWitnessMixin.java.txt" "${send_mixin_dst}"
@@ -118,6 +117,21 @@ for path, key, name in ((sys.argv[3], "mixins", "ShipSyncSendWitnessMixin"),
         raise SystemExit("cannot place the witness mixin in " + path)
     open(path, "w", encoding="utf-8").write(text.replace(anchor, anchor + ',\n    "%s"' % name, 1))
 PY
+if [ "${SHIP_SYNC_WITHOUT_FIX:-0}" = 1 ]; then
+    # The before half of a before-and-after: ADR-0145's three mixins out for this run only (put back on exit).
+    python3 -I - "${server_mixins}" "${client_mixins}" <<'PY'
+import json, sys
+for path, key, names in ((sys.argv[1], "mixins", ["MinecraftPlayerIdentityMixin", "ServerPlayerVsIdentityMixin"]),
+                         (sys.argv[2], "client", ["ShipObjectClientWorldRemoveMixin"])):
+    config = json.load(open(path, encoding="utf-8"))
+    missing = [name for name in names if name not in config[key]]
+    if missing:
+        raise SystemExit("SHIP_SYNC_WITHOUT_FIX: not in %s: %s" % (path, missing))
+    config[key] = [entry for entry in config[key] if entry not in names]
+    open(path, "w", encoding="utf-8").write(json.dumps(config, indent=2) + "\n")
+PY
+    echo "WITHOUT_FIX=1" >> "${summary_file}"
+fi
 
 # Compile once with the witnesses in, so the three Gradle runs below find everything up to date.
 ./gradlew classes clientClasses --no-daemon --console=plain -q
