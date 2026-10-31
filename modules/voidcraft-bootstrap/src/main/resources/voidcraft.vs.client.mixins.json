@@ -3,7 +3,8 @@
   "package": "dev.voidcraft.adapter.vs.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
-    "ClientLevelShipAnimateTickMixin"
+    "ClientLevelShipAnimateTickMixin",
+    "ShipObjectClientWorldRemoveMixin"
   ],
   "injectors": {
     "defaultRequire": 1

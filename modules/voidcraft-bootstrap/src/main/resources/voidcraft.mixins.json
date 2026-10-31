@@ -6,7 +6,9 @@
     "LevelBlockChangeMixin",
     "ServerLevelEntityGetterAccessor",
     "VsPacketServerThreadMixin",
-    "VsActiveChunksSerializationMixin"
+    "VsActiveChunksSerializationMixin",
+    "MinecraftPlayerIdentityMixin",
+    "ServerPlayerVsIdentityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

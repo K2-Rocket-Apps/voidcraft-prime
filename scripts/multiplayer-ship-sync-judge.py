@@ -59,9 +59,12 @@ def main():
     stale = []
     order = []
     redundant = []
+    unsent = []
+    existing = []
     for line in server:
         match = SERVER_LINE.search(line)
         if match:
+            existing.append(ids(match.group(5)))
             names_by_uuid[match.group(3)] = match.group(2)
             dims[match.group(2)] = match.group(4)
             if match.group(2) in sent:
@@ -83,7 +86,9 @@ def main():
                 belief |= shipped
             else:
                 if shipped - belief:
-                    redundant.append(f"remove {sorted(shipped - belief)} to {name}, which was never sent them")
+                    # Valkyrien Skies announces a deleted ship to every player, including ones never sent it
+                    # (ADR-0145); that is allowed only for a ship the server no longer has, which is checked below.
+                    unsent.append((name, frozenset(shipped - belief), len(existing)))
                 belief -= shipped
             if "(removed)" in match.group(5) or match.group(5) == "collected":
                 stale.append((name, match.group(1), match.group(5)))
@@ -150,8 +155,17 @@ def main():
         for key, count in error_counts[name].items():
             check(count == 0, f"{name}'s client logged no {key}", f"{count} lines")
 
-    check(not redundant, "the server sent no create for a ship it had already sent, nor a remove for one it never had",
+    check(not redundant, "the server sent no create for a ship it had already sent that client",
           "; ".join(redundant[:6]) + (f" (+{len(redundant) - 6} more)" if len(redundant) > 6 else ""))
+    # A remove of a ship a client was never sent must name ships the server deleted: the next witness line after it
+    # no longer lists them. Anything else would be the server forgetting what it told that client.
+    live = []
+    for name, shipped, at in unsent:
+        after = existing[at] if at < len(existing) else frozenset()
+        if shipped & after:
+            live.append(f"{sorted(shipped & after)} to {name}")
+    check(not live, "every remove of a ship a client was never sent named a deleted ship",
+          "; ".join(live) if live else f"{len(unsent)} deletion announcements to players who never held the ship")
     if stale:
         print(f"NOTE {len(stale)} ship packets went out through the wrapper of a removed player entity; first: "
               f"{stale[0]}")
