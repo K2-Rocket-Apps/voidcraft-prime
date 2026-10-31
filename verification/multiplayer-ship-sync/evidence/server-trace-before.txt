@@ -74,6 +74,7 @@
 06:45:11 SHIPSYNC-SEND CREATE [9, 10] to=f54bced2-dd02-4a7e-9491-7273f28ec8ff wrapper=1379672542 entity=187489972
 06:45:20 [Not Secure] [Server] SHIPSYNC-CHECK travel-back
 06:45:23 [Not Secure] [Server] SHIPSYNC-PHASE reconnect
+06:45:24 ShipSyncB lost connection: Disconnected
 06:45:24 ShipSyncB left the game
 06:46:49 ShipSyncB joined the game
 06:46:49 SHIPSYNC-SERVER t=7584 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=124089571 wrapper=944531247 all=[9, 10] CHANGED

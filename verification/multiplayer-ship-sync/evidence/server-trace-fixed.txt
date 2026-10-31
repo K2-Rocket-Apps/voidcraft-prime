@@ -1,97 +1,98 @@
-06:24:03 ShipSyncA joined the game
-06:24:04 SHIPSYNC-SERVER t=885 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=minecraft:overworld pos=-3,-60,0 minecraft:overworld alive=true entity=119090797 wrapper=912054049 all=[] CHANGED
-06:24:04 SHIPSYNC-SEND CREATE [] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:25:27 ShipSyncB joined the game
-06:25:27 SHIPSYNC-SERVER t=2574 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=8,-60,10 minecraft:overworld alive=true entity=888603093 wrapper=453604297 all=[] CHANGED
-06:25:27 SHIPSYNC-SEND CREATE [] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=453604297 entity=888603093
-06:25:28 [Not Secure] [Server] SHIPSYNC-PHASE spawn
-06:25:29 SHIPSYNC-SERVER t=2609 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[] CHANGED
-06:25:29 SHIPSYNC-SERVER t=2609 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=888603093 wrapper=453604297 all=[] CHANGED
-06:25:41 SHIPSYNC-SERVER t=2772 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[4] CHANGED
-06:25:41 SHIPSYNC-SERVER t=2772 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=888603093 wrapper=453604297 all=[4] CHANGED
-06:25:43 SHIPSYNC-SEND CREATE [4] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=453604297 entity=888603093
-06:25:44 SHIPSYNC-SEND CREATE [4] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:25:52 SHIPSYNC-SERVER t=2802 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[4, 5] CHANGED
-06:25:52 SHIPSYNC-SERVER t=2802 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=888603093 wrapper=453604297 all=[4, 5] CHANGED
-06:25:55 SHIPSYNC-SEND CREATE [5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=453604297 entity=888603093
-06:25:55 SHIPSYNC-SEND CREATE [5] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:26:07 [Not Secure] [Server] SHIPSYNC-CHECK spawn
-06:26:11 [Not Secure] [Server] SHIPSYNC-PHASE vacuum
-06:26:14 death.attack.voidcraft.vacuum
-06:26:14 SHIPSYNC-SERVER t=3134 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=false entity=888603093 wrapper=453604297 all=[4, 5] CHANGED
-06:26:15 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1050563802 entity=752881175
-06:26:15 SHIPSYNC-SERVER t=3135 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=3,-60,0 minecraft:overworld alive=true entity=752881175 wrapper=1050563802 all=[4, 5] CHANGED
-06:26:27 [Not Secure] [Server] SHIPSYNC-CHECK vacuum1-respawned
-06:26:30 SHIPSYNC-SERVER t=3446 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=752881175 wrapper=1050563802 all=[4, 5] CHANGED
-06:26:33 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1050563802 entity=752881175
-06:26:40 [Not Secure] [Server] SHIPSYNC-CHECK vacuum1-returned
-06:26:45 death.attack.voidcraft.vacuum
-06:26:45 SHIPSYNC-SERVER t=3698 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=752881175 wrapper=1050563802 all=[4, 5] CHANGED
-06:26:45 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=30834825 entity=972769860
-06:26:45 SHIPSYNC-SERVER t=3699 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=5,-60,-8 minecraft:overworld alive=true entity=972769860 wrapper=30834825 all=[4, 5] CHANGED
-06:26:58 [Not Secure] [Server] SHIPSYNC-CHECK vacuum2-respawned
-06:27:01 SHIPSYNC-SERVER t=4009 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=972769860 wrapper=30834825 all=[4, 5] CHANGED
-06:27:01 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=30834825 entity=972769860
-06:27:11 [Not Secure] [Server] SHIPSYNC-CHECK vacuum2-returned
-06:27:14 [Not Secure] [Server] SHIPSYNC-PHASE kill
-06:27:15 SHIPSYNC-SERVER t=4289 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=972769860 wrapper=30834825 all=[4, 5] CHANGED
-06:27:15 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:27:15 SHIPSYNC-SERVER t=4292 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=9,-60,-8 minecraft:overworld alive=true entity=1333605344 wrapper=1107925388 all=[4, 5] CHANGED
-06:27:27 [Not Secure] [Server] SHIPSYNC-CHECK kill1-respawned
-06:27:30 SHIPSYNC-SERVER t=4590 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[4, 5] CHANGED
-06:27:30 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:27:40 [Not Secure] [Server] SHIPSYNC-CHECK kill1-returned
-06:27:43 [Not Secure] [Server] SHIPSYNC-PHASE despawn
-06:27:45 SHIPSYNC-SERVER t=4883 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[4, 5, 6] CHANGED
-06:27:45 SHIPSYNC-SERVER t=4883 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[4, 5, 6] CHANGED
-06:27:53 SHIPSYNC-SERVER t=4999 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[4, 5, 6, 7] CHANGED
-06:27:53 SHIPSYNC-SERVER t=4999 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[4, 5, 6, 7] CHANGED
-06:28:00 SHIPSYNC-SERVER t=5081 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[4, 5, 6, 7, 8] CHANGED
-06:28:00 SHIPSYNC-SERVER t=5081 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[4, 5, 6, 7, 8] CHANGED
-06:28:12 Voidcraft developer test ship 4 delete requested: deleted
-06:28:12 Voidcraft developer test ship 5 delete requested: deleted
-06:28:12 Voidcraft developer test ship 6 delete requested: deleted
-06:28:12 Voidcraft developer test ship 7 delete requested: deleted
-06:28:12 Voidcraft developer test ship 8 delete requested: deleted
-06:28:12 SHIPSYNC-SERVER t=5254 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[] CHANGED
-06:28:12 SHIPSYNC-SERVER t=5254 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[] CHANGED
-06:28:13 SHIPSYNC-SEND REMOVE [4, 5, 6, 7, 8] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:28:13 SHIPSYNC-SEND REMOVE [4, 5, 6, 7, 8] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:28:16 SHIPSYNC-SERVER t=5339 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[9] CHANGED
-06:28:16 SHIPSYNC-SERVER t=5339 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[9] CHANGED
-06:28:18 SHIPSYNC-SEND CREATE [9] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:28:18 SHIPSYNC-SEND CREATE [9] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:28:26 SHIPSYNC-SERVER t=5359 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[9, 10] CHANGED
-06:28:26 SHIPSYNC-SERVER t=5359 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[9, 10] CHANGED
-06:28:27 SHIPSYNC-SEND CREATE [10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:28:27 SHIPSYNC-SEND CREATE [10] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:28:42 [Not Secure] [Server] SHIPSYNC-CHECK despawn
-06:28:45 [Not Secure] [Server] SHIPSYNC-PHASE travel
-06:28:46 SHIPSYNC-SERVER t=5712 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=0,80,0 minecraft:overworld alive=true entity=1333605344 wrapper=1107925388 all=[9, 10] CHANGED
-06:28:46 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:28:54 [Not Secure] [Server] SHIPSYNC-CHECK travel-out
-06:28:57 SHIPSYNC-SERVER t=5932 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1333605344 wrapper=1107925388 all=[9, 10] CHANGED
-06:28:57 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1107925388 entity=1333605344
-06:29:07 [Not Secure] [Server] SHIPSYNC-CHECK travel-back
-06:29:10 [Not Secure] [Server] SHIPSYNC-PHASE reconnect
-06:29:11 ShipSyncB left the game
-06:30:38 ShipSyncB joined the game
-06:30:38 SHIPSYNC-SERVER t=7951 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=507211065 wrapper=1798021326 all=[9, 10] CHANGED
-06:30:38 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1798021326 entity=507211065
-06:30:50 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-joined
-06:30:55 death.attack.voidcraft.vacuum
-06:30:55 SHIPSYNC-SERVER t=8306 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=507211065 wrapper=1798021326 all=[9, 10] CHANGED
-06:30:56 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1350056474 entity=64082130
-06:30:56 SHIPSYNC-SERVER t=8307 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=10,-60,0 minecraft:overworld alive=true entity=64082130 wrapper=1350056474 all=[9, 10] CHANGED
-06:31:08 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-vacuum-respawned
-06:31:11 SHIPSYNC-SERVER t=8617 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=64082130 wrapper=1350056474 all=[9, 10] CHANGED
-06:31:12 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1350056474 entity=64082130
-06:31:21 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-vacuum-returned
-06:31:24 [Not Secure] [Server] SHIPSYNC-PHASE end
-06:31:25 Voidcraft developer test ship 9 delete requested: deleted
-06:31:25 Voidcraft developer test ship 10 delete requested: deleted
-06:31:25 SHIPSYNC-SERVER t=8897 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=119090797 wrapper=912054049 all=[] CHANGED
-06:31:25 SHIPSYNC-SERVER t=8897 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=64082130 wrapper=1350056474 all=[] CHANGED
-06:31:25 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1350056474 entity=64082130
-06:31:25 SHIPSYNC-SEND REMOVE [9, 10] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=912054049 entity=119090797
-06:31:29 ShipSyncA left the game
+15:40:21 ShipSyncA joined the game
+15:40:22 SHIPSYNC-SERVER t=880 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=minecraft:overworld pos=1,-60,10 minecraft:overworld alive=true entity=1586839947 wrapper=1278326782 all=[] CHANGED
+15:40:22 SHIPSYNC-SEND CREATE [] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:41:45 ShipSyncB joined the game
+15:41:45 SHIPSYNC-SERVER t=2558 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=5,-60,2 minecraft:overworld alive=true entity=66031841 wrapper=769502514 all=[] CHANGED
+15:41:45 SHIPSYNC-SEND CREATE [] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=769502514 entity=66031841
+15:41:56 [Not Secure] [Server] SHIPSYNC-PHASE spawn
+15:41:57 SHIPSYNC-SERVER t=2799 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[] CHANGED
+15:41:57 SHIPSYNC-SERVER t=2799 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=66031841 wrapper=769502514 all=[] CHANGED
+15:42:08 SHIPSYNC-SERVER t=2912 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[4] CHANGED
+15:42:08 SHIPSYNC-SERVER t=2912 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=66031841 wrapper=769502514 all=[4] CHANGED
+15:42:11 SHIPSYNC-SEND CREATE [4] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=769502514 entity=66031841
+15:42:12 SHIPSYNC-SEND CREATE [4] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:42:24 SHIPSYNC-SERVER t=2938 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[4, 5] CHANGED
+15:42:24 SHIPSYNC-SERVER t=2938 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150002,128,3000 voidcraft:space alive=true entity=66031841 wrapper=769502514 all=[4, 5] CHANGED
+15:42:26 SHIPSYNC-SEND CREATE [5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=769502514 entity=66031841
+15:42:26 SHIPSYNC-SEND CREATE [5] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:42:41 [Not Secure] [Server] SHIPSYNC-CHECK spawn
+15:42:44 [Not Secure] [Server] SHIPSYNC-PHASE vacuum
+15:42:48 death.attack.voidcraft.vacuum
+15:42:48 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1233674281 entity=1789632164
+15:42:48 SHIPSYNC-SERVER t=3177 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=-9,-60,4 minecraft:overworld alive=true entity=1789632164 wrapper=1233674281 all=[4, 5] CHANGED
+15:43:01 [Not Secure] [Server] SHIPSYNC-CHECK vacuum1-respawned
+15:43:04 SHIPSYNC-SERVER t=3518 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1789632164 wrapper=1233674281 all=[4, 5] CHANGED
+15:43:07 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1233674281 entity=1789632164
+15:43:14 [Not Secure] [Server] SHIPSYNC-CHECK vacuum1-returned
+15:43:20 death.attack.voidcraft.vacuum
+15:43:20 SHIPSYNC-SERVER t=3767 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=1789632164 wrapper=1233674281 all=[4, 5] CHANGED
+15:43:20 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1306003637 entity=1172486516
+15:43:20 SHIPSYNC-SERVER t=3769 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=6,-60,-4 minecraft:overworld alive=true entity=1172486516 wrapper=1306003637 all=[4, 5] CHANGED
+15:43:32 [Not Secure] [Server] SHIPSYNC-CHECK vacuum2-respawned
+15:43:35 SHIPSYNC-SERVER t=4079 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1172486516 wrapper=1306003637 all=[4, 5] CHANGED
+15:43:36 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1306003637 entity=1172486516
+15:43:45 [Not Secure] [Server] SHIPSYNC-CHECK vacuum2-returned
+15:43:48 [Not Secure] [Server] SHIPSYNC-PHASE kill
+15:43:49 SHIPSYNC-SERVER t=4358 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=1172486516 wrapper=1306003637 all=[4, 5] CHANGED
+15:43:50 SHIPSYNC-SEND REMOVE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:43:50 SHIPSYNC-SERVER t=4359 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=5,-60,-1 minecraft:overworld alive=true entity=1698515913 wrapper=445042326 all=[4, 5] CHANGED
+15:44:01 [Not Secure] [Server] SHIPSYNC-CHECK kill1-respawned
+15:44:04 SHIPSYNC-SERVER t=4659 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[4, 5] CHANGED
+15:44:07 SHIPSYNC-SEND CREATE [4, 5] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:44:14 [Not Secure] [Server] SHIPSYNC-CHECK kill1-returned
+15:44:18 [Not Secure] [Server] SHIPSYNC-PHASE despawn
+15:44:20 SHIPSYNC-SERVER t=4918 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[4, 5, 6] CHANGED
+15:44:20 SHIPSYNC-SERVER t=4918 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[4, 5, 6] CHANGED
+15:44:31 SHIPSYNC-SERVER t=4953 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[4, 5, 6, 7] CHANGED
+15:44:31 SHIPSYNC-SERVER t=4953 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[4, 5, 6, 7] CHANGED
+15:44:43 SHIPSYNC-SERVER t=5004 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[4, 5, 6, 7, 8] CHANGED
+15:44:43 SHIPSYNC-SERVER t=5004 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[4, 5, 6, 7, 8] CHANGED
+15:44:57 Voidcraft developer test ship 4 delete requested: deleted
+15:44:57 Voidcraft developer test ship 5 delete requested: deleted
+15:44:57 Voidcraft developer test ship 6 delete requested: deleted
+15:44:57 Voidcraft developer test ship 7 delete requested: deleted
+15:44:57 Voidcraft developer test ship 8 delete requested: deleted
+15:44:57 SHIPSYNC-SERVER t=5132 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[] CHANGED
+15:44:57 SHIPSYNC-SERVER t=5132 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[] CHANGED
+15:44:58 SHIPSYNC-SEND REMOVE [4, 5, 6, 7, 8] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:44:58 SHIPSYNC-SEND REMOVE [4, 5, 6, 7, 8] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:45:06 SHIPSYNC-SERVER t=5236 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[9] CHANGED
+15:45:06 SHIPSYNC-SERVER t=5236 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[9] CHANGED
+15:45:07 SHIPSYNC-SEND CREATE [9] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:45:07 SHIPSYNC-SEND CREATE [9] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:45:15 SHIPSYNC-SERVER t=5252 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[9, 10] CHANGED
+15:45:15 SHIPSYNC-SERVER t=5252 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[9, 10] CHANGED
+15:45:17 SHIPSYNC-SEND CREATE [10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:45:17 SHIPSYNC-SEND CREATE [10] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:45:30 [Not Secure] [Server] SHIPSYNC-CHECK despawn
+15:45:33 [Not Secure] [Server] SHIPSYNC-PHASE travel
+15:45:34 SHIPSYNC-SERVER t=5536 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=0,80,0 minecraft:overworld alive=true entity=1698515913 wrapper=445042326 all=[9, 10] CHANGED
+15:45:35 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:45:42 [Not Secure] [Server] SHIPSYNC-CHECK travel-out
+15:45:45 SHIPSYNC-SERVER t=5721 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1698515913 wrapper=445042326 all=[9, 10] CHANGED
+15:45:46 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=445042326 entity=1698515913
+15:45:55 [Not Secure] [Server] SHIPSYNC-CHECK travel-back
+15:45:58 [Not Secure] [Server] SHIPSYNC-PHASE reconnect
+15:46:01 ShipSyncB lost connection: Disconnected
+15:46:01 ShipSyncB left the game
+15:47:51 ShipSyncB joined the game
+15:47:52 SHIPSYNC-SERVER t=8202 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1854534300 wrapper=1902614066 all=[9, 10] CHANGED
+15:47:52 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=1902614066 entity=1854534300
+15:48:19 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-joined
+15:48:24 death.attack.voidcraft.vacuum
+15:48:24 SHIPSYNC-SERVER t=8860 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=false entity=1854534300 wrapper=1902614066 all=[9, 10] CHANGED
+15:48:25 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=583771794 entity=2094485984
+15:48:25 SHIPSYNC-SERVER t=8862 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=minecraft:overworld pos=1,-60,6 minecraft:overworld alive=true entity=2094485984 wrapper=583771794 all=[9, 10] CHANGED
+15:48:37 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-vacuum-respawned
+15:48:40 SHIPSYNC-SERVER t=9173 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=2094485984 wrapper=583771794 all=[9, 10] CHANGED
+15:48:41 SHIPSYNC-SEND CREATE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=583771794 entity=2094485984
+15:48:50 [Not Secure] [Server] SHIPSYNC-CHECK reconnect-vacuum-returned
+15:48:53 [Not Secure] [Server] SHIPSYNC-PHASE end
+15:48:54 Voidcraft developer test ship 9 delete requested: deleted
+15:48:54 Voidcraft developer test ship 10 delete requested: deleted
+15:48:54 SHIPSYNC-SERVER t=9454 player=ShipSyncA uuid=447e42fc-46a2-3e2a-ae80-cde43cca6c6f dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=1586839947 wrapper=1278326782 all=[] CHANGED
+15:48:54 SHIPSYNC-SERVER t=9454 player=ShipSyncB uuid=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 dim=voidcraft:space pos=150000,128,3000 voidcraft:space alive=true entity=2094485984 wrapper=583771794 all=[] CHANGED
+15:48:54 SHIPSYNC-SEND REMOVE [9, 10] to=c2bf9047-3453-3fe4-b2b6-4f0a958cbf87 wrapper=583771794 entity=2094485984
+15:48:54 SHIPSYNC-SEND REMOVE [9, 10] to=447e42fc-46a2-3e2a-ae80-cde43cca6c6f wrapper=1278326782 entity=1586839947
+15:48:58 ShipSyncB lost connection: Server closed
+15:48:58 ShipSyncB left the game

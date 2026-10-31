@@ -1,7 +1,9 @@
-PASS ShipSyncA's client witness reported: 437 lines
-PASS ShipSyncB's client witness reported: 252 lines
+PASS ShipSyncA's client witness reported: 511 lines
+PASS ShipSyncB's client witness reported: 287 lines
 PASS the server witness reported
 PASS the run reached at least one check: spawn, vacuum1-respawned, vacuum1-returned, vacuum2-respawned, vacuum2-returned, kill1-respawned, kill1-returned, despawn, travel-out, travel-back, reconnect-joined, reconnect-vacuum-respawned, reconnect-vacuum-returned
+PASS ShipSyncA's client held the spawned ships at the spawn check: [4, 5]
+PASS ShipSyncB's client held the spawned ships at the spawn check: [4, 5]
 PASS spawn: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
 PASS spawn: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
 PASS vacuum1-respawned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
@@ -55,14 +57,14 @@ PASS reconnect-vacuum-respawned: ShipSyncB's client holds no ship of another dim
 PASS reconnect-vacuum-returned: ShipSyncA's client holds no ship of another dimension
 PASS reconnect-vacuum-returned: ShipSyncB's client holds no ship of another dimension
 PASS ShipSyncA's client logged no duplicate create: 0 lines
-PASS ShipSyncA's client logged no remove of an unknown ship: 0 lines
 PASS ShipSyncA's client logged no delta for an unknown ship: 0 lines
+PASS ShipSyncA's client failed to remove only ships the server had deleted: 3 announcements of deleted ships
 PASS ShipSyncB's client logged no duplicate create: 0 lines
-PASS ShipSyncB's client logged no remove of an unknown ship: 0 lines
 PASS ShipSyncB's client logged no delta for an unknown ship: 0 lines
+PASS ShipSyncB's client failed to remove only ships the server had deleted: 3 announcements of deleted ships
 PASS the server addressed every ship packet to the player's own UUID
 PASS the server sent no create for a ship it had already sent that client
 PASS every remove of a ship a client was never sent named a deleted ship: 2 deletion announcements to players who never held the ship
 PASS the server stopped cleanly: status 0
 PASS no wait timed out
-SUMMARY 67/67 passed
+SUMMARY 69/69 passed
