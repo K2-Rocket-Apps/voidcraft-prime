@@ -3,7 +3,6 @@ package dev.voidcraft.adapter.vs.networking;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -30,10 +29,11 @@ import org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil;
  * ADR-0146 against the pinned Valkyrien Skies 2.4.11 delta codec, encoder and receiver, driven the way the server ship
  * world's network pass ({@code Et.i()}) drives them: one codec shared by every ship, one encoder per ship whose memory
  * the pass reads and writes itself, and for each player in turn a buffer holding, per ship, her id and
- * {@code codec.a(encoder.b, tree, buffer)} followed by {@code encoder.b = tree}. {@code VsShipDeltaFanOutMixin}'s one
- * line is {@code baselineFor(encoder.b, tree)} in place of {@code encoder.b} in that call; {@link Server#pass} applies it
- * exactly there. The hulls grow from the real assembly plate into the Strake's measured 42 columns, as a live spawn
- * does.
+ * {@code codec.a(encoder.b, tree, buffer)} followed by {@code encoder.b = tree}, and after that loop, for each ship a
+ * player newly tracks, a create. {@code VsShipDeltaFanOutMixin} routes that codec call through
+ * {@link ShipDeltaFanOut#diff}, which {@link Server#pass} calls exactly there with the pinned codec, and resets a ship's
+ * encoder to her current tree when she is sent whole, which {@link Server#create} does exactly where the pass sends
+ * creates. The hulls grow from the real assembly plate into the Strake's measured 42 columns, as a live spawn does.
  */
 class ShipDeltaFanOutTest {
 
@@ -137,6 +137,17 @@ class ShipDeltaFanOutTest {
             return id;
         }
 
+        /**
+         * The pass's create of one ship for one client, sent after its delta loop. {@code reset} is the mixin's: her
+         * encoder's memory becomes her current tree, as {@code Es.<init>} builds it.
+         */
+        void create(Client client, long id, boolean reset) throws Exception {
+            client.create(id, ships.get(id), codec);
+            if (reset) {
+                Fs.class.getField("b").set(encoders.get(id), DELTA.valueToTree(ships.get(id)));
+            }
+        }
+
         /** One {@code Et.i()} pass over {@code clients}, in order; {@code fanOut} null is the engine as it ships. */
         void pass(List<Client> clients, ShipDeltaFanOut fanOut) throws Exception {
             if (fanOut != null) {
@@ -153,8 +164,11 @@ class ShipDeltaFanOutTest {
                         bytes.writeLong(ship.getKey());
                         JsonNode tree = DELTA.valueToTree(ship.getValue());
                         Object remembered = Fs.class.getField("b").get(encoder);
-                        Object from = fanOut == null ? remembered : fanOut.baselineFor(remembered, tree);
-                        codec.a(from, tree, bytes);
+                        if (fanOut == null) {
+                            codec.a(remembered, tree, bytes);
+                        } else {
+                            fanOut.diff(remembered, tree, bytes, codec::a);
+                        }
                         Fs.class.getField("b").set(encoder, tree);
                     }
                     client.receive(bytes);
@@ -170,6 +184,12 @@ class ShipDeltaFanOutTest {
         void grow(long id, List<int[]> columns) {
             for (int[] column : columns) {
                 ships.get(id).activeChunksSet.add(column[0], column[1]);
+            }
+        }
+
+        void shrink(long id, List<int[]> columns) {
+            for (int[] column : columns) {
+                ships.get(id).activeChunksSet.remove(column[0], column[1]);
             }
         }
 
@@ -278,24 +298,77 @@ class ShipDeltaFanOutTest {
     }
 
     @Test
-    void eachEncodeInAPassIsDiffedFromTheTreeItsShipsEncoderHeldWhenThePassBegan() {
+    void aShipThatGrewWhileNobodyTrackedHerIsSentWholeAndThenDiffedFromThatToEveryArrival() throws Exception {
+        for (boolean fixed : List.of(false, true)) {
+            Server server = new Server();
+            long strake = server.launch(5, plate(STRAKE_X, STRAKE_Z));
+            // Built in a force-loaded arena nobody tracks (a match's STAGING): no pass diffs her, her memory stays the plate.
+            for (List<int[]> tick : strakeGrowth(0).subList(0, 2)) {
+                server.grow(strake, tick);
+                server.pass(List.of(), fixed ? new ShipDeltaFanOut() : null);
+            }
+            // Two participants boarded in one tick: both are sent her whole, the pass leaves them out that tick.
+            Client first = new Client();
+            Client second = new Client();
+            server.create(first, strake, fixed);
+            server.create(second, strake, fixed);
+            // Then she grows on and loses columns she had when they were sent her (blocks broken, a hit). Growth alone
+            // would hide a wrong baseline: the client's columns are a set, so duplicated adds collapse; a positional
+            // remove (the codec omits the removed value) applied to the wrong list takes out the wrong column.
+            server.grow(strake, strakeGrowth(0).get(2));
+            server.shrink(strake, strakeGrowth(0).get(0).subList(0, 6));
+            ShipDeltaFanOut fanOut = fixed ? new ShipDeltaFanOut() : null;
+            boolean whole;
+            try {
+                server.pass(List.of(first, second), fanOut);
+                server.pass(List.of(second, first), fanOut);
+                whole = DELTA.valueToTree(server.ships.get(strake)).equals(DELTA.valueToTree(first.ships.get(strake)))
+                        && DELTA.valueToTree(server.ships.get(strake))
+                                .equals(DELTA.valueToTree(second.ships.get(strake)));
+            } catch (Exception patchOntoTheWrongTree) {
+                // A live client logs this as "Failed reading ship delta" and keeps its stale tree.
+                whole = false;
+            }
+            if (fixed) {
+                assertTrue(whole, "every arrival holds her whole, as the server does");
+            } else {
+                assertTrue(!whole, "the engine diffs its arrivals from the plate onto the hull they were sent whole");
+            }
+        }
+    }
+
+    @Test
+    void aPassDiffsEachShipOnceFromWhereHerEncoderStoodAndWritesThoseBytesForEveryLaterPlayer() {
         ShipDeltaFanOut fanOut = new ShipDeltaFanOut();
-        Object shipAStart = new Object();
-        Object shipBStart = new Object();
-        Object a1 = new Object();
-        Object a2 = new Object();
-        Object b1 = new Object();
-        Object b2 = new Object();
-        fanOut.begin();
-        assertSame(shipAStart, fanOut.baselineFor(shipAStart, a1), "first player, ship A: her own memory");
-        assertSame(shipBStart, fanOut.baselineFor(shipBStart, b1), "first player, ship B: her own memory");
-        assertSame(shipAStart, fanOut.baselineFor(a1, a2), "second player, ship A: from where the pass began");
-        assertSame(shipBStart, fanOut.baselineFor(b1, b2), "second player, ship B: the same, ship by ship");
-        assertSame(shipAStart, fanOut.baselineFor(a2, new Object()), "and every player after");
-        fanOut.end();
-        assertEquals(0, fanOut.held());
-        fanOut.begin();
-        assertSame(a2, fanOut.baselineFor(a2, new Object()), "the next pass starts from the encoder's memory");
-        fanOut.end();
+        List<String> diffs = new ArrayList<>();
+        ShipDeltaFanOut.Codec codec = (from, to, out) -> {
+            diffs.add(from + ">" + to);
+            out.writeBytes((from + ">" + to).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        };
+        String aStart = "A0";
+        String bStart = "B0";
+        ByteBuf first = Unpooled.buffer();
+        ByteBuf second = Unpooled.buffer();
+        try {
+            fanOut.begin();
+            String a1 = new String("A1");
+            String b1 = new String("B1");
+            fanOut.diff(aStart, a1, first, codec);
+            fanOut.diff(bStart, b1, first, codec);
+            // The engine stored a1 and b1 in the encoders; the second player's encodes remember them.
+            fanOut.diff(a1, new String("A1"), second, codec);
+            fanOut.diff(b1, new String("B1"), second, codec);
+            fanOut.end();
+            assertEquals(List.of("A0>A1", "B0>B1"), diffs, "one diff per ship, from where her encoder stood");
+            assertArrayEquals(ByteBufUtil.getBytes(first), ByteBufUtil.getBytes(second), "the same bytes for both");
+            assertEquals(0, fanOut.held(), "a finished pass holds nothing");
+            fanOut.begin();
+            fanOut.diff(a1, new String("A2"), Unpooled.buffer(), codec);
+            fanOut.end();
+            assertEquals("A1>A2", diffs.get(2), "the next pass starts from the encoder's memory again");
+        } finally {
+            first.release();
+            second.release();
+        }
     }
 }

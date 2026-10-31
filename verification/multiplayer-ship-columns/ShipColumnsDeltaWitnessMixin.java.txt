@@ -19,8 +19,8 @@ import org.valkyrienskies.mod.common.util.MinecraftPlayer;
  * part of the mod). {@code Et.i()} is the server ship world's network pass in the classes the Valkyrien Skies 2.4.11 mod
  * jar ships (the standalone core's {@code ER.h()} is inlined there and never runs): for each player a buffer, and per
  * ship that player tracks her id and one codec diff. This logs, for each pass that sends anything, each player's buffer
- * in pass order: how many ships were diffed into it and its total bytes. Two players diffed for the same ships must be
- * sent the same bytes. It wraps the same codec call {@code VsShipDeltaFanOutMixin} does, only to count it, so it runs
+ * in pass order: how many ships were diffed into it, its total bytes and a CRC32 of its contents. Two players diffed for
+ * the same ships must be sent the same bytes. It wraps the same codec call {@code VsShipDeltaFanOutMixin} does, only to count it, so it runs
  * with and without that fix.
  */
 @Mixin(targets = "org.valkyrienskies.core.impl.shadow.Et", remap = false)
@@ -58,8 +58,10 @@ public abstract class ShipColumnsDeltaWitnessMixin {
             target = "Lorg/valkyrienskies/core/impl/shadow/Fd;a(Lio/netty/buffer/ByteBuf;Lorg/valkyrienskies/core/internal/world/VsiPlayer;)V"))
     private void voidcraft$send(org.valkyrienskies.core.impl.shadow.Fd channel, ByteBuf deltas, VsiPlayer player,
             Operation<Void> original) {
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(io.netty.buffer.ByteBufUtil.getBytes(deltas));
         VOIDCRAFT$SENT.add(voidcraft$name(player) + "{ships=" + voidcraft$diffs + " total=" + deltas.readableBytes()
-                + "B}");
+                + "B crc=" + Long.toHexString(crc.getValue()) + "}");
         VOIDCRAFT$BYTES.add(deltas.readableBytes());
         voidcraft$diffs = 0;
         original.call(channel, deltas, player);

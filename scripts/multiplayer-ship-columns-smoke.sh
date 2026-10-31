@@ -253,7 +253,9 @@ spawn_as() {
     local offset
     send "tp ${name_a} $4 -59 0"
     send "tp ${name_b} $(( $4 + 2 )) -59 0"
-    sleep 8
+    # The arena survey refuses candidates whose chunks are not loaded and moves out to its next ring (24, 96, 320 m);
+    # at 320 m the hull is beyond VS's 128 m load distance and is created whole later, which exercises nothing.
+    sleep 25
     offset="$(wc -l < "${server_log}")"
     send "execute as $1 at @s run voidcraftdev ship spawn $2"
     wait_for "${server_log}" "step stands: the $3 is yours" 180 "${offset}" || true

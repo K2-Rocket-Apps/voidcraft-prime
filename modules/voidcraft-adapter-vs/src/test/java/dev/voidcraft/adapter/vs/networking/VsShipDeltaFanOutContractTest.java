@@ -23,11 +23,11 @@ import org.objectweb.asm.Opcodes;
 import org.valkyrienskies.core.impl.shadow.Fs;
 
 /**
- * ADR-0146 against the classes players actually run: the core Valkyrien Skies 2.4.11's mod jar ships, in which the
- * ship-data delta pass and the encoder's body are inlined into the server ship world's {@code Et.i()} (the standalone
- * core artifact on the build classpath keeps them apart in {@code ER.h()} and {@code Fs.a()}; a live run never entered
- * either). Every assumption {@code VsShipDeltaFanOutMixin} makes is pinned here, so a pin change that moves one fails a
- * build rather than a two-player server.
+ * ADR-0146 against the classes players run: the core the Valkyrien Skies 2.4.11 mod jar ships. The live ship-data delta
+ * pass is the server ship world's {@code Et.i()}, with the encoder's body inlined; {@code ER.h()} and {@code Fs.a()} hold
+ * the same logic un-inlined but nothing calls them (in the mod jar and in the standalone core artifact alike), which is
+ * why a first witness on {@code ER.h()} never fired. Every assumption {@code VsShipDeltaFanOutMixin} makes is pinned
+ * here, so a pin change that moves one fails a build rather than a two-player server.
  */
 class VsShipDeltaFanOutContractTest {
 
@@ -40,6 +40,12 @@ class VsShipDeltaFanOutContractTest {
     private static final String NEW_BUFFER = "INVOKESTATIC io/netty/buffer/Unpooled.buffer()Lio/netty/buffer/ByteBuf;";
     private static final String SEND = "INVOKEVIRTUAL " + SHADOW + "Fd.a(Lio/netty/buffer/ByteBuf;"
             + "Lorg/valkyrienskies/core/internal/world/VsiPlayer;)V";
+    private static final String SENT_WHOLE = "INVOKEINTERFACE org/valkyrienskies/core/impl/api/ServerShipInternal"
+            + ".asShipDataCommon()Lorg/valkyrienskies/core/impl/game/ships/ShipDataCommon;";
+    private static final String NEW_CREATE = "INVOKESPECIAL org/valkyrienskies/core/impl/networking/impl/"
+            + "PacketShipDataCreate.<init>(Ljava/util/List;)V";
+    private static final String DELTA_MAPPER = "INVOKEVIRTUAL org/valkyrienskies/core/impl/util/serialization/"
+            + "VSJacksonUtil.getDeltaMapper()Lcom/fasterxml/jackson/dataformat/cbor/databind/CBORMapper;";
 
     /** The class file as the Valkyrien Skies mod jar ships it (not the standalone core artifact). */
     private static InputStream fromTheModJar(String internalName) throws IOException {
@@ -132,6 +138,41 @@ class VsShipDeltaFanOutContractTest {
             }
         }
         assertTrue(repeats, "the pass repeats, once per player, around the buffer, the diff and the send");
+    }
+
+    @Test
+    void afterThePassEveryShipSentWholeGoesThroughTheOneCallTheMixinWraps() throws IOException {
+        List<String> pass = read(SHADOW + "Et").get("i()V");
+        assertEquals(1, count(pass, SENT_WHOLE), "one asShipDataCommon() call: the create path the mixin wraps");
+        assertEquals(2, count(pass, NEW_CREATE), "two create packets built");
+        int greeting = pass.indexOf(NEW_CREATE);
+        int sentWhole = pass.indexOf(SENT_WHOLE);
+        int ships = pass.lastIndexOf(NEW_CREATE);
+        assertEquals("INVOKESTATIC kotlin/collections/CollectionsKt.emptyList()Ljava/util/List;", pass.get(greeting - 1),
+                "the first is the empty create that greets a joining player: it carries no ship");
+        assertTrue(pass.indexOf(SEND) < sentWhole, "ships' creates are built after the delta loop's sends");
+        assertTrue(greeting < sentWhole && sentWhole < ships,
+                "the only create that carries ships is built from their asShipDataCommon()");
+        assertEquals(0, count(pass.subList(sentWhole, pass.size()), STORE_MEMORY),
+                "nothing moves an encoder's memory after the creates (the mixin's reset is the last word in the pass)");
+    }
+
+    @Test
+    void aLoadedShipsEncoderStartsFromTheDeltaMappersTreeOfHerShipDataAsTheResetRebuildsIt() throws IOException {
+        Map<String, List<String>> ship = read(SHADOW + "Es");
+        List<String> constructor = ship.entrySet().stream().filter(e -> e.getKey().startsWith("<init>("))
+                .map(Map.Entry::getValue).filter(body -> body.contains("PUTFIELD " + SHADOW + "Es.d:L" + SHADOW
+                        + "Fs;"))
+                .findFirst().orElseThrow();
+        int mapper = constructor.indexOf(DELTA_MAPPER);
+        int tree = constructor.indexOf("INVOKEVIRTUAL com/fasterxml/jackson/databind/ObjectMapper.valueToTree("
+                + "Ljava/lang/Object;)Lcom/fasterxml/jackson/databind/JsonNode;");
+        int encoder = constructor.indexOf("INVOKESPECIAL " + SHADOW + "Fs.<init>(L" + SHADOW
+                + "Fq;Lcom/fasterxml/jackson/databind/JsonNode;)V");
+        assertTrue(mapper >= 0 && tree > mapper && encoder > tree,
+                "Es.<init> builds her encoder from deltaMapper.valueToTree(...): " + constructor);
+        assertTrue(constructor.subList(mapper, tree).contains("GETFIELD " + SHADOW
+                + "Es.b:Lorg/valkyrienskies/core/impl/game/ships/ShipData;"), "of her ShipData, Es.b");
     }
 
     @Test

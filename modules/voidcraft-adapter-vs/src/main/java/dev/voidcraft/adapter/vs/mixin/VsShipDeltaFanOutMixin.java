@@ -9,22 +9,34 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.valkyrienskies.core.impl.api.ServerShipInternal;
+import org.valkyrienskies.core.impl.game.ships.ShipDataCommon;
+import org.valkyrienskies.core.impl.shadow.Es;
 import org.valkyrienskies.core.impl.shadow.Fq;
+import org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil;
 
 /**
- * ADR-0146: every player tracking a ship is sent the same ship-data delta each tick.
+ * ADR-0146: every player tracking a ship is sent the same ship-data delta each tick, diffed from what their clients
+ * hold.
  *
- * <p>{@code Et.i()} is Valkyrien Skies 2.4.11's server ship world network pass, as the mod jar ships it: for each
- * player, a buffer; for each ship that player tracks, her id, a fresh tree of her {@code ShipData} (active chunk columns,
- * boxes and the rest), and her one delta encoder inlined: {@code codec.a(encoder.b, tree, buffer)} then
- * {@code encoder.b = tree}. The encoder is shared by every player, so only the first player of a ship was diffed from
- * what their client held; the rest were diffed from the tree the first player's encode had just stored.
+ * <p>{@code Et.i()} is Valkyrien Skies 2.4.11's server ship world network pass: for each player, a buffer; for each ship
+ * that player tracks, her id, a fresh tree of her {@code ShipData} (active chunk columns, boxes and the rest), and her
+ * one delta encoder inlined: {@code codec.a(encoder.b, tree, buffer)} then {@code encoder.b = tree}. After that loop it
+ * sends each player a create of the ships it newly tracks, built from {@code ship.asShipDataCommon()}.
  *
- * <p>This replaces the old tree that codec call is given with {@link ShipDeltaFanOut}'s baseline for it, the tree the
- * encoder held when the pass began, and lets the engine's own codec and store run unchanged. One player: the same
- * bytes as before. {@code VsShipDeltaFanOutContractTest} pins the call, the store and the loop against the mod jar's
- * 2.4.11 classes; a pin that moves them fails startup here (required injections) rather than corrupting a second
- * player's ships.
+ * <ol>
+ * <li>The codec call goes through {@link ShipDeltaFanOut}: every player of a ship is diffed from the tree the encoder
+ * held when the pass began, once per ship, and sent those bytes. The engine's store of the new tree runs unchanged.
+ * Before, only the first player was diffed from what their client held.</li>
+ * <li>Whenever a ship is sent whole in a create, her encoder's memory is reset to her current tree, exactly as the
+ * engine builds it when she loads ({@code Es.<init>}: {@code deltaMapper.valueToTree(ship.b)}). The engine moves the
+ * memory only when it diffs the ship for someone, so a ship nobody tracked kept an old tree while her create carried the
+ * new one; the next pass then diffed every new arrival from the old tree onto the new.</li>
+ * </ol>
+ *
+ * <p>One player whose ship's memory is current: the same bytes as before. {@code VsShipDeltaFanOutContractTest} pins both
+ * calls, the store and the loop against the mod jar's 2.4.11 classes; the injections are required, so a pin that moves
+ * them fails startup rather than corrupting a second player's ships.
  */
 @Mixin(targets = "org.valkyrienskies.core.impl.shadow.Et", remap = false)
 public abstract class VsShipDeltaFanOutMixin {
@@ -39,9 +51,19 @@ public abstract class VsShipDeltaFanOutMixin {
 
     @WrapOperation(method = "i()V", remap = false, at = @At(value = "INVOKE", remap = false,
             target = "Lorg/valkyrienskies/core/impl/shadow/Fq;a(Ljava/lang/Object;Ljava/lang/Object;Lio/netty/buffer/ByteBuf;)Lio/netty/buffer/ByteBuf;"))
-    private ByteBuf voidcraft$diffFromThePassBaseline(Fq<Object> codec, Object remembered, Object tree, ByteBuf out,
-            Operation<ByteBuf> original) {
-        return original.call(codec, voidcraft$fanOut.baselineFor(remembered, tree), tree, out);
+    private ByteBuf voidcraft$diffOncePerShipFromThePassBaseline(Fq<Object> codec, Object remembered, Object tree,
+            ByteBuf out, Operation<ByteBuf> original) {
+        return voidcraft$fanOut.diff(remembered, tree, out, (from, to, buffer) -> original.call(codec, from, to, buffer));
+    }
+
+    @WrapOperation(method = "i()V", remap = false, at = @At(value = "INVOKE", remap = false,
+            target = "Lorg/valkyrienskies/core/impl/api/ServerShipInternal;asShipDataCommon()Lorg/valkyrienskies/core/impl/game/ships/ShipDataCommon;"))
+    private ShipDataCommon voidcraft$sentWholeResetsHerEncoder(ServerShipInternal ship,
+            Operation<ShipDataCommon> original) {
+        if (ship instanceof Es loaded) {
+            loaded.d.b = VSJacksonUtil.INSTANCE.getDeltaMapper().valueToTree(loaded.b);
+        }
+        return original.call(ship);
     }
 
     @Inject(method = "i()V", at = @At("RETURN"), remap = false)

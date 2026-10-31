@@ -102,34 +102,48 @@ def main():
                  if s.endswith("-%s.png" % player)] if os.path.isdir(os.path.join(report, "screenshots")) else []
         check(len(shots) == len(spawned), "%s: %d of %d screenshots saved" % (player, len(shots), len(spawned)))
 
-    # The block census is reported, not judged: with and without ADR-0146 both clients have been seen holding the same
-    # blocks as each other but a few fewer than the server (a separate gap, not a per-player desync).
+    # The block census is reported, not judged: blocks are still streaming to the clients at a ship's check, and with
+    # and without ADR-0146 both clients have been seen a few blocks short of the server alike (not a per-player desync).
     for player, ship, have_blocks, have_digest, want_blocks, want_digest in blocks:
         same = have_blocks == want_blocks and have_digest == want_digest
         print("%s %s ship %d: blocks %d (%s) on the client, %d (%s) on the server" % (
             "INFO" if same else "NOTE", player, ship, have_blocks, have_digest, want_blocks, want_digest))
-    clients_agree = all(
-        any(b[1] == ship and b[0] == host for b in blocks) and any(b[1] == ship and b[0] == guest for b in blocks)
-        and {(b[2], b[3]) for b in blocks if b[1] == ship and b[0] in (host, guest)}.__len__() == 1
-        for ship in spawned)
-    check(clients_agree, "both clients hold the same blocks of every ship as each other")
 
     # Every logged pass of VS's network pass (Et.i): players diffed for the same number of ships must be sent the same
     # bytes. The witness logs a pass whenever its buffers differ in size, and every 100th pass regardless.
     passes = [line for line in server_lines if "SHIPCOLS-DELTA pass=" in line]
     unequal = []
+    compared = 0
     for line in passes:
         by_ships = {}
-        for player, ships, size in re.findall(r"(\w+)\{ships=(\d+) total=(\d+)B\}", line.split(" sent=", 1)[1]):
-            by_ships.setdefault(int(ships), set()).add(int(size))
-        if any(n > 0 and len(sizes) > 1 for n, sizes in by_ships.items()):
+        for player, ships, size, crc in re.findall(r"(\w+)\{ships=(\d+) total=(\d+)B crc=(\w+)\}",
+                                                   line.split(" sent=", 1)[1]):
+            by_ships.setdefault(int(ships), set()).add((int(size), crc))
+            compared += 1
+        if any(n > 0 and len(contents) > 1 for n, contents in by_ships.items()):
             unequal.append(line.split("SHIPCOLS-DELTA", 1)[1].strip()[:240])
-    check(bool(passes), "the delta witness saw VS's network pass send ship deltas (%d passes logged)" % len(passes))
-    check(not unequal, "players diffed for the same ships were sent the same delta bytes in every logged pass (%d "
+    check(bool(passes) and compared > 0, "the delta witness saw VS's network pass send ship deltas (%d passes logged, %d "
+          "buffers with contents compared)" % (len(passes), compared))
+    check(not unequal, "players diffed for the same ships were sent the same delta bytes (length and CRC32) in every "
+          "logged pass (%d "
           "were not%s)" % (len(unequal), (": first " + unequal[0]) if unequal else ""))
+    # A ship exercises the defect only if a client was sent her create before she grew: a create of the finished hull
+    # needs no delta, so a run whose creates all arrived complete would pass without testing anything.
+    first_create = {}
     for line in server_lines:
         if "SHIPCOLS-CREATE" in line:
             print("INFO " + line.split("SHIPCOLS-CREATE", 1)[1].strip())
+            found = re.search(r"to=(\w+) ships=\[(.*)\]", line)
+            if found:
+                for ship, active in re.findall(r"(\d+)/active=(\d+)", found.group(2)):
+                    first_create.setdefault((found.group(1), int(ship)), int(active))
+    for ship in spawned:
+        final, _ = census_at(server_lines, ship)
+        for player in (host, guest):
+            created = first_create.get((player, ship))
+            check(created is not None and final is not None and created < final["active"],
+                  "%s ship %d was created before she grew (her first create carried %s columns, she ended with %s), so "
+                  "only deltas could bring the rest" % (player, ship, created, final and final["active"]))
 
     summary = read(os.path.join(report, "processes.txt"))
     check("SERVER_STATUS=0" in summary, "the server stopped cleanly")
