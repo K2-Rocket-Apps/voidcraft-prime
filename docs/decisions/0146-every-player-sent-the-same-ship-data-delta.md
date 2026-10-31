@@ -90,7 +90,8 @@ fan-out to every arrival of a tick and so made it worse there.
    on the server thread, inside the pass.
 4. Valkyrien Skies names permitted in production, in `voidcraft-adapter-vs` only: the codec interface `Fq`, the encoder
    `Fs`, the server ship `Es`, `ServerShipInternal`, `ShipDataCommon` and `ShipData`, each named by a wrapped call or
-   by the reset. `Et` is named only as a mixin target string. The injections are required, so a Valkyrien Skies pin
+   by the reset, and the pass's own class `Et`, the mixin's target, which its `@Mixin` string names (the source gate
+   counts string literals). The injections are required, so a Valkyrien Skies pin
    that moves a call fails startup rather than quietly returning the defect; `VsShipDeltaFanOutContractTest` fails the
    build first, against the mod jar's own classes.
 

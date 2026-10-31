@@ -48,9 +48,9 @@ public final class ShipDeltaFanOut {
     /**
      * One player's delta of one ship, written to {@code out}.
      *
-     * @param remembered the tree the ship's encoder holds before this encode (what the engine would diff from)
+     * @param remembered the tree the encoder of the ship holds before this encode (what the engine would diff from)
      * @param tree the tree this encode sends, which the engine stores in the encoder afterwards
-     * @param out that player's buffer
+     * @param out the buffer of that player
      * @param codec the engine's diff
      * @return {@code out}
      */

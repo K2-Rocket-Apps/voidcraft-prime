@@ -194,9 +194,10 @@ permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.S
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
 # ADR-0146: every player tracking a ship is sent the same ship-data delta. The fix wraps two calls in the server ship
-# world's network pass (Et, named only as a mixin target string): the codec diff (Fq) and the create path's
+# world's network pass (Et, the mixin's target, named in its @Mixin string): the codec diff (Fq) and the create path's
 # ServerShipInternal.asShipDataCommon() (returning ShipDataCommon), where it resets the ship's (Es) encoder (Fs) to a
 # tree of her ShipData. VsShipDeltaFanOutContractTest pins each against the mod jar's 2.4.11 classes.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Et
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Fq
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Fs
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Es
