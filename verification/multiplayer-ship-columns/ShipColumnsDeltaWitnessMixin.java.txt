@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.mixin;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.netty.buffer.ByteBuf;
@@ -8,6 +9,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -16,45 +18,69 @@ import org.valkyrienskies.mod.common.util.MinecraftPlayer;
 
 /**
  * TEMPORARY evidence harness ({@code scripts/multiplayer-ship-columns-smoke.sh} copies it in and removes it; never
- * part of the mod). Valkyrien Skies 2.4.11 sends every player, each tick, one buffer of ship-data deltas for the ships
- * that player tracks ({@code ER.h()}, the server's ship network manager). This logs how many bytes each player's buffer
- * held, in the order VS built them, on every tick where the players were not all sent the same amount, and once every
- * 100 calls regardless. Two players tracking the same ships should always be sent the same number of bytes.
+ * part of the mod). {@code ER.h()} is Valkyrien Skies 2.4.11's per-tick pass that sends each player one buffer of
+ * ship-data deltas for the ships it tracks. On every pass that sends anything this logs the players the pass iterates,
+ * in its order, and for each player sent a buffer: each ship encoded into it (VS id, delta bytes, the identity of the
+ * ship's delta encoder) and the buffer's total bytes.
  */
 @Mixin(targets = "org.valkyrienskies.core.impl.shadow.ER", remap = false)
 public abstract class ShipColumnsDeltaWitnessMixin {
 
     private static final Logger VOIDCRAFT$LOGGER = LoggerFactory.getLogger("voidcraft/ship-columns-witness");
     private static final List<String> VOIDCRAFT$SENT = new ArrayList<>();
-    private static final List<Integer> VOIDCRAFT$BYTES = new ArrayList<>();
+    private static final List<String> VOIDCRAFT$SHIPS = new ArrayList<>();
     private static long voidcraft$calls;
+
+    @Shadow(remap = false)
+    public Iterable<? extends VsiPlayer> d;
+
+    private static String voidcraft$name(VsiPlayer player) {
+        if (player instanceof MinecraftPlayer wrapper && wrapper.getPlayerEntityReference().get() != null) {
+            return wrapper.getPlayerEntityReference().get().getGameProfile().getName();
+        }
+        return String.valueOf(player.getUuid());
+    }
 
     @Inject(method = "h", at = @At("HEAD"), remap = false)
     private void voidcraft$begin(CallbackInfo callback) {
         VOIDCRAFT$SENT.clear();
-        VOIDCRAFT$BYTES.clear();
+        VOIDCRAFT$SHIPS.clear();
+    }
+
+    @WrapOperation(method = "h", remap = false, at = @At(value = "INVOKE", remap = false,
+            target = "Lorg/valkyrienskies/core/impl/shadow/Fs;a(Lcom/fasterxml/jackson/databind/JsonNode;Lio/netty/buffer/ByteBuf;)Lio/netty/buffer/ByteBuf;"))
+    private ByteBuf voidcraft$encode(org.valkyrienskies.core.impl.shadow.Fs<Object> encoder, JsonNode tree, ByteBuf out,
+            Operation<ByteBuf> original) {
+        // VS writes the ship's id (a long) into the buffer just before encoding her delta.
+        long ship = out.getLong(out.writerIndex() - 8);
+        int before = out.writerIndex();
+        ByteBuf result = original.call(encoder, tree, out);
+        VOIDCRAFT$SHIPS.add(ship + ":" + (out.writerIndex() - before) + "B@enc" + System.identityHashCode(encoder));
+        return result;
     }
 
     @WrapOperation(method = "h", remap = false, at = @At(value = "INVOKE", remap = false,
             target = "Lorg/valkyrienskies/core/impl/shadow/Fd;a(Lio/netty/buffer/ByteBuf;Lorg/valkyrienskies/core/internal/world/VsiPlayer;)V"))
-    private void voidcraft$witness(org.valkyrienskies.core.impl.shadow.Fd channel, ByteBuf deltas, VsiPlayer player,
+    private void voidcraft$send(org.valkyrienskies.core.impl.shadow.Fd channel, ByteBuf deltas, VsiPlayer player,
             Operation<Void> original) {
-        String name = String.valueOf(player.getUuid());
-        if (player instanceof MinecraftPlayer wrapper && wrapper.getPlayerEntityReference().get() != null) {
-            name = wrapper.getPlayerEntityReference().get().getGameProfile().getName();
-        }
-        VOIDCRAFT$SENT.add(name + ":" + deltas.readableBytes());
-        VOIDCRAFT$BYTES.add(deltas.readableBytes());
+        VOIDCRAFT$SENT.add(voidcraft$name(player) + "{" + String.join(",", VOIDCRAFT$SHIPS) + " total="
+                + deltas.readableBytes() + "B}");
+        VOIDCRAFT$SHIPS.clear();
         original.call(channel, deltas, player);
     }
 
     @Inject(method = "h", at = @At("RETURN"), remap = false)
     private void voidcraft$end(CallbackInfo callback) {
         voidcraft$calls++;
-        boolean differ = VOIDCRAFT$BYTES.stream().distinct().count() > 1;
-        if (differ || (voidcraft$calls % 100 == 0 && !VOIDCRAFT$SENT.isEmpty())) {
-            VOIDCRAFT$LOGGER.info("SHIPCOLS-DELTA call={} {} sent={}", voidcraft$calls, differ ? "DIFFER" : "same",
-                    VOIDCRAFT$SENT);
+        if (VOIDCRAFT$SENT.isEmpty()) {
+            return;
         }
+        List<String> order = new ArrayList<>();
+        if (d != null) {
+            for (VsiPlayer player : d) {
+                order.add(voidcraft$name(player));
+            }
+        }
+        VOIDCRAFT$LOGGER.info("SHIPCOLS-DELTA call={} players={} sent={}", voidcraft$calls, order, VOIDCRAFT$SENT);
     }
 }

@@ -105,9 +105,26 @@ def main():
                  if s.endswith("-%s.png" % player)] if os.path.isdir(os.path.join(report, "screenshots")) else []
         check(len(shots) == len(spawned), "%s: %d of %d screenshots saved" % (player, len(shots), len(spawned)))
 
-    differ = [line for line in server_lines if "SHIPCOLS-DELTA" in line and " DIFFER " in line]
-    check(not differ, "the server sent both players the same ship-data delta bytes on every tick (%d ticks differed%s)"
-          % (len(differ), (": first " + differ[0].split("SHIPCOLS-DELTA", 1)[1].strip()) if differ else ""))
+    # Every pass VS made that sent anything: a ship encoded for two players must carry the same delta to both.
+    unequal = []
+    one_player = 0
+    passes = 0
+    for line in server_lines:
+        if "SHIPCOLS-DELTA" not in line:
+            continue
+        passes += 1
+        per_ship = {}
+        for player, body in re.findall(r"(\w+)\{([^}]*)\}", line.split(" sent=", 1)[1]):
+            for ship, size in re.findall(r"(\d+):(\d+)B@", body):
+                per_ship.setdefault(ship, {})[player] = int(size)
+        for ship, sizes in per_ship.items():
+            if len(sizes) < 2:
+                one_player += 1
+            elif len(set(sizes.values())) > 1:
+                unequal.append("ship %s %s (%s)" % (ship, sizes, line.split("SHIPCOLS-DELTA", 1)[1].strip()[:200]))
+    print("INFO %d delta passes sent anything; %d ship deltas went to one player only" % (passes, one_player))
+    check(not unequal, "every ship delta VS encoded for both players was the same size for both (%d were not%s)"
+          % (len(unequal), (": first " + unequal[0]) if unequal else ""))
     for line in server_lines:
         if "SHIPCOLS-CREATE" in line:
             print("INFO " + line.split("SHIPCOLS-CREATE", 1)[1].strip())

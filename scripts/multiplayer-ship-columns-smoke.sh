@@ -11,8 +11,8 @@
 #       their digest, solid columns that are not active ("hidden"), the shipyard and world boxes. The client one also
 #       turns to a given world point and saves its own framebuffer on request.
 #   ShipColumnsCreateWitnessMixin  every ship create VS's server sends, to whom, with the active columns it carried.
-#   ShipColumnsDeltaWitnessMixin   how many bytes of ship-data deltas VS's server sent each player in one tick, on every
-#       tick the players were not all sent the same amount.
+#   ShipColumnsDeltaWitnessMixin   every per-tick ship-data delta pass that sent anything: the players it iterated, in
+#       order, and per player each ship encoded (VS id, delta bytes, which encoder) and the buffer's total.
 # scripts/multiplayer-ship-columns-judge.py compares them and prints PASS/FAIL per assertion.
 #
 # Usage: scripts/multiplayer-ship-columns-smoke.sh
@@ -247,8 +247,13 @@ finish_server() { if [ "${host}" = dedicated ]; then echo "stop"; else send "!qu
 mark() { send "say SHIPCOLS-$1"; sleep 2; }
 
 spawn_as() {
-    # spawn_as <player> <hull> <Name in the stands line>
+    # spawn_as <player> <hull> <Name in the stands line> <x>: both players are put on fresh ground at x first, so the
+    # survey's arena is beside them and the hull is built within their ship load distance, as in the report (the
+    # Strakes were assembled about 45 m from the players).
     local offset
+    send "tp ${name_a} $4 -59 0"
+    send "tp ${name_b} $(( $4 + 2 )) -59 0"
+    sleep 8
     offset="$(wc -l < "${server_log}")"
     send "execute as $1 at @s run voidcraftdev ship spawn $2"
     wait_for "${server_log}" "step stands: the $3 is yours" 180 "${offset}" || true
@@ -303,11 +308,11 @@ drive() {
     sleep 10
     mark "PHASE spawn"
     # As in the report: the guest spawns an Endeavour, then each of them a USS Strake.
-    spawn_as "${name_b}" endeavour Endeavour
+    spawn_as "${name_b}" endeavour Endeavour 0
     sleep 4
-    spawn_as "${name_a}" strake Strake
+    spawn_as "${name_a}" strake Strake 400
     sleep 4
-    spawn_as "${name_b}" strake Strake
+    spawn_as "${name_b}" strake Strake 800
     sleep 15
     mark "CHECK spawned"
     sleep 3
