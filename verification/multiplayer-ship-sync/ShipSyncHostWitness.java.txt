@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import java.util.List;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.world.level.GameType;
 import org.slf4j.Logger;
@@ -20,7 +23,8 @@ import org.slf4j.LoggerFactory;
  * (the guest joined through a tunnel to that port). This witness does what that player did, without a person: once
  * the singleplayer world is up it publishes it on the port in {@code ship-sync-host-port.txt}, then runs each line of
  * {@code ship-sync-host-commands.txt} ({@code <sequence> <command>}, in order, once each) on the integrated server
- * thread with the server's own console source, which is what the dedicated mode types at the server console. The line
+ * thread with the server's own console source, which is what the dedicated mode types at the server console. It also
+ * answers 1.20.1's experimental-settings prompt for a world with a datapack dimension, as the host does. The line
  * {@code <sequence> !quit} stops the client, which saves and stops its server.
  */
 public final class ShipSyncHostWitness {
@@ -39,6 +43,18 @@ public final class ShipSyncHostWitness {
     }
 
     private static void tick(Minecraft client) {
+        if (client.screen instanceof BackupConfirmScreen prompt) {
+            // A world with a datapack dimension (voidcraft:space) is "experimental" to 1.20.1, which asks before
+            // loading it: a host clicks "I know what I'm doing!" once, and so does this.
+            String skip = Component.translatable("selectWorld.backupJoinSkipButton").getString();
+            for (var child : prompt.children()) {
+                if (child instanceof Button button && button.getMessage().getString().equals(skip)) {
+                    LOGGER.info("SHIPSYNC-HOST answered the experimental-settings prompt: {}", skip);
+                    button.onPress();
+                    return;
+                }
+            }
+        }
         IntegratedServer server = client.getSingleplayerServer();
         if (server == null || client.player == null || ++ticks % 5 != 0) {
             return;

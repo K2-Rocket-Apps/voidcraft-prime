@@ -229,6 +229,8 @@ start_client() {
     local xvfb_pid=$!
     sleep 2
     echo "CLIENT-START ${who} $(date +%s)" >> "${log}"
+    local client_offset
+    client_offset="$(wc -l < "${log}")"
     DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain \
         --args="--gameDir ${repository_root}/${dir} --width 854 --height 480 --username ${name} ${join}" \
         >> "${log}" 2>&1 < /dev/null &
@@ -236,7 +238,9 @@ start_client() {
     sleep 1
     printf 'CLIENT_GROUP_%s=%s\nXVFB_PID_%s=%s\n' "${who}" "$(ps -o pgid= -p "${pid}" | tr -d ' ')" "${who}" "${xvfb_pid}" \
         >> "${summary_file}"
-    wait_for "${server_log}" "${joined}" 600 "${offset}"
+    wait_for "${server_log}" "${joined}" 600 "${offset}" || return 1
+    # Joined is not yet in the world: a check is only meaningful once this client's witness has reported from it.
+    wait_for "${log}" "SHIPSYNC-CLIENT t=[0-9]+ player=${name} " 300 "${client_offset}"
 }
 
 stop_client() {
