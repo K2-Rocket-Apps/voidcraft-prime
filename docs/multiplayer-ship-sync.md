@@ -72,8 +72,14 @@ plate (twelve columns) and grows to 20 (Endeavour) or 42 (Strake) columns over t
 one kept the plate's columns and drew only the blocks in them. It happens on a dedicated server too; leaving the
 ship's range and coming back, or reconnecting, sends a fresh create and hides it.
 
-`VsShipDeltaFanOutMixin` diffs every player of a ship from the state the encoder held when that tick's pass began,
-so every player is sent the same delta. With one player the bytes are unchanged.
+The same encoder is also left behind by a ship nobody is tracking: it moves only when the ship is diffed for someone,
+and a create does not reset it. Players arriving at a ship that changed while nobody was near were then diffed from
+the old state onto the current one they had just been sent, which shows when the ship later loses columns.
+
+`VsShipDeltaFanOutMixin` diffs each ship once per tick, from the state her encoder held when that tick's pass began,
+and sends those bytes to every player tracking her; and it resets her encoder to her current state whenever she is
+sent whole in a create, as Valkyrien Skies does when she loads. With one player whose ship is current the bytes are
+unchanged.
 
 `scripts/multiplayer-ship-columns-smoke.sh` is its live check: two real clients, a LAN-hosted world by default
 (`SHIP_COLUMNS_HOST=dedicated` for a dedicated server), ships spawned beside both players. Each second the server and

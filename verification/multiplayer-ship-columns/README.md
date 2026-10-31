@@ -37,13 +37,15 @@ cleanup: restore the copies in the report directory (`*.before`) and delete the 
 | `ShipColumnsServerWitness.java.txt` | server | `SHIPCOLS-SERVER`: the census of every ship once a second, and her columns whenever they change |
 | `ShipColumnsClientWitness.java.txt` | client | `SHIPCOLS-CLIENT`: the same census from the client's own level once a second (on the host, also whether its ship shares the integrated server's object: it never did). On request it turns to a world point taken from the server's census and saves its own framebuffer (`SHIPCOLS-SHOT`) |
 | `ShipColumnsCreateWitnessMixin.java.txt` | server | `SHIPCOLS-CREATE`: every ship create sent, to whom, with the active columns it carried |
-| `ShipColumnsDeltaWitnessMixin.java.txt` | server | `SHIPCOLS-DELTA`: in VS's network pass (`Et.i()`), each player's buffer in pass order, how many ships were diffed into it and its bytes; every pass whose buffers differ, and every 100th |
+| `ShipColumnsDeltaWitnessMixin.java.txt` | server | `SHIPCOLS-DELTA`: in VS's network pass (`Et.i()`), each player's buffer in pass order: how many ships were diffed into it, its bytes and a CRC32 of its contents; every pass whose buffers differ, and every 100th |
 
 ## Scenario
 
 Players `ColumnsHost` (A) and `ColumnsGuest` (B) in creative on a flat world. For each of three spawns both players
-are first put on fresh ground (400 m apart from spawn to spawn), so the arena the spawn surveys is beside them, as in
-the report. B spawns an Endeavour, A a USS Strake, B a second Strake. Fifteen seconds after each is built the harness
+are first put on fresh ground (400 m apart from spawn to spawn) and left there 25 s, so the chunks the spawn's arena
+survey reads are loaded and it picks its nearest ring (it refuses unloaded chunks and moves out to 96 m, then 320 m,
+where a hull is beyond VS's 128 m load distance and is created whole later); the arena is then beside them, as in the
+report. B spawns an Endeavour, A a USS Strake, B a second Strake. Fifteen seconds after each is built the harness
 marks `SHIPCOLS-CHECK ship<id>` and both clients photograph her from about 80 m off her long side, all before the
 players move on: a player who leaves a ship's range (VS's 196 m unload distance) and returns is sent her whole in a
 fresh create, which is how the defect hides in play and how the first version of this harness hid it in its photos.
@@ -57,10 +59,10 @@ For each ship and each client, at that ship's check:
 
 Over the whole run:
 - three ships were spawned, and each client saved a frame of each;
-- both clients hold the same blocks of every ship as each other (each client's block count and digest against the
-  server's is printed, not judged: see "Not this defect" below);
-- the delta witness saw VS's pass send ship deltas, and in every logged pass players diffed for the same number of
-  ships were sent the same bytes;
+- each client's first create of each ship carried fewer columns than she ended with: she was created before she
+  grew, so only deltas could bring the rest (a run whose creates all arrived complete would test nothing);
+- the delta witness saw VS's pass send ship deltas, compared buffer contents, and in every logged pass players diffed
+  for the same number of ships were sent the same bytes (length and CRC32);
 - the server or host stopped cleanly, and no wait timed out.
 
 ## Results
@@ -80,6 +82,9 @@ RESULTS-TABLE
    showed, in the same tick and for the same ship, 797 bytes to the first player and 13 to the second.
 3. A second guess was also ruled out: the integrated host's client never shared the server's ship objects
    (`sharedActiveSet=false` on every census), and the dedicated-server runs reproduce the defect with no host client.
+
+Each client's block count and digest of each ship against the server's is printed, not judged: blocks are still
+streaming to the clients at a ship's check (see also "Not this defect").
 
 ## Not this defect
 
