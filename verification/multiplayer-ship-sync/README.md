@@ -1,6 +1,6 @@
 # Multiplayer ship synchronization: live evidence
 
-The live check for [ADR-0145](../../docs/decisions/0145-one-valkyrien-skies-identity-per-player-and-idempotent-ship-removal.md):
+The live check for [ADR-0145](../../docs/decisions/0145-one-valkyrien-skies-identity-per-player-across-respawns.md):
 a dedicated server and **two real development clients** under Xvfb, replaying the 2026-10-30 playtest that left the
 remote client with duplicate ship creates, failed removals and unknown-ship deltas
 ([`docs/multiplayer-ship-sync.md`](../../docs/multiplayer-ship-sync.md)).
