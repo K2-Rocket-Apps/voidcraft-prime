@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.ServerShip;
 import org.valkyrienskies.core.internal.world.VsiServerShipWorld;
+import org.valkyrienskies.mod.common.IShipObjectWorldServerProvider;
 import org.valkyrienskies.mod.common.VSGameUtilsKt;
 import org.valkyrienskies.mod.common.util.MinecraftPlayer;
 
@@ -47,7 +48,7 @@ public final class ShipSyncServerWitness {
             return;
         }
         // The core world itself, not the API wrapper: only the core world keeps the tracking map.
-        VsiServerShipWorld world = VSGameUtilsKt.getShipObjectWorld(server);
+        VsiServerShipWorld world = ((IShipObjectWorldServerProvider) server).getShipObjectWorld();
         if (world == null) {
             return;
         }
