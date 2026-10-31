@@ -190,6 +190,10 @@ def scannedPaths = [
     "verification/solo-shuttle/SoloPilot.java.txt",
     "verification/solo-shuttle/README.md",
     "verification/halcyon-fighter-flight/README.md",
+    // The appearance tool's real-client acceptance (ADR-0146): its README, script and harness are ours.
+    "verification/appearance-tool/README.md",
+    "verification/appearance-tool/capture.sh",
+    "verification/appearance-tool/AppearanceTour.java.txt",
     "verification/halcyon-fighter-flight/run.py",
     "verification/halcyon-fighter-flight/judge.py",
     "verification/halcyon-fighter-flight/FighterPilot.java.txt",

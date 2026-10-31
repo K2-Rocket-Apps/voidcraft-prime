@@ -760,6 +760,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is the two-client live check (`SHIP_SYNC_HOST=integrated` for a host's own world opened to LAN); it shares Gradle's
   build outputs, so run nothing else under Gradle meanwhile. When a playtest reports `Received ship create packet for
   already loaded ship?!`, ask for both `latest.log` files and replay what the player did with that script.
+- **The appearance tool** ([ADR-0146](docs/decisions/0146-block-appearance-tool.md),
+  [`docs/appearance-tool.md`](docs/appearance-tool.md)): `voidcraft:appearance_tool` makes placed blocks look like other
+  blocks without changing them. Records live in the chunk attachment `voidcraft:block_appearances` and are drawn only by
+  `RenderChunkRegionAppearanceMixin`; nothing else may read them. `verification/appearance-tool/capture.sh` is its
+  real-client acceptance (integrated server, drone turned by `/vs teleport`, save and reload, a 32,000-block sweep).
+  Under Sodium looks are not drawn (named gap).
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

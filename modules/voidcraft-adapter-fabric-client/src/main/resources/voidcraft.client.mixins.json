@@ -27,7 +27,10 @@
     "GameRendererSeatChaseMixin",
     "LightTextureSpaceTintMixin",
     "ClientPacketListenerTransitionMixin",
-    "ReceivingLevelScreenTransitionMixin"
+    "ReceivingLevelScreenTransitionMixin",
+    "RenderChunkRegionAppearanceMixin",
+    "RebuildTaskAppearanceMixin",
+    "ClientPacketListenerAppearanceMixin"
   ],
   "injectors": {
     "defaultRequire": 1
