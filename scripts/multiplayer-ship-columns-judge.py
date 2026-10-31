@@ -105,26 +105,19 @@ def main():
                  if s.endswith("-%s.png" % player)] if os.path.isdir(os.path.join(report, "screenshots")) else []
         check(len(shots) == len(spawned), "%s: %d of %d screenshots saved" % (player, len(shots), len(spawned)))
 
-    # Every pass VS made that sent anything: a ship encoded for two players must carry the same delta to both.
+    # Every logged pass of VS's network pass (Et.i): players diffed for the same number of ships must be sent the same
+    # bytes. The witness logs a pass whenever its buffers differ in size, and every 100th pass regardless.
+    passes = [line for line in server_lines if "SHIPCOLS-DELTA pass=" in line]
     unequal = []
-    one_player = 0
-    passes = 0
-    for line in server_lines:
-        if "SHIPCOLS-DELTA" not in line:
-            continue
-        passes += 1
-        per_ship = {}
-        for player, body in re.findall(r"(\w+)\{([^}]*)\}", line.split(" sent=", 1)[1]):
-            for ship, size in re.findall(r"(\d+):(\d+)B@", body):
-                per_ship.setdefault(ship, {})[player] = int(size)
-        for ship, sizes in per_ship.items():
-            if len(sizes) < 2:
-                one_player += 1
-            elif len(set(sizes.values())) > 1:
-                unequal.append("ship %s %s (%s)" % (ship, sizes, line.split("SHIPCOLS-DELTA", 1)[1].strip()[:200]))
-    print("INFO %d delta passes sent anything; %d ship deltas went to one player only" % (passes, one_player))
-    check(not unequal, "every ship delta VS encoded for both players was the same size for both (%d were not%s)"
-          % (len(unequal), (": first " + unequal[0]) if unequal else ""))
+    for line in passes:
+        by_ships = {}
+        for player, ships, size in re.findall(r"(\w+)\{ships=(\d+) total=(\d+)B\}", line.split(" sent=", 1)[1]):
+            by_ships.setdefault(int(ships), set()).add(int(size))
+        if any(n > 0 and len(sizes) > 1 for n, sizes in by_ships.items()):
+            unequal.append(line.split("SHIPCOLS-DELTA", 1)[1].strip()[:240])
+    check(bool(passes), "the delta witness saw VS's network pass send ship deltas (%d passes logged)" % len(passes))
+    check(not unequal, "players diffed for the same ships were sent the same delta bytes in every logged pass (%d "
+          "were not%s)" % (len(unequal), (": first " + unequal[0]) if unequal else ""))
     for line in server_lines:
         if "SHIPCOLS-CREATE" in line:
             print("INFO " + line.split("SHIPCOLS-CREATE", 1)[1].strip())

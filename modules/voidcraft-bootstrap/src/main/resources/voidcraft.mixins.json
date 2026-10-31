@@ -8,7 +8,8 @@
     "VsPacketServerThreadMixin",
     "VsActiveChunksSerializationMixin",
     "MinecraftPlayerIdentityMixin",
-    "ServerPlayerVsIdentityMixin"
+    "ServerPlayerVsIdentityMixin",
+    "VsShipDeltaFanOutMixin"
   ],
   "injectors": {
     "defaultRequire": 1

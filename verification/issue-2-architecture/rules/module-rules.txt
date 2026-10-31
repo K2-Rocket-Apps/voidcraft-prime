@@ -192,9 +192,12 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.util.serializati
 # Executable qualification of that pinned create/delta protocol, confined to adapter tests.
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.ShipActiveChunksSet
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
-permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fq
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fs
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
+# ADR-0146: every player tracking a ship is sent the same ship-data delta. The fix wraps the one codec call in the
+# server ship world's network pass (a mixin target named by string), so the codec interface is the one class it names;
+# VsShipDeltaFanOutContractTest pins the pass, the encoder and the codec against the mod jar's 2.4.11 classes.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Fq
 # ADR-0145: one Valkyrien Skies identity per connected player across respawns. The player wrapper and the duck that
 # hands it out are the two classes the fix must name; VsPlayerWrapperContractTest pins each assumption against 2.4.11.
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.MinecraftPlayer

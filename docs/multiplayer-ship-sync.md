@@ -1,8 +1,9 @@
 # Multiplayer ship synchronization
 
 How Valkyrien Skies keeps each client's set of ships in step with the server, what went wrong in the 2026-10-30
-two-player playtest, what Voidcraft changes, and how to check it. The decision record is
-[ADR-0145](decisions/0145-one-valkyrien-skies-identity-per-player-across-respawns.md).
+two-player playtest, what Voidcraft changes, and how to check it. The decision records are
+[ADR-0145](decisions/0145-one-valkyrien-skies-identity-per-player-across-respawns.md) (respawns) and
+[ADR-0146](decisions/0146-every-player-sent-the-same-ship-data-delta.md) (ships drawn with columns missing).
 
 ## How a client learns about ships
 
@@ -58,6 +59,28 @@ for a before-and-after. It needs about 6 GB of free memory and roughly 15 minute
 outputs, so run nothing else under Gradle meanwhile. The last results are in
 [`verification/multiplayer-ship-sync/README.md`](../verification/multiplayer-ship-sync/README.md).
 
+## Ships drawn with chunk columns missing (ADR-0146)
+
+In a 2026-10-31 two-player session one player saw spawned ships with whole 16×16 columns of hull missing, deck to
+roof, while the other saw them whole. A client draws a ship only in her **active chunk columns**, a list in her
+`ShipData`. A client gets that list in her create and every later change as a delta (a positional patch).
+
+Valkyrien Skies 2.4.11 keeps one delta encoder per ship and encodes her once per player each tick, moving the encoder
+to the new state after each one. Only the first player in its pass was diffed from what their client held; every
+other player got nothing, or a patch made against a state their client never had. A spawned hull is created as a 7×7
+plate (twelve columns) and grows to 20 (Endeavour) or 42 (Strake) columns over the next ticks, so every player but
+one kept the plate's columns and drew only the blocks in them. It happens on a dedicated server too; leaving the
+ship's range and coming back, or reconnecting, sends a fresh create and hides it.
+
+`VsShipDeltaFanOutMixin` diffs every player of a ship from the state the encoder held when that tick's pass began,
+so every player is sent the same delta. With one player the bytes are unchanged.
+
+`scripts/multiplayer-ship-columns-smoke.sh` is its live check: two real clients, a LAN-hosted world by default
+(`SHIP_COLUMNS_HOST=dedicated` for a dedicated server), ships spawned beside both players. Each second the server and
+each client take the same census of every ship (active columns, blocks, undrawn solid columns, boxes), and each client
+photographs each ship. `SHIP_COLUMNS_WITHOUT_FIX=1` takes the fix out for a before-and-after. Results are in
+[`verification/multiplayer-ship-columns/README.md`](../verification/multiplayer-ship-columns/README.md).
+
 ## Diagnosing a future playtest
 
 - Ask for **both** `latest.log` files. The server's (or the host's, for an integrated server) carries the ship
@@ -68,3 +91,6 @@ outputs, so run nothing else under Gradle meanwhile. The last results are in
 - A `Received ship create packet for already loaded ship?!` after this change is a new defect. Note what the player
   did just before (death, teleport, portal, dimension change, reconnect, a ship spawned or deleted), and run the smoke
   script with a phase that does the same.
+- Ship pieces missing for one player but not another (whole chunk-sized columns, on a ship that is otherwise there) is
+  ADR-0146's symptom. If it appears after this change, run `scripts/multiplayer-ship-columns-smoke.sh` the same way
+  the ship was made (spawned, built by hand, copied, rebuilt), and compare its census lines per ship.
