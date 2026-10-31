@@ -43,6 +43,10 @@ phases="${SHIP_SYNC_PHASES:-spawn vacuum kill despawn travel reconnect}"
 evidence="verification/multiplayer-ship-sync"
 server_witness_dst="modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/ShipSyncServerWitness.java"
 client_witness_dst="modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/ShipSyncClientWitness.java"
+send_mixin_dst="modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/mixin/ShipSyncSendWitnessMixin.java"
+receive_mixin_dst="modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/mixin/ShipSyncReceiveWitnessMixin.java"
+server_mixins="modules/voidcraft-bootstrap/src/main/resources/voidcraft.mixins.json"
+client_mixins="modules/voidcraft-bootstrap/src/main/resources/voidcraft.vs.client.mixins.json"
 server_bootstrap="modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/VoidcraftBootstrap.java"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
 name_a="ShipSyncA"
@@ -69,22 +73,33 @@ restore() {
         [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null
     done
     if [ "${installed}" = 1 ]; then
-        rm -f "${server_witness_dst}" "${client_witness_dst}"
+        rm -f "${server_witness_dst}" "${client_witness_dst}" "${send_mixin_dst}" "${receive_mixin_dst}"
+        python3 -I - "${server_mixins}" "${client_mixins}" <<'PY'
+import sys
+for path, name in ((sys.argv[1], "ShipSyncSendWitnessMixin"), (sys.argv[2], "ShipSyncReceiveWitnessMixin")):
+    text = open(path, encoding="utf-8").read()
+    for form in (',\n    "%s"' % name, '"%s",\n    ' % name):
+        text = text.replace(form, "")
+    open(path, "w", encoding="utf-8").write(text)
+PY
         sed -i '/^        dev\.voidcraft\.adapter\.vs\.ShipSyncServerWitness\.register();$/d' "${server_bootstrap}"
         sed -i '/^        dev\.voidcraft\.adapter\.vs\.client\.ShipSyncClientWitness\.register();$/d' "${client_bootstrap}"
     fi
 }
 trap restore EXIT
 
-if [ -e "${server_witness_dst}" ] || [ -e "${client_witness_dst}" ] || grep -q 'Witness\.register()' "${client_bootstrap}" \
+if [ -e "${server_witness_dst}" ] || [ -e "${client_witness_dst}" ] || grep -q ShipSyncSendWitnessMixin "${server_mixins}" \
+        || grep -q ShipSyncReceiveWitnessMixin "${client_mixins}" || grep -q 'Witness\.register()' "${client_bootstrap}" \
         || grep -q 'ShipSyncServerWitness' "${server_bootstrap}"; then
     echo "FAIL: a witness harness is still installed; restore it first" >&2
     exit 2
 fi
 cp "${evidence}/ShipSyncServerWitness.java.txt" "${server_witness_dst}"
 cp "${evidence}/ShipSyncClientWitness.java.txt" "${client_witness_dst}"
+cp "${evidence}/ShipSyncSendWitnessMixin.java.txt" "${send_mixin_dst}"
+cp "${evidence}/ShipSyncReceiveWitnessMixin.java.txt" "${receive_mixin_dst}"
 installed=1
-python3 -I - "${server_bootstrap}" "${client_bootstrap}" <<'PY'
+python3 -I - "${server_bootstrap}" "${client_bootstrap}" "${server_mixins}" "${client_mixins}" <<'PY'
 import sys
 for path, needle, line in (
         (sys.argv[1], "public void onInitialize() {", "dev.voidcraft.adapter.vs.ShipSyncServerWitness.register();"),
@@ -93,6 +108,15 @@ for path, needle, line in (
     if text.count(needle) != 1:
         raise SystemExit("initializer signature was not unique in " + path)
     open(path, "w", encoding="utf-8").write(text.replace(needle, needle + "\n        " + line, 1))
+import json
+for path, key, name in ((sys.argv[3], "mixins", "ShipSyncSendWitnessMixin"),
+                        (sys.argv[4], "client", "ShipSyncReceiveWitnessMixin")):
+    text = open(path, encoding="utf-8").read()
+    entries = json.loads(text)[key]
+    anchor = '"%s"' % entries[-1]
+    if text.count(anchor) != 1:
+        raise SystemExit("cannot place the witness mixin in " + path)
+    open(path, "w", encoding="utf-8").write(text.replace(anchor, anchor + ',\n    "%s"' % name, 1))
 PY
 
 # Compile once with the witnesses in, so the three Gradle runs below find everything up to date.
@@ -185,7 +209,7 @@ die_and_return() {
     if [ "${how}" = vacuum ]; then
         echo "gamemode survival ${name_b}"
         echo "item replace entity ${name_b} armor.head with minecraft:air"
-        wait_for "${server_log}" "${name_b} suffocated in the vacuum of space|${name_b} died" 60 "$(wc -l < "${server_log}")" || true
+        wait_for "${server_log}" "death\.attack\.voidcraft\.vacuum|${name_b} suffocated|${name_b} died" 60 "$(wc -l < "${server_log}")" || true
     else
         echo "kill ${name_b}"
     fi

@@ -16,7 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-SERVER_LINE = re.compile(r"SHIPSYNC-SERVER t=(\d+) player=(\S+) dim=(\S+) pos=\S+ key=(.+?) tracked=\[([^\]]*)\] all=\[([^\]]*)\]")
+SERVER_LINE = re.compile(r"SHIPSYNC-SERVER t=(\d+) player=(\S+) uuid=(\S+) dim=(\S+) pos=\S+ .* all=\[([^\]]*)\]")
+SEND_LINE = re.compile(r"SHIPSYNC-SEND (CREATE|REMOVE) \[([^\]]*)\] to=(\S+) wrapper=(\d+) entity=(\S+)")
+JOINED = re.compile(r"(\S+) joined the game")
 CLIENT_LINE = re.compile(r"SHIPSYNC-CLIENT t=(\d+) player=(\S+) dim=(\S+) pos=\S+ held=\[([^\]]*)\]")
 CHECK = re.compile(r"SHIPSYNC-CHECK (\S+)")
 ERRORS = {
@@ -46,18 +48,46 @@ def main():
         results.append(ok)
         print(("PASS " if ok else "FAIL ") + label + (": " + detail if detail else ""))
 
-    # The server's belief, per check marker.
+    # The server's belief of what each client holds, rebuilt from every create and remove it sent that client: what
+    # Valkyrien Skies 2.4.11 would itself have to know to stay in step with it.
     server = lines(report / "server.log")
+    names_by_uuid = {}
+    dims = {}
+    sent = {}
     tracked = {}
     server_at_check = {}
     stale = []
     order = []
+    redundant = []
     for line in server:
         match = SERVER_LINE.search(line)
         if match:
-            tracked[match.group(2)] = (match.group(3), ids(match.group(5)), match.group(4))
-            if match.group(4) != "current" and match.group(4) != "absent":
-                stale.append((match.group(1), match.group(2), match.group(4)))
+            names_by_uuid[match.group(3)] = match.group(2)
+            dims[match.group(2)] = match.group(4)
+            if match.group(2) in sent:
+                tracked[match.group(2)] = (match.group(4), frozenset(sent[match.group(2)]), "packets")
+            continue
+        match = JOINED.search(line)
+        if match and "[Server]" not in line and "SHIPSYNC" not in line:
+            sent[match.group(1)] = set()
+            tracked[match.group(1)] = (dims.get(match.group(1), "?"), frozenset(), "packets")
+            continue
+        match = SEND_LINE.search(line)
+        if match:
+            name = names_by_uuid.get(match.group(3), match.group(3))
+            belief = sent.setdefault(name, set())
+            shipped = ids(match.group(2))
+            if match.group(1) == "CREATE":
+                if belief & shipped:
+                    redundant.append(f"create {sorted(belief & shipped)} to {name}")
+                belief |= shipped
+            else:
+                if shipped - belief:
+                    redundant.append(f"remove {sorted(shipped - belief)} to {name}, which was never sent them")
+                belief -= shipped
+            if "(removed)" in match.group(5) or match.group(5) == "collected":
+                stale.append((name, match.group(1), match.group(5)))
+            tracked[name] = (dims.get(name, "?"), frozenset(belief), "packets")
             continue
         match = CHECK.search(line)
         if match and "[Server]" in line:
@@ -120,10 +150,11 @@ def main():
         for key, count in error_counts[name].items():
             check(count == 0, f"{name}'s client logged no {key}", f"{count} lines")
 
+    check(not redundant, "the server sent no create for a ship it had already sent, nor a remove for one it never had",
+          "; ".join(redundant[:6]) + (f" (+{len(redundant) - 6} more)" if len(redundant) > 6 else ""))
     if stale:
-        first = stale[0]
-        print(f"NOTE the server kept a key for a removed player entity {len(stale)} times; first t={first[0]} "
-              f"player={first[1]} key={first[2]}")
+        print(f"NOTE {len(stale)} ship packets went out through the wrapper of a removed player entity; first: "
+              f"{stale[0]}")
     status = next((line.split("=", 1)[1] for line in lines(report / "processes.txt")
                    if line.startswith("SERVER_STATUS=")), "missing")
     check(status == "0", "the server stopped cleanly", f"status {status}")

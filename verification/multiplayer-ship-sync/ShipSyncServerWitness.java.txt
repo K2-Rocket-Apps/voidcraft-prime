@@ -1,15 +1,11 @@
 package dev.voidcraft.adapter.vs;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeSet;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.core.config.Configurator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.ServerShip;
@@ -23,32 +19,27 @@ import org.valkyrienskies.mod.common.util.MinecraftPlayer;
  * {@code verification/multiplayer-ship-sync/} as a {@code .java.txt}; {@code scripts/multiplayer-ship-sync-smoke.sh}
  * copies it in for a run and removes it afterwards. It is never part of the mod.
  *
- * <p>Once a second it logs, for every player, what Valkyrien Skies' server believes that player's client holds
- * (its {@code playersToTrackedShips} map, read by reflection because 2.4.11 publishes no API for it), and whether the
- * key VS keeps for the player is the wrapper of the player entity that is alive now or of one that has been removed
- * (a respawn replaces the {@code ServerPlayer}). It also turns VS core's own watch/unwatch debug lines on.
+ * <p>Once a second, and on any tick something about a player changes, it logs where each player is, which entity and
+ * which Valkyrien Skies wrapper stands for them, and which ships exist. What the server <i>sent</i> each client is
+ * logged by {@code ShipSyncSendWitnessMixin}: Valkyrien Skies 2.4.11 keeps no readable record of it
+ * ({@code playersToTrackedShips} stays empty).
  */
 public final class ShipSyncServerWitness {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+    private static final Map<String, String> last = new HashMap<>();
     private static int ticks;
-    private static boolean warned;
 
     private ShipSyncServerWitness() {
     }
 
     public static void register() {
-        Configurator.setLevel("(VS Core) Woman Eater", Level.DEBUG);
         LOGGER.info("SHIPSYNC-SERVER harness installed");
         ServerTickEvents.END_SERVER_TICK.register(ShipSyncServerWitness::tick);
     }
 
-    /** The last line logged for each player, so a change is logged on the tick it happens. */
-    private static final Map<String, String> last = new java.util.HashMap<>();
-
     private static void tick(MinecraftServer server) {
         ++ticks;
-        // The core world itself, not the API wrapper: only the core world keeps the tracking map.
         VsiServerShipWorld world = ((IShipObjectWorldServerProvider) server).getShipObjectWorld();
         if (world == null) {
             return;
@@ -57,60 +48,18 @@ public final class ShipSyncServerWitness {
         for (ServerShip ship : world.getAllShips()) {
             all.add(ship.getId());
         }
-        Map<?, ?> tracked = trackedMap(world);
-        if (ticks % 400 == 0) {
-            LOGGER.info("SHIPSYNC-SERVER map={} size={} keys={}", world.getClass().getName(),
-                    tracked == null ? -1 : tracked.size(), tracked == null ? "-" : tracked.keySet().stream()
-                            .map(key -> key.getClass().getSimpleName() + "@" + System.identityHashCode(key)).toList());
-        }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             MinecraftPlayer wrapper = VSGameUtilsKt.getPlayerWrapper(player);
-            String keyState = "absent";
-            TreeSet<Long> ships = new TreeSet<>();
-            if (tracked != null) {
-                for (Map.Entry<?, ?> entry : tracked.entrySet()) {
-                    if (!(entry.getKey() instanceof MinecraftPlayer key) || !key.getUuid().equals(player.getUUID())) {
-                        continue;
-                    }
-                    var keyed = key.getPlayerEntityReference().get();
-                    keyState = key == wrapper ? "current" : keyed == null ? "stale(collected)"
-                            : keyed.isRemoved() ? "stale(removed " + keyed.getRemovalReason() + ")" : "other";
-                    for (Object ship : (Iterable<?>) entry.getValue()) {
-                        ships.add(((ServerShip) ship).getId());
-                    }
-                }
-            }
             String name = player.getGameProfile().getName();
-            String state = player.level().dimension().location() + " key=" + keyState + " tracked=" + ships + " all="
-                    + all + " alive=" + player.isAlive() + " entity=" + System.identityHashCode(player);
-            if (ticks % 20 == 0 || !state.equals(last.get(name))) {
+            String state = player.level().dimension().location() + " alive=" + player.isAlive() + " entity="
+                    + System.identityHashCode(player) + " wrapper=" + System.identityHashCode(wrapper) + " all=" + all;
+            boolean changed = !state.equals(last.get(name));
+            if (ticks % 20 == 0 || changed) {
                 last.put(name, state);
-                LOGGER.info("SHIPSYNC-SERVER t={} player={} dim={} pos={},{},{} key={} tracked={} all={}{}", ticks, name,
-                        player.level().dimension().location(), (int) player.getX(), (int) player.getY(),
-                        (int) player.getZ(), keyState, ships, all, ticks % 20 == 0 ? "" : " CHANGED " + state);
+                LOGGER.info("SHIPSYNC-SERVER t={} player={} uuid={} dim={} pos={},{},{} {}{}", ticks, name,
+                        player.getUUID(), player.level().dimension().location(), (int) player.getX(),
+                        (int) player.getY(), (int) player.getZ(), state, changed ? " CHANGED" : "");
             }
         }
-    }
-
-    private static Map<?, ?> trackedMap(VsiServerShipWorld world) {
-        try {
-            // playersToTrackedShips: Et.d() in the pinned 2.4.11 core, the only no-argument d() returning a map.
-            Method method = world.getClass().getMethod("d");
-            if (Map.class.isAssignableFrom(method.getReturnType())) {
-                return (Map<?, ?>) method.invoke(world);
-            }
-            if (!warned) {
-                warned = true;
-                LOGGER.warn("SHIPSYNC-SERVER {}.d() returns {}, not the tracking map", world.getClass().getName(),
-                        method.getReturnType().getName());
-            }
-        } catch (ReflectiveOperationException failed) {
-            if (warned) {
-                return null;
-            }
-            warned = true;
-            LOGGER.warn("SHIPSYNC-SERVER cannot read tracked ships: {}", failed.toString());
-        }
-        return null;
     }
 }
