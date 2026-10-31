@@ -272,8 +272,8 @@ box = re.search(r"worldBox=([-0-9.,]+)\.\.([-0-9.,]+)", sys.argv[1])
 lo = [float(v) for v in box.group(1).split(",")]; hi = [float(v) for v in box.group(2).split(",")]
 c = [(a + b) / 2 for a, b in zip(lo, hi)]
 dx, dz = hi[0] - lo[0], hi[2] - lo[2]
-reach = max(dx, dz) * 0.75 + 18
-# Stand off the long side, raised, so the whole hull is in one frame.
+reach = max(dx, dz) * 0.6 + 12
+# Stand off the long side, raised, so the whole hull is in one frame, well inside the 128 m ship load distance.
 if dx >= dz:
     p = (c[0] + reach * 0.35, hi[1] + 22, c[2] - reach)
 else:
@@ -308,19 +308,19 @@ drive() {
     send "tp ${name_b} ${name_a}"
     sleep 10
     mark "PHASE spawn"
-    # As in the report: the guest spawns an Endeavour, then each of them a USS Strake.
-    spawn_as "${name_b}" endeavour Endeavour 0
-    sleep 4
-    spawn_as "${name_a}" strake Strake 400
-    sleep 4
-    spawn_as "${name_b}" strake Strake 800
-    sleep 15
-    mark "CHECK spawned"
-    sleep 3
-    local id label=0
-    for id in $(grep -oE 'Voidcraft developer test ship assembled: Valkyrien Skies ship [0-9]+' "${server_log}" \
-            | grep -oE '[0-9]+$'); do
-        label=$((label + 1))
+    # As in the report: the guest spawns an Endeavour, then each of them a USS Strake, beside both players. Each ship is
+    # checked and photographed while both players are still beside her, before they move on: a player who leaves a
+    # ship's range (Valkyrien Skies' 196 m unload distance) and comes back is sent her whole in a fresh create, which
+    # is exactly how the defect hides in play.
+    local who hull name x id
+    for spec in "${name_b} endeavour Endeavour 0" "${name_a} strake Strake 400" "${name_b} strake Strake 800"; do
+        read -r who hull name x <<< "${spec}"
+        spawn_as "${who}" "${hull}" "${name}" "${x}"
+        sleep 15
+        id="$(grep -oE 'Voidcraft developer test ship assembled: Valkyrien Skies ship [0-9]+' "${server_log}" \
+            | tail -1 | grep -oE '[0-9]+$')"
+        mark "CHECK ship${id}"
+        sleep 3
         photograph "${id}" "ship${id}"
     done
     mark "PHASE end"
