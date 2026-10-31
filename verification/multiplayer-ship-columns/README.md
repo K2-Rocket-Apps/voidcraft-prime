@@ -69,7 +69,27 @@ Over the whole run:
 
 Recorded on 2026-10-31 in this container: 4 cores, 15 GB, OpenJDK 17, Mesa software rendering, loopback network.
 
-RESULTS-TABLE
+Four runs of the harness as committed, on the fix as committed (each run is about 7 minutes; the without-fix runs set
+`SHIP_COLUMNS_WITHOUT_FIX=1`). Every ship in every run was created for both clients while she was still the 12-column
+plate, so every run exercised the defect. Verdicts and witness traces are in [`evidence/`](evidence/), the frames in
+[`photos/`](photos/), checksums in `SHA256SUMS`.
+
+| Run | Verdict | The guest (second in VS's pass) at each ship's check | Delta witness |
+|---|---|---|---|
+| LAN-hosted, without the fix | 25/31 | Endeavour 12 of 20 columns; Strakes 12 of 42 (10 of 22 and 4 of 6 solid columns held but not drawn) | the pass each hull grew in: host 797 bytes (Endeavour) and 2,203 (each Strake), guest 13 (her 8-byte id and a 5-byte patch of nothing) |
+| **LAN-hosted, with the fix** | **31/31** | every ship's columns, undrawn count (0) and shipyard box equal the server's | every logged pass: identical length and CRC32 |
+| Dedicated server, without the fix | 25/31 | Endeavour 12 of 20; Strakes 12 of 42 (10 of 22 solid columns undrawn, both) | the same: host 797 and 2,203 bytes, guest 13 |
+| **Dedicated server, with the fix** | **31/31** | every ship equal to the server | identical length and CRC32 |
+
+The host's client matched the server in every run, with and without the fix: it is the first player of VS's pass
+here. In the report it was the other way round; which player is first is VS's choice.
+
+The frames are the guest's and the host's view of the same Strake from the same point, a few seconds after she was
+built, without and with the fix (`photos/integrated-*-ship9-*.jpg`, `ship10-*`): without the fix the guest's hull ends
+flat at chunk boundaries at both ends, where the host's continues; with it both are whole.
+
+The integrated runs' block census at the checks was still streaming (for example 2,269 of a Strake's 10,784 blocks on
+both clients at once); it is printed as `NOTE` and not judged.
 
 ## How the root cause was found (and what did not hold)
 
