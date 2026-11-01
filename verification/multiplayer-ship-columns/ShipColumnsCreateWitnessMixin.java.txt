@@ -1,0 +1,42 @@
+package dev.voidcraft.adapter.vs.mixin;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.valkyrienskies.core.impl.game.ships.ShipDataCommon;
+import org.valkyrienskies.core.impl.networking.impl.PacketShipDataCreate;
+import org.valkyrienskies.core.impl.networking.simple.SimplePacket;
+import org.valkyrienskies.core.internal.world.VsiPlayer;
+import org.valkyrienskies.mod.common.util.MinecraftPlayer;
+
+/**
+ * TEMPORARY evidence harness ({@code scripts/multiplayer-ship-columns-smoke.sh} copies it in and removes it; never
+ * part of the mod): logs every ship create Valkyrien Skies' server sends, to whom, and how many active chunk columns
+ * each created ship held at that moment. A client starts each ship from exactly that set.
+ */
+@Mixin(targets = "org.valkyrienskies.core.impl.shadow.Fu", remap = false)
+public abstract class ShipColumnsCreateWitnessMixin {
+
+    private static final Logger VOIDCRAFT$LOGGER = LoggerFactory.getLogger("voidcraft/ship-columns-witness");
+
+    @Inject(method = "sendToClient", at = @At("HEAD"), remap = false)
+    private void voidcraft$witness(SimplePacket packet, VsiPlayer player, CallbackInfo callback) {
+        if (!(packet instanceof PacketShipDataCreate create)) {
+            return;
+        }
+        List<String> ships = new ArrayList<>();
+        for (ShipDataCommon ship : create.getToCreate()) {
+            ships.add(ship.getId() + "/active=" + ship.getActiveChunksSet().getSize());
+        }
+        String name = String.valueOf(player.getUuid());
+        if (player instanceof MinecraftPlayer wrapper && wrapper.getPlayerEntityReference().get() != null) {
+            name = wrapper.getPlayerEntityReference().get().getGameProfile().getName();
+        }
+        VOIDCRAFT$LOGGER.info("SHIPCOLS-CREATE to={} ships={}", name, ships);
+    }
+}
