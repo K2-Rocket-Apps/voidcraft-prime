@@ -42,8 +42,8 @@ or the panels, decides the frame checks.
 ## Last run
 
 2026-11-01, this container (4 cores, software rendering under Xvfb, 1280x720, GUI scale 2), with the code of the pull
-request that adds the tool. Every harness check passed (47 `ok`, 0 `FAIL` in `captures/tour.txt`). Of the 18 judge
-checks, three frame checks failed on that run's frames because the judge was wrong, not the world: the gold test
+request that adds the tool. Every harness check passed (47 `ok`, 0 `FAIL` in `captures/tour.txt`). Of the 12 checks
+the judge makes from the frames and the run, three failed on that run's frames because the judge was wrong, not the world: the gold test
 expected the brightest gold texel and the lit face is about (190, 165, 50), and the bulk frame looks down at the
 volume, so it shows 8,718 plank pixels rather than the 20,000 the first threshold asked for. The judge was corrected
 (gold test, plank threshold 5,000) and re-applied to the same frames, which gives **59/59**. The 13 frames are in
