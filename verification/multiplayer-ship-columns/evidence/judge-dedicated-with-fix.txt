@@ -1,0 +1,47 @@
+PASS three ships were spawned (VS ids [4, 5, 6])
+PASS ColumnsHost ship 4: active columns 20 on the client, 20 on the server
+PASS ColumnsHost ship 4: 0 of 8 solid columns held on the client are not drawn
+PASS ColumnsHost ship 4: shipyard box -28669965,128,12290026..-28669938,138,12290074 on the client, -28669965,128,12290026..-28669938,138,12290074 on the server
+PASS ColumnsHost ship 5: active columns 42 on the client, 42 on the server
+PASS ColumnsHost ship 5: 0 of 22 solid columns held on the client are not drawn
+PASS ColumnsHost ship 5: shipyard box -28665876,128,12290000..-28665835,142,12290100 on the client, -28665876,128,12290000..-28665835,142,12290100 on the server
+PASS ColumnsHost ship 6: active columns 42 on the client, 42 on the server
+PASS ColumnsHost ship 6: 0 of 22 solid columns held on the client are not drawn
+PASS ColumnsHost ship 6: shipyard box -28661780,128,12290000..-28661739,142,12290100 on the client, -28661780,128,12290000..-28661739,142,12290100 on the server
+PASS ColumnsHost: 3 of 3 screenshots saved
+PASS ColumnsGuest ship 4: active columns 20 on the client, 20 on the server
+PASS ColumnsGuest ship 4: 0 of 8 solid columns held on the client are not drawn
+PASS ColumnsGuest ship 4: shipyard box -28669965,128,12290026..-28669938,138,12290074 on the client, -28669965,128,12290026..-28669938,138,12290074 on the server
+PASS ColumnsGuest ship 5: active columns 42 on the client, 42 on the server
+PASS ColumnsGuest ship 5: 0 of 22 solid columns held on the client are not drawn
+PASS ColumnsGuest ship 5: shipyard box -28665876,128,12290000..-28665835,142,12290100 on the client, -28665876,128,12290000..-28665835,142,12290100 on the server
+PASS ColumnsGuest ship 6: active columns 42 on the client, 42 on the server
+PASS ColumnsGuest ship 6: 0 of 22 solid columns held on the client are not drawn
+PASS ColumnsGuest ship 6: shipyard box -28661780,128,12290000..-28661739,142,12290100 on the client, -28661780,128,12290000..-28661739,142,12290100 on the server
+PASS ColumnsGuest: 3 of 3 screenshots saved
+INFO ColumnsHost ship 4: blocks 2412 (dd931845d4e1a61e) on the client, 2412 (dd931845d4e1a61e) on the server
+INFO ColumnsHost ship 5: blocks 10784 (242ba095ed1c4946) on the client, 10784 (242ba095ed1c4946) on the server
+INFO ColumnsHost ship 6: blocks 10784 (f993daf43bdea256) on the client, 10784 (f993daf43bdea256) on the server
+INFO ColumnsGuest ship 4: blocks 2412 (dd931845d4e1a61e) on the client, 2412 (dd931845d4e1a61e) on the server
+INFO ColumnsGuest ship 5: blocks 10784 (242ba095ed1c4946) on the client, 10784 (242ba095ed1c4946) on the server
+INFO ColumnsGuest ship 6: blocks 10784 (f993daf43bdea256) on the client, 10784 (f993daf43bdea256) on the server
+PASS the delta witness saw VS's network pass send ship deltas (21 passes logged, 42 buffers with contents compared)
+PASS players diffed for the same ships were sent the same delta bytes (length and CRC32) in every logged pass (0 were not)
+INFO to=ColumnsHost ships=[]
+INFO to=ColumnsGuest ships=[]
+INFO to=ColumnsHost ships=[4/active=12]
+INFO to=ColumnsGuest ships=[4/active=12]
+INFO to=ColumnsHost ships=[5/active=12]
+INFO to=ColumnsGuest ships=[5/active=12]
+INFO to=ColumnsHost ships=[6/active=12]
+INFO to=ColumnsGuest ships=[6/active=12]
+PASS ColumnsHost ship 4 was created before she grew (her first create carried 12 columns, she ended with 20), so only deltas could bring the rest
+PASS ColumnsGuest ship 4 was created before she grew (her first create carried 12 columns, she ended with 20), so only deltas could bring the rest
+PASS ColumnsHost ship 5 was created before she grew (her first create carried 12 columns, she ended with 42), so only deltas could bring the rest
+PASS ColumnsGuest ship 5 was created before she grew (her first create carried 12 columns, she ended with 42), so only deltas could bring the rest
+PASS ColumnsHost ship 6 was created before she grew (her first create carried 12 columns, she ended with 42), so only deltas could bring the rest
+PASS ColumnsGuest ship 6 was created before she grew (her first create carried 12 columns, she ended with 42), so only deltas could bring the rest
+PASS the server stopped cleanly
+PASS no wait timed out
+INFO FIX_INSTALLED=1
+RESULT 31/31
