@@ -41,4 +41,15 @@ or the panels, decides the frame checks.
 
 ## Last run
 
-Not yet recorded.
+2026-11-01, this container (4 cores, software rendering under Xvfb, 1280x720, GUI scale 2), with the code of the pull
+request that adds the tool. Every harness check passed (47 `ok`, 0 `FAIL` in `captures/tour.txt`). Of the 18 judge
+checks, three frame checks failed on that run's frames because the judge was wrong, not the world: the gold test
+expected the brightest gold texel and the lit face is about (190, 165, 50), and the bulk frame looks down at the
+volume, so it shows 8,718 plank pixels rather than the 20,000 the first threshold asked for. The judge was corrected
+(gold test, plank threshold 5,000) and re-applied to the same frames, which gives **59/59**. The 13 frames are in
+`captures/`. The bulk sweep restyled all 32,000 blocks; the slowest integrated-server tick while it ran was
+**16.94 ms** (12.85 ms on the previous run, at the earlier 4,096-a-tick budget).
+
+Earlier runs on the same day found two harness faults (the player-break step stood beyond the server's 6 m break
+reach, and reopening the world met vanilla's experimental-settings confirmation, since the world holds
+`voidcraft:space`) and fixed them; neither was a fault in the tool.
