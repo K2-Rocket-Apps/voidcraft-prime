@@ -28,14 +28,14 @@ Snapshot counts as of 2026-10-31. They drift, so refresh them when work moves th
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 769, through `8f71e71c` |
+| Commits on `develop` | 770, through `8a7f878e` |
 | ADR files | 150, numbered through 0146. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,513 production and 1,269 test-source |
-| Test classes (files containing `@Test`) | 1,150 |
+| Java files under `modules/` | 2,548 production and 1,273 test-source |
+| Test classes (files containing `@Test`) | 1,153 |
 | Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 25 |
+| Named `voidcraft:` payload channels | 27 |
 | Directories under `verification/` | 121 |
-| Scripts under `scripts/` | 94 |
+| Scripts under `scripts/` | 92 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -57,6 +57,7 @@ Snapshot counts as of 2026-10-31. They drift, so refresh them when work moves th
 | Damage control: fires/hazards, physical repair, emergency cabling | Implemented. Combat-created repair fails closed as `PROTECTION_UNCONFIGURED` until damage carries an attacker identity | ADR-0036/0038 |
 | Sensors, per-observer knowledge, locks, EWAR, jamming, decoys | Implemented | ADR-0031/0039/0040/0041; `scripts/block-built-sensor-smoke.sh` |
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
+| Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
@@ -372,12 +373,12 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 25 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
+domain truth type. 27 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
-`hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, and the ship computer's pair
-`lumen_request` and `lumen_reply`.
+`hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
+`lumen_request` and `lumen_reply`, and the appearance tool's pair `appearance_request` and `appearance_chunk`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their

@@ -761,6 +761,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   is the two-client live check (`SHIP_SYNC_HOST=integrated` for a host's own world opened to LAN); it shares Gradle's
   build outputs, so run nothing else under Gradle meanwhile. When a playtest reports `Received ship create packet for
   already loaded ship?!`, ask for both `latest.log` files and replay what the player did with that script.
+- **The appearance tool** ([ADR-0146](docs/decisions/0146-block-appearance-tool.md),
+  [`docs/appearance-tool.md`](docs/appearance-tool.md)): `voidcraft:appearance_tool` makes placed blocks look like other
+  blocks without changing them. Records live in the chunk attachment `voidcraft:block_appearances` and are drawn only by
+  `RenderChunkRegionAppearanceMixin`; nothing else may read them. `verification/appearance-tool/capture.sh` is its
+  real-client acceptance (integrated server, drone turned by `/vs teleport`, save and reload, a 32,000-block sweep).
+  Under Sodium looks are not drawn (named gap).
   [ADR-0146](docs/decisions/0146-every-player-sent-the-same-ship-data-delta.md): VS sent a ship's data changes (her
   active chunk columns among them) correctly only to the first player of its per-tick pass, so other players drew a
   newly built hull with whole columns missing; `VsShipDeltaFanOutMixin` diffs each ship once per tick from the same

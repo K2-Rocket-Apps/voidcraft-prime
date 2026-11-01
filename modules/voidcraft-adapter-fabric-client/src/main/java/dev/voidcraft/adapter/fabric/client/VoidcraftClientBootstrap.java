@@ -80,6 +80,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        // The appearance tool: its panel, corners, outline, and the chunk mesher's restyled cells.
+        dev.voidcraft.adapter.fabric.client.appearance.AppearanceClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.scenario.DevSettingsNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();

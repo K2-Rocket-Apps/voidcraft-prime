@@ -509,6 +509,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
+        // The appearance tool: restyles placed blocks without touching them (docs/appearance-tool.md).
+        dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.DevUiSettings.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
@@ -1533,14 +1535,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
         // not to where the player stood when it opened: she may have flown a kilometre since.
-        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.PlacedBlockLocator placedBlocks =
                 (dimension, placement) -> stationGateway.siteOfPlacedBlock(dimension, placement)
                         .flatMap(site -> {
                             var frame = ships.state().frameOf(site.ship());
                             return frame.isAvailable()
                                     ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
                                     : Optional.empty();
-                        }));
+                        });
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(placedBlocks);
+        // The appearance tool measures reach to a selection the same way.
+        dev.voidcraft.adapter.fabric.appearance.AppearanceService.installLocator(placedBlocks);
         // Issue #281: a turbolift pad is read from the component index and ridden to through her
         // live frame, the same way; the gateway re-checks every ride on the server thread.
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.install(
