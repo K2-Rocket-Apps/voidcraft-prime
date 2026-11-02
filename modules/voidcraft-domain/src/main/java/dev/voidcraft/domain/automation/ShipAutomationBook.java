@@ -43,17 +43,24 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
     private final Map<ShipKey, String> lastEdit = new HashMap<>();
 
     /**
-     * A crew member's RUN press, waiting for the engine's next tick.
+     * A crew member's RUN press, or a one-off action from the console's Systems page, waiting for the engine's next
+     * tick.
      *
      * @param ship the ship
-     * @param ruleId the rule
+     * @param ruleId the rule, or 0 for a one-off action
+     * @param action the one-off action, present exactly when {@code ruleId} is 0
      * @param by who pressed it
      * @param tick when
      */
-    public record ManualRun(ShipKey ship, int ruleId, ActorKey by, long tick) {
+    public record ManualRun(ShipKey ship, int ruleId, java.util.Optional<dev.voidcraft.model.automation.AutomationAction>
+            action, ActorKey by, long tick) {
         public ManualRun {
             Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(action, "action");
             Objects.requireNonNull(by, "by");
+            if ((ruleId == 0) != action.isPresent()) {
+                throw new IllegalArgumentException("a one-off action has rule 0; a rule's run names no action");
+            }
         }
     }
 
@@ -131,7 +138,13 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
             if (runs.size() >= MAX_PENDING_RUNS) {
                 return Optional.of(StationFaultCode.RATE_LIMITED);
             }
-            runs.add(new ManualRun(ship, run.id(), by, tick));
+            runs.add(new ManualRun(ship, run.id(), Optional.empty(), by, tick));
+            return Optional.empty();
+        } else if (edit instanceof AutomationEdit.RunAction action) {
+            if (runs.size() >= MAX_PENDING_RUNS) {
+                return Optional.of(StationFaultCode.RATE_LIMITED);
+            }
+            runs.add(new ManualRun(ship, 0, Optional.of(action.action()), by, tick));
             return Optional.empty();
         } else {
             return Optional.of(StationFaultCode.MALFORMED);

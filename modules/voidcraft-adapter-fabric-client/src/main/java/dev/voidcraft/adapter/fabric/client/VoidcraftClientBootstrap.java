@@ -85,6 +85,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
+        // ADR-0146: the Automation Console's screen and its view channel.
+        dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();

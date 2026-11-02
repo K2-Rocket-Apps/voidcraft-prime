@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The ship computer's two blocks, as a box model: the one source of truth for their shipped block models.
+"""The ship computer's two blocks and the Automation Console (ADR-0146), as a box model: the one source of truth for
+their shipped block models.
 
-`scripts/render-computer-blocks.py` builds the Blockbench sources under art/blockbench/computer_core/ and
-art/blockbench/computer_station/ from these boxes, paints every face from the materials and decals named here, and
+`scripts/render-computer-blocks.py` builds the Blockbench sources under art/blockbench/computer_core/,
+art/blockbench/computer_station/ and art/blockbench/automation_console/ from these boxes, paints every face from the materials and decals named here, and
 `scripts/asset_pipeline.py export` turns those sources into the game's models. Change the hardware here, never in the
 generated .bbmodel or .png.
 
@@ -230,6 +231,69 @@ def computer_station():
     parts.append(box(0.5, 8.5, 10, 15.5, 9, 10.5, FRAME, faces={"up": GLOW}))
     parts.append(box(0.5, 9, 10, 1, 15.5, 10.5, FRAME, faces={"east": GLOW}))
     parts.append(box(15, 9, 10, 15.5, 15.5, 10.5, FRAME, faces={"west": GLOW}))
+    # The display's back and the cable trunk down into the cabinet.
+    parts.append(box(3, 9.5, 13, 13, 15, 15, FRAME, decals={"south": [decal("grille", 1, 1, 9, 4.5),
+                                                                       decal("led", 4.75, 5, 5.25, 5.5, GLOW)]}))
+    parts.append(box(7, 1, 14, 9, 9.5, 15, RUBBER))
+    return parts
+
+
+# ---------------------------------------------------------------------------------------- the automation console
+
+AUTOMATION_BUDGET = 192
+
+
+def automation_console():
+    """The Automation Console (ADR-0146): where the crew read and write the ship's rules. A cabinet on a foot plate, a
+    desk carrying a bank of six rule switches on the operator's left and a keypad on the right, and a tall display at
+    the back showing a rule as the console draws it: three cards, WHEN, IF and THEN, joined by lit links, with a
+    column of status lamps (armed, waiting, blocked) beside them. The operator stands at the north face looking
+    south."""
+    parts = []
+    # The foot plate and the cabinet, as the Computer Station's, with a ribbed front instead of two grilles.
+    parts.append(box(1, 0, 2, 15, 1, 15, FRAME, decals={"north": [decal("stripe", 2, 0.5, 12, 1, GLOW)]}))
+    parts.append(box(2.5, 1, 4, 13.5, 7.5, 14, PANEL, decals={
+        "north": [decal("seam", 0.5, 0.5, 10.5, 1), decal("vent", 1, 1.5, 10, 4),
+                  decal("led", 1, 5, 1.5, 5.5, GREEN), decal("led", 2, 5, 2.5, 5.5, AMBER),
+                  decal("led", 3, 5, 3.5, 5.5, GLOW)],
+        "west": [decal("seam", 1, 0.5, 9, 1), decal("grille", 2, 2, 8, 5), decal("screws", 0.5, 0.5, 9.5, 6)],
+        "east": [decal("seam", 1, 0.5, 9, 1), decal("grille", 2, 2, 8, 5), decal("screws", 0.5, 0.5, 9.5, 6)],
+    }))
+    parts.append(box(2.5, 1.5, 3.5, 3, 7, 4, GLOW))
+    parts.append(box(13, 1.5, 3.5, 13.5, 7, 4, GLOW))
+    # The desk slab and its lit front edge.
+    parts.append(box(0.5, 7.5, 1, 15.5, 8.5, 13.5, FRAME))
+    parts.append(box(1, 7, 1, 15, 7.5, 1.5, GLOW))
+    # The rule switches on the left of the desk (east, high x): six titanium toggles, each with its lamp.
+    parts.append(box(9, 8.5, 1.5, 15, 9, 6.5, RECESS, decals={"up": [
+        decal("led", 0.5, 0.5, 1, 1, GREEN), decal("led", 1.5, 0.5, 2, 1, GREEN), decal("led", 2.5, 0.5, 3, 1, AMBER),
+        decal("led", 3.5, 0.5, 4, 1, GLOW), decal("led", 4.5, 0.5, 5, 1, RED), decal("led", 5.25, 0.5, 5.75, 1, GLOW)]}))
+    for index in range(6):
+        x0 = 9.5 + index
+        parts.append(box(x0, 9, 2.5, x0 + 0.5, 10, 3.5, TRIM))
+    # The keypad on the right (west, low x), and the rim in front of the well between.
+    parts.append(box(1, 8.5, 1.5, 6, 9, 6.5, RECESS, faces={"up": KEYCAP},
+                     decals={"up": [decal("keys", 0, 0, 5, 1.5, GLOW), decal("keys", 0, 1.5, 5, 3, GLOW),
+                                    decal("keys", 0, 3, 5, 4.5, AMBER)]}))
+    parts.append(box(6, 8.5, 1.5, 9, 9, 6.5, SCREEN, decals={"up": [decal("stripe", 0.5, 1, 2.5, 1.5, GLOW),
+                                                                      decal("stripe", 0.5, 2.5, 2.5, 3, GLOW),
+                                                                      decal("led", 1.25, 4, 1.75, 4.5, WHITE)]}))
+    # The display: a deep housing with the rule drawn on its glass, a hood, and lit side bezels.
+    parts.append(box(0.5, 8.5, 9.5, 15.5, 15.5, 13, FRAME, faces={"north": SCREEN},
+                     decals={"north": [
+                         decal("stripe", 1, 0.5, 4.5, 2, GLOW), decal("stripe", 5.5, 0.5, 9, 2, AMBER),
+                         decal("stripe", 10, 0.5, 13.5, 2, GLOW),
+                         decal("stripe", 4.5, 1, 5.5, 1.5, WHITE), decal("stripe", 9, 1, 10, 1.5, WHITE),
+                         decal("seam", 1, 3, 13.5, 3.5),
+                         decal("stripe", 1, 4, 10, 4.5, GLOW), decal("stripe", 1, 5, 8, 5.5, GLOW),
+                         decal("stripe", 1, 6, 11, 6.5, GLOW),
+                         decal("led", 12.5, 4, 13, 4.5, GREEN), decal("led", 12.5, 5, 13, 5.5, AMBER),
+                         decal("led", 12.5, 6, 13, 6.5, RED)],
+                         "west": [decal("vent", 0.5, 1, 2, 6)], "east": [decal("vent", 0.5, 1, 2, 6)]}))
+    parts.append(box(0.5, 15.5, 8.5, 15.5, 16, 13, FRAME))
+    parts.append(box(0.5, 9, 9, 1, 15.5, 9.5, FRAME, faces={"east": GLOW}))
+    parts.append(box(15, 9, 9, 15.5, 15.5, 9.5, FRAME, faces={"west": GLOW}))
+    parts.append(box(0.5, 8.5, 9, 15.5, 9, 9.5, FRAME, faces={"up": GLOW}))
     # The display's back and the cable trunk down into the cabinet.
     parts.append(box(3, 9.5, 13, 13, 15, 15, FRAME, decals={"south": [decal("grille", 1, 1, 9, 4.5),
                                                                        decal("led", 4.75, 5, 5.25, 5.5, GLOW)]}))

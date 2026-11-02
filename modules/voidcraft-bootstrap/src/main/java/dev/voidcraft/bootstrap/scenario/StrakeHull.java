@@ -109,6 +109,11 @@ public final class StrakeHull {
      */
     public static final BlockCell COMPUTER_STATION = new BlockCell(4, 2, 29);
     /**
+     * The Automation Console (ADR-0146): on the starboard wall opposite the Computer Station, behind Operations,
+     * facing into the bridge, its operator standing at {@code (-3, 2, 29)}.
+     */
+    public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-4, 2, 29);
+    /**
      * The ship computer's core (ADR-0136 D2): a rack in engineering's aft row beside the middle storage block, its
      * front to the room. It is an 8 W attached load on the plant's own deck conduit, aft of the breaker, so it is fed
      * with no run of its own. A first site against the starboard wall at {@code (-6, 2, -24)} had to be fed by a
@@ -419,6 +424,7 @@ public final class StrakeHull {
             place(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
             place(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
             place(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
+            place(AUTOMATION_CONSOLE, ScenarioHulls.AUTOMATION_CONSOLE, BlockFacing.EAST);
             for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
                 for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                     place(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -731,7 +737,7 @@ public final class StrakeHull {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
-                        StationRoles.OPERATIONS, StationRoles.COMPUTER),
+                        StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION),
                 PowerTypes.GENERATOR, WARP_CORE.size(),
                 PowerTypes.STORAGE, STORAGE.size(),
                 PowerTypes.BREAKER, 1,

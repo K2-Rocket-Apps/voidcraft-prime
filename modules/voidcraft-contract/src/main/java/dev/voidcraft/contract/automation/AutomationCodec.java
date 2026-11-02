@@ -111,13 +111,7 @@ public final class AutomationCodec {
         }
         out.writeByte(rule.actions().size());
         for (AutomationAction action : rule.actions()) {
-            writeEnum(out, action.kind(), byName);
-            writeValue(out, byName, action.kind().first(), action.first());
-            writeValue(out, byName, action.kind().second(), action.second());
-            out.writeBoolean(action.cell().isPresent());
-            if (action.cell().isPresent()) {
-                writeCell(out, action.cell().orElseThrow());
-            }
+            writeAction(out, action, byName);
         }
         out.writeShort(rule.cooldownSeconds());
     }
@@ -149,14 +143,28 @@ public final class AutomationCodec {
         int actionCount = bounded(in.readUnsignedByte(), AutomationLimits.MAX_ACTIONS, "actions");
         List<AutomationAction> actions = new ArrayList<>(actionCount);
         for (int index = 0; index < actionCount; index++) {
-            AutomationActionKind kind = readEnum(in, AutomationActionKind.class, byName);
-            int first = readValue(in, byName, kind.first());
-            int second = readValue(in, byName, kind.second());
-            Optional<BlockCell> cell = in.readBoolean() ? Optional.of(readCell(in)) : Optional.empty();
-            actions.add(new AutomationAction(kind, first, second, cell));
+            actions.add(readAction(in, byName));
         }
         int cooldown = in.readUnsignedShort();
         return new AutomationRule(id, name, group, enabled, trigger, matchAll, conditions, actions, cooldown);
+    }
+
+    private static void writeAction(DataOutput out, AutomationAction action, boolean byName) throws IOException {
+        writeEnum(out, action.kind(), byName);
+        writeValue(out, byName, action.kind().first(), action.first());
+        writeValue(out, byName, action.kind().second(), action.second());
+        out.writeBoolean(action.cell().isPresent());
+        if (action.cell().isPresent()) {
+            writeCell(out, action.cell().orElseThrow());
+        }
+    }
+
+    private static AutomationAction readAction(DataInput in, boolean byName) throws IOException {
+        AutomationActionKind kind = readEnum(in, AutomationActionKind.class, byName);
+        int first = readValue(in, byName, kind.first());
+        int second = readValue(in, byName, kind.second());
+        Optional<BlockCell> cell = in.readBoolean() ? Optional.of(readCell(in)) : Optional.empty();
+        return new AutomationAction(kind, first, second, cell);
     }
 
     private static void writeSwitches(DataOutput out, ShipAutomationSwitches switches) throws IOException {
@@ -206,6 +214,9 @@ public final class AutomationCodec {
             } else if (edit instanceof AutomationEdit.RunRule run) {
                 out.writeByte(4);
                 out.writeInt(run.id());
+            } else if (edit instanceof AutomationEdit.RunAction action) {
+                out.writeByte(6);
+                writeAction(out, action.action(), false);
             } else if (edit instanceof AutomationEdit.SetSwitch set) {
                 out.writeByte(5);
                 out.writeUTF(set.which().name());
@@ -240,6 +251,7 @@ public final class AutomationCodec {
                 case 4 -> new AutomationEdit.RunRule(in.readInt());
                 case 5 -> new AutomationEdit.SetSwitch(constant(AutomationSwitch.class, in.readUTF()),
                         in.readBoolean());
+                case 6 -> new AutomationEdit.RunAction(readAction(in, false));
                 default -> throw new IllegalArgumentException("unknown edit tag " + tag);
             };
         });

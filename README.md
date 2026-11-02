@@ -23,19 +23,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-10-31. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-02. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 769, through `8f71e71c` |
-| ADR files | 149, numbered through 0145. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
-| Java files under `modules/` | 2,511 production and 1,267 test-source |
-| Test classes (files containing `@Test`) | 1,148 |
-| Block definitions with blockstates | 106. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 25 |
+| ADR files | 150, numbered through 0146. Eight numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122 |
+| Java files under `modules/` | 2,544 production and 1,271 test-source |
+| Test classes (files containing `@Test`) | 1,152 |
+| Block definitions with blockstates | 107. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 27 |
 | Directories under `verification/` | 120 |
-| Scripts under `scripts/` | 92 |
+| Scripts under `scripts/` | 93 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -62,6 +62,7 @@ Snapshot counts as of 2026-10-31. They drift, so refresh them when work moves th
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
+| Automation Console: every automation's state, per-ship Return Fire and course-keeper switches, crew-made WHEN/IF/THEN rules | Implemented. Rules use a closed vocabulary of existing station commands, pressed from the ship's own consoles and never over a crew member; saved per ship. Return Fire and custom rules are off in a Fleet Battle. Fitted on the Endeavour and the Strake. Not yet run in a real client | ADR-0146; [`docs/automation-console.md`](docs/automation-console.md); `scripts/automation-console-smoke.sh` |
 | Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every ship her own computer and conversation (ADR-0141): every action is a station command from the speaker's console or the ship's own computer seat, which gives way to any crew member and keeps her orders running after the speaker leaves; nothing runs a model on the server. Exercised in a real client on Windows (`verification/lumen-live/`); no person has spoken to it yet | ADR-0136/0137/0139/0141; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval`, `python verification/lumen-live/run.py` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
@@ -372,12 +373,12 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 25 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
+domain truth type. 27 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
-`hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, and the ship computer's pair
-`lumen_request` and `lumen_reply`.
+`hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
+`lumen_request` and `lumen_reply`, and the Automation Console's pair `automation_edit` and `automation_view`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their

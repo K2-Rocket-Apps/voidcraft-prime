@@ -521,6 +521,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
+        // ADR-0146: the Automation Console's edit and view channels.
+        dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
@@ -2310,6 +2312,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
+            // ADR-0146: the ship automation, for `automation` and `inspect automation`.
+            devContext.attachAutomation(automationBook, automationRules,
+                    ship -> automationProjector.view(ship, ships.tick()));
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.

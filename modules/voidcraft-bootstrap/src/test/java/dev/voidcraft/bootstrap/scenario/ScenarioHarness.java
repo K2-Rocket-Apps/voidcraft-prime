@@ -233,7 +233,8 @@ final class ScenarioHarness {
             Map.entry(EndeavourHull.VIEWSCREEN_CONSOLE, StationRoles.VIEWSCREEN),
             Map.entry(EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS),
             Map.entry(HalcyonHull.CONN_SEAT, StationRoles.CONN),
-            Map.entry(ScenarioHulls.COMPUTER_STATION, StationRoles.COMPUTER));
+            Map.entry(ScenarioHulls.COMPUTER_STATION, StationRoles.COMPUTER),
+            Map.entry(ScenarioHulls.AUTOMATION_CONSOLE, StationRoles.AUTOMATION));
 
     static final Map<StationRole, ControlSharing> SHARING = Map.ofEntries(
             Map.entry(StationRoles.HELM, ControlSharing.EXCLUSIVE),
@@ -245,7 +246,8 @@ final class ScenarioHarness {
             Map.entry(StationRoles.VIEWSCREEN, ControlSharing.SHARED),
             Map.entry(StationRoles.OPERATIONS, ControlSharing.SHARED),
             Map.entry(StationRoles.CONN, ControlSharing.EXCLUSIVE),
-            Map.entry(StationRoles.COMPUTER, ControlSharing.SHARED));
+            Map.entry(StationRoles.COMPUTER, ControlSharing.SHARED),
+            Map.entry(StationRoles.AUTOMATION, ControlSharing.SHARED));
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there

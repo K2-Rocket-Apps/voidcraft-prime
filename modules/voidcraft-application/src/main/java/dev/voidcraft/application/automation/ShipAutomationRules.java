@@ -220,7 +220,10 @@ public final class ShipAutomationRules implements LeaseYield {
             }
         }
         for (ShipRun run : List.copyOf(ships.values())) {
-            if (!ports.book().ships().contains(run.ship) && run.outbox.isEmpty() && run.seat == null) {
+            boolean idle = run.outbox.isEmpty() && run.seat == null;
+            if (idle && (!active(run.ship) || (!ports.book().ships().contains(run.ship) && run.journal.isEmpty()))) {
+                // Kept while its ship is active and it has a journal to show, even with no rules: the console's
+                // one-off actions are journalled here too.
                 ships.remove(run.ship);
                 continue;
             }
@@ -285,7 +288,14 @@ public final class ShipAutomationRules implements LeaseYield {
         run.last = snapshot;
     }
 
+    /** The name a one-off action from the console's Systems page is journalled under. */
+    public static final String CONSOLE = "Console";
+
     private void manual(ShipAutomationBook.ManualRun press, TickStamp now) {
+        if (press.action().isPresent()) {
+            oneOff(press, press.action().orElseThrow(), now);
+            return;
+        }
         AutomationRuleSet set = ports.book().of(press.ship());
         Optional<AutomationRule> rule = set.rule(press.ruleId());
         if (rule.isEmpty() || !active(press.ship())) {
@@ -308,6 +318,38 @@ public final class ShipAutomationRules implements LeaseYield {
             return;
         }
         fire(run, rule.orElseThrow(), state, now, "RUN pressed by actor " + press.by().value());
+    }
+
+    /**
+     * A one-off action from the console's Systems page: the crew member pressed it, so it is the crew's own act and is
+     * carried out whatever the custom-rules switch says, except in a Fleet Battle, where the Automation Console sends
+     * nothing at all (the crew act from the consoles themselves there).
+     */
+    private void oneOff(ShipAutomationBook.ManualRun press, AutomationAction action, TickStamp now) {
+        if (!active(press.ship())) {
+            return;
+        }
+        ShipRun run = ships.computeIfAbsent(press.ship(), ShipRun::new);
+        if (ports.sides().owns(press.ship())) {
+            run.journal(now, CONSOLE, action.describe() + " not sent: a Fleet Battle holds the ship");
+            return;
+        }
+        AutomationRule carrier = new AutomationRule(0, CONSOLE, "", true,
+                new dev.voidcraft.model.automation.AutomationTrigger(
+                        dev.voidcraft.model.automation.AutomationTriggerKind.MANUAL, 0),
+                true, List.of(), List.of(action), AutomationLimits.MIN_COOLDOWN_SECONDS);
+        List<Pending> commands = new ArrayList<>();
+        Optional<String> refused = expand(run.ship, carrier, action, commands, now);
+        if (refused.isPresent()) {
+            run.journal(now, CONSOLE, action.describe() + " not sent: " + refused.orElseThrow());
+            return;
+        }
+        run.journal(now, CONSOLE, action.describe() + ": pressed by actor " + press.by().value());
+        for (Pending command : commands) {
+            if (run.outbox.size() < MAX_QUEUED) {
+                run.outbox.addLast(command);
+            }
+        }
     }
 
     private void fire(ShipRun run, AutomationRule rule, RuleRun state, TickStamp now, String why) {
@@ -688,6 +730,8 @@ public final class ShipAutomationRules implements LeaseYield {
         String words = command.words + (refusal.isEmpty() ? ": done" : ": refused - " + refusal.orElseThrow());
         if (rule != null) {
             run.journal(now, rule, words);
+        } else if (command.ruleId == 0) {
+            run.journal(now, CONSOLE, words);
         }
         if (refusal.isPresent()) {
             state.set(AutomationRuleState.BLOCKED, words);
@@ -950,14 +994,18 @@ public final class ShipAutomationRules implements LeaseYield {
                 ids.add(rule.id());
             }
             rules.keySet().retainAll(ids);
-            outbox.removeIf(command -> !ids.contains(command.ruleId));
+            outbox.removeIf(command -> command.ruleId != 0 && !ids.contains(command.ruleId));
             for (RuleRun state : rules.values()) {
                 state.enabledSeen = false;
             }
         }
 
         void journal(TickStamp now, AutomationRule rule, String line) {
-            journal.addLast(String.format(Locale.ROOT, "t%d %s: %s", now.tick(), rule.name(), line));
+            journal(now, rule.name(), line);
+        }
+
+        void journal(TickStamp now, String name, String line) {
+            journal.addLast(String.format(Locale.ROOT, "t%d %s: %s", now.tick(), name, line));
             while (journal.size() > JOURNAL_LINES) {
                 journal.removeFirst();
             }

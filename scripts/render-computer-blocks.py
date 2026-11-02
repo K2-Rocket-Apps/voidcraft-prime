@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Builds the ship computer's block models from their box design (scripts/computer_design.py).
+"""Builds the ship computer's and the Automation Console's block models from their box design
+(scripts/computer_design.py).
 
-`computer_design` is the one source of truth for `voidcraft:computer_core` and `voidcraft:computer_station`. This turns
+`computer_design` is the one source of truth for `voidcraft:computer_core`, `voidcraft:computer_station` and
+`voidcraft:automation_console` (ADR-0146). This turns
 its boxes into the Blockbench sources `scripts/asset_pipeline.py` exports, as `scripts/render-command-chairs.py` does
 for the chairs:
 
@@ -20,7 +22,8 @@ for the chairs:
 - the station's emissive paint takes the alert level's colour as the consoles' and chairs' does (cyan at levels 0
   and 1, amber at 2, red at 3); the core has no alert state and stays cyan.
 
-It writes art/blockbench/computer_core/ and art/blockbench/computer_station/ (asset.json included); run
+It writes art/blockbench/computer_core/, art/blockbench/computer_station/ and art/blockbench/automation_console/
+(asset.json included); run
 `python3 scripts/asset_pipeline.py export` afterwards to rebuild the game's models.
 
 Usage: python3 scripts/render-computer-blocks.py           (from the repository root; needs Pillow)
@@ -608,6 +611,7 @@ def write_asset(root, name, parts, budget, alert, textures=True):
 BLOCKS = (
     ("computer_core", design.computer_core, design.CORE_BUDGET, False),
     ("computer_station", design.computer_station, design.STATION_BUDGET, True),
+    ("automation_console", design.automation_console, design.AUTOMATION_BUDGET, True),
 )
 
 

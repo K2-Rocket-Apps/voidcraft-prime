@@ -104,6 +104,10 @@ public final class DevCommandContext {
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
     private dev.voidcraft.domain.navigation.NavigableContacts navigation;
     private dev.voidcraft.application.automation.EngageAllAutomation engagements;
+    private dev.voidcraft.domain.automation.ShipAutomationBook automationBook;
+    private dev.voidcraft.application.automation.ShipAutomationRules automationRules;
+    private java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -286,6 +290,39 @@ public final class DevCommandContext {
      */
     public void attachCrew(dev.voidcraft.domain.crew.CrewSystem crew) {
         this.crew = Objects.requireNonNull(crew, "crew");
+    }
+
+    /**
+     * Attaches ADR-0146's ship automation for {@code automation} and {@code inspect automation}. Built after this
+     * context, so attached once.
+     *
+     * @param book every ship's rules and switches
+     * @param rules the rule engine
+     * @param views what an Automation Console shows
+     */
+    public void attachAutomation(dev.voidcraft.domain.automation.ShipAutomationBook book,
+            dev.voidcraft.application.automation.ShipAutomationRules rules,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    dev.voidcraft.contract.automation.AutomationConsoleView> views) {
+        this.automationBook = Objects.requireNonNull(book, "book");
+        this.automationRules = Objects.requireNonNull(rules, "rules");
+        this.automationViews = Objects.requireNonNull(views, "views");
+    }
+
+    /** @return the attached automation book, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.automation.ShipAutomationBook> automationBook() {
+        return java.util.Optional.ofNullable(automationBook);
+    }
+
+    /** @return the attached rule engine, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.application.automation.ShipAutomationRules> automationRules() {
+        return java.util.Optional.ofNullable(automationRules);
+    }
+
+    /** @return the attached console projector, if the composition root attached it */
+    public java.util.Optional<java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.automation.AutomationConsoleView>> automationViews() {
+        return java.util.Optional.ofNullable(automationViews);
     }
 
     /** @return the attached crew framework, if the composition root attached it */

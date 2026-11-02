@@ -65,6 +65,19 @@ public sealed interface AutomationEdit {
     }
 
     /**
+     * Carries out one action once, now, from the console's Systems page: ENGAGE ALL, the autopilot, point defense.
+     * It goes the way a rule's action goes, from a server seat at the console of the role it needs, and is refused or
+     * waits for the same reasons.
+     *
+     * @param action the action
+     */
+    record RunAction(AutomationAction action) implements AutomationEdit {
+        public RunAction {
+            Objects.requireNonNull(action, "action");
+        }
+    }
+
+    /**
      * Sets one of the ship's automation switches.
      *
      * @param which the switch

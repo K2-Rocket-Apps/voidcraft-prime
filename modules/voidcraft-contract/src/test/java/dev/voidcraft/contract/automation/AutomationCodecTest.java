@@ -49,7 +49,8 @@ class AutomationCodecTest {
         for (AutomationEdit edit : List.of(new AutomationEdit.SaveRule(7L, fullRule(0)),
                 new AutomationEdit.DeleteRule(3L, 4), new AutomationEdit.MoveRule(2L, 5, -3),
                 new AutomationEdit.EnableRule(9, false), new AutomationEdit.RunRule(2),
-                new AutomationEdit.SetSwitch(AutomationSwitch.RETURN_FIRE, false))) {
+                new AutomationEdit.SetSwitch(AutomationSwitch.RETURN_FIRE, false),
+                new AutomationEdit.RunAction(AutomationAction.of(AutomationActionKind.ENGAGE_ALL, 2, 0)))) {
             assertEquals(edit, AutomationCodec.decodeEdit(AutomationCodec.encodeEdit(edit)));
         }
     }
