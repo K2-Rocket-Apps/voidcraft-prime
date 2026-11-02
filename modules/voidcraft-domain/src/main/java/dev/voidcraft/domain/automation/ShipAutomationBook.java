@@ -82,7 +82,7 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
         return set == null || set.switches().on(which);
     }
 
-    /** @return every ship with rules or a switch turned off */
+    /** @return every ship whose automation was ever set in this run, or read from a file */
     public Set<ShipKey> ships() {
         return Set.copyOf(sets.keySet());
     }
@@ -237,12 +237,13 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
         }
     }
 
+    /**
+     * Keeps the set even when it is back to every switch on and no rules: its revision must only ever rise in a run,
+     * or an edit made against a console's older view could pass the stale-revision check (a live smoke run found the
+     * revision falling back to 0). Persistence still deletes such a ship's file.
+     */
     private void put(ShipKey ship, AutomationRuleSet set) {
-        if (set.isEmpty()) {
-            sets.remove(ship);
-        } else {
-            sets.put(ship, set);
-        }
+        sets.put(ship, set);
         dirty.add(ship);
     }
 }

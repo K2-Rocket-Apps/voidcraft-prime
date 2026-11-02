@@ -59,6 +59,7 @@ class AutomationPersisterTest {
 
         restarted.apply(SHIP, new AutomationEdit.DeleteRule(restarted.of(SHIP).revision(), 1), CREW, 3L);
         restarted.apply(SHIP, new AutomationEdit.SetSwitch(AutomationSwitch.RETURN_FIRE, true), CREW, 4L);
+        assertEquals(4L, restarted.of(SHIP).revision(), "back to nothing set, the revision still only rises");
         persister.saveDirty(restarted);
         assertFalse(Files.exists(file));
     }
