@@ -193,6 +193,7 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE_ALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.AUTOMATION_REQUEST_EDIT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that

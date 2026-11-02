@@ -136,6 +136,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_LENGTH));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE_ALL));
+        bus.register(new RecordingHandler(StationCommandKinds.AUTOMATION_REQUEST_EDIT));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
         // Issue #283's Helm throttle and NAVIGATION kinds; the pipeline tests here submit none.
@@ -418,6 +419,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_STRENGTH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_LENGTH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_MODE_ALL));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.AUTOMATION_REQUEST_EDIT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_THROTTLE));

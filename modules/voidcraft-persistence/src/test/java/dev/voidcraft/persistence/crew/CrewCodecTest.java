@@ -53,7 +53,9 @@ class CrewCodecTest {
     private static final String FORMAT_V3 =
             // ADR-0140 adds explicit Helm handling. Frozen v1/v2 frames retain their original flags and default
             // to LEGACY handling; the versioned reader must not consume their following task bytes.
-            "86c19ef6c69a2ebbd7d4821fc45113dc9ff2525fc0c6691714c00c967d3b0c4d";
+            // ADR-0146 appends CommandDomain.AUTOMATION and adds the AutomationEditPayload variant: both additive
+            // (no old file names either), so only this pin moved.
+            "f29daa980e8514089ff77ae6a019f9e4bbb98294a8ecaec707ba7fdb6bd69a9c";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

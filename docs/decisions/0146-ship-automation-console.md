@@ -42,7 +42,9 @@ restrictions, no AI requirement, and no scripting system.
 `voidcraft:automation_console` is a bridge console like any other (`BridgeStationBlock`, its own block-entity type,
 `AutomationConsoleMenu`), bound to its ship by ADR-0026's placed-block ownership. Its role, `voidcraft:automation`,
 holds `CommandDomain.AUTOMATION` (appended last, because a domain's ordinal is on the wire and in saved knowledge) and
-`VIEWSCREEN`. It is shared: several crew may sit at it. Sitting there is the ordinary PHYSICAL seat: 4 m proximity, a
+`VIEWSCREEN`. The single-seat Conn holds AUTOMATION too, as ADR-0130 asks a new domain to be granted it by a decision:
+a one-seat ship's pilot holds every domain, though an edit still needs a seat at an Automation Console, because the
+edit channel is taken only from one. It is shared: several crew may sit at it. Sitting there is the ordinary PHYSICAL seat: 4 m proximity, a
 lease, and in a match only her crew.
 
 ### D2. Edits are station commands
