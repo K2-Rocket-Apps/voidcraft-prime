@@ -1,7 +1,7 @@
 # ADR-0091: Helm courses that outlive their pilot, and CRUISE
 
 - **Status:** **Accepted**
-- **Amended by:** [ADR-0146](0146-ship-automation-console.md): each ship's Automation Console has a course-keeper
+- **Amended by:** [ADR-0147](0147-ship-automation-console.md): each ship's Automation Console has a course-keeper
   switch (on by default); off, a course ends with its pilot as it did before this record.
 - **Decision date:** 2026-09-30
 - **Owning issue:** #283 (the Helm), under #269

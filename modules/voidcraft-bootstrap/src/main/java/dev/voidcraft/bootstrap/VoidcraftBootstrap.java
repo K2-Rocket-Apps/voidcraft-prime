@@ -493,7 +493,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
     private volatile dev.voidcraft.application.crew.CrewTickDriver crews;
     private volatile dev.voidcraft.persistence.crew.CrewPersister crewPersister;
-    /** ADR-0146: every ship's automation rules and switches, the engine that runs them, and where they are saved. */
+    /** ADR-0147: every ship's automation rules and switches, the engine that runs them, and where they are saved. */
     private volatile dev.voidcraft.domain.automation.ShipAutomationBook automationBooks;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -513,6 +513,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
+        // The appearance tool: restyles placed blocks without touching them (docs/appearance-tool.md).
+        dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.DevUiSettings.registerAll();
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
@@ -521,7 +523,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
-        // ADR-0146: the Automation Console's edit and view channels.
+        // ADR-0147: the Automation Console's edit and view channels.
         dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
@@ -1428,7 +1430,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
-        // ADR-0146: every ship's automation rules and switches, changed only by her Automation Console's seat through
+        // ADR-0147: every ship's automation rules and switches, changed only by her Automation Console's seat through
         // this pipeline, and forgotten (and her file deleted) when she retires.
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook =
                 new dev.voidcraft.domain.automation.ShipAutomationBook();
@@ -1484,7 +1486,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, weaponBanks, iff, engageAll,
-                                // ADR-0146: never in a Fleet Battle (the owner's rule: no automation the crew did
+                                // ADR-0147: never in a Fleet Battle (the owner's rule: no automation the crew did
                                 // not trigger in a match), and off on any ship whose crew switched it off.
                                 ship -> matchSides.owns(ship) ? Optional.of("a Fleet Battle holds the ship")
                                         : automationBook.on(ship,
@@ -1548,7 +1550,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 viewerSelections,
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
-        // ADR-0146: the crew's own automation rules, pressed from server seats at the consoles their actions need and
+        // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and
         // yielding every console to anybody else; last in the chain, so every other automation is asked first.
         dev.voidcraft.bootstrap.automation.ShipAutomationReadings automationReadings =
                 new dev.voidcraft.bootstrap.automation.ShipAutomationReadings(
@@ -1577,14 +1579,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
         // not to where the player stood when it opened: she may have flown a kilometre since.
-        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.PlacedBlockLocator placedBlocks =
                 (dimension, placement) -> stationGateway.siteOfPlacedBlock(dimension, placement)
                         .flatMap(site -> {
                             var frame = ships.state().frameOf(site.ship());
                             return frame.isAvailable()
                                     ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
                                     : Optional.empty();
-                        }));
+                        });
+        dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.installLocator(placedBlocks);
+        // The appearance tool measures reach to a selection the same way.
+        dev.voidcraft.adapter.fabric.appearance.AppearanceService.installLocator(placedBlocks);
         // Issue #281: a turbolift pad is read from the component index and ridden to through her
         // live frame, the same way; the gateway re-checks every ride on the server thread.
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.install(
@@ -2008,7 +2013,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     crewDirectory, unreadableDirectory);
         }
         crewPersister = crewSaves;
-        // ADR-0146 D6: each ship's automation rules and switches, read straight into the book; the engine runs nothing
+        // ADR-0147 D6: each ship's automation rules and switches, read straight into the book; the engine runs nothing
         // for a ship until she is active.
         Path automationDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
@@ -2312,7 +2317,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
-            // ADR-0146: the ship automation, for `automation` and `inspect automation`.
+            // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,
                     ship -> automationProjector.view(ship, ships.tick()));
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
@@ -2473,7 +2478,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.application.automation.ShipAutomationRules automation = automationEngines;
         if (automation != null) {
-            // ADR-0146: the crew's own rules, after every other automation so a rule never races one for a console,
+            // ADR-0147: the crew's own rules, after every other automation so a rule never races one for a console,
             // and before the crew framework, which ADR-0112 D8 puts after every automation seat.
             automation.tick(drained, active.ships().tick());
         }

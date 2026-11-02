@@ -583,7 +583,7 @@ public sealed interface CommandPayload {
     }
 
     /**
-     * One change to the ship's automation (ADR-0146 D2). The envelope names the ship; the edit names nothing outside
+     * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
      * her, and every rule in it was already bounded when it was built.
      *
      * @param edit the change

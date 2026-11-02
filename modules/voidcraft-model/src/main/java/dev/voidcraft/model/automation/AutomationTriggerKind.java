@@ -1,7 +1,7 @@
 package dev.voidcraft.model.automation;
 
 /**
- * WHEN an automation rule fires (ADR-0146 D4): an edge in state the ship already publishes, a timer, or a crew
+ * WHEN an automation rule fires (ADR-0147 D4): an edge in state the ship already publishes, a timer, or a crew
  * member's RUN key. Every trigger is detected on the server from last tick's committed state; none of them is a new
  * event a system had to start raising for automation's sake.
  */

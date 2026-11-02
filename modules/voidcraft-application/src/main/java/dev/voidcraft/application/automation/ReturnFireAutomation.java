@@ -146,7 +146,7 @@ public final class ReturnFireAutomation implements LeaseYield {
      * @param banks each ship's weapon banks
      * @param attacks the IFF attack memory: who hit whom, and when
      * @param engageAll ENGAGE ALL, which outranks it on any ship it fights
-     * @param barred why a ship may not return fire at all (ADR-0146 D5/D7): her crew switched it off at an Automation
+     * @param barred why a ship may not return fire at all (ADR-0147 D5/D7): her crew switched it off at an Automation
      *     Console, or a Fleet Battle holds her; empty when she may
      */
     public record Ports(
@@ -163,7 +163,7 @@ public final class ReturnFireAutomation implements LeaseYield {
             java.util.function.Function<ShipKey, Optional<String>> barred) {
 
         /**
-         * Ports under which every ship may return fire: the shape before ADR-0146.
+         * Ports under which every ship may return fire: the shape before ADR-0147.
          *
          * @param gateway the station boundary
          * @param stations which consoles each ship has
@@ -257,7 +257,7 @@ public final class ReturnFireAutomation implements LeaseYield {
     private void start(ShipKey ship, TickStamp now, long newestHit) {
         Optional<String> barred = ports.barred().apply(ship);
         if (barred.isPresent()) {
-            // ADR-0146: switched off by her crew, or held by a Fleet Battle. The hit is counted as answered so the
+            // ADR-0147: switched off by her crew, or held by a Fleet Battle. The hit is counted as answered so the
             // same hit does not seat her the moment the switch comes back on.
             answeredUpTo.put(ship, newestHit);
             if (!lastEnded.containsKey(ship) || !lastEnded.get(ship).endsWith(barred.orElseThrow())) {

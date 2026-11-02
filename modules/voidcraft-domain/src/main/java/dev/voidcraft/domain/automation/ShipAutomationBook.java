@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Every ship's automation rules and switches, owned by the server (ADR-0146).
+ * Every ship's automation rules and switches, owned by the server (ADR-0147).
  *
  * <p>Written only by {@code AutomationEditHandler}, after the station pipeline admitted a seat at the ship's
  * Automation Console, and by persistence when a ship's saved set comes back. Read by the rule engine, by RETURN FIRE

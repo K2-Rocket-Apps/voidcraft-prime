@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The starter rules an Automation Console offers (ADR-0146 D8): ordinary rules made from the same vocabulary as any
+ * The starter rules an Automation Console offers (ADR-0147 D8): ordinary rules made from the same vocabulary as any
  * other, which a crew adds and then edits like their own. Each is added switched off, so nothing starts acting until
  * a crew member has read it and switched it on.
  */

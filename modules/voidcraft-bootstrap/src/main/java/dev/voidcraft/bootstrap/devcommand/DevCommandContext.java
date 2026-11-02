@@ -293,7 +293,7 @@ public final class DevCommandContext {
     }
 
     /**
-     * Attaches ADR-0146's ship automation for {@code automation} and {@code inspect automation}. Built after this
+     * Attaches ADR-0147's ship automation for {@code automation} and {@code inspect automation}. Built after this
      * context, so attached once.
      *
      * @param book every ship's rules and switches

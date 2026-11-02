@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * What one argument of an automation trigger, condition or action may hold (ADR-0146 D4).
+ * What one argument of an automation trigger, condition or action may hold (ADR-0147 D4).
  *
  * <p>Every argument is a small integer within a closed range, so a rule is data, never code: there is no expression,
  * no variable and no text a server interprets. A value that names one of an existing enum's constants is that

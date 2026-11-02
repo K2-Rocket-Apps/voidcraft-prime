@@ -52,7 +52,7 @@ public enum CommandDomain {
     TRACTOR,
 
     /**
-     * The ship's automation rules and switches (ADR-0146): only the Automation Console's role holds it. Appended last,
+     * The ship's automation rules and switches (ADR-0147): only the Automation Console's role holds it. Appended last,
      * because a domain's ordinal is written to the wire and to saved knowledge.
      */
     AUTOMATION

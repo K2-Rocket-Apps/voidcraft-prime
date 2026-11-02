@@ -16,7 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0146's rule vocabulary: closed, bounded, and made only of commands the ship already has. */
+/** ADR-0147's rule vocabulary: closed, bounded, and made only of commands the ship already has. */
 class AutomationRuleTest {
 
     private static AutomationRule rule(int id, String name) {

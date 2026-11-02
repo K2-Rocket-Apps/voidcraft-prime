@@ -32,7 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The bytes of ADR-0146's automation: a crew-made rule, a rule set, a console's edit and a console's view.
+ * The bytes of ADR-0147's automation: a crew-made rule, a rule set, a console's edit and a console's view.
  *
  * <p>In a saved rule set every enum is written by its constant's <em>name</em>, never its ordinal, and every
  * argument that names an enum's constant is written by that constant's label: a constant added later cannot change

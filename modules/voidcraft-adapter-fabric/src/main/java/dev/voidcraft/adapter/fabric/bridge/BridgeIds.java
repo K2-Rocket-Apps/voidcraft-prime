@@ -47,7 +47,7 @@ public final class BridgeIds {
     /** The Computer Station (ADR-0136): the ship computer's own console, where Lumen's full screen lives. */
     public static final ResourceLocation COMPUTER_STATION = id("computer_station");
 
-    /** The Automation Console (ADR-0146): the ship's automation rules and switches. */
+    /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
     public static final ResourceLocation AUTOMATION_CONSOLE = id("automation_console");
 
     private BridgeIds() {

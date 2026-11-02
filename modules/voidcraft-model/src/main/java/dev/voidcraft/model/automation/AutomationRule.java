@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * One crew-made automation rule (ADR-0146): WHEN a trigger, IF its conditions hold, THEN its actions, in order.
+ * One crew-made automation rule (ADR-0147): WHEN a trigger, IF its conditions hold, THEN its actions, in order.
  *
  * <p>Every bound is checked here, so a rule that exists is a rule the engine may run: a name a console can draw, at
  * most {@value AutomationLimits#MAX_CONDITIONS} conditions and {@value AutomationLimits#MAX_ACTIONS} actions, and a

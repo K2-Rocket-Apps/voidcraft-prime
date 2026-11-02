@@ -15,7 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The client half of the Automation Console (ADR-0146): the last view the server sent this player's seat, and the
+ * The client half of the Automation Console (ADR-0147): the last view the server sent this player's seat, and the
  * edits it sends back. It decides nothing: every rule, state and refusal on the screen is the server's.
  */
 public final class AutomationClient {

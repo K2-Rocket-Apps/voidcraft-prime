@@ -23,7 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** ADR-0146 D6: a ship's rules and switches survive a restart, and an unreadable file is set aside untouched. */
+/** ADR-0147 D6: a ship's rules and switches survive a restart, and an unreadable file is set aside untouched. */
 class AutomationPersisterTest {
 
     private static final ShipKey SHIP = new ShipKey(41L);

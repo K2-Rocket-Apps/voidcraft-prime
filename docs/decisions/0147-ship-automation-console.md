@@ -1,4 +1,4 @@
-# ADR-0146: The Ship Automation Console — player rules over existing station commands
+# ADR-0147: The Ship Automation Console — player rules over existing station commands
 
 - **Status:** **Accepted**, 2026-11-02, by the owner (plan approved in the session that built it).
 - **Decision date:** 2026-11-02

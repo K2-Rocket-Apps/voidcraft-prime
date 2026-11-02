@@ -3,7 +3,7 @@
 (scripts/computer_design.py).
 
 `computer_design` is the one source of truth for `voidcraft:computer_core`, `voidcraft:computer_station` and
-`voidcraft:automation_console` (ADR-0146). This turns
+`voidcraft:automation_console` (ADR-0147). This turns
 its boxes into the Blockbench sources `scripts/asset_pipeline.py` exports, as `scripts/render-command-chairs.py` does
 for the chairs:
 

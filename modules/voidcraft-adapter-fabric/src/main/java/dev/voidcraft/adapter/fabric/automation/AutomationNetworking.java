@@ -29,7 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Automation Console's two channels (ADR-0146 D2).
+ * The Automation Console's two channels (ADR-0147 D2).
  *
  * <p><b>{@code voidcraft:automation_edit}</b>, serverbound: one {@link AutomationEdit}. Read with a bounded length,
  * decoded on the network thread by the strict codec, rate-limited per player before anything is queued, and acted on

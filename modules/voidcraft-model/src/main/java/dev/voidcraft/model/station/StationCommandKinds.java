@@ -326,7 +326,7 @@ public final class StationCommandKinds {
             "voidcraft", "command.claim_console", CommandDomain.COMMAND, CommandDisposition.ACTION);
 
     /**
-     * A change to the ship's automation rules or switches from an Automation Console (ADR-0146 D2): AUTOMATION
+     * A change to the ship's automation rules or switches from an Automation Console (ADR-0147 D2): AUTOMATION
      * domain, so only that console's seat may ask, and an action, because two edits are two edits.
      */
     public static final StationCommandKind AUTOMATION_REQUEST_EDIT = new StationCommandKind(

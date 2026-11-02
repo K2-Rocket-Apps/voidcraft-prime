@@ -1,7 +1,7 @@
 package dev.voidcraft.model.automation;
 
 /**
- * The bounds every automation rule and every ship's rule set is held to (ADR-0146 D3). They bound what one ship's
+ * The bounds every automation rule and every ship's rule set is held to (ADR-0147 D3). They bound what one ship's
  * rules can cost the server and what one console's projection can carry.
  */
 public final class AutomationLimits {

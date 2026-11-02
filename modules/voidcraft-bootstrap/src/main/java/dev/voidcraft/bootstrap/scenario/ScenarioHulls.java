@@ -39,7 +39,7 @@ public final class ScenarioHulls {
      * id is the Fabric adapter's {@code BridgeIds.COMPUTER_STATION}, which this module does not name.
      */
     public static final BlockTypeId COMPUTER_STATION = new BlockTypeId("voidcraft", "computer_station");
-    /** The Automation Console (ADR-0146): the ship's automation rules and switches. */
+    /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
     public static final BlockTypeId AUTOMATION_CONSOLE = new BlockTypeId("voidcraft", "automation_console");
     static final BlockTypeId ARMOUR = new BlockTypeId("minecraft", "reinforced_deepslate");
     static final BlockTypeId PLATING = new BlockTypeId("voidcraft", "hull_plating");

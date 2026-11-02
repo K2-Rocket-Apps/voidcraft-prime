@@ -3,7 +3,7 @@ package dev.voidcraft.model.automation;
 import java.util.Objects;
 
 /**
- * One change a crew member makes at an Automation Console (ADR-0146 D2). It travels as the payload of an
+ * One change a crew member makes at an Automation Console (ADR-0147 D2). It travels as the payload of an
  * {@code automation.request_edit} station command, so the station pipeline decides who may make it.
  *
  * <p>The edits that change the rule list name the revision the console showed: one made against a list that has

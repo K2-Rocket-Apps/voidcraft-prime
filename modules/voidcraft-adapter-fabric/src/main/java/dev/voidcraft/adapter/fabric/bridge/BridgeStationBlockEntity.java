@@ -634,7 +634,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
         }
         if (role.equals(StationRoles.AUTOMATION)) {
-            // ADR-0146: the Automation Console's public words are the ship's alert; her rules stay on its own screen.
+            // ADR-0147: the Automation Console's public words are the ship's alert; her rules stay on its own screen.
             return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
         }
         return new int[BridgeMonitorWords.SIZE];
@@ -2147,7 +2147,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * One change to the ship's automation from a player seated at this Automation Console (ADR-0146 D2): submitted
+     * One change to the ship's automation from a player seated at this Automation Console (ADR-0147 D2): submitted
      * under the player's own session at this station, so the station pipeline decides it as it decides every key.
      *
      * @param player the seated player

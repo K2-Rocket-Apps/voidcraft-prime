@@ -258,7 +258,7 @@ scripted scenario crews start at 5, 6 and 7 × 10¹⁸. The crew range lies betw
 open crew seat holds, so a slot is reused only once its seat is closed. Actor serials are never reused across
 dismissal or restart (D10).
 
-*Added by [ADR-0146](0146-ship-automation-console.md):* the ship automation rules' seats are
+*Added by [ADR-0147](0147-ship-automation-console.md):* the ship automation rules' seats are
 `Long.MAX_VALUE − 2²⁴ + slot` (slots below 2²³, between the computer's band at `MAX − 2²⁵` and the crew's), and their
 actors `9 × 10¹⁸ + floorMod(ship, 2 × 10¹⁷)`.
 

@@ -44,7 +44,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * ADR-0146's readings, composed from the systems' own published views: alerts, condition, combat status, shields,
+ * ADR-0147's readings, composed from the systems' own published views: alerts, condition, combat status, shields,
  * the Helm, ENGAGE ALL, return fire, compartments, reactors and the IFF attack memory. Each is last tick's committed
  * state; nothing here scans a hull. The attack memory is read once a tick for every ship together, and the picker's
  * cell lists are kept for five seconds.

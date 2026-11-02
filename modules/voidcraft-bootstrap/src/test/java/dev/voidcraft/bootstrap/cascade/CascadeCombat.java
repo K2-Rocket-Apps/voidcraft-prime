@@ -362,7 +362,7 @@ final class CascadeCombat {
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));
-        // ADR-0146: the Automation Console's edit command, so the bus starts with every declared kind handled.
+        // ADR-0147: the Automation Console's edit command, so the bus starts with every declared kind handled.
         bus.register(new dev.voidcraft.domain.station.AutomationEditHandler(
                 new dev.voidcraft.domain.automation.ShipAutomationBook()));
         dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,

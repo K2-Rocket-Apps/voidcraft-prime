@@ -38,7 +38,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Builds what a seat at an Automation Console is shown (ADR-0146 D5, D8): one card per existing automation, the
+ * Builds what a seat at an Automation Console is shown (ADR-0147 D5, D8): one card per existing automation, the
  * ship's switches, her crew-made rules with where each stands, the journal, and the cells her breakers, doors and
  * airlocks sit at for the editor's picker. Everything is her own state, read from the automations' and systems' own
  * views; nothing names another ship or a contact.

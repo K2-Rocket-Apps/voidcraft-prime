@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
- * Restart-safe ship automation (ADR-0146 D6): one atomic file per ship under {@code <world>/voidcraft/automation/}.
+ * Restart-safe ship automation (ADR-0147 D6): one atomic file per ship under {@code <world>/voidcraft/automation/}.
  *
  * <p>Loaded once at start, straight into the book: a rule set holds no live state, so it needs no ship to be active
  * before it can be installed, and the engine runs nothing for a ship until she is. Saved from P10 when it changed and

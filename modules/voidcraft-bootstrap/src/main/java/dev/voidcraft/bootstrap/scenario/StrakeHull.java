@@ -109,7 +109,7 @@ public final class StrakeHull {
      */
     public static final BlockCell COMPUTER_STATION = new BlockCell(4, 2, 29);
     /**
-     * The Automation Console (ADR-0146): on the starboard wall opposite the Computer Station, behind Operations,
+     * The Automation Console (ADR-0147): on the starboard wall opposite the Computer Station, behind Operations,
      * facing into the bridge, its operator standing at {@code (-3, 2, 29)}.
      */
     public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-4, 2, 29);

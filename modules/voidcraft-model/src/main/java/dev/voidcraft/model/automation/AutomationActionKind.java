@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * THEN: one action, which is always one or more existing station commands (ADR-0146 D4).
+ * THEN: one action, which is always one or more existing station commands (ADR-0147 D4).
  *
  * <p>An action names the console roles that may carry it out, best first, and the command kinds it submits. The rule
  * engine sends it from a server seat at the ship's own console of one of those roles, only while no crew member or

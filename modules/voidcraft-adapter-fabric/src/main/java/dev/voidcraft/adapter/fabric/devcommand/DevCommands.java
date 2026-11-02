@@ -534,7 +534,7 @@ public final class DevCommands {
     }
 
     /**
-     * {@code automation <ship> <verb> [arguments]} (ADR-0146): one ship's automation rules and switches, as her
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): one ship's automation rules and switches, as her
      * Automation Console reads and changes them; {@code inspect automation <ship>} shows where each rule stands.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> automationCommands() {

@@ -101,14 +101,14 @@ public record StationPermissions(
         table.put(StationRoles.CONN, Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION, CommandDomain.WEAPONS,
                 CommandDomain.SHIELDS, CommandDomain.TRACTOR, CommandDomain.POWER, CommandDomain.SENSORS,
                 CommandDomain.DAMAGE_CONTROL, CommandDomain.VIEWSCREEN, CommandDomain.COMMAND,
-                // ADR-0146: decided, as this comment asks: the one seat of a single-seat ship holds the ship's
+                // ADR-0147: decided, as this comment asks: the one seat of a single-seat ship holds the ship's
                 // automation too. Rule edits still need a seat at an Automation Console (the edit channel).
                 CommandDomain.AUTOMATION));
         // ADR-0136 D3: the Computer Station sees what a Captain's console sees and announces to the ship; it holds no
         // domain that acts on a system and it is not a takeover role. It is a computer role (ADR-0137 D1): it may
         // claim an unattended console's controls, and gives them back to the first crew member who takes them.
         table.put(StationRoles.COMPUTER, Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN));
-        // ADR-0146: the Automation Console edits the ship's rules and switches and shares the main viewer. Its rules
+        // ADR-0147: the Automation Console edits the ship's rules and switches and shares the main viewer. Its rules
         // act from server seats at the consoles their actions need, never through this role.
         table.put(StationRoles.AUTOMATION, Set.of(CommandDomain.AUTOMATION, CommandDomain.VIEWSCREEN));
         return new StationPermissions(table, Set.of(StationRoles.CAPTAIN),

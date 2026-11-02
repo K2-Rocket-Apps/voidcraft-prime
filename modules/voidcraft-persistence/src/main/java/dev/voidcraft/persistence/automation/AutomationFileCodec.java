@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.zip.CRC32;
 
 /**
- * The bytes of one ship's automation file (ADR-0146 D6).
+ * The bytes of one ship's automation file (ADR-0147 D6).
  *
  * <p>Frame: a CRC32 of everything after it, the schema version, the ship's key, then the rule set as
  * {@link AutomationCodec#writeRuleSet} writes it, every enum by name. A file that fails its checksum, ends early,

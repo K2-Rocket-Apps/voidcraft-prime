@@ -1,7 +1,7 @@
 package dev.voidcraft.model.automation;
 
 /**
- * IF: one reading of the ship's own published state (ADR-0146 D4). Each is an O(1) read of a view a system already
+ * IF: one reading of the ship's own published state (ADR-0147 D4). Each is an O(1) read of a view a system already
  * publishes for its consoles; nothing here scans the ship or reads another ship's truth.
  */
 public enum AutomationConditionKind {

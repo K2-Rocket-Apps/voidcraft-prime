@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One ship's own published state, read once per rule evaluation (ADR-0146 D3). Every field comes from a view a
+ * One ship's own published state, read once per rule evaluation (ADR-0147 D3). Every field comes from a view a
  * system already publishes for the ship's consoles; none of it is another ship's truth.
  *
  * @param alerts each active alert kind and the tick it was last raised

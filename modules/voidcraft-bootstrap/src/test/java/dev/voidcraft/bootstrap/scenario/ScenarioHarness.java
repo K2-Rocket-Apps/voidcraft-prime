@@ -391,7 +391,7 @@ final class ScenarioHarness {
     final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
     final dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     final dev.voidcraft.application.automation.ReturnFireAutomation returnFire;
-    /** ADR-0146, composed as VoidcraftBootstrap composes it. */
+    /** ADR-0147, composed as VoidcraftBootstrap composes it. */
     final dev.voidcraft.domain.automation.ShipAutomationBook automationBook =
             new dev.voidcraft.domain.automation.ShipAutomationBook();
     final dev.voidcraft.application.automation.ShipAutomationRules automationRules;

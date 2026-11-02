@@ -38,7 +38,7 @@ import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Automation Console's screen (ADR-0146 D8): the ship's existing automations and switches, her crew-made rules,
+ * The Automation Console's screen (ADR-0147 D8): the ship's existing automations and switches, her crew-made rules,
  * an editor for one rule, and the journal of what fired and what the ship refused.
  *
  * <p>Four pages, chosen by their tabs or the number keys 1 to 4. <b>Systems</b> shows one card per existing

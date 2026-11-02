@@ -102,7 +102,7 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
      * @param knowledge each seat's contacts
      * @param navigation each seat's navigation target
      * @param helm the Helm, for the order in force
-     * @param keeps whether a ship's crew lets her courses fly on after the pilot stands up (ADR-0146 D5): her
+     * @param keeps whether a ship's crew lets her courses fly on after the pilot stands up (ADR-0147 D5): her
      *     Automation Console's course-keeper switch
      */
     public record Ports(
@@ -114,7 +114,7 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
             java.util.function.Predicate<ShipKey> keeps) {
 
         /**
-         * Ports under which every ship's course is kept: the shape before ADR-0146.
+         * Ports under which every ship's course is kept: the shape before ADR-0147.
          *
          * @param gateway the station gateway
          * @param directory each ship's current incarnation
@@ -164,7 +164,7 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
             return false;
         }
         if (!ports.keeps().test(ship)) {
-            // ADR-0146: her crew switched the course keeper off; the course ends with its pilot, as before ADR-0091.
+            // ADR-0147: her crew switched the course keeper off; the course ends with its pilot, as before ADR-0091.
             remember(ship, "not kept at tick " + tick.tick() + ": the course keeper is switched off on this ship");
             return false;
         }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ADR-0146's live check of the Automation Console's rules and switches on a real dedicated server, over two boots of
+# ADR-0147's live check of the Automation Console's rules and switches on a real dedicated server, over two boots of
 # one world.
 #
 # WHAT THIS RUN ESTABLISHES, in order:

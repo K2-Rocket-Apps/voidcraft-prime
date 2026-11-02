@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * What the rule engine reads of one ship (ADR-0146 D3), composed at bootstrap from the systems' published views. Each
+ * What the rule engine reads of one ship (ADR-0147 D3), composed at bootstrap from the systems' published views. Each
  * call is bounded: a snapshot reads O(1) views plus her compartments, and a component lookup is a one-cell region
  * query or a capability index read.
  */

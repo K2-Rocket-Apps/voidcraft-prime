@@ -1,6 +1,6 @@
 package dev.voidcraft.model.automation;
 
-/** Where one automation rule stands, as the console shows it (ADR-0146 D3). */
+/** Where one automation rule stands, as the console shows it (ADR-0147 D3). */
 public enum AutomationRuleState {
 
     /** Switched off by the crew, or the ship's custom rules are switched off. */

@@ -94,7 +94,7 @@ public final class BridgeStationBridge {
     }
 
     /**
-     * Installs what an Automation Console's seat is shown (ADR-0146): one ship's own automation, built on the server.
+     * Installs what an Automation Console's seat is shown (ADR-0147): one ship's own automation, built on the server.
      * Called once per server start.
      *
      * @param installedViews the projector

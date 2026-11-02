@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * {@code /voidcraftdev automation} and {@code inspect automation} (ADR-0146): one ship's automation, read and changed
+ * {@code /voidcraftdev automation} and {@code inspect automation} (ADR-0147): one ship's automation, read and changed
  * as her Automation Console would, with the developer suite's server-origin grant in place of a seat at the console.
  * An edit made here lands in the same book the console's edits do; what a rule then does is still pressed from the
  * ship's own consoles and decided by the station pipeline.

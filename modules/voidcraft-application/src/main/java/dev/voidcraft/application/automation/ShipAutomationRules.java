@@ -70,7 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The ship's own crew-made automation rules (ADR-0146): WHEN a trigger, IF conditions, THEN actions, every action an
+ * The ship's own crew-made automation rules (ADR-0147): WHEN a trigger, IF conditions, THEN actions, every action an
  * existing station command pressed from the ship's own console.
  *
  * <p><b>It is a crew without hands, like the others.</b> An action is sent from a server seat

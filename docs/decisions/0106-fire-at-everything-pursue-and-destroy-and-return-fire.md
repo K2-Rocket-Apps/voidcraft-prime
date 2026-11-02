@@ -188,7 +188,7 @@ the duel.
 - **A wider lock budget.** Eight locks per seat at most, and the developer lock inspection's per-read cap is
   raised from 32 to 64 to match.
 - **Return fire is on for every ship, with no off switch.** A toggle is a possible follow-up. *Amended by
-  [ADR-0146](0146-ship-automation-console.md):* each ship's Automation Console has a Return Fire switch (on by
+  [ADR-0147](0147-ship-automation-console.md):* each ship's Automation Console has a Return Fire switch (on by
   default), and return fire never answers for a ship a Fleet Battle holds.
 - **Scenario corvettes** are scripted key-pressers (ADR-0058) and keep their scripted fire. Their gunners fight one
   ship, the player's, so a spread changes nothing for them, and return fire does not take a console their scripted

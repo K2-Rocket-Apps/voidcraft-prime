@@ -748,7 +748,7 @@ public interface DevCommandGateway {
     }
 
     /**
-     * {@code automation <ship> <verb> [arguments]} (ADR-0146): reads or changes one ship's automation as her
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): reads or changes one ship's automation as her
      * Automation Console would, with a server-origin grant in place of a seat at the console. Verbs: {@code list},
      * {@code add <template>}, {@code enable|disable|run|delete <rule>}, {@code switch <return_fire|course_keeper|
      * custom_rules> <on|off>}. What the rules then do is decided by the station pipeline, as from the console.

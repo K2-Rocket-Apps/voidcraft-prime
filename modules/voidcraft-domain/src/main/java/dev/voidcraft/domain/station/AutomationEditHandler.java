@@ -13,7 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Applies {@code voidcraft:automation.request_edit} (ADR-0146 D2): one change to the ship's automation rules or
+ * Applies {@code voidcraft:automation.request_edit} (ADR-0147 D2): one change to the ship's automation rules or
  * switches from her Automation Console.
  *
  * <p>Who may make it is the pipeline's, before this runs: the seat's own session on this ship (stage 1), the

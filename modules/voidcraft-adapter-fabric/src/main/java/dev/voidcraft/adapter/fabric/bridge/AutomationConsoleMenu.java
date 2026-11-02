@@ -9,7 +9,7 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The Automation Console's menu (ADR-0146). Its own keys are the shared main viewer's; the ship's automation travels
+ * The Automation Console's menu (ADR-0147). Its own keys are the shared main viewer's; the ship's automation travels
  * {@code voidcraft:automation_view} to the seat and {@code voidcraft:automation_edit} back, under the session this
  * menu holds open. Closing it releases the seat, as every console's menu does.
  */

@@ -57,7 +57,7 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0146 in process, on production systems: the per-ship Return Fire switch, return fire kept out of a Fleet Battle,
+ * ADR-0147 in process, on production systems: the per-ship Return Fire switch, return fire kept out of a Fleet Battle,
  * and the crew's own rules pressing real station commands from the ship's own consoles, waiting for a crew member
  * who holds one, and stopping when they run away.
  */

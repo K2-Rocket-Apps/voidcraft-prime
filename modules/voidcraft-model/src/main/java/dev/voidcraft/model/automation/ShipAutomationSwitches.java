@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Which of a ship's switchable automations are on (ADR-0146 D5).
+ * Which of a ship's switchable automations are on (ADR-0147 D5).
  *
  * @param off the switches turned off; every other one is on
  */

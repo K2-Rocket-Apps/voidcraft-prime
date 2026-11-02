@@ -1,6 +1,6 @@
 # The Automation Console
 
-`voidcraft:automation_console` ([ADR-0146](decisions/0146-ship-automation-console.md), Issue #546) is where a crew sees
+`voidcraft:automation_console` ([ADR-0147](decisions/0147-ship-automation-console.md), Issue #546) is where a crew sees
 every automation on their ship, switches the ones that can be switched, and writes their own rules. It is fitted on the
 Endeavour (starboard bridge wall, opposite the Computer Station) and the Strake (starboard bridge wall, behind
 Operations), and can be placed on any ship like any other console.

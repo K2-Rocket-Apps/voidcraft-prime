@@ -113,7 +113,7 @@ public final class EndeavourHull {
      */
     public static final BlockCell COMPUTER_STATION = new BlockCell(5, 2, 12);
     /**
-     * The Automation Console (ADR-0146): on the starboard wall opposite the Computer Station, between Damage Control
+     * The Automation Console (ADR-0147): on the starboard wall opposite the Computer Station, between Damage Control
      * and Science, facing into the bridge, its operator standing at {@code (-4, 2, 12)}.
      */
     public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-5, 2, 12);

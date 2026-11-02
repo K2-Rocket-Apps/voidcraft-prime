@@ -1,7 +1,7 @@
 package dev.voidcraft.model.automation;
 
 /**
- * The per-ship switches the Automation Console sets for automations that already existed (ADR-0146 D5). Each is on
+ * The per-ship switches the Automation Console sets for automations that already existed (ADR-0147 D5). Each is on
  * by default, so a ship nobody has touched behaves exactly as before.
  */
 public enum AutomationSwitch {

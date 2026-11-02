@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ship computer's two blocks and the Automation Console (ADR-0146), as a box model: the one source of truth for
+"""The ship computer's two blocks and the Automation Console (ADR-0147), as a box model: the one source of truth for
 their shipped block models.
 
 `scripts/render-computer-blocks.py` builds the Blockbench sources under art/blockbench/computer_core/,
@@ -244,7 +244,7 @@ AUTOMATION_BUDGET = 192
 
 
 def automation_console():
-    """The Automation Console (ADR-0146): where the crew read and write the ship's rules. A cabinet on a foot plate, a
+    """The Automation Console (ADR-0147): where the crew read and write the ship's rules. A cabinet on a foot plate, a
     desk carrying a bank of six rule switches on the operator's left and a keypad on the right, and a tall display at
     the back showing a rule as the console draws it: three cards, WHEN, IF and THEN, joined by lit links, with a
     column of status lamps (armed, waiting, blocked) beside them. The operator stands at the north face looking

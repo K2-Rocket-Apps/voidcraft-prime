@@ -23,7 +23,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0146's bytes: every edit and a full view round-trip, and hostile bytes are refused. */
+/** ADR-0147's bytes: every edit and a full view round-trip, and hostile bytes are refused. */
 class AutomationCodecTest {
 
     static AutomationRule fullRule(int id) {

@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One ship's automation: her crew-made rules, in the order the crew put them, and her switches (ADR-0146).
+ * One ship's automation: her crew-made rules, in the order the crew put them, and her switches (ADR-0147).
  *
  * <p>Immutable. Every change returns a new set with its {@link #revision()} one higher, which is how two crew
  * members editing at once are kept from overwriting each other: an edit names the revision it was made against and

@@ -945,7 +945,7 @@ destroys two targets in turn.
 
 ## Ship automation (`automation`, `inspect automation`)
 
-ADR-0146's Automation Console, from the server console. Edits land in the same per-ship book the console's do, with
+ADR-0147's Automation Console, from the server console. Edits land in the same per-ship book the console's do, with
 the suite's server-origin grant in place of a seat at the console; what a rule then does is pressed from the ship's own
 consoles and decided by the station pipeline, exactly as from the console.
 

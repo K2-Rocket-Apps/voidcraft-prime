@@ -95,7 +95,7 @@ public final class BridgeRegistrations {
             consoleProperties(), StationRoles.COMPUTER, ControlSharing.SHARED);
 
     /**
-     * The Automation Console (ADR-0146): the AUTOMATION domain and the shared viewer, shared so several crew can read
+     * The Automation Console (ADR-0147): the AUTOMATION domain and the shared viewer, shared so several crew can read
      * and edit the ship's rules at once. Every edit is still admitted against the seat's own lease.
      */
     public static final Block AUTOMATION_CONSOLE_BLOCK = new BridgeStationBlock(
@@ -404,7 +404,7 @@ public final class BridgeRegistrations {
             // threw, and every built-in hull's fit step failed with it (ConsoleBlockEntityRegistrationTest).
             return computerStationBlockEntityType;
         } else if (role.equals(StationRoles.AUTOMATION)) {
-            // ADR-0146: without this branch the Automation Console could not be placed, and every hull fitted with
+            // ADR-0147: without this branch the Automation Console could not be placed, and every hull fitted with
             // one would fail its fit step.
             return automationConsoleBlockEntityType;
         }
@@ -448,7 +448,7 @@ public final class BridgeRegistrations {
     }
 
     /**
-     * The Automation Console's menu type (ADR-0146).
+     * The Automation Console's menu type (ADR-0147).
      *
      * @return the type
      */
@@ -457,7 +457,7 @@ public final class BridgeRegistrations {
     }
 
     /**
-     * The Automation Console's block entity type (ADR-0146).
+     * The Automation Console's block entity type (ADR-0147).
      *
      * @return the type
      */

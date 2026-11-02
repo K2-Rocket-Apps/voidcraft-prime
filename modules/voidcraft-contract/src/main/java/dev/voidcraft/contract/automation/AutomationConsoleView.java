@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What one seat at an Automation Console is shown (ADR-0146 D2, D8): the ship's own automation, decided on the server
+ * What one seat at an Automation Console is shown (ADR-0147 D2, D8): the ship's own automation, decided on the server
  * and projected to that seat alone. It names no other ship and no contact, so nothing in it is sensor knowledge.
  *
  * @param revision the rule set's revision, which every list edit names back
