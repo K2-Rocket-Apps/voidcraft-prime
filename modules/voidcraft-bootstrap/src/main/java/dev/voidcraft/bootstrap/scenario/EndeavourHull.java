@@ -112,6 +112,11 @@ public final class EndeavourHull {
      * availability is its core's (ADR-0136 D2).
      */
     public static final BlockCell COMPUTER_STATION = new BlockCell(5, 2, 12);
+    /**
+     * The Automation Console (ADR-0147): on the starboard wall opposite the Computer Station, between Damage Control
+     * and Science, facing into the bridge, its operator standing at {@code (-4, 2, 12)}.
+     */
+    public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-5, 2, 12);
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -477,6 +482,7 @@ public final class EndeavourHull {
         ship.set(VIEWER, VIEWSCREEN_CONSOLE, BlockFacing.NORTH);
         ship.set(OPERATIONS, OPERATIONS_CONSOLE, BlockFacing.NORTH);
         ship.set(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
+        ship.set(AUTOMATION_CONSOLE, ScenarioHulls.AUTOMATION_CONSOLE, BlockFacing.EAST);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);

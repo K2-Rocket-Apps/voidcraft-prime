@@ -746,4 +746,21 @@ public interface DevCommandGateway {
     default String combatStatusReset(ShipHandle ship) {
         throw new DevCommandGatewayException("the combat status is not composed on this server");
     }
+
+    /**
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): reads or changes one ship's automation as her
+     * Automation Console would, with a server-origin grant in place of a seat at the console. Verbs: {@code list},
+     * {@code add <template>}, {@code enable|disable|run|delete <rule>}, {@code switch <return_fire|course_keeper|
+     * custom_rules> <on|off>}. What the rules then do is decided by the station pipeline, as from the console.
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when the automation is not composed or the command is malformed
+     */
+    default String automation(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("ship automation is not composed on this server");
+    }
 }

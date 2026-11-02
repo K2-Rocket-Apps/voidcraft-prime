@@ -146,6 +146,8 @@ public final class ReturnFireAutomation implements LeaseYield {
      * @param banks each ship's weapon banks
      * @param attacks the IFF attack memory: who hit whom, and when
      * @param engageAll ENGAGE ALL, which outranks it on any ship it fights
+     * @param barred why a ship may not return fire at all (ADR-0147 D5/D7): her crew switched it off at an Automation
+     *     Console, or a Fleet Battle holds her; empty when she may
      */
     public record Ports(
             StationGateway gateway,
@@ -157,9 +159,32 @@ public final class ReturnFireAutomation implements LeaseYield {
             TargetDesignationRegistry designations,
             WeaponBankIndex banks,
             IffAssessor attacks,
-            EngageAllAutomation engageAll) {
+            EngageAllAutomation engageAll,
+            java.util.function.Function<ShipKey, Optional<String>> barred) {
+
+        /**
+         * Ports under which every ship may return fire: the shape before ADR-0147.
+         *
+         * @param gateway the station boundary
+         * @param stations which consoles each ship has
+         * @param directory which ships are active
+         * @param state each ship's frame
+         * @param knowledge each seat's own sensor knowledge
+         * @param locks each seat's locks
+         * @param designations each seat's designation and track list
+         * @param banks each ship's weapon banks
+         * @param attacks the IFF attack memory
+         * @param engageAll ENGAGE ALL
+         */
+        public Ports(StationGateway gateway, StationRegistry stations, ShipDirectory directory, ShipStatePort state,
+                KnowledgeLedger knowledge, LockRegistry locks, TargetDesignationRegistry designations,
+                WeaponBankIndex banks, IffAssessor attacks, EngageAllAutomation engageAll) {
+            this(gateway, stations, directory, state, knowledge, locks, designations, banks, attacks, engageAll,
+                    ship -> Optional.empty());
+        }
 
         public Ports {
+            Objects.requireNonNull(barred, "barred");
             Objects.requireNonNull(gateway, "gateway");
             Objects.requireNonNull(stations, "stations");
             Objects.requireNonNull(directory, "directory");
@@ -230,6 +255,17 @@ public final class ReturnFireAutomation implements LeaseYield {
     }
 
     private void start(ShipKey ship, TickStamp now, long newestHit) {
+        Optional<String> barred = ports.barred().apply(ship);
+        if (barred.isPresent()) {
+            // ADR-0147: switched off by her crew, or held by a Fleet Battle. The hit is counted as answered so the
+            // same hit does not seat her the moment the switch comes back on.
+            answeredUpTo.put(ship, newestHit);
+            if (!lastEnded.containsKey(ship) || !lastEnded.get(ship).endsWith(barred.orElseThrow())) {
+                remember(ship, String.format(Locale.ROOT, "did not answer a hit at tick %d: %s", now.tick(),
+                        barred.orElseThrow()));
+            }
+            return;
+        }
         if (answering.size() >= MAX_ANSWERING || ports.engageAll().view(ship).phase().active()
                 || ports.banks().counts(ship).isEmpty()) {
             return;
@@ -289,6 +325,11 @@ public final class ReturnFireAutomation implements LeaseYield {
         }
         if (ports.engageAll().view(ship).phase().active()) {
             standDown(answer, now, "ENGAGE ALL took the ship");
+            return;
+        }
+        Optional<String> barred = ports.barred().apply(ship);
+        if (barred.isPresent()) {
+            standDown(answer, now, barred.orElseThrow());
             return;
         }
         ports.gateway().touch(answer.seat, now);

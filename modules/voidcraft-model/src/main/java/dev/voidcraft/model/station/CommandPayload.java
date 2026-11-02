@@ -581,4 +581,16 @@ public sealed interface CommandPayload {
             this(decimetres, false);
         }
     }
+
+    /**
+     * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
+     * her, and every rule in it was already bounded when it was built.
+     *
+     * @param edit the change
+     */
+    record AutomationEditPayload(dev.voidcraft.model.automation.AutomationEdit edit) implements CommandPayload {
+        public AutomationEditPayload {
+            Objects.requireNonNull(edit, "edit");
+        }
+    }
 }

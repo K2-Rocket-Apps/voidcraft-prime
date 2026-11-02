@@ -210,6 +210,8 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "computer_core"), inert("computer_core", 100, 1, 0));
         // A Computer Station is a bridge console like any other.
         catalog.register(new BlockTypeId("voidcraft", "computer_station"), system);
+        // ADR-0147: an Automation Console is a bridge console like any other.
+        catalog.register(new BlockTypeId("voidcraft", "automation_console"), system);
     }
 
     private static void register(

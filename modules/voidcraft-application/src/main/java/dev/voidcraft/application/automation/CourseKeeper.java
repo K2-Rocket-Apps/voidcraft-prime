@@ -102,15 +102,33 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
      * @param knowledge each seat's contacts
      * @param navigation each seat's navigation target
      * @param helm the Helm, for the order in force
+     * @param keeps whether a ship's crew lets her courses fly on after the pilot stands up (ADR-0147 D5): her
+     *     Automation Console's course-keeper switch
      */
     public record Ports(
             StationGateway gateway,
             ShipDirectory directory,
             KnowledgeLedger knowledge,
             NavigableContacts navigation,
-            HelmSystem helm) {
+            HelmSystem helm,
+            java.util.function.Predicate<ShipKey> keeps) {
+
+        /**
+         * Ports under which every ship's course is kept: the shape before ADR-0147.
+         *
+         * @param gateway the station gateway
+         * @param directory each ship's current incarnation
+         * @param knowledge each seat's contacts
+         * @param navigation each seat's navigation target
+         * @param helm the Helm
+         */
+        public Ports(StationGateway gateway, ShipDirectory directory, KnowledgeLedger knowledge,
+                NavigableContacts navigation, HelmSystem helm) {
+            this(gateway, directory, knowledge, navigation, helm, ship -> true);
+        }
 
         public Ports {
+            Objects.requireNonNull(keeps, "keeps");
             Objects.requireNonNull(gateway, "gateway");
             Objects.requireNonNull(directory, "directory");
             Objects.requireNonNull(knowledge, "knowledge");
@@ -143,6 +161,11 @@ public final class CourseKeeper implements CourseKeeping, LeaseYield {
         Optional<AutopilotOrder> order = ports.helm().autopilotOrderOf(ship);
         if (order.isEmpty() || kept.containsKey(ship)) {
             // Nothing set: she holds station when her pilot leaves, exactly as before.
+            return false;
+        }
+        if (!ports.keeps().test(ship)) {
+            // ADR-0147: her crew switched the course keeper off; the course ends with its pilot, as before ADR-0091.
+            remember(ship, "not kept at tick " + tick.tick() + ": the course keeper is switched off on this ship");
             return false;
         }
         var resolved = ports.directory().resolve(ship);

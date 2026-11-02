@@ -94,6 +94,13 @@ public final class BridgeRegistrations {
     public static final Block COMPUTER_STATION_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.COMPUTER, ControlSharing.SHARED);
 
+    /**
+     * The Automation Console (ADR-0147): the AUTOMATION domain and the shared viewer, shared so several crew can read
+     * and edit the ship's rules at once. Every edit is still admitted against the seat's own lease.
+     */
+    public static final Block AUTOMATION_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.AUTOMATION, ControlSharing.SHARED);
+
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
@@ -105,6 +112,7 @@ public final class BridgeRegistrations {
     private static BlockEntityType<BridgeStationBlockEntity> viewscreenConsoleBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> operationsStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> computerStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> automationConsoleBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
     private static MenuType<TacticalConsoleMenu> tacticalMenuType;
@@ -116,6 +124,7 @@ public final class BridgeRegistrations {
     private static MenuType<ViewscreenConsoleMenu> viewscreenConsoleMenuType;
     private static MenuType<OperationsConsoleMenu> operationsMenuType;
     private static MenuType<ComputerStationMenu> computerStationMenuType;
+    private static MenuType<AutomationConsoleMenu> automationConsoleMenuType;
 
     private BridgeRegistrations() {
     }
@@ -135,6 +144,7 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN_CONSOLE, VIEWSCREEN_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.OPERATIONS_CONSOLE, OPERATIONS_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.COMPUTER_STATION, COMPUTER_STATION_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.AUTOMATION_CONSOLE, AUTOMATION_CONSOLE_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
@@ -160,6 +170,8 @@ public final class BridgeRegistrations {
                 new BlockItem(OPERATIONS_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.COMPUTER_STATION,
                 new BlockItem(COMPUTER_STATION_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.AUTOMATION_CONSOLE,
+                new BlockItem(AUTOMATION_CONSOLE_BLOCK, new FabricItemSettings()));
 
         // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
         // NBT on every chunk load, which calls this factory with no reference to which physical
@@ -246,6 +258,15 @@ public final class BridgeRegistrations {
                                         StationRoles.COMPUTER, ControlSharing.SHARED),
                                 COMPUTER_STATION_BLOCK)
                         .build());
+        automationConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.AUTOMATION_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        automationConsoleBlockEntityType, pos, state,
+                                        StationRoles.AUTOMATION, ControlSharing.SHARED),
+                                AUTOMATION_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -276,6 +297,8 @@ public final class BridgeRegistrations {
                 BridgeIds.OPERATIONS_CONSOLE, OperationsConsoleMenu::new);
         computerStationMenuType = ScreenHandlerRegistry.registerSimple(
                 BridgeIds.COMPUTER_STATION, ComputerStationMenu::new);
+        automationConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.AUTOMATION_CONSOLE, AutomationConsoleMenu::new);
 
     }
 
@@ -380,6 +403,10 @@ public final class BridgeRegistrations {
             // ADR-0136 D3. Without this branch the Computer Station could not be placed at all: newBlockEntity
             // threw, and every built-in hull's fit step failed with it (ConsoleBlockEntityRegistrationTest).
             return computerStationBlockEntityType;
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            // ADR-0147: without this branch the Automation Console could not be placed, and every hull fitted with
+            // one would fail its fit step.
+            return automationConsoleBlockEntityType;
         }
         throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }
@@ -418,6 +445,24 @@ public final class BridgeRegistrations {
      */
     public static MenuType<ComputerStationMenu> computerStationMenuType() {
         return computerStationMenuType;
+    }
+
+    /**
+     * The Automation Console's menu type (ADR-0147).
+     *
+     * @return the type
+     */
+    public static MenuType<AutomationConsoleMenu> automationConsoleMenuType() {
+        return automationConsoleMenuType;
+    }
+
+    /**
+     * The Automation Console's block entity type (ADR-0147).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> automationConsoleBlockEntityType() {
+        return automationConsoleBlockEntityType;
     }
 
     /**

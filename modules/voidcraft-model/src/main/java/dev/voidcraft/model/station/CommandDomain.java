@@ -49,5 +49,11 @@ public enum CommandDomain {
      * Tractor emitters: mode, strength and tow length (ADR-0072, ADR-0081). Its own domain since ADR-0119 so
      * the Operations console can work the beams without holding WEAPONS; Tactical keeps it as well.
      */
-    TRACTOR
+    TRACTOR,
+
+    /**
+     * The ship's automation rules and switches (ADR-0147): only the Automation Console's role holds it. Appended last,
+     * because a domain's ordinal is written to the wire and to saved knowledge.
+     */
+    AUTOMATION
 }

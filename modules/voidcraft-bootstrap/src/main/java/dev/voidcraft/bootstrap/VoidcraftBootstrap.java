@@ -493,6 +493,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
     private volatile dev.voidcraft.application.crew.CrewTickDriver crews;
     private volatile dev.voidcraft.persistence.crew.CrewPersister crewPersister;
+    /** ADR-0147: every ship's automation rules and switches, the engine that runs them, and where they are saved. */
+    private volatile dev.voidcraft.domain.automation.ShipAutomationBook automationBooks;
+    private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
+    private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     @Override
@@ -519,6 +523,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
+        // ADR-0147: the Automation Console's edit and view channels.
+        dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
@@ -1424,6 +1430,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
+        // ADR-0147: every ship's automation rules and switches, changed only by her Automation Console's seat through
+        // this pipeline, and forgotten (and her file deleted) when she retires.
+        dev.voidcraft.domain.automation.ShipAutomationBook automationBook =
+                new dev.voidcraft.domain.automation.ShipAutomationBook();
+        ships.lifecycle().addLifecycleListener(automationBook);
+        stationBus.register(new dev.voidcraft.domain.station.AutomationEditHandler(automationBook));
         // ADR-0132: the Captain's console claims, read at stage 6, with the flight token moving on a FLIGHT claim.
         // ADR-0137: the Computer Station's yielding claims too, refused unless the ship's computer works.
         dev.voidcraft.domain.station.ConsoleClaims consoleClaims =
@@ -1464,14 +1476,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.application.automation.CourseKeeper courseKeeper =
                 new dev.voidcraft.application.automation.CourseKeeper(
                         new dev.voidcraft.application.automation.CourseKeeper.Ports(
-                                stationGateway, ships.directory(), knowledge, navigableContacts, helm));
+                                stationGateway, ships.directory(), knowledge, navigableContacts, helm,
+                                ship -> automationBook.on(ship,
+                                        dev.voidcraft.model.automation.AutomationSwitch.COURSE_KEEPER)));
         // ADR-0106: a ship shot at answers her attackers from her own Tactical console while nobody else fights her;
         // the crew, ENGAGE ALL and a kept course all outrank it.
         dev.voidcraft.application.automation.ReturnFireAutomation returnFire =
                 new dev.voidcraft.application.automation.ReturnFireAutomation(
                         new dev.voidcraft.application.automation.ReturnFireAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
-                                targetDesignations, weaponBanks, iff, engageAll));
+                                targetDesignations, weaponBanks, iff, engageAll,
+                                // ADR-0147: never in a Fleet Battle (the owner's rule: no automation the crew did
+                                // not trigger in a match), and off on any ship whose crew switched it off.
+                                ship -> matchSides.owns(ship) ? Optional.of("a Fleet Battle holds the ship")
+                                        : automationBook.on(ship,
+                                                dev.voidcraft.model.automation.AutomationSwitch.RETURN_FIRE)
+                                                ? Optional.empty()
+                                                : Optional.of("her crew switched return fire off")));
         // ADR-0112: crew actors act only through server seats at their ship's consoles and the repair gate a tool
         // uses, and know only what their own seats are told. A crew seat's claim stands no automation down; a
         // player's claim stands down both.
@@ -1487,8 +1508,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         decompression::last, hazards::last, repairs), ships.directory());
         ships.lifecycle().addLifecycleListener(crewDriver);
         stations.addListener(crewDriver);
-        stationGateway.useLeaseYield(crewActions.over(
-                dev.voidcraft.application.station.LeaseYield.first(engageAll, courseKeeper, returnFire)));
         courseKeepers = courseKeeper;
         returnFires = returnFire;
         crews = crewDriver;
@@ -1531,6 +1550,31 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 viewerSelections,
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
+        // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and
+        // yielding every console to anybody else; last in the chain, so every other automation is asked first.
+        dev.voidcraft.bootstrap.automation.ShipAutomationReadings automationReadings =
+                new dev.voidcraft.bootstrap.automation.ShipAutomationReadings(
+                        new dev.voidcraft.bootstrap.automation.ShipAutomationReadings.Sources(shipAlerts,
+                                shipConditions, combatStatus, shields, atmosphereGas, reactors, helm, engageAll,
+                                returnFire, iff, registry, bridgeStatus));
+        dev.voidcraft.application.automation.ShipAutomationRules automationRules =
+                new dev.voidcraft.application.automation.ShipAutomationRules(
+                        new dev.voidcraft.application.automation.ShipAutomationRules.Ports(stationGateway, stations,
+                                ships.directory(), automationBook, automationReadings, matchSides, courseKeeper));
+        stationGateway.useLeaseYield(crewActions.over(dev.voidcraft.application.station.LeaseYield.first(
+                engageAll, courseKeeper, returnFire, automationRules)));
+        dev.voidcraft.bootstrap.automation.AutomationConsoleProjector automationProjector =
+                new dev.voidcraft.bootstrap.automation.AutomationConsoleProjector(
+                        new dev.voidcraft.bootstrap.automation.AutomationConsoleProjector.Sources(automationBook,
+                                automationRules, engageAll, returnFire, courseKeeper, helm, pointDefense, reactors,
+                                matchSides, automationReadings,
+                                () -> Optional.ofNullable(crews)
+                                        .map(dev.voidcraft.application.crew.CrewTickDriver::crew),
+                                ship -> Optional.ofNullable(lumen).map(computer -> computer.computers()
+                                        .statusOf(ship))));
+        BridgeStationBridge.installAutomationViews(ship -> automationProjector.view(ship, ships.tick()));
+        automationBooks = automationBook;
+        automationEngines = automationRules;
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
@@ -1969,6 +2013,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     crewDirectory, unreadableDirectory);
         }
         crewPersister = crewSaves;
+        // ADR-0147 D6: each ship's automation rules and switches, read straight into the book; the engine runs nothing
+        // for a ship until she is active.
+        Path automationDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("automation");
+        dev.voidcraft.persistence.automation.AutomationPersister automationSaves =
+                new dev.voidcraft.persistence.automation.AutomationPersister(automationDirectory,
+                        new dev.voidcraft.persistence.automation.AutomationFileCodec());
+        dev.voidcraft.domain.automation.ShipAutomationBook loadedBook = automationBooks;
+        if (loadedBook != null) {
+            try {
+                int loaded = automationSaves.loadAll(loadedBook, (file, failure) -> LOGGER.error(
+                        "Voidcraft automation file {} in {} could not be read; it was set aside and that ship starts"
+                                + " with every switch on and no rules", file, automationDirectory, failure));
+                if (loaded > 0) {
+                    LOGGER.info("Voidcraft automation: {} ship(s) read from {}", loaded, automationDirectory);
+                }
+            } catch (RuntimeException unreadableDirectory) {
+                LOGGER.error("Voidcraft automation state in {} could not be listed; files were left in place",
+                        automationDirectory, unreadableDirectory);
+            }
+        }
+        automationPersister = automationSaves;
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
@@ -2250,6 +2317,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
+            // ADR-0147: the ship automation, for `automation` and `inspect automation`.
+            devContext.attachAutomation(automationBook, automationRules,
+                    ship -> automationProjector.view(ship, ships.tick()));
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -2405,6 +2475,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (answering != null) {
             // ADR-0106: after ENGAGE ALL, so a ship it has just taken is not also answered.
             answering.tick(active.ships().tick());
+        }
+        dev.voidcraft.application.automation.ShipAutomationRules automation = automationEngines;
+        if (automation != null) {
+            // ADR-0147: the crew's own rules, after every other automation so a rule never races one for a console,
+            // and before the crew framework, which ADR-0112 D8 puts after every automation seat.
+            automation.tick(drained, active.ships().tick());
         }
         if (crew != null) {
             // ADR-0112 D8: after every automation seat, so a crew seat never races one for a console; before the
@@ -2638,6 +2714,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (crew != null && crewSaves != null) {
             crewSaves.saveDirty(crew.crew(), active.ships().tick());
         }
+        dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
+        dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;
+        if (automationSaves != null && automationBook != null && (!automationBook.dirtyShips().isEmpty()
+                || !automationBook.retiredShips().isEmpty())) {
+            try {
+                automationSaves.saveDirty(automationBook);
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft automation state could not be saved; it is tried again next change", failure);
+            }
+        }
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
         // frame is every seated, online crew member, and the coordinator decides which of them
@@ -2728,6 +2814,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             returnFires = null;
             crews = null;
             crewPersister = null;
+            automationBooks = null;
+            automationEngines = null;
+            automationPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -2851,6 +2940,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);
             }
             try {
+                dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
+                dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;
+                if (automationSaves != null && automationBook != null) {
+                    automationSaves.saveAll(automationBook);
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft automation persistence did not flush during shutdown", failure);
+            }
+            try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.
                 active.damagePersistence().flush(active.damageDriver().state(), failure ->
@@ -2898,6 +2996,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             returnFires = null;
             crews = null;
             crewPersister = null;
+            automationBooks = null;
+            automationEngines = null;
+            automationPersister = null;
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;

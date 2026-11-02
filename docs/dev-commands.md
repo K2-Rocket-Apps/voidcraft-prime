@@ -943,6 +943,33 @@ missed more often than hit, however good the lock reads. `EngageAllIntegrationTe
 run; `destroysTwoHostilesWithItsOwnFireOneAfterTheOtherThenHoldsStation` is the one where her own fire
 destroys two targets in turn.
 
+## Ship automation (`automation`, `inspect automation`)
+
+ADR-0147's Automation Console, from the server console. Edits land in the same per-ship book the console's do, with
+the suite's server-origin grant in place of a seat at the console; what a rule then does is pressed from the ship's own
+consoles and decided by the station pipeline, exactly as from the console.
+
+- `/voidcraftdev automation <ship> list` (or `inspect automation <ship>`): the revision, the engine's line (running or
+  suspended, queued commands, its seat), the switches, the last edit and who made it, one line per Systems card, one
+  line per rule with its state, reason and firings and its sentence, and the journal.
+- `automation <ship> add <template>`: adds a starter rule, switched off. Templates: `breach-stop`, `hit-engage`,
+  `reactor-scram`, `red-alert-shields`, `shield-power`.
+- `automation <ship> enable|disable|run|delete <rule>`: by rule number.
+- `automation <ship> switch <return_fire|course_keeper|custom_rules> <on|off>`.
+
+A walkthrough on the Endeavour (`ship spawn endeavour`):
+
+1. `automation <her id> add shield-power`, then `enable 1`.
+2. `shield hit <her id> ...` until a face collapses (or `inspect shield`).
+3. `inspect automation <her id>` shows rule 1 ACTIVE, `fired: a shield face collapses`, and the journal
+   `set power pips: shields 8 pips: done`; `inspect flight` line `1a` ends `power=E2 S8 W2`.
+4. Sit at her Helm as a player and press `run 1`: the rule is WAITING, "a crew member holds the helm console", and
+   nothing is pressed past you.
+5. `automation <her id> switch return_fire off`, fire at her from another ship: `inspect combat` and the console's
+   card say she did not answer because her crew switched return fire off.
+
+`scripts/automation-console-smoke.sh` does steps 1, 3 and 5 on a dedicated server and across a restart.
+
 ## Crew work (`crew`, `inspect crew`)
 
 ADR-0112's shared crew framework is how crew without a player behind them are given work. Today that means the

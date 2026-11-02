@@ -633,6 +633,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // says to a player stays on that player's own screen.
             return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
         }
+        if (role.equals(StationRoles.AUTOMATION)) {
+            // ADR-0147: the Automation Console's public words are the ship's alert; her rules stay on its own screen.
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
         return new int[BridgeMonitorWords.SIZE];
     }
 
@@ -2112,6 +2116,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.operations_console";
         } else if (role.equals(StationRoles.COMPUTER)) {
             return "block.voidcraft.computer_station";
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            return "block.voidcraft.automation_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -2134,8 +2140,42 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new OperationsConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.COMPUTER)) {
             return new ComputerStationMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            return new AutomationConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
+    }
+
+    /**
+     * One change to the ship's automation from a player seated at this Automation Console (ADR-0147 D2): submitted
+     * under the player's own session at this station, so the station pipeline decides it as it decides every key.
+     *
+     * @param player the seated player
+     * @param edit the change
+     * @return the submit-time answer, empty when the player is not seated here or this is not an Automation Console
+     */
+    public Optional<CommandAcknowledgement> submitAutomationEdit(Player player,
+            dev.voidcraft.model.automation.AutomationEdit edit) {
+        if (!role.equals(StationRoles.AUTOMATION) || !(level instanceof ServerLevel serverLevel)
+                || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        host.takeControls(gateway, session.get(), false, now);
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                StationCommandKinds.AUTOMATION_REQUEST_EDIT, handle.get(), host.station().orElseThrow(),
+                CommandTarget.NONE, new CommandPayload.AutomationEditPayload(edit)), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
     }
 
     /**

@@ -103,6 +103,7 @@ public final class DevCommands {
                 .then(fireCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
+                .then(automationCommands())
                 .then(crewCommands())
                 .then(statusCommands())
                 .then(doorCommands())
@@ -328,7 +329,8 @@ public final class DevCommands {
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
                 .then(inspectNode("combat"))
-                .then(inspectNode("crew"));
+                .then(inspectNode("crew"))
+                .then(inspectNode("automation"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -529,6 +531,33 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): one ship's automation rules and switches, as her
+     * Automation Console reads and changes them; {@code inspect automation <ship>} shows where each rule stands.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> automationCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.automation(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("list").suggest("add").suggest("enable")
+                                .suggest("disable").suggest("run").suggest("delete").suggest("switch").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.automation(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    "");
+                        }))
+                        .then(argumentsArg);
+        return Commands.literal("automation").then(shipArgument("ship", verbArg));
     }
 
     /**

@@ -332,6 +332,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
+            case "automation" -> DevAutomation.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }
@@ -406,6 +407,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             }
             return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
         });
+    }
+
+    @Override
+    public String automation(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevAutomation.run(ctx, ship.ship(), actor, verb, arguments));
     }
 
     @Override

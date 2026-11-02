@@ -325,6 +325,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind COMMAND_CLAIM_CONSOLE = new StationCommandKind(
             "voidcraft", "command.claim_console", CommandDomain.COMMAND, CommandDisposition.ACTION);
 
+    /**
+     * A change to the ship's automation rules or switches from an Automation Console (ADR-0147 D2): AUTOMATION
+     * domain, so only that console's seat may ask, and an action, because two edits are two edits.
+     */
+    public static final StationCommandKind AUTOMATION_REQUEST_EDIT = new StationCommandKind(
+            "voidcraft", "automation.request_edit", CommandDomain.AUTOMATION, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -374,6 +381,7 @@ public final class StationCommandKinds {
                 HELM_SET_POWER_DISTRIBUTION,
                 TARGETING_SET_TRACKS,
                 COMMAND_CLAIM_CONSOLE,
-                TRACTOR_SET_MODE_ALL);
+                TRACTOR_SET_MODE_ALL,
+                AUTOMATION_REQUEST_EDIT);
     }
 }

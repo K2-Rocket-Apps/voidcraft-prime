@@ -58,6 +58,13 @@ public final class StationRoles {
      */
     public static final StationRole COMPUTER = new StationRole("voidcraft", "computer");
 
+    /**
+     * The Automation Console (ADR-0147): the ship's automation rules and switches. It holds
+     * {@link CommandDomain#AUTOMATION} and {@link CommandDomain#VIEWSCREEN} and nothing that flies, fights or routes
+     * power: a rule acts only from a server seat at the console of the role its action needs.
+     */
+    public static final StationRole AUTOMATION = new StationRole("voidcraft", "automation");
+
     private StationRoles() {
     }
 
@@ -65,10 +72,10 @@ public final class StationRoles {
      * The built-in roles, in bridge order.
      *
      * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119), the
-     *     single-seat Conn (ADR-0130) and the Computer Station (ADR-0136)
+     *     single-seat Conn (ADR-0130), the Computer Station (ADR-0136) and the Automation Console (ADR-0147)
      */
     public static List<StationRole> builtIn() {
         return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN,
-                COMPUTER);
+                COMPUTER, AUTOMATION);
     }
 }

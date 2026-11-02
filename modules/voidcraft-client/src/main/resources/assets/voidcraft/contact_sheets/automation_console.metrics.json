@@ -1,0 +1,11 @@
+{
+  "model": "automation_console",
+  "quad_budget": 192,
+  "quads": 102,
+  "resolution": 128,
+  "texture_png_bytes": 9773,
+  "texture_rgba_bytes": 65536,
+  "textures": [
+    "automation_console.png"
+  ]
+}
