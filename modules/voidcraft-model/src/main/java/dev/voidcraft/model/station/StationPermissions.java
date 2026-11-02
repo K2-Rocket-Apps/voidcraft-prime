@@ -105,6 +105,9 @@ public record StationPermissions(
         // domain that acts on a system and it is not a takeover role. It is a computer role (ADR-0137 D1): it may
         // claim an unattended console's controls, and gives them back to the first crew member who takes them.
         table.put(StationRoles.COMPUTER, Set.of(CommandDomain.COMMAND, CommandDomain.VIEWSCREEN));
+        // ADR-0146: the Automation Console edits the ship's rules and switches and shares the main viewer. Its rules
+        // act from server seats at the consoles their actions need, never through this role.
+        table.put(StationRoles.AUTOMATION, Set.of(CommandDomain.AUTOMATION, CommandDomain.VIEWSCREEN));
         return new StationPermissions(table, Set.of(StationRoles.CAPTAIN),
                 Set.of(StationRoles.DAMAGE_CONTROL, StationRoles.CONN), Set.of(StationRoles.COMPUTER));
     }
