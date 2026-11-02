@@ -52,8 +52,8 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
      * @param by who pressed it
      * @param tick when
      */
-    public record ManualRun(ShipKey ship, int ruleId, java.util.Optional<dev.voidcraft.model.automation.AutomationAction>
-            action, ActorKey by, long tick) {
+    public record ManualRun(ShipKey ship, int ruleId,
+            java.util.Optional<dev.voidcraft.model.automation.AutomationAction> action, ActorKey by, long tick) {
         public ManualRun {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(action, "action");
