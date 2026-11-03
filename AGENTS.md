@@ -783,6 +783,19 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/multiplayer-ship-columns-smoke.sh` is its two-client live check (a LAN-hosted world by default,
   `SHIP_COLUMNS_HOST=dedicated` otherwise, `SHIP_COLUMNS_WITHOUT_FIX=1` for the before half): it compares each
   client's census of every ship with the server's and photographs each ship from both clients. Same Gradle rule.
+- **Hull defense** ([ADR-0148](docs/decisions/0148-hull-polarization-breach-fields-and-cloaking.md),
+  [`docs/hull-defense.md`](docs/hull-defense.md)): hull field emitters and cloaking devices (three classes each), the
+  `voidcraft:breach_field` block their ledger alone owns, and the Defense Console. `/voidcraftdev defense <ship>
+  polarize|power|stealth|fields clear|strike` sets them as the console does; `/voidcraftdev inspect defense <ship>`
+  prints sections, emitters, fields, stealth, block writes and orphans, and who the server counts aboard.
+  `-Dvoidcraft.defense.renderDiagnostics=true` (client) logs the hide path and each ship's draw mode.
+  `verification/hull-defense/capture.sh` is the filmed real-client tour on a spawned Strake (`HULL_DEFENSE_MODS` for
+  Sodium/Iris jars), judged by `judge.py` from the server's replies and fixed-camera frames. The Valkyrien Skies render
+  events it hides ships through are an exception recorded in `module-rules.txt` and pinned by `VsShipHideContractTest`.
+  `scripts/hull-defense-multiplayer-smoke.sh` is the dedicated-server run with two real clients (one aboard, one
+  outside; walk-outs, a late join, what each is sent, a restart), judged by `scripts/hull-defense-multiplayer-judge.py`;
+  `scripts/hull-defense-server-perf.sh [strakes]` measures the server tick, GC and heap per window (fields off,
+  polarized, fire, breach, camouflage, cloak) for the R710. Both share Gradle's build outputs: run nothing else meanwhile.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
