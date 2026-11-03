@@ -52,9 +52,11 @@ import org.slf4j.LoggerFactory;
  *   <li><b>Polarization</b>: a blue skin that spreads outward from each emitter along her surface at the server's
  *       spread speed when it is switched on, then idles as a faint moving shimmer whose strength is each section's
  *       charge band; low sections flicker. A hit flares at its point and ripples outward across her plating.</li>
- *   <li><b>Breach fields</b>: while a field forms, a bright pulse leaves its emitter, runs along her surface to the
- *       hole's rim, and the field spreads across the opening cell by cell, each at the delay the server gave it; then
- *       the block's own animated honeycomb holds the hole shut. A hit flashes; a collapse shatters and fades.</li>
+ *   <li><b>Breach fields</b>: a force field, never a block (the field block has no model). While a field forms, a
+ *       bright pulse leaves its emitter, runs along her surface to the hole's rim, and the field spreads across the
+ *       seal that holds the air in, then over the rest of the hole, cell by cell, each at the delay the server gave
+ *       it. Once up it is a thin shimmering membrane over the hole's open faces, flickering amber when unstable. A
+ *       hit flashes; a collapse shatters and fades.</li>
  *   <li><b>Camouflage</b> (for a player outside her): a translucent skin coloured from each face's block, washed toward
  *       the sky, with moving distortion bands and brighter edges at grazing angles, in place of her real blocks.</li>
  *   <li><b>Cloak</b>: a bright sweep along her length as the field rises and as it falls, and a brief local ripple when
@@ -92,6 +94,8 @@ public final class HullFieldRenderer {
 
     private static final int BLUE = 0x4FB8FF;
     private static final int HOT = 0xD8F2FF;
+    /** A standing breach field's membrane. */
+    private static final int FIELD = 0x6FC8FF;
 
     private static final Map<Long, ShipSkin> SKINS = new HashMap<>();
 
@@ -106,6 +110,7 @@ public final class HullFieldRenderer {
         int cursor;
         boolean[] solid;
         int[] colour;
+        boolean[] sealed;
         List<int[]> emitters;
         String snapshotFor;
     }
@@ -208,8 +213,10 @@ public final class HullFieldRenderer {
             }
             HullSkin built = entry.skin;
             Draw draw = new Draw(view.transform(), eye, now);
-            // Breach field formation and hits: drawn for everyone the server told about them.
-            detail.ifPresent(d -> fields(draw, d, state.orElseThrow(), glow, skin));
+            // Breach fields, forming and standing, and their hits: drawn for everyone the server told about them.
+            if (mode != CloakVisibility.Mode.HIDDEN) {
+                detail.ifPresent(d -> fields(level, draw, d, state.orElseThrow(), glow, skin));
+            }
             if (built == null) {
                 continue;
             }
@@ -307,6 +314,7 @@ public final class HullFieldRenderer {
                     new BlockCell(box.max().x() + 1, box.max().y() + 1, box.max().z() + 1));
             entry.solid = new boolean[(int) cells];
             entry.colour = new int[(int) cells];
+            entry.sealed = new boolean[(int) cells];
             entry.cursor = 0;
             entry.emitters = emitters;
             entry.snapshotFor = wanted;
@@ -332,7 +340,12 @@ public final class HullFieldRenderer {
             int z = index / (sizeX * sizeY) + region.min().z();
             pos.set(x, y, z);
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
+            if (state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
+                // Shut, as the server's shell counts it: the room behind a sealed hole is not her outside.
+                entry.sealed[index] = true;
+                continue;
+            }
+            if (state.isAir()) {
                 continue;
             }
             if (state.getCollisionShape(level, pos).isEmpty()) {
@@ -346,10 +359,11 @@ public final class HullFieldRenderer {
             return;
         }
         HullSkin.Snapshot snapshot = new HullSkin.Snapshot(region.min().x(), region.min().y(), region.min().z(),
-                sizeX, sizeY, region.max().z() - region.min().z() + 1, entry.solid, entry.colour);
+                sizeX, sizeY, region.max().z() - region.min().z() + 1, entry.solid, entry.colour, entry.sealed);
         List<int[]> forEmitters = entry.emitters;
         entry.solid = null;
         entry.colour = null;
+        entry.sealed = null;
         entry.building = true;
         entry.builtFor = wanted;
         entry.builtTick = tick;
@@ -557,50 +571,77 @@ public final class HullFieldRenderer {
         return drawn;
     }
 
-    private static void fields(Draw draw, HullFieldStateProjection.Detail detail, HullFieldClientStore.State state,
-            List<Quad> glow, List<Quad> skin) {
+    private static void fields(ClientLevel level, Draw draw, HullFieldStateProjection.Detail detail,
+            HullFieldClientStore.State state, List<Quad> glow, List<Quad> skin) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (HullFieldStateProjection.Field field : detail.fields()) {
+            if (!field.phase().hasBlocks()) {
+                continue;
+            }
             double start = state.startOf(field.formAge());
             double age = draw.now - start;
-            if (field.phase() == BreachFieldPhase.FORMING || age < field.formTicks()) {
-                // The projection: a pulse from the emitter to the rim along her surface, then the spread.
-                double projection = Math.max(1, field.projectionTicks());
-                if (age >= 0 && age < projection) {
-                    double t = age / projection;
-                    BlockCell from = field.emitter();
-                    BlockCell to = field.arrival();
-                    double x = from.x() + 0.5 + (to.x() - from.x()) * t;
-                    double y = from.y() + 0.5 + (to.y() - from.y()) * t;
-                    double z = from.z() + 0.5 + (to.z() - from.z()) * t;
-                    glow.add(draw.flare(x, y, z, 0.9, HOT, 0.95));
-                    for (int trail = 1; trail <= 4; trail++) {
-                        double back = Math.max(0.0, t - trail * 0.05);
-                        glow.add(draw.flare(from.x() + 0.5 + (to.x() - from.x()) * back,
-                                from.y() + 0.5 + (to.y() - from.y()) * back,
-                                from.z() + 0.5 + (to.z() - from.z()) * back, 0.7 - trail * 0.1, BLUE,
-                                0.5 - trail * 0.1));
-                    }
-                    if (age < 4) {
-                        glow.add(draw.flare(from.x() + 0.5, from.y() + 0.5, from.z() + 0.5, 1.6, HOT,
-                                1.0 - age / 4.0));
-                    }
+            double projection = Math.max(1, field.projectionTicks());
+            boolean forming = field.phase() == BreachFieldPhase.FORMING || age < field.formTicks();
+            if (forming && age >= 0 && age < projection) {
+                // The projection: a pulse from the emitter to the rim along her surface.
+                double t = age / projection;
+                BlockCell from = field.emitter();
+                BlockCell to = field.arrival();
+                double x = from.x() + 0.5 + (to.x() - from.x()) * t;
+                double y = from.y() + 0.5 + (to.y() - from.y()) * t;
+                double z = from.z() + 0.5 + (to.z() - from.z()) * t;
+                glow.add(draw.flare(x, y, z, 0.9, HOT, 0.95));
+                for (int trail = 1; trail <= 4; trail++) {
+                    double back = Math.max(0.0, t - trail * 0.05);
+                    glow.add(draw.flare(from.x() + 0.5 + (to.x() - from.x()) * back,
+                            from.y() + 0.5 + (to.y() - from.y()) * back,
+                            from.z() + 0.5 + (to.z() - from.z()) * back, 0.7 - trail * 0.1, BLUE,
+                            0.5 - trail * 0.1));
                 }
-                double spread = age - projection;
-                for (Map.Entry<BlockCell, Integer> cell : field.cells().entrySet()) {
-                    double lit = spread - cell.getValue();
-                    if (lit < 0) {
+                if (age < 4) {
+                    glow.add(draw.flare(from.x() + 0.5, from.y() + 0.5, from.z() + 0.5, 1.6, HOT, 1.0 - age / 4.0));
+                }
+            }
+            double spread = age - projection;
+            if (spread >= 0 && spread < 3) {
+                BlockCell rim = field.arrival();
+                glow.add(draw.flare(rim.x() + 0.5, rim.y() + 0.5, rim.z() + 0.5, 1.2, HOT, 1.0 - spread / 3.0));
+            }
+            boolean unstable = field.phase() == BreachFieldPhase.UNSTABLE;
+            for (Map.Entry<BlockCell, Integer> cell : field.cells().entrySet()) {
+                double lit = spread - cell.getValue();
+                if (lit < 0) {
+                    continue;
+                }
+                BlockCell c = cell.getKey();
+                // A thin membrane, not a cube: only the faces that look out of the field onto open air are drawn, so
+                // a hole patched several cells deep reads as one surface on each side.
+                double shimmer = 0.75 + 0.25 * Math.sin(draw.now * 0.15 + c.x() * 0.7 + c.y() * 0.5 + c.z() * 0.3);
+                double glint = Math.pow(Math.max(0.0, Math.sin(draw.now * 0.08 + (c.x() + c.y() + c.z()) * 0.45)), 8);
+                double alpha = 0.20 * shimmer + 0.22 * glint;
+                int colour = FIELD;
+                if (unstable) {
+                    double f = flicker(draw.now, c.x() * 13 + c.y() * 7 + c.z() * 3);
+                    alpha *= f;
+                    colour = f < 0.55 ? 0xFFB347 : FIELD;
+                }
+                if (lit < 6) {
+                    // Just filled: a bright flash that settles into the membrane.
+                    alpha = Math.max(alpha, 0.75 * (1.0 - lit / 6.0));
+                    colour = lit < 2 ? HOT : colour;
+                }
+                for (int d = 0; d < 6; d++) {
+                    int[] n = HullSkin.DIRECTIONS[d];
+                    BlockCell beyond = c.offset(n[0], n[1], n[2]);
+                    if (field.cells().containsKey(beyond)) {
                         continue;
                     }
-                    double alpha = Math.min(0.75, 0.25 + lit * 0.12);
-                    BlockCell c = cell.getKey();
-                    for (int d = 0; d < 6; d++) {
-                        skin.add(draw.cubeFace(c.x(), c.y(), c.z(), d, 0.02, lit < 2 ? HOT : BLUE, alpha,
-                                draw.now * 0.02));
+                    pos.set(beyond.x(), beyond.y(), beyond.z());
+                    BlockState next = level.getBlockState(pos);
+                    if (next.is(DefenseRegistrations.BREACH_FIELD_BLOCK) || next.isSolidRender(level, pos)) {
+                        continue;
                     }
-                }
-                if (spread >= 0 && spread < 3) {
-                    BlockCell rim = field.arrival();
-                    glow.add(draw.flare(rim.x() + 0.5, rim.y() + 0.5, rim.z() + 0.5, 1.2, HOT, 1.0 - spread / 3.0));
+                    skin.add(draw.cubeFace(c.x(), c.y(), c.z(), d, -0.04, colour, alpha, draw.now * 0.02));
                 }
             }
         }

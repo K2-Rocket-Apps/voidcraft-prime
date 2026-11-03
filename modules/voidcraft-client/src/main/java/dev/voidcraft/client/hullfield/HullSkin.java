@@ -10,8 +10,9 @@ import java.util.Objects;
  * outside her, its block's map colour, and, for each emitter, how far along her surface it lies from that emitter.
  *
  * <p>Built off the render thread from a {@link Snapshot} copied on it, and immutable once built. "Outside" is the air
- * a flood fill from the box around her reaches, so her rooms' walls and floors are not skin; a breach field's cells
- * count as open air for the fill only when the caller says so (the server counts them as sealed). Surface distance is
+ * a flood fill from the box around her reaches, so her rooms' walls and floors are not skin; a {@link Snapshot#sealed}
+ * cell (a breach field) stops the fill as hull does, as the server's shell counts it, but is not skin itself, so a
+ * sealed hole never lights up the room behind it. Surface distance is
  * measured over her exterior cells (26-connected), from the exterior cell nearest each emitter, so the polarization
  * spread follows her hull round corners rather than cutting through her.
  */
@@ -39,17 +40,36 @@ public final class HullSkin {
      * @param sizeZ the box's size in z
      * @param solid whether each cell is hull, in x-fastest order
      * @param colour each cell's map colour, as 0xRRGGBB
+     * @param sealed whether each cell is shut without being hull (a breach field): outside air does not pass it
      */
     public record Snapshot(int minX, int minY, int minZ, int sizeX, int sizeY, int sizeZ, boolean[] solid,
-            int[] colour) {
+            int[] colour, boolean[] sealed) {
 
         public Snapshot {
             Objects.requireNonNull(solid, "solid");
             Objects.requireNonNull(colour, "colour");
+            Objects.requireNonNull(sealed, "sealed");
             if (sizeX < 1 || sizeY < 1 || sizeZ < 1 || (long) sizeX * sizeY * sizeZ != solid.length
-                    || colour.length != solid.length) {
+                    || colour.length != solid.length || sealed.length != solid.length) {
                 throw new IllegalArgumentException("snapshot sizes disagree");
             }
+        }
+
+        /**
+         * A snapshot with nothing sealed.
+         *
+         * @param minX the box's least x
+         * @param minY the box's least y
+         * @param minZ the box's least z
+         * @param sizeX the box's size in x
+         * @param sizeY the box's size in y
+         * @param sizeZ the box's size in z
+         * @param solid whether each cell is hull
+         * @param colour each cell's map colour
+         */
+        public Snapshot(int minX, int minY, int minZ, int sizeX, int sizeY, int sizeZ, boolean[] solid,
+                int[] colour) {
+            this(minX, minY, minZ, sizeX, sizeY, sizeZ, solid, colour, new boolean[solid.length]);
         }
 
         int index(int x, int y, int z) {
@@ -62,6 +82,14 @@ public final class HullSkin {
 
         boolean solidAt(int x, int y, int z) {
             return inside(x, y, z) && solid[index(x, y, z)];
+        }
+
+        boolean closedAt(int x, int y, int z) {
+            if (!inside(x, y, z)) {
+                return false;
+            }
+            int index = index(x, y, z);
+            return solid[index] || sealed[index];
         }
     }
 
@@ -118,7 +146,7 @@ public final class HullSkin {
                 if (outside[index]) {
                     continue;
                 }
-                if (snapshot.solidAt(nx - 1 + snapshot.minX(), ny - 1 + snapshot.minY(), nz - 1 + snapshot.minZ())) {
+                if (snapshot.closedAt(nx - 1 + snapshot.minX(), ny - 1 + snapshot.minY(), nz - 1 + snapshot.minZ())) {
                     continue;
                 }
                 outside[index] = true;

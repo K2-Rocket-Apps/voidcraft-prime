@@ -56,6 +56,25 @@ class HullSkinTest {
     }
 
     @Test
+    @DisplayName("a hole held shut by a breach field keeps the room out of the skin, and is not skin itself")
+    void aSealedHoleKeepsTheRoomOut() {
+        HullSkin.Snapshot holed = hollowCube(true);
+        boolean[] sealed = new boolean[holed.solid().length];
+        sealed[0 + 6 * (2 + 6 * 2)] = true;
+        HullSkin skin = HullSkin.build(new HullSkin.Snapshot(holed.minX(), holed.minY(), holed.minZ(), holed.sizeX(),
+                holed.sizeY(), holed.sizeZ(), holed.solid(), holed.colour(), sealed), List.of());
+        // The closed cube's 216 faces less the one the field stands in.
+        assertEquals(6 * 36 - 1, skin.size());
+        for (int face = 0; face < skin.size(); face++) {
+            int[] d = HullSkin.DIRECTIONS[skin.direction(face)];
+            int nx = skin.x(face) + d[0] - 100;
+            int ny = skin.y(face) + d[1] - 64;
+            int nz = skin.z(face) + d[2] + 40;
+            assertTrue(nx < 0 || ny < 0 || nz < 0 || nx > 5 || ny > 5 || nz > 5, "face " + face + " looks inward");
+        }
+    }
+
+    @Test
     @DisplayName("distance from an emitter grows along the surface and wraps round the corner")
     void surfaceDistance() {
         // An emitter in the room under the middle of the top face.

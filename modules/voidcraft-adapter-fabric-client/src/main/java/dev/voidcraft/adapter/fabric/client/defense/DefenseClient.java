@@ -28,12 +28,11 @@ public final class DefenseClient {
     private DefenseClient() {
     }
 
-    /** Registers the breach field's render layer, the screen and the report receiver; once. */
+    /**
+     * Registers the screen and the report receiver; once. The breach field block has no model to put in a render
+     * layer: HullFieldRenderer draws it as a force field.
+     */
     public static void registerAll() {
-        // The breach field's honeycomb is translucent: the stars and the room behind it show through.
-        net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
-                dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.BREACH_FIELD_BLOCK,
-                net.minecraft.client.renderer.RenderType.translucent());
         MenuScreens.register(BridgeRegistrations.defenseConsoleMenuType(), DefenseConsoleScreen::new);
         ClientPlayNetworking.registerGlobalReceiver(HullFieldNetworking.VIEW, (client, handler, buf, sender) -> {
             HullFieldReport decoded;

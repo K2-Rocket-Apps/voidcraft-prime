@@ -71,7 +71,10 @@ public final class HullFieldClient {
         }));
         WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, hit) -> {
             if (hit != null && hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block
-                    && VsShipHide.hidesBlock(context.world(), block.getBlockPos())) {
+                    && (VsShipHide.hidesBlock(context.world(), block.getBlockPos())
+                            || context.world().getBlockState(block.getBlockPos()).is(BREACH_FIELD))) {
+                // A breach field is a force field, not a block: no outline, though it can still be clicked to put
+                // plating back into its cell.
                 return false;
             }
             return true;
@@ -81,6 +84,9 @@ public final class HullFieldClient {
                     VsShipHide.sodiumPath());
         }
     }
+
+    private static final net.minecraft.world.level.block.Block BREACH_FIELD =
+            dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.BREACH_FIELD_BLOCK;
 
     /** @return what this client has been told */
     public static HullFieldClientStore store() {

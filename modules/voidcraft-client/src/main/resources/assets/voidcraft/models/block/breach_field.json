@@ -1,6 +1,6 @@
 {
-  "parent": "block/cube_all",
   "textures": {
-    "all": "voidcraft:block/breach_field_stable"
-  }
+    "particle": "voidcraft:block/breach_field_stable"
+  },
+  "elements": []
 }

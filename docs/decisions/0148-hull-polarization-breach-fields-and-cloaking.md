@@ -23,6 +23,9 @@
     reflective read of the Sodium render-section manager Valkyrien Skies' own mixin already shadows (D12).
   - [ADR-0064](0064-generalized-shield-damage-boundary.md)'s damage order gains a stage between the shield and the
     blocks (D3); `EnergyAccount` gains `fieldAbsorbed`, so incoming = shield + bypassed + field + residual.
+- **Amendment 1 (2026-11-03, the owner's playtest):** polarization is drawn on her outside only, breach fields seal
+  the fewest cells that hold the air in first and then patch the whole hole, and a breach field is drawn as a force
+  field, never as a block. See [Amendment 1](#amendment-1-outside-only-seal-first-force-fields).
 - **Keeps:** shields, damage, atmosphere, repair, sensors, tractors, power and the station pipeline decide what they
   decided before for every ship without this hardware.
 
@@ -110,7 +113,8 @@ charge set off in one of her rooms passes her exterior layers by, as TNT inside 
 ### D4. Breach fields are real blocks, owned by one ledger
 
 When a damage commit removes exterior cells inside coverage (`DamageCommitObserver`), the cells are grouped
-(6-connected) into clusters no larger than the best emitter's class allows, a **responsible emitter** is chosen (the
+(6-connected) into clusters no larger than the best emitter's class allows (since Amendment 1, every cell the hit
+removed is grouped, and only the hole's seal counts against that limit), a **responsible emitter** is chosen (the
 covering emitter with the most containment headroom), and the cells are filled with `voidcraft:breach_field` through the
 Ship API at P8, within 32 block writes a tick across all ships. A field forms over a **projection** time (the surface
 path from the emitter to the hole at 2 blocks a tick, at most 12) and a **spread** time (6 to 14 ticks by size), during
@@ -277,6 +281,57 @@ crack overlay of a block being mined and the break effect (`LevelRenderer.destro
 every positioned sound that starts on or in her (`SoundEngine.play`), and Voidcraft's own plumes, wakes, tractor beams
 and engine and tractor loops. Each asks first whether any ship is hidden at all, so nothing is looked up while none is. `VsShipHideContractTest` pins the events and the duck against the
 2.4.11 jar.
+
+## Amendment 1: outside only, seal first, force fields
+
+2026-11-03, from the owner's playtest of the merged work: "animations good for hull polarisation but I wanted only on
+outside blocks; on inside [there] are animations around it, which looks bad"; "for hull breaches it should try to patch
+all blocks, I mean allow it to, but it should first patch the bare minimum to seal off from space"; "I don't want them
+physical blocks, I want them like a force field".
+
+**Polarization on her outside only.** The client's `HullSkin` counted a breach field's cells as open air for its flood
+fill, where the server's shell (D2) counts them as hull. So the moment a hole was sealed, the client's "outside" ran
+through the field into the room behind it, and every wall, floor and ceiling of that room was drawn with the
+polarization skin. A field cell is now a `Snapshot.sealed` cell: it stops the fill as hull does, as the server counts
+it, and is not skin itself. An unsealed hole still exposes the room behind it, on the client as on the server, which
+polarizes those walls too.
+
+**The seal first, then the whole hole.** Before, only the removed cells that had been exterior hull were sealed, and a
+hole whose exterior cells were more than the class's containment (D4) was refused outright, so a blast that went two
+plates deep left its inner cells open and a wide crater was not sealed at all. Now every cell a hit removed is grouped
+into face-connected holes (a hole that took none of her exterior is damage inside her and is left alone), and each hole
+is planned by `BreachSealPlan`:
+
+- the **seal** is a minimum vertex cut of the hole's own cells between the cells touching open space and the cells
+  touching one of her rooms (the shell's enclosed air), found by unit-capacity max-flow (Edmonds-Karp, at most one
+  augmenting path a cell, over holes up to 1,024 cells; a larger hole takes its space-facing cells as the seal); among
+  cuts of one size the one nearest space is taken;
+- the **fill** is every other cell, ordered outward from the seal. A hole that reaches no room (a crater) is all fill.
+
+Only the seal counts against an emitter's containment (`breachCellsPerCluster`); a field may hold, seal and fill
+together, up to four times that, never more than the 96 cells a client is sent (`BreachFieldMath.cellLimit`: light 24,
+standard 96, capital 96). The seal is written first, spreads first, and the field holds (`stable`, colliding, sealing)
+as soon as it has; the fill then spreads outward from it over a second spread (`sealThenFillDelays`), which the client
+draws from the same delays. A fill larger than the limit is patched as far as the limit allows; the rest stays open,
+inside the seal or in the crater outside it. The seal count is not stored: a field restored from disk re-forms over all
+its cells at once, as before, and its containment is checked against its whole size only through the cell limit.
+
+**A force field, not a block.** `voidcraft:breach_field` stays a real block for everything that needs one (collision,
+the atmosphere seal, the ledger's self-cleaning, D4), but no phase has a model any more and the client draws no outline
+for it (it can still be clicked to put plating back into its cell). `HullFieldRenderer` draws every field the server
+tells a client about, forming or standing: a thin shimmering membrane over the hole's faces that meet open air (never a
+face between two field cells or against hull, so a hole patched several cells deep reads as one surface each side),
+with glints running across it, flickering amber while it is unstable, and a flash as each cell fills. The field's state
+now presents every cell it holds (seal first) with its delay, so a field restored from disk, which has no schedule yet,
+is still drawn. Nothing is drawn for a ship hidden from the viewer.
+
+Verified by `BreachSealPlanTest` (the cut on a one-plate hole, a bowl over a one-cell throat, a four-plate tunnel, a
+crater, an L-shaped wound, with a path check that space never reaches a room past the seal), `BreachFieldMathTest`
+(`sealThenFill`, `cellLimit`), `HullSkinTest.aSealedHoleKeepsTheRoomOut`, and
+`HullDefenseIntegrationTest.aDeepBreachIsSealedFirstAndThenPatchedWhole`: on a spawned Strake a radius-2 blast takes 14
+cells, deeper than her skin; with this amendment every one holds a field, and without it (the previous
+`HullFieldSystem`) 5 of the 14 stay open. The look of the force field and the outside-only skin have not been checked
+in a real client yet.
 
 ## Consequences
 

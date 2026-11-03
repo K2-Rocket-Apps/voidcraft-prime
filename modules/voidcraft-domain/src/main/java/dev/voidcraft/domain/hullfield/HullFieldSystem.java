@@ -24,6 +24,7 @@ import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.hullfield.BreachFieldMath;
 import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.BreachSealPlan;
 import dev.voidcraft.model.hullfield.CloakTuning;
 import dev.voidcraft.model.hullfield.HullFieldEvent;
 import dev.voidcraft.model.hullfield.HullFieldFaultCode;
@@ -279,7 +280,13 @@ public final class HullFieldSystem
     static final class Cluster {
         final int id;
         long nonce;
+        /** Its cells, the seal's first. */
         final List<BlockCell> cells;
+        /**
+         * How many of {@link #cells} hold the air in ({@link BreachSealPlan#seal()}); the rest patch the hole after
+         * them. Not stored: a field restored from disk forms over all its cells at once, as before.
+         */
+        int seal;
         ComponentKey emitter;
         BlockCell emitterCell;
         BlockCell arrival;
@@ -1020,7 +1027,7 @@ public final class HullFieldSystem
                     if (cluster.cells.isEmpty()) {
                         dropCluster(state, cluster);
                     } else if (now >= cluster.recoverAt && state.validated && underFieldLimit(state)) {
-                        Optional<Emitter> emitter = responsible(state, cluster.cells, cluster.cells.size());
+                        Optional<Emitter> emitter = responsible(state, cluster);
                         if (emitter.isPresent()) {
                             form(state, cluster, emitter.orElseThrow());
                         }
@@ -1048,7 +1055,7 @@ public final class HullFieldSystem
     private boolean holdFieldPower(Ship state, Cluster cluster) {
         Emitter emitter = cluster.emitter == null ? null : state.emitters.get(cluster.emitter);
         if (emitter == null || !emitter.operational || emitter.tripped) {
-            Optional<Emitter> other = responsible(state, cluster.cells, cluster.cells.size());
+            Optional<Emitter> other = responsible(state, cluster);
             if (other.isPresent()) {
                 Emitter taken = other.orElseThrow();
                 cluster.emitter = taken.key;
@@ -1102,12 +1109,21 @@ public final class HullFieldSystem
         }
     }
 
-    private Optional<Emitter> responsible(Ship state, List<BlockCell> cells, int size) {
+    private Optional<Emitter> responsible(Ship state, Cluster cluster) {
+        return responsible(state, cluster.cells, cluster.seal, cluster.cells.size());
+    }
+
+    /**
+     * The emitter that takes a field: one in reach whose containment holds the seal and whose field limit holds every
+     * cell, the least loaded first, then the nearest.
+     */
+    private Optional<Emitter> responsible(Ship state, List<BlockCell> cells, int seal, int total) {
         Emitter best = null;
         int bestLoad = Integer.MAX_VALUE;
         double bestDistance = Double.POSITIVE_INFINITY;
         for (Emitter emitter : state.emitters.values()) {
-            if (!emitter.operational || emitter.tripped || size > emitter.tuning.breachCellsPerCluster()) {
+            if (!emitter.operational || emitter.tripped || seal > emitter.tuning.breachCellsPerCluster()
+                    || total > BreachFieldMath.cellLimit(emitter.tuning)) {
                 continue;
             }
             boolean covers = false;
@@ -1148,13 +1164,26 @@ public final class HullFieldSystem
         cluster.nonce = nextNonce++;
         cluster.emitter = emitter.key;
         cluster.emitterCell = emitter.cell;
-        cluster.arrival = BreachFieldMath.nearestCell(cluster.cells, emitter.cell.x() + 0.5, emitter.cell.y() + 0.5,
-                emitter.cell.z() + 0.5);
+        int seal = Math.max(0, Math.min(cluster.seal, cluster.cells.size()));
+        List<BlockCell> sealCells = cluster.cells.subList(0, seal);
+        cluster.arrival = BreachFieldMath.nearestCell(seal > 0 ? sealCells : cluster.cells, emitter.cell.x() + 0.5,
+                emitter.cell.y() + 0.5, emitter.cell.z() + 0.5);
         double path = distance(emitter.cell, cluster.arrival) * 1.3;
         cluster.projectionTicks = BreachFieldMath.projectionTicks(path);
-        int spread = BreachFieldMath.spreadTicks(cluster.cells.size());
-        cluster.formTicks = cluster.projectionTicks + spread;
-        cluster.delays = BreachFieldMath.spreadDelays(cluster.cells, cluster.arrival, spread);
+        if (seal > 0) {
+            // The seal first: the field holds the air in as soon as it is filled, and the rest of the hole is
+            // patched outward from it after (drawn by the client from the same delays).
+            List<BlockCell> fillCells = cluster.cells.subList(seal, cluster.cells.size());
+            int sealSpread = BreachFieldMath.spreadTicks(seal);
+            int fillSpread = fillCells.isEmpty() ? 0 : BreachFieldMath.spreadTicks(fillCells.size());
+            cluster.formTicks = cluster.projectionTicks + sealSpread;
+            cluster.delays = BreachFieldMath.sealThenFillDelays(sealCells, fillCells, cluster.arrival, sealSpread,
+                    fillSpread);
+        } else {
+            int spread = BreachFieldMath.spreadTicks(cluster.cells.size());
+            cluster.formTicks = cluster.projectionTicks + spread;
+            cluster.delays = BreachFieldMath.spreadDelays(cluster.cells, cluster.arrival, spread);
+        }
         cluster.formStart = now;
         cluster.phase = BreachFieldPhase.FORMING;
         cluster.maxIntegrity = emitter.tuning.clusterIntegrity();
@@ -1505,6 +1534,13 @@ public final class HullFieldSystem
         }
     }
 
+    /**
+     * Seals what a hit removed (ADR-0148 D4, as amended 2026-11-03). The removed cells are grouped into holes
+     * (face-connected); a hole that opened none of her exterior hull is damage inside her and is left alone. Each other
+     * hole is planned by {@link BreachSealPlan}: the fewest of its cells that hold the air in are the seal, filled
+     * first and the only cells that count against an emitter's containment, and the rest of the hole is patched after
+     * them, as much as the field's {@link BreachFieldMath#cellLimit cell limit} allows.
+     */
     private void seal(Ship state, List<BlockCell> removed, boolean retrying) {
         Optional<ExteriorShell> shell = ports.shells().shell(state.handle.ship());
         if (shell.isEmpty() || state.emitters.isEmpty()) {
@@ -1512,29 +1548,19 @@ public final class HullFieldSystem
             unsealed(state, removed);
             return;
         }
+        ExteriorShell scanned = shell.orElseThrow();
         Set<BlockCell> open = new LinkedHashSet<>();
         for (BlockCell cell : removed) {
             if (state.owner.containsKey(cell)) {
                 continue;
             }
-            if (retrying) {
-                // Recorded as a hull hole when it opened (or before her first scan). A shell scanned since sees it
-                // as air, neither exterior hull nor covered, so the record is trusted; only a cell that has become
-                // enclosed air, inside a room sealed again, is let go.
-                if (!shell.orElseThrow().isInterior(cell)) {
-                    open.add(cell);
-                }
+            // Recorded as a hull hole when it opened (or before her first scan). A shell scanned since sees it as
+            // air, neither exterior hull nor covered, so the record is trusted; only a cell that has become enclosed
+            // air, inside a room sealed again, is let go.
+            if (retrying && scanned.isInterior(cell)) {
                 continue;
             }
-            if (!shell.orElseThrow().isExterior(cell)) {
-                continue;
-            }
-            if (state.coverMask.containsKey(cell)) {
-                open.add(cell);
-            } else {
-                // Outside every emitter's reach today; a repaired or new emitter may cover it tomorrow.
-                unsealed(state, List.of(cell));
-            }
+            open.add(cell);
         }
         while (!open.isEmpty()) {
             List<BlockCell> group = new ArrayList<>();
@@ -1552,11 +1578,46 @@ public final class HullFieldSystem
                     }
                 }
             }
-            sealGroup(state, group, retrying);
+            if (!retrying) {
+                boolean breached = false;
+                boolean covered = false;
+                for (BlockCell cell : group) {
+                    if (scanned.isExterior(cell)) {
+                        breached = true;
+                        covered |= state.coverMask.containsKey(cell);
+                    }
+                }
+                if (!breached) {
+                    // Nothing of her exterior went: damage inside her, with nothing open to space to seal.
+                    continue;
+                }
+                if (!covered) {
+                    // Outside every emitter's reach today; a repaired or new emitter may cover it tomorrow.
+                    unsealed(state, group);
+                    continue;
+                }
+            }
+            sealGroup(state, group, plan(state, scanned, group), retrying);
         }
     }
 
-    private void sealGroup(Ship state, List<BlockCell> group, boolean retrying) {
+    /** One hole's seal and fill, asking the shell (and, for air, the world) what lies beyond each of its faces. */
+    private BreachSealPlan plan(Ship state, ExteriorShell shell, List<BlockCell> group) {
+        ShipResult<ShipHandle> handle = ports.directory().resolve(state.handle.ship());
+        return BreachSealPlan.of(group, cell -> {
+            if (shell.isInterior(cell)) {
+                return BreachSealPlan.Neighbour.ROOM;
+            }
+            if (!handle.isAvailable()) {
+                return BreachSealPlan.Neighbour.CLOSED;
+            }
+            ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
+            return sample.isAvailable() && BlockTypeId.AIR.equals(sample.orElseThrow().type())
+                    ? BreachSealPlan.Neighbour.SPACE : BreachSealPlan.Neighbour.CLOSED;
+        });
+    }
+
+    private void sealGroup(Ship state, List<BlockCell> group, BreachSealPlan plan, boolean retrying) {
         HullFieldTuning bestClass = null;
         for (Emitter emitter : state.emitters.values()) {
             if (emitter.operational && (bestClass == null
@@ -1582,22 +1643,48 @@ public final class HullFieldSystem
             }
             return;
         }
-        Optional<Emitter> emitter = responsible(state, group, group.size());
+        // The seal and as much of the rest as the best emitter that can take the seal may hold.
+        int seal = plan.seal().size();
+        Optional<Emitter> emitter = Optional.empty();
+        List<BlockCell> cells = List.of();
+        for (int limit : cellLimits(state, seal)) {
+            cells = plan.cells(limit);
+            emitter = responsible(state, cells, seal, cells.size());
+            if (emitter.isPresent()) {
+                break;
+            }
+        }
         if (emitter.isEmpty()) {
             unsealed(state, group);
             if (!retrying) {
-                boolean tooLarge = group.size() > bestClass.breachCellsPerCluster();
-                warn(state, "breach of " + group.size() + " cells not sealed: "
+                boolean tooLarge = seal > bestClass.breachCellsPerCluster();
+                warn(state, "breach of " + group.size() + " cells (seal " + seal + ") not sealed: "
                         + (tooLarge ? HullFieldFaultCode.TOO_LARGE : HullFieldFaultCode.NOT_COVERED));
             }
             return;
         }
-        Cluster cluster = new Cluster(state.nextCluster++, group);
+        Cluster cluster = new Cluster(state.nextCluster++, cells);
+        cluster.seal = seal;
         state.clusters.put(cluster.id, cluster);
-        for (BlockCell cell : group) {
+        for (BlockCell cell : cells) {
             state.owner.put(cell, cluster.id);
         }
         form(state, cluster, emitter.orElseThrow());
+    }
+
+    /**
+     * The field sizes worth trying for a seal, largest first: each working emitter class's cell limit whose
+     * containment holds the seal. A hole with no seal (a crater) has nothing to hold in, and is patched as far as
+     * the largest of them allows.
+     */
+    private static List<Integer> cellLimits(Ship state, int seal) {
+        java.util.TreeSet<Integer> limits = new java.util.TreeSet<>(java.util.Comparator.reverseOrder());
+        for (Emitter emitter : state.emitters.values()) {
+            if (emitter.operational && !emitter.tripped && seal <= emitter.tuning.breachCellsPerCluster()) {
+                limits.add(BreachFieldMath.cellLimit(emitter.tuning));
+            }
+        }
+        return new ArrayList<>(limits);
     }
 
     /** Makes room in a full ledger: the oldest field an operator cleared, else the longest-collapsed one. */
@@ -1721,6 +1808,10 @@ public final class HullFieldSystem
     }
 
     private void releaseCell(Ship state, Cluster cluster, BlockCell cell) {
+        int at = cluster.cells.indexOf(cell);
+        if (at >= 0 && at < cluster.seal) {
+            cluster.seal--;
+        }
         cluster.cells.remove(cell);
         state.owner.remove(cell, cluster.id);
         event(new HullFieldEvent.CellRepaired(state.handle.ship(), cluster.id, cell));
@@ -1755,7 +1846,7 @@ public final class HullFieldSystem
             }
             if (cluster.phase == BreachFieldPhase.FORMING && state.clusters.containsKey(cluster.id)) {
                 // A formation the restart interrupted forms again from the start, under a new nonce.
-                Optional<Emitter> emitter = responsible(state, cluster.cells, cluster.cells.size());
+                Optional<Emitter> emitter = responsible(state, cluster);
                 if (emitter.isPresent()) {
                     form(state, cluster, emitter.orElseThrow());
                 } else {
@@ -2105,9 +2196,16 @@ public final class HullFieldSystem
                 continue;
             }
             BlockCell arrival = cluster.arrival != null ? cluster.arrival : cluster.cells.get(0);
+            // Every cell the field holds now, seal first: a field restored from disk has no schedule yet, and a cell
+            // given up to a repair is not drawn. The client draws the field from these cells alone (its blocks have
+            // no model).
+            Map<BlockCell, Integer> cells = new LinkedHashMap<>();
+            for (BlockCell cell : cluster.cells) {
+                cells.put(cell, cluster.delays.getOrDefault(cell, 0));
+            }
             fields.add(new HullFieldPresentation.Field(cluster.id, cluster.nonce, cluster.phase,
                     BreachFieldMath.bandOf(cluster.integrity, cluster.maxIntegrity), cluster.emitterCell,
-                    arrival, cluster.formStart, cluster.formTicks, cluster.projectionTicks, cluster.delays));
+                    arrival, cluster.formStart, cluster.formTicks, cluster.projectionTicks, cells));
         }
         return Optional.of(new HullFieldPresentation(ship, state.mode, state.phase, state.phaseStart,
                 state.phaseTicks, state.polarize, sections, emitters, fields));

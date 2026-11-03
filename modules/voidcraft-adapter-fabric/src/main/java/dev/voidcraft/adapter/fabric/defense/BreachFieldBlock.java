@@ -36,8 +36,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * <p><b>It is replaceable.</b> A player repairing the hull places plating straight into a field cell; the field
  * system sees the structure change and the field shrinks by that cell.
  *
- * <p>{@code phase=forming} has no collision and no model (the client draws the projection reaching the hole and the
- * honeycomb spreading over it); {@code stable} and {@code unstable} are solid to crew and seal the cell.
+ * <p><b>It is a force field, not a block to look at.</b> No phase has a model or an outline: the client draws the
+ * field itself, a shimmering membrane over the hole, from the field system's own state (the projection reaching the
+ * hole, the seal spreading over it, then the rest of the hole). {@code phase=forming} has no collision;
+ * {@code stable} and {@code unstable} hold crew back, keep the air in, and can be clicked to place plating back into
+ * their cell.
  */
 public final class BreachFieldBlock extends Block {
 
@@ -104,7 +107,8 @@ public final class BreachFieldBlock extends Block {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return state.getValue(PHASE) == Phase.FORMING ? RenderShape.INVISIBLE : RenderShape.MODEL;
+        // Drawn by the client's hull field renderer as a force field, never as a block.
+        return RenderShape.INVISIBLE;
     }
 
     @Override
