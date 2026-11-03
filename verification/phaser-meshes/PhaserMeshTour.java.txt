@@ -1,0 +1,201 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0149's Blender phaser meshes. It is never part of the mod: it lives in
+ * {@code verification/phaser-meshes/} as a {@code .java.txt}; {@code capture.sh} copies it in, calls
+ * {@link #register()} from the client bootstrap and removes both when the client exits.
+ *
+ * <p>Once per launch, from the client tick: a superflat creative world, the pistol, the rifle and both cells in the
+ * hotbar, and Minecraft's own screenshots of each weapon in first person (the hotbar shows the reduced mesh), the rifle aimed (the use key held, so the real aiming pose runs), both at midnight (so the
+ * emissive parts are judged against the dark), from the front in third person, and lying on the ground. The meshes,
+ * textures and renderer are the shipped ones; nothing in the draw path is stubbed.
+ */
+public final class PhaserMeshTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/phaser-mesh-tour");
+    private static final String TAG = "PHASERMESH";
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+
+    private PhaserMeshTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(PhaserMeshTour::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, FLUSH, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next(client);
+            case FLUSH -> {
+                if (PENDING.get() == 0) {
+                    LOGGER.info("{} DONE", TAG);
+                    phase = Phase.DONE;
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1600, 900);
+        LevelSettings settings = new LevelSettings("phaser-meshes", GameType.CREATIVE, false, Difficulty.PEACEFUL,
+                true, new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel("phaser-meshes", settings, new WorldOptions(149L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0.5 -60 0.5 0 0");
+        // A backdrop: a light wall and a dark floor ahead, so the weapons are judged against both.
+        command(client, "fill -6 -61 3 7 -61 12 minecraft:gray_concrete");
+        command(client, "fill -6 -60 12 7 -54 12 minecraft:white_concrete");
+        command(client, "item replace entity @s hotbar.0 with voidcraft:phaser_pistol");
+        command(client, "item replace entity @s hotbar.1 with voidcraft:phaser_rifle");
+        command(client, "item replace entity @s hotbar.2 with voidcraft:phaser_cell");
+        command(client, "item replace entity @s hotbar.3 with voidcraft:phaser_power_pack");
+        script(client);
+        phase = Phase.RUN;
+        waitTicks = 40;
+    }
+
+    private static void script(Minecraft client) {
+        hold(client, 0, true, "fp-pistol", "pistol, first person, HUD (hotbar shows the reduced meshes)");
+        hold(client, 1, true, "fp-rifle", "rifle, first person, HUD");
+        STEPS.add(new Step("aim", 30, () -> client.options.keyUse.setDown(true)));
+        STEPS.add(new Step("fp-rifle-aim", 5, () -> {
+            client.gui.getChat().clearMessages(false);
+            grab(client, "fp-rifle-aim", "rifle aimed (use key held)");
+        }));
+        STEPS.add(new Step("unaim", 10, () -> client.options.keyUse.setDown(false)));
+        STEPS.add(new Step("night", 20, () -> command(client, "time set midnight")));
+        hold(client, 1, false, "fp-rifle-night", "rifle at midnight: the emissive parts at full brightness");
+        hold(client, 0, false, "fp-pistol-night", "pistol at midnight");
+        STEPS.add(new Step("day", 20, () -> command(client, "time set noon")));
+        STEPS.add(new Step("third-person", 10, () -> {
+            client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            select(client, 1);
+        }));
+        STEPS.add(new Step("tp-rifle", 30, () -> grab(client, "tp-rifle", "rifle, third person, front")));
+        STEPS.add(new Step("tp-pistol-select", 5, () -> select(client, 0)));
+        STEPS.add(new Step("tp-pistol", 30, () -> grab(client, "tp-pistol", "pistol, third person, front")));
+        STEPS.add(new Step("first-person", 5, () -> {
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+            select(client, 4);
+            command(client, "summon item 0.0 -60 2.2 {Item:{id:\"voidcraft:phaser_rifle\",Count:1b},"
+                    + "PickupDelay:32767,Age:-32768,NoGravity:1b}");
+            command(client, "summon item 1.2 -60 2.2 {Item:{id:\"voidcraft:phaser_pistol\",Count:1b},"
+                    + "PickupDelay:32767,Age:-32768,NoGravity:1b}");
+            command(client, "tp @s 0.5 -60 0.5 0 45");
+        }));
+        STEPS.add(new Step("ground", 40, () -> grab(client, "ground", "both weapons dropped on the ground")));
+        STEPS.add(new Step("flush", 1, () -> phase = Phase.FLUSH));
+    }
+
+    private static void hold(Minecraft client, int slot, boolean hud, String shot, String note) {
+        // Hiding the HUD (F1) would also hide the held item, so every first-person shot keeps the HUD and clears
+        // the chat just before the frame.
+        STEPS.add(new Step("hold-" + shot, 40, () -> {
+            client.options.hideGui = false;
+            select(client, slot);
+        }));
+        STEPS.add(new Step(shot, 5, () -> {
+            client.gui.getChat().clearMessages(false);
+            grab(client, shot, note);
+        }));
+    }
+
+    private static void select(Minecraft client, int slot) {
+        if (client.player != null) {
+            client.player.getInventory().selected = slot;
+        }
+    }
+
+    private static void next(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            phase = Phase.FLUSH;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        if (phase == Phase.RUN) {
+            waitTicks = step.delayTicks();
+        }
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {} - {}", TAG, name, note);
+            PENDING.decrementAndGet();
+        });
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+}

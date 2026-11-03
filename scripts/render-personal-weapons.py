@@ -491,8 +491,8 @@ def cell_elements(large):
 def weapon_display(rifle):
     scale = 1.0 if not rifle else 0.85
     return {
-        "firstperson_righthand": {"rotation": [0, 0, 0], "translation": [0, 1.5, -2], "scale": [scale] * 3},
-        "firstperson_lefthand": {"rotation": [0, 0, 0], "translation": [0, 1.5, -2], "scale": [scale] * 3},
+        "firstperson_righthand": {"rotation": [0, 0, 0], "translation": [-1.5, 3.5, -1], "scale": [scale] * 3},
+        "firstperson_lefthand": {"rotation": [0, 0, 0], "translation": [1.5, 3.5, -1], "scale": [scale] * 3},
         "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
         "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
         "gui": {"rotation": [20, 120, 0], "translation": [0, 0, 0], "scale": [0.85 if not rifle else 0.6] * 3},
