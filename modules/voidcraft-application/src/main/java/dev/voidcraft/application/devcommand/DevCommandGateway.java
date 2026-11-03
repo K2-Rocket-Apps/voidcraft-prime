@@ -763,4 +763,20 @@ public interface DevCommandGateway {
     default String automation(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         throw new DevCommandGatewayException("ship automation is not composed on this server");
     }
+
+    /**
+     * ADR-0148: one ship's hull fields, set as her Defense Console sets them ({@code polarize on|off},
+     * {@code power <1-4>}, {@code stealth off|camouflage|cloak}, {@code fields clear},
+     * {@code strike <section> <energy> [n]}).
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when hull fields are not composed or the command is malformed
+     */
+    default String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("hull fields are not composed on this server");
+    }
 }
