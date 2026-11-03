@@ -72,7 +72,8 @@ the field has recovered.
 ## Who sees a cloaked ship
 
 The server decides who is aboard: a player in a seat on her, or standing in one of her rooms (an airlock and a doorway
-count). Players aboard see her exactly as she is. Everyone else sees nothing of her (a camouflaged ship, a moving,
+count). Once aboard, a player stays aboard while they are inside her hull's extent, even when a block broken from
+inside opens the room to space, so she never vanishes around her own crew. Players aboard see her exactly as she is. Everyone else sees nothing of her (a camouflaged ship, a moving,
 colour-matched ghost), not her blocks, the crew inside, her plumes and wake, her tractor beams, the sparks or the
 effects, and hears nothing that starts on her: footsteps, doors, blocks broken or placed, engines. A camouflaged ship
 whose ghost cannot be drawn yet (her blocks still arriving, or too many ghosts in view at once) is drawn as she is rather
