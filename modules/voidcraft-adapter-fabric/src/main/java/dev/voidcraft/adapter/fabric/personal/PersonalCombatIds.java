@@ -8,7 +8,8 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
 
 /**
- * Identities for personal combat (ADR-0149): damage types, items and blocks. The stun effect's id is {@link StunnedMobEffect#ID} and the channels' are in {@link PersonalWeaponPackets}, so that
+ * Identities for personal combat (ADR-0149): damage types, items and blocks. The stun effect's id is
+ * {@link StunnedMobEffect#ID} and the channels' are in {@link PersonalWeaponPackets}, so that
  * {@code ClientAssetCompletenessTest} can read every id here as an item or block that needs a model.
  */
 public final class PersonalCombatIds {
