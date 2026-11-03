@@ -1,0 +1,74 @@
+# 2 USS Strake(s) and one Endeavour, hull fields on a dedicated server (ADR-0148, Issue #548)
+# host: vm, 4 CPUs, 15 GB RAM, 6.18.44-fc-v230
+# java: openjdk version "17.0.20.1" 2026-08-18
+# server heap -Xmx4G; standing windows 45 s; fire and breach 30 s at 120 and 2400 energy a strike; cloaked burn 8 s
+# load average (1, 5, 15 min) at the start: 2.49 1.54 2.82; at the end: 1.50 1.50 2.33
+ok   the server exited cleanly (gradle status 0)
+ok   all 3 ships spawned
+ok   every ship was despawned
+ships: ship#1 ship#2 ship#3
+build: 11.2 s for 3 ships
+exterior-shell scan: every ship reported a scanned shell within 3 s of POLARIZE (polled every 3 s)
+strikes: 561 at 120 and 570 at 2400 sent; 1131 queued to the damage engine, 0 refused
+ok   the damage engine took the strikes
+after the breach window: 31 COLLAPSED, 16 STABLE; field blocks written 714
+ok   the breach window opened holes that breach fields sealed
+ok   the cloak held ACTIVE (3 of 3 ships reported it)
+ok   no field stands after `fields clear` (0)
+at the end: 0 field(s) still standing after `fields clear`; orphans removed 0
+ok   no hull-field exception or error in the server log (0)
+
+server ticks by window (the whole server tick, ms):
+window        ticks     mean      p50      p95      p99       max  >1s   p95 vs baseline
+warmup          414    3.750    1.959   11.210   39.198   212.201    0                  
+build           183   52.230   17.320  226.581  636.593   826.297    0                  
+settle          900   11.125   10.012   19.117   27.287    38.749    0                  
+baseline        900    9.536    9.027   12.479   15.261    25.796    0                  
+polarizing      268    9.838    9.280   12.761   16.017    18.858    0                  
+polarized       900    8.740    8.362   11.005   11.863    18.956    0     -1.47 (0.88x)
+fire            592   16.778   15.526   26.343   35.778    68.217    0    +13.86 (2.11x)
+breach          601   15.193   14.124   22.656   27.677    57.011    0    +10.18 (1.82x)
+fields          904   10.708   10.245   13.765   17.069    76.222    0     +1.29 (1.10x)
+camouflage      904   11.664   10.635   14.328   17.822   511.013    0     +1.85 (1.15x)   <- holds the world autosave at tick 6000
+cloaked        1131   10.415    9.839   13.554   16.871    61.404    0     +1.08 (1.09x)
+cloak-fly       328   12.694   11.687   18.096   22.092    61.831    0     +5.62 (1.45x)
+decloak         375   12.573   11.684   16.181   27.199    63.912    0                  
+despawn          20   30.088   16.385   78.712   87.494    87.494    0                  
+ok   the warmup window was measured
+ok   the build window was measured
+ok   the settle window was measured
+ok   the baseline window was measured
+ok   the polarizing window was measured
+ok   the polarized window was measured
+ok   the fire window was measured
+ok   the breach window was measured
+ok   the fields window was measured
+ok   the camouflage window was measured
+ok   the cloaked window was measured
+ok   the cloak-fly window was measured
+ok   the decloak window was measured
+ok   the despawn window was measured
+
+G1 pauses by window (count, total ms, longest ms):
+  warmup        40     769.3    129.1
+  build          9     907.2    179.2
+  settle        22     197.3     23.2
+  baseline      15      51.5      4.0
+  polarizing     5      18.0      3.8
+  polarized     16      57.9      4.7
+  fire          11      70.6      7.2
+  breach        11      75.0      9.3
+  fields        19      96.9      6.2
+  camouflage    19     123.0     10.2
+  cloaked       24     111.0     10.8
+  cloak-fly      8      68.1     15.6
+  decloak        9      97.9     13.0
+  despawn        0       0.0      0.0
+heap: peak used 2049 MB of -Xmx4G (jstat, 5 s samples)
+
+targets (decided only on the reference server, the R710; any other host decides nothing):
+MET     every steady window's p95 at most 50 ms (worst: fire 26.343 ms)
+MET     no tick over 1,000 ms from the build window on (0)
+(the largest steady p95 above the baseline's: +13.86 ms; the baseline is the same ships with their hull fields off)
+NOT MEASURED  per-player bandwidth: needs clients (scripts/hull-defense-multiplayer-smoke.sh)
+NOTE          every window ran on the superflat overworld's ground, not in voidcraft:space

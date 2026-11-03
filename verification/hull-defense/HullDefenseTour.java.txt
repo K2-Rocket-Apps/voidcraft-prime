@@ -1,0 +1,527 @@
+package dev.voidcraft.adapter.fabric.client.defense;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0148 (Issue #548). It must never be committed into the mod source tree; it lives
+ * in {@code verification/hull-defense/} as a {@code .java.txt} and {@code capture.sh} copies it in for one run and
+ * takes it out again.
+ *
+ * <p>Everything it does is something a player types or clicks: it creates a world, goes to space, spawns the USS
+ * Strake, stands at her Tactical console and presses SHIELDS OFF, stands at her Defense Console and presses its keys
+ * ({@code handleInventoryButtonClick}, what a mouse click on the key sends), strikes her hull with
+ * {@code /voidcraftdev damage inject}, and grabs Minecraft's own framebuffer from fixed cameras outside and inside her.
+ * The server's answers to {@code /voidcraftdev inspect defense} are logged beside the frames.
+ */
+public final class HullDefenseTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hull-defense-tour");
+    private static final String TAG = "HDTOUR";
+    private static final Pattern SPAWNED = Pattern.compile("spawned as ship#(\\d+)");
+    /** docs/uss-strake.md: her blueprint reaches x -20..20, y 0..14 and z -47..52 from the plate centre. */
+    private static final int BLUEPRINT_MIN_X = -20;
+    private static final int BLUEPRINT_MIN_Z = -47;
+
+    // The Defense Console's keys (BridgeStationBlockEntity.BUTTON_DEFENSE_*), and Tactical's shield off.
+    private static final int POLARIZE_ON = 61;
+    private static final int STEALTH_OFF = 68;
+    private static final int CAMOUFLAGE = 69;
+    private static final int CLOAK = 70;
+    private static final int SHIELDS_OFF = 74;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static String lastTeleport = "tp @s ~ ~ ~";
+    private static String cloakedCamera = "tp @s ~ ~ ~";
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int shots;
+    private static int awaited;
+    private static volatile String shipKey;
+    private static volatile int[] origin;
+    private static long engineId = -1;
+
+    private HullDefenseTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HullDefenseTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) {
+                return;
+            }
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} reply: {}", TAG, line);
+                Matcher spawned = SPAWNED.matcher(line);
+                if (spawned.find() && shipKey == null) {
+                    shipKey = spawned.group(1);
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, SPAWN, AWAIT, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SPACE -> {
+                LOGGER.info("{} command /voidcraftdev space go", TAG);
+                command(client, "voidcraftdev space go");
+                phase = Phase.SPAWN;
+                waitTicks = 100;
+            }
+            case SPAWN -> {
+                LOGGER.info("{} in {} at {}", TAG, client.level.dimension().location(), client.player.position());
+                LOGGER.info("{} command /voidcraftdev ship spawn strake", TAG);
+                command(client, "voidcraftdev ship spawn strake");
+                phase = Phase.AWAIT;
+            }
+            case AWAIT -> {
+                if (shipKey != null) {
+                    LOGGER.info("{} spawned ship key {}", TAG, shipKey);
+                    phase = Phase.FIND;
+                    waitTicks = 100;
+                } else if (++awaited > 6_000) {
+                    LOGGER.error("{} FAILED the Strake never reported her spawn", TAG);
+                    phase = Phase.DONE;
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("hull-defense-tour",
+                new LevelSettings("hull-defense-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(548L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        phase = Phase.SPACE;
+        waitTicks = 60;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        org.valkyrienskies.core.api.ships.Ship strake = null;
+        for (org.valkyrienskies.core.api.ships.Ship ship : org.valkyrienskies.mod.api.ValkyrienSkies
+                .getShipsIntersecting(client.level, new org.joml.primitives.AABBd(at.x - 300, at.y - 96, at.z - 300,
+                        at.x + 300, at.y + 96, at.z + 300))) {
+            org.joml.primitives.AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 36 && box.maxZ() - box.minZ() >= 90) {
+                strake = ship;
+            }
+        }
+        if (strake == null) {
+            if (++awaited > 8_000) {
+                LOGGER.error("{} FAILED the client never loaded the Strake", TAG);
+                phase = Phase.DONE;
+            }
+            waitTicks = 20;
+            return;
+        }
+        org.joml.primitives.AABBic box = strake.getShipAABB();
+        engineId = strake.getId();
+        origin = new int[] {box.minX() - BLUEPRINT_MIN_X, box.minY(), box.minZ() - BLUEPRINT_MIN_Z};
+        LOGGER.info("{} found Strake engine id {} aabb=({},{},{})..({},{},{}) origin=({},{},{})", TAG, engineId,
+                box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(), origin[0], origin[1],
+                origin[2]);
+        script(client);
+        phase = Phase.RUN;
+        // Her hull scan, power and shields settle before the tour begins.
+        waitTicks = 300;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static final double[] QUARTER_EYE = {-46, 22, 40};
+    private static final double[] QUARTER_TARGET = {0, 6, 2};
+
+    private static void script(Minecraft client) {
+        add("inspect-start", 20, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        outside(client, "00-strake-normal", QUARTER_EYE, QUARTER_TARGET, 2);
+        // Her shields down from her own Tactical console, so polarization takes the hits that follow.
+        console(client, "01-tactical", new double[] {2.5, 2.0, 30.2}, new int[] {2, 2, 31}, Direction.NORTH,
+                SHIELDS_OFF);
+        // The Defense Console: polarize. Breach containment has no switch; it is up whenever she has power.
+        console(client, "02-defense-console", new double[] {-3.0, 2.0, 30.5}, new int[] {-4, 2, 30}, Direction.EAST,
+                POLARIZE_ON);
+        add("defense-console-after", 30, () -> grab(client, "03-defense-console-polarized"));
+        add("close", 2, () -> client.player.closeContainer());
+        // The console's own face: the same live monitor every bridge console wears, in the Defense profile.
+        consoleFace(client, "03-defense-console-face");
+        // The spread from her three emitters, frame by frame.
+        add("spectate", 2, () -> spectate(client));
+        add("spread-camera", 2, () -> camera(client, QUARTER_EYE, QUARTER_TARGET));
+        for (int frame = 1; frame <= 6; frame++) {
+            String name = String.format(Locale.ROOT, "04-spread-%d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("idle-wait", 120, () -> { });
+        add("05-polarized-idle", 2, () -> grab(client, "05-polarized-idle"));
+        add("inspect-polarized", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        // An impact on her starboard plating: the section takes it, the plate does not break.
+        double[] impact = starboard(client, 4, 8);
+        add("impact-camera", 20, () -> camera(client, new double[] {impact[0] - 14, impact[1] + 4, impact[2] + 6},
+                impact));
+        add("impact", 1, () -> inject(client, impact, 300));
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "06-impact-%d", frame);
+            add(name, 3, () -> grab(client, name));
+        }
+        add("inspect-impact", 20, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        // A torpedo-sized blast holes her: the projection runs from the emitter, the field spreads across the hole.
+        double[] breach = starboard(client, 3, -14);
+        add("breach-camera", 20, () -> camera(client, new double[] {breach[0] - 9, breach[1] + 3, breach[2] + 4},
+                breach));
+        add("breach", 1, () -> inject(client, breach, 6000));
+        for (int frame = 1; frame <= 12; frame++) {
+            String name = String.format(Locale.ROOT, "07-breach-%02d", frame);
+            add(name, 2, () -> grab(client, name));
+        }
+        add("breach-settle", 60, () -> { });
+        add("08-breach-sealed", 2, () -> grab(client, "08-breach-sealed"));
+        add("inspect-sealed", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        add("field-hit", 1, () -> inject(client, breach, 300));
+        add("09-field-hit", 3, () -> grab(client, "09-field-hit"));
+        add("field-hit-settle", 30, () -> grab(client, "09-field-hit-after"));
+        add("field-collapse", 1, () -> inject(client, breach, 4000));
+        add("10-field-collapse-1", 3, () -> grab(client, "10-field-collapse-1"));
+        add("10-field-collapse-2", 8, () -> grab(client, "10-field-collapse-2"));
+        add("inspect-collapsed", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        add("recover-wait", 220, () -> grab(client, "11-field-recovered"));
+        // Camouflage, from her Defense Console, then seen from outside.
+        add("creative", 4, () -> command(client, "gamemode creative"));
+        console(client, "12-defense-camouflage", new double[] {-3.0, 2.0, 30.5}, new int[] {-4, 2, 30},
+                Direction.EAST, CAMOUFLAGE);
+        add("close", 2, () -> client.player.closeContainer());
+        consoleFace(client, "12-defense-console-face-camo");
+        add("spectate", 2, () -> spectate(client));
+        add("camo-camera", 90, () -> camera(client, QUARTER_EYE, QUARTER_TARGET));
+        add("13-camouflage-a", 10, () -> grab(client, "13-camouflage-a"));
+        add("13-camouflage-b", 2, () -> grab(client, "13-camouflage-b"));
+        add("inspect-camouflage", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        // Off, and through her recovery.
+        add("creative", 4, () -> command(client, "gamemode creative"));
+        console(client, "14-defense-off", new double[] {-3.0, 2.0, 30.5}, new int[] {-4, 2, 30}, Direction.EAST,
+                STEALTH_OFF);
+        add("close", 2, () -> client.player.closeContainer());
+        add("recovery-wait", 180, () -> { });
+        // The cloak: the sweep as it rises, then nothing; aboard, everything; outside again, nothing.
+        console(client, "15-defense-cloak", new double[] {-3.0, 2.0, 30.5}, new int[] {-4, 2, 30}, Direction.EAST,
+                CLOAK);
+        add("close", 2, () -> client.player.closeContainer());
+        add("spectate", 2, () -> spectate(client));
+        add("cloak-camera", 4, () -> camera(client, QUARTER_EYE, QUARTER_TARGET));
+        for (int frame = 1; frame <= 5; frame++) {
+            String name = String.format(Locale.ROOT, "16-cloak-engaging-%d", frame);
+            add(name, 9, () -> grab(client, name));
+        }
+        add("cloak-settle", 60, () -> { });
+        add("17-cloaked-outside", 2, () -> {
+            grab(client, "17-cloaked-outside");
+            // The same world camera for the second cloaked frame: she may drift a little meanwhile, and a camera
+            // placed by her transform would see the world behind her from somewhere else.
+            cloakedCamera = lastTeleport;
+        });
+        add("inspect-cloaked", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        add("creative", 4, () -> command(client, "gamemode creative"));
+        add("aboard", 40, () -> stand(client, new double[] {0.5, 2.0, 26.5}, new double[] {0.5, 3.5, 40}));
+        add("18-cloaked-aboard", 2, () -> grab(client, "18-cloaked-aboard"));
+        add("inspect-aboard", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+        add("spectate", 2, () -> spectate(client));
+        add("outside-again", 40, () -> command(client, cloakedCamera));
+        add("19-cloaked-outside-again", 2, () -> grab(client, "19-cloaked-outside-again"));
+        // A hit on her while she is cloaked: only the ripple shows.
+        add("cloaked-hit-camera", 10, () -> camera(client,
+                new double[] {impact[0] - 14, impact[1] + 4, impact[2] + 6}, impact));
+        add("cloaked-hit", 1, () -> inject(client, impact, 200));
+        add("20-cloaked-hit", 3, () -> grab(client, "20-cloaked-hit"));
+        // Decloak from her console, and watch her return.
+        add("creative", 4, () -> command(client, "gamemode creative"));
+        console(client, "21-defense-decloak", new double[] {-3.0, 2.0, 30.5}, new int[] {-4, 2, 30},
+                Direction.EAST, STEALTH_OFF);
+        add("close", 2, () -> client.player.closeContainer());
+        add("spectate", 2, () -> spectate(client));
+        add("decloak-camera", 4, () -> camera(client, QUARTER_EYE, QUARTER_TARGET));
+        for (int frame = 1; frame <= 4; frame++) {
+            String name = String.format(Locale.ROOT, "22-decloak-%d", frame);
+            add(name, 8, () -> grab(client, name));
+        }
+        add("decloak-settle", 60, () -> grab(client, "23-visible-again"));
+        add("inspect-end", 10, () -> command(client, "voidcraftdev inspect defense " + shipKey));
+    }
+
+    private static void outside(Minecraft client, String name, double[] eye, double[] target, int delay) {
+        add("spectate", 2, () -> spectate(client));
+        add(name, 60, () -> camera(client, eye, target));
+        add(name, delay, () -> grab(client, name));
+        add("creative", 4, () -> command(client, "gamemode creative"));
+    }
+
+    private static void console(Minecraft client, String name, double[] feet, int[] cell, Direction face,
+            int press) {
+        add("creative", 4, () -> {
+            client.options.hideGui = false;
+            command(client, "gamemode creative");
+        });
+        add(name, 40, () -> stand(client, feet, new double[] {cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5}));
+        add(name, 30, () -> use(client, cell, face));
+        add(name, 4, () -> {
+            LOGGER.info("{} {} opened {}", TAG, name, client.screen == null ? "NOTHING"
+                    : client.screen.getClass().getSimpleName());
+            grab(client, name);
+        });
+        add(name + "-press-" + press, 20, () -> press(client, press));
+        add(name + "-pressed", 2, () -> grab(client, name + "-pressed"));
+    }
+
+    private static void consoleFace(Minecraft client, String name) {
+        add(name + "-stand", 4, () -> {
+            client.options.hideGui = true;
+            stand(client, new double[] {-1.4, 2.0, 30.5}, new double[] {-3.5, 2.7, 30.5});
+        });
+        add(name, 40, () -> grab(client, name));
+        add(name + "-gui", 2, () -> client.options.hideGui = false);
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    /** The ship-local point just outside her starboard plating at a height and length, read from the client's own blocks. */
+    private static double[] starboard(Minecraft client, int y, int z) {
+        for (int x = -40; x < 0; x++) {
+            BlockPos pos = new BlockPos(origin[0] + x, origin[1] + y, origin[2] + z);
+            if (!client.level.getBlockState(pos).isAir()) {
+                LOGGER.info("{} starboard surface at local ({},{},{})", TAG, x, y, z);
+                return new double[] {x - 0.3, y + 0.5, z + 0.5};
+            }
+        }
+        LOGGER.warn("{} no starboard plating at y {} z {}", TAG, y, z);
+        return new double[] {-20, y + 0.5, z + 0.5};
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, engineId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(origin[0] + x, origin[1] + y, origin[2] + z)));
+    }
+
+    private static void spectate(Minecraft client) {
+        client.options.hideGui = true;
+        command(client, "gamemode spectator");
+    }
+
+    private static void camera(Minecraft client, double[] eye, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, eye[0], eye[1], eye[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Strake", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 0.0);
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Strake", TAG);
+            return;
+        }
+        teleport(client, from.get(), to.get(), 1.62);
+    }
+
+    private static void teleport(Minecraft client, Vector3d at, Vector3d look, double eyeHeight) {
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + eyeHeight);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        lastTeleport = String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch);
+        command(client, lastTeleport);
+    }
+
+    private static void inject(Minecraft client, double[] local, int energy) {
+        Optional<Vector3d> at = shipWorld(client, local[0], local[1], local[2]);
+        if (at.isEmpty()) {
+            LOGGER.warn("{} no transform for the strike", TAG);
+            return;
+        }
+        LOGGER.info("{} strike {} at local ({},{},{})", TAG, energy, local[0], local[1], local[2]);
+        command(client, String.format(Locale.ROOT, "voidcraftdev damage inject %s %.3f %.3f %.3f %d", shipKey,
+                at.get().x, at.get().y, at.get().z, energy));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(origin[0] + cell[0], origin[1] + cell[1], origin[2] + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, pos, result);
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        int container = client.player.containerMenu.containerId;
+        client.gameMode.handleInventoryButtonClick(container, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {} mode={} aboard={}", TAG, name,
+                engineId < 0 ? "?" : HullFieldClient.store().mode(engineId, HullFieldClient.clientTick()),
+                HullFieldClient.store().aboard());
+        rect(client, name);
+    }
+
+    /**
+     * Where her world bounding box falls in this frame, in pixels: the eight corners projected through the camera
+     * (a pinhole of the vertical field of view the options give), so the judge compares only the part of a frame she
+     * could be drawn in. A frame whose camera has a corner behind it reports the whole frame.
+     */
+    private static void rect(Minecraft client, String name) {
+        if (engineId < 0) {
+            return;
+        }
+        org.valkyrienskies.core.api.ships.Ship strake = null;
+        Vec3 at = client.player.position();
+        for (org.valkyrienskies.core.api.ships.Ship ship : org.valkyrienskies.mod.api.ValkyrienSkies
+                .getShipsIntersecting(client.level, new org.joml.primitives.AABBd(at.x - 400, at.y - 200, at.z - 400,
+                        at.x + 400, at.y + 200, at.z + 400))) {
+            if (ship.getId() == engineId) {
+                strake = ship;
+            }
+        }
+        int width = client.getWindow().getWidth();
+        int height = client.getWindow().getHeight();
+        if (strake == null) {
+            LOGGER.info("{} rect {} 0 0 {} {} (not found)", TAG, name, width, height);
+            return;
+        }
+        org.joml.primitives.AABBdc box = strake.getWorldAABB();
+        net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        Vec3 eye = camera.getPosition();
+        org.joml.Vector3f look = camera.getLookVector();
+        org.joml.Vector3f up = camera.getUpVector();
+        org.joml.Vector3f left = camera.getLeftVector();
+        double scale = (height / 2.0) / Math.tan(Math.toRadians(client.options.fov().get()) / 2.0);
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        for (int corner = 0; corner < 8; corner++) {
+            double x = ((corner & 1) == 0 ? box.minX() : box.maxX()) - eye.x;
+            double y = ((corner & 2) == 0 ? box.minY() : box.maxY()) - eye.y;
+            double z = ((corner & 4) == 0 ? box.minZ() : box.maxZ()) - eye.z;
+            double forward = x * look.x() + y * look.y() + z * look.z();
+            if (forward <= 0.1) {
+                LOGGER.info("{} rect {} 0 0 {} {} (behind)", TAG, name, width, height);
+                return;
+            }
+            double sx = width / 2.0 - (x * left.x() + y * left.y() + z * left.z()) / forward * scale;
+            double sy = height / 2.0 - (x * up.x() + y * up.y() + z * up.z()) / forward * scale;
+            minX = Math.min(minX, sx);
+            minY = Math.min(minY, sy);
+            maxX = Math.max(maxX, sx);
+            maxY = Math.max(maxY, sy);
+        }
+        LOGGER.info("{} rect {} {} {} {} {}", TAG, name, (int) Math.max(0, Math.floor(minX)),
+                (int) Math.max(0, Math.floor(minY)), (int) Math.min(width, Math.ceil(maxX)),
+                (int) Math.min(height, Math.ceil(maxY)));
+    }
+}
