@@ -26,8 +26,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0148 D9: the server decides who is aboard from seats and compartments, never from a bounding box, and changes its
- * mind only once the new answer has held.
+ * ADR-0148 D9: the server decides who boards from seats and compartments, never from a bounding box, and changes its
+ * mind only once the new answer has held. Once aboard, a player whose room opens around them stays aboard while still
+ * inside her block extent.
  */
 class ShipOccupancyTest {
 
@@ -38,6 +39,7 @@ class ShipOccupancyTest {
     private FakeShipWorld world;
     private ShipKey ship;
     private boolean classified = true;
+    private boolean vented;
     private ShipOccupancy occupancy;
     private long tick;
 
@@ -59,6 +61,10 @@ class ShipOccupancyTest {
                         new WorldPoint(1_000, 120, -2_000), Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(33)), 1.0),
                 new MassProperties(256_000.0, new ModelPoint(8, 10, 8)), blocks);
         CompartmentLookup lookup = cell -> {
+            if (vented) {
+                // A hull block broken by hand opens the cabin and the lock to the outside: exterior air, no room.
+                return Optional.empty();
+            }
             if (cell.y() < 11 || cell.y() > 12 || cell.z() < 2 || cell.z() > 9) {
                 return Optional.empty();
             }
@@ -71,7 +77,10 @@ class ShipOccupancyTest {
             return Optional.empty();
         };
         occupancy = new ShipOccupancy(world.state(), owner -> classified && owner.equals(ship)
-                ? Optional.of(lookup) : Optional.empty());
+                ? Optional.of(lookup) : Optional.empty(), owner -> {
+                    var extent = world.blocks().extentOf(owner);
+                    return extent.isAvailable() ? Optional.of(extent.orElseThrow()) : Optional.empty();
+                });
     }
 
     private ShipHandle handle() {
@@ -177,5 +186,41 @@ class ShipOccupancyTest {
         assertEquals(Set.of(), occupancy.outlineAuthorised(CREW, tick));
         occupancy.retain(Set.of());
         assertEquals(ShipOccupancy.Answer.NOWHERE, occupancy.answer(CREW));
+    }
+
+    @Test
+    @DisplayName("a block broken from inside opens her cabin: her crew stay aboard, and still leave over her roof")
+    void aBreachedRoomKeepsItsCrewAboard() {
+        ShipOccupancy.Sample inside = standing(5.5, 11.0, 5.5);
+        steps(ShipOccupancy.ENTER_TICKS, inside);
+        occupancy.drainChanged();
+        vented = true;
+        assertEquals(Optional.empty(), occupancy.judge(inside).aboard(), "no room holds them now");
+        steps(ShipOccupancy.EXIT_TICKS * 3, inside);
+        assertEquals(Optional.of(ship), occupancy.aboard(CREW), "still aboard the ship they are standing in");
+        assertEquals(ShipOccupancy.Why.KEPT, occupancy.answer(CREW).why());
+        assertTrue(occupancy.drainChanged().isEmpty(), "nothing told: she never vanished around them");
+        classified = false;
+        steps(ShipOccupancy.EXIT_TICKS * 3, inside);
+        assertEquals(Optional.of(ship), occupancy.aboard(CREW), "while her rooms are re-read, too");
+        steps(ShipOccupancy.EXIT_TICKS, standing(5.5, 14.0, 5.5));
+        assertEquals(Optional.empty(), occupancy.aboard(CREW), "out over her roof, outside her extent");
+        steps(ShipOccupancy.EXIT_TICKS * 3, inside);
+        assertEquals(Optional.empty(), occupancy.aboard(CREW), "boarding again still needs a room");
+    }
+
+    @Test
+    @DisplayName("staying aboard is only for her own crew: nothing carrying them, or another ship, lets them go")
+    void keptOnlyByTheShipThatCarriesThem() {
+        steps(ShipOccupancy.ENTER_TICKS, standing(5.5, 11.0, 5.5));
+        vented = true;
+        steps(ShipOccupancy.EXIT_TICKS, new ShipOccupancy.Sample(CREW, Optional.empty(), Optional.empty(),
+                bodyAt(5.5, 11.0, 5.5)));
+        assertEquals(Optional.empty(), occupancy.aboard(CREW), "nothing carries them");
+        UUID stranger = UUID.fromString("00000000-0000-0000-0000-0000000000ff");
+        ShipOccupancy.Sample onDeck = new ShipOccupancy.Sample(stranger, Optional.empty(), Optional.of(handle()),
+                bodyAt(14.5, 11.0, 14.5));
+        steps(ShipOccupancy.EXIT_TICKS, onDeck);
+        assertEquals(Optional.empty(), occupancy.aboard(stranger), "inside her extent but never aboard");
     }
 }

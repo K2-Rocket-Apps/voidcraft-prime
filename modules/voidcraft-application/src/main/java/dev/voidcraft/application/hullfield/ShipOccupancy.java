@@ -7,6 +7,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Collection;
@@ -40,6 +41,13 @@ import java.util.UUID;
  * a player aboard, and {@value #EXIT_TICKS} when it takes them off, so a player crossing a hatch does not make the ship
  * flicker. A seat is certain and is taken at once.
  *
+ * <p><b>Staying aboard.</b> A player already counted aboard a ship stays aboard while the Ship API still says she
+ * carries them and a cell of their body is still inside her block extent, even when no room holds them now
+ * ({@link Why#KEPT}). Breaking a block of her hull from inside opens the room to the outside, and an opened room is
+ * exterior air to the topology, so without this the player who broke it would be counted outside her and a cloaked
+ * ship would vanish around her own crew; so would a room being re-read after any block change. Only boarding needs
+ * a room: someone standing on her roof or pressed against her side is outside her extent and was never aboard.
+ *
  * <p><b>Outline.</b> A player who was aboard a ship in the last {@value #OUTLINE_WINDOW_TICKS} ticks (ten minutes) may
  * see the faint outline of her field from outside: her crew stepping out of the airlock can still find her. (Holding
  * one of her consoles needs no rule of its own: a player at a console is aboard.) Nothing else of her is shown to
@@ -68,6 +76,8 @@ public final class ShipOccupancy {
         SEATED,
         /** A cell of their body is one of her rooms. */
         ROOM,
+        /** They were aboard her, she still carries them and their body is inside her block extent. */
+        KEPT,
         /** Neither. */
         NONE
     }
@@ -81,6 +91,17 @@ public final class ShipOccupancy {
          * @return her published compartment lookup, empty while her rooms are not classified
          */
         Optional<CompartmentLookup> lookup(ShipKey ship);
+    }
+
+    /** Each ship's block extent, for {@link Why#KEPT}. */
+    @FunctionalInterface
+    public interface Extents {
+
+        /**
+         * @param ship a ship
+         * @return the smallest region holding every block of hers, empty when it cannot be read
+         */
+        Optional<BlockRegion> extentOf(ShipHandle ship);
     }
 
     /**
@@ -134,6 +155,7 @@ public final class ShipOccupancy {
 
     private final ShipStatePort frames;
     private final Rooms rooms;
+    private final Extents extents;
     private final Map<UUID, Track> tracks = new HashMap<>();
     private final Set<UUID> changed = new LinkedHashSet<>();
 
@@ -142,8 +164,18 @@ public final class ShipOccupancy {
      * @param rooms each ship's published compartments
      */
     public ShipOccupancy(ShipStatePort frames, Rooms rooms) {
+        this(frames, rooms, ship -> Optional.empty());
+    }
+
+    /**
+     * @param frames where each ship is, to take a body into her frame
+     * @param rooms each ship's published compartments
+     * @param extents each ship's block extent, which keeps a player aboard once a room no longer holds them
+     */
+    public ShipOccupancy(ShipStatePort frames, Rooms rooms, Extents extents) {
         this.frames = Objects.requireNonNull(frames, "frames");
         this.rooms = Objects.requireNonNull(rooms, "rooms");
+        this.extents = Objects.requireNonNull(extents, "extents");
     }
 
     /**
@@ -201,6 +233,9 @@ public final class ShipOccupancy {
         for (Sample sample : Objects.requireNonNull(samples, "samples")) {
             Track track = tracks.computeIfAbsent(sample.player(), k -> new Track());
             Answer now = judge(sample);
+            if (now.aboard().isEmpty()) {
+                now = kept(sample, track.committed).orElse(now);
+            }
             if (now.aboard().equals(track.committed.aboard())) {
                 track.pending = track.committed.aboard();
                 track.run = 0;
@@ -222,6 +257,31 @@ public final class ShipOccupancy {
             }
             track.committed.aboard().ifPresent(ship -> remember(track.lastAboard, ship, tick));
         }
+    }
+
+    /**
+     * Whether a player counted aboard a ship is still aboard her though no room holds them: she still carries them
+     * and a cell of their body is inside her block extent.
+     */
+    private Optional<Answer> kept(Sample sample, Answer committed) {
+        if (committed.aboard().isEmpty() || sample.seated().isPresent() || sample.candidate().isEmpty()) {
+            return Optional.empty();
+        }
+        ShipHandle ship = sample.candidate().get();
+        if (!ship.ship().equals(committed.aboard().get())) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = frames.frameOf(ship);
+        Optional<BlockRegion> extent = extents.extentOf(ship);
+        if (!frame.isAvailable() || extent.isEmpty()) {
+            return Optional.empty();
+        }
+        for (WorldPoint point : sample.body()) {
+            if (extent.get().contains(frame.orElseThrow().toModel(point).containingCell())) {
+                return Optional.of(new Answer(Optional.of(ship.ship()), Why.KEPT, Optional.empty()));
+            }
+        }
+        return Optional.empty();
     }
 
     private static void remember(Map<ShipKey, Long> memory, ShipKey ship, long tick) {

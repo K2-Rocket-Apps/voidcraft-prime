@@ -209,7 +209,11 @@ and the box's corners, the probe ADR-0107's life support breathes from) is one o
 beside one (a body wholly inside a doorway: a pressure door, an open hatch, a hole). Compartments are enclosed air, so
 irregular hulls, turning ships, airlocks and breached rooms are decided by ADR-0033's tested topology, and a player
 standing on her plating, pressed against her side, or inside her bounding box in the open air above her deck is not
-aboard. Until her rooms are classified only seats count. A new answer must hold 4 ticks to put a player aboard and 10 to
+aboard. Until her rooms are classified only seats count. Boarding needs a room, but staying aboard does not: a player
+already counted aboard stays aboard (`KEPT`) while the Ship API still says she carries them and a cell of their body is
+inside her block extent, because a hull block broken by hand from inside turns the room into exterior air, and a room
+being re-read after any block change answers nothing for a moment; without this a cloaked ship vanished around the
+player who broke a block of her. A new answer must hold 4 ticks to put a player aboard and 10 to
 take them off. A player who was aboard in the last ten minutes (anyone at one of her consoles is aboard) may see her field's outline
 from outside; the permission lapses with the window, and the player is told again whenever their set changes. The answer is sent only to the player it is about (`voidcraft:ship_occupancy`), and is judged every tick
 for players in a dimension where a ship is stealthed.

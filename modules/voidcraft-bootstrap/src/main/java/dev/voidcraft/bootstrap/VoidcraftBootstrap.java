@@ -1005,7 +1005,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
                 hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
                         ship -> atmosphere.published(ship)
-                                .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup)));
+                                .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup),
+                        handle -> {
+                            dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.space.BlockRegion> extent =
+                                    ships.blocks().extentOf(handle);
+                            return extent.isAvailable() ? Optional.of(extent.orElseThrow()) : Optional.empty();
+                        }));
         dev.voidcraft.bootstrap.defense.HullFieldReplicationHook exteriorRule = hullFieldReplication;
         dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.install((engineId, player) -> ships
                 .handleForEngineId(engineId).map(handle -> exteriorRule.hiddenFrom(handle.ship(), player))
