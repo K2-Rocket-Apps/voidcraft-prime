@@ -30,7 +30,9 @@ public enum SalvoCount {
     /** Nothing is designated for a mount that needs a target to fire. */
     NO_TARGET,
     /** The target bears but lies beyond the mount's reach (ADR-0095). */
-    OUT_OF_RANGE;
+    OUT_OF_RANGE,
+    /** The ship is cloaked, or settling after a stealth field dropped (ADR-0148). */
+    CLOAKED;
 
     /**
      * The counter one refusal is tallied under.
@@ -48,6 +50,7 @@ public enum SalvoCount {
             case FAN_OUT_LIMIT, RATE_LIMITED -> HELD;
             case NO_DESIGNATION, LOCK_REQUIRED -> NO_TARGET;
             case OUT_OF_RANGE -> OUT_OF_RANGE;
+            case CLOAKED, STEALTH_RECOVERY -> CLOAKED;
             case INOPERATIVE, MOUNT_UNAVAILABLE, NO_MOUNT, REJECTED, SHIP_UNAVAILABLE, NOT_AT_CONSOLE,
                     NOT_PERMITTED -> OFFLINE;
         };

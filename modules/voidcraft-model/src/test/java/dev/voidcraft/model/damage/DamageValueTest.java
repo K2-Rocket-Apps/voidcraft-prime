@@ -37,6 +37,27 @@ class DamageValueTest {
     }
 
     @Test
+    @DisplayName("a hull field takes after the shield and before the blocks, and the ledger still balances (ADR-0148)")
+    void hullFieldSitsBetweenShieldAndHull() {
+        EnergyAccount shield = EnergyAccount.afterShield(1000, 300, 0);
+        EnergyAccount field = shield.withField(450);
+        assertEquals(300, field.shieldAbsorbed());
+        assertEquals(450, field.fieldAbsorbed());
+        assertEquals(250, field.residual());
+        assertEquals(250, field.leftoverExit());
+        EnergyAccount hull = field.withHull(50, 150, 30, 20);
+        assertEquals(450, hull.fieldAbsorbed(), "the hull spend keeps the field's share");
+        assertEquals(1000, hull.shieldAbsorbed() + hull.fieldAbsorbed() + hull.residual());
+        // A field larger than what reached the hull takes only what reached it.
+        assertEquals(700, EnergyAccount.afterShield(1000, 300, 0).withField(5000).fieldAbsorbed());
+        assertEquals(0, EnergyAccount.afterShield(1000, 300, 0).withField(5000).residual());
+        // Every account built before hull fields reads as having met none.
+        assertEquals(0, new EnergyAccount(10, 3, 0, 7, 7, 0, 0, 0).fieldAbsorbed());
+        assertThrows(IllegalArgumentException.class, () -> new EnergyAccount(10, 3, 0, 6, 6, 0, 0, 0, 2));
+        assertThrows(IllegalStateException.class, () -> hull.withField(10), "after the hull spend is too late");
+    }
+
+    @Test
     @DisplayName("an account that breaks either identity cannot be constructed")
     void identitiesAreEnforced() {
         assertThrows(IllegalArgumentException.class,

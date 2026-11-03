@@ -2,8 +2,10 @@ package dev.voidcraft.model.damage;
 
 import dev.voidcraft.model.block.BlockTypeId;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Maps a {@link BlockTypeId} to a {@link MaterialProfile}.
@@ -20,6 +22,7 @@ public final class MaterialCatalog {
             new MaterialId("voidcraft", "default"), 1, 1, 0, BlockTypeId.AIR);
 
     private final Map<BlockTypeId, MaterialProfile> byType = new LinkedHashMap<>();
+    private final Set<BlockTypeId> passThrough = new LinkedHashSet<>();
     private final MaterialProfile unknown;
 
     /** An empty catalog that answers {@link #DEFAULT} for every unregistered type. */
@@ -43,10 +46,39 @@ public final class MaterialCatalog {
     public void register(BlockTypeId type, MaterialProfile profile) {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(profile, "profile");
+        if (passThrough.contains(type)) {
+            throw new IllegalArgumentException("pass-through type " + type + " cannot have a material");
+        }
         MaterialProfile previous = byType.putIfAbsent(type, profile);
         if (previous != null) {
             throw new IllegalArgumentException("duplicate material for " + type);
         }
+    }
+
+    /**
+     * Registers a type a hit passes straight through: the damage walk neither spends energy on it
+     * nor destroys it, as if its cell were empty. An emergency breach field (ADR-0148) is the one
+     * such block: the energy it absorbs is taken from its own integrity before the walk, so the
+     * walk must treat its cells as the hole they are. A type may not be both a material and
+     * pass-through.
+     *
+     * @param type the block type
+     */
+    public void registerPassThrough(BlockTypeId type) {
+        Objects.requireNonNull(type, "type");
+        if (type.equals(BlockTypeId.AIR) || byType.containsKey(type) || !passThrough.add(type)) {
+            throw new IllegalArgumentException("duplicate or invalid pass-through type " + type);
+        }
+    }
+
+    /**
+     * Whether a hit passes straight through a type.
+     *
+     * @param type the block type
+     * @return true for a type registered with {@link #registerPassThrough}
+     */
+    public boolean passesThrough(BlockTypeId type) {
+        return passThrough.contains(Objects.requireNonNull(type, "type"));
     }
 
     /**

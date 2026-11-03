@@ -224,6 +224,38 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * Hull polarization on or off (ADR-0148).
+     *
+     * @param enabled whether to energise the hull
+     */
+    record DefensePolarizationPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
+     * The polarization power level (ADR-0148).
+     *
+     * @param level 1 to 4
+     */
+    record DefensePowerPayload(int level) implements CommandPayload {
+        public DefensePowerPayload {
+            if (level < 1 || level > 4) {
+                throw new IllegalArgumentException("polarization power level must be 1..4, got " + level);
+            }
+        }
+    }
+
+    /**
+     * The stealth mode (ADR-0148).
+     *
+     * @param mode off, camouflage or cloak
+     */
+    record DefenseStealthPayload(dev.voidcraft.model.hullfield.StealthMode mode) implements CommandPayload {
+        public DefenseStealthPayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
      * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
      * request, so the shape check is only that one is named.

@@ -332,6 +332,19 @@ public final class StationCommandKinds {
     public static final StationCommandKind AUTOMATION_REQUEST_EDIT = new StationCommandKind(
             "voidcraft", "automation.request_edit", CommandDomain.AUTOMATION, CommandDisposition.ACTION);
 
+    /** Hull polarization on or off (ADR-0148): the Defense console's, desired state. */
+    public static final StationCommandKind DEFENSE_SET_POLARIZATION = new StationCommandKind(
+            "voidcraft", "defense.set_polarization", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /** The polarization power level, 1 to 4 (ADR-0148): desired state. */
+    public static final StationCommandKind DEFENSE_SET_POLARIZATION_POWER = new StationCommandKind(
+            "voidcraft", "defense.set_polarization_power", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+
+    /** The stealth mode: off, camouflage or cloak (ADR-0148): desired state. */
+    public static final StationCommandKind DEFENSE_SET_STEALTH = new StationCommandKind(
+            "voidcraft", "defense.set_stealth", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
     private StationCommandKinds() {
     }
 
@@ -382,6 +395,9 @@ public final class StationCommandKinds {
                 TARGETING_SET_TRACKS,
                 COMMAND_CLAIM_CONSOLE,
                 TRACTOR_SET_MODE_ALL,
-                AUTOMATION_REQUEST_EDIT);
+                AUTOMATION_REQUEST_EDIT,
+                DEFENSE_SET_POLARIZATION,
+                DEFENSE_SET_POLARIZATION_POWER,
+                DEFENSE_SET_STEALTH);
     }
 }
