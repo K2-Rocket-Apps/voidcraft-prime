@@ -68,6 +68,13 @@ public record CombatCueProfile(
             case SHIELD_IMPACT -> 32;
             case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT, TRACTOR_BREAK -> 64;
             case EXPLOSION -> 96;
+            // ADR-0149: a person's weapon carries a deck or two, not across a fleet.
+            case PHASER_RIFLE_DISCHARGE -> 40;
+            case PHASER_PISTOL_DISCHARGE -> 32;
+            case PHASER_STUN_DISCHARGE -> 28;
+            case PHASER_CUTTING, PHASER_IMPACT_BODY, PHASER_IMPACT_STUN, PHASER_IMPACT_SURFACE -> 20;
+            case PHASER_OVERHEAT, ARMORY_DOCK -> 16;
+            case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };
     }
 
@@ -104,6 +111,35 @@ public record CombatCueProfile(
             case TRACTOR_ENGAGE -> new CombatCueProfile(0.8, 1.0, 16, 1, 2);
             // Sample 1.00 s at pitch 1.0 -> 20 ticks.
             case TRACTOR_BREAK -> new CombatCueProfile(1.0, 1.0, 20, 1, 2);
+            // ADR-0149's handheld cues. Each duration is the file's length at its lowest pitch, rounded up.
+            // Pistol discharge 0.35 s at pitch 0.8 -> 9 ticks; several crew may fire in one tick.
+            case PHASER_PISTOL_DISCHARGE -> new CombatCueProfile(0.85, 0.8, 10, 4, 6);
+            // Rifle discharge 0.50 s at pitch 0.8 -> 13 ticks.
+            case PHASER_RIFLE_DISCHARGE -> new CombatCueProfile(0.95, 0.8, 14, 3, 5);
+            // Stun discharge 0.40 s at pitch 0.9 -> 9 ticks.
+            case PHASER_STUN_DISCHARGE -> new CombatCueProfile(0.8, 0.9, 10, 3, 4);
+            // Cutting pulse 0.55 s at pitch 1.0 -> 11 ticks; two a second from each torch.
+            case PHASER_CUTTING -> new CombatCueProfile(0.8, 1.0, 12, 2, 4);
+            // Body impact 0.25 s -> 5 ticks.
+            case PHASER_IMPACT_BODY -> new CombatCueProfile(0.8, 1.0, 6, 3, 4);
+            // Stun impact 0.35 s -> 7 ticks.
+            case PHASER_IMPACT_STUN -> new CombatCueProfile(0.8, 1.0, 8, 3, 4);
+            // Surface impact 0.30 s at pitch 0.8 -> 8 ticks.
+            case PHASER_IMPACT_SURFACE -> new CombatCueProfile(0.7, 0.8, 8, 3, 4);
+            // Equip 0.40 s at pitch 0.85 -> 10 ticks.
+            case PHASER_EQUIP -> new CombatCueProfile(0.6, 0.85, 10, 1, 2);
+            // Setting click 0.12 s at pitch 0.7 -> 4 ticks.
+            case PHASER_SETTING -> new CombatCueProfile(0.5, 0.7, 4, 2, 2);
+            // Cell swap 0.80 s -> 16 ticks.
+            case PHASER_CELL_SWAP -> new CombatCueProfile(0.7, 1.0, 17, 1, 2);
+            // Dry click 0.15 s -> 3 ticks.
+            case PHASER_EMPTY -> new CombatCueProfile(0.6, 1.0, 4, 1, 2);
+            // Thermal trip 1.00 s -> 20 ticks.
+            case PHASER_OVERHEAT -> new CombatCueProfile(0.7, 1.0, 21, 1, 2);
+            // Low-energy chirp 0.30 s -> 6 ticks.
+            case PHASER_LOW_ENERGY -> new CombatCueProfile(0.5, 1.0, 7, 1, 1);
+            // Armory dock 0.50 s at pitch 0.9 -> 12 ticks.
+            case ARMORY_DOCK -> new CombatCueProfile(0.7, 0.9, 12, 1, 2);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

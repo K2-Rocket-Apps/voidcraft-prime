@@ -796,6 +796,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   outside; walk-outs, a late join, what each is sent, a restart), judged by `scripts/hull-defense-multiplayer-judge.py`;
   `scripts/hull-defense-server-perf.sh [strakes]` measures the server tick, GC and heap per window (fields off,
   polarized, fire, breach, camouflage, cloak) for the R710. Both share Gradle's build outputs: run nothing else meanwhile.
+- **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
+  [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
+  the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or
+  handheld, now meets living bodies on its line (`EntityImpactPort`, `FabricEntityImpact`; `BodyInterception` shares the
+  energy), and `EnergyAccount` counts `personnelAbsorbed`. Every handheld setting, stun included, is an ordinary physical
+  shot resolved in P7 by `PersonalWeaponSystem`. `python3 scripts/render-personal-weapons.py` regenerates the models and
+  textures, `python3 scripts/render-personal-weapon-sounds.py` the fourteen cues.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

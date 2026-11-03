@@ -497,6 +497,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.automation.ShipAutomationBook automationBooks;
     /** ADR-0148: hull polarization, breach fields, camouflage and the cloak; the exterior scans; their saves. */
     private volatile dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    /** ADR-0149: handheld phaser fire, resolved in P7. */
+    private volatile dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personalWeapons;
+    /** ADR-0149: the armory racks' charging from ship power. */
+    private volatile dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem armoryCharging;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
     private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
@@ -534,6 +538,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: hull field emitters, cloaking devices and the emergency breach field block.
         dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.defense.HullFieldNetworking.registerAll();
+        // ADR-0149: handheld phasers, their cells, the stun effect and the armory rack.
+        dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
@@ -677,6 +683,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
+            // ADR-0149: one real handheld shot from a fake player, for the live check of personal combat.
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.personal.PersonalWeaponProbe.register(dispatcher));
             // Issue #314: the block guard's live check, through the engine's own break, place, pour and fire paths.
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.match.MatchGuardProbe.register(dispatcher, () -> {
@@ -806,6 +815,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerInto(componentTypes);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
         // ADR-0148: the hull field emitter and the cloaking device, in all three classes.
         dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(componentTypes);
@@ -843,6 +853,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerDiscovery(discoveryCatalog);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
@@ -1177,6 +1188,76 @@ public final class VoidcraftBootstrap implements ModInitializer {
         weapons.useDistribution(helm);
         // ADR-0148: a cloaked or settling ship cannot fire, and a camouflaged one gives herself away by firing.
         weapons.useFireGate(hullFieldSystem);
+        // ADR-0149: living bodies on an energy weapon's line take their share of it, in path order, outside a hull
+        // (the shot's own sweep) and inside one it breaks into (the damage walk). One adapter for both, one harm rule:
+        // vanilla PvP and teams, then a Fleet Battle's sides.
+        dev.voidcraft.adapter.fabric.personal.StunController stuns =
+                new dev.voidcraft.adapter.fabric.personal.StunController(
+                        dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.STUNNED);
+        dev.voidcraft.adapter.fabric.personal.FabricEntityImpact entityImpact =
+                new dev.voidcraft.adapter.fabric.personal.FabricEntityImpact(server, stuns,
+                        (attacker, attackerPlayer, target) -> {
+                            if (!(target instanceof net.minecraft.server.level.ServerPlayer victim)
+                                    || attacker.isEmpty()) {
+                                return true;
+                            }
+                            Optional<dev.voidcraft.model.ship.ShipKey> theirs =
+                                    matchSides.crewShipOf(ActorKeys.fromUuid(victim.getUUID()));
+                            Optional<dev.voidcraft.model.ship.ShipKey> ours = attacker.orElseThrow().sourceShip()
+                                    .or(() -> matchSides.crewShipOf(attacker.orElseThrow().actor()));
+                            if (theirs.isEmpty() || ours.isEmpty()) {
+                                return true;
+                            }
+                            Optional<?> victimSide = matchSides.sideOf(theirs.orElseThrow());
+                            Optional<?> attackerSide = matchSides.sideOf(ours.orElseThrow());
+                            return victimSide.isEmpty() || attackerSide.isEmpty()
+                                    || !victimSide.equals(attackerSide);
+                        });
+        weapons.useEntities(entityImpact);
+        damage.useEntities(entityImpact);
+        dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personal =
+                new dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem(damage, ships.state(), ships.blocks(),
+                        ships.locator(), shields.fieldLookup());
+        personal.useWorldBlocks(worldBlockImpact);
+        personal.useEntities(entityImpact);
+        personal.addObserver(outcome ->
+                dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.broadcast(server, outcome));
+        personalWeapons = personal;
+        dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem armory =
+                new dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem(registry, allocation, ships.state());
+        armory.useRacks(new dev.voidcraft.adapter.fabric.personal.FabricArmoryRacks(server));
+        armoryCharging = armory;
+        dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.install(personal::submit,
+                dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations::stunned,
+                (viewer, shooter) -> {
+                    dev.voidcraft.bootstrap.defense.HullFieldReplicationHook defense = hullFieldReplication;
+                    if (defense == null) {
+                        return true;
+                    }
+                    // ADR-0148/0149: a shot fired aboard a hidden ship is hidden with her.
+                    return defense.aboard(shooter.getUUID())
+                            .map(ship -> !defense.hiddenFrom(ship, viewer.getUUID())).orElse(true);
+                });
+        dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.installReach((player, rack) -> {
+            if (rack.isRemoved() || !(rack.getLevel() instanceof ServerLevel rackLevel)
+                    || rackLevel.getBlockEntity(rack.getBlockPos()) != rack) {
+                return false;
+            }
+            net.minecraft.core.BlockPos pos = rack.getBlockPos();
+            dev.voidcraft.model.space.WorldPoint at = new dev.voidcraft.model.space.WorldPoint(
+                    pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
+                    dimensionKeyOf(rackLevel), new dev.voidcraft.model.space.BlockCell(
+                            pos.getX(), pos.getY(), pos.getZ()));
+            if (site.isPresent()) {
+                var frame = ships.state().frameOf(site.orElseThrow().ship());
+                if (!frame.isAvailable()) {
+                    return false;
+                }
+                at = frame.orElseThrow().toWorld(site.orElseThrow().cell().centreInModel());
+            }
+            return player.distanceToSqr(at.x(), at.y(), at.z()) <= 64.0;
+        });
         // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
         // already publishes, through the ledger, so no second publisher races the physics slot and no
         // Valkyrien Skies call is added. The line of fire asks the same sweeps a beam weapon's shot does
@@ -2631,6 +2712,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 demandingFields.declareDemand(ship, active.ships().tick());
             }
             active.weapons().declareDemand(ship, active.ships().tick());
+            dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem demandingArmory = armoryCharging;
+            if (demandingArmory != null) {
+                // P3, before P5: armory racks reserve the watts what they hold needs (ADR-0149).
+                demandingArmory.declareDemand(ship, active.ships().tick());
+            }
             // P3, before P5: life support reserves its watts so the allocation solve decides
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
@@ -2733,6 +2819,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 steppingFields.step(ship, active.ships().tick());
             }
             active.weapons().solve(ship, active.ships().tick());
+            dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem chargingArmory = armoryCharging;
+            if (chargingArmory != null) {
+                // P6, after P5: racks store what the network actually served them (ADR-0149).
+                chargingArmory.solve(ship, active.ships().tick());
+            }
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
             // of the ship against the watts life support actually received.
             active.atmosphereDriver().solveAtmosphere(ship, active.ships().tick());
@@ -2783,6 +2874,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.weapons().resolveFire(ship, active.ships().tick());
             active.fireResults().ledger().launched(
                     active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
+        }
+        dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem resolvingPersonal = personalWeapons;
+        if (resolvingPersonal != null) {
+            // P7, beside the ship weapons and before the damage queue resolves: handheld shots paid for since the last
+            // tick meet fields, hulls, bodies and terrain by the same rules a ship's beam does (ADR-0149).
+            resolvingPersonal.resolve();
         }
         // P7, after the locks advanced and beside the weapons: pending tractor engages are resolved and
         // held beams' lines re-checked, within the server-wide budget. Staged only; P8 commits.
@@ -2979,6 +3076,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationPersister = null;
             hullFields = null;
             hullFieldReplication = null;
+            personalWeapons = null;
+            armoryCharging = null;
+            dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
             hullFieldPersister = null;
@@ -3183,6 +3283,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationPersister = null;
             hullFields = null;
             hullFieldReplication = null;
+            personalWeapons = null;
+            armoryCharging = null;
+            dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
             hullFieldPersister = null;

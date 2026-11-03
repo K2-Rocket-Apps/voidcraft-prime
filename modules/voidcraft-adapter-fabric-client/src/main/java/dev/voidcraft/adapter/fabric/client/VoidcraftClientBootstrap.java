@@ -141,6 +141,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         HullImpactClientNetworking.registerAll();
         WeaponFireClientNetworking.registerAll();
         WeaponBeamRenderer.registerAll();
+        // ADR-0149: handheld phasers: trigger and keys, beams, impacts, HUD, settings, the armory rack's screen.
+        dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponClient.registerAll();
         // Issue #157's exhaust channel. The receiver holds the authoritative per-actuator set and
         // the renderer draws it; neither derives a burn from this client's own velocity or input.
         ThrusterPlumeClientNetworking.registerAll();

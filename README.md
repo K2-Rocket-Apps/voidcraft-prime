@@ -29,13 +29,13 @@ Snapshot counts as of 2026-11-03. They drift, so refresh them when work moves th
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
-| ADR files | 153, numbered through 0148. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,648 production and 1,295 test-source |
-| Test classes (files containing `@Test`) | 1,175 |
-| Block definitions with blockstates | 115. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 34 |
+| ADR files | 154, numbered through 0149. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 2,693 production and 1,300 test-source |
+| Test classes (files containing `@Test`) | 1,180 |
+| Block definitions with blockstates | 116. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 37 |
 | Directories under `verification/` | 123 |
-| Scripts under `scripts/` | 101 |
+| Scripts under `scripts/` | 103 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -57,6 +57,7 @@ Snapshot counts as of 2026-11-03. They drift, so refresh them when work moves th
 | Damage control: fires/hazards, physical repair, emergency cabling | Implemented. Combat-created repair fails closed as `PROTECTION_UNCONFIGURED` until damage carries an attacker identity | ADR-0036/0038 |
 | Sensors, per-observer knowledge, locks, EWAR, jamming, decoys | Implemented | ADR-0031/0039/0040/0041; `scripts/block-built-sensor-smoke.sh` |
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
+| Handheld phasers (pistol, rifle), energy cells, the armory rack; energy weapons that harm the people on their line | Implemented. Every setting, stun included, is a physical shot through the ship damage rules; a body stops what would kill it and the rest goes on; ship beams now harm exposed players and crew in rooms they break into. Models, animations and sounds are generated and not yet judged by a person | ADR-0149; [`docs/handheld-phasers.md`](docs/handheld-phasers.md) |
 | Hull defense: hull polarization, emergency breach fields, active camouflage, full cloaking, the Defense Console | Implemented and fitted on the Endeavour and the Strake. Polarization takes damage after shields and before blocks, and resists tractors; breach fields seal holes whenever she has power, until shot down; under camouflage outsiders see a moving ghost, under the cloak nothing, while the server decides who is aboard and sees her. Hidden on vanilla, Sodium and Sodium with Iris (shaders off); a modified client could still draw her | ADR-0148; [`docs/hull-defense.md`](docs/hull-defense.md); `verification/hull-defense/capture.sh`, `scripts/hull-defense-multiplayer-smoke.sh`, `scripts/hull-defense-server-perf.sh` |
 | Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |

@@ -36,7 +36,9 @@ public enum FireOutcome {
     /** A round reached the end of its range without meeting anything. */
     EXPIRED,
     /** A shot or armed round ended at an ordinary world block. */
-    HIT_WORLD_BLOCK;
+    HIT_WORLD_BLOCK,
+    /** An energy shot was stopped by the living bodies on its line before it reached anything else (ADR-0149). */
+    HIT_PERSONNEL;
 
     /** @return whether this outcome can still change: a shot or round whose end is not known yet */
     public boolean interim() {

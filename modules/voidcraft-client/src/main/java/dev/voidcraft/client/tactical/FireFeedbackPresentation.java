@@ -88,7 +88,7 @@ public final class FireFeedbackPresentation {
             case HIT_SHIELD, HIT_HULL -> result.relation() == FireTargetRelation.DESIGNATED
                     ? ConsoleState.NORMAL : ConsoleState.WARNING;
             case FIRED, LAUNCHED -> ConsoleState.STALE;
-            case MISS, UNRESOLVED, DUD, INTERCEPTED, EXPIRED, HIT_WORLD_BLOCK -> ConsoleState.WARNING;
+            case MISS, UNRESOLVED, DUD, INTERCEPTED, EXPIRED, HIT_WORLD_BLOCK, HIT_PERSONNEL -> ConsoleState.WARNING;
             case REFUSED, NOT_AUTHORISED, HIT_OWN_HULL -> ConsoleState.CRITICAL;
         };
     }
