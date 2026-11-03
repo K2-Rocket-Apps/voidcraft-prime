@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "phase=forming": {
+      "model": "voidcraft:block/breach_field_forming"
+    },
+    "phase=stable": {
+      "model": "voidcraft:block/breach_field"
+    },
+    "phase=unstable": {
+      "model": "voidcraft:block/breach_field_unstable"
+    }
+  }
+}
