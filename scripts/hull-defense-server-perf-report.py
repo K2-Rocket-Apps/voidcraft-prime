@@ -28,6 +28,8 @@ def main():
     lines, failures = [], []
 
     def say(text=""):
+        # No trailing spaces: the summary is committed as evidence, and the repository's whitespace check reads it.
+        text = text.rstrip()
         lines.append(text)
         print(text)
 
