@@ -213,6 +213,8 @@ permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixinducks.world.entit
 # renderers: VSGameEvents.renderShip (vanilla) and shipsStartRenderingSodium (Sodium). The listeners are typed by the
 # API's SingleEvent; the getters' bytecode names the emitter class. VsShipHideContractTest pins both against 2.4.11.
 permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEvents
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEvents$ShipRenderEvent
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEvents$ShipStartRenderEventSodium
 permit voidcraft-adapter-vs-client org.valkyrienskies.core.util.events.EventEmitterImpl
 # VsShipHide reaches the Sodium render-list map by the duck method's name; the contract test names the duck to pin it.
 permit-test voidcraft-adapter-vs-client org.valkyrienskies.mod.mixinducks.mod_compat.sodium.RenderSectionManagerDuck

@@ -400,6 +400,22 @@ public final class HullFieldWire {
      * @return the report
      * @throws MalformedHullFieldPayloadException the bytes are not a valid report
      */
+    /**
+     * Decodes the report sent to the player at a Defense Console, which is always about the ship that console stands
+     * on: the client never needs her key, and must never name one (client code cannot reach ship keys), so a stand-in
+     * key is supplied here.
+     *
+     * @param data the bytes
+     * @return the report
+     * @throws MalformedHullFieldPayloadException when the bytes are not a valid report
+     */
+    public static HullFieldReport decodeSeatReport(byte[] data) {
+        return decodeReport(data, SEAT_SHIP);
+    }
+
+    /** The key a seat report is decoded under: no ship's, and never sent. */
+    private static final ShipKey SEAT_SHIP = new ShipKey(Long.MAX_VALUE);
+
     public static HullFieldReport decodeReport(byte[] data, ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         return read(data, REPORT_BYTES, "report", in -> {

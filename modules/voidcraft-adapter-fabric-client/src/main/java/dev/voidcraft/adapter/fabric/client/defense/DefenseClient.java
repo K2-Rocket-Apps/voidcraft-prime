@@ -4,7 +4,6 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.defense.HullFieldNetworking;
 import dev.voidcraft.contract.hullfield.HullFieldWire;
 import dev.voidcraft.model.hullfield.HullFieldReport;
-import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -18,9 +17,6 @@ import org.slf4j.LoggerFactory;
  * nothing: every charge, field and phase on the screen is the server's.
  */
 public final class DefenseClient {
-
-    /** The console screen does not know its ship's key; the report carries none, so it is given this stand-in. */
-    static final ShipKey SEAT_SHIP = new ShipKey(Long.MAX_VALUE);
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/hull-field");
     private static final long WARN_GAP_NANOS = 10_000_000_000L;
@@ -42,7 +38,7 @@ public final class DefenseClient {
         ClientPlayNetworking.registerGlobalReceiver(HullFieldNetworking.VIEW, (client, handler, buf, sender) -> {
             HullFieldReport decoded;
             try {
-                decoded = HullFieldWire.decodeReport(buf.readByteArray(HullFieldWire.REPORT_BYTES), SEAT_SHIP);
+                decoded = HullFieldWire.decodeSeatReport(buf.readByteArray(HullFieldWire.REPORT_BYTES));
             } catch (RuntimeException malformed) {
                 long now = System.nanoTime();
                 long last = LAST_WARNED.get();
