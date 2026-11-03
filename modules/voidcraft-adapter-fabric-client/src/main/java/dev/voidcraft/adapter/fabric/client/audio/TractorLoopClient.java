@@ -67,7 +67,9 @@ public final class TractorLoopClient {
         Map<Key, Hum> hums = new HashMap<>();
         Map<Key, Vector3d> points = new HashMap<>();
         for (Map.Entry<Key, Hum> entry : TractorLoopController.humsOf(beams).entrySet()) {
-            Optional<Vector3d> at = pointOf(client, entry.getKey(), beams, listener);
+            // ADR-0148: a beam from a ship hidden from this player hums for nobody.
+            boolean hidden = dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(entry.getKey().sourceId());
+            Optional<Vector3d> at = hidden ? Optional.empty() : pointOf(client, entry.getKey(), beams, listener);
             if (at.isEmpty() || !CombatAudio.audible(CombatCue.TRACTOR_LOOP, at.get().distanceSquared(listener))) {
                 // Out of earshot or unplaceable: it must not hold one of the few hum slots against a
                 // beam the viewer can hear, so it is treated like a beam the server stopped reporting.

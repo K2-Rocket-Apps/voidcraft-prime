@@ -32,6 +32,7 @@ public final class ConsoleScreens {
                 || screen instanceof dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen
                 || screen instanceof dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
                 || screen instanceof dev.voidcraft.adapter.fabric.client.automation.AutomationConsoleScreen
+                || screen instanceof dev.voidcraft.adapter.fabric.client.defense.DefenseConsoleScreen
                 || screen instanceof dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen;
     }
 }

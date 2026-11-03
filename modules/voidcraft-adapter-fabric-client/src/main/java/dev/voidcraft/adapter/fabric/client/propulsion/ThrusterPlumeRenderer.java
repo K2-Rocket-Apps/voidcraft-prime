@@ -87,7 +87,8 @@ public final class ThrusterPlumeRenderer {
                 ThrusterPlumeClientState.effects().freshExhaust(tick)) {
             Optional<Matrix4dc> shipToWorld =
                     VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
-            if (shipToWorld.isEmpty()) {
+            // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
+            if (shipToWorld.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(ship.shipId());
                 }
@@ -113,6 +114,10 @@ public final class ThrusterPlumeRenderer {
             ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
         }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
+            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+                // ADR-0148: no plume on a ship hidden from this player, from the frame she is hidden.
+                continue;
+            }
             Optional<Matrix4dc> shipToWorld =
                     VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
             if (shipToWorld.isEmpty()) {
@@ -136,7 +141,8 @@ public final class ThrusterPlumeRenderer {
                     anchored, emissions, detail, viewpoint, tick + partialTick, steadyLight));
         }
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
-            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isEmpty()) {
+            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isEmpty()
+                    || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(trail.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(trail.shipId());
                 }

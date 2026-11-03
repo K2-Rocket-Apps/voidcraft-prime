@@ -20,8 +20,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A mesh is loaded only when an owned index names its file: {@code asset_pipeline_index.json}, which
  * {@code scripts/asset_pipeline.py} writes for the Blockbench assets, and {@code hull_shape_index.json}, which
- * {@code scripts/render-hull-shapes.py} writes for the sculpted hull's wedges (ADR-0131 Amendment 1). Each script
- * owns its own index, so neither's drift check sees the other's files.
+ * {@code scripts/render-hull-shapes.py} writes for the sculpted hull's wedges (ADR-0131 Amendment 1), and
+ * {@code hull_defense_index.json}, which {@code scripts/render-hull-defense-assets.py} writes for the Defense Console
+ * (ADR-0148). Each script owns its own index, so no script's drift check sees another's files.
  */
 public final class StaticMeshModels {
 
@@ -29,7 +30,8 @@ public final class StaticMeshModels {
     /** The owned indexes, each required. */
     static final List<ResourceLocation> INDEXES = List.of(
             new ResourceLocation("voidcraft", "asset_pipeline_index.json"),
-            new ResourceLocation("voidcraft", "hull_shape_index.json"));
+            new ResourceLocation("voidcraft", "hull_shape_index.json"),
+            new ResourceLocation("voidcraft", "hull_defense_index.json"));
     private static final int MAX_RESOURCE_BYTES = 262_144;
     private static final int MAX_INDEX_ENTRIES = 4_096;
 
