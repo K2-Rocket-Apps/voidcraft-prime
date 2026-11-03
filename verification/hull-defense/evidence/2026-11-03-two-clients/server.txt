@@ -1,0 +1,187 @@
+[03:12:55] [Server thread/INFO] (Minecraft) HDAboard joined the game
+[03:14:09] [Server thread/INFO] (Minecraft) HDOutside joined the game
+[03:14:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE spawn
+[03:15:05] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE before
+[03:15:06] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=0W served=0W shell=5382 cells
+[03:15:06] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:15:06] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:15:06] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:15:06] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:15:06] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:15:06] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:15:06] [Server thread/INFO] (Minecraft)   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+[03:15:06] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:15:06] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:15:06] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=false
+[03:15:06] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=3904 state=3861 event=0 stealth=12 occupancy=31 tick=3138
+[03:15:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE camouflage
+[03:15:15] [Server thread/INFO] (Minecraft) defense stealth camouflage applied to ship#1: CAMOUFLAGE
+[03:15:24] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=160W served=160W shell=5382 cells
+[03:15:24] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:15:24] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:15:24] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:15:24] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:15:24] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:15:24] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:15:24] [Server thread/INFO] (Minecraft)   stealth mode=CAMOUFLAGE phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=650/1000 rating=12000000N weapons=free
+[03:15:24] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:15:24] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:15:24] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:15:24] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=5578 state=5451 event=0 stealth=96 occupancy=31 tick=3503
+[03:15:34] [Server thread/INFO] (Minecraft) defense stealth off applied to ship#1: OFF
+[03:15:44] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE cloak
+[03:15:45] [Server thread/INFO] (Minecraft) defense stealth cloak applied to ship#1: CLOAK
+[03:15:54] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:15:54] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:15:54] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:15:54] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:15:54] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:15:54] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:15:54] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:15:54] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:15:54] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:15:54] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:15:54] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:15:54] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=8458 state=8199 event=0 stealth=228 occupancy=31 tick=4106
+[03:16:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE walk-out
+[03:16:13] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:16:13] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:16:13] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:16:13] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:16:13] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:16:13] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:16:13] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:16:13] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:16:13] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:16:13] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=1 outline hidden=false
+[03:16:13] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:16:13] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=9658 state=9399 event=0 stealth=228 occupancy=31 tick=4472
+[03:16:23] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:16:23] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:16:23] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:16:23] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:16:23] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:16:23] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:16:23] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:16:23] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:16:23] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:16:23] [Server thread/INFO] (Minecraft)   player HDAboard outside outline hidden=true
+[03:16:23] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:16:23] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=10113 state=9843 event=0 stealth=228 occupancy=42 tick=4674
+[03:16:33] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:16:33] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:16:33] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:16:33] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:16:33] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:16:33] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:16:33] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:16:33] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:16:33] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:16:33] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:16:33] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:16:33] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=10498 state=10209 event=0 stealth=228 occupancy=61 tick=4876
+[03:16:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE outsider
+[03:16:43] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:16:43] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:16:43] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:16:43] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:16:43] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:16:43] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:16:43] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:16:43] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:16:43] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:16:43] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:16:43] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:16:43] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=11098 state=10809 event=0 stealth=228 occupancy=61 tick=5077
+[03:16:52] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:16:52] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:16:52] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:16:52] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:16:52] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:16:52] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:16:52] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:16:52] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:16:52] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:16:52] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:16:52] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:16:52] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=11677 state=11388 event=0 stealth=228 occupancy=61 tick=5259
+[03:17:05] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:17:05] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:17:05] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:17:05] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:17:05] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:17:05] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:17:05] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:17:05] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:17:05] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:17:05] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:17:05] [Server thread/INFO] (Minecraft)   player HDOutside ABOARD ROOM room=2 outline hidden=false
+[03:17:05] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=12848 state=12540 event=0 stealth=228 occupancy=80 tick=5523
+[03:17:16] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=320W served=320W shell=5382 cells
+[03:17:16] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:17:16] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:17:16] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:17:16] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+[03:17:16] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:17:16] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:17:16] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:17:16] [Server thread/INFO] (Minecraft)   field blocks written=0 orphans removed=0
+[03:17:16] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:17:16] [Server thread/INFO] (Minecraft)   player HDOutside outside outline hidden=true
+[03:17:16] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=13813 state=13494 event=0 stealth=228 occupancy=91 tick=5745
+[03:17:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE late-join
+[03:17:26] [Server thread/INFO] (Minecraft) HDOutside left the game
+[03:18:47] [Server thread/INFO] (Minecraft) HDOutside joined the game
+[03:19:03] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE breach
+[03:19:11] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=336W served=336W shell=5381 cells
+[03:19:11] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:19:11] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:19:11] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:19:11] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=865/865
+[03:19:11] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:19:11] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:19:11] [Server thread/INFO] (Minecraft)   field 1 COLLAPSED cells=1 integrity=0/900 emitter=cell(-28669951, 129, 12290017) recover-in=39 last=INTEGRITY_EXHAUSTED
+[03:19:11] [Server thread/INFO] (Minecraft)   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+[03:19:11] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:19:11] [Server thread/INFO] (Minecraft)   field blocks written=4 orphans removed=0
+[03:19:11] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:19:11] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:19:11] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=20527 state=20024 event=160 stealth=249 occupancy=94 tick=8049
+[03:19:11] [Server thread/INFO] (Minecraft)   warning: breach field 1 collapsed: INTEGRITY_EXHAUSTED
+[03:19:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE decloak
+[03:19:18] [Server thread/INFO] (Minecraft) defense stealth off applied to ship#1: OFF
+[03:19:27] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=32W served=32W shell=5380 cells
+[03:19:27] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:19:27] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:19:27] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:19:27] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=864/864
+[03:19:27] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:19:27] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:19:27] [Server thread/INFO] (Minecraft)   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+[03:19:27] [Server thread/INFO] (Minecraft)   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+[03:19:27] [Server thread/INFO] (Minecraft)   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+[03:19:27] [Server thread/INFO] (Minecraft)   field blocks written=6 orphans removed=0
+[03:19:27] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:19:27] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=false
+[03:19:27] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=23889 state=23338 event=160 stealth=297 occupancy=94 tick=8370
+[03:19:27] [Server thread/INFO] (Minecraft)   warning: breach field 1 collapsed: INTEGRITY_EXHAUSTED
+[03:19:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE restart-prep
+[03:19:41] [Server thread/INFO] (Minecraft) defense stealth cloak applied to ship#1: CLOAK
+[03:19:50] [Server thread/INFO] (Minecraft) defense ship#1: polarize=off power=3 containment=always demand=352W served=352W shell=5380 cells
+[03:19:50] [Server thread/INFO] (Minecraft)   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+[03:19:50] [Server thread/INFO] (Minecraft)   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+[03:19:50] [Server thread/INFO] (Minecraft)   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+[03:19:50] [Server thread/INFO] (Minecraft)   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=864/864
+[03:19:50] [Server thread/INFO] (Minecraft)   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+[03:19:50] [Server thread/INFO] (Minecraft)   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+[03:19:50] [Server thread/INFO] (Minecraft)   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+[03:19:50] [Server thread/INFO] (Minecraft)   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+[03:19:50] [Server thread/INFO] (Minecraft)   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+[03:19:50] [Server thread/INFO] (Minecraft)   field blocks written=6 orphans removed=0
+[03:19:50] [Server thread/INFO] (Minecraft)   player HDAboard ABOARD ROOM room=2 outline hidden=false
+[03:19:50] [Server thread/INFO] (Minecraft)   player HDOutside outside hidden=true
+[03:19:50] [Server thread/INFO] (Minecraft)   hull field replication bytes sent=28593 state=27958 event=160 stealth=381 occupancy=94 tick=8815
+[03:19:50] [Server thread/INFO] (Minecraft)   warning: breach field 1 collapsed: INTEGRITY_EXHAUSTED
+[03:19:52] [Server thread/INFO] (Minecraft) [Not Secure] [Server] HDMP-PHASE end
+[03:19:53] [Server thread/INFO] (Minecraft) HDAboard left the game
+[03:19:59] [Server thread/INFO] (Minecraft) HDOutside left the game

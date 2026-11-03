@@ -68,6 +68,10 @@ public final class TractorBeamRenderer {
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<TractorBeamGeometry.Quad> quads = new ArrayList<>(TractorBeamStyle.MAX_QUADS_PER_FRAME);
         for (TractorBeamEffects.Beam beam : beams) {
+            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(beam.sourceId())) {
+                // ADR-0148: a beam from a ship hidden from this player is not drawn.
+                continue;
+            }
             Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(context.world(), beam.sourceId());
             Optional<Matrix4dc> target =
                     VsClientShipTransforms.renderShipToWorld(context.world(), beam.sample().targetId());

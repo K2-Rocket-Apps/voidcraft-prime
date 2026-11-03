@@ -495,6 +495,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.persistence.crew.CrewPersister crewPersister;
     /** ADR-0147: every ship's automation rules and switches, the engine that runs them, and where they are saved. */
     private volatile dev.voidcraft.domain.automation.ShipAutomationBook automationBooks;
+    /** ADR-0148: hull polarization, breach fields, camouflage and the cloak; the exterior scans; their saves. */
+    private volatile dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
+    private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
+    private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
+    private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
@@ -525,6 +531,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
         // ADR-0147: the Automation Console's edit and view channels.
         dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
+        // ADR-0148: hull field emitters, cloaking devices and the emergency breach field block.
+        dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.defense.HullFieldNetworking.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
@@ -559,6 +568,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         BridgeStationBridge.simulationTick(player.server.getTickCount()).tick());
             }
         });
+        // ADR-0148: the dimension's stealth list before Valkyrien Skies sends this player any ship: on joining, on
+        // changing dimension, and on respawning (which can land them in another dimension without a world change).
+        ServerPlayConnectionEvents.JOIN.register(
+                (handler, sender, server) -> arrivedForHullFields(handler.getPlayer()));
+        net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
+                (player, origin, destination) -> arrivedForHullFields(player));
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register(
+                (old, player, alive) -> arrivedForHullFields(player));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null) {
@@ -790,6 +807,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
+        // ADR-0148: the hull field emitter and the cloaking device, in all three classes.
+        dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.hullfield.CloakingDeviceTypes.registerInto(componentTypes);
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         PropulsionCommands propulsionCommands = new PropulsionCommands(propulsion, registry);
@@ -824,6 +844,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discoveryCatalog);
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
@@ -837,6 +858,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
+        // ADR-0148: a breach field stands in a destroyed cell; what was destroyed there stays destroyed.
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
         // Issue #131: a placed emitter block authors a bare component through discovery; this is
@@ -958,6 +981,51 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(atmosphereDoorProjection::onLifecycleTransition);
         registry.addCommitListener(atmosphereDoorProjection);
         damage.addCommitObserver(atmosphere);
+        // ADR-0148: hull polarization, emergency breach fields, camouflage and the cloak. The exterior scan runs only
+        // for hulls carrying an emitter; the field system reads power, the Helm's shields pip, the shields, the
+        // engines' committed thrust and atmosphere's durable breaches through narrow ports, and takes its share of a
+        // hit inside the damage engine's transaction after the shield's. Registered as a commit observer after
+        // atmosphere, so a breach is minted before the field that seals it is planned.
+        dev.voidcraft.domain.hullfield.ExteriorShellService exteriorShells =
+                new dev.voidcraft.domain.hullfield.ExteriorShellService(ships.directory(), ships.blocks());
+        ships.blocks().addStructureListener(exteriorShells);
+        dev.voidcraft.domain.hullfield.HullFieldSystem hullFieldSystem =
+                dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(ships.directory(), ships.blocks(), registry,
+                        exteriorShells, allocation, helm, shields, shieldPower, propulsion, atmosphere);
+        ships.blocks().addStructureListener(hullFieldSystem);
+        ships.lifecycle().addLifecycleListener(hullFieldSystem);
+        damage.addCommitObserver(hullFieldSystem);
+        damage.useHullFields(hullFieldSystem);
+        hullFields = hullFieldSystem;
+        discovery.useVacantCells(hullFieldSystem::ownsHole);
+        hullShells = exteriorShells;
+        // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
+        hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
+                hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
+                        ship -> atmosphere.published(ship)
+                                .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup)));
+        dev.voidcraft.bootstrap.defense.HullFieldReplicationHook exteriorRule = hullFieldReplication;
+        dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.install((engineId, player) -> ships
+                .handleForEngineId(engineId).map(handle -> exteriorRule.hiddenFrom(handle.ship(), player))
+                .orElse(false));
+        dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.install((level, pos) -> {
+            dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
+            if (fields == null) {
+                return dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNKNOWN;
+            }
+            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
+                    dimensionKeyOf(level), new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            if (site.isEmpty()) {
+                return ships.inShipyard(level, pos)
+                        ? dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNKNOWN
+                        : dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.NOT_ON_SHIP;
+            }
+            return switch (fields.ownerOf(site.orElseThrow().ship().ship(), site.orElseThrow().cell())) {
+                case OWNED -> dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.OWNED;
+                case UNOWNED -> dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNOWNED_ON_SHIP;
+                case UNKNOWN -> dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNKNOWN;
+            };
+        });
         // Issue #161: a committed plan that removed hull is a breach alert on the struck ship.
         damage.addCommitObserver(shipAlertFeed);
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
@@ -1100,6 +1168,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(server);
         weapons.useWorldBlocks(worldBlockImpact);
         weapons.useDistribution(helm);
+        // ADR-0148: a cloaked or settling ship cannot fire, and a camouflaged one gives herself away by firing.
+        weapons.useFireGate(hullFieldSystem);
         // ADR-0072: tractor beams. Their spring is composed into the one actuator frame propulsion
         // already publishes, through the ledger, so no second publisher races the physics slot and no
         // Valkyrien Skies call is added. The line of fire asks the same sweeps a beam weapon's shot does
@@ -1110,6 +1180,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 shields.fieldLookup()));
         tractors.useProtection(TractorProtectionPolicies.nonDamaging(protection.policy()));
         tractors.useJournal(discovery.journal());
+        // ADR-0148: a polarized target hull takes a share of every beam's force off.
+        tractors.useResistance(hullFieldSystem);
         propulsion.useExternalWrenches(tractors.ledger());
         registry.addListener(tractors);
         ships.lifecycle().addLifecycleListener(tractors);
@@ -1156,10 +1228,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // One view, three readers: the sweep, the electronic-warfare solve, and the decoy
         // merge. It holds no per-tick state, and three separately constructed copies of one
         // thing is three places to forget when one of its sources changes.
+        // ADR-0148: a polarized hull is louder, and so is a ship that just fired.
+        ShipEmissionSource emissions = new ShipEmissionSource(registry, shieldSnapshots);
+        emissions.useStealthSignature(hullFieldSystem);
         SensorWorldView sensorWorld = new ShipDirectorySensorWorldView(
                         ships.directory(),
                         ships.state(),
-                        new ShipEmissionSource(registry, shieldSnapshots),
+                        emissions,
                         HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES));
         // ADR-0095: an autopilot's standoff is measured from box to box, the shield field box being the one
         // Voidcraft fits to a hull; the Helm was built before the shield system and is handed the boxes now.
@@ -1191,7 +1266,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 componentTruth,
                 discoveredSubsystems,
                 spoofOverlay,
-                SensorEnvironment.CLEAR,
+                // ADR-0148: a camouflaged or cloaked ship weakens every return from her.
+                new dev.voidcraft.domain.sensor.StealthSensorEnvironment(SensorEnvironment.CLEAR, hullFieldSystem),
                 SensorSweepBudget.DEFAULT,
                 ScanThresholds.DEFAULT,
                 EmissionTuning.DEFAULT,
@@ -1253,6 +1329,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         tractors.useDesignations(TractorDesignations.of(knowledge, targetDesignations, targetSolutions, lockRegistry));
         LauncherSystem launchers = new LauncherSystem(
                 registry, allocation, projectileRegistry, ships.state(), automationActors);
+        launchers.useFireGate(hullFieldSystem);
         // Issue #132: a placed magazine block authors an unassociated component through discovery
         // (no BlockSample-scoped rule can name a real launcher's ComponentKey); this is how a
         // magazine's launcher gets assigned, exactly as ShieldSystem listens for placed emitters.
@@ -1263,6 +1340,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), shields.fieldLookup(), worldBlockImpact);
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
+        pointDefense.useFireGate(hullFieldSystem);
         pointDefense.useInterference(interference);
         // ProjectileSystem implements ShipLifecycleListener, and onLifecycleTransition is the only
         // thing that removes a retired ship's already-launched munitions (ADR-0036 Decision 5).
@@ -1374,7 +1452,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new ShieldEnabledHandler(shieldPower));
+        // ADR-0148: raising shields during camouflage or a cloak starts a controlled decloak instead.
+        stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
+        dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -1573,6 +1653,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 ship -> Optional.ofNullable(lumen).map(computer -> computer.computers()
                                         .statusOf(ship))));
         BridgeStationBridge.installAutomationViews(ship -> automationProjector.view(ship, ships.tick()));
+        // ADR-0148: a Defense Console's seat is shown its own ship's hull field report.
+        dev.voidcraft.domain.hullfield.HullFieldSystem defenseFields = hullFields;
+        BridgeStationBridge.installDefenseViews(ship -> defenseFields == null ? Optional.empty()
+                : defenseFields.report(ship));
         automationBooks = automationBook;
         automationEngines = automationRules;
         BridgeStationBridge.install(stationGateway, bridgeStatus);
@@ -2036,6 +2120,30 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         }
         automationPersister = automationSaves;
+        // ADR-0148 D10: each ship's hull fields, staged until she is live; a file that cannot be read is set aside and
+        // that ship trusts none of its fields (they remove themselves) and seals its durable breaches again.
+        Path hullFieldDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("hull-fields");
+        dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldSaves =
+                new dev.voidcraft.persistence.hullfield.HullFieldPersister(hullFieldDirectory,
+                        new dev.voidcraft.persistence.hullfield.HullFieldFileCodec());
+        dev.voidcraft.domain.hullfield.HullFieldSystem loadingFields = hullFields;
+        if (loadingFields != null) {
+            try {
+                int loaded = hullFieldSaves.loadAll(loadingFields::install, loadingFields::storedStateLost,
+                        (file, failure) -> LOGGER.error("Voidcraft hull field file {} in {} could not be read; it was"
+                                + " set aside, that ship's breach fields will remove themselves and its durable"
+                                + " breaches are sealed again", file, hullFieldDirectory, failure));
+                if (loaded > 0) {
+                    LOGGER.info("Voidcraft hull fields: {} ship(s) read from {}", loaded, hullFieldDirectory);
+                }
+            } catch (RuntimeException unreadableDirectory) {
+                LOGGER.error("Voidcraft hull field state in {} could not be listed; files were left in place",
+                        hullFieldDirectory, unreadableDirectory);
+            }
+        }
+        hullFieldPersister = hullFieldSaves;
         runtime = new RuntimeState(
                 server, ships, registry, shields, shieldDriver, propulsion, flight, discovery,
                 tickDriver, persistence, shieldPersister, power, powerDriver, powerPersister,
@@ -2320,6 +2428,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,
                     ship -> automationProjector.view(ship, ships.tick()));
+            // ADR-0148: hull fields, for `defense` and `inspect defense`.
+            if (hullFields != null && hullFieldReplication != null) {
+                devContext.attachDefense(hullFields, hullFieldReplication);
+            }
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -2499,8 +2611,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.shields().bindActiveFrames(
                 active.ships().directory(), active.ships().state(), active.ships().tick());
         active.damageDriver().begin(active.ships().tick());
+        dev.voidcraft.domain.hullfield.ExteriorShellService exteriorScans = hullShells;
+        if (exteriorScans != null) {
+            // ADR-0148 D2: the bounded exterior scans of hulls carrying an emitter, within their section budget.
+            exteriorScans.tick(active.ships().tick());
+        }
+        dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
+            if (demandingFields != null) {
+                // P3, before P5: hull field emitters and cloaking devices reserve this tick's watts (ADR-0148).
+                demandingFields.declareDemand(ship, active.ships().tick());
+            }
             active.weapons().declareDemand(ship, active.ships().tick());
             // P3, before P5: life support reserves its watts so the allocation solve decides
             // whether they arrive. Declaring after the solve would read last tick's answer.
@@ -2566,6 +2688,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (lifeSupportHook != null) {
             lifeSupportHook.tick(server);
         }
+        // ADR-0148, every server tick ahead of the slow-motion gate: who is aboard follows players at full speed, and a
+        // cloaked ship's crew must never lose sight of her because the simulation is slowed.
+        dev.voidcraft.bootstrap.defense.HullFieldReplicationHook defenseReplication = hullFieldReplication;
+        if (defenseReplication != null) {
+            defenseReplication.tick(server.getTickCount());
+        }
         // Issue #37, ADR-0025 D6: every player in voidcraft:space is sent the sky they are owed,
         // from the positions the server holds. Every server tick, like crew gravity: a sky
         // follows the player, not the slow-motion gate.
@@ -2591,6 +2719,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 glow.project(ship, thermal, active.powerDriver().published(ship.ship()));
             }
             active.shieldDriver().step(ship, active.ships().tick());
+            dev.voidcraft.domain.hullfield.HullFieldSystem steppingFields = hullFields;
+            if (steppingFields != null) {
+                // P6, after the shields: charge, heat, breach field timers and the stealth field, against the watts P5
+                // served (ADR-0148).
+                steppingFields.step(ship, active.ships().tick());
+            }
             active.weapons().solve(ship, active.ships().tick());
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
             // of the ship against the watts life support actually received.
@@ -2680,6 +2814,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // P8, after the commit: a breach reaches the mirror on the tick it was blown rather than
         // the next one, so P4 publishes a vented room one tick sooner.
         active.atmosphereDriver().applyCommittedMutations(active.ships().tick());
+        dev.voidcraft.domain.hullfield.HullFieldSystem committingFields = hullFields;
+        if (committingFields != null) {
+            // P8, after the damage commit told it every hull block destroyed and atmosphere minted the breaches: holes
+            // become breach fields, and field blocks are written through the Ship API within their budget (ADR-0148).
+            committingFields.commit(active.ships().tick());
+        }
         active.tickDriver().commitOwnership(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
@@ -2713,6 +2853,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
         if (crew != null && crewSaves != null) {
             crewSaves.saveDirty(crew.crew(), active.ships().tick());
+        }
+        dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldSaves = hullFieldPersister;
+        dev.voidcraft.domain.hullfield.HullFieldSystem savedFields = hullFields;
+        if (hullFieldSaves != null && savedFields != null && active.ships().tick().tick() % 20L == 0L) {
+            // ADR-0148 D10: at most once a second, every ship whose hull fields changed, and retired ships deleted.
+            try {
+                hullFieldSaves.save(savedFields.drainDirty(), savedFields.drainRetired());
+                for (String unwritten : hullFieldSaves.drainFailures()) {
+                    LOGGER.error("Voidcraft hull field state of {} could not be saved", unwritten);
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft hull field state could not be saved; it is tried again next change", failure);
+            }
         }
         dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;
@@ -2817,6 +2970,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationBooks = null;
             automationEngines = null;
             automationPersister = null;
+            hullFields = null;
+            hullFieldReplication = null;
+            dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
+            hullShells = null;
+            hullFieldPersister = null;
+            dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -2949,6 +3108,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft automation persistence did not flush during shutdown", failure);
             }
             try {
+                dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldSaves = hullFieldPersister;
+                dev.voidcraft.domain.hullfield.HullFieldSystem flushedFields = hullFields;
+                if (hullFieldSaves != null && flushedFields != null) {
+                    java.util.List<dev.voidcraft.model.hullfield.HullFieldSnapshot> every = new java.util.ArrayList<>();
+                    for (ShipKey ship : flushedFields.ships()) {
+                        flushedFields.snapshot(ship).ifPresent(every::add);
+                    }
+                    hullFieldSaves.save(every, flushedFields.drainRetired());
+                    for (String unwritten : hullFieldSaves.drainFailures()) {
+                        LOGGER.error("Voidcraft hull field state of {} could not be saved at shutdown", unwritten);
+                    }
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft hull field persistence did not flush during shutdown", failure);
+            }
+            try {
                 // Damage must still get its bounded final flush when an unrelated store above is
                 // full or corrupt; otherwise a clean stop can resurrect already-committed work.
                 active.damagePersistence().flush(active.damageDriver().state(), failure ->
@@ -2999,6 +3174,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationBooks = null;
             automationEngines = null;
             automationPersister = null;
+            hullFields = null;
+            hullFieldReplication = null;
+            dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
+            hullShells = null;
+            hullFieldPersister = null;
+            dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -3147,4 +3328,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ShipCombatStatusSystem combatStatus,
             CombatStatusPersister combatStatusPersister) {
     }
+
+    private void arrivedForHullFields(net.minecraft.server.level.ServerPlayer player) {
+        dev.voidcraft.bootstrap.defense.HullFieldReplicationHook defense = hullFieldReplication;
+        if (defense == null) {
+            return;
+        }
+        try {
+            defense.onArrived(player);
+        } catch (RuntimeException failure) {
+            LOGGER.error("ADR-0148: could not tell {} which ships are hidden", player.getGameProfile().getName(),
+                    failure);
+        }
+    }
+
 }

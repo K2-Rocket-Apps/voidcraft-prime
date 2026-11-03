@@ -639,6 +639,36 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The active ship whose seat a player rides, for ADR-0148's occupancy: a seat is certain, whatever the player's
+     * body overlaps.
+     *
+     * @param player the player
+     * @return the ship's key, empty when the player rides no seat on an active ship
+     */
+    public Optional<ShipKey> shipMountedBy(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
+        if (mounted == null) {
+            return Optional.empty();
+        }
+        VsShipRecord managed = byEngineId.get(mounted.getId());
+        return managed == null ? Optional.empty() : Optional.of(managed.handle().ship());
+    }
+
+    /**
+     * Whether a block position lies in Valkyrien Skies' shipyard: where every ship's blocks are stored. A breach field
+     * block (ADR-0148) asks this when no live ship owns it, to tell "the ship is still loading" (wait) from "not on a
+     * ship at all" (remove it).
+     *
+     * @param level the level
+     * @param pos the block
+     * @return true in a shipyard chunk
+     */
+    public boolean inShipyard(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        return ValkyrienSkies.api().isChunkInShipyard(level, pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    /**
      * ADR-0107 D6: whether a player's box, moved {@code margin} metres in any of the six world
      * directions, touches a ship's blocks. The server's mirror of the client's weightless contact
      * probe: ship blocks live in the shipyard, so the box is taken into each nearby ship's frame (the

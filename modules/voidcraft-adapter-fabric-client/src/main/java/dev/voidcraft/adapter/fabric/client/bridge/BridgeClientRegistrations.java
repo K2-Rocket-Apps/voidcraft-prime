@@ -51,6 +51,9 @@ public final class BridgeClientRegistrations {
                 BridgeRegistrations.viewscreenConsoleBlockEntityType(), context -> new BridgeMonitorRenderer());
         BlockEntityRendererRegistry.register(
                 BridgeRegistrations.operationsStationBlockEntityType(), context -> new BridgeMonitorRenderer());
+        // ADR-0148: the Defense Console's face is a live monitor like every other bridge console's.
+        BlockEntityRendererRegistry.register(
+                BridgeRegistrations.defenseConsoleBlockEntityType(), context -> new BridgeMonitorRenderer());
         // The Master Systems Display's hologram (ADR-0084): its shaders load with every other core
         // shader, and the ship it keeps on the GPU between openings is released when the client leaves.
         HologramShaders.register();

@@ -970,6 +970,34 @@ A walkthrough on the Endeavour (`ship spawn endeavour`):
 
 `scripts/automation-console-smoke.sh` does steps 1, 3 and 5 on a dedicated server and across a restart.
 
+## Hull defense (`defense`, `inspect defense`)
+
+ADR-0148's hull polarization and stealth field, set on one ship as her Defense Console sets them,
+with the suite's server grant in place of a seat at the console ([`hull-defense.md`](hull-defense.md)):
+
+```
+/voidcraftdev defense <ship> polarize on|off
+/voidcraftdev defense <ship> power <1-4>
+/voidcraftdev defense <ship> stealth off|camouflage|cloak
+/voidcraftdev defense <ship> fields clear
+/voidcraftdev defense <ship> strike <section> <energy> [n]
+/voidcraftdev inspect defense <ship>
+```
+
+A refused order says why (`NO_EMITTER`, `NO_DEVICE`, `MODE_EXCLUSIVE`, `IN_RECOVERY`, `INVALID_VALUE`, ...). Breach
+containment has no switch: it is up whenever the ship has power. `fields clear` collapses every breach field of the ship
+and removes its blocks, and they do not re-form; the holes stay open. `strike` sets off one blast just outside the
+n-th of a section's outermost exterior cells (through the damage engine, as `damage inject` does), so a script can hit
+her plating without knowing her coordinates.
+
+`inspect defense` prints, in order: the ship's settings, power demand and served, and how many exterior cells her shell
+scan found; each section's state, charge against capacity, restoration a tick, whether it is paused after a hit, and how
+many of its exterior cells are covered; each emitter and cloaking device (class, working, heat, tripped, watts); each
+breach field (phase, cells, integrity, its emitter, recovery countdown, last fault); the stealth field (mode, phase,
+progress, engine load, stability, concealment, the devices' rating, whether weapons are locked, last fault); how many
+field blocks were written and how many unowned ones removed; and for every player online whether the server counts them
+aboard (by seat or by room) and whether her exterior is hidden from them.
+
 ## Crew work (`crew`, `inspect crew`)
 
 ADR-0112's shared crew framework is how crew without a player behind them are given work. Today that means the

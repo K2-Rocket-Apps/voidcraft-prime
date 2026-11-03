@@ -58,6 +58,8 @@ public final class ProductionSealCatalog {
         catalog.register(AtmosphereTypes.ATMOSPHERE_VENT, CellState.VENT);
         catalog.register(AtmosphereTypes.PRESSURE_DOOR, CellState.DOOR_CLOSED);
         catalog.register(AtmosphereTypes.BLAST_DOOR, BLAST_DOOR_CLOSED);
+        // ADR-0148: an emergency breach field seals its cell like plating, but the breach behind it stays a breach.
+        catalog.registerBreachSeal(new BlockTypeId("voidcraft", "breach_field"));
         registerPermeableFittings(catalog);
         return catalog;
     }

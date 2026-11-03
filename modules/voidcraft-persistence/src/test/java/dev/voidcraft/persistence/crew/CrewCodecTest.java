@@ -55,7 +55,9 @@ class CrewCodecTest {
             // to LEGACY handling; the versioned reader must not consume their following task bytes.
             // ADR-0147 appends CommandDomain.AUTOMATION and adds the AutomationEditPayload variant: both additive
             // (no old file names either), so only this pin moved.
-            "f29daa980e8514089ff77ae6a019f9e4bbb98294a8ecaec707ba7fdb6bd69a9c";
+            // ADR-0148 appends CommandDomain.DEFENSE and adds the four Defense payload variants: additive in the
+            // same way (variants and constants are written by name, and no old file names them).
+            "86bcf0f7c5c349ffeda4ab86cd0434d19c9808a4981f9aedab36bb5332d3aa67";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

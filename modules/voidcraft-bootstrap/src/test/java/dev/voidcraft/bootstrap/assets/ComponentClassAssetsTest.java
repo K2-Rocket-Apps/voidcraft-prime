@@ -84,7 +84,8 @@ class ComponentClassAssetsTest {
     /** The Fabric id classes that declare a class variant. */
     private static final List<Class<?>> ID_CLASSES = List.of(WeaponIds.class, LauncherIds.class,
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
-            AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class);
+            AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class,
+            dev.voidcraft.adapter.fabric.defense.DefenseIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -107,6 +108,10 @@ class ComponentClassAssetsTest {
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
+        families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
+                dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
+        families.put(dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE_BLOCK,
+                dev.voidcraft.domain.hullfield.CloakingDeviceTypes.GRADES);
         return families;
     }
 
@@ -135,8 +140,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(36, expectedVariants.size(),
-                "seventeen families in two classes, spinal mounts and gravity generators in one");
+        assertEquals(40, expectedVariants.size(),
+                "nineteen families in two classes, spinal mounts and gravity generators in one");
     }
 
     @Test
@@ -154,6 +159,7 @@ class ComponentClassAssetsTest {
         PointDefenseDiscoveryRules.registerInto(discovery);
         GravityGeneratorDiscoveryRules.registerInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
         MaterialCatalog materials = ProductionMaterialCatalog.create();
         for (Map.Entry<BlockTypeId, Set<ComponentGrade>> family : FAMILIES.entrySet()) {
             BlockTypeId standard = family.getKey();

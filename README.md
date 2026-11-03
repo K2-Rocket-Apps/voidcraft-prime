@@ -23,19 +23,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-02. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-03. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
-| ADR files | 152, numbered through 0147. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,583 production and 1,279 test-source |
-| Test classes (files containing `@Test`) | 1,159 |
-| Block definitions with blockstates | 107. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 29 |
-| Directories under `verification/` | 122 |
-| Scripts under `scripts/` | 95 |
+| ADR files | 153, numbered through 0148. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 2,647 production and 1,293 test-source |
+| Test classes (files containing `@Test`) | 1,173 |
+| Block definitions with blockstates | 115. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 34 |
+| Directories under `verification/` | 123 |
+| Scripts under `scripts/` | 100 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -57,6 +57,7 @@ Snapshot counts as of 2026-11-02. They drift, so refresh them when work moves th
 | Damage control: fires/hazards, physical repair, emergency cabling | Implemented. Combat-created repair fails closed as `PROTECTION_UNCONFIGURED` until damage carries an attacker identity | ADR-0036/0038 |
 | Sensors, per-observer knowledge, locks, EWAR, jamming, decoys | Implemented | ADR-0031/0039/0040/0041; `scripts/block-built-sensor-smoke.sh` |
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
+| Hull defense: hull polarization, emergency breach fields, active camouflage, full cloaking, the Defense Console | Implemented and fitted on the Endeavour and the Strake. Polarization takes damage after shields and before blocks, and resists tractors; breach fields seal holes whenever she has power, until shot down; under camouflage outsiders see a moving ghost, under the cloak nothing, while the server decides who is aboard and sees her. Hidden on vanilla, Sodium and Sodium with Iris (shaders off); a modified client could still draw her | ADR-0148; [`docs/hull-defense.md`](docs/hull-defense.md); `verification/hull-defense/capture.sh`, `scripts/hull-defense-multiplayer-smoke.sh`, `scripts/hull-defense-server-perf.sh` |
 | Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
@@ -374,13 +375,14 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 29 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
+domain truth type. 34 named `voidcraft:` payload channels are registered today: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
 `hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
-`lumen_request` and `lumen_reply`, the appearance tool's pair `appearance_request` and `appearance_chunk`, and the Automation
-Console's pair `automation_edit` and `automation_view`.
+`lumen_request` and `lumen_reply`, the appearance tool's pair `appearance_request` and `appearance_chunk`, the Automation
+Console's pair `automation_edit` and `automation_view`, and hull defense's five: `hull_field_state`, `hull_field_event`,
+`stealth_list`, `ship_occupancy` and `defense_view`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their

@@ -142,10 +142,19 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     // -----------------------------------------------------------------
 
     /**
-     * Installs the line of fire. Without one every engage is refused {@code NO_HULL_ON_LINE}: a
-     * system that cannot see the world grabs nothing.
+     * Installs ADR-0148's tractor resistance: a polarized target hull takes a share of every beam's force off.
+     * Without it no hull resists.
      *
-     * @param line the line of fire
+     * @param port the hull field system
+     */
+    public void useResistance(TractorResistancePort port) {
+        this.resistance = Objects.requireNonNull(port, "port");
+    }
+
+    /**
+     * Installs the line-of-fire check.
+     *
+     * @param line the check
      */
     public void useLineOfFire(TractorLineOfFire line) {
         this.lineOfFire = Optional.of(Objects.requireNonNull(line, "line"));
@@ -848,6 +857,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 ? 0.0
                 : (double) record.health().current() / record.health().maximum();
         double cap = TractorSpringMath.forceCap(tuning, strength, served, health, length, link.ticksSolved + 1);
+        // ADR-0148: a polarized target hull takes a share of the force off, never all of it, and pays for it.
+        double resisted = link.attachmentCell == null ? 0.0
+                : Math.max(0.0, Math.min(0.9, resistance.resistance(link.target.ship(), link.attachmentCell)));
+        cap *= 1.0 - resisted;
         TractorSpringMath.Result result;
         if (link.mode == TractorMode.TOW) {
             result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
@@ -867,6 +880,11 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
         // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
         link.loadIntegral = result.loadIntegral();
+        if (resisted > 0.0) {
+            // The force the hull took off this tick: what the beam would have pulled with the share restored.
+            resistance.resisted(link.target.ship(), link.attachmentCell,
+                    result.force().length() * resisted / (1.0 - resisted));
+        }
         double effectiveCap = Math.min(cap, TractorSpringMath.accelerationCap(
                 behaviour, source.mass().massKg(), target.mass().massKg()));
         link.strain = TractorSpringMath.strainStep(link.strain, result.overload(effectiveCap), behaviour);
@@ -1777,6 +1795,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /** One latched link. */
+    private TractorResistancePort resistance = TractorResistancePort.NONE;
+
     private static final class Link {
         final long id;
         final EmitterId emitterId;

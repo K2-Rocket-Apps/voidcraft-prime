@@ -487,8 +487,9 @@ public final class DamagePipeline {
             geometryClipped = !direction.equals(ModelVector.ZERO)
                     && hit.maxTravelCells() > scanLimit;
         }
+        // ADR-0148: a hull field takes its planned share after the shield and before the blocks.
         EnergyAccount shield = EnergyAccount.afterShield(
-                hit.energy(), hit.shieldAbsorbCap(), hit.bypassPermille());
+                hit.energy(), hit.shieldAbsorbCap(), hit.bypassPermille()).withField(hit.fieldAbsorbCap());
         if (shield.residual() == 0) {
             return DamageResult.of(emptyPlan(hit, shield));
         }
@@ -517,7 +518,10 @@ public final class DamagePipeline {
                 return DamageResult.unavailable(sample.fault().orElseThrow());
             }
             BlockSample occupied = sample.orElseThrow();
-            if (!occupied.solid() || occupied.type().equals(BlockTypeId.AIR)) {
+            if (!occupied.solid() || occupied.type().equals(BlockTypeId.AIR)
+                    || catalog.passesThrough(occupied.type())) {
+                // ADR-0148: a breach field's cells are the hole they seal. What the field took was
+                // already taken from its own integrity (the hit's field cap); the rest goes on.
                 continue;
             }
             MaterialProfile profile = catalog.profileOf(occupied.type());

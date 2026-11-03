@@ -104,6 +104,7 @@ public final class DevCommands {
                 .then(tractorCommands())
                 .then(engageCommands())
                 .then(automationCommands())
+                .then(defenseCommands())
                 .then(crewCommands())
                 .then(statusCommands())
                 .then(doorCommands())
@@ -330,7 +331,8 @@ public final class DevCommands {
                 .then(inspectNode("tractor"))
                 .then(inspectNode("combat"))
                 .then(inspectNode("crew"))
-                .then(inspectNode("automation"));
+                .then(inspectNode("automation"))
+                .then(inspectNode("defense"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -531,6 +533,27 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code defense <ship> <verb> [arguments]} (ADR-0148): one ship's hull polarization and stealth
+     * field, set as her Defense Console sets them; {@code inspect defense <ship>} shows all of it.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> defenseCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.defense(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("polarize").suggest("power")
+                                .suggest("stealth").suggest("strike").suggest("fields").buildFuture())
+                        .then(argumentsArg);
+        return Commands.literal("defense").then(shipArgument("ship", verbArg));
     }
 
     /**

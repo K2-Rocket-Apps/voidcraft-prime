@@ -352,6 +352,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                     ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
             case OVERHEATED -> FireRefusal.OVERHEATED;
             case OWN_HULL_IN_LINE -> FireRefusal.OWN_HULL_IN_LINE;
+            case CLOAKED -> FireRefusal.CLOAKED;
+            case STEALTH_RECOVERY -> FireRefusal.STEALTH_RECOVERY;
         };
     }
 
@@ -371,6 +373,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             case MUNITION_UNSUPPORTED -> FireRefusal.REJECTED;
             // Issue #239: the tube was not served its launch power.
             case UNPOWERED -> FireRefusal.NO_POWER;
+            case CLOAKED -> FireRefusal.CLOAKED;
+            case STEALTH_RECOVERY -> FireRefusal.STEALTH_RECOVERY;
         };
     }
 

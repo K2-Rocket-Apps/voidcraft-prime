@@ -474,6 +474,11 @@ public final class TacticalConsolePresentation {
                     ConsoleText.of("voidcraft.tactical.status.overheated"), ConsoleState.CRITICAL);
             case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC, OWN_HULL_IN_LINE -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
+            // ADR-0148: held by the ship's own stealth field.
+            case CLOAKED -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.cloaked"), ConsoleState.WARNING);
+            case STEALTH_RECOVERY -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.stealth_recovery"), ConsoleState.STALE);
         };
     }
 
@@ -533,6 +538,10 @@ public final class TacticalConsolePresentation {
                             : "voidcraft.tactical.status.magazine_offline"), ConsoleState.CRITICAL);
             case OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
+            case CLOAKED -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.cloaked"), ConsoleState.WARNING);
+            case STEALTH_RECOVERY -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.stealth_recovery"), ConsoleState.STALE);
         };
     }
 

@@ -935,6 +935,8 @@ public final class WeaponBankPlanner {
                         case WEAPON_UNKNOWN -> FireRefusal.MOUNT_UNAVAILABLE;
                         case OUT_OF_ARC -> FireRefusal.OUT_OF_ARC;
                         case OWN_HULL_IN_LINE -> FireRefusal.OWN_HULL_IN_LINE;
+                        case CLOAKED -> FireRefusal.CLOAKED;
+                        case STEALTH_RECOVERY -> FireRefusal.STEALTH_RECOVERY;
                     });
         }
         return new Candidate(record.key(), FireMount.WEAPON, slot, bank, record.placement().cell().centreInModel(),

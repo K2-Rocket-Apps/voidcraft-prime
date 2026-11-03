@@ -193,6 +193,10 @@ class PointDefenseModeHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE_ALL));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.AUTOMATION_REQUEST_EDIT));
+        // ADR-0148's four Defense kinds: this suite submits none.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_STEALTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,

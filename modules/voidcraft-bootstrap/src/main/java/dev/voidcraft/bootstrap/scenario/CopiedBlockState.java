@@ -26,7 +26,8 @@ import java.util.Set;
  *
  * <p>The names are the properties' names in the block classes that declare them
  * ({@code PowerBreakerBlock.OPEN}, {@code AtmosphereDoorBlock.OPEN}, {@code ReactorCoreBlock.HEAT},
- * {@code PowerConduitBlock.LOAD}, {@code BridgeStationBlock.ALERT_LEVEL}), each documented there as a projection.
+ * {@code PowerConduitBlock.LOAD}, {@code BridgeStationBlock.ALERT_LEVEL}, {@code BreachFieldBlock.PHASE}), each
+ * documented there as a projection.
  * {@code CopiedBlockStateTest} reads the static {@code Property} fields of every Voidcraft {@code Block} class and
  * fails when one declares a property this class has not classified, so a new block cannot be copied by accident. A
  * property a block adds inline, with no static field to name it, is invisible to that test and has to be classified
@@ -38,7 +39,7 @@ final class CopiedBlockState {
     static final String VOIDCRAFT = "voidcraft";
 
     /** The properties of Voidcraft blocks that only present runtime state; never carried. */
-    static final Set<String> RUNTIME_PROJECTIONS = Set.of("open", "heat", "load", "alert_level");
+    static final Set<String> RUNTIME_PROJECTIONS = Set.of("open", "heat", "load", "alert_level", "phase");
 
     /**
      * The configuration a Voidcraft block may carry besides its facing: set by a builder (the pilot's chair) and read
@@ -47,6 +48,20 @@ final class CopiedBlockState {
     static final Set<String> CONFIGURATION = Set.of("flight_style", "flight_comparison");
 
     private CopiedBlockState() {
+    }
+
+    /**
+     * Whether a block is never copied at all, so its cell is empty in the copy.
+     *
+     * <p>An emergency breach field (ADR-0148) is energy the source ship's field system holds over a hole, not
+     * something anybody built: a copy gets the hole, never the field, so a field can never be duplicated by copying
+     * the ship it seals.
+     *
+     * @param type the block
+     * @return true for blocks a copy leaves out
+     */
+    static boolean notCopied(BlockTypeId type) {
+        return dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK.equals(type);
     }
 
     /**

@@ -1,0 +1,16 @@
+[03:40:19] [main/INFO] (voidcraft/combat-tick-probe) COMBATTICK probe installed
+[03:40:47] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=warmup ticks=414 meanms=3.750 p50ms=1.959 p95ms=11.210 p99ms=39.198 maxms=212.201 over1000ms=0
+[03:40:59] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=183 meanms=52.230 p50ms=17.320 p95ms=226.581 p99ms=636.593 maxms=826.297 over1000ms=0
+[03:41:44] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=settle ticks=900 meanms=11.125 p50ms=10.012 p95ms=19.117 p99ms=27.287 maxms=38.749 over1000ms=0
+[03:42:29] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=baseline ticks=900 meanms=9.536 p50ms=9.027 p95ms=12.479 p99ms=15.261 maxms=25.796 over1000ms=0
+[03:42:42] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=polarizing ticks=268 meanms=9.838 p50ms=9.280 p95ms=12.761 p99ms=16.017 maxms=18.858 over1000ms=0
+[03:43:27] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=polarized ticks=900 meanms=8.740 p50ms=8.362 p95ms=11.005 p99ms=11.863 maxms=18.956 over1000ms=0
+[03:43:57] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fire ticks=592 meanms=16.778 p50ms=15.526 p95ms=26.343 p99ms=35.778 maxms=68.217 over1000ms=0
+[03:44:27] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=breach ticks=601 meanms=15.193 p50ms=14.124 p95ms=22.656 p99ms=27.677 maxms=57.011 over1000ms=0
+[03:45:12] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fields ticks=904 meanms=10.708 p50ms=10.245 p95ms=13.765 p99ms=17.069 maxms=76.222 over1000ms=0
+[03:45:57] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=camouflage ticks=904 meanms=11.664 p50ms=10.635 p95ms=14.328 p99ms=17.822 maxms=511.013 over1000ms=0
+[03:46:54] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=cloaked ticks=1131 meanms=10.415 p50ms=9.839 p95ms=13.554 p99ms=16.871 maxms=61.404 over1000ms=0
+[03:47:10] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=cloak-fly ticks=328 meanms=12.694 p50ms=11.687 p95ms=18.096 p99ms=22.092 maxms=61.831 over1000ms=0
+[03:47:29] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=decloak ticks=375 meanms=12.573 p50ms=11.684 p95ms=16.181 p99ms=27.199 maxms=63.912 over1000ms=0
+[03:47:30] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=despawn ticks=20 meanms=30.088 p50ms=16.385 p95ms=78.712 p99ms=87.494 maxms=87.494 over1000ms=0
+[03:47:33] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK whole-run ticks=8481 meanms=11.963 p50ms=10.322 p95ms=18.613 p99ms=31.417 maxms=826.297 over1000ms=0

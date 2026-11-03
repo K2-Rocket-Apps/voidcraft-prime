@@ -11,12 +11,16 @@ package dev.voidcraft.model.sensor;
  * @param reactorOutputPermille reactor output as a fraction of its rating, 0 to 1000
  * @param speedPermille speed as a fraction of the drive's rated speed, 0 to 1000
  * @param activeSensorPermille how hard the ship's own sensors are illuminating, 0 to 1000
+ * @param polarizedPermille how energised its polarized hull is, 0 to 1000 (ADR-0148)
+ * @param recentFirePermille how recently and loudly it fired, 0 to 1000 (ADR-0148)
  */
 public record EmissionProfile(
         boolean shieldsRaised,
         int reactorOutputPermille,
         int speedPermille,
-        int activeSensorPermille) {
+        int activeSensorPermille,
+        int polarizedPermille,
+        int recentFirePermille) {
 
     /** A hull that is doing nothing a sensor can hear. */
     public static final EmissionProfile SILENT = new EmissionProfile(false, 0, 0, 0);
@@ -25,6 +29,21 @@ public record EmissionProfile(
         requirePermille(reactorOutputPermille, "reactorOutputPermille");
         requirePermille(speedPermille, "speedPermille");
         requirePermille(activeSensorPermille, "activeSensorPermille");
+        requirePermille(polarizedPermille, "polarizedPermille");
+        requirePermille(recentFirePermille, "recentFirePermille");
+    }
+
+    /**
+     * A profile with no hull field activity (ADR-0148): the four terms every profile had before.
+     *
+     * @param shieldsRaised whether any shield region is up
+     * @param reactorOutputPermille reactor output as a fraction of its rating
+     * @param speedPermille speed as a fraction of the drive's rated speed
+     * @param activeSensorPermille how hard the ship's own sensors are illuminating
+     */
+    public EmissionProfile(boolean shieldsRaised, int reactorOutputPermille, int speedPermille,
+            int activeSensorPermille) {
+        this(shieldsRaised, reactorOutputPermille, speedPermille, activeSensorPermille, 0, 0);
     }
 
     private static void requirePermille(int value, String name) {

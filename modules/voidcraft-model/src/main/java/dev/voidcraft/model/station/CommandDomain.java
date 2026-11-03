@@ -55,5 +55,12 @@ public enum CommandDomain {
      * The ship's automation rules and switches (ADR-0147): only the Automation Console's role holds it. Appended last,
      * because a domain's ordinal is written to the wire and to saved knowledge.
      */
-    AUTOMATION
+    AUTOMATION,
+
+    /**
+     * The ship's hull fields (ADR-0148): polarization, breach containment, camouflage and the cloak. Only the Defense
+     * console's role and the single seat of a one-seat ship hold it. Appended last, because a domain's ordinal is
+     * written to the wire and to saved knowledge.
+     */
+    DEFENSE
 }

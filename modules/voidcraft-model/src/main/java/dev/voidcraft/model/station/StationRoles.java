@@ -65,6 +65,13 @@ public final class StationRoles {
      */
     public static final StationRole AUTOMATION = new StationRole("voidcraft", "automation");
 
+    /**
+     * The Defense console (ADR-0148): the ship's hull polarization, breach containment, camouflage and cloak. It
+     * holds {@link CommandDomain#DEFENSE} and {@link CommandDomain#VIEWSCREEN} and nothing that flies, fires or
+     * raises the shields.
+     */
+    public static final StationRole DEFENSE = new StationRole("voidcraft", "defense");
+
     private StationRoles() {
     }
 
@@ -72,10 +79,11 @@ public final class StationRoles {
      * The built-in roles, in bridge order.
      *
      * @return the six roles Issue #18 ships, the viewer's console ADR-0078 adds, Operations (ADR-0119), the
-     *     single-seat Conn (ADR-0130), the Computer Station (ADR-0136) and the Automation Console (ADR-0147)
+     *     single-seat Conn (ADR-0130), the Computer Station (ADR-0136), the Automation Console (ADR-0147) and the
+     *     Defense console (ADR-0148)
      */
     public static List<StationRole> builtIn() {
         return List.of(CAPTAIN, HELM, TACTICAL, ENGINEERING, SCIENCE, DAMAGE_CONTROL, VIEWSCREEN, OPERATIONS, CONN,
-                COMPUTER, AUTOMATION);
+                COMPUTER, AUTOMATION, DEFENSE);
     }
 }

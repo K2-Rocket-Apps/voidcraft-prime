@@ -67,5 +67,9 @@ public enum FireRefusal {
      * the target's hull reaching toward it (ADR-0095). Across a 523 m hull the strips on her far side bear on
      * a ship off her beam and could never reach it; they no longer fire into empty space.
      */
-    OUT_OF_RANGE
+    OUT_OF_RANGE,
+    /** The ship is under a full cloak, or one is coming up (ADR-0148): a cloaked ship cannot fire. */
+    CLOAKED,
+    /** A stealth field has just dropped; weapons come back when the hull has settled (ADR-0148). */
+    STEALTH_RECOVERY
 }

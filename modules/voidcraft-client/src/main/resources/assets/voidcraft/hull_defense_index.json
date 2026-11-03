@@ -1,0 +1,9 @@
+{
+  "generated": {
+    "models/block/defense_console.json": "6efa4945e2de6e018ddf4cb97ab57dba41b8cf94226907fd3ca43c234997d54b",
+    "models/block/defense_console_alert_1.json": "f63e288c502e75652d42fdda2093e8d9be1c688716a1cb97f30378a2fcfdfb7c",
+    "models/block/defense_console_alert_2.json": "710f4d320a9f2413fcf38ae026bdf36a4b871f6bcc417d3b1584edaad11311e0",
+    "models/block/defense_console_alert_3.json": "c037d08eac2124f898466ba82db97a42ff28ee6a873e10342f8d1380b0ae5410",
+    "models/item/defense_console.json": "6efa4945e2de6e018ddf4cb97ab57dba41b8cf94226907fd3ca43c234997d54b"
+  }
+}

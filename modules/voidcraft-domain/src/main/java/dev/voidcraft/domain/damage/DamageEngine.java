@@ -18,6 +18,7 @@ import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
@@ -70,6 +71,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final ComponentRegistry components;
     private final ShieldSystem shields;
     private final ShieldPowerSystem shieldPower;
+    private Optional<dev.voidcraft.domain.hullfield.HullFieldSystem> hullFields = Optional.empty();
     private final MaterialCatalog materials;
     private final dev.voidcraft.model.damage.DamageConfig damageConfig;
     private final ProtectionPolicy protection;
@@ -136,6 +138,17 @@ public final class DamageEngine implements ShipLifecycleListener {
      */
     public long mintRequestSequence(ShipHandle ship) {
         return state.mintRequestSequence(Objects.requireNonNull(ship, "ship").ship());
+    }
+
+    /**
+     * Composes ADR-0148's hull fields: a hit's share is planned after the shield's and applied inside the same
+     * transaction, so a polarized hull section or a breach field takes energy after the shield and before the
+     * blocks, and rolls back with everything else when the transaction fails.
+     *
+     * @param fields the hull field system
+     */
+    public void useHullFields(dev.voidcraft.domain.hullfield.HullFieldSystem fields) {
+        this.hullFields = Optional.of(Objects.requireNonNull(fields, "fields"));
     }
 
     /**
@@ -464,6 +477,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             long shieldFailuresBefore = shieldFeedbackFailureCount();
             ShieldSystem.HitTransaction hitTransaction = null;
             ShieldPowerSystem.ImpactTransaction impactTransaction = null;
+            dev.voidcraft.domain.hullfield.HullFieldSystem.ImpactTransaction fieldTransaction = null;
             Optional<DamageFault> transactionFault = Optional.empty();
             DamageResult<DamageCommit> committed = null;
             try {
@@ -487,6 +501,15 @@ public final class DamageEngine implements ShipLifecycleListener {
                                 applied.fault().orElseThrow().code(), value.bound().ship()));
                     }
                 }
+                if (transactionFault.isEmpty() && value.fieldImpact().isPresent() && hullFields.isPresent()) {
+                    var applied = hullFields.orElseThrow().applyImpactTransaction(value.fieldImpact().orElseThrow());
+                    if (applied.isPresent()) {
+                        fieldTransaction = applied.orElseThrow();
+                    } else {
+                        transactionFault = Optional.of(
+                                DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, value.bound().ship()));
+                    }
+                }
                 if (transactionFault.isEmpty()) {
                     committed = pipeline.commit(DamageOrigin.SERVER, value.plan(), tick);
                     if (!committed.isAvailable()) {
@@ -494,6 +517,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     }
                 }
             } catch (RuntimeException interrupted) {
+                rollbackFieldTransaction(fieldTransaction);
                 rollbackShieldTransactions(impactTransaction, hitTransaction, interrupted);
                 traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
                         DamageStage.MUTATION_COMMIT);
@@ -501,6 +525,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             }
             if (transactionFault.isPresent()) {
                 try {
+                    rollbackFieldTransaction(fieldTransaction);
                     rollbackShieldTransactions(impactTransaction, hitTransaction, null);
                 } catch (RuntimeException rollbackFailure) {
                     traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
@@ -520,6 +545,9 @@ public final class DamageEngine implements ShipLifecycleListener {
             }
             if (impactTransaction != null) {
                 shieldPower.publishImpactTransaction(impactTransaction);
+            }
+            if (fieldTransaction != null) {
+                hullFields.orElseThrow().publishImpactTransaction(fieldTransaction);
             }
             long pipelineFailuresAfter = pipeline.publicationFailures();
             if (pipelineFailuresAfter > pipelineFailuresBefore) {
@@ -596,6 +624,11 @@ public final class DamageEngine implements ShipLifecycleListener {
                         impact.fault().orElseThrow().code(), value.bound().ship()));
             }
         }
+        if (value.fieldImpact().isPresent() && hullFields.isPresent()
+                && !hullFields.orElseThrow().validateImpact(value.fieldImpact().orElseThrow())) {
+            // The section or field changed since the plan: resolve the hit again next tick.
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, value.bound().ship()));
+        }
         return Optional.empty();
     }
 
@@ -617,6 +650,12 @@ public final class DamageEngine implements ShipLifecycleListener {
                 shields.publicationFailures(),
                 saturatingAdd(
                         shieldPower.publicationFailures(), shieldPower.effectHookFailures()));
+    }
+
+    private void rollbackFieldTransaction(dev.voidcraft.domain.hullfield.HullFieldSystem.ImpactTransaction field) {
+        if (field != null && hullFields.isPresent()) {
+            hullFields.orElseThrow().rollbackImpactTransaction(field);
+        }
     }
 
     private void rollbackShieldTransactions(
@@ -732,6 +771,14 @@ public final class DamageEngine implements ShipLifecycleListener {
             absorbCap = shieldImpact.orElseThrow().outcome().absorbedEnergy();
             bypassPermille = shieldImpact.orElseThrow().outcome().bypassPermille();
         }
+        // ADR-0148: what got past the shield may meet a polarized hull section or a breach field.
+        Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact = Optional.empty();
+        int fieldCap = 0;
+        if (hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY) {
+            int residual = EnergyAccount.afterShield(queued.request().energy(), absorbCap, bypassPermille).residual();
+            fieldImpact = hullFields.orElseThrow().planImpact(bound.ship(), queued.localImpact(), residual, tick);
+            fieldCap = fieldImpact.map(dev.voidcraft.domain.hullfield.PlannedFieldImpact::absorbed).orElse(0);
+        }
         long attemptSequence = state.nextAttemptSequence(key);
         DamageHit hit = new DamageHit(
                 bound.ship(),
@@ -746,13 +793,14 @@ public final class DamageEngine implements ShipLifecycleListener {
                 queued.request().maxTravelCells(),
                 queued.request().causeRef(),
                 attemptSequence,
-                queued.request().provenance());
+                queued.request().provenance(),
+                fieldCap);
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());
         }
         return DamageResult.of(new Resolved(
-                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact));
+                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact));
     }
 
     private int enqueueSecondaries(Resolved value, DamageCommit committed) {
@@ -1087,7 +1135,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             BoundFrame bound,
             DamagePlan plan,
             Optional<ShieldHitPlan> shieldHit,
-            Optional<PlannedShieldImpact> shieldImpact) {
+            Optional<PlannedShieldImpact> shieldImpact,
+            Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact) {
 
         private Resolved {
             Objects.requireNonNull(queued, "queued");
@@ -1095,6 +1144,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             Objects.requireNonNull(plan, "plan");
             Objects.requireNonNull(shieldHit, "shieldHit");
             Objects.requireNonNull(shieldImpact, "shieldImpact");
+            Objects.requireNonNull(fieldImpact, "fieldImpact");
         }
     }
 }

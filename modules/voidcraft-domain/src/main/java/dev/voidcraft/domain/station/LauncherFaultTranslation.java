@@ -24,6 +24,8 @@ final class LauncherFaultTranslation {
             case LAUNCHER_UNKNOWN, NO_TARGET_FOR_GUIDED_ROUND -> StationFaultCode.TARGET_UNAVAILABLE;
             case ON_COOLDOWN, OVERHEATED, MAGAZINE_EMPTY, UNPOWERED -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case INOPERATIVE, OUT_OF_ARC, MUNITION_UNSUPPORTED -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            // ADR-0148: the precise reason rides the fire-result channel; the pipeline only needs "not now".
+            case CLOAKED, STEALTH_RECOVERY -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };
     }
 }

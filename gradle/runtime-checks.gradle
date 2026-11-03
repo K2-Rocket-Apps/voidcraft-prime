@@ -29,6 +29,11 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
+        // player, skin build times), forwarded by name on the same terms.
+        if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {
+            it.jvmArgs("-Dvoidcraft.defense.renderDiagnostics=true")
+        }
         // ADR-0083 D1: the main viewscreen's hull-camera pass switch, forwarded by name for the same reason
         // and on the same terms. `off` turns the pass off, so a frame-time problem can be put on the
         // viewscreen or cleared of it by comparing two runs; unset, or any other value, leaves it on.

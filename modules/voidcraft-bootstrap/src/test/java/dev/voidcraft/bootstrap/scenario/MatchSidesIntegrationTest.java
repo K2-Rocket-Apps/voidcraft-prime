@@ -81,16 +81,16 @@ class MatchSidesIntegrationTest {
         assertTrue(rig.harness.protection.policy().evaluate(probe(b1, CAROL, a1)).allowed());
         assertEquals(DamageProtectionPolicies.FRIENDLY_FIRE_REASON,
                 rig.harness.protection.policy().evaluate(probe(a1, ALICE, a1)).reason());
-        int enemyBlocks = rig.harness.world.placedBlocks(b1).size();
+        int enemyBlocks = hull(rig, b1);
         blast(rig, b1, ALICE, a1, 0);
-        int afterAlice = rig.harness.world.placedBlocks(b1).size();
+        int afterAlice = hull(rig, b1);
         assertTrue(afterAlice < enemyBlocks,
                 "Alice's blast took blocks off side B: " + enemyBlocks + " -> " + afterAlice);
         blast(rig, b1, CAROL, a1, 1);
-        assertTrue(rig.harness.world.placedBlocks(b1).size() < afterAlice, "and so did Carol's");
-        int ownBlocks = rig.harness.world.placedBlocks(a1).size();
+        assertTrue(hull(rig, b1) < afterAlice, "and so did Carol's");
+        int ownBlocks = hull(rig, a1);
         blast(rig, a1, ALICE, a1, 0);
-        assertEquals(ownBlocks, rig.harness.world.placedBlocks(a1).size(), "friendly fire took nothing");
+        assertEquals(ownBlocks, hull(rig, a1), "friendly fire took nothing");
 
         // Consoles: Bob, of side B, is refused side A's Helm by name; Alice, her crew, is seated at it.
         StationDescriptor helm = rig.harness.stations.stationsOf(a1, StationRoles.HELM).get(0);
@@ -169,5 +169,15 @@ class MatchSidesIntegrationTest {
                 .toList();
         assertFalse(cells.isEmpty(), ship + " has blocks");
         return cells.get(Math.min(cells.size() - 1, cells.size() / 3 + offset * 50));
+    }
+
+    /**
+     * A ship's hull blocks, not counting breach fields (ADR-0148): an emitter seals a blast's hole with field blocks
+     * at once, so the placed-block count alone would not show what the blast took.
+     */
+    private static int hull(MatchRuntimeIntegrationTest.Rig rig, ShipKey ship) {
+        return (int) rig.harness.world.placedBlocks(ship).values().stream()
+                .filter(type -> !dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK.equals(type))
+                .count();
     }
 }

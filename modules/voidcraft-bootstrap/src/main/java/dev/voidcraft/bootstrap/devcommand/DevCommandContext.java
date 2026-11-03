@@ -109,6 +109,8 @@ public final class DevCommandContext {
     private java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
+    private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
     public DevCommandContext(
@@ -307,6 +309,28 @@ public final class DevCommandContext {
         this.automationBook = Objects.requireNonNull(book, "book");
         this.automationRules = Objects.requireNonNull(rules, "rules");
         this.automationViews = Objects.requireNonNull(views, "views");
+    }
+
+    /**
+     * Attaches ADR-0148's hull fields for {@code defense} and {@code inspect defense}.
+     *
+     * @param fields the hull field system
+     * @param replication who is told what, and who the server counts aboard
+     */
+    public void attachDefense(dev.voidcraft.domain.hullfield.HullFieldSystem fields,
+            dev.voidcraft.bootstrap.defense.HullFieldReplicationHook replication) {
+        this.hullFields = Objects.requireNonNull(fields, "fields");
+        this.hullFieldReplication = Objects.requireNonNull(replication, "replication");
+    }
+
+    /** @return the attached hull field system, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.hullfield.HullFieldSystem> hullFields() {
+        return java.util.Optional.ofNullable(hullFields);
+    }
+
+    /** @return the attached hull field replication, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.bootstrap.defense.HullFieldReplicationHook> hullFieldReplication() {
+        return java.util.Optional.ofNullable(hullFieldReplication);
     }
 
     /** @return the attached automation book, if the composition root attached it */

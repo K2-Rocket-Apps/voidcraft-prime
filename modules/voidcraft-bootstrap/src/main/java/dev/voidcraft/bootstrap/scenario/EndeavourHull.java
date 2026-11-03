@@ -117,6 +117,11 @@ public final class EndeavourHull {
      * and Science, facing into the bridge, its operator standing at {@code (-4, 2, 12)}.
      */
     public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-5, 2, 12);
+    /**
+     * The Defense Console (ADR-0148): on the starboard wall between the Automation Console and Science, facing into
+     * the bridge, its operator standing at {@code (-4, 2, 13)}.
+     */
+    public static final BlockCell DEFENSE_CONSOLE = new BlockCell(-5, 2, 13);
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -286,6 +291,19 @@ public final class EndeavourHull {
      */
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
+
+    /**
+     * Her two STANDARD hull field emitters (ADR-0148), set into the keel under the trunk that feeds them, aft and
+     * forward. Each one's 32-block reach covers most of her; together they cover her saucer, her nacelles to their
+     * tails and her nose, and losing one leaves the other holding most of her skin.
+     */
+    public static final List<BlockCell> HULL_FIELD_EMITTERS = List.of(new BlockCell(0, 0, -9), new BlockCell(0, 0, 9));
+
+    /**
+     * Her STANDARD cloaking device (ADR-0148), set into the deck beside the trunk in engineering. It sat in the keel
+     * under the trunk amidships until EndeavourCameraFramingTest found it in the ventral camera's picture.
+     */
+    public static final BlockCell CLOAKING_DEVICE = new BlockCell(-1, 1, -7);
 
     /**
      * How many consoles the bridge and engineering carry, announced after her build: nine before the Lumen
@@ -483,6 +501,7 @@ public final class EndeavourHull {
         ship.set(OPERATIONS, OPERATIONS_CONSOLE, BlockFacing.NORTH);
         ship.set(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
         ship.set(AUTOMATION_CONSOLE, ScenarioHulls.AUTOMATION_CONSOLE, BlockFacing.EAST);
+        ship.set(DEFENSE_CONSOLE, ScenarioHulls.DEFENSE_CONSOLE, BlockFacing.EAST);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -588,6 +607,11 @@ public final class EndeavourHull {
         for (BlockCell generator : GRAVITY_GENERATORS) {
             ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
         }
+        // ADR-0148: the hull field emitters and the cloaking device, fed by the trunk above them.
+        for (BlockCell emitter : HULL_FIELD_EMITTERS) {
+            ship.set(emitter, dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK);
+        }
+        ship.set(CLOAKING_DEVICE, dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE_BLOCK);
         // The nose spine: from the trunk's end into the nose, up inside it behind the screen, and out to the
         // beam turret. It climbed the front wall until the main viewscreen became the wall (ADR-0083).
         ship.set(new BlockCell(0, 1, FRONT + 1), CONDUIT);

@@ -147,8 +147,15 @@ public final class ThrusterPlumeBroadcast {
             if (!ServerPlayNetworking.canSend(player, ThrusterPlumePacket.CHANNEL)) {
                 continue;
             }
+            // ADR-0148: a cloaked or camouflaged ship's plumes are not told to anyone outside her. They are sent her
+            // empty set instead, so a plume they already hold is cut at once rather than left to go stale on an
+            // invisible hull (the set carries no position).
+            boolean hidden = dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.hiddenFrom(payload.shipId(),
+                    player);
             FriendlyByteBuf buf = PacketByteBufs.create();
-            ThrusterPlumePacket.write(buf, payload);
+            ThrusterPlumePacket.write(buf, hidden
+                    ? new ThrusterPlumePacket.Payload(payload.shipId(), payload.modelAnchor(), java.util.List.of())
+                    : payload);
             ServerPlayNetworking.send(player, ThrusterPlumePacket.CHANNEL, buf);
             sent++;
         }

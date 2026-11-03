@@ -437,6 +437,8 @@ public final class TacticalReadinessProjector {
                             : BankHold.COOLING;
                     case OVERHEATED -> BankHold.OVERHEATED;
                     case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC, OWN_HULL_IN_LINE -> BankHold.OFFLINE;
+                    // ADR-0148: held by the ship's own stealth field, not by the mount.
+                    case CLOAKED, STEALTH_RECOVERY -> BankHold.OFFLINE;
                 };
                 hold(hold, row.cooldownSeconds());
             }
@@ -454,6 +456,7 @@ public final class TacticalReadinessProjector {
                     case UNPOWERED -> row.power() == PowerFeed.UNFED ? BankHold.NO_POWER : BankHold.COOLING;
                     case MAGAZINE_EMPTY, LAUNCHER_UNKNOWN -> BankHold.RELOADING;
                     case INOPERATIVE, OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> BankHold.OFFLINE;
+                    case CLOAKED, STEALTH_RECOVERY -> BankHold.OFFLINE;
                 };
                 int wait = hold == BankHold.RELOADING
                         ? row.magazine().map(MagazineReadiness::reloadSeconds).orElse(0)

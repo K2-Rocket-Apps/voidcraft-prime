@@ -36,7 +36,7 @@ class StrakeHullTest {
      * Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes: 10,782 until the Lumen
      * computer fit-out added her computer core and Computer Station (ADR-0136).
      */
-    static final int BLOCKS = 10_785;
+    static final int BLOCKS = 10_786;
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
