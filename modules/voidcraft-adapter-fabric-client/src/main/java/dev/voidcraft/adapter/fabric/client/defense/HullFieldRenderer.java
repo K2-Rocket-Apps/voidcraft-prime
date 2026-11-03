@@ -106,6 +106,7 @@ public final class HullFieldRenderer {
         int cursor;
         boolean[] solid;
         int[] colour;
+        boolean[] sealed;
         List<int[]> emitters;
         String snapshotFor;
     }
@@ -307,6 +308,7 @@ public final class HullFieldRenderer {
                     new BlockCell(box.max().x() + 1, box.max().y() + 1, box.max().z() + 1));
             entry.solid = new boolean[(int) cells];
             entry.colour = new int[(int) cells];
+            entry.sealed = new boolean[(int) cells];
             entry.cursor = 0;
             entry.emitters = emitters;
             entry.snapshotFor = wanted;
@@ -332,7 +334,12 @@ public final class HullFieldRenderer {
             int z = index / (sizeX * sizeY) + region.min().z();
             pos.set(x, y, z);
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
+            if (state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
+                // Shut, as the server's shell counts it: the room behind a sealed hole is not her outside.
+                entry.sealed[index] = true;
+                continue;
+            }
+            if (state.isAir()) {
                 continue;
             }
             if (state.getCollisionShape(level, pos).isEmpty()) {
@@ -346,10 +353,11 @@ public final class HullFieldRenderer {
             return;
         }
         HullSkin.Snapshot snapshot = new HullSkin.Snapshot(region.min().x(), region.min().y(), region.min().z(),
-                sizeX, sizeY, region.max().z() - region.min().z() + 1, entry.solid, entry.colour);
+                sizeX, sizeY, region.max().z() - region.min().z() + 1, entry.solid, entry.colour, entry.sealed);
         List<int[]> forEmitters = entry.emitters;
         entry.solid = null;
         entry.colour = null;
+        entry.sealed = null;
         entry.building = true;
         entry.builtFor = wanted;
         entry.builtTick = tick;

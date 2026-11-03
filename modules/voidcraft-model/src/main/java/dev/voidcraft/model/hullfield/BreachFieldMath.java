@@ -19,6 +19,11 @@ import java.util.Set;
  * to the hole at {@link #PROJECTION_BLOCKS_PER_TICK} blocks a tick (capped at {@link #MAX_PROJECTION_TICKS}), and then
  * fills the opening from the cell it arrived at, outward across the hole's own cells. The server holds the field open
  * (no collision, no seal) until the last cell has filled; the client draws exactly that schedule.
+ *
+ * <p><b>The seal comes first</b> (2026-11-03): when a hole reaches one of her rooms, the cells that hold the air in
+ * ({@link BreachSealPlan#seal()}) are filled first, and the field holds as soon as they have; the rest of the hole is
+ * then patched outward from the seal. Only the seal counts against an emitter's containment
+ * ({@link HullFieldTuning#breachCellsPerCluster()}); the whole field is bounded by {@link #cellLimit}.
  */
 public final class BreachFieldMath {
 
@@ -33,6 +38,12 @@ public final class BreachFieldMath {
 
     /** The longest spread across an opening: 0.7 s. */
     public static final int MAX_SPREAD_TICKS = 14;
+
+    /** The most cells one field holds, seal and fill together: what one field's state carries to a client. */
+    public static final int MAX_FIELD_CELLS = 96;
+
+    /** How many times its containment a field may hold in cells once its seal is in. */
+    public static final int FILL_MULTIPLE = 4;
 
     /** Below this share of its integrity a field reads as unstable. */
     public static final double UNSTABLE_FRACTION = 0.35;
@@ -121,6 +132,72 @@ public final class BreachFieldMath {
     }
 
     /**
+     * The order a field fills its cells in when it has a seal: the seal first, spreading from the arrival cell over
+     * the seal's own cells within {@code sealTicks}, then the fill, spreading outward from the seal over the next
+     * {@code fillTicks}.
+     *
+     * @param seal the cells that hold the air in, non-empty
+     * @param fill the rest of the hole
+     * @param arrival where the projection reached the seal; must be one of {@code seal}
+     * @param sealTicks how long the seal's spread takes
+     * @param fillTicks how long the fill's spread takes after it
+     * @return each cell's offset: the seal's in {@code [0, sealTicks]}, the fill's in
+     *     {@code (sealTicks, sealTicks + fillTicks]}
+     */
+    public static Map<BlockCell, Integer> sealThenFillDelays(Collection<BlockCell> seal, Collection<BlockCell> fill,
+            BlockCell arrival, int sealTicks, int fillTicks) {
+        Objects.requireNonNull(seal, "seal");
+        Objects.requireNonNull(fill, "fill");
+        Map<BlockCell, Integer> delays = new LinkedHashMap<>(spreadDelays(seal, arrival, sealTicks));
+        if (fill.isEmpty()) {
+            return delays;
+        }
+        Set<BlockCell> rest = new HashSet<>(fill);
+        rest.removeAll(delays.keySet());
+        Map<BlockCell, Integer> steps = new LinkedHashMap<>();
+        Deque<BlockCell> queue = new ArrayDeque<>(delays.keySet());
+        for (BlockCell cell : delays.keySet()) {
+            steps.put(cell, 0);
+        }
+        int furthest = 1;
+        while (!queue.isEmpty()) {
+            BlockCell cell = queue.removeFirst();
+            int step = steps.get(cell);
+            for (int[] face : FACES) {
+                BlockCell next = cell.offset(face[0], face[1], face[2]);
+                if (rest.contains(next) && !steps.containsKey(next)) {
+                    steps.put(next, step + 1);
+                    furthest = Math.max(furthest, step + 1);
+                    queue.addLast(next);
+                }
+            }
+        }
+        int base = Math.max(0, sealTicks);
+        int span = Math.max(1, fillTicks);
+        for (BlockCell cell : fill) {
+            if (delays.containsKey(cell)) {
+                continue;
+            }
+            Integer step = steps.get(cell);
+            int offset = step == null ? span : Math.max(1, (int) Math.round((double) step * span / furthest));
+            delays.put(cell, base + offset);
+        }
+        return delays;
+    }
+
+    /**
+     * The most cells one field of a class may hold, its seal and the fill after it.
+     *
+     * @param tuning the emitter's class
+     * @return {@link #FILL_MULTIPLE} times its containment, at most {@link #MAX_FIELD_CELLS}
+     */
+    public static int cellLimit(HullFieldTuning tuning) {
+        Objects.requireNonNull(tuning, "tuning");
+        return Math.max(tuning.breachCellsPerCluster(),
+                Math.min(MAX_FIELD_CELLS, FILL_MULTIPLE * tuning.breachCellsPerCluster()));
+    }
+
+    /**
      * The cell of a hole nearest a point: where a projection arrives.
      *
      * @param cells the hole, non-empty
@@ -206,9 +283,9 @@ public final class BreachFieldMath {
     }
 
     /**
-     * Whether a hole fits under a class's containment.
+     * Whether a hole's seal fits under a class's containment.
      *
-     * @param cells the hole's cell count
+     * @param cells the seal's cell count
      * @param tuning the best class covering it
      * @return true when one field can span it
      */

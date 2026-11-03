@@ -43,7 +43,7 @@ public record HullFieldStateProjection(long engineId, StealthMode mode, StealthP
     public static final int MAX_FIELDS = 16;
 
     /** The most cells one field carries. */
-    public static final int MAX_FIELD_CELLS = 96;
+    public static final int MAX_FIELD_CELLS = dev.voidcraft.model.hullfield.BreachFieldMath.MAX_FIELD_CELLS;
 
     /** The largest age a state carries: older moments are all simply "long ago". */
     public static final int MAX_AGE = 1_000_000;

@@ -56,6 +56,33 @@ class BreachFieldMathTest {
     }
 
     @Test
+    @DisplayName("with a seal, the seal fills first and the rest of the hole after it, outward from the seal")
+    void sealThenFill() {
+        BlockCell s0 = new BlockCell(0, 0, 0);
+        BlockCell s1 = new BlockCell(0, 1, 0);
+        BlockCell f0 = new BlockCell(-1, 0, 0);
+        BlockCell f1 = new BlockCell(-2, 0, 0);
+        Map<BlockCell, Integer> delays = BreachFieldMath.sealThenFillDelays(List.of(s0, s1), List.of(f1, f0), s0, 6,
+                8);
+        assertEquals(4, delays.size());
+        assertEquals(0, delays.get(s0));
+        assertEquals(6, delays.get(s1), "the seal is done when its spread is");
+        assertTrue(delays.get(f0) > 6 && delays.get(f1) > delays.get(f0), "the fill follows, outward: " + delays);
+        assertEquals(14, delays.get(f1), "and ends when its own spread does");
+    }
+
+    @Test
+    @DisplayName("a field may patch several times its containment, never more than a client is sent")
+    void cellLimit() {
+        assertEquals(4 * HullFieldTuning.LIGHT.breachCellsPerCluster(),
+                BreachFieldMath.cellLimit(HullFieldTuning.LIGHT));
+        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.STANDARD));
+        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.CAPITAL));
+        assertTrue(BreachFieldMath.cellLimit(HullFieldTuning.CAPITAL)
+                >= HullFieldTuning.CAPITAL.breachCellsPerCluster());
+    }
+
+    @Test
     @DisplayName("a field takes up to its integrity; below 35 % it reads unstable; at zero it collapses")
     void absorbAndPhases() {
         assertEquals(400, BreachFieldMath.absorb(900, 400));

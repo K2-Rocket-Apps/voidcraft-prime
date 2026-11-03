@@ -30,12 +30,12 @@ Snapshot counts as of 2026-11-03. They drift, so refresh them when work moves th
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
 | ADR files | 153, numbered through 0148. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,647 production and 1,293 test-source |
-| Test classes (files containing `@Test`) | 1,173 |
+| Java files under `modules/` | 2,648 production and 1,295 test-source |
+| Test classes (files containing `@Test`) | 1,175 |
 | Block definitions with blockstates | 115. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 34 |
 | Directories under `verification/` | 123 |
-| Scripts under `scripts/` | 100 |
+| Scripts under `scripts/` | 101 |
 
 | System | State | Evidence |
 |---|---|---|

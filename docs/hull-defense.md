@@ -44,7 +44,8 @@ Power drawn against power served and the latest warnings run along the foot.
 
 ## What each does in a fight
 
-**Polarization** takes damage after the shields and before the blocks: a hit on a polarized section drains that
+**Polarization** is drawn on her outside only; a hole held by a breach field does not light up the room behind it.
+It takes damage after the shields and before the blocks: a hit on a polarized section drains that
 section, and only what it cannot hold reaches the plating. Sections restore on their own after a short pause. Turning a
 fresh section toward the enemy works as it does for shields. With shields down, a polarized hull still shrugs off a good
 deal; with both up, a hit has to get through both.
@@ -56,6 +57,13 @@ takes hits until its integrity runs out, then collapses, and comes back up by it
 there is power. A hole no field could take when it opened (an emitter too hot, every field already up, her hull not yet
 scanned) is sealed as soon as one can. The destroyed blocks are still destroyed: place a block into a field cell to
 repair it, and the field gives that cell up.
+
+A field seals the **bare minimum first**: of the cells a hit took, the fewest that part her rooms from space (where her
+outer face was, when there is a choice). It holds the air in as soon as those are filled, then **patches the rest of the
+hole** outward from them, the plating behind and the crater in front, as far as its size allows. Only the seal counts
+against an emitter's containment (6 cells light, 24 standard, 96 capital); a field holds up to four times that, at most
+96 cells. It is a **field, not a physical block**: it keeps the air in, but crew walk through it, it has no outline and
+it cannot be clicked. To repair, place plating against the hole's rim into the field's cell.
 
 **Camouflage** drops the shields, halves polarization and makes the ship hard to see and hard to lock; she can still
 fire, but every shot gives her away for a moment: everyone near sees the shimmer at her muzzle. A blast set off inside

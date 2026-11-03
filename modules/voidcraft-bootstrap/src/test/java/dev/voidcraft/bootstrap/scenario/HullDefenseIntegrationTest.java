@@ -167,6 +167,31 @@ class HullDefenseIntegrationTest {
         return type.equals(BlockTypeId.AIR) || type.equals(HullFieldTypes.BREACH_FIELD_BLOCK);
     }
 
+    /**
+     * 2026-11-03: a blast that takes plating deeper than her skin is sealed at the fewest cells that hold the air in,
+     * and the field then patches every other cell it took, not only the outer layer.
+     */
+    @Test
+    void aDeepBreachIsSealedFirstAndThenPatchedWhole() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        java.util.Set<BlockCell> skin = new java.util.HashSet<>(rig.shell().cells());
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
+        rig.blast(aim, ShieldRegion.STARBOARD, 20_000, 2);
+        List<BlockCell> taken = built.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertTrue(taken.stream().anyMatch(cell -> !skin.contains(cell)),
+                "the blast went deeper than her skin: " + taken.size() + " cells");
+        rig.run(80, () -> !rig.report().fields().isEmpty() && rig.report().fields().stream()
+                .allMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        assertTrue(rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE),
+                "a field holds: " + rig.report().fields() + " warnings " + rig.report().warnings());
+        List<BlockCell> open = taken.stream().filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList();
+        assertTrue(open.isEmpty(), "every cell the blast took holds a field (" + taken.size() + " taken): " + open
+                + " fields " + rig.report().fields() + " warnings " + rig.report().warnings());
+    }
+
     @Test
     void theStrakeIsPolarizedAndAHitIsTakenByShieldThenPolarizationThenPlating() {
         Rig rig = new Rig("strake");
@@ -253,6 +278,7 @@ class HullDefenseIntegrationTest {
         rig.lowerShields();
         BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
         List<BlockCell> skin = new ArrayList<>(rig.shell().cells());
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
         rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
         List<BlockCell> holed = skin.stream().filter(cell -> hole(rig.at(cell))).toList();
         assertFalse(holed.isEmpty(), "the blast holed her skin: " + rig.outcomes);
@@ -261,9 +287,18 @@ class HullDefenseIntegrationTest {
                 .filter(f -> f.phase() == BreachFieldPhase.STABLE).findFirst()
                 .orElseThrow(() -> new AssertionError("no stable field: " + rig.report().fields()
                         + " warnings " + rig.report().warnings()));
-        long fieldBlocks = holed.stream().filter(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK))
-                .count();
-        assertEquals(field.cells(), fieldBlocks, "every cell of the hole holds a field block");
+        assertTrue(holed.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "every holed skin cell holds a field block");
+        long fieldBlocks = rig.harness.world.placedBlocks(rig.ship).values().stream()
+                .filter(HullFieldTypes.BREACH_FIELD_BLOCK::equals).count();
+        int standing = rig.report().fields().stream().filter(f -> f.phase().hasBlocks())
+                .mapToInt(HullFieldReport.Field::cells).sum();
+        assertEquals(standing, fieldBlocks, "every cell the fields hold is a field block, and no more");
+        assertTrue(standing >= holed.size(), "the seal and the rest of the hole: " + rig.report().fields());
+        List<BlockCell> taken = built.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertTrue(taken.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "every cell the blast took holds a field: " + taken.stream()
+                        .filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList());
         rig.run(100, () -> rig.harness.atmosphere.breachCells(rig.ship).stream().anyMatch(holed::contains));
         assertTrue(rig.harness.atmosphere.breachCells(rig.ship).stream().anyMatch(holed::contains),
                 "the sealed hole stays a breach on record: " + rig.harness.atmosphere.breachCells(rig.ship));
