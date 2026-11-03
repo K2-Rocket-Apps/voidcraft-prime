@@ -57,11 +57,14 @@ public final class PersonalWeaponHud {
         long now = client.level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);
-        int x = width / 2 + 98;
+        // Beside the hotbar on the side the weapon is not held, so the panel never covers the weapon in first
+        // person; above the hotbar when the window is too narrow for that.
+        boolean rightHanded = client.options.mainHand().get() == net.minecraft.world.entity.HumanoidArm.RIGHT;
+        int x = rightHanded ? width / 2 - 91 - 35 - WIDTH : width / 2 + 91 + 35;
         int y = height - HEIGHT - 4;
-        if (x + WIDTH > width - 2) {
-            x = width - WIDTH - 2;
-            y = height - HEIGHT - 26;
+        if (x < 2 || x + WIDTH > width - 2) {
+            x = rightHanded ? width / 2 - 91 : width / 2 + 91 - WIDTH;
+            y = height - HEIGHT - 44;
         }
         int accent = state.setting() == dev.voidcraft.model.personal.PersonalFireSetting.STUN ? 0x4FD8FF
                 : state.setting() == dev.voidcraft.model.personal.PersonalFireSetting.MAXIMUM ? 0xFF6A2A : 0xFFC23A;

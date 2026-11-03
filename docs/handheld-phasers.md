@@ -17,6 +17,13 @@ handheld or ship-mounted, meets the people on its line.
 All are craftable (iron, gold, redstone, copper, quartz; the rifle needs a diamond) and in the Combat and Functional
 creative tabs.
 
+The pistol and rifle are Blender meshes, not block models. To change them, edit `scripts/blender/build_phasers.py`
+and run it with Blender's Python module (`pip install bpy==5.2.3` into a Python 3.13 virtual environment, then
+`<venv>/bin/python scripts/blender/build_phasers.py [--preview <dir>]`). It rewrites
+`assets/voidcraft/models/mesh/phaser_{pistol,rifle}.vmesh` and `assets/voidcraft/textures/phaser/*.png`, and with
+`--preview` renders studio shots. `PhaserMeshTest` checks the shipped meshes read, keep their glowing parts at both
+levels of detail, and stay within 32,000 triangles.
+
 ## Using one
 
 | Control | Default | What it does |

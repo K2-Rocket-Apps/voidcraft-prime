@@ -491,8 +491,8 @@ def cell_elements(large):
 def weapon_display(rifle):
     scale = 1.0 if not rifle else 0.85
     return {
-        "firstperson_righthand": {"rotation": [0, 0, 0], "translation": [0, 1.5, -2], "scale": [scale] * 3},
-        "firstperson_lefthand": {"rotation": [0, 0, 0], "translation": [0, 1.5, -2], "scale": [scale] * 3},
+        "firstperson_righthand": {"rotation": [0, 0, 0], "translation": [-1.5, 3.5, -1], "scale": [scale] * 3},
+        "firstperson_lefthand": {"rotation": [0, 0, 0], "translation": [1.5, 3.5, -1], "scale": [scale] * 3},
         "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
         "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
         "gui": {"rotation": [20, 120, 0], "translation": [0, 0, 0], "scale": [0.85 if not rifle else 0.6] * 3},
@@ -553,10 +553,15 @@ def write_json(path, value):
 
 def main():
     kit = {"kit": "voidcraft:item/phaser_kit", "particle": "voidcraft:item/phaser_kit"}
+    # The pistol and rifle are Blender meshes (scripts/blender/build_phasers.py) drawn by PhaserMeshRenderer; their
+    # item models only carry the display transforms and a particle texture.
+    particle = {"particle": "voidcraft:item/phaser_kit"}
     write_json(ASSETS / "models/item/phaser_pistol.json",
-               {"textures": kit, "elements": pistol_elements(), "display": weapon_display(False)})
+               {"parent": "builtin/entity", "gui_light": "side", "textures": particle,
+                "display": weapon_display(False)})
     write_json(ASSETS / "models/item/phaser_rifle.json",
-               {"textures": kit, "elements": rifle_elements(), "display": weapon_display(True)})
+               {"parent": "builtin/entity", "gui_light": "side", "textures": particle,
+                "display": weapon_display(True)})
     write_json(ASSETS / "models/item/phaser_cell.json",
                {"textures": kit, "elements": cell_elements(False), "display": cell_display()})
     write_json(ASSETS / "models/item/phaser_power_pack.json",

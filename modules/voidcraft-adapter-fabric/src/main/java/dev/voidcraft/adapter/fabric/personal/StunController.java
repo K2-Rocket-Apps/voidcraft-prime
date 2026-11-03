@@ -15,7 +15,7 @@ import net.minecraft.world.entity.LivingEntity;
  * Server-side stun doses (ADR-0149). A stun shot is a real shot that the body stops; the energy it stops becomes a
  * dose here instead of health lost. Doses decay; a dose that reaches the body's threshold incapacitates it for
  * {@link PersonnelCombatTuning#STUN_TICKS}, leaves it groggy, and grants a short immunity so a body cannot be held
- * down forever. Bosses ({@link PersonalCombatIds#STUN_IMMUNE}) stop the energy and are not stunned.
+ * down forever. Bosses ({@link PersonalCombatKeys#STUN_IMMUNE}) stop the energy and are not stunned.
  *
  * <p>Game thread only. The map holds only bodies hit recently and is pruned as it grows.
  */
@@ -71,7 +71,7 @@ public final class StunController {
         Dose dose = doses.computeIfAbsent(body.getUUID(), ignored -> new Dose());
         dose.dose = decayed(dose, now) + energy;
         dose.lastTick = now;
-        if (body.getType().is(PersonalCombatIds.STUN_IMMUNE) || now < dose.immuneUntil
+        if (body.getType().is(PersonalCombatKeys.STUN_IMMUNE) || now < dose.immuneUntil
                 || body.hasEffect(stunned)) {
             return false;
         }

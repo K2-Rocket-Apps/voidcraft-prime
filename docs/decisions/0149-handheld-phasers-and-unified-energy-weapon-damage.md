@@ -132,6 +132,14 @@ terrain with the struck block's own particles). Fourteen original synthesised cu
 (`scripts/render-personal-weapon-sounds.py`) go through the same rate limiter and accessibility volume as the ship
 cues. Shots fired aboard a hidden ship are not sent to anyone she is hidden from.
 
+**Models.** The pistol and rifle are hard-surface meshes modelled in Blender by `scripts/blender/build_phasers.py`
+(bevelled extruded profiles, 24-sided round parts, boolean vents and grooves), with a 1024x1024 texture baked from
+each material's colour, ambient occlusion and edge wear. They ship as `models/mesh/*.vmesh` with two levels of detail
+and are drawn by `PhaserMeshRenderer` through Fabric's built-in item renderer: the full mesh (about 19,000 and 30,000
+triangles) only in the holder's own first-person view, the reduced one (about 6,000 and 9,000) everywhere else, and
+the emissive parts at full brightness. The baked textures live in `textures/phaser/`, outside the block atlas. The
+cells and the rack stay block models from `scripts/render-personal-weapons.py`.
+
 **Animation.** Native: `HumanoidModel` and `ItemInHandRenderer` posed procedurally (`PersonalWeaponPose`, pure and
 tested) from clocks the client already has (vanilla's use action for aiming, the shots it was told of, the holder's
 movement), with no network traffic of its own. This is the first implementation, not a closed choice: whether a
