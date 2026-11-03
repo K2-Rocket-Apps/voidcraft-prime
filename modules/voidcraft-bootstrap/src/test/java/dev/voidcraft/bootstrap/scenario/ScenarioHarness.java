@@ -580,6 +580,7 @@ final class ScenarioHarness {
         damage.addCommitObserver(hullFields);
         damage.useHullFields(hullFields);
         discovery.useVacantCells(hullFields::ownsHole);
+        hullFields.forbidStealthWhere(ship -> sides.sideOf(ship).isPresent());
         gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                 Optional.of(journal));
         world.lifecycle().addLifecycleListener(gas);

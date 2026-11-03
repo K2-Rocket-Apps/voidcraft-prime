@@ -37,5 +37,7 @@ public enum HullFieldFaultCode {
     /** The field cannot hold under the engine load. */
     UNSTABLE,
     /** A full cloak forbids firing. */
-    CLOAKED
+    CLOAKED,
+    /** The ship fights in a Fleet Battle, where camouflage and the cloak are not allowed (the owner's ruling). */
+    MATCH_FORBIDS
 }

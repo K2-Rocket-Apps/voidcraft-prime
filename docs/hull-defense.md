@@ -61,6 +61,9 @@ repair it, and the field gives that cell up.
 fire, but every shot gives her away for a moment: everyone near sees the shimmer at her muzzle. A blast set off inside
 one of her rooms is inside her hull, and her polarization and fields do not take it.
 
+**In a Fleet Battle** neither camouflage nor the cloak is allowed: the console refuses them (`MATCH_FORBIDS`). Polarization
+and breach fields work as everywhere else. Outside a match (survival) both are allowed.
+
 **The cloak** drops the shields, takes polarization off and locks every weapon; she cannot be seen by anyone outside her,
 and sensors struggle to find her, more so the slower she goes. Flying hard puts load on the devices: past their rating
 the field becomes unstable and then breaks. Ordering shields up at Tactical decloaks her first; her shields come up once

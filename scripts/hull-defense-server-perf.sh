@@ -245,7 +245,8 @@ drive_console() {
     # Their rooms, power and components settle before anything is measured against them.
     sleep "${window_seconds}"
     echo "say MARKER-settle"
-    ships="$(grep -oE '(Strake|Endeavour) spawned as ship#[0-9]+' "${server_log}" | grep -oE '[0-9]+$' | tr '\n' ' ')"
+    ships="$(grep -oE '(Strake|Endeavour) spawned as ship#[0-9]+' "${server_log}" | grep -oE '[0-9]+$' | tr '\n' ' ' \
+        | sed 's/ *$//')"
     echo "SHIP_KEYS=${ships}" >> "${state_file}"
     sleep "${window_seconds}"
     echo "say MARKER-baseline"
