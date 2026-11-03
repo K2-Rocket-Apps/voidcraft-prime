@@ -169,6 +169,11 @@ is no flat speed limit: a ship with more devices may move faster under a cloak.
 **Shields.** Ordering shields ON at Tactical during stealth is a controlled decloak (`ShieldRaiseGate`); the shields
 come up when recovery ends.
 
+**Fleet Battle (the owner's ruling, 2026-11-03).** A Fleet Battle allows neither camouflage nor the cloak; survival allows
+both. A ship with a match side (`MatchSideRegistry.sideOf`) is refused both by name (`MATCH_FORBIDS`), and a ship that
+gains a side while stealthed drops her field at once (`HullFieldSystem.forbidStealthWhere`). Polarization and breach
+fields stay in matches.
+
 ### D6. Sensors and tractors
 
 A stealthed ship's concealment attenuates every sensor's signal for her (`StealthSensorEnvironment`, compounding with

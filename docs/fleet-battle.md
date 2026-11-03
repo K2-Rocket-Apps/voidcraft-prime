@@ -127,6 +127,9 @@ that would put more people on a ship than she has seats is refused.
   repair a match ship. Outside a match, repair still needs operator level 2, as before.
 - **Afterwards.** At the reset each participant gets back their own game mode, their own inventory (and no kit item)
   and the place they stood before they were boarded.
+- **No camouflage or cloak.** Match ships carry ADR-0148's hull field emitters and cloaking devices, but a match ship's
+  Defense Console refuses camouflage and the cloak (`MATCH_FORBIDS`), and a ship that was stealthed when she joined
+  drops her field at once. Polarization and breach fields work as anywhere else. Outside a match both are allowed.
 
 ### Changing seat
 

@@ -998,6 +998,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.useHullFields(hullFieldSystem);
         hullFields = hullFieldSystem;
         discovery.useVacantCells(hullFieldSystem::ownsHole);
+        // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
+        hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
         hullShells = exteriorShells;
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,

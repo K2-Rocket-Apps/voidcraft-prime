@@ -76,6 +76,17 @@ class MatchSidesIntegrationTest {
         assertEquals(IffRelation.HOSTILE, rig.harness.iff.assess(b1, a1));
         assertEquals(IffRelation.HOSTILE, rig.harness.iff.assess(a1, b1));
 
+        // A Fleet Battle allows neither camouflage nor the cloak (the owner's ruling), on either side.
+        for (var mode : List.of(dev.voidcraft.model.hullfield.StealthMode.CAMOUFLAGE,
+                dev.voidcraft.model.hullfield.StealthMode.CLOAK)) {
+            for (ShipKey ship : List.of(a1, b1)) {
+                var refused = rig.harness.hullFields.setStealth(rig.harness.world.handleOf(ship), mode,
+                        rig.harness.tick());
+                assertEquals(java.util.Optional.of(dev.voidcraft.model.hullfield.HullFieldFaultCode.MATCH_FORBIDS),
+                        refused.fault(), mode + " on " + ship);
+            }
+        }
+
         // Damage: both of side A's humans hit side B; side A's own hull is friendly fire, refused and named.
         assertTrue(rig.harness.protection.policy().evaluate(probe(b1, ALICE, a1)).allowed());
         assertTrue(rig.harness.protection.policy().evaluate(probe(b1, CAROL, a1)).allowed());

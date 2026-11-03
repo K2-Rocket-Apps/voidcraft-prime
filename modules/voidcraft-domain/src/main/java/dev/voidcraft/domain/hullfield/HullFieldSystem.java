@@ -388,6 +388,7 @@ public final class HullFieldSystem
     static final int MAX_OP_ATTEMPTS = 40;
 
     private final Map<ShipKey, Ship> ships = new LinkedHashMap<>();
+    private java.util.function.Predicate<ShipKey> stealthForbidden = ship -> false;
     private final Map<ShipKey, Presented> presented = new HashMap<>();
     private final Map<ShipKey, HullFieldSnapshot> pendingInstall = new LinkedHashMap<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
@@ -475,6 +476,17 @@ public final class HullFieldSystem
      * @param tick this tick
      * @return the requested mode, or a named fault
      */
+    /**
+     * Names the ships that may not camouflage or cloak (the owner's ruling: a Fleet Battle allows neither; survival
+     * allows both). A ship that becomes one while stealthed drops her field. Composition-root wiring, before the first
+     * tick.
+     *
+     * @param rule whether a ship is forbidden stealth now
+     */
+    public void forbidStealthWhere(java.util.function.Predicate<ShipKey> rule) {
+        this.stealthForbidden = Objects.requireNonNull(rule, "rule");
+    }
+
     public Result<StealthMode> setStealth(ShipHandle ship, StealthMode mode, TickStamp tick) {
         Objects.requireNonNull(mode, "mode");
         Ship state = live(ship, tick);
@@ -491,6 +503,10 @@ public final class HullFieldSystem
                 disengage(state, "", tick.tick());
             }
             return Result.of(StealthMode.OFF);
+        }
+        if (stealthForbidden.test(state.handle.ship())) {
+            // A Fleet Battle allows neither camouflage nor the cloak; anywhere else (survival) both are allowed.
+            return refuseStealth(state, HullFieldFaultCode.MATCH_FORBIDS);
         }
         if (state.phase == StealthPhase.RECOVERY || state.phase == StealthPhase.DISENGAGING) {
             return refuseStealth(state, HullFieldFaultCode.IN_RECOVERY);
@@ -843,6 +859,20 @@ public final class HullFieldSystem
             return;
         }
         ShipHandle handle = state.handle;
+        if (stealthForbidden.test(handle.ship()) && state.mode != StealthMode.OFF
+                && (state.phase == StealthPhase.SHIELDS_DROPPING || state.phase == StealthPhase.ENGAGING
+                        || state.phase == StealthPhase.ACTIVE)) {
+            // A ship that became a match ship while stealthed drops her field at once.
+            if (state.phase == StealthPhase.SHIELDS_DROPPING) {
+                state.mode = StealthMode.OFF;
+                state.stealthFault = HullFieldFaultCode.MATCH_FORBIDS.name();
+                enterPhase(state, StealthPhase.OFF, 0, now);
+                touch(state);
+                return;
+            }
+            disengage(state, HullFieldFaultCode.MATCH_FORBIDS.name(), now);
+            return;
+        }
         if (state.phase.holdsShieldsDown() && ports.shields().raised(handle.ship())) {
             ports.shields().lower(handle);
             state.loweredShields = true;
