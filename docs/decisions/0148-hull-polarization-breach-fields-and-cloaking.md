@@ -24,8 +24,8 @@
   - [ADR-0064](0064-generalized-shield-damage-boundary.md)'s damage order gains a stage between the shield and the
     blocks (D3); `EnergyAccount` gains `fieldAbsorbed`, so incoming = shield + bypassed + field + residual.
 - **Amendment 1 (2026-11-03, the owner's playtest):** polarization is drawn on her outside only, breach fields seal
-  the fewest cells that hold the air in first and then patch the whole hole, and a breach field is drawn as a force
-  field, never as a block. See [Amendment 1](#amendment-1-outside-only-seal-first-force-fields).
+  the fewest cells that hold the air in first and then patch the whole hole, and a breach field is no longer a
+  physical block (no collision, no outline). See [Amendment 1](#amendment-1-outside-only-seal-first-not-physical).
 - **Keeps:** shields, damage, atmosphere, repair, sensors, tractors, power and the station pipeline decide what they
   decided before for every ship without this hardware.
 
@@ -118,7 +118,7 @@ removed is grouped, and only the hole's seal counts against that limit), a **res
 covering emitter with the most containment headroom), and the cells are filled with `voidcraft:breach_field` through the
 Ship API at P8, within 32 block writes a tick across all ships. A field forms over a **projection** time (the surface
 path from the emitter to the hole at 2 blocks a tick, at most 12) and a **spread** time (6 to 14 ticks by size), during
-which its blocks are `phase=forming` (no collision, no faces); then they are `stable` (sealing, colliding, the animated
+which its blocks are `phase=forming` (no collision, no faces); then they are `stable` (sealing, the animated
 honeycomb), and `unstable` once its integrity is under 35%. A hit drains integrity; at zero the field **collapses**, its
 blocks are removed, the excess goes on into the hull, and after its recovery delay it re-forms if the hole is still there
 and it is still powered.
@@ -282,7 +282,7 @@ every positioned sound that starts on or in her (`SoundEngine.play`), and Voidcr
 and engine and tractor loops. Each asks first whether any ship is hidden at all, so nothing is looked up while none is. `VsShipHideContractTest` pins the events and the duck against the
 2.4.11 jar.
 
-## Amendment 1: outside only, seal first, force fields
+## Amendment 1: outside only, seal first, not physical
 
 2026-11-03, from the owner's playtest of the merged work: "animations good for hull polarisation but I wanted only on
 outside blocks; on inside [there] are animations around it, which looks bad"; "for hull breaches it should try to patch
@@ -310,28 +310,28 @@ is planned by `BreachSealPlan`:
 
 Only the seal counts against an emitter's containment (`breachCellsPerCluster`); a field may hold, seal and fill
 together, up to four times that, never more than the 96 cells a client is sent (`BreachFieldMath.cellLimit`: light 24,
-standard 96, capital 96). The seal is written first, spreads first, and the field holds (`stable`, colliding, sealing)
+standard 96, capital 96). The seal is written first, spreads first, and the field holds (`stable`, sealing)
 as soon as it has; the fill then spreads outward from it over a second spread (`sealThenFillDelays`), which the client
 draws from the same delays. A fill larger than the limit is patched as far as the limit allows; the rest stays open,
 inside the seal or in the crater outside it. The seal count is not stored: a field restored from disk re-forms over all
 its cells at once, as before, and its containment is checked against its whole size only through the cell limit.
 
-**A force field, not a block.** `voidcraft:breach_field` stays a real block for everything that needs one (collision,
-the atmosphere seal, the ledger's self-cleaning, D4), but no phase has a model any more and the client draws no outline
-for it (it can still be clicked to put plating back into its cell). `HullFieldRenderer` draws every field the server
-tells a client about, forming or standing: a thin shimmering membrane over the hole's faces that meet open air (never a
-face between two field cells or against hull, so a hole patched several cells deep reads as one surface each side),
-with glints running across it, flickering amber while it is unstable, and a flash as each cell fills. The field's state
-now presents every cell it holds (seal first) with its delay, so a field restored from disk, which has no schedule yet,
-is still drawn. Nothing is drawn for a ship hidden from the viewer.
+**A field, not a physical block.** The owner kept the honeycomb and its formation animation ("I liked the animation
+from before for hull seals, just make it not a physical block"). `voidcraft:breach_field` stays a real block for what
+needs one (the atmosphere seal by its type, the ledger and its self-cleaning, D4, and its model), but no phase has a
+collision or interaction shape any more: crew and entities pass through it, nothing stands on it, it draws no outline
+and cannot be clicked or targeted. Weapons never found it by its shape (a hit on a field is the ledger's,
+`planImpact`, and damage passes through its cells), so fire is unchanged. A hole is repaired by placing plating against
+its rim into the field's cell, which the block still allows (`canBeReplaced`). The field's state now presents every
+cell it holds (seal first) with its delay, rather than only the cells of its last formation schedule.
 
 Verified by `BreachSealPlanTest` (the cut on a one-plate hole, a bowl over a one-cell throat, a four-plate tunnel, a
 crater, an L-shaped wound, with a path check that space never reaches a room past the seal), `BreachFieldMathTest`
 (`sealThenFill`, `cellLimit`), `HullSkinTest.aSealedHoleKeepsTheRoomOut`, and
 `HullDefenseIntegrationTest.aDeepBreachIsSealedFirstAndThenPatchedWhole`: on a spawned Strake a radius-2 blast takes 14
 cells, deeper than her skin; with this amendment every one holds a field, and without it (the previous
-`HullFieldSystem`) 5 of the 14 stay open. The look of the force field and the outside-only skin have not been checked
-in a real client yet.
+`HullFieldSystem`) 5 of the 14 stay open. Walking through a field and the outside-only skin have not been checked in a
+real client yet.
 
 ## Consequences
 

@@ -36,11 +36,12 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * <p><b>It is replaceable.</b> A player repairing the hull places plating straight into a field cell; the field
  * system sees the structure change and the field shrinks by that cell.
  *
- * <p><b>It is a force field, not a block to look at.</b> No phase has a model or an outline: the client draws the
- * field itself, a shimmering membrane over the hole, from the field system's own state (the projection reaching the
- * hole, the seal spreading over it, then the rest of the hole). {@code phase=forming} has no collision;
- * {@code stable} and {@code unstable} hold crew back, keep the air in, and can be clicked to place plating back into
- * their cell.
+ * <p><b>It is a field, not a physical block</b> (the owner's ruling, 2026-11-03). No phase has a collision or an
+ * interaction shape: crew and entities pass through it, nothing can stand on it, it draws no outline and it cannot be
+ * clicked or targeted. It still seals the cell for the atmosphere (by its type, {@code ProductionSealCatalog}) and is
+ * still drawn: {@code phase=forming} has no model (the client draws the projection reaching the hole and the honeycomb
+ * spreading over it); {@code stable} and {@code unstable} show the animated honeycomb. Repairing a hole is done by
+ * placing plating against the hole's rim, into the field's cell, which takes it over.
  */
 public final class BreachFieldBlock extends Block {
 
@@ -97,18 +98,19 @@ public final class BreachFieldBlock extends Block {
     @Override
     public VoxelShape getCollisionShape(
             BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(PHASE) == Phase.FORMING ? Shapes.empty() : Shapes.block();
+        // A field, not a block: nothing collides with it in any phase.
+        return Shapes.empty();
     }
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(PHASE) == Phase.FORMING ? Shapes.empty() : Shapes.block();
+        // No outline and no target: a player's crosshair passes through it to the hull behind.
+        return Shapes.empty();
     }
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // Drawn by the client's hull field renderer as a force field, never as a block.
-        return RenderShape.INVISIBLE;
+        return state.getValue(PHASE) == Phase.FORMING ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override

@@ -62,8 +62,8 @@ A field seals the **bare minimum first**: of the cells a hit took, the fewest th
 outer face was, when there is a choice). It holds the air in as soon as those are filled, then **patches the rest of the
 hole** outward from them, the plating behind and the crater in front, as far as its size allows. Only the seal counts
 against an emitter's containment (6 cells light, 24 standard, 96 capital); a field holds up to four times that, at most
-96 cells. It is a **force field, not a block**: a thin shimmering membrane over the hole, with no outline, flickering
-amber when it is failing. It still holds crew back and keeps the air in.
+96 cells. It is a **field, not a physical block**: it keeps the air in, but crew walk through it, it has no outline and
+it cannot be clicked. To repair, place plating against the hole's rim into the field's cell.
 
 **Camouflage** drops the shields, halves polarization and makes the ship hard to see and hard to lock; she can still
 fire, but every shot gives her away for a moment: everyone near sees the shimmer at her muzzle. A blast set off inside
