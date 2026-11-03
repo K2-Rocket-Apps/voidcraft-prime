@@ -39,6 +39,7 @@ public final class ShipEmissionSource {
 
     private final ComponentRegistry registry;
     private final ShieldSnapshotSource shields;
+    private StealthSignature stealth = StealthSignature.NONE;
 
     /**
      * @param registry the authoritative component registry
@@ -63,7 +64,19 @@ public final class ShipEmissionSource {
                 shieldsRaised(ship),
                 generationPermille(ship),
                 speedPermille(velocity),
-                illuminationPermille(ship));
+                illuminationPermille(ship),
+                Math.max(0, Math.min(1000, stealth.polarizationPermille(ship))),
+                Math.max(0, Math.min(1000, stealth.recentFirePermille(ship))));
+    }
+
+    /**
+     * Reads ADR-0148's hull fields too: a polarized hull is louder, and so is a ship that just fired. A
+     * composition-root activity; without it neither term is heard.
+     *
+     * @param signature the hull field system's signature
+     */
+    public void useStealthSignature(StealthSignature signature) {
+        this.stealth = Objects.requireNonNull(signature, "signature");
     }
 
     private boolean shieldsRaised(ShipKey ship) {

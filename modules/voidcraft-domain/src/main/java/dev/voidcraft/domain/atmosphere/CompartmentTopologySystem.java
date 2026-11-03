@@ -1160,6 +1160,16 @@ public final class CompartmentTopologySystem
             }
             return;
         }
+        if (seals.retainsBreach(sample.type())
+                && (state.breaches.contains(cell) || state.breachCandidates.contains(cell))) {
+            // ADR-0148: an emergency breach field holds the hole shut. The cell seals like plating while
+            // the field stands, but it is still a breach: when the field drops it vents again.
+            if (state.breachCandidates.remove(cell) && state.breaches.add(cell)) {
+                state.persistDirty = true;
+                metrics.minted++;
+            }
+            return;
+        }
         // A solid, a door, or a vent is physically there again: any breach identity the cell
         // carried is repaired, and a staged candidate never becomes one.
         state.breachCandidates.remove(cell);
@@ -1259,6 +1269,11 @@ public final class CompartmentTopologySystem
             Set<BlockCell> examined = new LinkedHashSet<>();
             for (BlockCell seed : review) {
                 if (examined.contains(seed) || !state.breaches.contains(seed)) {
+                    continue;
+                }
+                if (mirror.substanceAt(seed) != CellSubstance.BREACH) {
+                    // A breach a field holds shut (ADR-0148) is mirrored solid: it conducts nothing
+                    // while sealed, and must not be dissolved to air for that.
                     continue;
                 }
                 List<BlockCell> cluster = clusterOf(mirror, seed);

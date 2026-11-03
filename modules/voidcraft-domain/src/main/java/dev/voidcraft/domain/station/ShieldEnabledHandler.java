@@ -2,6 +2,7 @@ package dev.voidcraft.domain.station;
 
 import dev.voidcraft.domain.shield.ShieldCommandOrigin;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldRaiseGate;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -25,12 +26,23 @@ import java.util.Optional;
 public final class ShieldEnabledHandler implements StationCommandHandler {
 
     private final ShieldPowerSystem shields;
+    private final ShieldRaiseGate raiseGate;
 
     /**
      * @param shields the authoritative shield power system
      */
     public ShieldEnabledHandler(ShieldPowerSystem shields) {
+        this(shields, ShieldRaiseGate.NONE);
+    }
+
+    /**
+     * @param shields the authoritative shield power system
+     * @param raiseGate ADR-0148's stealth field, which takes a raise during camouflage or a cloak over as a
+     *     controlled decloak
+     */
+    public ShieldEnabledHandler(ShieldPowerSystem shields, ShieldRaiseGate raiseGate) {
         this.shields = Objects.requireNonNull(shields, "shields");
+        this.raiseGate = Objects.requireNonNull(raiseGate, "raiseGate");
     }
 
     @Override
@@ -47,6 +59,10 @@ public final class ShieldEnabledHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
         boolean enabled = ((CommandPayload.ShieldEnabledPayload) command.envelope().payload()).enabled();
+        if (enabled && raiseGate.deferRaise(command.envelope().ship().ship())) {
+            // The stealth field drops first and raises the shields itself when its recovery ends.
+            return Optional.empty();
+        }
         ShieldResult<Boolean> result = shields.setEnabled(
                 ShieldCommandOrigin.SERVER, command.envelope().ship(), enabled);
         if (result.isAvailable()) {

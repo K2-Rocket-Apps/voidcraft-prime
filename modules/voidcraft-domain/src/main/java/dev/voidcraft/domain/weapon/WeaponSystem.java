@@ -78,6 +78,7 @@ import java.util.Optional;
 public final class WeaponSystem {
 
     private final ComponentRegistry components;
+    private FireGate fireGate = FireGate.OPEN;
     private final PowerAllocationSystem allocation;
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final DamageEngine damage;
@@ -165,6 +166,16 @@ public final class WeaponSystem {
      */
     public void useDistribution(PowerDistributionLookup lookup) {
         this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
+     * Installs ADR-0148's fire gate: a cloaked or settling ship's fire requests are refused before anything is
+     * spent, and every shot is reported to it. A composition-root activity; without it nothing is gated.
+     *
+     * @param gate the gate
+     */
+    public void useFireGate(FireGate gate) {
+        this.fireGate = Objects.requireNonNull(gate, "gate");
     }
 
     /** Installs the authoritative ordinary-world collision adapter before the first tick. */
@@ -364,6 +375,11 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.WEAPON_UNKNOWN, "attacker source ship mismatch"));
         }
+        Optional<FireGate.Refusal> gated = fireGate.refusal(ship.ship());
+        if (gated.isPresent()) {
+            return WeaponResult.unavailable(new WeaponFault(gated.orElseThrow() == FireGate.Refusal.CLOAKED
+                    ? WeaponFaultCode.CLOAKED : WeaponFaultCode.STEALTH_RECOVERY, weapon.toString()));
+        }
         ComponentResult<ComponentRecord> lookup = components.get(weapon, ship.ship());
         if (!lookup.isAvailable()) {
             return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, weapon.toString()));
@@ -404,6 +420,7 @@ public final class WeaponSystem {
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
                         provenance, interlock.guarded()));
+        fireGate.fired(ship.ship(), weapon);
         return WeaponResult.available(null);
     }
 

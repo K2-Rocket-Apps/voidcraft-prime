@@ -212,6 +212,17 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "computer_station"), system);
         // ADR-0147: an Automation Console is a bridge console like any other.
         catalog.register(new BlockTypeId("voidcraft", "automation_console"), system);
+        // ADR-0148: hull field emitters and cloaking devices are ship equipment in all three classes, priced like
+        // every other component block; the Defense console is a bridge console like any other.
+        for (String path : List.of(
+                "hull_field_emitter", "hull_field_emitter_light", "hull_field_emitter_capital",
+                "cloaking_device", "cloaking_device_light", "cloaking_device_capital",
+                "defense_console")) {
+            catalog.register(new BlockTypeId("voidcraft", path), system);
+        }
+        // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity
+        // before the walk, which then passes through its cells as the hole they are.
+        catalog.registerPassThrough(new BlockTypeId("voidcraft", "breach_field"));
     }
 
     private static void register(

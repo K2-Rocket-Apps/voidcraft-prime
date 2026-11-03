@@ -95,6 +95,9 @@ public final class IncrementalComponentDiscovery
                 new BoundedCausalJournal(CausalJournalLimits.patrol()));
     }
 
+    private java.util.function.Predicate<dev.voidcraft.model.block.BlockTypeId> vacantFillers = type -> false;
+    private java.util.function.BiPredicate<ShipKey, BlockCell> vacantCells = (ship, cell) -> false;
+
     public IncrementalComponentDiscovery(
             ComponentRegistry registry,
             ComponentDiscoveryCatalog catalog,
@@ -120,6 +123,28 @@ public final class IncrementalComponentDiscovery
         registry.addCommitListener(this::observeComponentEvent);
         blocks.addStructureListener(this);
         lifecycle.addLifecycleListener(this);
+    }
+
+    /**
+     * Names the blocks that stand in a destroyed cell without filling it (ADR-0148's breach field): a component
+     * damage destroyed at such a cell keeps its destroyed record, as it does at an open hole, rather than being
+     * taken for a block somebody built there. Composition-root wiring, before the first tick.
+     *
+     * @param fillers whether a block type is one
+     */
+    public void useVacantFillers(java.util.function.Predicate<dev.voidcraft.model.block.BlockTypeId> fillers) {
+        this.vacantFillers = Objects.requireNonNull(fillers, "fillers");
+    }
+
+    /**
+     * Names the cells that are a held hole whatever stands in them now (ADR-0148: a hole a breach field sealed, while
+     * the field is down or being taken away). A destroyed component there keeps its destroyed record when the field's
+     * own block is removed, as it does at an open hole. Composition-root wiring, before the first tick.
+     *
+     * @param cells whether a ship's cell is one
+     */
+    public void useVacantCells(java.util.function.BiPredicate<ShipKey, BlockCell> cells) {
+        this.vacantCells = Objects.requireNonNull(cells, "cells");
     }
 
     /** Schedules the bounded initial index build that gates a discovered ship becoming active. */
@@ -788,6 +813,13 @@ public final class IncrementalComponentDiscovery
                 .toList();
         Optional<ComponentDiscoveryCatalog.Entry> rule = catalog.find(sample.type());
         if (rule.isEmpty()) {
+            if (vacantFillers.test(sample.type()) || vacantCells.test(job.ship(), sample.cell())) {
+                // ADR-0148: a breach field holds a destroyed block's hole shut. What damage destroyed there stays
+                // destroyed and owed a rebuild, exactly as it does while the hole is open.
+                return removeManaged(job, managed.stream()
+                        .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED)
+                        .toList(), tick);
+            }
             return removeManaged(job, managed, tick);
         }
         ComponentDiscoveryCatalog.Entry entry = rule.orElseThrow();

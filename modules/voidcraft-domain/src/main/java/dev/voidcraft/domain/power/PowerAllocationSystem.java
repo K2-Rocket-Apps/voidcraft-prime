@@ -669,6 +669,18 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // ADR-0148: hull field emitters and cloaking devices draw only what HullFieldSystem reserved this tick, the
+        // same-tick transient idiom shield and tractor emitters use: an idle emitter or a device with no field up is
+        // not a load. Emitters shed with the shields they back (NORMAL); a cloaking device sheds with the guns
+        // (HIGH), because a field that browns out drops the ship's cover all at once.
+        for (ComponentRecord record : reserving(ship, dev.voidcraft.domain.hullfield.HullFieldTypes.HULL_FIELD,
+                extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+        }
+        for (ComponentRecord record : reserving(ship, dev.voidcraft.domain.hullfield.CloakingDeviceTypes.CLOAKING,
+                extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.HIGH);
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -949,6 +961,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         byShip.computeIfAbsent(target, ignored -> new LinkedHashMap<>()).put(node, value);
     }
 
+    private static void addReserved(List<PowerAttachedLoad> loads, Map<PowerNodeId, PowerPriority> ranks,
+            Map<PowerNodeId, Integer> extra, ComponentRecord record, PowerPriority fallback) {
+        if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                || record.operatingState() == ComponentOperatingState.DESTROYED) {
+            return;
+        }
+        PowerNodeId node = PowerNodeId.ofComponent(record.key());
+        int demand = extra.getOrDefault(node, 0);
+        if (demand == 0) {
+            return;
+        }
+        loads.add(new PowerAttachedLoad(record.key(), record.placement().cell(), demand,
+                ranks.getOrDefault(node, fallback)));
+    }
+
     private static boolean isLoad(ComponentRecord record) {
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || ThrusterTypes.isActuatorType(record.typeId())
@@ -964,10 +991,19 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || GravityGeneratorTypes.tuningOf(record).isPresent()
                 || ComputerCoreTypes.isCore(record)
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
-                || TractorTypes.isEmitter(record.typeId());
+                || TractorTypes.isEmitter(record.typeId())
+                || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())
+                || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
+        if (dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())) {
+            // ADR-0148: an emitter sheds with the shields it backs up.
+            return PowerPriority.NORMAL;
+        }
+        if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
+            return PowerPriority.HIGH;
+        }
         if (ThrusterTypes.isActuatorType(record.typeId())
                 || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(PointDefenseTypes.MOUNT)

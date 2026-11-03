@@ -89,6 +89,7 @@ public final class PointDefenseSystem {
     }
 
     private final ComponentRegistry components;
+    private dev.voidcraft.domain.weapon.FireGate fireGate = dev.voidcraft.domain.weapon.FireGate.OPEN;
     private final PowerAllocationSystem allocation;
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
@@ -142,6 +143,15 @@ public final class PointDefenseSystem {
     /** How many times a registered fire hook threw and was swallowed. */
     public long fireHookFailures() {
         return fireHookFailures;
+    }
+
+    /**
+     * Installs ADR-0148's fire gate: a cloaked or settling ship's point defense does not fire.
+     *
+     * @param gate the gate
+     */
+    public void useFireGate(dev.voidcraft.domain.weapon.FireGate gate) {
+        this.fireGate = Objects.requireNonNull(gate, "gate");
     }
 
     /**
@@ -251,7 +261,8 @@ public final class PointDefenseSystem {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
         List<ComponentRecord> mounts = autoMounts(ship.ship());
-        if (mounts.isEmpty()) {
+        if (mounts.isEmpty() || fireGate.refusal(ship.ship()).isPresent()) {
+            // ADR-0148: a cloaked or settling ship's point defense holds its fire like every other mount.
             return List.of();
         }
         ShipResult<ShipFrame> frameResult = shipState.frameOf(ship);

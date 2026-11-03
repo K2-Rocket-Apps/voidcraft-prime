@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.launcher;
 
+import dev.voidcraft.domain.weapon.FireGate;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
@@ -78,6 +79,7 @@ import java.util.Optional;
 public final class LauncherSystem {
 
     private final ComponentRegistry components;
+    private FireGate fireGate = FireGate.OPEN;
     private final PowerAllocationSystem allocation;
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
@@ -221,6 +223,15 @@ public final class LauncherSystem {
     }
 
     /**
+     * Installs ADR-0148's fire gate: a cloaked or settling ship cannot launch. Without it nothing is gated.
+     *
+     * @param gate the gate
+     */
+    public void useFireGate(FireGate gate) {
+        this.fireGate = Objects.requireNonNull(gate, "gate");
+    }
+
+    /**
      * Validates a launch request against currently-committed launcher/magazine state and, if it
      * passes, commits the launch's heat/cooldown and one consumed round immediately and queues the
      * actual projectile spawn for {@link #resolveLaunches} later this tick.
@@ -287,6 +298,11 @@ public final class LauncherSystem {
                 .filter(ship.ship()::equals).isPresent()) {
             return LauncherResult.unavailable(new LauncherFault(
                     LauncherFaultCode.LAUNCHER_UNKNOWN, "attacker source ship mismatch"));
+        }
+        Optional<FireGate.Refusal> gated = fireGate.refusal(ship.ship());
+        if (gated.isPresent()) {
+            return LauncherResult.unavailable(new LauncherFault(gated.orElseThrow() == FireGate.Refusal.CLOAKED
+                    ? LauncherFaultCode.CLOAKED : LauncherFaultCode.STEALTH_RECOVERY, launcher.toString()));
         }
         ComponentResult<ComponentRecord> lookup = components.get(launcher, ship.ship());
         if (!lookup.isAvailable()) {
@@ -376,6 +392,7 @@ public final class LauncherSystem {
                 .add(new PendingLaunch(
                         ship, launcher, aimDirectionModel, magazineExtension.loadedKind(), projectileTuning,
                         committedTarget, sequence, provenance));
+        fireGate.fired(ship.ship(), launcher);
         return LauncherResult.available(null);
     }
 
