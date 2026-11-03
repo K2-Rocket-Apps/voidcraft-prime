@@ -159,7 +159,11 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
         Optional<ServerPlayer> player = provenance.flatMap(this::onlinePlayer);
         if (player.isPresent()) {
             ServerPlayer actor = player.orElseThrow();
-            if (server.isUnderSpawnProtection(level, pos, actor) || !actor.mayInteract(level, pos)) {
+            if (server.isUnderSpawnProtection(level, pos, actor) || !actor.mayInteract(level, pos)
+                    || !actor.mayBuild()
+                    || actor.blockActionRestricted(level, pos, actor.gameMode.getGameModeForPlayer())) {
+                // ADR-0149: a weapon breaks nothing its holder could not break by hand: an Adventure-mode player (every
+                // Fleet Battle participant among them) cannot shoot terrain out of the world.
                 return false;
             }
         } else if (spawnProtected(level, pos)) {

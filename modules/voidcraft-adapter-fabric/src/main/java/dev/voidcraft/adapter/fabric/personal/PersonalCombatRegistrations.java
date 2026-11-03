@@ -56,7 +56,7 @@ public final class PersonalCombatRegistrations {
             new FabricItemSettings().stacksTo(1));
 
     /** The armory rack. */
-    public static final Block ARMORY_RACK = new ArmoryRackBlock(BlockBehaviour.Properties.of()
+    public static final Block ARMORY_RACK_BLOCK = new ArmoryRackBlock(BlockBehaviour.Properties.of()
             .mapColor(MapColor.METAL)
             .strength(3.0f, 9.0f)
             .sound(SoundType.METAL)
@@ -66,9 +66,10 @@ public final class PersonalCombatRegistrations {
 
     private static BlockEntityType<ArmoryRackBlockEntity> rackBlockEntityType;
     private static MenuType<ArmoryRackMenu> rackMenuType;
-    private static volatile BiPredicate<Player, ArmoryRackBlockEntity> reach =
+    private static final BiPredicate<Player, ArmoryRackBlockEntity> DEFAULT_REACH =
             (player, rack) -> !rack.isRemoved() && rack.getLevel() != null
                     && rack.getLevel().getBlockEntity(rack.getBlockPos()) == rack;
+    private static volatile BiPredicate<Player, ArmoryRackBlockEntity> reach = DEFAULT_REACH;
     private static boolean registered;
 
     private PersonalCombatRegistrations() {
@@ -80,16 +81,16 @@ public final class PersonalCombatRegistrations {
             return;
         }
         registered = true;
-        Registry.register(BuiltInRegistries.MOB_EFFECT, PersonalCombatIds.STUNNED, STUNNED);
+        Registry.register(BuiltInRegistries.MOB_EFFECT, StunnedMobEffect.ID, STUNNED);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_PISTOL, PHASER_PISTOL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_RIFLE, PHASER_RIFLE);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PISTOL_CELL, PISTOL_CELL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.RIFLE_CELL, RIFLE_CELL);
-        Registry.register(BuiltInRegistries.BLOCK, PersonalCombatIds.ARMORY_RACK, ARMORY_RACK);
+        Registry.register(BuiltInRegistries.BLOCK, PersonalCombatIds.ARMORY_RACK, ARMORY_RACK_BLOCK);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.ARMORY_RACK,
-                new BlockItem(ARMORY_RACK, new FabricItemSettings()));
+                new BlockItem(ARMORY_RACK_BLOCK, new FabricItemSettings()));
         rackBlockEntityType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, PersonalCombatIds.ARMORY_RACK,
-                FabricBlockEntityTypeBuilder.create(ArmoryRackBlockEntity::new, ARMORY_RACK).build());
+                FabricBlockEntityTypeBuilder.create(ArmoryRackBlockEntity::new, ARMORY_RACK_BLOCK).build());
         rackMenuType = Registry.register(BuiltInRegistries.MENU, PersonalCombatIds.ARMORY_RACK,
                 new ExtendedScreenHandlerType<>(ArmoryRackMenu::client));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT).register(entries -> {
@@ -99,7 +100,7 @@ public final class PersonalCombatRegistrations {
             entries.accept(RIFLE_CELL);
         });
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
-                .register(entries -> entries.accept(ARMORY_RACK));
+                .register(entries -> entries.accept(ARMORY_RACK_BLOCK));
         registerStunRules();
         PersonalWeaponServer.register();
     }
@@ -138,6 +139,11 @@ public final class PersonalCombatRegistrations {
      */
     public static void installReach(BiPredicate<Player, ArmoryRackBlockEntity> rule) {
         reach = Objects.requireNonNull(rule, "rule");
+    }
+
+    /** Forgets the server run's reach rule, so a stopped server's ships are not consulted by the next one. */
+    public static void resetReach() {
+        reach = DEFAULT_REACH;
     }
 
     static boolean withinReach(Player player, ArmoryRackBlockEntity rack) {

@@ -81,6 +81,7 @@ public final class PersonalWeaponSystem {
     private long dropped;
     private long observerFailures;
     private long resolvedShots;
+    private long failures;
 
     /**
      * @param damage the pipeline every ship hit is submitted to
@@ -138,7 +139,17 @@ public final class PersonalWeaponSystem {
     public List<PersonalShotOutcome> resolve() {
         List<PersonalShotOutcome> outcomes = new ArrayList<>();
         for (int count = 0; count < MAX_SHOTS_PER_TICK && !queue.isEmpty(); count++) {
-            PersonalShotOutcome outcome = resolveOne(queue.pollFirst());
+            PersonalShotRequest shot = queue.pollFirst();
+            PersonalShotOutcome outcome;
+            try {
+                outcome = resolveOne(shot);
+            } catch (RuntimeException failed) {
+                // A world or body adapter that throws must not take the server tick (and every later shot) with it:
+                // the shot was paid for, and it is reported as having met nothing.
+                failures = failures == Long.MAX_VALUE ? failures : failures + 1;
+                outcome = new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, shot.origin(), 0,
+                        Optional.empty(), false);
+            }
             outcomes.add(outcome);
             resolvedShots = resolvedShots == Long.MAX_VALUE ? resolvedShots : resolvedShots + 1;
             for (Consumer<PersonalShotOutcome> observer : observers) {
@@ -165,6 +176,11 @@ public final class PersonalWeaponSystem {
     /** @return observers that threw */
     public long observerFailures() {
         return observerFailures;
+    }
+
+    /** @return shots whose resolution threw and were reported as meeting nothing */
+    public long failures() {
+        return failures;
     }
 
     /** @return shots resolved since the server started */
@@ -218,26 +234,29 @@ public final class PersonalWeaponSystem {
         }
         if (field.isPresent()) {
             ShipSegmentSweep.FieldContact contact = field.orElseThrow();
-            boolean submitted = submit(shot, contact.ship(), contact.strikePoint(from, to), energy);
+            boolean submitted = submit(shot, contact.ship(), contact.strikePoint(from, to), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.SHIELD, along(from, to, contact.entry()),
                     bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
         }
         if (hull.isPresent()) {
             ShipSegmentSweep.Contact contact = hull.orElseThrow();
-            boolean submitted = submit(shot, contact.ship(), contact.point(), energy);
+            boolean submitted = submit(shot, contact.ship(), contact.point(), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.HULL, along(from, to, contact.entry()),
                     bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
         }
         return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false);
     }
 
-    private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy) {
+    private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {
         Optional<Long> frameVersion = damage.boundFrameVersion(ship);
         if (frameVersion.isEmpty() || energy <= 0) {
             // A ship with no frame this tick still stopped the beam: it is physically there.
             return false;
         }
-        int travel = Math.max(1, (int) Math.ceil(shot.shot().rangeMetres()));
+        // What is left of the shot's reach past where it met her, so a shot cannot reach further inside a hull than
+        // its own range from the muzzle.
+        int travel = Math.max(1, (int) Math.ceil(shot.shot().rangeMetres() * (1.0 - Math.max(0.0, Math.min(1.0,
+                entry)))));
         DamageRequest request = new DamageRequest(
                 ship, frameVersion.orElseThrow(), impact, shot.origin(), Optional.of(shot.direction()),
                 energy, PERSONAL_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, travel,

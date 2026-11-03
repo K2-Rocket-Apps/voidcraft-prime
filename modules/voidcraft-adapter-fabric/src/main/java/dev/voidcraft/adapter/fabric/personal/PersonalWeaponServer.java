@@ -86,7 +86,7 @@ public final class PersonalWeaponServer {
 
     /** Registers the action receiver and the cutting tick, once. */
     public static void register() {
-        ServerPlayNetworking.registerGlobalReceiver(PersonalCombatIds.ACTION_CHANNEL,
+        ServerPlayNetworking.registerGlobalReceiver(PersonalWeaponPackets.ACTION_CHANNEL,
                 (server, player, handler, buf, responder) -> {
                     Optional<PersonalWeaponPackets.Action> action = PersonalWeaponPackets.readAction(buf);
                     action.ifPresent(value -> server.execute(() -> handle(server, player, value)));
@@ -147,7 +147,7 @@ public final class PersonalWeaponServer {
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             if (!dimensionOf(viewer).equals(request.dimension())
                     || viewer.distanceToSqr(request.origin().x(), request.origin().y(), request.origin().z()) > radius
-                    || !ServerPlayNetworking.canSend(viewer, PersonalCombatIds.SHOT_CHANNEL)) {
+                    || !ServerPlayNetworking.canSend(viewer, PersonalWeaponPackets.SHOT_CHANNEL)) {
                 continue;
             }
             if (shooter != null && viewer != shooter && !seesShooter.test(viewer, shooter)) {
@@ -155,7 +155,7 @@ public final class PersonalWeaponServer {
             }
             FriendlyByteBuf buf = PacketByteBufs.create();
             PersonalWeaponPackets.write(buf, shot);
-            ServerPlayNetworking.send(viewer, PersonalCombatIds.SHOT_CHANNEL, buf);
+            ServerPlayNetworking.send(viewer, PersonalWeaponPackets.SHOT_CHANNEL, buf);
         }
         if (shooter != null) {
             status(shooter, PersonalWeaponPackets.StatusKind.RESOLVED, outcome.end().wireCode());
@@ -233,6 +233,8 @@ public final class PersonalWeaponServer {
 
     private static void tickCutting(MinecraftServer server) {
         long now = server.overworld().getGameTime();
+        // One trigger a tick per player: an entry older than this tick can never refuse anything again.
+        lastTrigger.values().removeIf(tick -> tick < now);
         Map<UUID, Long> live;
         synchronized (cutting) {
             live = new HashMap<>(cutting);
@@ -325,12 +327,12 @@ public final class PersonalWeaponServer {
     }
 
     static void status(ServerPlayer player, PersonalWeaponPackets.StatusKind kind, int detail) {
-        if (!ServerPlayNetworking.canSend(player, PersonalCombatIds.STATUS_CHANNEL)) {
+        if (!ServerPlayNetworking.canSend(player, PersonalWeaponPackets.STATUS_CHANNEL)) {
             return;
         }
         FriendlyByteBuf buf = PacketByteBufs.create();
         PersonalWeaponPackets.write(buf, new PersonalWeaponPackets.Status(kind, detail));
-        ServerPlayNetworking.send(player, PersonalCombatIds.STATUS_CHANNEL, buf);
+        ServerPlayNetworking.send(player, PersonalWeaponPackets.STATUS_CHANNEL, buf);
     }
 
     static DimensionKey dimensionOf(ServerPlayer player) {

@@ -3079,6 +3079,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             personalWeapons = null;
             armoryCharging = null;
             dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
+            dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
             hullFieldPersister = null;
@@ -3286,6 +3287,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             personalWeapons = null;
             armoryCharging = null;
             dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
+            dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
             hullFieldPersister = null;

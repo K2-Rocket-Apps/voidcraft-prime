@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.personal;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
-import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
+import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponPackets;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
@@ -94,10 +94,10 @@ public final class PersonalWeaponClient {
         openSettings = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.phaser.settings",
                 InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
         PhaserItem.installSettingsOpener(hand -> Minecraft.getInstance().setScreen(new PersonalWeaponScreen()));
-        ClientPlayNetworking.registerGlobalReceiver(PersonalCombatIds.SHOT_CHANNEL,
+        ClientPlayNetworking.registerGlobalReceiver(PersonalWeaponPackets.SHOT_CHANNEL,
                 (client, handler, buf, sender) -> PersonalWeaponPackets.readShot(buf)
                         .ifPresent(shot -> client.execute(() -> onShot(client, shot))));
-        ClientPlayNetworking.registerGlobalReceiver(PersonalCombatIds.STATUS_CHANNEL,
+        ClientPlayNetworking.registerGlobalReceiver(PersonalWeaponPackets.STATUS_CHANNEL,
                 (client, handler, buf, sender) -> PersonalWeaponPackets.readStatus(buf)
                         .ifPresent(status -> client.execute(() -> onStatus(client, status))));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(
@@ -128,7 +128,7 @@ public final class PersonalWeaponClient {
      */
     public static boolean onAttackPressed(Minecraft client) {
         LocalPlayer player = client.player;
-        if (player == null || client.screen != null || !(player.getMainHandItem().getItem() instanceof PhaserItem)) {
+        if (player == null || client.screen != null || !holdsPhaser(client)) {
             return false;
         }
         if (PersonalCombatRegistrations.stunned(player)) {
@@ -148,13 +148,32 @@ public final class PersonalWeaponClient {
     }
 
     /**
+     * Called at the head of vanilla's key handling: while the holder aims (uses) a phaser, vanilla would drain the
+     * attack presses unseen, so they are taken here as trigger pulls.
+     *
+     * @param client the client
+     */
+    public static void beforeKeybinds(Minecraft client) {
+        LocalPlayer player = client.player;
+        if (player == null || client.screen != null || !holdsPhaser(client)
+                || !player.isUsingItem()) {
+            return;
+        }
+        while (client.options.keyAttack.consumeClick()) {
+            onAttackPressed(client);
+        }
+    }
+
+    /**
      * Whether the holder's phaser takes over the attack key, so vanilla neither swings nor mines.
      *
      * @param client the client
-     * @return true while a phaser is in the main hand
+     * @return true while a phaser is in the main hand and the holder is not seated at a station (where the
+     *         chair's own keys own the attack key)
      */
     public static boolean holdsPhaser(Minecraft client) {
-        return client.player != null && client.player.getMainHandItem().getItem() instanceof PhaserItem;
+        return client.player != null && !SeatClientState.seated()
+                && client.player.getMainHandItem().getItem() instanceof PhaserItem;
     }
 
     /**
@@ -196,7 +215,7 @@ public final class PersonalWeaponClient {
                     phaser.family() == PersonalWeaponFamily.RIFLE ? 0.9f : 1.15f, player.getEyePosition());
         }
         lastHeld = held;
-        if (!holding) {
+        if (!holding || SeatClientState.seated()) {
             if (cutting) {
                 cutting = false;
             }
@@ -442,12 +461,12 @@ public final class PersonalWeaponClient {
     }
 
     private static void send(PersonalWeaponPackets.Kind kind, int setting, int step, LocalPlayer player) {
-        if (!ClientPlayNetworking.canSend(PersonalCombatIds.ACTION_CHANNEL)) {
+        if (!ClientPlayNetworking.canSend(PersonalWeaponPackets.ACTION_CHANNEL)) {
             return;
         }
         FriendlyByteBuf buf = PacketByteBufs.create();
         PersonalWeaponPackets.write(buf, new PersonalWeaponPackets.Action(kind, setting, step, player.getYRot(),
                 player.getXRot()));
-        ClientPlayNetworking.send(PersonalCombatIds.ACTION_CHANNEL, buf);
+        ClientPlayNetworking.send(PersonalWeaponPackets.ACTION_CHANNEL, buf);
     }
 }

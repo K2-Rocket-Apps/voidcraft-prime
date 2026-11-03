@@ -5,6 +5,7 @@ import dev.voidcraft.model.personal.PersonalShotOutcome;
 import dev.voidcraft.model.personal.PersonalWeaponFamily;
 import java.util.Optional;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The three personal-weapon channels' payloads (ADR-0149), strictly decoded with fixed sizes.
@@ -16,6 +17,15 @@ public final class PersonalWeaponPackets {
 
     /** Bytes of an action payload. */
     public static final int ACTION_BYTES = 11;
+
+    /** Client to server: fire, cut, select a setting, swap a cell. */
+    public static final ResourceLocation ACTION_CHANNEL = PersonalCombatIds.id("personal_weapon_action");
+
+    /** Server to clients: a resolved handheld shot. */
+    public static final ResourceLocation SHOT_CHANNEL = PersonalCombatIds.id("personal_weapon_shot");
+
+    /** Server to the holder: the weapon's state and the last refusal. */
+    public static final ResourceLocation STATUS_CHANNEL = PersonalCombatIds.id("personal_weapon_status");
 
     /** Bytes of a shot payload. */
     public static final int SHOT_BYTES = 4 + 1 + 1 + 1 + 1 + 48;

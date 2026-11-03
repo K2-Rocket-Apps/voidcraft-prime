@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.personal;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.LivingEntity;
@@ -15,6 +16,9 @@ import net.minecraft.world.phys.Vec3;
  * It wears off by itself.
  */
 public final class StunnedMobEffect extends MobEffect {
+
+    /** The effect's registry id. */
+    public static final ResourceLocation ID = PersonalCombatIds.id("stunned");
 
     /** Stable modifier id, so the modifier is replaced rather than stacked. */
     static final String SPEED_MODIFIER = "a9c1d6a2-6e5b-4b34-9a0e-4f2b8d7c1e01";
