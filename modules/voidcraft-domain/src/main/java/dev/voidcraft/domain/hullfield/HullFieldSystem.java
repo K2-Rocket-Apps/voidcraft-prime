@@ -1207,7 +1207,26 @@ public final class HullFieldSystem
      */
     public Optional<PlannedFieldImpact> planImpact(
             ShipHandle ship, ModelPoint localImpact, int residualEnergy, TickStamp tick) {
+        return planImpact(ship, localImpact, Optional.empty(), residualEnergy, tick);
+    }
+
+    /**
+     * Plans a hit's hull field share, knowing where a ray came from (ADR-0149). A ray whose origin is in one of her
+     * rooms is inside her hull, like a charge set off there: it passes her polarization and her breach fields by, so
+     * a crewman firing at the inside of her plating meets the plating, not the field drawn on its outside.
+     *
+     * @param ship the struck ship
+     * @param localImpact the impact, ship-local
+     * @param localOrigin where a ray started, ship-local, when it is a ray
+     * @param residualEnergy what got past the shield
+     * @param tick the tick
+     * @return the planned share, if any
+     */
+    public Optional<PlannedFieldImpact> planImpact(
+            ShipHandle ship, ModelPoint localImpact, Optional<ModelPoint> localOrigin, int residualEnergy,
+            TickStamp tick) {
         Objects.requireNonNull(localImpact, "localImpact");
+        Objects.requireNonNull(localOrigin, "localOrigin");
         Ship state = ships.get(Objects.requireNonNull(ship, "ship").ship());
         if (state == null || !state.handle.epoch().equals(ship.epoch())) {
             return Optional.empty();
@@ -1217,7 +1236,10 @@ public final class HullFieldSystem
         BlockCell home = new BlockCell((int) Math.floor(localImpact.x()), (int) Math.floor(localImpact.y()),
                 (int) Math.floor(localImpact.z()));
         Optional<ExteriorShell> shell = ports.shells().shell(ship.ship());
-        if (shell.isPresent() && shell.orElseThrow().isInterior(home)) {
+        boolean firedFromInside = shell.isPresent() && localOrigin.map(origin -> shell.orElseThrow().isInterior(
+                new BlockCell((int) Math.floor(origin.x()), (int) Math.floor(origin.y()),
+                        (int) Math.floor(origin.z())))).orElse(false);
+        if (shell.isPresent() && (shell.orElseThrow().isInterior(home) || firedFromInside)) {
             // A blast in one of her rooms is inside the hull: like TNT inside a shield's bubble, it passes her
             // exterior layers by, the polarization and the breach fields alike.
             return stealthed ? Optional.of(new PlannedFieldImpact(ship, localImpact, Optional.empty(),

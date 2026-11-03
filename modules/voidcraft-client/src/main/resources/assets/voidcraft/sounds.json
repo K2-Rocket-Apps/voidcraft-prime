@@ -118,5 +118,131 @@
         "attenuation_distance": 64
       }
     ]
+  },
+  "combat.phaser_pistol_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_pistol_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_pistol_discharge",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.phaser_rifle_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_rifle_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_rifle_discharge",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "combat.phaser_stun_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_stun_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_stun_discharge",
+        "attenuation_distance": 28
+      }
+    ]
+  },
+  "combat.phaser_cutting": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_cutting",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_cutting",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "combat.phaser_impact_body": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_impact_body",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_impact_body",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "combat.phaser_impact_stun": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_impact_stun",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_impact_stun",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "combat.phaser_impact_surface": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_impact_surface",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_impact_surface",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "combat.phaser_equip": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_equip",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_equip",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.phaser_setting": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_setting",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_setting",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.phaser_cell_swap": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_cell_swap",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_cell_swap",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.phaser_empty": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_empty",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_empty",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.phaser_overheat": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_overheat",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_overheat",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.phaser_low_energy": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_low_energy",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_low_energy",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.armory_dock": {
+    "subtitle": "subtitles.voidcraft.combat.armory_dock",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/armory_dock",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

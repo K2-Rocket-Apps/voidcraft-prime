@@ -1,0 +1,274 @@
+package dev.voidcraft.adapter.fabric.personal;
+
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.PersonnelCombatTuning;
+import dev.voidcraft.model.damage.PersonnelEffect;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Minecraft's living bodies on an energy weapon's path (ADR-0149).
+ *
+ * <p><b>Finding them.</b> The segment is cut into pieces of at most {@link #PIECE_METRES}, each piece's box is asked
+ * for living entities (only loaded entity sections are read; nothing loads a chunk), and each body's hitbox is clipped
+ * against the whole segment, so a 480 m capital beam costs about thirty small queries, not one box the size of a
+ * fleet. At most {@link PersonnelCombatTuning#MAX_BODIES_PER_SHOT} bodies are returned, nearest first.
+ *
+ * <p><b>What a body stops.</b> For a lethal shot, the least energy that kills it through its own armour, protection
+ * enchantments, Resistance and absorption hearts, computed with vanilla's public combat formulas (the living entity's
+ * own armour methods wear armour as a side effect, so they are not called to ask). For a stun shot, what is left of its
+ * stun threshold. A body is never asked to stop more than {@link #MAX_CAPACITY}.
+ *
+ * <p><b>Who may be struck.</b> A spectator, a creative or otherwise invulnerable player, an invulnerable entity and
+ * a marker armour stand are not bodies. A player struck by a player is struck only when
+ * {@link ServerPlayer#canHarmPlayer} allows it (the server's PvP setting and team friendly fire); a player struck by
+ * a ship's automation only when the server allows PvP at all. The installed {@link PersonnelHarmPolicy} adds the match
+ * sides. A body that may not be struck is passed, not hit.
+ */
+public final class FabricEntityImpact implements EntityImpactPort {
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/personal");
+
+    /** The longest piece of a segment one entity query covers, in metres. */
+    public static final double PIECE_METRES = 16.0;
+
+    /** The most energy any one body is asked to stop. */
+    public static final int MAX_CAPACITY = 4096;
+
+    /** How far a hitbox is grown for a beam's own width, in metres. */
+    private static final double BEAM_RADIUS_METRES = 0.1;
+
+    private final MinecraftServer server;
+    private final StunController stuns;
+    private final PersonnelHarmPolicy policy;
+
+    /**
+     * @param server the running server
+     * @param stuns where stun doses are kept
+     * @param policy the server-composed harm rule beyond vanilla's
+     */
+    public FabricEntityImpact(MinecraftServer server, StunController stuns, PersonnelHarmPolicy policy) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.stuns = Objects.requireNonNull(stuns, "stuns");
+        this.policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    @Override
+    public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to, PersonnelEffect effect,
+            Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+        Objects.requireNonNull(effect, "effect");
+        Objects.requireNonNull(shooter, "shooter");
+        Objects.requireNonNull(provenance, "provenance");
+        ServerLevel level = level(dimension);
+        if (level == null || from.equals(to)) {
+            return List.of();
+        }
+        Vec3 start = new Vec3(from.x(), from.y(), from.z());
+        Vec3 end = new Vec3(to.x(), to.y(), to.z());
+        double length = start.distanceTo(end);
+        int pieces = Math.max(1, (int) Math.ceil(length / PIECE_METRES));
+        Optional<ServerPlayer> attacker = provenance.flatMap(this::onlinePlayer);
+        long now = level.getGameTime();
+        Set<Integer> seen = new HashSet<>();
+        List<BodyHit> found = new ArrayList<>();
+        for (int piece = 0; piece < pieces; piece++) {
+            Vec3 a = start.lerp(end, (double) piece / pieces);
+            Vec3 b = start.lerp(end, (double) (piece + 1) / pieces);
+            AABB box = new AABB(a, b).inflate(2.0);
+            for (Entity entity : level.getEntities((Entity) null, box,
+                    candidate -> candidate instanceof LivingEntity)) {
+                if (!seen.add(entity.getId())) {
+                    continue;
+                }
+                LivingEntity body = (LivingEntity) entity;
+                if (!struckAtAll(body, shooter, provenance, attacker)) {
+                    continue;
+                }
+                AABB hitbox = body.getBoundingBox().inflate(BEAM_RADIUS_METRES);
+                Optional<Vec3> entered = hitbox.contains(start) ? Optional.of(start) : hitbox.clip(start, end);
+                if (entered.isEmpty()) {
+                    continue;
+                }
+                Vec3 at = entered.orElseThrow();
+                double entry = Math.max(0.0, Math.min(1.0, at.distanceTo(start) / length));
+                int capacity = effect == PersonnelEffect.STUN
+                        ? stuns.capacity(body, now)
+                        : lethalEnergy(body, source(level, attacker, from, false));
+                found.add(new BodyHit(new BodyInterception.Body(body.getId(), entry, Math.min(MAX_CAPACITY,
+                        Math.max(1, capacity))), new WorldPoint(at.x, at.y, at.z)));
+            }
+        }
+        found.sort(Comparator.comparingDouble((BodyHit hit) -> hit.body().entry()));
+        return found.size() > PersonnelCombatTuning.MAX_BODIES_PER_SHOT
+                ? List.copyOf(found.subList(0, PersonnelCombatTuning.MAX_BODIES_PER_SHOT)) : List.copyOf(found);
+    }
+
+    @Override
+    public boolean strike(DimensionKey dimension, long bodyId, int energy, PersonnelEffect effect, WorldPoint from,
+            Optional<DamageProvenance> provenance, boolean shipBeam) {
+        if (energy <= 0 || bodyId < Integer.MIN_VALUE || bodyId > Integer.MAX_VALUE) {
+            return false;
+        }
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return false;
+        }
+        Entity entity = level.getEntity((int) bodyId);
+        if (!(entity instanceof LivingEntity body) || !body.isAlive()) {
+            return false;
+        }
+        Optional<ServerPlayer> attacker = provenance.flatMap(this::onlinePlayer);
+        boolean applied;
+        if (effect == PersonnelEffect.STUN) {
+            boolean incapacitated = stuns.apply(body, energy, level.getGameTime());
+            applied = true;
+            log(body, energy, effect, shipBeam, incapacitated ? "incapacitated" : "dosed");
+            return applied;
+        }
+        DamageSource source = source(level, attacker, from, shipBeam);
+        // A beam is not a melee swing: the ten-tick hurt cooldown would swallow a second discharge in the same breath.
+        body.invulnerableTime = 0;
+        float before = body.getHealth();
+        applied = body.hurt(source, PersonnelCombatTuning.healthFor(energy));
+        log(body, energy, effect, shipBeam, String.format(java.util.Locale.ROOT, "health %.1f -> %.1f%s", before,
+                body.getHealth(), body.isAlive() ? "" : " killed"));
+        return applied;
+    }
+
+    private static void log(LivingEntity body, int energy, PersonnelEffect effect, boolean shipBeam, String what) {
+        String line = String.format(java.util.Locale.ROOT, "PERSONNEL %s %s took %d EU (%s, %s): %s",
+                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()), body.getUUID(),
+                energy, effect, shipBeam ? "ship beam" : "handheld", what);
+        if (PersonalWeaponServer.DIAGNOSTICS) {
+            LOG.info(line);
+        } else {
+            LOG.debug(line);
+        }
+    }
+
+    /**
+     * The least energy that kills a body through its armour, protection, Resistance and absorption.
+     *
+     * @param body the body
+     * @param source the damage it would take
+     * @return EU, at least 1
+     */
+    static int lethalEnergy(LivingEntity body, DamageSource source) {
+        double needed = body.getHealth() + body.getAbsorptionAmount();
+        if (!(needed > 0.0)) {
+            return 1;
+        }
+        float armour = body.getArmorValue();
+        float toughness = (float) body.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
+        int protection = EnchantmentHelper.getDamageProtection(body.getArmorSlots(), source);
+        int resistance = body.hasEffect(MobEffects.DAMAGE_RESISTANCE)
+                ? body.getEffect(MobEffects.DAMAGE_RESISTANCE).getAmplifier() + 1 : 0;
+        if (resistance >= 5) {
+            return MAX_CAPACITY;
+        }
+        double low = 0.0;
+        double high = PersonnelCombatTuning.healthFor(MAX_CAPACITY);
+        if (afterAll(high, armour, toughness, protection, resistance) < needed) {
+            return MAX_CAPACITY;
+        }
+        for (int step = 0; step < 32; step++) {
+            double mid = (low + high) / 2.0;
+            if (afterAll(mid, armour, toughness, protection, resistance) >= needed) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        return Math.min(MAX_CAPACITY, PersonnelCombatTuning.energyFor(high));
+    }
+
+    /** Vanilla's armour, then Resistance, then protection: the order {@code LivingEntity.actuallyHurt} applies. */
+    static double afterAll(double damage, float armour, float toughness, int protection, int resistance) {
+        double after = CombatRules.getDamageAfterAbsorb((float) damage, armour, toughness);
+        after = after * (25 - resistance * 5) / 25.0;
+        return CombatRules.getDamageAfterMagicAbsorb((float) after, protection);
+    }
+
+    private boolean struckAtAll(LivingEntity body, Optional<UUID> shooter, Optional<DamageProvenance> provenance,
+            Optional<ServerPlayer> attacker) {
+        if (!body.isAlive() || body.isSpectator() || body.isInvulnerable()
+                || shooter.filter(body.getUUID()::equals).isPresent()) {
+            return false;
+        }
+        if (body instanceof ArmorStand stand && stand.isMarker()) {
+            return false;
+        }
+        if (body instanceof Player player) {
+            if (player.getAbilities().invulnerable) {
+                return false;
+            }
+            if (attacker.isPresent()) {
+                if (attacker.orElseThrow() != player && !attacker.orElseThrow().canHarmPlayer(player)) {
+                    return false;
+                }
+            } else if (!server.isPvpAllowed() && provenance.filter(p -> p.sourceShip().isPresent()).isPresent()) {
+                // A ship fired by automation, with nobody at the trigger: on a server without PvP it harms no player.
+                return false;
+            }
+        }
+        return policy.mayHarm(provenance, attacker, body);
+    }
+
+    private DamageSource source(ServerLevel level, Optional<ServerPlayer> attacker, WorldPoint from,
+            boolean shipBeam) {
+        ResourceKey<DamageType> type = shipBeam ? PersonalCombatIds.SHIP_BEAM : PersonalCombatIds.PHASER;
+        var holder = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(type);
+        return attacker.<DamageSource>map(player -> new DamageSource(holder, player, player))
+                .orElseGet(() -> new DamageSource(holder, new Vec3(from.x(), from.y(), from.z())));
+    }
+
+    private Optional<ServerPlayer> onlinePlayer(DamageProvenance provenance) {
+        for (ServerPlayer candidate : server.getPlayerList().getPlayers()) {
+            if (ActorKeys.fromUuid(candidate.getUUID()).equals(provenance.actor())) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private ServerLevel level(DimensionKey dimension) {
+        for (ServerLevel level : server.getAllLevels()) {
+            ResourceLocation id = level.dimension().location();
+            if (id.getNamespace().equals(dimension.namespace()) && id.getPath().equals(dimension.path())) {
+                return level;
+            }
+        }
+        return null;
+    }
+}

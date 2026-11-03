@@ -52,7 +52,9 @@ public interface WeaponShotObserver {
          * An own-hull-interlocked shot (Issue #272) whose line met its own hull first when it
          * resolved: nothing was struck and nothing was submitted.
          */
-        INTERLOCKED
+        INTERLOCKED,
+        /** Living bodies on the line stopped all of its energy before it reached anything else (ADR-0149). */
+        PERSONNEL
     }
 
     /**

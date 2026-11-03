@@ -131,6 +131,25 @@ public final class HullFieldReplicationHook {
      * @param player the player
      * @return true when nothing of her exterior may be sent to them
      */
+    /**
+     * The ship the server last counted a player aboard (ADR-0148 D9), for ADR-0149: a handheld shot fired aboard a
+     * hidden ship is not shown to anyone she is hidden from.
+     *
+     * @param player the player
+     * @return the ship, if any
+     */
+    public Optional<ShipKey> aboard(UUID player) {
+        return occupancy.aboard(player);
+    }
+
+    /**
+     * Whether a ship is hidden from a player: stealthed (engaging, active or disengaging) and the player is not
+     * aboard her.
+     *
+     * @param ship the ship
+     * @param player the player
+     * @return true when nothing of her exterior may be sent to them
+     */
     public boolean hiddenFrom(ShipKey ship, UUID player) {
         if (fields.hidingMode(ship) == dev.voidcraft.model.hullfield.StealthMode.OFF) {
             return false;

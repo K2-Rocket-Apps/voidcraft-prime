@@ -19,7 +19,10 @@ import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.damage.BodyInterception;
 import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.PersonnelCauses;
+import dev.voidcraft.model.damage.PersonnelEffect;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageStage;
@@ -72,6 +75,8 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final ShieldSystem shields;
     private final ShieldPowerSystem shieldPower;
     private Optional<dev.voidcraft.domain.hullfield.HullFieldSystem> hullFields = Optional.empty();
+    private dev.voidcraft.model.weapon.EntityImpactPort entities = dev.voidcraft.model.weapon.EntityImpactPort.none();
+    private long personnelFailures;
     private final MaterialCatalog materials;
     private final dev.voidcraft.model.damage.DamageConfig damageConfig;
     private final ProtectionPolicy protection;
@@ -138,6 +143,22 @@ public final class DamageEngine implements ShipLifecycleListener {
      */
     public long mintRequestSequence(ShipHandle ship) {
         return state.mintRequestSequence(Objects.requireNonNull(ship, "ship").ship());
+    }
+
+    /**
+     * Installs the living-body adapter (ADR-0149): a ray that breaks into a hull meets the crew in the rooms it
+     * crosses, in path order with the cells, and each stops what it can of the energy left. Without it a ray walks
+     * through bodies as it always did.
+     *
+     * @param port the adapter
+     */
+    public void useEntities(dev.voidcraft.model.weapon.EntityImpactPort port) {
+        this.entities = Objects.requireNonNull(port, "port");
+    }
+
+    /** @return how many times the living-body adapter threw, saturating */
+    public long personnelFailures() {
+        return personnelFailures;
     }
 
     /**
@@ -549,6 +570,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             if (fieldTransaction != null) {
                 hullFields.orElseThrow().publishImpactTransaction(fieldTransaction);
             }
+            strikePersonnel(value);
             long pipelineFailuresAfter = pipeline.publicationFailures();
             if (pipelineFailuresAfter > pipelineFailuresBefore) {
                 damagePublicationFailures = saturatingAdd(
@@ -776,10 +798,17 @@ public final class DamageEngine implements ShipLifecycleListener {
         int fieldCap = 0;
         if (hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY) {
             int residual = EnergyAccount.afterShield(queued.request().energy(), absorbCap, bypassPermille).residual();
-            fieldImpact = hullFields.orElseThrow().planImpact(bound.ship(), queued.localImpact(), residual, tick);
+            // ADR-0149: a ray fired from inside one of her rooms passes her exterior layers by, as a charge set off
+            // there does: a crewman's shot at the inside of her plating does not drain the polarization outside it.
+            Optional<ModelPoint> localOrigin = queued.request().kind().enumeratesVolume()
+                    || queued.request().ingress() != DamageIngress.PRIMARY
+                    ? Optional.empty() : localPoint(bound.frame(), origin);
+            fieldImpact = hullFields.orElseThrow().planImpact(
+                    bound.ship(), queued.localImpact(), localOrigin, residual, tick);
             fieldCap = fieldImpact.map(dev.voidcraft.domain.hullfield.PlannedFieldImpact::absorbed).orElse(0);
         }
         long attemptSequence = state.nextAttemptSequence(key);
+        List<BodyInterception.Body> bodies = bodiesOnWalk(bound, queued.request(), impact, incoming);
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
@@ -794,13 +823,80 @@ public final class DamageEngine implements ShipLifecycleListener {
                 queued.request().causeRef(),
                 attemptSequence,
                 queued.request().provenance(),
-                fieldCap);
+                fieldCap,
+                bodies);
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());
         }
         return DamageResult.of(new Resolved(
-                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact));
+                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact,
+                pipeline.lastPersonnelShares()));
+    }
+
+    /**
+     * The living bodies a ray's walk crosses, sampled now (ADR-0149). The walk starts inside the struck cell, so a
+     * body met within its first half metre stood in front of the hull and was already counted by the shooter's own
+     * sweep; only bodies past it are inside.
+     */
+    private List<BodyInterception.Body> bodiesOnWalk(
+            BoundFrame bound, DamageRequest request, WorldPoint impact, Optional<WorldVector> incoming) {
+        if (request.kind().enumeratesVolume() || incoming.isEmpty()
+                || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) {
+            return List.of();
+        }
+        WorldVector heading = incoming.orElseThrow();
+        double length = Math.sqrt(heading.x() * heading.x() + heading.y() * heading.y() + heading.z() * heading.z());
+        if (!(length > 0.0)) {
+            return List.of();
+        }
+        double reach = request.maxTravelCells() * bound.frame().scale();
+        WorldPoint end = new WorldPoint(impact.x() + heading.x() / length * reach,
+                impact.y() + heading.y() / length * reach, impact.z() + heading.z() / length * reach);
+        List<dev.voidcraft.model.weapon.EntityImpactPort.BodyHit> hits;
+        try {
+            hits = entities.bodiesOn(bound.frame().dimension(), impact, end,
+                    PersonnelCauses.effectOf(request.causeRef()), Optional.empty(), request.provenance());
+        } catch (RuntimeException failed) {
+            personnelFailures = saturatingAdd(personnelFailures, 1L);
+            return List.of();
+        }
+        double frontMetres = 0.5;
+        List<BodyInterception.Body> inside = new ArrayList<>();
+        for (dev.voidcraft.model.weapon.EntityImpactPort.BodyHit hit : hits) {
+            if (hit.body().entry() * reach > frontMetres) {
+                inside.add(hit.body());
+            }
+        }
+        return inside;
+    }
+
+    /** Strikes the bodies a committed plan's walk stopped energy in, after the commit itself held (ADR-0149). */
+    private void strikePersonnel(Resolved value) {
+        if (value.personnel().isEmpty()) {
+            return;
+        }
+        DamageRequest request = value.queued().request();
+        PersonnelEffect effect = PersonnelCauses.effectOf(request.causeRef());
+        boolean shipBeam = !PersonnelCauses.isPersonal(request.causeRef());
+        for (BodyInterception.Share share : value.personnel()) {
+            try {
+                entities.strike(value.bound().frame().dimension(), share.body().id(), share.absorbed(), effect,
+                        request.origin(), request.provenance(), shipBeam);
+            } catch (RuntimeException failed) {
+                personnelFailures = saturatingAdd(personnelFailures, 1L);
+            }
+        }
+    }
+
+    private static Optional<ModelPoint> localPoint(ShipFrame frame, WorldPoint point) {
+        try {
+            ModelPoint local = frame.toModel(point);
+            local.containingCell();
+            return Optional.of(local);
+        } catch (IllegalArgumentException outOfRange) {
+            return Optional.empty();
+        }
     }
 
     private int enqueueSecondaries(Resolved value, DamageCommit committed) {
@@ -1136,9 +1232,11 @@ public final class DamageEngine implements ShipLifecycleListener {
             DamagePlan plan,
             Optional<ShieldHitPlan> shieldHit,
             Optional<PlannedShieldImpact> shieldImpact,
-            Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact) {
+            Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact,
+            List<BodyInterception.Share> personnel) {
 
         private Resolved {
+            personnel = List.copyOf(personnel);
             Objects.requireNonNull(queued, "queued");
             Objects.requireNonNull(bound, "bound");
             Objects.requireNonNull(plan, "plan");

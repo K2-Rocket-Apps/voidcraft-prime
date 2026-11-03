@@ -519,6 +519,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                     entry.sequence, entry.mount, entry.slot, FireRefusal.OWN_HULL_IN_LINE, 0));
             case MISS -> settle(entry, miss(entry, shot));
             case WORLD_BLOCK -> settle(entry, plain(entry, FireOutcome.HIT_WORLD_BLOCK, null));
+            case PERSONNEL -> settle(entry, plain(entry, FireOutcome.HIT_PERSONNEL, null));
             case OWN_HULL -> {
                 entry.ownHull = true;
                 awaitDamage(entry, shot, plain(entry, FireOutcome.HIT_OWN_HULL, null));
@@ -894,7 +895,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                 return;
             }
             if (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL
-                    || result.outcome() == FireOutcome.HIT_WORLD_BLOCK) {
+                    || result.outcome() == FireOutcome.HIT_WORLD_BLOCK
+                    || result.outcome() == FireOutcome.HIT_PERSONNEL) {
                 entry.counted = true;
                 add(entry.bank, SalvoCount.HIT);
             } else if (result.refusal().filter(FireRefusal.OWN_HULL_IN_LINE::equals).isPresent()) {

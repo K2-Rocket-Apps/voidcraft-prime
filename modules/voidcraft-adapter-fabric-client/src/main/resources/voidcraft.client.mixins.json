@@ -31,7 +31,10 @@
     "ReceivingLevelScreenTransitionMixin",
     "RenderChunkRegionAppearanceMixin",
     "RebuildTaskAppearanceMixin",
-    "ClientPacketListenerAppearanceMixin"
+    "ClientPacketListenerAppearanceMixin",
+    "MinecraftPersonalTriggerMixin",
+    "HumanoidModelPersonalMixin",
+    "ItemInHandRendererPersonalMixin"
   ],
   "injectors": {
     "defaultRequire": 1

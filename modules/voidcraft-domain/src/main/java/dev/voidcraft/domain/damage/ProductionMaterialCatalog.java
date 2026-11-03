@@ -210,6 +210,8 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "computer_core"), inert("computer_core", 100, 1, 0));
         // A Computer Station is a bridge console like any other.
         catalog.register(new BlockTypeId("voidcraft", "computer_station"), system);
+        // ADR-0149: a phaser armory rack is a ship fitting like any other, priced like one.
+        catalog.register(new BlockTypeId("voidcraft", "phaser_armory"), system);
         // ADR-0147: an Automation Console is a bridge console like any other.
         catalog.register(new BlockTypeId("voidcraft", "automation_console"), system);
         // ADR-0148: hull field emitters and cloaking devices are ship equipment in all three classes, priced like

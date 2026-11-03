@@ -196,6 +196,22 @@ public final class CombatAudio {
         return distanceSquared <= range * range;
     }
 
+    /**
+     * A handheld phaser cue (ADR-0149), weighted and pitched by what it plays for: the setting's output for a
+     * discharge, the weapon's size for its handling.
+     *
+     * @param cue one of the handheld cues
+     * @param weight 0..1 share of the cue's profile volume
+     * @param pitch the pitch, no lower than the cue's profile allows for
+     * @param config the viewer's accessibility settings
+     * @return the cue to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> personal(CombatCue cue, double weight, float pitch, AccessibilityConfig config) {
+        Objects.requireNonNull(cue, "cue");
+        float lowest = (float) CombatCueProfile.oneShot(cue).minPitch();
+        return play(cue, Math.max(0.0, Math.min(1.0, weight)), Math.max(lowest, pitch), config);
+    }
+
     /** The one place a cue's volume is decided, so the accessibility damping cannot be skipped. */
     private static Optional<CuePlay> play(
             CombatCue cue, double weight, float pitch, AccessibilityConfig config) {

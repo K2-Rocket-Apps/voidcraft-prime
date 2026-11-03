@@ -681,6 +681,12 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 extra)) {
             addReserved(loads, ranks, extra, record, PowerPriority.HIGH);
         }
+        // ADR-0149: a phaser armory rack draws only what ArmoryChargingSystem reserved for what it is charging this
+        // tick, and sheds first (LOW): recharging spare sidearms is the last thing a ship in trouble powers.
+        for (ComponentRecord record : reserving(ship,
+                dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.RACK_CAPABILITY, extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.LOW);
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -993,10 +999,15 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
                 || TractorTypes.isEmitter(record.typeId())
                 || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())
-                || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId());
+                || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
+                || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
+        if (dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)) {
+            // ADR-0149: an armory rack sheds first.
+            return PowerPriority.LOW;
+        }
         if (dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())) {
             // ADR-0148: an emitter sheds with the shields it backs up.
             return PowerPriority.NORMAL;

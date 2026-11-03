@@ -66,7 +66,49 @@ public enum CombatCue {
     TRACTOR_LOOP("combat.tractor_loop", true),
 
     /** A tractor beam breaking — never a crew's own release, which is not an event to alarm anyone with. */
-    TRACTOR_BREAK("combat.tractor_break", false);
+    TRACTOR_BREAK("combat.tractor_break", false),
+
+    /** A handheld phaser pistol's damage discharge (ADR-0149); its setting picks the pitch and weight. */
+    PHASER_PISTOL_DISCHARGE("combat.phaser_pistol_discharge", false),
+
+    /** A handheld phaser rifle's damage discharge: deeper and heavier than the pistol's. */
+    PHASER_RIFLE_DISCHARGE("combat.phaser_rifle_discharge", false),
+
+    /** A handheld phaser's stun discharge, either family. */
+    PHASER_STUN_DISCHARGE("combat.phaser_stun_discharge", false),
+
+    /** One pulse of a rifle's cutting beam; consecutive pulses overlap into a sustained torch. */
+    PHASER_CUTTING("combat.phaser_cutting", false),
+
+    /** A handheld shot striking a living body. */
+    PHASER_IMPACT_BODY("combat.phaser_impact_body", false),
+
+    /** A stun shot striking a living body. */
+    PHASER_IMPACT_STUN("combat.phaser_impact_stun", false),
+
+    /** A handheld shot striking a hull, a block or a field. */
+    PHASER_IMPACT_SURFACE("combat.phaser_impact_surface", false),
+
+    /** A phaser coming to hand. */
+    PHASER_EQUIP("combat.phaser_equip", false),
+
+    /** A phaser's setting changing. */
+    PHASER_SETTING("combat.phaser_setting", false),
+
+    /** A phaser's energy cell released and a fresh one seated. */
+    PHASER_CELL_SWAP("combat.phaser_cell_swap", false),
+
+    /** A trigger pulled on a phaser with nothing to fire. */
+    PHASER_EMPTY("combat.phaser_empty", false),
+
+    /** A phaser tripping on heat and venting. */
+    PHASER_OVERHEAT("combat.phaser_overheat", false),
+
+    /** A phaser's charge falling low. */
+    PHASER_LOW_ENERGY("combat.phaser_low_energy", false),
+
+    /** A phaser or cell docked in, or taken from, an armory rack. */
+    ARMORY_DOCK("combat.armory_dock", false);
 
     private final String eventPath;
     private final boolean looping;
