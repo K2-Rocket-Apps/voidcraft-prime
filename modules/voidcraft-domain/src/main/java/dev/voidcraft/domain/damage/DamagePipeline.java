@@ -164,6 +164,23 @@ public final class DamagePipeline {
         return lastPersonnel;
     }
 
+    /** Where a ray from {@code origin} along unit {@code unit} leaves a cell's box, in model metres. */
+    static double cellExitMetres(ModelPoint origin, ModelVector unit, BlockCell cell) {
+        double[] o = {origin.x(), origin.y(), origin.z()};
+        double[] d = {unit.x(), unit.y(), unit.z()};
+        double[] low = {cell.x(), cell.y(), cell.z()};
+        double exit = Double.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(d[axis]) < 1.0e-12) {
+                continue;
+            }
+            double t1 = (low[axis] - o[axis]) / d[axis];
+            double t2 = (low[axis] + 1.0 - o[axis]) / d[axis];
+            exit = Math.min(exit, Math.max(t1, t2));
+        }
+        return Double.isFinite(exit) ? exit : 0.0;
+    }
+
     /** Where a ray from {@code origin} along unit {@code unit} enters a cell's box, in model metres. */
     static double cellEntryMetres(ModelPoint origin, ModelVector unit, BlockCell cell) {
         double[] o = {origin.x(), origin.y(), origin.z()};
@@ -547,11 +564,13 @@ public final class DamagePipeline {
         List<BodyInterception.Share> shares = new ArrayList<>();
         double unitLength = direction.length();
         ModelVector unit = unitLength > 0.0 ? direction.scaled(1.0 / unitLength) : ModelVector.ZERO;
+        BlockCell lastVisited = null;
         for (BlockCell cell : cells) {
             if (remaining <= 0) {
                 spentAllEnergy = true;
                 break;
             }
+            lastVisited = cell;
             DamageResult<BlockSample> sample = sampleWithPending(cell);
             if (!sample.isAvailable()) {
                 return DamageResult.unavailable(sample.fault().orElseThrow());
@@ -630,8 +649,10 @@ public final class DamagePipeline {
                 dirty.add(cell);
             }
         }
-        // Bodies past the last solid cell the walk struck, within what it was allowed to walk, take what got through.
-        double walked = geometryClipped ? Math.min(maxScan, hit.maxTravelCells()) : hit.maxTravelCells();
+        // Bodies past the last solid cell the walk struck take what got through, but only as far as the walk really
+        // looked: the far side of the last cell it visited, which a diagonal ray reaches well short of its cell count.
+        truncated = truncated || (remaining > 0 && geometryClipped);
+        double walked = lastVisited == null ? 0.0 : cellExitMetres(origin, unit, lastVisited);
         while (!truncated && nextBody < bodies.size() && remaining > 0
                 && bodies.get(nextBody).entry() * hit.maxTravelCells() <= walked) {
             BodyInterception.Body body = bodies.get(nextBody++);

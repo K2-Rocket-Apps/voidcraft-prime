@@ -16,6 +16,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Minecraft.class)
 public abstract class MinecraftPersonalTriggerMixin {
 
+    /**
+     * While an item is in use (a phaser held to aim), vanilla's {@code handleKeybinds} drains every attack press
+     * without calling {@code startAttack}, so a player aiming down the sights could not fire. The trigger takes
+     * those presses first.
+     */
+    @Inject(method = "handleKeybinds", at = @At("HEAD"))
+    private void voidcraft$phaserTriggerWhileAiming(CallbackInfo callback) {
+        PersonalWeaponClient.beforeKeybinds((Minecraft) (Object) this);
+    }
+
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void voidcraft$phaserTrigger(CallbackInfoReturnable<Boolean> callback) {
         Minecraft client = (Minecraft) (Object) this;

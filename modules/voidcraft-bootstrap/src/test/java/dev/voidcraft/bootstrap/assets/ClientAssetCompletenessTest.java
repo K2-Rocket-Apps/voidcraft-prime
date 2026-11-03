@@ -19,6 +19,8 @@ import dev.voidcraft.adapter.fabric.computer.ComputerIds;
 import dev.voidcraft.adapter.fabric.computer.ComputerRegistrations;
 import dev.voidcraft.adapter.fabric.defense.DefenseIds;
 import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.gravity.GravityIds;
 import dev.voidcraft.adapter.fabric.gravity.GravityRegistrations;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
@@ -140,6 +142,7 @@ final class ClientAssetCompletenessTest {
         ComputerIds.class,
         AppearanceIds.class,
         DefenseIds.class,
+        PersonalCombatIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -161,6 +164,7 @@ final class ClientAssetCompletenessTest {
         ComputerRegistrations.class,
         AppearanceRegistrations.class,
         DefenseRegistrations.class,
+        PersonalCombatRegistrations.class,
     };
 
     @Test

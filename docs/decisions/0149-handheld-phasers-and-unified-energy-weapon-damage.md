@@ -156,6 +156,38 @@ keyframe library would look better is decided only after a real-client compariso
    ship? (Today: hidden with her, and it does not decloak her.)
 5. Keep the native animation, or compare a keyframe library?
 
+## Amendment 1 (review fixes, before the first live run)
+
+Two independent code reviews of the first merge found the following; each is now as stated here.
+
+- **Bodies only where the shot is.** The in-hull walk asks for bodies only between the cell a shot entered and the
+  last cell it visited, bounded by the hull's own extent, and never at the entry face itself (a crew member flush
+  against the inside of a wall the shot has not yet crossed is behind it). A body's capacity is reduced by what
+  earlier shots of the same tick already drew from it, so one body cannot stop the full energy of every shot that
+  tick.
+- **Interior origin.** `HullFieldSystem.planImpact` takes the shot's ship-local origin; a ray that starts inside the
+  field (a handheld fired aboard) passes no hull field, as D5 already said for explosions.
+- **Vanilla shields.** `voidcraft:phaser` and `voidcraft:ship_beam` are in `minecraft:bypasses_shield`: a held
+  vanilla shield is wood, and the energy it would have taken is already decided by the body's capacity.
+- **Adventure mode and protected blocks.** A handheld shot breaks a world block only when its shooter could build
+  there (`mayBuild`, `blockActionRestricted`); otherwise the block stops the shot unharmed.
+- **The ship beam's damage source** names the gunner as the causing entity and no direct entity, so there is no
+  knockback toward a bridge hundreds of metres away.
+- **PvP off.** Any shot whose shooter is not an online player (a ship's automation, a shooter who logged off while a
+  shot was in flight, the developer probe) harms no player on a server without PvP.
+- **Faults are contained.** A shot that throws while resolving is counted (`PersonalWeaponSystem.failures()`) and
+  skipped; the rest of the tick's shots resolve.
+- **A queued shot travels only its remaining range** after entering a hull.
+- **Aiming and firing.** Vanilla drains attack presses while an item is in use, so a player aiming a phaser could not
+  fire; the client takes those presses as trigger pulls first. Seated at a station, the phaser's keys and trigger do
+  nothing; the chair owns them.
+- **Crafting a cell makes energy.** A freshly crafted cell is full. That is intended: the cell's recipe (redstone and
+  copper) is its charge, the rack is how a crew recharges, and a cell holds 120 or 300 EU against a phaser array's
+  thousands.
+- **Known residual: concave bays.** A shot that leaves a hull through a concave bay and re-enters the same hull is
+  walked as one entry, so a body standing in the open bay between the two faces may be missed. It errs toward missing
+  a body, never toward counting one twice.
+
 ## Verification
 
 - `PersonalEnergyMathTest`, `BodyInterceptionTest` (model); `PersonnelInterceptionTest`, `PersonalWeaponSystemTest`,

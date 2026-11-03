@@ -7,7 +7,10 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
 
-/** Identities for personal combat (ADR-0149): damage types, the stun effect, items, blocks and channels. */
+/**
+ * Identities for personal combat (ADR-0149): damage types, items and blocks. The stun effect's id is {@link StunnedMobEffect#ID} and the channels' are in {@link PersonalWeaponPackets}, so that
+ * {@code ClientAssetCompletenessTest} can read every id here as an item or block that needs a model.
+ */
 public final class PersonalCombatIds {
 
     /** A handheld phaser's damage; declared as data in {@code data/voidcraft/damage_type/phaser.json}. */
@@ -19,9 +22,6 @@ public final class PersonalCombatIds {
 
     /** Entity types no stun can incapacitate (bosses); {@code data/voidcraft/tags/entity_types/stun_immune.json}. */
     public static final TagKey<EntityType<?>> STUN_IMMUNE = TagKey.create(Registries.ENTITY_TYPE, id("stun_immune"));
-
-    /** The stun effect. */
-    public static final ResourceLocation STUNNED = id("stunned");
 
     /** The phaser pistol. */
     public static final ResourceLocation PHASER_PISTOL = id("phaser_pistol");
@@ -37,15 +37,6 @@ public final class PersonalCombatIds {
 
     /** The armory charging rack. */
     public static final ResourceLocation ARMORY_RACK = id("phaser_armory");
-
-    /** Client to server: fire, cut, select a setting, swap a cell. */
-    public static final ResourceLocation ACTION_CHANNEL = id("personal_weapon_action");
-
-    /** Server to clients: a resolved handheld shot. */
-    public static final ResourceLocation SHOT_CHANNEL = id("personal_weapon_shot");
-
-    /** Server to the holder: the weapon's state and the last refusal. */
-    public static final ResourceLocation STATUS_CHANNEL = id("personal_weapon_status");
 
     private PersonalCombatIds() {
     }

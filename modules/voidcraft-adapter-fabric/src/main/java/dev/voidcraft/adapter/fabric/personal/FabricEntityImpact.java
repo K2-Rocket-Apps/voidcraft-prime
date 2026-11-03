@@ -237,8 +237,9 @@ public final class FabricEntityImpact implements EntityImpactPort {
                 if (attacker.orElseThrow() != player && !attacker.orElseThrow().canHarmPlayer(player)) {
                     return false;
                 }
-            } else if (!server.isPvpAllowed() && provenance.filter(p -> p.sourceShip().isPresent()).isPresent()) {
-                // A ship fired by automation, with nobody at the trigger: on a server without PvP it harms no player.
+            } else if (!server.isPvpAllowed() && provenance.isPresent()) {
+                // Somebody fired it but nobody online is at the trigger (a ship's automation, or a shooter who logged
+                // off while the shot was in flight): on a server without PvP it harms no player.
                 return false;
             }
         }
@@ -249,8 +250,15 @@ public final class FabricEntityImpact implements EntityImpactPort {
             boolean shipBeam) {
         ResourceKey<DamageType> type = shipBeam ? PersonalCombatIds.SHIP_BEAM : PersonalCombatIds.PHASER;
         var holder = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(type);
-        return attacker.<DamageSource>map(player -> new DamageSource(holder, player, player))
-                .orElseGet(() -> new DamageSource(holder, new Vec3(from.x(), from.y(), from.z())));
+        if (attacker.isPresent() && !shipBeam) {
+            return new DamageSource(holder, attacker.orElseThrow(), attacker.orElseThrow());
+        }
+        if (attacker.isPresent()) {
+            // A ship's beam: the gunner is credited, but the beam is not the gunner, who may be on a bridge hundreds of
+            // metres away; no direct entity, so no knockback or facing test toward the gunner's seat.
+            return new DamageSource(holder, null, attacker.orElseThrow());
+        }
+        return new DamageSource(holder, new Vec3(from.x(), from.y(), from.z()));
     }
 
     private Optional<ServerPlayer> onlinePlayer(DamageProvenance provenance) {
