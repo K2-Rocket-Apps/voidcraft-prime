@@ -803,6 +803,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   energy), and `EnergyAccount` counts `personnelAbsorbed`. Every handheld setting, stun included, is an ordinary physical
   shot resolved in P7 by `PersonalWeaponSystem`. `python3 scripts/render-personal-weapons.py` regenerates the models and
   textures, `python3 scripts/render-personal-weapon-sounds.py` the fourteen cues.
+- `scripts/blender/build_phasers.py` models the phaser pistol and rifle in Blender (`bpy==5.2.3`, Python 3.13),
+  bakes their textures and writes the `.vmesh` meshes `PhaserMeshRenderer` draws; see
+  [`docs/handheld-phasers.md`](docs/handheld-phasers.md).
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

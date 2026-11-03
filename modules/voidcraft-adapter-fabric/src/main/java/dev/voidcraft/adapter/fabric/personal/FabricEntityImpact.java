@@ -248,7 +248,7 @@ public final class FabricEntityImpact implements EntityImpactPort {
 
     private DamageSource source(ServerLevel level, Optional<ServerPlayer> attacker, WorldPoint from,
             boolean shipBeam) {
-        ResourceKey<DamageType> type = shipBeam ? PersonalCombatIds.SHIP_BEAM : PersonalCombatIds.PHASER;
+        ResourceKey<DamageType> type = shipBeam ? PersonalCombatKeys.SHIP_BEAM : PersonalCombatKeys.PHASER;
         var holder = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(type);
         if (attacker.isPresent() && !shipBeam) {
             return new DamageSource(holder, attacker.orElseThrow(), attacker.orElseThrow());

@@ -109,6 +109,7 @@ public final class PersonalWeaponClient {
         BlockEntityRendererRegistry.register(PersonalCombatRegistrations.rackBlockEntityType(),
                 ArmoryRackRenderer::new);
         PersonalBeamRenderer.registerAll();
+        PhaserMeshRenderer.registerAll();
         PersonalWeaponHud.registerAll();
     }
 
