@@ -86,8 +86,10 @@ class StrakeCombatComparisonTest {
         });
         for (ScenarioShip ship : ships) {
             // 10,782 and 2,410 until the Lumen computer fit-out gave each a computer core and a Computer Station, and
-            // one block more each since ADR-0147 fitted the Automation Console.
-            assertEquals(ship.name().contains("Strake") ? 10_785 : 2_413,
+            // one block more each since ADR-0147 fitted the Automation Console. ADR-0148's emitters and cloaking
+            // devices replace plating on the Strake; on the Endeavour her two keel emitters are new blocks and her
+            // cloaking device replaces a deck plate. Each has one block more for her Defense Console.
+            assertEquals(ship.name().contains("Strake") ? 10_786 : 2_416,
                     harness.world.placedBlocks(ship.key()).size(), "the complete initial hull");
             for (var component : harness.registry.recordsOf(ship.key())) {
                 assertEquals(component.health().maximum(), component.health().current(),

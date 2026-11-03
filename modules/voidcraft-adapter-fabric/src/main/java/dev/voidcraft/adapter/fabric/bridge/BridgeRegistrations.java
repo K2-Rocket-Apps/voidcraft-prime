@@ -101,6 +101,13 @@ public final class BridgeRegistrations {
     public static final Block AUTOMATION_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.AUTOMATION, ControlSharing.SHARED);
 
+    /**
+     * The Defense Console (ADR-0148): the DEFENSE domain, exclusive like the Tactical console, since the cloak and the
+     * hull's polarization are one officer's decision at a time.
+     */
+    public static final Block DEFENSE_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.DEFENSE, ControlSharing.EXCLUSIVE);
+
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
@@ -125,6 +132,8 @@ public final class BridgeRegistrations {
     private static MenuType<OperationsConsoleMenu> operationsMenuType;
     private static MenuType<ComputerStationMenu> computerStationMenuType;
     private static MenuType<AutomationConsoleMenu> automationConsoleMenuType;
+    private static BlockEntityType<BridgeStationBlockEntity> defenseConsoleBlockEntityType;
+    private static MenuType<DefenseConsoleMenu> defenseConsoleMenuType;
 
     private BridgeRegistrations() {
     }
@@ -145,6 +154,7 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.OPERATIONS_CONSOLE, OPERATIONS_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.COMPUTER_STATION, COMPUTER_STATION_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.AUTOMATION_CONSOLE, AUTOMATION_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.DEFENSE_CONSOLE, DEFENSE_CONSOLE_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
@@ -172,6 +182,8 @@ public final class BridgeRegistrations {
                 new BlockItem(COMPUTER_STATION_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.AUTOMATION_CONSOLE,
                 new BlockItem(AUTOMATION_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.DEFENSE_CONSOLE,
+                new BlockItem(DEFENSE_CONSOLE_BLOCK, new FabricItemSettings()));
 
         // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
         // NBT on every chunk load, which calls this factory with no reference to which physical
@@ -267,6 +279,15 @@ public final class BridgeRegistrations {
                                         StationRoles.AUTOMATION, ControlSharing.SHARED),
                                 AUTOMATION_CONSOLE_BLOCK)
                         .build());
+        defenseConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.DEFENSE_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        defenseConsoleBlockEntityType, pos, state,
+                                        StationRoles.DEFENSE, ControlSharing.EXCLUSIVE),
+                                DEFENSE_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -299,6 +320,8 @@ public final class BridgeRegistrations {
                 BridgeIds.COMPUTER_STATION, ComputerStationMenu::new);
         automationConsoleMenuType = ScreenHandlerRegistry.registerSimple(
                 BridgeIds.AUTOMATION_CONSOLE, AutomationConsoleMenu::new);
+        defenseConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.DEFENSE_CONSOLE, DefenseConsoleMenu::new);
 
     }
 
@@ -407,6 +430,9 @@ public final class BridgeRegistrations {
             // ADR-0147: without this branch the Automation Console could not be placed, and every hull fitted with
             // one would fail its fit step.
             return automationConsoleBlockEntityType;
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            // ADR-0148: without this branch the Defense Console could not be placed.
+            return defenseConsoleBlockEntityType;
         }
         throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }
@@ -445,6 +471,24 @@ public final class BridgeRegistrations {
      */
     public static MenuType<ComputerStationMenu> computerStationMenuType() {
         return computerStationMenuType;
+    }
+
+    /**
+     * The Defense Console's menu type (ADR-0148).
+     *
+     * @return the type
+     */
+    public static MenuType<DefenseConsoleMenu> defenseConsoleMenuType() {
+        return defenseConsoleMenuType;
+    }
+
+    /**
+     * The Defense Console's block entity type (ADR-0148).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> defenseConsoleBlockEntityType() {
+        return defenseConsoleBlockEntityType;
     }
 
     /**

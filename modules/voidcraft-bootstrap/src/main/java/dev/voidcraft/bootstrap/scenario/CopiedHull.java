@@ -144,7 +144,7 @@ final class CopiedHull implements HullSource {
                 for (int dz = 0; dz < BlockSection.EDGE; dz++) {
                     int index = stored.paletteIndex(dx, dy, dz);
                     BlockSection.Entry entry = stored.palette().get(index);
-                    if (entry.isAir()) {
+                    if (entry.isAir() || CopiedBlockState.notCopied(entry.type())) {
                         continue;
                     }
                     BlockProperties properties = carried.computeIfAbsent(index,

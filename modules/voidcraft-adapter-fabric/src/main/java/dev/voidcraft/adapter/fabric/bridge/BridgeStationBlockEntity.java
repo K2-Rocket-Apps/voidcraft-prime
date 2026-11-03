@@ -416,6 +416,26 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_PURSUE = 39;
 
+    /**
+     * Defense (ADR-0148): the first of the Defense Console's nine keys, ids 60 to 70. 60 and 61 switch hull
+     * polarization off and on; 62 to 65 set its power level 1 to 4; 68, 69 and 70 order the stealth field off, to
+     * camouflage and to cloak. 66 and 67 are unused: breach containment has no switch, it is up whenever the ship has
+     * power. Each is a station command the pipeline decides against the seat's DEFENSE domain and lease.
+     */
+    public static final int BUTTON_DEFENSE_BASE = 60;
+    /** Polarization off. */
+    public static final int BUTTON_DEFENSE_POLARIZE_OFF = BUTTON_DEFENSE_BASE;
+    /** Polarization on. */
+    public static final int BUTTON_DEFENSE_POLARIZE_ON = BUTTON_DEFENSE_BASE + 1;
+    /** Power level 1; levels 2 to 4 follow. */
+    public static final int BUTTON_DEFENSE_LEVEL_BASE = BUTTON_DEFENSE_BASE + 2;
+    /** Stealth off. */
+    public static final int BUTTON_DEFENSE_STEALTH_OFF = BUTTON_DEFENSE_BASE + 8;
+    /** Camouflage. */
+    public static final int BUTTON_DEFENSE_CAMOUFLAGE = BUTTON_DEFENSE_BASE + 9;
+    /** Cloak. */
+    public static final int BUTTON_DEFENSE_CLOAK = BUTTON_DEFENSE_BASE + 10;
+
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
     /** {@code voidcraft:sensor.set_mode} ACTIVE on the ship's primary array. */
@@ -636,6 +656,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (role.equals(StationRoles.AUTOMATION)) {
             // ADR-0147: the Automation Console's public words are the ship's alert; her rules stay on its own screen.
             return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.DEFENSE)) {
+            // ADR-0148: the Defense Console's face shows what anyone on her bridge could read: polarization and its
+            // mean charge, the stealth field's mode and phase, how many breach fields hold, and her emitters. Where her
+            // fields are, and each section's charge, stay on its seat's own screen. A stealthed ship is drawn only for
+            // the players the server counts aboard her, so nobody outside reads this face.
+            return BridgeMonitorWords.defense(status.shipAlertLevel(key),
+                    BridgeStationBridge.defenseViews().flatMap(views -> views.apply(key)));
         }
         return new int[BridgeMonitorWords.SIZE];
     }
@@ -1274,6 +1302,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (page.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (page.equals(StationRoles.DEFENSE)) {
+            acknowledgement = handleDefenseButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
@@ -2047,6 +2077,28 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 now));
     }
 
+    /** ADR-0148: one Defense Console key, as the station command it is. */
+    private Optional<CommandAcknowledgement> handleDefenseButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        dev.voidcraft.model.station.StationCommandKind kind;
+        CommandPayload payload;
+        if (buttonId == BUTTON_DEFENSE_POLARIZE_OFF || buttonId == BUTTON_DEFENSE_POLARIZE_ON) {
+            kind = StationCommandKinds.DEFENSE_SET_POLARIZATION;
+            payload = new CommandPayload.DefensePolarizationPayload(buttonId == BUTTON_DEFENSE_POLARIZE_ON);
+        } else if (buttonId >= BUTTON_DEFENSE_LEVEL_BASE && buttonId < BUTTON_DEFENSE_LEVEL_BASE + 4) {
+            kind = StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER;
+            payload = new CommandPayload.DefensePowerPayload(buttonId - BUTTON_DEFENSE_LEVEL_BASE + 1);
+        } else if (buttonId >= BUTTON_DEFENSE_STEALTH_OFF && buttonId <= BUTTON_DEFENSE_CLOAK) {
+            kind = StationCommandKinds.DEFENSE_SET_STEALTH;
+            payload = new CommandPayload.DefenseStealthPayload(
+                    dev.voidcraft.model.hullfield.StealthMode.values()[buttonId - BUTTON_DEFENSE_STEALTH_OFF]);
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                host.station().orElseThrow(), CommandTarget.NONE, payload), now));
+    }
+
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
@@ -2118,6 +2170,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.computer_station";
         } else if (role.equals(StationRoles.AUTOMATION)) {
             return "block.voidcraft.automation_console";
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            return "block.voidcraft.defense_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -2142,6 +2196,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new ComputerStationMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.AUTOMATION)) {
             return new AutomationConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            return new DefenseConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

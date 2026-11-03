@@ -365,6 +365,15 @@ final class CascadeCombat {
         // ADR-0147: the Automation Console's edit command, so the bus starts with every declared kind handled.
         bus.register(new dev.voidcraft.domain.station.AutomationEditHandler(
                 new dev.voidcraft.domain.automation.ShipAutomationBook()));
+        // ADR-0148: the Defense console's four kinds, over hull fields this cascade's hull has no emitter for, so
+        // every one is refused at stage 9 as it would be live.
+        dev.voidcraft.domain.hullfield.ExteriorShellService hullShells =
+                new dev.voidcraft.domain.hullfield.ExteriorShellService(harness.world.directory(),
+                        harness.world.blocks());
+        dev.voidcraft.domain.station.DefenseCommandHandler.all(dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(
+                harness.world.directory(), harness.world.blocks(), harness.registry, hullShells, harness.allocation,
+                harness.helm, harness.shields, harness.shieldPower, harness.propulsion, harness.atmosphere))
+                .forEach(bus::register);
         dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
                 dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();

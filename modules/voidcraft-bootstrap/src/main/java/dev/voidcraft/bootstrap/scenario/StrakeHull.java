@@ -8,6 +8,8 @@ import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.hullfield.CloakingDeviceTypes;
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
@@ -114,6 +116,11 @@ public final class StrakeHull {
      */
     public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-4, 2, 29);
     /**
+     * The Defense Console (ADR-0148): on the starboard wall beside the Automation Console, forward of it, facing into
+     * the bridge, its operator standing at {@code (-3, 2, 30)}.
+     */
+    public static final BlockCell DEFENSE_CONSOLE = new BlockCell(-4, 2, 30);
+    /**
      * The ship computer's core (ADR-0136 D2): a rack in engineering's aft row beside the middle storage block, its
      * front to the room. It is an 8 W attached load on the plant's own deck conduit, aft of the breaker, so it is fed
      * with no run of its own. A first site against the starboard wall at {@code (-6, 2, -24)} had to be fed by a
@@ -140,6 +147,21 @@ public final class StrakeHull {
             new BlockCell(5, 2, 23), new BlockCell(-9, 2, AIRLOCK_Z + 1));
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(3, 1, -10), new BlockCell(-3, 1, 12));
+
+    /**
+     * Her three STANDARD hull field emitters (ADR-0148), set into the deck beside the main bus at the stern, amidships
+     * and under the bridge, so each is fed with no run of its own. Their 32-block reach overlaps along her length and
+     * reaches her wing tips, so every plate of her skin is covered, and losing one leaves its neighbours' share.
+     */
+    public static final List<BlockCell> HULL_FIELD_EMITTERS =
+            List.of(new BlockCell(1, 1, -30), new BlockCell(-1, 1, 2), new BlockCell(1, 1, 30));
+
+    /**
+     * Her two STANDARD cloaking devices (ADR-0148), beside the bus forward of engineering: together rated for twice
+     * one device's thrust, so she can creep under a cloak where one device would let it go.
+     */
+    public static final List<BlockCell> CLOAKING_DEVICES =
+            List.of(new BlockCell(-1, 1, -20), new BlockCell(1, 1, -20));
 
     /**
      * Six STANDARD reactor cores in two three-high towers either side of the engineering aisle,
@@ -425,6 +447,7 @@ public final class StrakeHull {
             place(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
             place(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
             place(AUTOMATION_CONSOLE, ScenarioHulls.AUTOMATION_CONSOLE, BlockFacing.EAST);
+            place(DEFENSE_CONSOLE, ScenarioHulls.DEFENSE_CONSOLE, BlockFacing.EAST);
             for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
                 for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                     place(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -462,6 +485,12 @@ public final class StrakeHull {
             }
             for (BlockCell generator : GRAVITY_GENERATORS) {
                 place(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
+            }
+            for (BlockCell emitter : HULL_FIELD_EMITTERS) {
+                place(emitter, HullFieldTypes.EMITTER_BLOCK);
+            }
+            for (BlockCell device : CLOAKING_DEVICES) {
+                place(device, CloakingDeviceTypes.DEVICE_BLOCK);
             }
             place(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, BlockFacing.SOUTH);
             place(BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.SOUTH);
@@ -540,6 +569,8 @@ public final class StrakeHull {
             List<BlockCell> loads = new ArrayList<>();
             loads.addAll(LIFE_SUPPORT);
             loads.addAll(GRAVITY_GENERATORS);
+            loads.addAll(HULL_FIELD_EMITTERS);
+            loads.addAll(CLOAKING_DEVICES);
             loads.add(COMPUTER_CORE);
             loads.addAll(MAIN_ENGINES);
             loads.addAll(RETRO_ENGINES);
@@ -737,7 +768,8 @@ public final class StrakeHull {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
-                        StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION),
+                        StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
+                        StationRoles.DEFENSE),
                 PowerTypes.GENERATOR, WARP_CORE.size(),
                 PowerTypes.STORAGE, STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -758,7 +790,9 @@ public final class StrakeHull {
                 AtmosphereTypes.DOOR, OUTER_DOOR.size() + INNER_DOOR.size(),
                 HullCameraTypes.HULL_CAMERA, CAMERAS.size(),
                 GravityGeneratorTypes.GENERATOR, GRAVITY_GENERATORS.size(),
-                ComputerCoreTypes.CORE, 1);
+                ComputerCoreTypes.CORE, 1,
+                HullFieldTypes.EMITTER, HULL_FIELD_EMITTERS.size(),
+                CloakingDeviceTypes.DEVICE, CLOAKING_DEVICES.size());
     }
 
     /** A hull camera site. */

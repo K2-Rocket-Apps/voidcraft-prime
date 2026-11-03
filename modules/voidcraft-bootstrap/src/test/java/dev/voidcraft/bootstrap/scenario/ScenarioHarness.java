@@ -234,7 +234,8 @@ final class ScenarioHarness {
             Map.entry(EndeavourHull.OPERATIONS_CONSOLE, StationRoles.OPERATIONS),
             Map.entry(HalcyonHull.CONN_SEAT, StationRoles.CONN),
             Map.entry(ScenarioHulls.COMPUTER_STATION, StationRoles.COMPUTER),
-            Map.entry(ScenarioHulls.AUTOMATION_CONSOLE, StationRoles.AUTOMATION));
+            Map.entry(ScenarioHulls.AUTOMATION_CONSOLE, StationRoles.AUTOMATION),
+            Map.entry(ScenarioHulls.DEFENSE_CONSOLE, StationRoles.DEFENSE));
 
     static final Map<StationRole, ControlSharing> SHARING = Map.ofEntries(
             Map.entry(StationRoles.HELM, ControlSharing.EXCLUSIVE),
@@ -247,7 +248,8 @@ final class ScenarioHarness {
             Map.entry(StationRoles.OPERATIONS, ControlSharing.SHARED),
             Map.entry(StationRoles.CONN, ControlSharing.EXCLUSIVE),
             Map.entry(StationRoles.COMPUTER, ControlSharing.SHARED),
-            Map.entry(StationRoles.AUTOMATION, ControlSharing.SHARED));
+            Map.entry(StationRoles.AUTOMATION, ControlSharing.SHARED),
+            Map.entry(StationRoles.DEFENSE, ControlSharing.EXCLUSIVE));
 
     /**
      * Nobody stands in a scenario's ships: the crews hold server seats and have no bodies, so there
@@ -309,6 +311,9 @@ final class ScenarioHarness {
     final DamageProtectionRuntime protection;
     final DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
     final DamageEngine damage;
+    /** ADR-0148, composed exactly as VoidcraftBootstrap composes it. */
+    final dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    final dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
     final DamageTickDriver damageDriver;
     final CompartmentTopologySystem atmosphere;
     final CompartmentAtmosphereSystem gas;
@@ -474,6 +479,8 @@ final class ScenarioHarness {
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
         dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
+        dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(types);
+        dev.voidcraft.domain.hullfield.CloakingDeviceTypes.registerInto(types);
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
@@ -500,9 +507,11 @@ final class ScenarioHarness {
         LauncherDiscoveryRules.registerInto(rules);
         PointDefenseDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.tractor.TractorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(rules);
         // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
         world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
         shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
@@ -562,6 +571,15 @@ final class ScenarioHarness {
         registry.addListener(atmosphere);
         damage.addCommitObserver(atmosphere);
         damage.addCommitObserver(alertFeed);
+        hullShells = new dev.voidcraft.domain.hullfield.ExteriorShellService(world.directory(), world.blocks());
+        world.blocks().addStructureListener(hullShells);
+        hullFields = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(world.directory(), world.blocks(),
+                registry, hullShells, allocation, helm, shields, shieldPower, propulsion, atmosphere);
+        world.blocks().addStructureListener(hullFields);
+        world.lifecycle().addLifecycleListener(hullFields);
+        damage.addCommitObserver(hullFields);
+        damage.useHullFields(hullFields);
+        discovery.useVacantCells(hullFields::ownsHole);
         gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                 Optional.of(journal));
         world.lifecycle().addLifecycleListener(gas);
@@ -646,6 +664,7 @@ final class ScenarioHarness {
         weapons = new WeaponSystem(registry, allocation, damage, world.state(), world.blocks(), world.locator(),
                 Optional.empty(), automationActors, shields.fieldLookup());
         weapons.useDistribution(helm);
+        weapons.useFireGate(hullFields);
         shieldPower.useDistribution(helm);
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
@@ -655,6 +674,7 @@ final class ScenarioHarness {
         tractors.useProtection(
                 dev.voidcraft.application.damage.TractorProtectionPolicies.nonDamaging(protection.policy()));
         tractors.useJournal(journal);
+        tractors.useResistance(hullFields);
         propulsion.useExternalWrenches(tractors.ledger());
         registry.addListener(tractors);
         world.lifecycle().addLifecycleListener(tractors);
@@ -700,6 +720,7 @@ final class ScenarioHarness {
         KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(
                 knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
         launchers = new LauncherSystem(registry, allocation, projectileRegistry, world.state(), automationActors);
+        launchers.useFireGate(hullFields);
         launchers.addEffectHook(alertFeed);
         magazineAssociation = new LauncherMagazineAssociationSystem(registry);
         registry.addListener(magazineAssociation);
@@ -707,6 +728,7 @@ final class ScenarioHarness {
                 world.blocks(), damage, world.directory());
         world.lifecycle().addLifecycleListener(projectiles);
         pointDefense = new PointDefenseSystem(registry, allocation, projectileRegistry, world.state());
+        pointDefense.useFireGate(hullFields);
         pointDefense.addFireHook(alertFeed);
         world.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
@@ -747,7 +769,8 @@ final class ScenarioHarness {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
-        stationBus.register(new ShieldEnabledHandler(shieldPower));
+        stationBus.register(new ShieldEnabledHandler(shieldPower, hullFields));
+        dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFields).forEach(stationBus::register);
         fireResults = new dev.voidcraft.domain.firecontrol.FireResultLedger(
                 registry, dev.voidcraft.domain.firecontrol.SeatContacts.of(knowledge, targetDesignations),
                 (ship, mount) -> allocation.last(ship)
@@ -990,8 +1013,10 @@ final class ScenarioHarness {
         time("P3 repair.advance", () -> repairDriver.advance(tick));
         time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));
         time("P3 damage.begin", () -> damageDriver.begin(tick));
+        time("P3 hullShells.tick", () -> hullShells.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P4 shield.declareDemand", () -> shieldDriver.declareDemand(ship, tick));
+            time("P4 hullFields.declareDemand", () -> hullFields.declareDemand(ship, tick));
             time("P4 weapons.declareDemand", () -> weapons.declareDemand(ship, tick));
             time("P4 atmosphere.declareLifeSupportDemand", () -> atmosphereDriver.declareLifeSupportDemand(ship, tick));
             time("P4 decompression.declareBulkheadDemand", () -> decompression.declareBulkheadDemand(ship, tick));
@@ -1010,6 +1035,7 @@ final class ScenarioHarness {
                     () -> powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload));
             time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
             time("P6 shield.step", () -> shieldDriver.step(ship, tick));
+            time("P6 hullFields.step", () -> hullFields.step(ship, tick));
             time("P6 weapons.solve", () -> weapons.solve(ship, tick));
             time("P6 atmosphere.solveAtmosphere", () -> atmosphereDriver.solveAtmosphere(ship, tick));
             time("P6 decompression.solve", () -> decompression.solve(ship, tick));
@@ -1045,6 +1071,7 @@ final class ScenarioHarness {
         }
         time("P9 repair.commit", () -> repairDriver.commit(tick));
         time("P9 atmosphere.applyCommittedMutations", () -> atmosphereDriver.applyCommittedMutations(tick));
+        time("P9 hullFields.commit", () -> hullFields.commit(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P9 power.commitThermal", () -> powerDriver.commitThermal(ship, tick));
             time("P9 shield.commit", () -> shieldDriver.commit(ship, tick));

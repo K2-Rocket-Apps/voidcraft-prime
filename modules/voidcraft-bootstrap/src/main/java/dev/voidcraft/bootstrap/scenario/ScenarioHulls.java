@@ -41,6 +41,8 @@ public final class ScenarioHulls {
     public static final BlockTypeId COMPUTER_STATION = new BlockTypeId("voidcraft", "computer_station");
     /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
     public static final BlockTypeId AUTOMATION_CONSOLE = new BlockTypeId("voidcraft", "automation_console");
+    /** ADR-0148: the Defense Console. */
+    public static final BlockTypeId DEFENSE_CONSOLE = new BlockTypeId("voidcraft", "defense_console");
     static final BlockTypeId ARMOUR = new BlockTypeId("minecraft", "reinforced_deepslate");
     static final BlockTypeId PLATING = new BlockTypeId("voidcraft", "hull_plating");
     static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");

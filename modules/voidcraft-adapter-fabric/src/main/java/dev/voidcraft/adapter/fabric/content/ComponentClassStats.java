@@ -4,6 +4,8 @@ import dev.voidcraft.model.atmosphere.LifeSupportMath;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
 import dev.voidcraft.model.gravity.GravityFieldRatings;
+import dev.voidcraft.model.hullfield.CloakTuning;
+import dev.voidcraft.model.hullfield.HullFieldTuning;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
@@ -188,6 +190,28 @@ public final class ComponentClassStats {
     public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
         return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),
                 GravityFieldRatings.powerDrawWatts(grade)));
+    }
+
+    /**
+     * A hull field emitter (ADR-0148): its reach over the hull, the energy it holds, the largest hole it seals, and
+     * its draw from holding to restoring, from the same {@link HullFieldTuning} the server runs it at.
+     */
+    public static ComponentClassTooltip hullFieldEmitter(ComponentGrade grade) {
+        HullFieldTuning tuning = HullFieldTuning.forGrade(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.hull_field_reach", tuning.coverageRadiusBlocks()),
+                stat("tooltip.voidcraft.stat.hull_field_energy", tuning.capacityEnergy()),
+                stat("tooltip.voidcraft.stat.breach_cells", tuning.breachCellsPerCluster()),
+                stat("tooltip.voidcraft.stat.watts_span", tuning.holdWatts(),
+                        tuning.holdWatts() + tuning.regenWatts()));
+    }
+
+    /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */
+    public static ComponentClassTooltip cloakingDevice(ComponentGrade grade) {
+        CloakTuning tuning = CloakTuning.forGrade(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.cloak_rating", thrust(tuning.stableThrustNewtons())),
+                stat("tooltip.voidcraft.stat.cloak_watts", tuning.camouflageWatts(), tuning.cloakWatts()));
     }
 
     /** A jammer: strength and draw against the standard jammer, and whether it is noise-only. */

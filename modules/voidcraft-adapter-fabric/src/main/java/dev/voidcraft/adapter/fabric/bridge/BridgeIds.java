@@ -50,6 +50,9 @@ public final class BridgeIds {
     /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
     public static final ResourceLocation AUTOMATION_CONSOLE = id("automation_console");
 
+    /** The Defense Console (ADR-0148): hull polarization, breach containment, camouflage and the cloak. */
+    public static final ResourceLocation DEFENSE_CONSOLE = id("defense_console");
+
     private BridgeIds() {
     }
 
