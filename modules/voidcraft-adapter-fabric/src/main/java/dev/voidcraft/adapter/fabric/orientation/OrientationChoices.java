@@ -4,7 +4,6 @@ import dev.voidcraft.adapter.fabric.launcher.LauncherMountBlock;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseMountBlock;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterBlock;
 import dev.voidcraft.adapter.fabric.sensor.SensorArrayBlock;
-import dev.voidcraft.adapter.fabric.shield.ShieldEmitterBlock;
 import dev.voidcraft.adapter.fabric.tractor.TractorEmitterBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
 import java.util.ArrayList;
@@ -86,11 +85,7 @@ public final class OrientationChoices {
     public static Optional<BlockState> withFacing(BlockState state, Direction wanted) {
         Optional<DirectionProperty> property = facingOf(state);
         return property.filter(value -> value.getPossibleValues().contains(wanted))
-            .map(value -> state.setValue(value, wanted))
-            // Turning a shield emitter aims it (ADR-0048 Amendment 1): from then on it shields the side chosen, not
-            // the one its position implied.
-            .map(turned -> turned.hasProperty(ShieldEmitterBlock.AIMED)
-                    ? turned.setValue(ShieldEmitterBlock.AIMED, true) : turned);
+            .map(value -> state.setValue(value, wanted));
     }
 
     /** What a block's facing does, which the dialog says in words. */
@@ -107,8 +102,6 @@ public final class OrientationChoices {
         COVERS,
         /** A tractor emitter: its beam reaches out this way (ADR-0072). */
         PROJECTS,
-        /** A shield emitter: it shields this side of the hull (ADR-0048 Amendment 1). */
-        SHIELDS,
         /** A console, screen or viewport: its face turns this way. */
         FACES;
 
@@ -139,9 +132,6 @@ public final class OrientationChoices {
         }
         if (block instanceof TractorEmitterBlock) {
             return Meaning.PROJECTS;
-        }
-        if (block instanceof ShieldEmitterBlock) {
-            return Meaning.SHIELDS;
         }
         if (block instanceof SensorArrayBlock
                 || block instanceof dev.voidcraft.adapter.fabric.bridge.HullCameraBlock) {

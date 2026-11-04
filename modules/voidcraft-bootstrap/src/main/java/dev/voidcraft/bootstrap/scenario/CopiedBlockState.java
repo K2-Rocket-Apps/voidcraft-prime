@@ -43,10 +43,10 @@ final class CopiedBlockState {
 
     /**
      * The configuration a Voidcraft block may carry besides its facing: set by a builder (the pilot's chair, a shield
-     * emitter's {@code aimed}, ADR-0048 Amendment 1) and read
+     * emitter's {@code placed}, ADR-0048 Amendment 1) and read
      * by the simulation, never written by it.
      */
-    static final Set<String> CONFIGURATION = Set.of("flight_style", "flight_comparison", "aimed");
+    static final Set<String> CONFIGURATION = Set.of("flight_style", "flight_comparison", "placed");
 
     private CopiedBlockState() {
     }

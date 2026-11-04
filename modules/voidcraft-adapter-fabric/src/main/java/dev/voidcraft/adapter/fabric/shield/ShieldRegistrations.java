@@ -23,9 +23,9 @@ import net.minecraft.world.level.material.MapColor;
  * together with the real type it implements" — and the rule lives beside the type in
  * {@code ShieldDiscoveryRules}.
  *
- * <p>A placed emitter faces the side of the hull it was put on, and serves that face; one that was never aimed
- * (a generated hull's, or one from a world saved before {@link ShieldEmitterBlock} had a facing) still serves the
- * region its ship-local position implies against the ship's own field geometry (ADR-0048 and its Amendment 1).
+ * <p>An emitter a player places helps the face of the hull it is on, whichever way it is turned; one a hull generator
+ * built, or one from a world saved before {@link ShieldEmitterBlock} remembered who placed it, still serves the region
+ * its ship-local position implies against the ship's own field geometry (ADR-0048 and its Amendment 1).
  * Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
  * profile, the same one Issue #130's thruster and main-engine blocks use.
  */

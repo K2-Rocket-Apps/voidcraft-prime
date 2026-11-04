@@ -8,14 +8,15 @@ import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.shield.ShieldEmitterMount;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.domain.component.GradedBlocks;
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * <p>Before the amendment an emitter's face came from its position against her fitted field box, which is 30 m wide,
  * 51 m long and 13 m tall: only the middle strip of her roof is Dorsal by that measure, so a third of the roof
  * emitters went to her port and starboard faces and the Dorsal face stayed far smaller than what was built on it.
- * Placed as a player places them, against the roof, each now faces up and shields Dorsal.
+ * Placed by a player, each is on top of her, and helps her Dorsal face.
  */
 class EndeavourShieldStackingTest {
 
@@ -71,11 +72,12 @@ class EndeavourShieldStackingTest {
 
         // Her own Dorsal emitter is replaced by one put on her roof by hand, and 29 more beside it on the roof columns
         // nearest it, two apart, each sitting on the column's top block with a capital core on top of it.
-        harness.world.placeOriented(ship.key(), dorsal, ShieldEmitterTypes.EMITTER_BLOCK, BlockFacing.UP);
+        harness.world.sectionReads(true);
+        harness.world.authorBlockChange(ship.key(), byHand(dorsal));
         harness.world.authorBlockChange(ship.key(), new BlockMutation.SetBlock(dorsal.offset(0, 1, 0), CAPITAL_CORE));
         for (BlockCell cell : roofCells(STACK - 1)) {
             BlockCell emitter = cell.offset(origin.x(), origin.y(), origin.z());
-            harness.world.placeOriented(ship.key(), emitter, ShieldEmitterTypes.EMITTER_BLOCK, BlockFacing.UP);
+            harness.world.authorBlockChange(ship.key(), byHand(emitter));
             harness.world.authorBlockChange(ship.key(),
                     new BlockMutation.SetBlock(emitter.offset(0, 1, 0), CAPITAL_CORE));
         }
@@ -113,6 +115,12 @@ class EndeavourShieldStackingTest {
         java.nio.file.Files.createDirectories(file.getParent());
         java.nio.file.Files.writeString(file, out);
         assertEquals(STACK - 1, java.nio.file.Files.readAllLines(file).size());
+    }
+
+    /** A standard emitter as a player's placement leaves it: its block remembers it was placed by hand. */
+    private static BlockMutation byHand(BlockCell cell) {
+        return new BlockMutation.SetBlock(cell, ShieldEmitterTypes.EMITTER_BLOCK, Optional.empty(),
+                BlockProperties.of(Map.of(ShieldEmitterMount.PLACED_PROPERTY, "true")));
     }
 
     /**

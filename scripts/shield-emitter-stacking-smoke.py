@@ -12,9 +12,10 @@ What it does, on one real Fabric dedicated server with Valkyrien Skies and the d
    of the previous case is cleared first. ``--layout raised`` puts the extra emitters one layer
    above hers, where every one is Dorsal by position too; ``--layout roof`` puts them on her roof
    surface nearest her Dorsal emitter, as a player builds (the cells ``EndeavourShieldStackingTest``
-   writes to ``build/endeavour-roof.csv``). ``--aim up`` (the default) sets each emitter in the
-   state a player's placement against a roof gives it, ``[facing=up,aimed=true]``; ``--aim none``
-   leaves it unaimed, as an older world's (ADR-0048 Amendment 1).
+   writes to ``build/endeavour-roof.csv``). ``--placed hand`` (the default) sets each emitter in
+   the state a player's placement gives it, ``[placed=true]``, so the hull around it decides its
+   face; ``--placed none`` leaves a bare block, as a generated hull's or an older world's, which
+   keeps the position rule (ADR-0048 Amendment 1).
 4. The run waits until ``inspect shield`` reports the Dorsal face holding a full charge, then hits
    it with ``/voidcraftdev shield hit <ship> <point above her> 1000``. ``inspect shield``'s census
    of every face is recorded first, so a run shows where each emitter went.
@@ -28,7 +29,7 @@ Nothing here computes a shield value the server did not print except the expecte
 come from ``ShieldTuning.defaults()`` (1000 watt-ticks a standard emitter; light 500, capital 4000).
 
 Usage: python3 scripts/shield-emitter-stacking-smoke.py [--cases standard:1,...] [--layout raised|roof]
-       [--aim up|none] [--expect-dorsal all|report]
+       [--placed hand|none] [--expect-dorsal all|report]
 Writes: build/reports/runtime/shield-emitter-stacking-smoke.{log,txt}
 Exit:   0 only when every case passes.
 """
@@ -210,9 +211,9 @@ def main() -> int:
                              "roof: on the roof surface nearest her Dorsal emitter, as a player builds")
     parser.add_argument("--roof", default=str(ROOT / "build" / "endeavour-roof.csv"),
                         help="hull-relative x,y,z of each roof emitter, written by EndeavourShieldStackingTest")
-    parser.add_argument("--aim", choices=("up", "none"), default="up",
-                        help="up: each emitter in the state a player's placement on a roof gives it "
-                             "([facing=up,aimed=true]); none: a bare block, unaimed, as an older world's")
+    parser.add_argument("--placed", choices=("hand", "none"), default="hand",
+                        help="hand: each emitter in the state a player's placement gives it ([placed=true]); "
+                             "none: a bare block, as a generated hull's or an older world's")
     parser.add_argument("--expect-dorsal", choices=("all", "report"), default="all",
                         help="all: every placed emitter must join Dorsal; report: only record where they went")
     args = parser.parse_args()
@@ -231,12 +232,12 @@ def main() -> int:
     note(f"host: {os.uname().sysname} {os.uname().release} {os.uname().machine}")
     note(f"cases: {args.cases}")
     note(f"layout: {args.layout}")
-    note(f"aim: {args.aim}")
+    note(f"placed: {args.placed}")
     roof: list[tuple[int, int, int]] = []
     if args.layout == "roof":
         for line in open(args.roof, encoding="utf-8"):
             roof.append(tuple(int(v) for v in line.strip().split(",")))
-    block_state = "[facing=up,aimed=true]" if args.aim == "up" else ""
+    block_state = "[placed=true]" if args.placed == "hand" else ""
     failures: list[str] = []
     server = Server(LOG)
     try:

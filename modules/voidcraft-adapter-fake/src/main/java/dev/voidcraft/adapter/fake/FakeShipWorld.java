@@ -705,7 +705,13 @@ public final class FakeShipWorld {
         } else if (mutation instanceof BlockMutation.SetBlock set) {
             ship.blocks().put(set.cell(), set.type());
             ship.facings().remove(set.cell());
-            ship.properties().remove(set.cell());
+            // A placement keeps the state the placed block chose (a player's shield emitter remembers it was placed,
+            // ADR-0048 Amendment 1), as a committed plan's SetBlock already does below.
+            if (set.properties().isEmpty()) {
+                ship.properties().remove(set.cell());
+            } else {
+                ship.properties().put(set.cell(), set.properties());
+            }
             kind = occupied
                     ? StructureChangeKind.BLOCKS_REPLACED
                     : StructureChangeKind.BLOCKS_ADDED;

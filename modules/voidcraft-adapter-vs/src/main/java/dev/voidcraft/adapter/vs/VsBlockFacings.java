@@ -7,7 +7,6 @@ import java.util.Optional;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 
@@ -43,14 +42,6 @@ public final class VsBlockFacings {
      * registries, and this one must stay loadable without them.
      */
     private static final String FACING_NAME = "facing";
-
-    /**
-     * The name of the boolean a block declares beside its facing when the facing may be left unchosen (ADR-0048
-     * Amendment 1: a shield emitter). While it is {@code false} the facing is the block's default rather than a
-     * choice, and the block is sampled with no facing at all, which is what every emitter of a world saved before
-     * the emitter had a facing loads as.
-     */
-    static final String AIMED_NAME = "aimed";
 
     private VsBlockFacings() {
     }
@@ -101,10 +92,6 @@ public final class VsBlockFacings {
      */
     public static Optional<BlockFacing> facingOf(BlockState state) {
         Objects.requireNonNull(state, "state");
-        Optional<BooleanProperty> aimed = aimedProperty(state.getProperties());
-        if (aimed.isPresent() && !state.getValue(aimed.orElseThrow())) {
-            return Optional.empty();
-        }
         return facingProperty(state.getProperties()).map(property -> of(state.getValue(property)));
     }
 
@@ -138,29 +125,9 @@ public final class VsBlockFacings {
             return state;
         }
         Direction direction = toDirection(facing.orElseThrow());
-        if (!property.orElseThrow().getPossibleValues().contains(direction)) {
-            return state;
-        }
-        BlockState faced = state.setValue(property.orElseThrow(), direction);
-        // A facing written back is a facing chosen: a block that can be left unaimed is aimed by it, or a restored
-        // emitter would come back serving the face its position implies instead of the one it was put on.
-        Optional<BooleanProperty> aimed = aimedProperty(faced.getProperties());
-        return aimed.isPresent() ? faced.setValue(aimed.orElseThrow(), true) : faced;
-    }
-
-    /**
-     * The boolean property named {@code aimed} among a state's properties.
-     *
-     * @param properties the properties a block state declares
-     * @return its aim flag, or empty for a block whose facing is always a choice
-     */
-    static Optional<BooleanProperty> aimedProperty(Collection<Property<?>> properties) {
-        for (Property<?> property : properties) {
-            if (property instanceof BooleanProperty flag && AIMED_NAME.equals(flag.getName())) {
-                return Optional.of(flag);
-            }
-        }
-        return Optional.empty();
+        return property.orElseThrow().getPossibleValues().contains(direction)
+                ? state.setValue(property.orElseThrow(), direction)
+                : state;
     }
 
     /**

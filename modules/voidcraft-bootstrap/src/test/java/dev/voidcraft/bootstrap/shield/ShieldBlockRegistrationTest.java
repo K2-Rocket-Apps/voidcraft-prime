@@ -101,13 +101,13 @@ class ShieldBlockRegistrationTest {
     }
 
     @Test
-    @DisplayName("the block has exactly one blockstate variant, which every facing and aim shares")
+    @DisplayName("the block has exactly one blockstate variant, which placed and unplaced emitters share")
     void theBlockstateHasNoFacingVariants() {
         String blockstate = collapse(blockstateSource(ShieldIds.SHIELD_EMITTER));
         assertTrue(blockstate.contains(
                         "\"variants\":{\"\":{\"model\":\"voidcraft:block/shield_emitter\"}}"),
-                "the emitter is a cube that looks the same whichever face it shields (ADR-0048 Amendment 1), so one "
-                        + "variant must serve every facing and aim");
+                "the emitter has no facing and looks the same placed or not (ADR-0048 Amendment 1), so one "
+                        + "variant must serve every state");
     }
 
     /** The blockstate with every run of whitespace removed, so the assertion is about content. */

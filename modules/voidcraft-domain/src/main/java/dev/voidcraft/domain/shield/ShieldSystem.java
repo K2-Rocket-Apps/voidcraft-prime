@@ -23,6 +23,7 @@ import dev.voidcraft.model.shield.ShieldClassification;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldDebugFace;
 import dev.voidcraft.model.shield.ShieldDebugView;
+import dev.voidcraft.model.shield.ShieldEmitterMount;
 import dev.voidcraft.model.shield.ShieldFault;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -36,12 +37,9 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
-import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.BlockFacing;
-import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.BlockRegion;
-import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -108,11 +106,12 @@ public final class ShieldSystem
     // containsKey/remove checks it already paid for geometry — reassociation is bounded to ships
     // an emitter event actually named, never a per-tick scan of every live emitter.
     private final Set<ShipKey> emittersDirty = new LinkedHashSet<>();
-    // ADR-0048 Amendment 1: the face each physically placed emitter was aimed at, by its cell, as its block reported
-    // it; empty for an emitter nobody aimed, which serves the face its position implies. Sampled once per emitter
-    // cell and kept until a structure change touches that cell (a rotation, a replacement), so a reconcile that a
-    // hull extension triggers reads no block it has already read. Bounded by the ship's own emitter count.
-    private final Map<ShipKey, Map<BlockCell, Optional<ShieldRegion>>> emitterAims = new LinkedHashMap<>();
+    // ADR-0048 Amendment 1: the face of the hull each physically placed emitter is on, by its cell, read from the
+    // blocks around it when a player placed it; empty for one a player did not place (a generated hull's, an older
+    // world's), which serves the face its position implies. Read once per emitter and kept until a structure change
+    // within ShieldEmitterMount.RADIUS of it, so a reconcile a distant hull extension triggers reads no block again.
+    // Bounded by the ship's own emitter count.
+    private final Map<ShipKey, Map<BlockCell, Optional<ShieldRegion>>> emitterMounts = new LinkedHashMap<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
     private long publicationFailures;
@@ -180,7 +179,7 @@ public final class ShieldSystem
         dirty.remove(ship);
         needsGeometryRefit.remove(ship);
         emittersDirty.remove(ship);
-        emitterAims.remove(ship);
+        emitterMounts.remove(ship);
         retired.add(ship);
     }
 
@@ -1096,8 +1095,9 @@ public final class ShieldSystem
         Map<ComponentKey, ShieldRegion> desired = new LinkedHashMap<>();
         Set<ComponentKey> physical = new LinkedHashSet<>();
         Set<ComponentKey> liveKeys = new LinkedHashSet<>();
-        Map<BlockCell, Optional<ShieldRegion>> knownAims = emitterAims.getOrDefault(key, Map.of());
-        Map<BlockCell, Optional<ShieldRegion>> aims = new LinkedHashMap<>();
+        Map<BlockCell, Optional<ShieldRegion>> known = emitterMounts.getOrDefault(key, Map.of());
+        Map<BlockCell, Optional<ShieldRegion>> mounts = new LinkedHashMap<>();
+        Map<BlockCell, Optional<BlockSection>> sections = new LinkedHashMap<>();
         for (ComponentRecord record : live) {
             liveKeys.add(record.key());
             if (record.origin() != ComponentOrigin.PHYSICAL) {
@@ -1105,23 +1105,23 @@ public final class ShieldSystem
             }
             physical.add(record.key());
             BlockCell cell = record.placement().cell();
-            Optional<ShieldRegion> aim;
-            if (knownAims.containsKey(cell)) {
-                aim = knownAims.get(cell);
-                aims.put(cell, aim);
+            Optional<ShieldRegion> mount;
+            if (known.containsKey(cell)) {
+                mount = known.get(cell);
+                mounts.put(cell, mount);
             } else {
-                aim = aimOf(ship, cell, aims);
+                mount = mountOf(ship, cell, sections, mounts);
             }
-            // An emitter a player aimed shields the face it was put on (ADR-0048 Amendment 1). One nobody aimed —
-            // every generated hull's, every emitter of a world saved before emitters had a facing — still serves the
-            // face its position implies against the fitted field box, exactly as before.
-            aim.or(() -> ShieldClassifier.classifyLocalPoint(bank.geometry(), cell.centreInModel()))
+            // An emitter a player placed helps the face of the hull it is on, whichever way it is turned (ADR-0048
+            // Amendment 1). One a player did not place (every generated hull's, every emitter of a world saved before
+            // emitters remembered it) still serves the face its position implies against the fitted field box.
+            mount.or(() -> ShieldClassifier.classifyLocalPoint(bank.geometry(), cell.centreInModel()))
                     .ifPresent(region -> desired.put(record.key(), region));
         }
-        if (aims.isEmpty()) {
-            emitterAims.remove(key);
+        if (mounts.isEmpty()) {
+            emitterMounts.remove(key);
         } else {
-            emitterAims.put(key, aims);
+            emitterMounts.put(key, mounts);
         }
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(bank.regions());
         boolean changed = false;
@@ -1171,44 +1171,60 @@ public final class ShieldSystem
     }
 
     /**
-     * The face a placed emitter's block was aimed at, read once from the block port.
+     * The face of the hull a player-placed emitter is on, read once from the block port's section reads.
      *
-     * <p>A sample the port could not answer (no port, the section not resident) is not remembered, so the next
-     * reconcile asks again; until then the emitter serves the face its position implies, as it always did.
+     * <p>The emitter's own block says whether a player placed it ({@link ShieldEmitterMount#PLACED_PROPERTY}); if so,
+     * the blocks within {@link ShieldEmitterMount#RADIUS} of it decide its face. An answer the port could not give (no
+     * port, no section reads, a section not resident) is not remembered, so the next reconcile asks again; until then
+     * the emitter serves the face its position implies, as it always did.
      *
      * @param ship the incarnation
      * @param cell the emitter's ship-local cell
+     * @param sections sections already read in this reconcile, by their minimum cell
      * @param remembered where an answer the port gave is recorded
-     * @return the aimed face, or empty for an emitter that was not aimed or could not be read
+     * @return the face it is on, or empty for one a player did not place, or that could not be read
      */
-    private Optional<ShieldRegion> aimOf(
-            ShipHandle ship, BlockCell cell, Map<BlockCell, Optional<ShieldRegion>> remembered) {
-        if (blocks.isEmpty()) {
+    private Optional<ShieldRegion> mountOf(ShipHandle ship, BlockCell cell,
+            Map<BlockCell, Optional<BlockSection>> sections, Map<BlockCell, Optional<ShieldRegion>> remembered) {
+        if (blocks.isEmpty() || !blocks.get().supportsSectionReads()) {
             return Optional.empty();
         }
-        ShipResult<BlockSample> sample = blocks.get().sample(ship, cell);
-        if (!sample.isAvailable()) {
+        Optional<BlockSection.Entry> self = entryAt(ship, cell, sections);
+        if (self.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShieldRegion> aim = sample.orElseThrow().facing().flatMap(ShieldSystem::regionFacing);
-        remembered.put(cell, aim);
-        return aim;
-    }
-
-    /**
-     * The face whose outward axis a ship-local facing points along: up is Dorsal, {@code +X} Port (ADR-0062).
-     *
-     * @param facing the facing
-     * @return the region, always present for one of the six facings
-     */
-    static Optional<ShieldRegion> regionFacing(BlockFacing facing) {
-        ModelVector axis = BlockFacingAxes.shipLocalAxis(facing);
-        for (ShieldRegion region : ShieldRegion.values()) {
-            if (region.outwardAxis().dot(axis) > 0.5) {
-                return Optional.of(region);
+        if (!"true".equals(self.orElseThrow().properties().values().get(ShieldEmitterMount.PLACED_PROPERTY))) {
+            remembered.put(cell, Optional.empty());
+            return Optional.empty();
+        }
+        int r = ShieldEmitterMount.RADIUS;
+        for (int dx = -r; dx <= r; dx += r) {
+            for (int dy = -r; dy <= r; dy += r) {
+                for (int dz = -r; dz <= r; dz += r) {
+                    // Every section the cube touches, read before the cube is, so an unreadable one leaves no answer.
+                    if (entryAt(ship, cell.offset(dx, dy, dz), sections).isEmpty()) {
+                        return Optional.empty();
+                    }
+                }
             }
         }
-        return Optional.empty();
+        Optional<ShieldRegion> mount = ShieldEmitterMount.outwardFace(cell, near ->
+                entryAt(ship, near, sections).map(entry -> !entry.isAir()).orElse(false));
+        remembered.put(cell, mount);
+        return mount;
+    }
+
+    /** One cell's palette entry through the section that holds it, read at most once a reconcile. */
+    private Optional<BlockSection.Entry> entryAt(ShipHandle ship, BlockCell cell,
+            Map<BlockCell, Optional<BlockSection>> sections) {
+        BlockCell min = BlockSection.sectionMinOf(cell);
+        Optional<BlockSection> section = sections.computeIfAbsent(min, ignored -> {
+            ShipResult<BlockSection> read = blocks.orElseThrow().readSection(ship,
+                    Math.floorDiv(cell.x(), BlockSection.EDGE), Math.floorDiv(cell.y(), BlockSection.EDGE),
+                    Math.floorDiv(cell.z(), BlockSection.EDGE));
+            return read.isAvailable() ? Optional.of(read.orElseThrow()) : Optional.empty();
+        });
+        return section.map(read -> read.entry(cell.x() - min.x(), cell.y() - min.y(), cell.z() - min.z()));
     }
 
     /**
@@ -1241,12 +1257,22 @@ public final class ShieldSystem
         if (blocks.isPresent()) {
             needsGeometryRefit.add(change.ship().ship());
         }
-        // An emitter's block turned or replaced in place raises no component event (its component is unchanged), so a
-        // change over a cell whose aim is remembered forgets it and reconciles the ship. Bounded by its emitter count.
-        Map<BlockCell, Optional<ShieldRegion>> aims = emitterAims.get(change.ship().ship());
-        if (aims != null && aims.keySet().removeIf(cell -> change.region().contains(cell))) {
+        // A change near a placed emitter can change which face of the hull it is on (a core set on top of it, the deck
+        // beneath it cut away, its own block replaced) and raises no component event for it, so a change within
+        // ShieldEmitterMount.RADIUS of a remembered emitter forgets it and reconciles the ship. Bounded by its
+        // emitter count.
+        Map<BlockCell, Optional<ShieldRegion>> mounts = emitterMounts.get(change.ship().ship());
+        if (mounts != null && mounts.keySet().removeIf(cell -> near(change.region(), cell))) {
             emittersDirty.add(change.ship().ship());
         }
+    }
+
+    /** Whether a cell is within the emitter-mount radius of a changed region, on every axis. */
+    private static boolean near(BlockRegion region, BlockCell cell) {
+        int r = ShieldEmitterMount.RADIUS;
+        return cell.x() >= region.min().x() - r && cell.x() <= region.max().x() + r
+                && cell.y() >= region.min().y() - r && cell.y() <= region.max().y() + r
+                && cell.z() >= region.min().z() - r && cell.z() <= region.max().z() + r;
     }
 
     private ShieldBankSnapshot sanitizeEmitters(ShieldBankSnapshot snapshot) {

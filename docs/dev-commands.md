@@ -709,17 +709,19 @@ authoritative sweep and its two-observer disclosure boundary.
 
 **A shield array no longer has to come from `fixture install` either.** Issue #131 registered a
 placeable `voidcraft:shield_emitter` block and `ShieldDiscoveryRules`, the discovery rule that
-turns a placed one into a `voidcraft:shield/emitter` component. An emitter shields the side of the hull it was
-**placed against**: set on the roof it faces up and serves DORSAL, on the port wall PORT, and so on for all six
-faces; the orientation dialog turns one to another face ("Shields the Bow (forward) face"). An emitter nobody aimed —
-every stock hull's, and every one in a world saved before emitters had a facing, which load with `aimed=false` —
-serves the region its ship-local cell classifies into against the ship's own fitted field box, the same way a hit is
-classified, re-derived whenever the box moves (a hull extension) or an emitter appears or disappears. From the
-console, `/setblock <x> <y> <z> voidcraft:shield_emitter[facing=up,aimed=true]` is the state placing one on a roof
-gives; a bare `voidcraft:shield_emitter` is unaimed. See
+turns a placed one into a `voidcraft:shield/emitter` component. An emitter a player places helps the face of the
+hull it is **on**, whichever way it is turned: anywhere on top of the ship, DORSAL; anywhere on her bow, FORWARD; and
+so on for all six faces. The ship's own blocks within four cells of it decide (the side pointing away from them;
+`ShieldEmitterMount`), and are read again whenever a block near it changes. An emitter no player placed (every stock
+hull's, and every one in a world saved before emitters remembered it; their block has `placed=false`) serves the
+region its ship-local cell classifies into against the ship's own fitted field box, the same way a hit is
+classified, re-derived whenever the box moves or an emitter appears or disappears. From the console,
+`/setblock <x> <y> <z> voidcraft:shield_emitter[placed=true]` is the state a player's placement gives; a bare
+`voidcraft:shield_emitter` is unplaced. See
 [ADR-0048](decisions/0048-shield-emitter-block-placement-and-region-association.md) and its Amendment 1 for why: on a
 flat hull such as the Endeavour the position rule gives only the middle strip of her roof to Dorsal, so thirty
-emitters set on her roof had made a Dorsal face of nineteen.
+emitters set on her roof had made a Dorsal face of nineteen. An emitter placed before this change helps its new face
+once it is broken and placed again.
 
 `/voidcraftdev inspect shield <ship>` reports each region's live emitter count, so placing several
 emitters on one face and none on another shows up directly as that region gaining emitter-backed

@@ -3,9 +3,7 @@
 Every Voidcraft block whose facing decides something — which way a beam or spinal mount fires, where
 a launcher's rounds leave, where a thruster's, main engine's or lift engine's exhaust goes (and so
 which way it pushes), where a sensor array or hull camera looks, which side a point-defense mount
-covers, which face of the hull a shield emitter shields, which way a console, viewport or viewscreen faces — can be
-turned after it is placed. (A shield emitter shields the side it was placed against; turning one aims it, and an
-emitter nobody aimed serves the face its position implies: ADR-0048 Amendment 1.)
+covers, which way a console, viewport or viewscreen faces — can be turned after it is placed.
 
 **Sneak and right-click the placed block with an empty hand.** The dialog is a compass rose around
 the block, the same shape as the main viewer's hull keys:
