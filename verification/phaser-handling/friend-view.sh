@@ -6,7 +6,8 @@
 # films) what its own client draws. The server console choreographs both (PhaserFriendView.java.txt). Evidence
 # tooling, not a gate; it shares Gradle's build outputs, so run nothing else under Gradle meanwhile.
 #
-# Usage: friend-view.sh [output-dir]
+# Usage: friend-view.sh [output-dir]   PHASER_FRIEND_PHASES picks "walkfire" (walking and firing, hip and aimed)
+#                                     and "views" (each side, front and back); both by default
 # Exit:  0 only when both clients joined, every shot exists, every trigger was taken, the friend's client held the
 #        shooter as a remote player for every shot, and nothing reported FAIL.
 
@@ -119,6 +120,8 @@ OPTIONS
     echo "$!" >> "${pid_file}"
 }
 
+phases="${PHASER_FRIEND_PHASES:-walkfire views}"
+has_phase() { [[ " ${phases} " == *" $1 "* ]]; }
 send() { echo "$1"; }
 pht() { send "tellraw @a {\"text\":\"PHT $*\"}"; }
 shot() { pht shot "$1"; sleep 2; }
@@ -150,6 +153,27 @@ drive() {
     done
     sleep 3
     pht gui off
+    if has_phase walkfire; then
+        # Walking and shooting, filmed from the side at a distance: at the hip, then aimed.
+        friend_at -7.5 -60 6.0 -90 4
+        for weapon in rifle pistol; do
+            if [ "${weapon}" = rifle ]; then pht slot 1; else pht slot 0; fi
+            for stance in hip aimed; do
+                shooter_at 0.5 -60 -1.0 0 0
+                if [ "${stance}" = aimed ]; then pht aim on; sleep 1.5; fi
+                pht walk on; sleep 0.6
+                shot "friend-walkfire-${weapon}-${stance}-1"
+                pht fire; sleep 0.2
+                shot "friend-walkfire-${weapon}-${stance}-fire"
+                sleep 0.6
+                pht fire; sleep 1.2
+                pht walk off
+                pht aim off; sleep 1.5
+            done
+        done
+    fi
+    has_phase views || { pht done; sleep 5; [ -f "${out}/ffmpeg.pid" ] && kill -INT "$(cat "${out}/ffmpeg.pid")"; \
+        sleep 2; send stop; return; }
     for weapon in rifle pistol; do
         if [ "${weapon}" = rifle ]; then pht slot 1; else pht slot 0; fi
         shooter_at 0.5 -60 0.5 0 0
@@ -204,18 +228,28 @@ grep -q "trigger taken=false" "${log_shooter}" && { echo "FAIL: a trigger was no
 grep -qE "InvalidInjectionException|MixinTransformerError|Mixin apply.*failed" "${log_shooter}" "${log_friend}" \
     && { echo "FAIL: a mixin did not apply" >&2; status=1; }
 expected=0
+names=()
 for weapon in rifle pistol; do
+    if has_phase walkfire; then
+        for stance in hip aimed; do
+            names+=("walkfire-${weapon}-${stance}-1" "walkfire-${weapon}-${stance}-fire")
+        done
+    fi
+    has_phase views || continue
     for name in right-${weapon}-ready right-${weapon}-aim right-${weapon}-fire right-${weapon}-aim-up \
             right-${weapon}-aim-down left-${weapon}-ready left-${weapon}-aim front-${weapon}-ready \
             front-${weapon}-aim back-${weapon}-aim ${weapon}-walk; do
-        expected=$((expected + 1))
-        file="run/phaser-friend-PhaserFriend/screenshots/friend-${name}.png"
-        if [ -s "${file}" ]; then
-            cp "${file}" "${out}/friend-${name}.png"
-        else
-            echo "FAIL: shot friend-${name} is missing" >&2; status=1
-        fi
+        names+=("${name}")
     done
+done
+for name in "${names[@]}"; do
+    expected=$((expected + 1))
+    file="run/phaser-friend-PhaserFriend/screenshots/friend-${name}.png"
+    if [ -s "${file}" ]; then
+        cp "${file}" "${out}/friend-${name}.png"
+    else
+        echo "FAIL: shot friend-${name} is missing" >&2; status=1
+    fi
 done
 seen="$(grep -c "friend sees shooter class=RemotePlayer item=phaser_" "${log_friend}" || true)"
 if [ "${seen}" -lt "${expected}" ]; then
