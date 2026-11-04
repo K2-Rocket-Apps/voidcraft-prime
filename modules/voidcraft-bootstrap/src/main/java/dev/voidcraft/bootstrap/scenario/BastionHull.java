@@ -277,7 +277,9 @@ public final class BastionHull {
             BlockRegion.between(new BlockCell(POD_INNER_X - 5, POD_FLOOR + 1, POD_ROW - 2),
                     new BlockCell(POD_INNER_X, POD_FLOOR + 5, POD_ROW + 2)),
             new BlockCell(POD_MOUTH_X, POD_FLOOR + 2, POD_ROW), BlockFacing.EAST,
-            List.of(new BlockCell(POD_MOUTH_X, POD_FLOOR + 1, POD_ROW), new BlockCell(POD_MOUTH_X, POD_FLOOR + 2, POD_ROW)),
+            List.of(
+                    new BlockCell(POD_MOUTH_X, POD_FLOOR + 1, POD_ROW),
+                    new BlockCell(POD_MOUTH_X, POD_FLOOR + 2, POD_ROW)),
             new BlockCell(POD_INNER_X - 2, POD_FLOOR + 1, POD_ROW));
     public static final HangarSite STBD_POD_BAY = new HangarSite("Stbd Pod Bay", HangarCraft.ESCAPE_POD,
             BlockRegion.between(new BlockCell(-1 - POD_INNER_X, POD_FLOOR + 1, POD_ROW - 2),
@@ -445,7 +447,10 @@ public final class BastionHull {
         c.add(new Console(ENGINEERING, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST, "bridge"));
         c.add(new Console(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST, "bridge"));
         // Main engineering (D6): the same eleven, along both sides of the centreline.
-        BlockTypeId[] all = {ScenarioHulls.HELM_CONSOLE, ScenarioHulls.TACTICAL_CONSOLE, ScenarioHulls.ENGINEERING_CONSOLE,
+        BlockTypeId[] all = {
+                ScenarioHulls.HELM_CONSOLE,
+                ScenarioHulls.TACTICAL_CONSOLE,
+                ScenarioHulls.ENGINEERING_CONSOLE,
             OPERATIONS_CONSOLE, SCIENCE_CONSOLE, CAPTAIN_CONSOLE, ScenarioHulls.DAMAGE_CONTROL_CONSOLE,
             VIEWSCREEN_CONSOLE, ScenarioHulls.COMPUTER_STATION, ScenarioHulls.AUTOMATION_CONSOLE,
             ScenarioHulls.DEFENSE_CONSOLE};
@@ -456,16 +461,48 @@ public final class BastionHull {
                     "main engineering"));
         }
         // Secondary engineering (D5).
-        c.add(new Console(new BlockCell(5, 10, 12), ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST, "secondary engineering"));
-        c.add(new Console(new BlockCell(5, 10, 16), ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.WEST, "secondary engineering"));
+        c.add(new Console(
+                new BlockCell(5, 10, 12),
+                ScenarioHulls.ENGINEERING_CONSOLE,
+                BlockFacing.WEST,
+                "secondary engineering"));
+        c.add(new Console(
+                new BlockCell(5, 10, 16),
+                ScenarioHulls.DAMAGE_CONTROL_CONSOLE,
+                BlockFacing.WEST,
+                "secondary engineering"));
         c.add(new Console(new BlockCell(5, 10, 20), OPERATIONS_CONSOLE, BlockFacing.WEST, "secondary engineering"));
-        c.add(new Console(new BlockCell(-6, 10, 12), ScenarioHulls.COMPUTER_STATION, BlockFacing.EAST, "secondary engineering"));
-        c.add(new Console(new BlockCell(-6, 10, 16), ScenarioHulls.DEFENSE_CONSOLE, BlockFacing.EAST, "secondary engineering"));
+        c.add(new Console(
+                new BlockCell(-6, 10, 12),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.EAST,
+                "secondary engineering"));
+        c.add(new Console(
+                new BlockCell(-6, 10, 16),
+                ScenarioHulls.DEFENSE_CONSOLE,
+                BlockFacing.EAST,
+                "secondary engineering"));
         // Spinal fire control (D3).
-        c.add(new Console(new BlockCell(-3, 20, 36), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH, "spinal fire control"));
-        c.add(new Console(new BlockCell(3, 20, 36), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH, "spinal fire control"));
-        c.add(new Console(new BlockCell(5, 20, 32), ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST, "spinal fire control"));
-        c.add(new Console(new BlockCell(-6, 20, 32), ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.EAST, "spinal fire control"));
+        c.add(new Console(
+                new BlockCell(-3, 20, 36),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.NORTH,
+                "spinal fire control"));
+        c.add(new Console(
+                new BlockCell(3, 20, 36),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.NORTH,
+                "spinal fire control"));
+        c.add(new Console(
+                new BlockCell(5, 20, 32),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.WEST,
+                "spinal fire control"));
+        c.add(new Console(
+                new BlockCell(-6, 20, 32),
+                ScenarioHulls.DAMAGE_CONTROL_CONSOLE,
+                BlockFacing.EAST,
+                "spinal fire control"));
         // Port and starboard galleries (D3).
         for (int side : new int[] {1, -1}) {
             String name = side > 0 ? "port gallery" : "starboard gallery";
@@ -476,22 +513,66 @@ public final class BastionHull {
             c.add(new Console(new BlockCell(x, 20, 0), ScenarioHulls.COMPUTER_STATION, f, name));
         }
         // Dorsal (D1) and ventral (D6) stations.
-        c.add(new Console(new BlockCell(5, 30, -24), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.WEST, "dorsal station"));
-        c.add(new Console(new BlockCell(5, 30, -22), ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST, "dorsal station"));
-        c.add(new Console(new BlockCell(-6, 5, -24), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.EAST, "ventral station"));
-        c.add(new Console(new BlockCell(-6, 5, -22), ScenarioHulls.COMPUTER_STATION, BlockFacing.EAST, "ventral station"));
+        c.add(new Console(
+                new BlockCell(5, 30, -24),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.WEST,
+                "dorsal station"));
+        c.add(new Console(
+                new BlockCell(5, 30, -22),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.WEST,
+                "dorsal station"));
+        c.add(new Console(
+                new BlockCell(-6, 5, -24),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.EAST,
+                "ventral station"));
+        c.add(new Console(
+                new BlockCell(-6, 5, -22),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.EAST,
+                "ventral station"));
         // Aft gallery (D4).
         c.add(new Console(new BlockCell(5, 15, -86), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.WEST, "aft gallery"));
-        c.add(new Console(new BlockCell(5, 15, -84), ScenarioHulls.DAMAGE_CONTROL_CONSOLE, BlockFacing.WEST, "aft gallery"));
+        c.add(new Console(
+                new BlockCell(5, 15, -84),
+                ScenarioHulls.DAMAGE_CONTROL_CONSOLE,
+                BlockFacing.WEST,
+                "aft gallery"));
         c.add(new Console(new BlockCell(5, 15, -82), ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST, "aft gallery"));
         // Forward torpedo rooms A (D3) and B (D4).
-        c.add(new Console(new BlockCell(5, 20, 70), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.WEST, "torpedo room A"));
-        c.add(new Console(new BlockCell(-6, 20, 70), ScenarioHulls.COMPUTER_STATION, BlockFacing.EAST, "torpedo room A"));
-        c.add(new Console(new BlockCell(5, 15, 70), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.WEST, "torpedo room B"));
-        c.add(new Console(new BlockCell(-6, 15, 70), ScenarioHulls.COMPUTER_STATION, BlockFacing.EAST, "torpedo room B"));
+        c.add(new Console(
+                new BlockCell(5, 20, 70),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.WEST,
+                "torpedo room A"));
+        c.add(new Console(
+                new BlockCell(-6, 20, 70),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.EAST,
+                "torpedo room A"));
+        c.add(new Console(
+                new BlockCell(5, 15, 70),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.WEST,
+                "torpedo room B"));
+        c.add(new Console(
+                new BlockCell(-6, 15, 70),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.EAST,
+                "torpedo room B"));
         // Aft torpedo room (D6) and tractor control (D6).
-        c.add(new Console(new BlockCell(-6, 5, -86), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.EAST, "aft torpedo room"));
-        c.add(new Console(new BlockCell(-6, 5, -84), ScenarioHulls.COMPUTER_STATION, BlockFacing.EAST, "aft torpedo room"));
+        c.add(new Console(
+                new BlockCell(-6, 5, -86),
+                ScenarioHulls.TACTICAL_CONSOLE,
+                BlockFacing.EAST,
+                "aft torpedo room"));
+        c.add(new Console(
+                new BlockCell(-6, 5, -84),
+                ScenarioHulls.COMPUTER_STATION,
+                BlockFacing.EAST,
+                "aft torpedo room"));
         c.add(new Console(new BlockCell(5, 5, -12), OPERATIONS_CONSOLE, BlockFacing.WEST, "tractor control"));
         return List.copyOf(c);
     }
