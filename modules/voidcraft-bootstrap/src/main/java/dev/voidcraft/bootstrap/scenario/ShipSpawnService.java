@@ -83,7 +83,9 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         /** The Halcyon-class runabout (ADR-0130): one Conn seat runs the whole ship. */
         HALCYON("halcyon", HalcyonHull.SHIP_NAME, HalcyonHull.ARENA),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
-        TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST));
+        TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
+        /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
+        BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA);
 
         final String id;
         final String shipName;
@@ -488,6 +490,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(halcyon));
                 yield new Standing("the Halcyon is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her port airlock cycles as you walk up to it; her Conn seat runs every system.", "her");
+            }
+            case BASTION -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip bastion = new CrewedShip(BastionHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.bastionKeeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.bastion(bastion));
+                steps.add(ScenarioBuild.keepGroundLoaded());
+                steps.add(keeper.find(bastion));
+                yield new Standing("the Bastion is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her D4 airlocks cycle as you walk up to them; every console is free.", "her");
             }
             case TEMPEST -> {
                 HullProfile profile = HullProfile.TEMPEST;

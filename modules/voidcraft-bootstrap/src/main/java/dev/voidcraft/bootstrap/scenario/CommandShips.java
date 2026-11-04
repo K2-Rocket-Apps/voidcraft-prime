@@ -35,6 +35,14 @@ public final class CommandShips {
             "capital sister ship, 259 m, 15 decks, 244,000 blocks: two bridges, eight airlocks, turbolifts;"
                     + " a fifth of the Cosco's size");
 
+    /**
+     * The USS Bastion: a 190 m wedge-hulled capital assault warship — 196 capital weapon mounts, 48 capital
+     * shield emitters, 24 hull-field emitters, 288 heavy torpedoes. See {@code docs/uss-bastion.md}.
+     */
+    public static final ShipOption BASTION = new ShipOption("bastion", "USS Bastion",
+            "capital assault warship, 190 m wedge, 6 decks, ~190k blocks: 4 spinals, 24 beams, 96 phasers,"
+                    + " 24 heavy tubes, 48 PD, 48 shields, cloak, tractors; built for speed");
+
     private CommandShips() {
     }
 }
