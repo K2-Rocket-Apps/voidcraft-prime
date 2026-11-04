@@ -352,7 +352,7 @@ def main() -> int:
                  f" ({left and round(100 * int(left.group(1)) / max(1, int(left.group(2))))}%)"
                  f" | {after.get('charge')}/{after.get('capacity')} a moment later")
             case_failures = []
-            if before.get("emitters") != count:
+            if args.expect_dorsal == "all" and before.get("emitters") != count:
                 case_failures.append(f"Dorsal reported {before.get('emitters')} emitters, placed {count}"
                                      " on her top")
             if before.get("capacity") != expected_capacity:
