@@ -337,14 +337,33 @@ public final class SandboxScenario implements ScenarioDefinition {
     static List<ScenarioStep> bastion(CrewedShip bastion) {
         String name = bastion.name();
         List<ScenarioStep> steps = new ArrayList<>();
+        // 81 x 197 = 15,957 cells: inside the 16,384-cell pad limit, under her whole keel.
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad", r -> {
             BlockCell at = r.context().requireSite().cell(0, 1, 0);
-            return BlockRegion.between(new BlockCell(at.x() - 42, at.y() - 1, at.z() - 98),
-                    new BlockCell(at.x() + 42, at.y() - 1, at.z() + 98));
+            return BlockRegion.between(new BlockCell(at.x() - 40, at.y() - 1, at.z() - 98),
+                    new BlockCell(at.x() + 40, at.y() - 1, at.z() + 98));
         }));
         steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
                 r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
-                (r, ship) -> BastionHull.blueprint().asSource(), BastionHull.fitted()));
+                (r, ship) -> BastionHull.streamed().asSource(), BastionHull.fitted(false)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-magazines", "load her torpedo magazines", r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioShip ship = ctx.ship(name);
+            var handle = ctx.systems().directory().resolve(ship.key());
+            if (!handle.isAvailable()) {
+                throw new ScenarioException(name + " vanished before her magazines were loaded");
+            }
+            var committed = ctx.systems().blocks().commit(new dev.voidcraft.model.block.BlockMutationPlan(
+                    handle.orElseThrow(), new dev.voidcraft.model.block.PlanId(ScenarioBuild.PLAN_ID - ctx.runNumber()),
+                    BastionHull.magazineLoad().mutationsAt(ship.hullOrigin())));
+            if (!committed.isAvailable()) {
+                throw new ScenarioException(name + "'s magazines were refused: " + committed.fault().orElseThrow());
+            }
+        }));
+        steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, "bastion-magazines-discovered",
+                "discovery to author her magazines", 400,
+                r -> ScenarioBuild.missing(r.context(), name, BastionHull.fitted(true)).isEmpty(),
+                r -> name + " is missing " + ScenarioBuild.missing(r.context(), name, BastionHull.fitted(true))));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-built", "announce the ship",
                 r -> r.beat(name + " built: " + BastionHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(bastion.ship(r.context()).key()).size()

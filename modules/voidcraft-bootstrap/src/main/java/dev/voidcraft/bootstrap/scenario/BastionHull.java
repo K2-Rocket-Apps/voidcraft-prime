@@ -520,6 +520,44 @@ public final class BastionHull {
         return cached;
     }
 
+    private static Blueprint streamedCache;
+    private static Blueprint magazineCache;
+
+    /**
+     * Her blocks less her magazines: what the stream lays. ADR-0049 keeps a magazine on the first live tube it is
+     * associated with, and discovery of a streamed hull is not ordered tube-before-magazine (measured: one magazine in
+     * 48 went to the wrong tube), so the magazines are loaded in one commit after every tube is discovered
+     * ({@link #magazineLoad()}).
+     *
+     * @return the streamed blueprint
+     */
+    public static synchronized Blueprint streamed() {
+        if (streamedCache == null) {
+            Blueprint all = blueprint();
+            Blueprint hull = new Blueprint();
+            Blueprint load = new Blueprint();
+            for (Map.Entry<BlockCell, Blueprint.Placement> e : all.blocks().entrySet()) {
+                Blueprint target = e.getValue().type().equals(MAGAZINE) ? load : hull;
+                if (e.getValue().facing().isPresent()) {
+                    target.set(e.getKey(), e.getValue().type(), e.getValue().facing().get());
+                } else {
+                    target.set(e.getKey(), e.getValue().type());
+                }
+            }
+            streamedCache = hull;
+            magazineCache = load;
+        }
+        return streamedCache;
+    }
+
+    /** @return her 48 capital magazines, committed once her tubes are discovered */
+    public static synchronized Blueprint magazineLoad() {
+        streamed();
+        return magazineCache;
+    }
+
+    static final BlockTypeId MAGAZINE = id("launcher_magazine_capital");
+
     /** @return a fresh build with its power report, for tests and lint */
     static Build build() {
         Build b = new Build();
@@ -944,6 +982,14 @@ public final class BastionHull {
 
     /** @return the stations and component counts the build must discover before she counts as built */
     public static ScenarioBuild.Fitted fitted() {
+        return fitted(true);
+    }
+
+    /**
+     * @param magazines whether to count her magazines (the stream lays none; {@link #magazineLoad()} does)
+     * @return the stations and component counts
+     */
+    public static ScenarioBuild.Fitted fitted(boolean magazines) {
         return ScenarioBuild.fitted(
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
@@ -959,7 +1005,7 @@ public final class BastionHull {
                 WeaponTypes.BEAM_MOUNT, count("beam_mount_capital"),
                 WeaponTypes.PHASER_ARRAY, count("phaser_array_capital"),
                 LauncherTypes.LAUNCHER_MOUNT, count("launcher_mount_capital"),
-                LauncherTypes.MAGAZINE, count("launcher_magazine_capital"),
+                LauncherTypes.MAGAZINE, magazines ? count("launcher_magazine_capital") : 0,
                 PointDefenseTypes.MOUNT, count("pointdefense_mount_capital"),
                 TractorTypes.EMITTER, count("tractor_emitter_capital"),
                 SensorTypes.SEARCH_ARRAY, count("search_array_capital"),
