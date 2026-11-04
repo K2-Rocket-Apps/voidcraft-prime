@@ -100,6 +100,8 @@ public final class PhaserHandlingTour {
         client.options.bobView().set(false);
         client.options.mainHand().set(HumanoidArm.RIGHT);
         GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1600, 900);
+        // At the screen's corner, so a recording of the display holds the whole window.
+        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);
         LevelSettings settings = new LevelSettings("phaser-handling", GameType.CREATIVE, false, Difficulty.EASY,
                 true, new GameRules(), WorldDataConfiguration.DEFAULT);
         client.createWorldOpenFlows().createFreshLevel("phaser-handling", settings, new WorldOptions(149L, false,
@@ -192,6 +194,35 @@ public final class PhaserHandlingTour {
         aim(client, true);
         fire(client, "tp-back-pistol-fire", 25, "pistol fired, F5 behind");
         aim(client, false);
+        // ---- A filmed showcase (PHASER_HANDLING_VIDEO=1): first person, walking at the hip, then aimed with the
+        // holographic sight up, strafing across the targets and firing, then the rifle's scope while strafing.
+        for (int slot : new int[] {1, 0}) {
+            firstPerson(client, slot);
+            hold(client, "show-ready-" + slot, 30, () -> client.options.hideGui = false);
+            hold(client, "show-walk-" + slot, 40, () -> client.options.keyUp.setDown(true));
+            hold(client, "show-walk-stop-" + slot, 15, () -> {
+                client.options.keyUp.setDown(false);
+                command(client, "tp @s 0.5 -60 0.5 0 0");
+            });
+            hold(client, "show-aim-" + slot, 25, () -> client.options.keyUse.setDown(true));
+            hold(client, "show-strafe-left-" + slot, 25, () -> client.options.keyLeft.setDown(true));
+            hold(client, "show-fire-left-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-strafe-right-" + slot, 45, () -> {
+                client.options.keyLeft.setDown(false);
+                client.options.keyRight.setDown(true);
+            });
+            hold(client, "show-fire-right-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-walk-aimed-" + slot, 30, () -> {
+                client.options.keyRight.setDown(false);
+                client.options.keyUp.setDown(true);
+            });
+            hold(client, "show-fire-walking-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-end-" + slot, 20, () -> {
+                client.options.keyUp.setDown(false);
+                client.options.keyUse.setDown(false);
+                command(client, "tp @s 0.5 -60 0.5 0 0");
+            });
+        }
         // ---- Left-handed: the mirror image, first and third person.
         STEPS.add(new Step("left-handed", 20, () -> {
             client.options.mainHand().set(HumanoidArm.LEFT);
@@ -247,6 +278,10 @@ public final class PhaserHandlingTour {
     private static void shot(Minecraft client, String name, int settle, String note) {
         STEPS.add(new Step("settle-" + name, settle, () -> client.gui.getChat().clearMessages(false)));
         STEPS.add(new Step(name, 0, () -> grab(client, name, note)));
+    }
+
+    private static void hold(Minecraft client, String label, int ticks, Runnable action) {
+        STEPS.add(new Step(label, ticks, action));
     }
 
     private static void fire(Minecraft client, String name, int settle, String note) {
