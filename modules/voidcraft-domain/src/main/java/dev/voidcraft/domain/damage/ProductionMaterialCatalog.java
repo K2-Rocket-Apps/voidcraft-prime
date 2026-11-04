@@ -5,6 +5,7 @@ import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.SecondaryBlast;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Production damage materials. Unknown blocks use the bounded structural default. */
@@ -23,7 +24,36 @@ public final class ProductionMaterialCatalog {
                 "acacia_planks", "dark_oak_planks", "mangrove_planks", "cherry_planks"));
         register(catalog, inert("masonry", 5, 2, 2), List.of(
                 "stone", "cobblestone", "stone_bricks", "bricks", "deepslate",
-                "cobbled_deepslate", "deepslate_bricks", "deepslate_tiles"));
+                "cobbled_deepslate", "deepslate_bricks", "deepslate_tiles",
+                "sandstone", "red_sandstone", "terracotta", "andesite", "diorite", "granite",
+                "tuff", "calcite", "mossy_cobblestone"));
+        // Ordinary terrain (ADR-0149 Amendment 3): without rows of its own, soil, logs and concrete fell to the
+        // structural default (cost 15), harder than stone, so no handheld pistol setting could break dirt. Soft ground
+        // costs 2 (any shot), leaves 1, netherrack 4, logs 5 (a pistol's standard), concrete and terracotta stone's 12.
+        register(catalog, inert("soil", 1, 2, 0), List.of(
+                "dirt", "grass_block", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "mud",
+                "muddy_mangrove_roots", "farmland", "dirt_path", "sand", "red_sand", "gravel", "clay",
+                "snow_block", "snow", "soul_sand", "soul_soil", "moss_block"));
+        register(catalog, inert("foliage", 1, 1, 0), List.of(
+                "oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves", "acacia_leaves",
+                "dark_oak_leaves", "mangrove_leaves", "cherry_leaves", "azalea_leaves",
+                "flowering_azalea_leaves", "hay_block", "white_wool"));
+        register(catalog, inert("soft_rock", 3, 1, 1), List.of("netherrack"));
+        List<String> timber = new ArrayList<>();
+        for (String wood : List.of("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry")) {
+            timber.add(wood + "_log");
+            timber.add(wood + "_wood");
+            timber.add("stripped_" + wood + "_log");
+            timber.add("stripped_" + wood + "_wood");
+        }
+        register(catalog, inert("timber", 4, 1, 1), timber);
+        List<String> cast = new ArrayList<>();
+        for (String colour : List.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+                "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")) {
+            cast.add(colour + "_concrete");
+            cast.add(colour + "_terracotta");
+        }
+        register(catalog, inert("cast_masonry", 5, 2, 2), cast);
         register(catalog, inert("metal", 8, 3, 6), List.of(
                 "iron_block", "copper_block", "cut_copper", "gold_block",
                 "netherite_block"));

@@ -267,6 +267,19 @@ An independent review of this amendment found seven defects, fixed before it was
 - The first-person beam origin assumed a 70-degree hand pass; the hand pass's own field of view (narrower under water)
   is now recorded from `GameRenderer.getFov` and used.
 
+## Amendment 3 (terrain the guns can break)
+
+The owner reported that the guns no longer broke blocks. A live probe (every handheld setting against nine blocks, in
+a survival world) found the rules working as written and the materials wrong: ordinary terrain had no rows, so dirt,
+grass, logs and concrete fell to the structural default (cost 15), harder than stone (12). No pistol setting could
+break dirt; only the rifle's standard and up could. `ProductionMaterialCatalog` now gives terrain its own materials:
+soil, sand, gravel and snow 2, leaves 1, netherrack 4, logs 5, and concrete, terracotta, sandstone and the stone
+variants stone's 12. So any shot breaks soft ground, a pistol's standard breaks wood, and a pistol's maximum or a
+rifle's standard breaks stone; obsidian (24) and the capital armours still stand every handheld setting. This answers
+open question 2 (handheld fire breaks ordinary terrain). Ship beams already defeated all of these; protection is
+unchanged (spawn protection for non-operators on a server, Adventure mode, the world border).
+`ProductionMaterialCatalogTest.ordinaryTerrainFallsToTheHandheldSettingsTheOwnerExpects` pins the table.
+
 ## Verification
 
 - `PersonalEnergyMathTest`, `BodyInterceptionTest` (model); `PersonnelInterceptionTest`, `PersonalWeaponSystemTest`,
