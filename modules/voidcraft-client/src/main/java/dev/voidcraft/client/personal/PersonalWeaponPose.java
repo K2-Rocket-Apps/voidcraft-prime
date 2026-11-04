@@ -7,8 +7,8 @@ import java.util.Objects;
  * The procedural animation of a held phaser (ADR-0149): pure arithmetic from a few clocks and blends to a pose, so
  * every motion is continuous (nothing snaps between poses) and testable with no game running.
  *
- * <p>The first-person pose is a translation (blocks) and a rotation (degrees) applied on top of the hand's resting
- * position; the third-person pose is the two arms' rotations (radians) the model is given. Both read the same clocks,
+ * <p>Where the weapon and the hands are is {@link PhaserHold}'s; this is the motion on top of it (the draw, recoil,
+ * bob, sprint, the vent and a cell swap) and the clocks behind it. Both read the same inputs,
  * which a client keeps from what it already knows: when the weapon came to hand, how far the holder is into aiming
  * (vanilla's use action, which every client sees), the last committed shot it was told of and its energy, and the
  * holder's own movement.
@@ -60,7 +60,9 @@ public final class PersonalWeaponPose {
     }
 
     /**
-     * A first-person offset.
+     * The first-person motion on top of where {@link PhaserHold} places the weapon: walk bob, idle sway, sprint,
+     * recoil, the draw, the vent after a trip and a cell swap. Translations are view blocks; rotations are degrees
+     * about the grip (pitch raises the muzzle, yaw turns it left, roll turns the top left).
      *
      * @param x right, blocks
      * @param y up, blocks
@@ -74,82 +76,54 @@ public final class PersonalWeaponPose {
     }
 
     /**
-     * Third-person arm angles, radians, in the model's own convention (x pitches the arm forward when negative).
-     *
-     * @param rightX right arm pitch
-     * @param rightY right arm yaw
-     * @param leftX left arm pitch
-     * @param leftY left arm yaw
-     */
-    public record Arms(double rightX, double rightY, double leftX, double leftY) {
-    }
-
-    /**
-     * The first-person pose.
+     * The first-person motion.
      *
      * @param in the inputs
      * @return the offset
      */
     public static Offset firstPerson(Inputs in) {
         boolean rifle = in.family() == PersonalWeaponFamily.RIFLE;
-        double equipTicks = rifle ? RIFLE_EQUIP_TICKS : PISTOL_EQUIP_TICKS;
-        double raise = easeOutCubic(clamp01(in.ticksSinceEquip() / equipTicks));
+        double raise = raise(in);
         double aim = smooth(clamp01(in.aim()));
-        double steady = 1.0 - 0.7 * aim;
-        double kick = recoil(in.ticksSinceShot()) * Math.min(1.25, in.shotEnergy() / FULL_RECOIL_ENERGY + 0.25)
-                * (rifle ? 1.25 : 1.0);
+        double steady = 1.0 - 0.8 * aim;
+        double kick = kick(in) * (rifle ? 1.25 : 1.0);
         double sprint = clamp01(in.sprint()) * (1.0 - aim);
         double trip = clamp01(in.tripped());
         double swap = swapCurve(in.ticksSinceSwap());
         double twist = in.ticksSinceSetting() < SETTING_TICKS ? Math.sin(Math.PI * in.ticksSinceSetting()
                 / SETTING_TICKS) : 0.0;
 
-        double x = (rifle ? -0.46 : -0.52) * aim + 0.05 * trip + 0.012 * Math.sin(in.walkPhase()) * in.walk()
-                * steady - 0.06 * sprint;
-        double y = -0.6 * (1.0 - raise) + (rifle ? 0.07 : 0.09) * aim + 0.014 * Math.sin(2.0 * in.walkPhase())
-                * in.walk() * steady + 0.004 * Math.sin(in.time() * 0.08) * steady - 0.10 * sprint
-                - 0.02 * clamp01(in.crouch()) - 0.12 * swap;
-        double z = 0.10 * kick + 0.04 * aim;
-        double pitch = -40.0 * (1.0 - raise) + 7.0 * kick + 25.0 * sprint + 4.0 * clamp01(in.heat()) * (1.0 - aim);
+        double x = 0.05 * trip + 0.012 * Math.sin(in.walkPhase()) * in.walk() * steady - 0.06 * sprint;
+        double y = -0.6 * (1.0 - raise) + 0.014 * Math.sin(2.0 * in.walkPhase()) * in.walk() * steady
+                + 0.004 * Math.sin(in.time() * 0.08) * steady - 0.10 * sprint - 0.02 * clamp01(in.crouch())
+                - 0.12 * swap;
+        double z = (rifle ? 0.06 : 0.10) * kick * (1.0 - 0.5 * aim);
+        double pitch = -40.0 * (1.0 - raise) + 7.0 * kick * (1.0 - 0.6 * aim) + 25.0 * sprint
+                + 4.0 * clamp01(in.heat()) * (1.0 - aim);
         double yaw = 20.0 * sprint + 8.0 * twist;
         double roll = 0.6 * Math.sin(in.time() * 0.05) * steady + 25.0 * trip - 30.0 * swap;
         return new Offset(x, y, z, pitch, yaw, roll, cellOut(in.ticksSinceSwap()));
     }
 
     /**
-     * The third-person arms, from the head's pitch and yaw so an aimed weapon follows the look.
+     * How far the weapon has come up since it came to hand: 0 just drawn, 1 up.
      *
      * @param in the inputs
-     * @param headPitch the head's pitch, radians
-     * @param headYaw the head's yaw relative to the body, radians
-     * @return the arms
+     * @return 0..1
      */
-    public static Arms thirdPerson(Inputs in, double headPitch, double headYaw) {
-        boolean rifle = in.family() == PersonalWeaponFamily.RIFLE;
-        double aim = smooth(clamp01(in.aim()));
-        double kick = recoil(in.ticksSinceShot()) * Math.min(1.25, in.shotEnergy() / FULL_RECOIL_ENERGY + 0.25)
-                * (rifle ? 0.35 : 0.25);
-        double sprint = clamp01(in.sprint()) * (1.0 - aim);
-        double swap = swapCurve(in.ticksSinceSwap());
-        double raise = easeOutCubic(clamp01(in.ticksSinceEquip() / (rifle ? RIFLE_EQUIP_TICKS : PISTOL_EQUIP_TICKS)));
-        // Aimed: the shooting arm points down the look; held: a low ready.
-        double aimedRight = headPitch - Math.PI / 2.0;
-        double readyRight = rifle ? -0.95 : -0.55;
-        double rightX = lerp(readyRight, aimedRight, aim) * raise + 0.6 * sprint + kick * -1.0 + 0.4 * swap;
-        double rightY = lerp(rifle ? -0.25 : -0.1, headYaw - 0.1, aim);
-        double leftX;
-        double leftY;
-        if (rifle) {
-            // Both hands on the rifle, the support hand forward under the barrel.
-            leftX = lerp(-1.1, headPitch - Math.PI / 2.0 + 0.1, aim) * raise + 0.6 * sprint + kick * -1.0
-                    + 0.5 * swap;
-            leftY = lerp(0.55, headYaw + 0.5, aim);
-        } else {
-            // A one-handed pistol: the free hand comes up to cup the grip only to aim.
-            leftX = lerp(0.0, headPitch - Math.PI / 2.0 + 0.15, aim) * raise + 0.9 * swap;
-            leftY = lerp(0.0, headYaw + 0.45, aim);
-        }
-        return new Arms(rightX, rightY, leftX, leftY);
+    public static double raise(Inputs in) {
+        double equipTicks = in.family() == PersonalWeaponFamily.RIFLE ? RIFLE_EQUIP_TICKS : PISTOL_EQUIP_TICKS;
+        return easeOutCubic(clamp01(in.ticksSinceEquip() / equipTicks));
+    }
+
+    /**
+     * The last shot's kick: the recoil envelope scaled by its energy.
+     *
+     * @param in the inputs
+     * @return 0..1.25
+     */
+    public static double kick(Inputs in) {
+        return recoil(in.ticksSinceShot()) * Math.min(1.25, in.shotEnergy() / FULL_RECOIL_ENERGY + 0.25);
     }
 
     /**
@@ -197,12 +171,8 @@ public final class PersonalWeaponPose {
         return 1.0 - inverse * inverse * inverse;
     }
 
-    private static double smooth(double t) {
+    static double smooth(double t) {
         return t * t * (3.0 - 2.0 * t);
-    }
-
-    private static double lerp(double a, double b, double t) {
-        return a + (b - a) * t;
     }
 
     private static double clamp01(double value) {

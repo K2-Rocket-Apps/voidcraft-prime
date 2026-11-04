@@ -1,0 +1,134 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.world.entity.player.Player;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0149 Amendment 2, the two-client half: what a second player sees of a player
+ * holding a phaser. It is never part of the mod: {@code friend-view.sh} copies it in, calls {@link #register()} from
+ * the client bootstrap and removes both when the run ends.
+ *
+ * <p>Both clients run it; the username decides the part. The server console choreographs both through
+ * {@code tellraw} lines starting {@code PHT}: the shooter ({@code PhaserShooter}) selects a slot, holds the use key to
+ * aim, pulls the trigger and walks, exactly as a player's keys would; the friend ({@code PhaserFriend}) hides its HUD
+ * and photographs the shooter on {@code PHT shot <name>}. Every pixel the friend saves is its own client drawing a
+ * {@code RemotePlayer} from what the server sent it.
+ */
+public final class PhaserFriendView {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/phaser-friend-view");
+    private static final String TAG = "PHASERFRIEND";
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static boolean walking;
+
+    private PhaserFriendView() {
+    }
+
+    /** Called from VoidcraftClientBootstrap while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                Minecraft client = Minecraft.getInstance();
+                client.execute(() -> handle(client, message.getString()));
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (walking) {
+                client.options.keyUp.setDown(true);
+            }
+        });
+    }
+
+    private static boolean shooter(Minecraft client) {
+        return client.player != null && client.player.getGameProfile().getName().equals("PhaserShooter");
+    }
+
+    private static void handle(Minecraft client, String text) {
+        int at = text.indexOf("PHT ");
+        if (at < 0 || client.player == null) {
+            return;
+        }
+        String[] words = text.substring(at + 4).trim().split("\\s+");
+        String verb = words[0];
+        boolean shooter = shooter(client);
+        LOGGER.info("{} {} heard {}", TAG, shooter ? "shooter" : "friend", String.join(" ", words));
+        switch (verb) {
+            case "slot" -> {
+                if (shooter) {
+                    client.player.getInventory().selected = Integer.parseInt(words[1]);
+                }
+            }
+            case "aim" -> {
+                if (shooter) {
+                    client.options.keyUse.setDown(words[1].equals("on"));
+                }
+            }
+            case "fire" -> {
+                if (shooter) {
+                    LOGGER.info("{} trigger taken={}", TAG, PersonalWeaponClient.onAttackPressed(client));
+                }
+            }
+            case "walk" -> {
+                if (shooter) {
+                    walking = words[1].equals("on");
+                    client.options.keyUp.setDown(walking);
+                }
+            }
+            case "gui" -> {
+                if (!shooter) {
+                    client.options.hideGui = words[1].equals("off");
+                    client.options.pauseOnLostFocus = false;
+                }
+            }
+            case "shot" -> {
+                if (!shooter) {
+                    client.gui.getChat().clearMessages(false);
+                    report(client);
+                    grab(client, words[1]);
+                }
+            }
+            case "done" -> LOGGER.info("{} DONE {}", TAG, shooter ? "shooter" : "friend");
+            default -> LOGGER.warn("{} FAIL unknown verb {}", TAG, verb);
+        }
+    }
+
+    /** What the friend's client holds for the shooter at the moment of the shot. */
+    private static void report(Minecraft client) {
+        if (client.level == null) {
+            return;
+        }
+        for (Player player : client.level.players()) {
+            if (player.getGameProfile().getName().equals("PhaserShooter")) {
+                double[] blends = PersonalWeaponClient.blends(player.getId());
+                LOGGER.info("{} friend sees shooter class={} item={} using={} aim={} pos=({}) yaw={} pitch={}",
+                        TAG, player.getClass().getSimpleName(), player.getMainHandItem().getItem(),
+                        player.isUsingItem(), String.format(Locale.ROOT, "%.2f", blends[0]),
+                        String.format(Locale.ROOT, "%.2f, %.2f, %.2f", player.getX(), player.getY(), player.getZ()),
+                        String.format(Locale.ROOT, "%.1f", player.getYRot()),
+                        String.format(Locale.ROOT, "%.1f", player.getXRot()));
+                PersonalWeaponClientState.beams().forEach(beam -> LOGGER.info(
+                        "{} friend draws beam from {} to {} (shooter {})", TAG,
+                        PersonalWeaponClient.muzzleOf(client.level, beam.shooterEntityId(), beam.family(), 1.0f)
+                                .map(Object::toString).orElse("none"), beam.endpoint(), beam.shooterEntityId()));
+                return;
+            }
+        }
+        LOGGER.warn("{} FAIL friend cannot see the shooter", TAG);
+    }
+
+    private static void grab(Minecraft client, String name) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {}", TAG, name);
+            PENDING.decrementAndGet();
+        });
+    }
+}

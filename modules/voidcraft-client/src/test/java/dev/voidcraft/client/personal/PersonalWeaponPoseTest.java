@@ -29,34 +29,12 @@ class PersonalWeaponPoseTest {
     }
 
     @Test
-    void aimingBringsTheWeaponToTheCentreLine() {
-        PersonalWeaponPose.Offset hip = PersonalWeaponPose.firstPerson(at(PersonalWeaponFamily.RIFLE, 100, 0, 1000, 0));
-        PersonalWeaponPose.Offset aimed = PersonalWeaponPose.firstPerson(at(PersonalWeaponFamily.RIFLE, 100, 1, 1000,
-                0));
-        assertTrue(aimed.x() < hip.x() - 0.3, "aiming moves the weapon toward the centre");
-        assertTrue(aimed.y() > hip.y(), "and up to the eye");
-    }
-
-    @Test
     void recoilScalesWithTheShotsEnergyAndSettles() {
         double weak = PersonalWeaponPose.firstPerson(at(PersonalWeaponFamily.PISTOL, 100, 0, 1, 3)).z();
         double strong = PersonalWeaponPose.firstPerson(at(PersonalWeaponFamily.PISTOL, 100, 0, 1, 12)).z();
         assertTrue(strong > weak, "a heavier shot kicks harder");
         assertEquals(0.0, PersonalWeaponPose.recoil(25), 0.0);
         assertEquals(0.0, PersonalWeaponPose.recoil(-1), 0.0);
-    }
-
-    @Test
-    void aRifleIsHeldInBothHandsAndAPistolInOne() {
-        PersonalWeaponPose.Arms rifle = PersonalWeaponPose.thirdPerson(at(PersonalWeaponFamily.RIFLE, 100, 0, 1000,
-                0), 0.0, 0.0);
-        PersonalWeaponPose.Arms pistol = PersonalWeaponPose.thirdPerson(at(PersonalWeaponFamily.PISTOL, 100, 0, 1000,
-                0), 0.0, 0.0);
-        assertTrue(rifle.leftX() < -0.5, "the support hand is up on the rifle");
-        assertEquals(0.0, pistol.leftX(), 1.0e-9, "the free hand hangs at the hip");
-        PersonalWeaponPose.Arms aimed = PersonalWeaponPose.thirdPerson(at(PersonalWeaponFamily.PISTOL, 100, 1, 1000,
-                0), 0.0, 0.0);
-        assertEquals(-Math.PI / 2.0, aimed.rightX(), 1.0e-6, "aimed down the look");
     }
 
     @Test

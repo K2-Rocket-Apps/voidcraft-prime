@@ -45,6 +45,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 ## Implementation and verification
 
 - Commit coherent work. Keep generated files and mechanical formatting separate when that improves reviewability.
+- Owner's rule (2026-11-04): when the work is ready apart from a final local test run, commit, push and open the pull
+  request first, then run the final tests while CI runs. Keep working while long local tests run instead of waiting
+  on them; report their results on the pull request when they finish.
 - Add tests in proportion to risk: pure unit tests for math and graphs, contract tests at boundaries, dedicated-server tests for authority, integration tests for subsystem chains, and benchmarks for scale-sensitive code.
 - Report the exact build, test, benchmark, and manual verification commands used. Do not say "tests pass" without naming them. The baseline set is:
 
@@ -803,6 +806,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   energy), and `EnergyAccount` counts `personnelAbsorbed`. Every handheld setting, stun included, is an ordinary physical
   shot resolved in P7 by `PersonalWeaponSystem`. `python3 scripts/render-personal-weapons.py` regenerates the models and
   textures, `python3 scripts/render-personal-weapon-sounds.py` the fourteen cues.
+- `verification/phaser-handling/capture.sh` is ADR-0149 Amendment 2's real-client check of how a phaser is held
+  (`PhaserHold`), where its beam starts, the rifle's scope and the holographic sight: first person, and the holder seen
+  from outside through a marker armour stand camera. Run it with nothing else using Gradle's build outputs.
 - `scripts/blender/build_phasers.py` models the phaser pistol and rifle in Blender (`bpy==5.2.3`, Python 3.13),
   bakes their textures and writes the `.vmesh` meshes `PhaserMeshRenderer` draws; see
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md).

@@ -489,12 +489,19 @@ def cell_elements(large):
 
 
 def weapon_display(rifle):
+    # A main-hand phaser held by a humanoid is placed in code (PhaserHold, ADR-0149 Amendment 2) and never uses
+    # these hand transforms; they are the fallback for an off-hand phaser and for a model that is not humanoid.
+    # The mesh's barrel runs along -z with its top +y; in vanilla's third-person hand frame (x right, y forward
+    # from the hanging arm, z up the arm) a +90 degree turn about x puts the barrel forward and the top up, and the
+    # translation brings the mesh's grip (pistol 8, 5.2, 11.6; rifle 8, 4.4, 13.9) into the fist.
     scale = 1.0 if not rifle else 0.85
+    third = 0.45 if rifle else 0.5
+    third_translation = [0, 0.61, 3.08] if rifle else [0, -0.2, 3.0]
     return {
         "firstperson_righthand": {"rotation": [0, 0, 0], "translation": [-1.5, 3.5, -1], "scale": [scale] * 3},
         "firstperson_lefthand": {"rotation": [0, 0, 0], "translation": [1.5, 3.5, -1], "scale": [scale] * 3},
-        "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
-        "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 3, 1], "scale": [0.75 * scale] * 3},
+        "thirdperson_righthand": {"rotation": [90, 0, 0], "translation": third_translation, "scale": [third] * 3},
+        "thirdperson_lefthand": {"rotation": [90, 0, 0], "translation": third_translation, "scale": [third] * 3},
         "gui": {"rotation": [20, 120, 0], "translation": [0, 0, 0], "scale": [0.85 if not rifle else 0.6] * 3},
         "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5] * 3},
         "fixed": {"rotation": [0, 90, 0], "translation": [0, 0, 0], "scale": [0.9 if not rifle else 0.6] * 3},

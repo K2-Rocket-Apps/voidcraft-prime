@@ -10,6 +10,8 @@ import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.personal.PersonalBeamStyles;
+import dev.voidcraft.client.personal.PersonalSight;
+import dev.voidcraft.client.personal.PhaserHold;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.personal.PersonalEnergyMath;
 import dev.voidcraft.model.personal.PersonalFireSetting;
@@ -26,6 +28,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
+import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -37,14 +41,17 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -110,6 +117,7 @@ public final class PersonalWeaponClient {
                 ArmoryRackRenderer::new);
         PersonalBeamRenderer.registerAll();
         PhaserMeshRenderer.registerAll();
+        PersonalSightHud.registerAll();
         PersonalWeaponHud.registerAll();
     }
 
@@ -178,13 +186,32 @@ public final class PersonalWeaponClient {
     }
 
     /**
-     * The aim, sprint and crouch blends this client keeps for a player.
+     * The aim, sprint and crouch blends this client keeps for a player, as of the last tick.
      *
      * @param entityId the player
      * @return {aim, sprint, crouch}, each 0..1
      */
     public static double[] blends(int entityId) {
-        return BLENDS.getOrDefault(entityId, new double[3]);
+        double[] blend = BLENDS.get(entityId);
+        return blend == null ? new double[3] : new double[] {blend[0], blend[1], blend[2]};
+    }
+
+    /**
+     * The aim, sprint and crouch blends between the last two ticks, so a pose eases every frame rather than in
+     * four steps a second.
+     *
+     * @param entityId the player
+     * @param partialTick the frame's partial tick
+     * @return {aim, sprint, crouch}, each 0..1
+     */
+    public static double[] blends(int entityId, float partialTick) {
+        double[] blend = BLENDS.get(entityId);
+        if (blend == null) {
+            return new double[3];
+        }
+        double t = Math.max(0.0, Math.min(1.0, partialTick));
+        return new double[] {blend[3] + (blend[0] - blend[3]) * t, blend[4] + (blend[1] - blend[4]) * t,
+                blend[5] + (blend[2] - blend[5]) * t};
     }
 
     /**
@@ -282,7 +309,8 @@ public final class PersonalWeaponClient {
             if (player.distanceToSqr(self) > 96 * 96) {
                 continue;
             }
-            double[] blend = BLENDS.computeIfAbsent(player.getId(), ignored -> new double[3]);
+            double[] blend = BLENDS.computeIfAbsent(player.getId(), ignored -> new double[6]);
+            System.arraycopy(blend, 0, blend, 3, 3);
             boolean aiming = player.isUsingItem() && player.getUseItem().getItem() instanceof PhaserItem;
             blend[0] = approach(blend[0], aiming ? 1.0 : 0.0, 0.25);
             blend[1] = approach(blend[1], player.isSprinting() ? 1.0 : 0.0, 0.2);
@@ -425,35 +453,81 @@ public final class PersonalWeaponClient {
     }
 
     /**
-     * Where a player's weapon muzzle is this frame, world space: in front of the eye for the local player in first
-     * person, at the hand for everyone else.
+     * Where a holder's emitter is this frame, world space, from the same {@link PhaserHold} placement the weapon is
+     * drawn with (ADR-0149 Amendment 2), so the beam leaves the lens the player sees.
+     *
+     * <p>In first person the weapon is drawn by the hand pass, at its own 70-degree field of view after the world;
+     * the emitter is carried to the world point that lands on the same pixel at the same depth, so it stays on the
+     * lens at any field of view, under water and through the scope's zoom. Everyone else's (and the holder's own in a
+     * third-person view) is the model's emitter through the entity renderer's own transform.
      *
      * @param level the level
      * @param shooterEntityId the shooter
      * @param family the weapon family
      * @param partialTick the frame's partial tick
-     * @return the muzzle, empty when the shooter is not loaded here
+     * @return the muzzle, empty when the shooter is not loaded here or not holding that weapon
      */
     static Optional<Vec3> muzzleOf(ClientLevel level, int shooterEntityId, PersonalWeaponFamily family,
             float partialTick) {
         Entity entity = level.getEntity(shooterEntityId);
-        if (!(entity instanceof LivingEntity body)) {
+        if (!(entity instanceof LivingEntity body) || !(body.getMainHandItem().getItem() instanceof PhaserItem held)
+                || held.family() != family) {
             return Optional.empty();
         }
         Minecraft client = Minecraft.getInstance();
-        boolean rifle = family == PersonalWeaponFamily.RIFLE;
-        double aim = blends(shooterEntityId)[0];
-        Vec3 eye = body.getEyePosition(partialTick);
-        float yaw = body.getViewYRot(partialTick);
-        float pitch = body.getViewXRot(partialTick);
-        Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
-        Vec3 right = Vec3.directionFromRotation(0.0f, yaw + 90.0f);
-        Vec3 up = forward.cross(right).normalize().scale(-1.0);
-        boolean firstPerson = body == client.player && client.options.getCameraType().isFirstPerson();
-        double reach = rifle ? 1.0 : 0.7;
-        double side = firstPerson ? 0.22 * (1.0 - aim) : 0.32 - 0.12 * aim;
-        double drop = firstPerson ? 0.16 * (1.0 - aim) + 0.06 : 0.32 - 0.12 * aim;
-        return Optional.of(eye.add(forward.scale(reach)).subtract(right.scale(side)).subtract(up.scale(drop)));
+        boolean leftHanded = body.getMainArm() == HumanoidArm.LEFT;
+        if (body == client.player && client.options.getCameraType().isFirstPerson()
+                && client.getCameraEntity() == body) {
+            PhaserHold.FirstPerson hold = PersonalWeaponAnimation.firstPersonHold(client.player, partialTick);
+            Camera camera = client.gameRenderer.getMainCamera();
+            if (hold == null || !camera.isInitialized()) {
+                return Optional.empty();
+            }
+            PhaserHold.Vec muzzle = hold.muzzle();
+            if (leftHanded) {
+                muzzle = new PhaserHold.Vec(-muzzle.x(), muzzle.y(), muzzle.z());
+            }
+            LocalPlayer self = client.player;
+            // The hand pass turns the hands by a tenth of how far the view has swung ahead of them.
+            double swayPitch = (self.getViewXRot(partialTick) - Mth.lerp(partialTick, self.xBobO, self.xBob)) * 0.1;
+            double swayYaw = (self.getViewYRot(partialTick) - Mth.lerp(partialTick, self.yBobO, self.yBob)) * 0.1;
+            muzzle = PhaserHold.Rot.aboutX(Math.toRadians(swayPitch))
+                    .times(PhaserHold.Rot.aboutY(Math.toRadians(swayYaw))).apply(muzzle);
+            double worldFov = PlayerViewFov.lastWorldFovDegrees();
+            if (!(worldFov > 0.0 && worldFov < 180.0)) {
+                worldFov = client.options.fov().get();
+            }
+            double k = PersonalSight.handToWorld(worldFov, PersonalOptics.handFovDegrees());
+            Vector3f look = camera.getLookVector();
+            Vector3f up = camera.getUpVector();
+            Vector3f left = camera.getLeftVector();
+            Vec3 eye = camera.getPosition();
+            double x = muzzle.x() * k;
+            double y = muzzle.y() * k;
+            double depth = -muzzle.z();
+            return Optional.of(new Vec3(eye.x - left.x() * x + up.x() * y + look.x() * depth,
+                    eye.y - left.y() * x + up.y() * y + look.y() * depth,
+                    eye.z - left.z() * x + up.z() * y + look.z() * depth));
+        }
+        PhaserHold.ThirdPerson hold = PersonalWeaponAnimation.thirdPersonHold(body, partialTick);
+        if (hold == null) {
+            return Optional.empty();
+        }
+        PhaserHold.Vec model = hold.muzzle();
+        double mx = (leftHanded ? -model.x() : model.x()) / 16.0;
+        double my = model.y() / 16.0 - 1.501;
+        double mz = model.z() / 16.0;
+        // LivingEntityRenderer: scale(-1, -1, 1), the player's 0.9375, then the body's yaw (YP, 180 - yaw).
+        double scale = body instanceof Player ? 0.9375 : 1.0;
+        double px = -mx * scale;
+        double py = -my * scale;
+        double pz = mz * scale;
+        double yaw = Math.toRadians(180.0 - PersonalWeaponAnimation.renderedBodyYaw(body, partialTick));
+        double wx = px * Math.cos(yaw) + pz * Math.sin(yaw);
+        double wz = -px * Math.sin(yaw) + pz * Math.cos(yaw);
+        Vec3 at = body.getPosition(partialTick);
+        double crouch = body instanceof Player && body.isCrouching() ? -0.125 : 0.0;
+        return Optional.of(new Vec3(at.x + wx, at.y + py + crouch, at.z + wz));
     }
 
     private static void play(ClientLevel level, CombatCue cue, double weight, float pitch, Vec3 at) {
