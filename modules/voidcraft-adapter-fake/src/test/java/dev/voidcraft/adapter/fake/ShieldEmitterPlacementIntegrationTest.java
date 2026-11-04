@@ -39,6 +39,7 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.TopologyInvalidation;
@@ -352,6 +353,59 @@ class ShieldEmitterPlacementIntegrationTest {
         assertRegionOf(reloaded, ShieldRegion.DORSAL);
     }
 
+    @Test
+    @DisplayName("emitters set on top of the deck anywhere on it, aimed up, all shield Dorsal and stack its capacity")
+    void aimedEmittersAcrossTheWholeDeckAllServeDorsal() {
+        // ADR-0048 Amendment 1, the owner's case: emitters stacked on a hull's top. Placed by position alone, the
+        // deck's edges and corners classify PORT, STARBOARD, FORWARD and AFT (offset normalised by the box), so a
+        // Dorsal face grew only by the emitters near its middle. Each of these 36 is put on the deck the way a player
+        // puts one: against its top face, so it faces up.
+        List<ComponentRecord> placed = new java.util.ArrayList<>();
+        for (int x = 0; x <= 15; x += 3) {
+            for (int z = 0; z <= 15; z += 3) {
+                placed.add(placeAimed(new BlockCell(x, 9, z), BlockFacing.UP));
+            }
+        }
+        for (ComponentRecord emitter : placed) {
+            assertRegionOf(emitter, ShieldRegion.DORSAL);
+        }
+        ShieldQuadrantStatus dorsal = tickOnce().region(ShieldRegion.DORSAL).orElseThrow();
+        assertEquals(36, dorsal.operationalEmitters(), "every emitter on the deck is one of Dorsal's");
+        assertEquals(36 * ShieldTuning.defaults().perEmitterCapacityWattTicks(), dorsal.nominalCapacityWattTicks(),
+                "and each adds a standard emitter's capacity: nothing caps a face's stack");
+        for (ShieldRegion side : List.of(ShieldRegion.FORWARD, ShieldRegion.AFT, ShieldRegion.PORT,
+                ShieldRegion.STARBOARD, ShieldRegion.VENTRAL)) {
+            assertTrue(shields.snapshot(key).orElseThrow().region(side).emitters().isEmpty(),
+                    side + " took an emitter that was put on the deck's top");
+        }
+    }
+
+    @Test
+    @DisplayName("the same deck-edge cells unaimed still serve the face their position implies")
+    void unaimedEmittersKeepThePositionRule() {
+        // The control: an emitter nobody aimed (a generated hull's, an older world's) is exactly where it was.
+        assertRegionOf(place(new BlockCell(15, 9, 8)), ShieldRegion.PORT);
+        assertRegionOf(place(new BlockCell(0, 9, 3)), ShieldRegion.STARBOARD);
+        assertRegionOf(place(new BlockCell(8, 9, 15)), ShieldRegion.FORWARD);
+    }
+
+    @Test
+    @DisplayName("turning an aimed emitter moves it to the face it now points at, with no component event")
+    void turningAnAimedEmitterReassociatesIt() {
+        BlockCell edge = new BlockCell(15, 9, 8);
+        ComponentRecord emitter = placeAimed(edge, BlockFacing.UP);
+        assertRegionOf(emitter, ShieldRegion.DORSAL);
+        world.placeOriented(key, edge, ShieldEmitterTypes.EMITTER_BLOCK, BlockFacing.SOUTH);
+        drainDiscovery();
+        bindFrames();
+        assertRegionOf(emitterAt(edge), ShieldRegion.FORWARD);
+        world.placeOriented(key, edge, ShieldEmitterTypes.EMITTER_BLOCK, BlockFacing.DOWN);
+        drainDiscovery();
+        bindFrames();
+        assertRegionOf(emitterAt(edge), ShieldRegion.VENTRAL);
+        assertEquals(1, registry.byCapability(key, ShieldEmitterTypes.SHIELD_EMITTER).size());
+    }
+
     private void assertRegionOf(ComponentRecord emitter, ShieldRegion expected) {
         ShieldRegion actual = regionContaining(emitter.key()).orElseThrow(
                 () -> new AssertionError(emitter.placement().cell() + " was not associated with any region"));
@@ -378,6 +432,14 @@ class ShieldEmitterPlacementIntegrationTest {
 
     private ComponentRecord place(BlockCell cell) {
         commit(new BlockMutation.SetBlock(cell, ShieldEmitterTypes.EMITTER_BLOCK));
+        drainDiscovery();
+        bindFrames();
+        return emitterAt(cell);
+    }
+
+    /** Puts an emitter down the way a player does, against a face, so its block faces that way (ADR-0048 Am. 1). */
+    private ComponentRecord placeAimed(BlockCell cell, BlockFacing facing) {
+        world.placeOriented(key, cell, ShieldEmitterTypes.EMITTER_BLOCK, facing);
         drainDiscovery();
         bindFrames();
         return emitterAt(cell);

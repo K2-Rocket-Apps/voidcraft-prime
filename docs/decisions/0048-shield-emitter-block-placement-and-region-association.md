@@ -1,5 +1,8 @@
 # ADR-0048: Shield emitter block placement — position-derived region association, not orientation
 
+> **Amended by Amendment 1 below (2026-11-04):** an emitter a player places now faces the side of the hull it
+> was placed against and serves that face; only an emitter nobody aimed keeps the position rule of D2 and D4.
+>
 > **Amended by [ADR-0062](0062-ship-handedness-port-is-plus-x.md) (2026-09-27):** ship-local `+X` is
 > port and `-X` starboard, the right-handed reading of a bow at `+Z`. Where this record names a
 > side, face or flank, it uses the earlier convention that called `+X` starboard.
@@ -209,3 +212,63 @@ list, and fixed with the fake-adapter test that first exposed it kept as regress
   hand-built hull's watts; a block-built shield array's emitters are attached to a network by
   adjacency exactly as a fixture-installed array's are, and until #127 lands a fully hand-built hull
   has neither thrust nor shield recharge to demonstrate, for the identical reason.
+
+## Amendment 1 (2026-11-04): a placed emitter shields the side it was placed on
+
+- **Status:** **Proposed**, for the owner's review with the pull request that makes it.
+- **Trigger:** the owner's playtest. On a spawned Endeavour the Dorsal face was rebuilt with standard emitters, each
+  with its own capital reactor core: one emitter collapsed under a 1,000-energy `shield hit`, two left it at about
+  30%, and about thirty left it at about 30% too.
+- **Verification:** `ShieldEmitterPlacementIntegrationTest` (an aimed deck, the unaimed control, a turned emitter),
+  `EndeavourShieldStackingTest` (the owner's roof, in process), `VsBlockFacingsAimTest` (the adapter's rule against
+  real Minecraft block states), and `scripts/shield-emitter-stacking-smoke.py` on a real dedicated server.
+
+### What was wrong
+
+Nothing in the stacking arithmetic. On a live server every emitter that *had* joined the Dorsal face counted:
+light, standard and capital at 1, 2, 4, 10 and 30 each gave exactly their summed class weight times 1,000
+watt-ticks, filled from their cores, and absorbed the whole 1,000 (`--layout raised`).
+
+What failed was D2's association. An emitter's face was `ShieldClassifier.classifyLocalPoint`: its offset from the
+fitted field box's centre, divided by the box's half-extents, largest component wins. That is the right test for an
+*impact* on the box, but the Endeavour's box is 30 m wide, 51 m long and only 13 m tall, and her roof sits 2.5 m
+above its centre, so a roof emitter normalises to `y = 0.385` and is Dorsal only while it is less than 5.8 m off her
+centreline and 9.8 m from her middle. The rest of her roof belongs to her port, starboard, bow and stern faces.
+Thirty standard emitters set on her roof beside her Dorsal emitter, each with a capital core, gave **Dorsal 19, Port
++5, Starboard +6** on a live dedicated server; the same build in process gives the same 19. A player sees nothing of
+this: the emitters look the same, sit on the roof, and are powered, and only `inspect shield`'s per-face count says
+where they went. Placing more blocks on top (the cores) moves the box and can move emitters already placed.
+
+No position rule can fix it. On a flat hull an emitter at the edge of the roof is geometrically as much on her side
+as on her top; only the builder knows which they meant.
+
+### Decision
+
+- `voidcraft:shield_emitter`, `_light` and `_capital` carry a six-way `facing` and a boolean `aimed`
+  (`ShieldEmitterBlock`). A player's placement sets `facing` to the clicked face, the side pointing away from what
+  the emitter sits on, and `aimed=true`: put on the roof it faces up and shields Dorsal; on the port wall, Port.
+  The orientation dialog turns an emitter like any directional block ("Shields the Dorsal (up) face") and aims it.
+- `aimed` defaults to `false`. An emitter of a world saved before this, and every emitter a hull generator builds
+  without naming a facing (every stock hull's), loads unaimed, and `VsBlockFacings.facingOf` reports **no facing**
+  for a block whose `aimed` is false. Such an emitter keeps D2's position rule exactly, so no existing ship's face
+  assignment changes. A facing written back by a restoration or a ship copy aims the block (`applyFacing`), and a
+  copy carries `aimed` as configuration (`CopiedBlockState`, ADR-0144 D4).
+- `ShieldSystem.reconcileEmitterAssociations` asks the block port for each physically placed emitter's facing and
+  associates an aimed emitter with the face whose outward axis it points along; an unaimed one with the face its
+  position implies, as before. The answer is remembered per emitter cell, so a reconcile triggered by a hull
+  extension reads no block it has already read; a structure change over a remembered cell forgets it and
+  reconciles the ship, because turning an emitter changes its block but not its component, and raises no component
+  event. The cost stays bounded by the ship's own emitter count (D4).
+- The component, its discovery rule and every shield quantity are unchanged. This is not a balance change: a face
+  holds, recharges and absorbs exactly what its emitters' classes add up to, as before; what changed is which face a
+  hand-placed emitter adds to.
+
+### What it does not decide
+
+- No change to an impact's classification. Which face a *hit* lands on is still `ShieldClassifier.classify` against
+  the same box.
+- No visible aim on the block: the emitter model is `cube_all`, and one `""` blockstate variant serves every state.
+- No migration of an existing world's emitters to aimed ones. An owner who wants an older emitter to shield a
+  particular face turns it with the orientation dialog.
+- The placement path itself (`getStateForPlacement` from a click) is exercised by a client, not by the dedicated
+  server run, which sets the same state with `/setblock ...[facing=up,aimed=true]`.

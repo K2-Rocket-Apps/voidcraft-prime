@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.shield;
 
-import dev.voidcraft.adapter.fabric.content.ComponentClassBlock;
 import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
 import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
@@ -24,10 +23,10 @@ import net.minecraft.world.level.material.MapColor;
  * together with the real type it implements" — and the rule lives beside the type in
  * {@code ShieldDiscoveryRules}.
  *
- * <p>The emitter has no facing: {@code ShieldEmitterTypes}' descriptor carries no extension and no
- * orientation, because which region a placed emitter serves is derived from its ship-local
- * position against the ship's own field geometry, not from which way the block points (see
- * ADR-0048). Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
+ * <p>A placed emitter faces the side of the hull it was put on, and serves that face; one that was never aimed
+ * (a generated hull's, or one from a world saved before {@link ShieldEmitterBlock} had a facing) still serves the
+ * region its ship-local position implies against the ship's own field geometry (ADR-0048 and its Amendment 1).
+ * Ratings match {@code ProductionMaterialCatalog}'s existing {@code ship_system}
  * profile, the same one Issue #130's thruster and main-engine blocks use.
  */
 public final class ShieldRegistrations {
@@ -74,7 +73,7 @@ public final class ShieldRegistrations {
     }
 
     private static Block emitter(MapColor color, float strength, float resistance, ComponentGrade grade) {
-        return new ComponentClassBlock(BlockBehaviour.Properties.of()
+        return new ShieldEmitterBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)

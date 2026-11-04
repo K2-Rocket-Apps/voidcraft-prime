@@ -102,6 +102,7 @@
   "voidcraft.orientation.meaning.looks": "Looks toward %1$s",
   "voidcraft.orientation.meaning.covers": "Covers %1$s",
   "voidcraft.orientation.meaning.projects": "Beam reaches toward %1$s",
+  "voidcraft.orientation.meaning.shields": "Shields the %1$s face",
   "voidcraft.orientation.meaning.faces": "Faces %1$s",
   "voidcraft.orientation.side.bow": "Bow (forward)",
   "voidcraft.orientation.side.stern": "Stern (aft)",

@@ -37,7 +37,10 @@ import java.util.Set;
  * access to a ship's field geometry, so it cannot classify a position into a region. {@code
  * ShieldSystem} does that itself, reacting to the {@link
  * dev.voidcraft.domain.component.ComponentListener} events this rule's authored components raise
- * — see ADR-0048.
+ * — see ADR-0048. Since its Amendment 1 a player's emitter carries the side it was placed against as its block's
+ * facing, and {@code ShieldSystem} reads that facing from the block when it associates the emitter; an emitter with
+ * no facing (one nobody aimed) still serves the region its position implies. The component itself is the same
+ * either way, so this rule is unchanged.
  */
 public final class ShieldDiscoveryRules {
 

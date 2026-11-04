@@ -36,7 +36,12 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -103,6 +108,11 @@ public final class ShieldSystem
     // containsKey/remove checks it already paid for geometry — reassociation is bounded to ships
     // an emitter event actually named, never a per-tick scan of every live emitter.
     private final Set<ShipKey> emittersDirty = new LinkedHashSet<>();
+    // ADR-0048 Amendment 1: the face each physically placed emitter was aimed at, by its cell, as its block reported
+    // it; empty for an emitter nobody aimed, which serves the face its position implies. Sampled once per emitter
+    // cell and kept until a structure change touches that cell (a rotation, a replacement), so a reconcile that a
+    // hull extension triggers reads no block it has already read. Bounded by the ship's own emitter count.
+    private final Map<ShipKey, Map<BlockCell, Optional<ShieldRegion>>> emitterAims = new LinkedHashMap<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
     private long publicationFailures;
@@ -170,6 +180,7 @@ public final class ShieldSystem
         dirty.remove(ship);
         needsGeometryRefit.remove(ship);
         emittersDirty.remove(ship);
+        emitterAims.remove(ship);
         retired.add(ship);
     }
 
@@ -1085,15 +1096,32 @@ public final class ShieldSystem
         Map<ComponentKey, ShieldRegion> desired = new LinkedHashMap<>();
         Set<ComponentKey> physical = new LinkedHashSet<>();
         Set<ComponentKey> liveKeys = new LinkedHashSet<>();
+        Map<BlockCell, Optional<ShieldRegion>> knownAims = emitterAims.getOrDefault(key, Map.of());
+        Map<BlockCell, Optional<ShieldRegion>> aims = new LinkedHashMap<>();
         for (ComponentRecord record : live) {
             liveKeys.add(record.key());
             if (record.origin() != ComponentOrigin.PHYSICAL) {
                 continue;
             }
             physical.add(record.key());
-            ShieldClassifier.classifyLocalPoint(
-                            bank.geometry(), record.placement().cell().centreInModel())
+            BlockCell cell = record.placement().cell();
+            Optional<ShieldRegion> aim;
+            if (knownAims.containsKey(cell)) {
+                aim = knownAims.get(cell);
+                aims.put(cell, aim);
+            } else {
+                aim = aimOf(ship, cell, aims);
+            }
+            // An emitter a player aimed shields the face it was put on (ADR-0048 Amendment 1). One nobody aimed —
+            // every generated hull's, every emitter of a world saved before emitters had a facing — still serves the
+            // face its position implies against the fitted field box, exactly as before.
+            aim.or(() -> ShieldClassifier.classifyLocalPoint(bank.geometry(), cell.centreInModel()))
                     .ifPresent(region -> desired.put(record.key(), region));
+        }
+        if (aims.isEmpty()) {
+            emitterAims.remove(key);
+        } else {
+            emitterAims.put(key, aims);
         }
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(bank.regions());
         boolean changed = false;
@@ -1143,6 +1171,47 @@ public final class ShieldSystem
     }
 
     /**
+     * The face a placed emitter's block was aimed at, read once from the block port.
+     *
+     * <p>A sample the port could not answer (no port, the section not resident) is not remembered, so the next
+     * reconcile asks again; until then the emitter serves the face its position implies, as it always did.
+     *
+     * @param ship the incarnation
+     * @param cell the emitter's ship-local cell
+     * @param remembered where an answer the port gave is recorded
+     * @return the aimed face, or empty for an emitter that was not aimed or could not be read
+     */
+    private Optional<ShieldRegion> aimOf(
+            ShipHandle ship, BlockCell cell, Map<BlockCell, Optional<ShieldRegion>> remembered) {
+        if (blocks.isEmpty()) {
+            return Optional.empty();
+        }
+        ShipResult<BlockSample> sample = blocks.get().sample(ship, cell);
+        if (!sample.isAvailable()) {
+            return Optional.empty();
+        }
+        Optional<ShieldRegion> aim = sample.orElseThrow().facing().flatMap(ShieldSystem::regionFacing);
+        remembered.put(cell, aim);
+        return aim;
+    }
+
+    /**
+     * The face whose outward axis a ship-local facing points along: up is Dorsal, {@code +X} Port (ADR-0062).
+     *
+     * @param facing the facing
+     * @return the region, always present for one of the six facings
+     */
+    static Optional<ShieldRegion> regionFacing(BlockFacing facing) {
+        ModelVector axis = BlockFacingAxes.shipLocalAxis(facing);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            if (region.outwardAxis().dot(axis) > 0.5) {
+                return Optional.of(region);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Fits a field box to {@code ship}'s current block extent, or empty when there is no block port
      * or the extent is not yet answerable — the same best-effort-by-design fallback {@code
      * DevFixtureRig}'s fitting used before this arithmetic moved to {@link
@@ -1171,6 +1240,12 @@ public final class ShieldSystem
         Objects.requireNonNull(change, "change");
         if (blocks.isPresent()) {
             needsGeometryRefit.add(change.ship().ship());
+        }
+        // An emitter's block turned or replaced in place raises no component event (its component is unchanged), so a
+        // change over a cell whose aim is remembered forgets it and reconciles the ship. Bounded by its emitter count.
+        Map<BlockCell, Optional<ShieldRegion>> aims = emitterAims.get(change.ship().ship());
+        if (aims != null && aims.keySet().removeIf(cell -> change.region().contains(cell))) {
+            emittersDirty.add(change.ship().ship());
         }
     }
 
