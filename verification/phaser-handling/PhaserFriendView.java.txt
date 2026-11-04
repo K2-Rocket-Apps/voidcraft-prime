@@ -82,6 +82,14 @@ public final class PhaserFriendView {
                     client.options.keyUp.setDown(walking);
                 }
             }
+            case "sprint" -> {
+                if (shooter) {
+                    client.options.keySprint.setDown(words[1].equals("on"));
+                    if (client.player != null) {
+                        client.player.setSprinting(words[1].equals("on"));
+                    }
+                }
+            }
             case "gui" -> {
                 if (!shooter) {
                     client.options.hideGui = words[1].equals("off");

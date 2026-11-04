@@ -60,7 +60,8 @@ HP is before armour; vanilla armour, protection enchantments and Resistance appl
 Every player holding a phaser is drawn holding it, in every client's view: the firing hand on the pistol grip and,
 on the rifle, the other hand on the foregrip, the rifle in a bladed stance (shoulders turned). At rest the weapon is
 carried at a low ready, muzzle forward and down; aiming raises it up the look line in one motion, and it follows the
-look up and down. An aimed pistol is held in both hands. The beam leaves the emitter you see, in first person and on
+look up and down. On the move the rifle swings into a carry, muzzle to your left, and at a sprint up across your chest;
+aiming brings it straight back to the look line. An aimed pistol is held in both hands. The beam leaves the emitter you see, in first person and on
 every other player.
 
 Aimed, the rifle comes to the eye and is then looked through: a scope with a reticle and mil dots, magnified 4x by

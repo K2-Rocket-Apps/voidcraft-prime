@@ -156,6 +156,49 @@ class PhaserHoldTest {
         assertNull(PhaserHold.firstPerson(at(PersonalWeaponFamily.PISTOL, 0.0), false).left(), "pistol: one");
     }
 
+    private static PersonalWeaponPose.Inputs moving(PersonalWeaponFamily family, double aim, double walk,
+            double sprint) {
+        return new PersonalWeaponPose.Inputs(family, 1000.0, aim, 1000.0, 0.0, 0.0, walk, sprint, 0.0, 0.0, 0.0,
+                1000.0, 1000.0, 0.0);
+    }
+
+    @Test
+    void onTheMoveTheRifleIsCarriedMuzzleLeftWithBothHandsOnIt() {
+        double previous = 0.0;
+        for (double[] motion : new double[][] {{0.5, 0.0}, {1.0, 0.0}, {1.0, 0.5}, {1.0, 1.0}}) {
+            PersonalWeaponPose.Inputs in = moving(PersonalWeaponFamily.RIFLE, 0.0, motion[0], motion[1]);
+            ThirdPerson hold = PhaserHold.thirdPerson(in, 0.0, 0.0, 2.0, false);
+            Vec muzzle = forwardOf(hold.rotation());
+            String where = "walk " + motion[0] + " sprint " + motion[1];
+            // Model +x is the holder's left.
+            assertTrue(muzzle.x() > 0.25, "muzzle to the left, " + where + ": " + muzzle);
+            // Its heading, ignoring how far a sprint tips it up.
+            double heading = Math.atan2(muzzle.x(), -muzzle.z());
+            assertTrue(heading >= previous - 1e-9, "the carry deepens with speed, " + where);
+            previous = heading;
+            assertTrue(miss(hold.right(), hold.weaponGrip(), -WIDE) < 0.05, "right hand on grip, " + where);
+            assertTrue(miss(hold.left(), hold.model(hold.anchors().support()), WIDE) < 0.05,
+                    "left hand on foregrip, " + where);
+            assertTrue(hold.right().yScale() <= PhaserHold.MAX_ARM_SCALE
+                    && hold.left().yScale() <= PhaserHold.MAX_ARM_SCALE, "arms within their stretch, " + where);
+            FirstPerson view = PhaserHold.firstPerson(in, false);
+            // View -x is the screen's left.
+            assertTrue(forwardOf(view.rotation()).x() < -0.2, "first person: muzzle to the left, " + where);
+        }
+        ThirdPerson sprint = PhaserHold.thirdPerson(moving(PersonalWeaponFamily.RIFLE, 0.0, 1.0, 1.0), 0.0, 0.0, 2.0,
+                false);
+        assertTrue(forwardOf(sprint.rotation()).y() < 0.0, "at a sprint the muzzle comes up across the chest");
+    }
+
+    @Test
+    void aimingTakesTheRifleOutOfItsCarry() {
+        ThirdPerson aimed = PhaserHold.thirdPerson(moving(PersonalWeaponFamily.RIFLE, 1.0, 1.0, 1.0), 0.0, 0.0, 2.0,
+                false);
+        assertEquals(-1.0, forwardOf(aimed.rotation()).z(), 1e-9, "aimed on the move, the barrel is on the look");
+        assertEquals(0.0, PhaserHold.carry(moving(PersonalWeaponFamily.PISTOL, 0.0, 1.0, 1.0)), 0.0,
+                "a pistol is not carried");
+    }
+
     @Test
     void aLeftHandedHoldIsTheMirrorImageAndStillARotation() {
         FirstPerson hold = PhaserHold.firstPerson(at(PersonalWeaponFamily.RIFLE, 0.0), false);

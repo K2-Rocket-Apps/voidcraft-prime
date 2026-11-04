@@ -202,6 +202,14 @@ public final class PhaserHandlingTour {
             hold(client, "show-walk-" + slot, 40, () -> client.options.keyUp.setDown(true));
             hold(client, "show-walk-stop-" + slot, 15, () -> {
                 client.options.keyUp.setDown(false);
+                command(client, "tp @s 0.5 -60 -6.5 0 0");
+            });
+            // Sprinting: the rifle swings into its carry, muzzle to the left, up across the chest.
+            hold(client, "show-sprint-" + slot, 2, () -> client.options.keyUp.setDown(true));
+            hold(client, "show-sprint-on-" + slot, 30, () -> client.options.keySprint.setDown(true));
+            hold(client, "show-sprint-stop-" + slot, 15, () -> {
+                client.options.keySprint.setDown(false);
+                client.options.keyUp.setDown(false);
                 command(client, "tp @s 0.5 -60 0.5 0 0");
             });
             hold(client, "show-aim-" + slot, 25, () -> client.options.keyUse.setDown(true));
