@@ -157,6 +157,21 @@ class PhaserHoldTest {
     }
 
     @Test
+    void aLeftHandedHoldIsTheMirrorImageAndStillARotation() {
+        FirstPerson hold = PhaserHold.firstPerson(at(PersonalWeaponFamily.RIFLE, 0.0), false);
+        Rot mirrored = hold.rotation().mirrored();
+        assertEquals(1.0, mirrored.determinant(), 1e-9, "no reflection, so faces and normals stay right");
+        Vec point = new Vec(0.3, -0.2, -0.7);
+        Vec viaMirror = mirrored.apply(point.mirrored()).mirrored();
+        assertTrue(viaMirror.minus(hold.rotation().apply(point)).length() < 1e-12, "S R S");
+        // The left arm, drawn with the mirrored pivot and rotation and its own (positive) centre line, closes on the
+        // mirror image of the right hand's grip.
+        PhaserHold.ViewArm right = hold.right();
+        PhaserHold.ViewArm left = new PhaserHold.ViewArm(right.pivot().mirrored(), right.rotation().mirrored());
+        assertTrue(left.hand(WIDE).minus(right.hand(-WIDE).mirrored()).length() < 1e-12);
+    }
+
+    @Test
     void theHipMuzzleIsOnTheWeaponDrawnNotBesideIt() {
         for (PersonalWeaponFamily family : PersonalWeaponFamily.values()) {
             FirstPerson hip = PhaserHold.firstPerson(at(family, 0.0), false);

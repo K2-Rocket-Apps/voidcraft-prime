@@ -36,6 +36,8 @@ public final class PersonalOptics {
     private static int rifleZoom = PersonalSight.DEFAULT_RIFLE_ZOOM;
     private static double magnification = 1.0;
     private static long lastNanos;
+    private static double handFovDegrees = 70.0;
+    private static double wheel;
 
     private PersonalOptics() {
     }
@@ -131,6 +133,23 @@ public final class PersonalOptics {
         return PersonalSight.magnifiedFov(fovDegrees, magnification);
     }
 
+    /**
+     * Records the field of view the first-person hand pass was drawn with: 70 degrees, narrowed under water or in
+     * lava as the game narrows it.
+     *
+     * @param degrees what {@code GameRenderer.getFov} gave the hand pass
+     */
+    public static void recordHandFov(double degrees) {
+        if (degrees > 0.0 && degrees < 180.0) {
+            handFovDegrees = degrees;
+        }
+    }
+
+    /** @return the field of view the hand pass was last drawn with */
+    public static double handFovDegrees() {
+        return handFovDegrees;
+    }
+
     /** @return the magnification the world was last drawn at */
     public static double magnification() {
         return magnification;
@@ -149,9 +168,25 @@ public final class PersonalOptics {
      */
     public static boolean scrolled(double amount) {
         if (amount == 0.0 || heldInFirstPerson() != PersonalWeaponFamily.RIFLE || scoped(1.0f) < 0.999) {
+            wheel = 0.0;
             return false;
         }
-        rifleZoom(PersonalSight.nextZoom(rifleZoom(), amount > 0.0 ? 1 : -1));
+        // As vanilla does for the hotbar: a trackpad sends many fractions of a step, and only whole steps count.
+        if (wheel != 0.0 && Math.signum(amount) != Math.signum(wheel)) {
+            wheel = 0.0;
+        }
+        wheel += amount;
+        int steps = (int) wheel;
+        if (steps != 0) {
+            wheel -= steps;
+            int zoom = rifleZoom();
+            for (int i = 0; i < Math.abs(steps); i++) {
+                zoom = PersonalSight.nextZoom(zoom, steps);
+            }
+            if (zoom != rifleZoom()) {
+                rifleZoom(zoom);
+            }
+        }
         return true;
     }
 

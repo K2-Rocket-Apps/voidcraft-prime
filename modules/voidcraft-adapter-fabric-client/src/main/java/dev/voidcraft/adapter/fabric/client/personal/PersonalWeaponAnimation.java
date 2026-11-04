@@ -29,6 +29,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3f;
@@ -47,9 +48,6 @@ public final class PersonalWeaponAnimation {
 
     /** Models whose arms were stretched for a hold, so the next entity drawn with them gets its arms back. */
     private static final Set<HumanoidModel<?>> STRETCHED = Collections.newSetFromMap(new WeakHashMap<>());
-
-    /** Vanilla's first-person hand field of view: the hand pass is always drawn at 70 degrees. */
-    public static final double HAND_FOV_DEGREES = 70.0;
 
     private static int lastPosedEntity = Integer.MIN_VALUE;
     private static PhaserHold.ThirdPerson lastPosedHold;
@@ -72,10 +70,15 @@ public final class PersonalWeaponAnimation {
             unstretch(model.rightArm);
             unstretch(model.leftArm);
         }
+        // No hold carries over from an entity drawn earlier, nor from this one's last upright frame.
+        lastPosedEntity = Integer.MIN_VALUE;
+        lastPosedHold = null;
         ItemStack stack = entity.getMainHandItem();
         // PlayerRenderer.renderHand poses the model with every argument zero to draw a first-person hand; that
-        // pose is drawn here, by drawFirstPerson, so it is left alone.
-        if (!(stack.getItem() instanceof PhaserItem phaser) || entity.isSleeping() || ageInTicks == 0.0f) {
+        // pose is drawn here, by drawFirstPerson, so it is left alone. Only players are posed: a zombie's or an
+        // illager's model rewrites the arms after this, and keeps vanilla's held item instead.
+        if (!(stack.getItem() instanceof PhaserItem phaser) || !(model instanceof PlayerModel<?>)
+                || !holdsUpright(entity) || ageInTicks == 0.0f) {
             return;
         }
         float partial = ageInTicks - (float) Math.floor(ageInTicks);
@@ -136,26 +139,25 @@ public final class PersonalWeaponAnimation {
         if (!(main.getItem() instanceof PhaserItem phaser) || !(model instanceof HumanoidModel<?>)) {
             return false;
         }
+        PhaserHold.ThirdPerson hold = lastPosedEntity == entity.getId() && lastPosedHold != null ? lastPosedHold
+                : null;
+        if (hold == null) {
+            // Not posed this frame (not a player, lying down, swimming, gliding): vanilla draws it.
+            return false;
+        }
         if (arm != entity.getMainArm()) {
             // The other hand is on the rifle, or cupping the aimed pistol: nothing else is held in it.
-            return phaser.family() == PersonalWeaponFamily.RIFLE
-                    || PersonalWeaponClient.blends(entity.getId())[0] > 0.3;
+            return phaser.family() == PersonalWeaponFamily.RIFLE || hold.leftWeight() > 0.3;
         }
         if (stack != main) {
             return false;
         }
-        PhaserHold.ThirdPerson hold = lastPosedEntity == entity.getId() && lastPosedHold != null ? lastPosedHold
-                : null;
-        if (hold == null) {
-            return false;
-        }
+        boolean left = arm == HumanoidArm.LEFT;
+        PhaserHold.Vec grip = left ? hold.weaponGrip().mirrored() : hold.weaponGrip();
+        PhaserHold.Rot rotation = left ? hold.rotation().mirrored() : hold.rotation();
         poses.pushPose();
-        if (arm == HumanoidArm.LEFT) {
-            poses.scale(-1.0f, 1.0f, 1.0f);
-        }
-        PhaserHold.Vec grip = hold.weaponGrip();
         poses.translate(grip.x() / 16.0, grip.y() / 16.0, grip.z() / 16.0);
-        poses.mulPose(quaternion(hold.rotation()));
+        poses.mulPose(quaternion(rotation));
         poses.scale((float) hold.scale(), (float) hold.scale(), (float) hold.scale());
         PhaserHold.Vec meshGrip = hold.anchors().grip();
         poses.translate(-meshGrip.x() / 16.0, -meshGrip.y() / 16.0, -meshGrip.z() / 16.0);
@@ -173,20 +175,55 @@ public final class PersonalWeaponAnimation {
      */
     static PhaserHold.ThirdPerson thirdPersonHold(LivingEntity entity, float partialTick) {
         ItemStack stack = entity.getMainHandItem();
-        if (!(stack.getItem() instanceof PhaserItem phaser)) {
+        if (!(stack.getItem() instanceof PhaserItem phaser) || !(entity instanceof Player) || !holdsUpright(entity)) {
             return null;
         }
-        float bodyYaw = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        float bodyYaw = renderedBodyYaw(entity, partialTick);
         float headYawWorld = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);
         double netHeadYaw = Math.toRadians(Mth.wrapDegrees(headYawWorld - bodyYaw));
         double headPitch = Math.toRadians(entity.getViewXRot(partialTick));
         boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
         float age = entity.tickCount + partialTick;
-        float walkPhase = entity.walkAnimation.position(partialTick);
-        float walk = Math.min(1.0f, entity.walkAnimation.speed(partialTick));
+        boolean riding = entity.isPassenger();
+        float walkPhase = riding ? 0.0f : entity.walkAnimation.position(partialTick);
+        float walk = riding ? 0.0f : Math.min(1.0f, entity.walkAnimation.speed(partialTick));
         PersonalWeaponPose.Inputs inputs = inputs(entity, phaser, stack, walkPhase, walk, age, partialTick);
         double shoulderY = entity.isCrouching() ? 5.2 : 2.0;
         return PhaserHold.thirdPerson(inputs, right ? netHeadYaw : -netHeadYaw, headPitch, shoulderY, slim(entity));
+    }
+
+    /**
+     * Whether the holder stands, walks, crouches or sits upright: the poses the hold is made for. Lying down,
+     * swimming, crawling, gliding and a riptide spin turn the whole body, and keep vanilla's held item.
+     *
+     * @param entity the holder
+     * @return true when the hold applies
+     */
+    static boolean holdsUpright(LivingEntity entity) {
+        return !entity.isSleeping() && !entity.isVisuallySwimming() && !entity.isFallFlying()
+                && !entity.isAutoSpinAttack();
+    }
+
+    /**
+     * The body yaw {@code LivingEntityRenderer} draws with: the entity's own, or, riding a living mount, the mount's
+     * with the head held within 85 degrees of it.
+     *
+     * @param entity the holder
+     * @param partialTick the frame's partial tick
+     * @return degrees
+     */
+    static float renderedBodyYaw(LivingEntity entity, float partialTick) {
+        float body = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        if (entity.isPassenger() && entity.getVehicle() instanceof LivingEntity mount) {
+            float head = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);
+            body = Mth.rotLerp(partialTick, mount.yBodyRotO, mount.yBodyRot);
+            float turn = Mth.clamp(Mth.wrapDegrees(head - body), -85.0f, 85.0f);
+            body = head - turn;
+            if (turn * turn > 2500.0f) {
+                body += turn * 0.2f;
+            }
+        }
+        return body;
     }
 
     /**
@@ -235,25 +272,24 @@ public final class PersonalWeaponAnimation {
             // Looking through the scope: the sight overlay is drawn instead (PersonalSightHud).
             return true;
         }
+        // A left-handed holder's hold is the right-handed one's mirror image, mirrored in the maths so nothing is
+        // drawn with a negative scale.
         boolean right = player.getMainArm() == HumanoidArm.RIGHT;
         poses.pushPose();
-        if (!right) {
-            poses.scale(-1.0f, 1.0f, 1.0f);
-        }
         EntityRenderer<? super AbstractClientPlayer> renderer = dispatcher.getRenderer(player);
         if (renderer instanceof PlayerRenderer playerRenderer && !player.isInvisible()) {
             PlayerModel<AbstractClientPlayer> model = playerRenderer.getModel();
-            drawViewArm(model, player, poses, buffers, light, hold.right(), right ? HumanoidArm.RIGHT
+            drawViewArm(model, player, poses, buffers, light, side(hold.right(), right), right ? HumanoidArm.RIGHT
                     : HumanoidArm.LEFT);
             if (hold.left() != null) {
-                drawViewArm(model, player, poses, buffers, light, hold.left(), right ? HumanoidArm.LEFT
+                drawViewArm(model, player, poses, buffers, light, side(hold.left(), right), right ? HumanoidArm.LEFT
                         : HumanoidArm.RIGHT);
             }
         }
         poses.pushPose();
-        PhaserHold.Vec grip = hold.weaponGrip();
+        PhaserHold.Vec grip = right ? hold.weaponGrip() : hold.weaponGrip().mirrored();
         poses.translate(grip.x(), grip.y(), grip.z());
-        poses.mulPose(quaternion(hold.rotation()));
+        poses.mulPose(quaternion(right ? hold.rotation() : hold.rotation().mirrored()));
         float meshScale = (float) (hold.scale() * 16.0);
         poses.scale(meshScale, meshScale, meshScale);
         PhaserHold.Vec meshGrip = hold.anchors().grip();
@@ -262,6 +298,10 @@ public final class PersonalWeaponAnimation {
         poses.popPose();
         poses.popPose();
         return true;
+    }
+
+    private static PhaserHold.ViewArm side(PhaserHold.ViewArm arm, boolean right) {
+        return right ? arm : new PhaserHold.ViewArm(arm.pivot().mirrored(), arm.rotation().mirrored());
     }
 
     /**

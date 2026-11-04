@@ -22,6 +22,8 @@ public abstract class GameRendererFovMixin {
     private void voidcraft$zoomedWorldFov(
             Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Double> answer) {
         if (!useFovSetting) {
+            // The hand pass: recorded so a beam can leave the weapon it draws (it narrows under water).
+            PersonalOptics.recordHandFov(answer.getReturnValueD());
             return;
         }
         double decided = answer.getReturnValueD();

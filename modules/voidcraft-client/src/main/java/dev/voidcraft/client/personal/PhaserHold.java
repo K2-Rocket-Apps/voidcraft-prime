@@ -85,6 +85,11 @@ public final class PhaserHold {
             return length > 1e-12 ? times(1.0 / length) : new Vec(0.0, 0.0, -1.0);
         }
 
+        /** @return this point's mirror image across the holder's centre plane (x negated), for a left hand */
+        public Vec mirrored() {
+            return new Vec(-x, y, z);
+        }
+
         static Vec lerp(Vec a, Vec b, double t) {
             return a.plus(b.minus(a).times(t));
         }
@@ -143,6 +148,17 @@ public final class PhaserHold {
                     zx * o.xx + zy * o.yx + zz * o.zx,
                     zx * o.xy + zy * o.yy + zz * o.zy,
                     zx * o.xz + zy * o.yz + zz * o.zz);
+        }
+
+        /**
+         * This rotation seen in a mirror across the x = 0 plane ({@code S R S}, S = diag(-1, 1, 1)): still a
+         * rotation, so a left-handed hold is drawn with no negative scale, which would turn faces inside out and
+         * break the lighting.
+         *
+         * @return the mirrored rotation
+         */
+        public Rot mirrored() {
+            return new Rot(xx, -xy, -xz, -yx, yy, yz, -zx, zy, zz);
         }
 
         public double determinant() {

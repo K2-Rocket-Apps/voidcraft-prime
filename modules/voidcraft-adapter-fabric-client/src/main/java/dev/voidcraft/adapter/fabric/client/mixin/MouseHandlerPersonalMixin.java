@@ -39,7 +39,7 @@ public abstract class MouseHandlerPersonalMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void voidcraft$wheelStepsTheScope(long window, double xOffset, double yOffset, CallbackInfo callback) {
-        if (window == minecraft.getWindow().getWindow() && minecraft.screen == null
+        if (window == minecraft.getWindow().getWindow() && minecraft.screen == null && minecraft.getOverlay() == null
                 && PersonalOptics.scrolled(yOffset)) {
             callback.cancel();
         }

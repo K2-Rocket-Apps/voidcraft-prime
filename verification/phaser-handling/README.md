@@ -38,7 +38,8 @@ can only come from a second client; that is why this check exists beside `captur
 
 ## Last runs (2026-11-04, software rendering under Xvfb)
 
-**`capture.sh`** (1600x900, GUI scale 3): exit 0. All 23 shots taken, every trigger taken, every shot drew a beam,
+**`capture.sh`** (1600x900, GUI scale 3): exit 0, run again after the review fixes (left-handed now mirrored in
+the maths; `fp-rifle-fire-lefthanded.png` is from that run). All 23 shots taken, every trigger taken, every shot drew a beam,
 no harness failure, no mixin failure. Logged emitters: pistol from the hip `(0.288, -58.530, 1.587)` and rifle from
 the hip `(0.284, -58.482, 1.992)` with the eye at `(0.5, -58.38, 0.5)` (lower right, ahead of the eye, where the
 weapon is drawn: before this change the beam started from a fixed point beside the eye); through the scope
@@ -66,6 +67,7 @@ for all 22.
 | `tp-front-pistol-aim.png`, `tp-front-rifle-aim.png` | The holder's own F5 front view, aimed |
 | `fp-rifle-fire-lefthanded.png` | Left-handed: the mirror image |
 | `friend-view.mp4` | The second player's screen through the whole two-client run |
+| `friend-walkfire.mp4`, `friend-walkfire-rifle-aimed-fire.png`, `friend-walkfire-pistol-hip-1.png` | `PHASER_FRIEND_PHASES=walkfire`: the shooter walks past firing, at the hip and aimed, rifle then pistol (exit 0, 8 shots, 8 triggers taken) |
 | `holder-view.mp4` | The holder's screen through the whole single-client run |
 
 What these runs do not show: a hardware GPU or frame time; Sodium or Iris; a mob holding a phaser (the fallback item

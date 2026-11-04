@@ -45,6 +45,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 ## Implementation and verification
 
 - Commit coherent work. Keep generated files and mechanical formatting separate when that improves reviewability.
+- Owner's rule (2026-11-04): when the work is ready apart from a final local test run, commit, push and open the pull
+  request first, then run the final tests while CI runs. Keep working while long local tests run instead of waiting
+  on them; report their results on the pull request when they finish.
 - Add tests in proportion to risk: pure unit tests for math and graphs, contract tests at boundaries, dedicated-server tests for authority, integration tests for subsystem chains, and benchmarks for scale-sensitive code.
 - Report the exact build, test, benchmark, and manual verification commands used. Do not say "tests pass" without naming them. The baseline set is:
 

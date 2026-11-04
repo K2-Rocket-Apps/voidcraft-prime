@@ -241,7 +241,24 @@ beside the weapon. The causes, and what replaced them:
   nothing reaches the server.
 
 `verification/phaser-handling/capture.sh` is the real-client check (see its README): the holder's own view and the
-holder seen from outside by the same `PlayerRenderer` that draws every other player.
+holder seen from outside by the same `PlayerRenderer` that draws every other player. `friend-view.sh` is the
+two-client check: a dedicated server, a shooter and a second player who photographs and films them.
+
+An independent review of this amendment found seven defects, fixed before it was finished:
+
+- The holographic sight ranged the blocks of a ship hidden from the viewer (cloaked or camouflaged ships stay in the
+  client's world for collision) and marked her crew. It now drops a hit on a hidden ship and a hidden body by
+  `VsShipHide`, the renderer's own rule, and shows CONTACT for a name its team hides from name tags.
+- A left-handed hold was drawn under a negative scale, which turned the first-person arms inside out and broke the
+  mesh's normals. It is now mirrored in the maths (`Vec.mirrored`, `Rot.mirrored` = S R S, still a rotation).
+- The one-entity hold cache survived a holder lying down. It is cleared at the start of every pose.
+- Only players are posed, and only upright: lying down, swimming, crawling, gliding and a riptide spin keep vanilla's
+  held item and the beam starts from the eye. A zombie's or an illager's model rewrites its arms after the hold
+  would be applied, so mobs keep the (corrected) item transform. Riding uses the mount's body yaw as the renderer
+  does.
+- The scope's wheel stepped once per scroll event; it now sums fractions into whole steps as vanilla's hotbar does.
+- The first-person beam origin assumed a 70-degree hand pass; the hand pass's own field of view (narrower under water)
+  is now recorded from `GameRenderer.getFov` and used.
 
 ## Verification
 

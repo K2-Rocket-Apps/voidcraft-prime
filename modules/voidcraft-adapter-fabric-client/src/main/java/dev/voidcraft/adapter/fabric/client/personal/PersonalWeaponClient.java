@@ -458,7 +458,7 @@ public final class PersonalWeaponClient {
      *
      * <p>In first person the weapon is drawn by the hand pass, at its own 70-degree field of view after the world;
      * the emitter is carried to the world point that lands on the same pixel at the same depth, so it stays on the
-     * lens at any field of view and through the scope's zoom. Everyone else's (and the holder's own in a
+     * lens at any field of view, under water and through the scope's zoom. Everyone else's (and the holder's own in a
      * third-person view) is the model's emitter through the entity renderer's own transform.
      *
      * @param level the level
@@ -497,7 +497,7 @@ public final class PersonalWeaponClient {
             if (!(worldFov > 0.0 && worldFov < 180.0)) {
                 worldFov = client.options.fov().get();
             }
-            double k = PersonalSight.handToWorld(worldFov, PersonalWeaponAnimation.HAND_FOV_DEGREES);
+            double k = PersonalSight.handToWorld(worldFov, PersonalOptics.handFovDegrees());
             Vector3f look = camera.getLookVector();
             Vector3f up = camera.getUpVector();
             Vector3f left = camera.getLeftVector();
@@ -522,7 +522,7 @@ public final class PersonalWeaponClient {
         double px = -mx * scale;
         double py = -my * scale;
         double pz = mz * scale;
-        double yaw = Math.toRadians(180.0 - Mth.rotLerp(partialTick, body.yBodyRotO, body.yBodyRot));
+        double yaw = Math.toRadians(180.0 - PersonalWeaponAnimation.renderedBodyYaw(body, partialTick));
         double wx = px * Math.cos(yaw) + pz * Math.sin(yaw);
         double wz = -px * Math.sin(yaw) + pz * Math.cos(yaw);
         Vec3 at = body.getPosition(partialTick);

@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.hud.ViewProjection;
 import dev.voidcraft.client.personal.PersonalSight;
@@ -31,7 +32,9 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.scores.Team;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,8 +45,10 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>The holographic sight shows only what this client already draws and the holder could see for themselves: a
  * body is marked only when nothing solid stands between the holder's eye and it (a ray through the client's own
- * world, so a hull's walls hide its crew), never when invisible or a spectator, and only within the weapon's
- * marking range. It is switched on and off from the weapon's settings screen (Sneak + Use).
+ * world, so a hull's walls hide its crew), never when invisible, a spectator or hidden with a cloaked or
+ * camouflaged ship ({@code VsShipHide}, the renderer's own rule), and only within the weapon's marking range; a
+ * hidden ship is never ranged; and a name a team hides from its name tags is not shown. It is switched on and off
+ * from the weapon's settings screen (Sneak + Use).
  */
 public final class PersonalSightHud {
 
@@ -88,7 +93,9 @@ public final class PersonalSightHud {
         double reach = PersonalSight.markRange(family);
         HitResult block = client.level.clip(new ClipContext(eye, eye.add(look.scale(reach)), ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, player));
-        double blockDistance = block.getType() == HitResult.Type.MISS ? Double.NaN
+        // A ship hidden from this client (cloaked, camouflaged) is not ranged: its blocks are still in the client's
+        // world for collision, and the rangefinder must not find what the renderer does not draw.
+        double blockDistance = block.getType() == HitResult.Type.MISS || hidden(client, block) ? Double.NaN
                 : block.getLocation().distanceTo(eye);
         if (!PersonalOptics.holoSight()) {
             range = blockDistance;
@@ -99,7 +106,7 @@ public final class PersonalSightHud {
         AABB around = player.getBoundingBox().inflate(reach);
         for (Entity entity : client.level.getEntities(player, around, e -> e instanceof LivingEntity)) {
             LivingEntity body = (LivingEntity) entity;
-            if (!body.isAlive() || body.isInvisibleTo(player) || body.isSpectator()) {
+            if (!body.isAlive() || body.isInvisibleTo(player) || body.isSpectator() || VsShipHide.hidesEntity(body)) {
                 continue;
             }
             Vec3 centre = body.getBoundingBox().getCenter();
@@ -123,6 +130,30 @@ public final class PersonalSightHud {
         seen.sort(Comparator.comparingDouble(Mark::distance));
         MARKS.addAll(seen.subList(0, Math.min(PersonalSight.MAX_MARKS, seen.size())));
         range = aimedAt >= 0 ? nearestOnLine : blockDistance;
+    }
+
+    private static boolean hidden(Minecraft client, HitResult hit) {
+        return hit instanceof BlockHitResult blockHit && (VsShipHide.hidesBlock(client.level, blockHit.getBlockPos())
+                || VsShipHide.hidesPoint(client.level, hit.getLocation().x, hit.getLocation().y,
+                        hit.getLocation().z));
+    }
+
+    /**
+     * Whether a body's name may be shown, by the rule vanilla's name tags follow: a team that hides its names from
+     * other teams (or its own) hides them here too.
+     */
+    private static boolean nameShown(LivingEntity body, LocalPlayer viewer) {
+        Team team = body.getTeam();
+        if (team == null) {
+            return true;
+        }
+        Team own = viewer.getTeam();
+        return switch (team.getNameTagVisibility()) {
+            case ALWAYS -> true;
+            case NEVER -> false;
+            case HIDE_FOR_OTHER_TEAMS -> own == null || team.isAlliedTo(own);
+            case HIDE_FOR_OWN_TEAM -> own == null || !team.isAlliedTo(own);
+        };
     }
 
     /** Whether nothing solid stands between the eye and the body's eyes or middle. */
@@ -319,7 +350,8 @@ public final class PersonalSightHud {
         corner(graphics, x0, y1, arm, 1, -1, colour);
         corner(graphics, x1, y1, arm, -1, -1, colour);
         double distance = body.position().distanceTo(player.position());
-        String label = String.format(Locale.ROOT, "%s  %.0fm", body.getDisplayName().getString(), distance);
+        String name = nameShown(body, player) ? body.getDisplayName().getString() : "CONTACT";
+        String label = String.format(Locale.ROOT, "%s  %.0fm", name, distance);
         if (font.width(label) > 120) {
             label = font.plainSubstrByWidth(label, 118);
         }
