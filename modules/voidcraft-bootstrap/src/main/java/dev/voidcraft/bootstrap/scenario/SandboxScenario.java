@@ -123,6 +123,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (strake(run)) {
             return new ArenaPlan(-28, 28, -60, 160, 28);
         }
+        if (bastion(run)) {
+            return BASTION_ARENA;
+        }
         return arena();
     }
 
@@ -132,6 +135,14 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     static Optional<HullProfile> capital(ScenarioRun run) {
         return run.context().request().ship().flatMap(HullProfile::byId);
+    }
+
+    /** The ground the USS Bastion needs: her 80 x 190 footprint and a margin, 44 high. */
+    static final ArenaPlan BASTION_ARENA = new ArenaPlan(-46, 46, -102, 102, 44);
+
+    /** Whether this run commands the USS Bastion. */
+    static boolean bastion(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.BASTION.id())).orElse(false);
     }
 
     /** Whether this run commands the USS Strake. */
@@ -146,7 +157,8 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.STRAKE);
+        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.STRAKE,
+                CommandShips.BASTION);
     }
 
     @Override
@@ -157,6 +169,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
         if (strake(run)) {
             return strakeScript(run);
+        }
+        if (bastion(run)) {
+            return bastionScript(run);
         }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
@@ -273,6 +288,67 @@ public final class SandboxScenario implements ScenarioDefinition {
                 HOLD_TICKS + 1, held -> { },
                 held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
                 held -> "the Strake is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /**
+     * The USS Bastion's pad, streamed build and fitting, and her two airlocks minded.
+     *
+     * @param run the sandbox run
+     * @return the setup and hold steps
+     */
+    private static List<ScenarioStep> bastionScript(ScenarioRun run) {
+        CrewedShip bastion = new CrewedShip(BastionHull.SHIP_NAME);
+        Keeper keeper = bastionKeeper();
+        run.monitor(CombatSteps.narrator(bastion));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(bastion(bastion));
+        steps.add(claimsShipOnly(BastionHull.SHIP_NAME));
+        steps.add(keeper.find(bastion));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
+            r.beat(BastionHull.SHIP_NAME + " is yours: " + BastionHull.weaponMounts() + " capital weapon mounts, "
+                    + BastionHull.count("shield_emitter_capital") + " capital shield emitters. Board through either"
+                    + " D4 airlock; the bridge is on D2 forward, main engineering on D6 aft. Every console is free.");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the Bastion",
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> "the Bastion is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /** @return the keeper that cycles the Bastion's two airlocks as a player walks up to one */
+    static Keeper bastionKeeper() {
+        return new Keeper(BastionHull.SHIP_NAME, List.of(
+                new AirlockSite("port airlock", BastionHull.PORT_AIRLOCK_CONTROLLER, BastionHull.airlockZones(true)),
+                new AirlockSite("starboard airlock", BastionHull.STBD_AIRLOCK_CONTROLLER,
+                        BastionHull.airlockZones(false))));
+    }
+
+    /**
+     * The Bastion's pad and streamed build: a ~190k-block hull is too large to commit in one tick, so she streams
+     * a section at a time exactly as the Tempest does ({@link ScenarioBuild#streamedShip}).
+     *
+     * @param bastion her crew record
+     * @return the setup steps
+     */
+    static List<ScenarioStep> bastion(CrewedShip bastion) {
+        String name = bastion.name();
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+            return BlockRegion.between(new BlockCell(at.x() - 42, at.y() - 1, at.z() - 98),
+                    new BlockCell(at.x() + 42, at.y() - 1, at.z() + 98));
+        }));
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
+                r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+                (r, ship) -> BastionHull.blueprint().asSource(), BastionHull.fitted()));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-built", "announce the ship",
+                r -> r.beat(name + " built: " + BastionHull.blueprint().size() + " blocks, "
+                        + r.context().systems().registry().recordsOf(bastion.ship(r.context()).key()).size()
+                        + " components discovered, " + BastionHull.CONSOLES.size() + " consoles bound")));
         return steps;
     }
 
