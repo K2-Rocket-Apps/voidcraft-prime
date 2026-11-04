@@ -84,7 +84,10 @@ thing's own rules:
   armour and capital armour resist every handheld setting. Glass, interior trim and wood fall to any shot, stun included.
   Destroyed components, conduits and plating have their usual consequences: power, atmosphere, breach fields.
 - **Ordinary blocks** break if one shot defeats their material and the world's protection (spawn, world border, the
-  shooter's own building rights) allows it.
+  shooter's own building rights) allows it. Soil, sand, gravel, snow and leaves fall to any shot; planks, logs and
+  netherrack to a pistol's standard; stone, concrete, terracotta and sandstone to a pistol's maximum or a rifle's
+  standard; obsidian to nothing handheld. On a server, a non-operator breaks nothing inside spawn protection, and an
+  Adventure-mode player breaks nothing (ADR-0149 Amendment 3).
 - **A living body** stops at most what would kill it (stun: what would incapacitate it); the rest goes on.
 
 Fired from inside a ship's shield bubble and rooms, a shot meets the wall it is aimed at, not the shield or the
