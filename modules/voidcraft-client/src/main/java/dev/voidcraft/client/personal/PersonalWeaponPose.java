@@ -100,8 +100,13 @@ public final class PersonalWeaponPose {
         double z = (rifle ? 0.06 : 0.10) * kick * (1.0 - 0.5 * aim);
         double pitch = -40.0 * (1.0 - raise) + 7.0 * kick * (1.0 - 0.6 * aim) + 25.0 * sprint
                 + 4.0 * clamp01(in.heat()) * (1.0 - aim);
-        double yaw = 20.0 * sprint + 8.0 * twist;
-        double roll = 0.6 * Math.sin(in.time() * 0.05) * steady + 25.0 * trip - 30.0 * swap;
+        // A rifle on the move swings into its carry: muzzle to the left, canted, more at a sprint (PhaserHold.carry).
+        double carry = PhaserHold.carry(in);
+        x -= 0.05 * carry;
+        y -= 0.04 * carry;
+        double yaw = 20.0 * sprint + 8.0 * twist + (rifle ? 28.0 * carry + 14.0 * sprint : 0.0);
+        double roll = 0.6 * Math.sin(in.time() * 0.05) * steady + 25.0 * trip - 30.0 * swap
+                + (rifle ? 14.0 * carry + 16.0 * sprint : 0.0);
         return new Offset(x, y, z, pitch, yaw, roll, cellOut(in.ticksSinceSwap()));
     }
 

@@ -6,8 +6,9 @@
 # films) what its own client draws. The server console choreographs both (PhaserFriendView.java.txt). Evidence
 # tooling, not a gate; it shares Gradle's build outputs, so run nothing else under Gradle meanwhile.
 #
-# Usage: friend-view.sh [output-dir]   PHASER_FRIEND_PHASES picks "walkfire" (walking and firing, hip and aimed)
-#                                     and "views" (each side, front and back); both by default
+# Usage: friend-view.sh [output-dir]   PHASER_FRIEND_PHASES picks "carry" (the rifle walked and sprinted),
+#                                     "walkfire" (walking and firing, hip and aimed) and "views" (each side,
+#                                     front and back); all by default
 # Exit:  0 only when both clients joined, every shot exists, every trigger was taken, the friend's client held the
 #        shooter as a remote player for every shot, and nothing reported FAIL.
 
@@ -120,7 +121,7 @@ OPTIONS
     echo "$!" >> "${pid_file}"
 }
 
-phases="${PHASER_FRIEND_PHASES:-walkfire views}"
+phases="${PHASER_FRIEND_PHASES:-carry walkfire views}"
 has_phase() { [[ " ${phases} " == *" $1 "* ]]; }
 send() { echo "$1"; }
 pht() { send "tellraw @a {\"text\":\"PHT $*\"}"; }
@@ -153,6 +154,22 @@ drive() {
     done
     sleep 3
     pht gui off
+    if has_phase carry; then
+        # The rifle's carry on the move: walking, then sprinting, seen from the side and from ahead.
+        pht slot 1
+        for view in side ahead; do
+            if [ "${view}" = side ]; then friend_at -7.5 -60 6.0 -90 4; else friend_at 3.5 -60 16.0 165 6; fi
+            shooter_at 0.5 -60 -2.0 0 0
+            pht walk on; sleep 0.8
+            shot "friend-carry-${view}-walk"
+            sleep 0.6
+            shooter_at 0.5 -60 -2.0 0 0
+            pht sprint on; sleep 0.9
+            shot "friend-carry-${view}-sprint"
+            sleep 0.5
+            pht sprint off; pht walk off; sleep 1.5
+        done
+    fi
     if has_phase walkfire; then
         # Walking and shooting, filmed from the side at a distance: at the hip, then aimed.
         friend_at -7.5 -60 6.0 -90 4
@@ -229,6 +246,9 @@ grep -qE "InvalidInjectionException|MixinTransformerError|Mixin apply.*failed" "
     && { echo "FAIL: a mixin did not apply" >&2; status=1; }
 expected=0
 names=()
+if has_phase carry; then
+    names+=("carry-side-walk" "carry-side-sprint" "carry-ahead-walk" "carry-ahead-sprint")
+fi
 for weapon in rifle pistol; do
     if has_phase walkfire; then
         for stance in hip aimed; do

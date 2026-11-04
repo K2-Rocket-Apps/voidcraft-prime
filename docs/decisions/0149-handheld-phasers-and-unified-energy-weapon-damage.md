@@ -244,6 +244,13 @@ beside the weapon. The causes, and what replaced them:
 holder seen from outside by the same `PlayerRenderer` that draws every other player. `friend-view.sh` is the
 two-client check: a dedicated server, a shooter and a second player who photographs and films them.
 
+**The rifle's carry** (owner request, after the first merge). On the move the rifle swings into a carry about its grip:
+the muzzle turns to the holder's left (`PhaserHold.CARRY_YAW`, 0.85 rad at the full carry), and at a sprint it also
+comes up across the chest and cants (port arms). `PhaserHold.carry` is 0 standing or aimed, rises with the walk (0.8
+of it at a full walk) and reaches 1 at a sprint, so it eases in with the holder's own speed and the sprint blend and is
+gone the moment they aim. The bladed stance relaxes by up to 60% as the carry deepens, which keeps both hands on their
+grips (`PhaserHoldTest`); first person turns and cants the same way. A pistol is not carried.
+
 An independent review of this amendment found seven defects, fixed before it was finished:
 
 - The holographic sight ranged the blocks of a ship hidden from the viewer (cloaked or camouflaged ships stay in the

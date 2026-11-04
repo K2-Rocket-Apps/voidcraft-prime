@@ -69,6 +69,8 @@ for all 22.
 | `friend-view.mp4` | The second player's screen through the whole two-client run |
 | `friend-walkfire.mp4`, `friend-walkfire-rifle-aimed-fire.png`, `friend-walkfire-pistol-hip-1.png` | `PHASER_FRIEND_PHASES=walkfire`: the shooter walks past firing, at the hip and aimed, rifle then pistol (exit 0, 8 shots, 8 triggers taken) |
 | `holder-view.mp4` | The holder's screen through the whole single-client run |
+| `first-person-carry.mp4` | The rifle's carry in first person (16 s, `capture.sh` showcase, exit 0): walking tips the muzzle left, sprinting swings it across the screen, muzzle up-left; aiming snaps it back to the sights |
+| `friend-carry.mp4`, `friend-carry-side-walk.png`, `friend-carry-ahead-sprint.png` | The same carry as a second player sees it (`PHASER_FRIEND_PHASES=carry`, exit 0, 4 shots): from the side and from ahead, walking and sprinting, both hands on the rifle |
 | `first-person-walk-holo.mp4` | The showcase steps (42 s, cut from a 2026-11-04 run, exit 0): first person with the rifle then the pistol, walking at the hip, aimed with the holographic sight, strafing and walking while firing, and the scope at 4x and 8x. The harness now puts the window at the screen's corner, so a recording holds the whole window |
 
 What these runs do not show: a hardware GPU or frame time; Sodium or Iris; a mob holding a phaser (the fallback item

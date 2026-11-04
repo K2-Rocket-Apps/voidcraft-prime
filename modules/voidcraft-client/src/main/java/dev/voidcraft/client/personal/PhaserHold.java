@@ -286,12 +286,17 @@ public final class PhaserHold {
         double yaw;
         double pitch;
         Vec grip;
+        double carry = carry(in);
+        double carrySprint = rifle ? clamp01(in.sprint()) * (1.0 - aim) : 0.0;
         if (rifle) {
             // The low ready is the aimed hold pitched down about the shoulders: aiming raises it in one motion.
-            twist = clamp(RIFLE_TWIST + 0.8 * headYaw, -0.4, 1.3);
+            // On the move it swings into a carry, muzzle to the holder's left, and at a sprint up across the chest
+            // (port arms); the grip comes in toward the body.
+            // Carrying, the holder squares up: the bladed stance relaxes as the muzzle swings left.
+            twist = clamp(RIFLE_TWIST * (1.0 - 0.6 * carry) + 0.8 * headYaw, -0.4, 1.3);
             yaw = headYaw;
-            pitch = lerp(0.5 + 0.35 * sprint, look, aim);
-            grip = new Vec(-0.5, -2.0, -4.0);
+            pitch = lerp(0.5 - 0.15 * carry, look, aim);
+            grip = new Vec(-0.5 + 1.2 * carry, -2.0 + 2.6 * carrySprint, -4.0 + 0.6 * carry);
         } else {
             // A pistol: one hand at a low ready, both hands up the look line to aim.
             twist = 0.6 * headYaw * aim;
@@ -304,7 +309,12 @@ public final class PhaserHold {
         Rot look3 = Rot.aboutY(yaw).times(Rot.aboutX(pitch)).times(Rot.aboutZ(-0.5 * swap));
         Vec gripModel = shoulders.plus(look3.apply(grip.plus(new Vec(0.0, 0.0, 0.9 * kick))))
                 .plus(new Vec(0.0, walkBob, 0.0));
-        Rot rotation = look3.times(Rot.MESH_TO_MODEL);
+        // The carry turns the weapon about its grip: the muzzle to the left, canted at a sprint.
+        // At a sprint only the muzzle tips up (port arms), about the grip, which stays low at the waist.
+        Rot carried = Rot.aboutY(yaw).times(Rot.aboutY(-CARRY_YAW * carry))
+                .times(Rot.aboutX(pitch - 0.6 * carrySprint))
+                .times(Rot.aboutZ(-0.5 * swap + 0.35 * carrySprint));
+        Rot rotation = carried.times(Rot.MESH_TO_MODEL);
         double scale = rifle ? RIFLE_SCALE_3P : PISTOL_SCALE_3P;
 
         Rot torso = Rot.aboutY(twist);
@@ -317,6 +327,24 @@ public final class PhaserHold {
         Arm left = solveArm(leftShoulder, supportTarget, centre);
         double leftWeight = rifle ? 1.0 - 0.8 * swap : clamp01((aim - 0.1) / 0.6) * (1.0 - swap);
         return new ThirdPerson(twist, gripModel, rotation, scale, anchors, right, left, leftWeight);
+    }
+
+    /** How far the rifle's muzzle swings to the holder's left in the full carry, radians. */
+    public static final double CARRY_YAW = 0.85;
+
+    /**
+     * How far into the moving carry a rifle is: 0 standing or aimed, rising with the walk to most of it, 1 at a
+     * sprint. A pistol is not carried.
+     *
+     * @param in the animation inputs
+     * @return 0..1
+     */
+    public static double carry(PersonalWeaponPose.Inputs in) {
+        if (in.family() != PersonalWeaponFamily.RIFLE) {
+            return 0.0;
+        }
+        double aim = PersonalWeaponPose.smooth(clamp01(in.aim()));
+        return (1.0 - aim) * clamp01(0.8 * clamp01(in.walk()) + clamp01(in.sprint()));
     }
 
     /**
