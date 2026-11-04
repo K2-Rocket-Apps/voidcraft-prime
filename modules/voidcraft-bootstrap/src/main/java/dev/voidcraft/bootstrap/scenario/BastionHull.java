@@ -652,6 +652,7 @@ public final class BastionHull {
         b.transporterRoom();
         b.fittings();
         b.power = BastionPower.route(b);
+        b.bridgeDressing();
         return b;
     }
 
@@ -892,6 +893,53 @@ public final class BastionHull {
                         ship.set(new BlockCell(x, y, SCREEN_Z), WALL_PANEL);
                     }
                 }
+            }
+        }
+
+        /**
+         * Makes the bridge read as a bridge, after power is routed so no conduit path is changed: light strips frame
+         * the main viewscreen (as the Endeavour's do) and wash the deck in front of it, a lit runner leads from the
+         * aft doorway up the centreline to the screen, a lit ring marks the command well round the Captain's
+         * console, and a shoulder-height light band runs down both bridge walls. Only plain deck plating and wall
+         * panels are swapped for light strips, so the block count, every fitting and every conduit stay where they
+         * were, and nothing is added to a walkway.
+         */
+        void bridgeDressing() {
+            int floor = BRIDGE_FLOOR;
+            // The screen's frame: a lit column either side, a lit lintel above and a footlight below.
+            for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
+                relight(-SCREEN_HALF_WIDTH - 1, y, SCREEN_Z, WALL_PANEL);
+                relight(SCREEN_HALF_WIDTH + 1, y, SCREEN_Z, WALL_PANEL);
+            }
+            for (int x = -SCREEN_HALF_WIDTH - 1; x <= SCREEN_HALF_WIDTH + 1; x++) {
+                relight(x, SCREEN_HIGH + 1, SCREEN_Z - 1, DECK);
+                relight(x, floor, SCREEN_Z - 1, DECK);
+            }
+            // The centreline runner, aft doorway to the screen.
+            for (int z = BRIDGE_AFT; z < SCREEN_Z - 1; z++) {
+                relight(0, floor, z, DECK);
+                relight(-1, floor, z, DECK);
+            }
+            // The command well round the Captain's console.
+            int cx = CAPTAIN.x();
+            int cz = CAPTAIN.z();
+            for (int dx = -5; dx <= 5; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    if (Math.abs(dx) == 5 || Math.abs(dz) == 3) {
+                        relight(cx + dx, floor, cz + dz, DECK);
+                    }
+                }
+            }
+            // A light band at shoulder height down both walls.
+            for (int z = BRIDGE_AFT; z < SCREEN_Z; z += 2) {
+                relight(-BRIDGE_WALL, floor + 3, z, WALL_PANEL);
+                relight(BRIDGE_WALL - 1, floor + 3, z, WALL_PANEL);
+            }
+        }
+
+        private void relight(int x, int y, int z, BlockTypeId only) {
+            if (only.equals(at(x, y, z))) {
+                ship.set(new BlockCell(x, y, z), LIGHT);
             }
         }
 

@@ -57,6 +57,8 @@ class SpawnBastionCapitalTest {
         assertTrue(spawns.built(number), "the Bastion was built: " + spawns.spawned() + "\n" + transcript);
 
         ScenarioShip bastion = spawns.ship(number).orElseThrow();
+        // Her streamed build holds her still; built, she must be let go or no thrust can move her (won't-fly bug).
+        assertTrue(!stage.heldStill().contains(bastion.key()), "the Bastion is still held static after her build");
         ScenarioReadouts read = new ScenarioReadouts(harness.systems);
         assertEquals(4, read.components(bastion.key(), WeaponTypes.SPINAL_MOUNT).size(), "spinals");
         assertEquals(24, read.components(bastion.key(), WeaponTypes.BEAM_MOUNT).size(), "beams");
