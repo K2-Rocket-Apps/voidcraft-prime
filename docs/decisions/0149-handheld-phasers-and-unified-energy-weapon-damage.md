@@ -196,9 +196,57 @@ Two independent code reviews of the first merge found the following; each is now
   walked as one entry, so a body standing in the open bay between the two faces may be missed. It errs toward missing
   a body, never toward counting one twice.
 
+## Amendment 2 (how the weapon is held, where the beam starts, the scope and the holographic sight)
+
+The owner's first playtest with a second player (2026-11-04) found the weapons held wrongly and the beam leaving from
+beside the weapon. The causes, and what replaced them:
+
+- **Held backwards (third person).** Every other player's phaser hung off one hand by the item model's
+  `thirdperson_*` display transform, `rotation [-90, 0, 0]`. The mesh's barrel runs along -z with its top +y; in
+  vanilla's third-person hand frame that turn pointed the barrel back along the arm, upside down, so the holder
+  appeared to grip the barrel. The arms were posed separately (`PersonalWeaponPose.thirdPerson`, fixed angles), so
+  neither hand was on a grip either. Now `PhaserHold` (pure, `voidcraft-client`) places the weapon from the look and
+  solves each arm onto its grip: the firing hand on the pistol grip, the other on the rifle's foregrip (or cupping an
+  aimed pistol's grip), by `ModelPart`'s own rotation order run backwards. A rifle is held in a bladed stance, the
+  torso turned 0.5 rad, left shoulder forward: two rigid twelve-pixel arms cannot otherwise reach two grips eight
+  pixels apart along a forward barrel. The torso follows 0.8 of the head's turn. The low ready is the same hold pitched
+  down about the shoulders (29 degrees for the rifle, 49 for the pistol, more at a sprint), so raising it to aim is
+  one continuous motion and the muzzle never points at the holder's feet or off to the side. An arm is stretched
+  along itself only when the grip falls outside its hand box, at most 1.3 times and within 1.15 across +-45 degrees
+  of pitch and +-40 of yaw (`PhaserHoldTest`). `ItemInHandLayerPersonalMixin` draws the main-hand phaser of every
+  humanoid with that placement; a non-humanoid model and an off-hand phaser keep the item transform, now corrected
+  to `rotation [90, 0, 0]` with the grip translated into the fist.
+- **First person.** The same placement in view space: hip, aimed (the pistol's rear sight under the crosshair, the
+  rifle's eyepiece on the view axis) and the motion layer (`PersonalWeaponPose.firstPerson`: bob, sway, sprint,
+  recoil, draw, vent, cell swap) about the grip. The arms are the player model's own arm and sleeve parts drawn onto
+  the grips (`PlayerRenderer.renderHand` was the previous path; it re-ran the third-person pose on the arm and turned
+  it). The weapon is drawn directly, not through the first-person display transform.
+- **The beam left from beside the weapon.** `muzzleOf` guessed a point beside the eye with fixed offsets that matched
+  no drawn weapon. It is now the mesh's emitter through the hold: in third person through the entity renderer's own
+  transform (position, body yaw, `scale(-1, -1, 1)`, the player's 0.9375, the model's offset); in first person through
+  the hand pass's sway and then onto the world point that lands on the same pixel at the same depth
+  (`PersonalSight.handToWorld`), because the hand pass draws at a fixed 70 degrees while the world uses the player's
+  field of view and the scope's zoom.
+- **Scope and zoom.** The rifle, raised past 82 % of its aim, is looked through: the weapon is not drawn and a scope
+  (dark field, lit lens edge, reticle, mil dots) replaces the crosshair. It magnifies 2x, 4x or 8x (default 4x;
+  the mouse wheel steps it while scoped), eased over about a tenth of a second, with the mouse slowed by the same
+  factor. An aimed pistol magnifies 1.25x. The magnification is applied in `GameRenderer.getFov`'s world call, before
+  `PlayerViewFov` records it, so every overlay projects with it.
+- **Holographic sight.** While either weapon is aimed: corner brackets on living things in sight within 64 m (pistol)
+  or 160 m (rifle), red for monsters, amber for players, cyan otherwise, with name, distance and health; the one under
+  the reticle marked TGT; a compass tape; a rangefinder; the setting, capacitor and heat. A body is marked only when a
+  ray through the client's own world reaches its eyes or middle, so it shows nothing a player could not see; never an
+  invisible body or a spectator. It is switched from the settings screen (Sneak + Use), whose new Optics row also
+  steps the scope; both are this player's preference in `config/voidcraft-phaser-optics.properties`. Client only:
+  nothing reaches the server.
+
+`verification/phaser-handling/capture.sh` is the real-client check (see its README): the holder's own view and the
+holder seen from outside by the same `PlayerRenderer` that draws every other player.
+
 ## Verification
 
 - `PersonalEnergyMathTest`, `BodyInterceptionTest` (model); `PersonnelInterceptionTest`, `PersonalWeaponSystemTest`,
-  `WeaponSystemFireTest` (domain); `PersonalWeaponPoseTest` (client); `ClientAssetCompletenessTest` (every item,
+  `WeaponSystemFireTest` (domain); `PersonalWeaponPoseTest`, `PhaserHoldTest`, `PersonalSightTest` (client);
+  `ClientAssetCompletenessTest` (every item,
   block, lang key and cue).
 - Live checks are recorded in [`docs/handheld-phasers.md`](../handheld-phasers.md).

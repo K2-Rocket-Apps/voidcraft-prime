@@ -34,7 +34,10 @@
     "ClientPacketListenerAppearanceMixin",
     "MinecraftPersonalTriggerMixin",
     "HumanoidModelPersonalMixin",
-    "ItemInHandRendererPersonalMixin"
+    "ItemInHandRendererPersonalMixin",
+    "ItemInHandLayerPersonalMixin",
+    "MouseHandlerPersonalMixin",
+    "GuiPersonalSightMixin"
   ],
   "injectors": {
     "defaultRequire": 1

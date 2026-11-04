@@ -803,6 +803,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   energy), and `EnergyAccount` counts `personnelAbsorbed`. Every handheld setting, stun included, is an ordinary physical
   shot resolved in P7 by `PersonalWeaponSystem`. `python3 scripts/render-personal-weapons.py` regenerates the models and
   textures, `python3 scripts/render-personal-weapon-sounds.py` the fourteen cues.
+- `verification/phaser-handling/capture.sh` is ADR-0149 Amendment 2's real-client check of how a phaser is held
+  (`PhaserHold`), where its beam starts, the rifle's scope and the holographic sight: first person, and the holder seen
+  from outside through a marker armour stand camera. Run it with nothing else using Gradle's build outputs.
 - `scripts/blender/build_phasers.py` models the phaser pistol and rifle in Blender (`bpy==5.2.3`, Python 3.13),
   bakes their textures and writes the `.vmesh` meshes `PhaserMeshRenderer` draws; see
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md).

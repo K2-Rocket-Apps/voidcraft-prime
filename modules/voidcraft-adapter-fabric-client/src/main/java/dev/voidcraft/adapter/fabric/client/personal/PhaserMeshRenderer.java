@@ -47,6 +47,8 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     private record Spec(Item item, ResourceLocation mesh, RenderType renderType) {
     }
 
+    private static volatile PhaserMeshRenderer instance;
+
     private final List<Spec> specs;
     private volatile Map<Item, PhaserMesh> meshes = Map.of();
 
@@ -59,6 +61,7 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
         PhaserMeshRenderer renderer = new PhaserMeshRenderer(List.of(
                 spec(PersonalCombatRegistrations.PHASER_PISTOL, "phaser_pistol"),
                 spec(PersonalCombatRegistrations.PHASER_RIFLE, "phaser_rifle")));
+        instance = renderer;
         for (Spec spec : renderer.specs) {
             BuiltinItemRendererRegistry.INSTANCE.register(spec.item(), renderer);
         }
@@ -96,6 +99,31 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     @Override
     public void render(ItemStack stack, ItemDisplayContext mode, PoseStack poses, MultiBufferSource buffers,
             int light, int overlay) {
+        // Full detail only where it fills the screen: the holder's own first-person view.
+        draw(stack, poses, buffers, light, overlay, mode.firstPerson());
+    }
+
+    /**
+     * Draws a phaser's mesh with the pose stack as it stands, in the mesh's own block units: what the hands draw
+     * through, with the placement {@code PhaserHold} computed, rather than an item display transform.
+     *
+     * @param stack the phaser
+     * @param poses the pose stack, already placed
+     * @param buffers the buffers
+     * @param light the packed light for the lit triangles
+     * @param overlay the overlay coordinates
+     * @param fullDetail the full level of detail (first person) or the reduced one
+     */
+    public static void drawMesh(ItemStack stack, PoseStack poses, MultiBufferSource buffers, int light, int overlay,
+            boolean fullDetail) {
+        PhaserMeshRenderer renderer = instance;
+        if (renderer != null) {
+            renderer.draw(stack, poses, buffers, light, overlay, fullDetail);
+        }
+    }
+
+    private void draw(ItemStack stack, PoseStack poses, MultiBufferSource buffers, int light, int overlay,
+            boolean fullDetail) {
         PhaserMesh mesh = meshes.get(stack.getItem());
         if (mesh == null) {
             return;
@@ -104,8 +132,7 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
         if (spec == null) {
             return;
         }
-        // Full detail only where it fills the screen: the holder's own first-person view.
-        PhaserMesh.Level level = mode.firstPerson() ? mesh.full() : mesh.reduced();
+        PhaserMesh.Level level = fullDetail ? mesh.full() : mesh.reduced();
         VertexConsumer buffer = buffers.getBuffer(spec.renderType());
         PoseStack.Pose pose = poses.last();
         emit(buffer, pose.pose(), pose.normal(), level, 0, level.litTriangles(), light, overlay);

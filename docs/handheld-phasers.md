@@ -29,8 +29,9 @@ levels of detail, and stay within 32,000 triangles.
 | Control | Default | What it does |
 |---|---|---|
 | Fire | Attack (left click) | Fires the selected setting. Held on the rifle's cutting beam, fires a pulse every half second. |
-| Aim | Use (right click), held | Raises the weapon to the eye. Every other player sees it raised. |
-| Settings | Sneak + Use, or the rebindable **Phaser Settings** key | The settings screen: click a setting or press 1 to 5. |
+| Aim | Use (right click), held | Raises the weapon to the eye: the pistol's reflex sight onto the crosshair (1.25x), the rifle's scope to the eye and then looked through. Every other player sees it raised. |
+| Scope zoom | Mouse wheel, while the rifle is scoped | Steps the scope 2x, 4x, 8x (default 4x). The mouse slows with the magnification. |
+| Settings | Sneak + Use, or the rebindable **Phaser Settings** key | The settings screen: click a setting or press 1 to 5. Its **Optics** row switches the holographic sight and steps the scope. |
 | Next / previous setting | `'` / `;` | Steps through the settings. |
 | Replace energy cell | `` ` `` (grave, beside 1) | Puts the installed cell in your inventory and installs the fullest one you carry, if it holds more. |
 
@@ -53,6 +54,22 @@ ENERGY CELL**, **THERMAL TRIP - COOLING**.
 | Cutting | — | 18 EU a pulse, 4 m |
 
 HP is before armour; vanilla armour, protection enchantments and Resistance apply.
+
+## How it is held, and the sight
+
+Every player holding a phaser is drawn holding it, in every client's view: the firing hand on the pistol grip and,
+on the rifle, the other hand on the foregrip, the rifle in a bladed stance (shoulders turned). At rest the weapon is
+carried at a low ready, muzzle forward and down; aiming raises it up the look line in one motion, and it follows the
+look up and down. An aimed pistol is held in both hands. The beam leaves the emitter you see, in first person and on
+every other player.
+
+Aimed, the rifle comes to the eye and is then looked through: a scope with a reticle and mil dots, magnified 4x by
+default. While either weapon is aimed the **holographic sight** marks the living things you can see within 64 m
+(pistol) or 160 m (rifle): red for monsters, amber for players, cyan for the rest, with name, distance and health, and
+**TGT** on the one under the reticle. A compass tape, a rangefinder, the setting, the capacitor and the heat sit beside
+the reticle. It marks only what you could see yourself: nothing behind a wall or a hull, nobody invisible. Switch it
+off in the settings screen's Optics row; the switch and the scope's zoom are kept in
+`config/voidcraft-phaser-optics.properties` on your own machine.
 
 ## Every shot is physical
 
@@ -105,7 +122,13 @@ hidden from.
 
 - Unit and in-process: `PersonalEnergyMathTest`, `BodyInterceptionTest`, `PersonnelInterceptionTest`,
   `PersonalWeaponSystemTest`, `WeaponSystemFireTest`, `PersonalWeaponPoseTest`, `ClientAssetCompletenessTest`.
-- **Not yet judged by a person:** the look of the models and animations, and the sounds (synthesised, measured, nobody
-  has listened). The first-person arm placement in particular needs a real-client look.
+- Unit: `PhaserHoldTest` (barrels along the look, both hands on the grips across +-45 degrees of pitch, the sight on
+  the view axis, the beam's origin on the drawn emitter), `PersonalSightTest` (zoom, field of view, the hand-to-world
+  mapping of the emitter).
+- Real client: `verification/phaser-handling/capture.sh` (ADR-0149 Amendment 2): first person at the hip, aimed,
+  firing, scoped at 4x and 8x, holographic sight on and off, walking and left-handed, and the holder seen from outside
+  by the renderer that draws every other player. Its README records the last run.
+- **Not yet judged by the owner:** the look of the models and animations, and the sounds (synthesised, measured,
+  nobody has listened).
 - Renderers: drawn with the vanilla pipeline only (no shader), so vanilla, Sodium and Sodium with Iris (shaders off)
   draw it the same way; not yet photographed on each.
