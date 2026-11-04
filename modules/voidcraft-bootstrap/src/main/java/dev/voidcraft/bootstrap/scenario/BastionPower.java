@@ -15,7 +15,8 @@ import java.util.Set;
  * every powered fitting, nearest the reactors first, a cheapest path (Dial's algorithm) from a free face of the fitting
  * to the existing grid. A conduit may only replace structure behind her skin (plate, belt, liner), deck plating,
  * bulkheads and ribs, or take open air that no walkway needs; air costs more than structure so the grid runs in the
- * armour and decks wherever it can. Her outer skin it takes only as a last resort (it costs most), and it never replaces a fitting, a window or a
+ * armour and decks wherever it can. Her outer skin it takes only as a last resort (it costs most), and it never
+ * replaces a fitting, a window or a
  * walkway cell.
  *
  * <p>One network, not the plan's four buses: four isolated buses need a guarantee that no bus lays conduit beside a
