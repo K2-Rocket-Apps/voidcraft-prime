@@ -218,6 +218,32 @@ class BastionHullTest {
         assertEquals(11, bridge.size(), "every console type on the bridge");
         assertEquals(51, BastionHull.CONSOLES.size(), "51 consoles ship-wide");
         assertEquals(21 * 4, count(v("viewscreen")));
+        // The screen is framed in light, as the Endeavour's is, so it reads as the bridge's front wall.
+        BlockTypeId light = v("light_strip");
+        for (int y = BastionHull.SCREEN_LOW; y <= BastionHull.SCREEN_HIGH; y++) {
+            assertEquals(light, blocks.get(new BlockCell(-BastionHull.SCREEN_HALF_WIDTH - 1, y, BastionHull.SCREEN_Z))
+                    .type(), "screen frame, y " + y);
+            assertEquals(light, blocks.get(new BlockCell(BastionHull.SCREEN_HALF_WIDTH + 1, y, BastionHull.SCREEN_Z))
+                    .type(), "screen frame, y " + y);
+        }
+        for (int x = -BastionHull.SCREEN_HALF_WIDTH; x <= BastionHull.SCREEN_HALF_WIDTH; x++) {
+            for (int y = BastionHull.SCREEN_LOW; y <= BastionHull.SCREEN_HIGH; y++) {
+                var p = blocks.get(new BlockCell(x, y, BastionHull.SCREEN_Z));
+                assertEquals(v("viewscreen"), p.type());
+                assertEquals(BlockFacing.NORTH, p.facing().orElseThrow(), "the screen faces the bridge");
+                assertTrue(!blocks.containsKey(new BlockCell(x, y, BastionHull.SCREEN_Z - 1)),
+                        "nothing stands in front of the screen at " + x + "," + y);
+            }
+        }
+    }
+
+    @Test
+    void sheIsLetGoOnceSheIsWhole() {
+        var labels = SandboxScenario.bastion(new CrewedShip(BastionHull.SHIP_NAME)).stream()
+                .map(ScenarioStep::label).toList();
+        int built = labels.indexOf("bastion-built");
+        int letGo = labels.indexOf("bastion-let-go");
+        assertTrue(built >= 0 && letGo > built, "her streamed build's hold is released after she is built: " + labels);
     }
 
     // ---------------------------------------------------------------- walkability

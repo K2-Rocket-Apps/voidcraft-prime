@@ -368,6 +368,13 @@ public final class SandboxScenario implements ScenarioDefinition {
                 r -> r.beat(name + " built: " + BastionHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(bastion.ship(r.context()).key()).size()
                         + " components discovered, " + BastionHull.CONSOLES.size() + " consoles bound")));
+        // Her streamed build held her still (ScenarioBuild.streamedShip, task #54) so a half-built hull could not
+        // tip; once she is whole she has to be let go, or Valkyrien Skies keeps her static and no thrust moves her.
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-let-go", "let her go, whole", r -> {
+            ScenarioShip ship = r.context().ship(name);
+            boolean released = r.context().stage().holdStill(ship.key(), false);
+            r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
+        }).asStaging());
         return steps;
     }
 
