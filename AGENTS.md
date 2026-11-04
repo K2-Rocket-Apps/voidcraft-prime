@@ -807,8 +807,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   shot resolved in P7 by `PersonalWeaponSystem`. `python3 scripts/render-personal-weapons.py` regenerates the models and
   textures, `python3 scripts/render-personal-weapon-sounds.py` the fourteen cues.
 - `verification/phaser-handling/capture.sh` is ADR-0149 Amendment 2's real-client check of how a phaser is held
-  (`PhaserHold`), where its beam starts, the rifle's scope and the holographic sight: first person, and the holder seen
-  from outside through a marker armour stand camera. Run it with nothing else using Gradle's build outputs.
+  (`PhaserHold`), where its beam starts, the rifle's scope and the holographic sight: first person, the holder's own
+  F5 views and a filmed first-person showcase (`PHASER_HANDLING_VIDEO=1`). `friend-view.sh` beside it is the
+  two-client check: a dedicated server, a shooter and a second player who photographs and films them
+  (`PHASER_FRIEND_PHASES=walkfire views`). Run either with nothing else using Gradle's build outputs.
 - `scripts/blender/build_phasers.py` models the phaser pistol and rifle in Blender (`bpy==5.2.3`, Python 3.13),
   bakes their textures and writes the `.vmesh` meshes `PhaserMeshRenderer` draws; see
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md).
