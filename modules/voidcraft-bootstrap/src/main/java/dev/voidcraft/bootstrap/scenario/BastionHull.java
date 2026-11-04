@@ -36,7 +36,7 @@ import java.util.Map;
 
 /**
  * The USS Bastion: a 190 x 80 x 40 wedge-hulled capital assault warship (plan revision 4,
- * {@code docs/uss-bastion.md}, ADR-0160).
+ * {@code docs/uss-bastion.md}, ADR-0150).
  *
  * <p>Like the {@link EndeavourHull} nothing here is a fixture: every mount, reactor, emitter, engine, console and
  * door is an ordinary block, and production discovery authors each component from it. Unlike the Endeavour the
