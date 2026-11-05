@@ -33,12 +33,13 @@ public final class TransporterKeys {
         physical = key("key.voidcraft.transporter.physical", GLFW.GLFW_KEY_1);
         technical = key("key.voidcraft.transporter.technical", GLFW.GLFW_KEY_2);
         cutaway = key("key.voidcraft.transporter.cutaway", GLFW.GLFW_KEY_3);
-        reset = key("key.voidcraft.transporter.reset", GLFW.GLFW_KEY_R);
-        deckDown = key("key.voidcraft.transporter.deck_down", GLFW.GLFW_KEY_LEFT_BRACKET);
-        deckUp = key("key.voidcraft.transporter.deck_up", GLFW.GLFW_KEY_RIGHT_BRACKET);
+        // Defaults no other Voidcraft binding uses (VoidcraftKeyDefaultsTest): Home, Page Up and Down, Delete.
+        reset = key("key.voidcraft.transporter.reset", GLFW.GLFW_KEY_HOME);
+        deckDown = key("key.voidcraft.transporter.deck_down", GLFW.GLFW_KEY_PAGE_DOWN);
+        deckUp = key("key.voidcraft.transporter.deck_up", GLFW.GLFW_KEY_PAGE_UP);
         lock = key("key.voidcraft.transporter.lock", GLFW.GLFW_KEY_L);
         energize = key("key.voidcraft.transporter.energize", GLFW.GLFW_KEY_E);
-        abort = key("key.voidcraft.transporter.abort", GLFW.GLFW_KEY_X);
+        abort = key("key.voidcraft.transporter.abort", GLFW.GLFW_KEY_DELETE);
     }
 
     /** What a key press on the focused view means. */
@@ -71,12 +72,6 @@ public final class TransporterKeys {
     public static Action actionOf(int keyCode, int scanCode) {
         if (physical == null) {
             return null;
-        }
-        if (keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
-            return Action.DECK_DOWN;
-        }
-        if (keyCode == GLFW.GLFW_KEY_PAGE_UP) {
-            return Action.DECK_UP;
         }
         KeyMapping[] keys = {physical, technical, cutaway, reset, deckDown, deckUp, lock, energize, abort};
         for (int i = 0; i < keys.length; i++) {

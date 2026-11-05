@@ -249,8 +249,9 @@ What T4 builds, and what it changes from the plan:
   recently drawn first, 96 MiB, apart from the MSD's single kept ship). Technical is the shields emphasis, with the
   ship's shield faces wherever this client holds her systems report; Cutaway cuts at the chosen deck. Drag turns it,
   the wheel zooms, and the keys are rebindable `KeyMapping`s under "Voidcraft Transporter" (`TransporterKeys`): 1, 2, 3
-  for the mode, R to reset, `[` `]` or Page Up and Page Down for the deck, L and X for LOCK and ABORT, and **Shift+E**
-  for ENERGIZE (a deviation from plan section 6.8's plain E, because E closes a container screen by habit). The tab
+  for the mode, Home to reset, Page Up and Page Down for the deck, L and Delete for LOCK and ABORT, and **Shift+E**
+  for ENERGIZE. Plan section 6.8's R, `[` `]` and X are other Voidcraft bindings' defaults (`VoidcraftKeyDefaultsTest`),
+  and its plain E closes a container screen by habit; every key can be rebound. The tab
   strip shows SHIPS, PADS and PLANETS, the last greyed "SURFACE UNAVAILABLE" until T17.
 - **The in-world projection.** The operator's camera goes to the server on `voidcraft:transporter_camera`
   (`TransporterCameraReport`, at most ten a second, taken at most every other tick, only from a player at a

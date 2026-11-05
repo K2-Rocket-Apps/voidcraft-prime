@@ -95,8 +95,8 @@ Amendment 5).
 
 The console's middle panel is a hologram of the ship it is aimed at: your own, or the friendly ship you chose with TO
 SHIP. Drag to turn it and scroll to zoom. **1** shows her as she looks (Physical, her blocks' own textures), **2** the
-cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **[** and **]**; **R**
-resets the view. Everyone near the console sees the same hologram floating over it, turning as you turn it, unless
+cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **Page Up** and
+**Page Down**; **Home** resets the view. Everyone near the console sees the same hologram floating over it, turning as you turn it, unless
 they are not crew or allies, who see only your own ship as a still schematic.
 
 Besides pads, every room has up to eight **landing markers** where a person fits: green (it could beam now), amber (it

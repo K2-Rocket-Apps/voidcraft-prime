@@ -441,8 +441,9 @@ public final class TransportOperations {
     }
 
     /** A recall's range, dimension and shield path, from where the holder is to the home pad, at this tick. */
-    private Optional<TransportFaultCode> recallReach(ShipHandle home, TransporterInstallations.Installation installation,
-            TransportPassengerPort.Presence presence, ComponentRecord pad, long tick) {
+    private Optional<TransportFaultCode> recallReach(ShipHandle home,
+            TransporterInstallations.Installation installation, TransportPassengerPort.Presence presence,
+            ComponentRecord pad, long tick) {
         ShipResult<ShipFrame> frame = ports.state().frameOf(home);
         if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(presence.dimension())) {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
@@ -931,8 +932,8 @@ public final class TransportOperations {
     }
 
     /** A recall at ENERGIZE: the holder where they are now, the reserved pad, range and path again. */
-    private Optional<TransportFaultCode> beginRecall(ShipHandle home, TransporterInstallations.Installation installation,
-            Control control, long tick) {
+    private Optional<TransportFaultCode> beginRecall(ShipHandle home,
+            TransporterInstallations.Installation installation, Control control, long tick) {
         Optional<TransportPassengerPort.Presence> presence = ports.passengers().locate(control.recall.holder());
         if (presence.isEmpty()) {
             endRecall(control, TransportFaultCode.ACTOR_DISCONNECTED);
