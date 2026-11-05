@@ -222,6 +222,14 @@ public final class EndeavourHull {
 
     public static final BlockCell BEAM = new BlockCell(0, 3, 26);
     public static final BlockCell LAUNCHER = new BlockCell(-3, 3, 23);
+    /**
+     * The light Nullstar launcher (ADR-0151): on the starboard cheek of the nose, the torpedo tube's mirror,
+     * boresight forward with nothing of her own ahead of it. Fed off the nose spine at {@code z = 23}.
+     */
+    public static final BlockCell NULLSTAR = new BlockCell(3, 3, 23);
+
+    static final BlockTypeId NULLSTAR_LIGHT =
+            GradedBlocks.variant(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, ComponentGrade.LIGHT);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-3, 3, 22), new BlockCell(-3, 2, 23));
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
@@ -674,6 +682,8 @@ public final class EndeavourHull {
         // Nose fittings: the launcher and the arrays off the spine.
         ship.set(new BlockCell(-2, 3, 23), CONDUIT);
         ship.set(new BlockCell(-1, 3, 23), CONDUIT);
+        ship.set(new BlockCell(1, 3, 23), CONDUIT);
+        ship.set(new BlockCell(2, 3, 23), CONDUIT);
         for (int x = -1; x <= 1; x++) {
             ship.set(new BlockCell(x, 4, 22), CONDUIT);
         }
@@ -722,6 +732,7 @@ public final class EndeavourHull {
     private static void outside(Blueprint ship) {
         ship.set(BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.SOUTH);
         ship.set(LAUNCHER, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.SOUTH);
+        ship.set(NULLSTAR, NULLSTAR_LIGHT, BlockFacing.SOUTH);
         for (BlockCell magazine : MAGAZINES) {
             ship.set(magazine, LauncherTypes.MAGAZINE_BLOCK);
         }

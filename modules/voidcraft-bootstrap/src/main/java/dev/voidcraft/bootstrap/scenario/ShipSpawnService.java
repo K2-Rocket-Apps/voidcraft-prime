@@ -76,6 +76,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     enum Kind {
         /** The sandbox's Endeavour: every console, her airlock minded, her cores capped. */
         ENDEAVOUR("endeavour", SandboxScenario.ENDEAVOUR, new ArenaPlan(-16, 16, -24, 36, 24)),
+        /** Endeavour 2: the Endeavour with everything with a capital twin refitted to CAPITAL. */
+        ENDEAVOUR_2("endeavour2", EndeavourTwoHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** The sandbox's shielded target drone, with its one beam turret. */
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
@@ -450,6 +452,16 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.addAll(SandboxScenario.endeavour(endeavour));
                 steps.add(keeper.find(endeavour));
                 yield new Standing("the Endeavour is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case ENDEAVOUR_2 -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(EndeavourTwoHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.endeavourTwoKeeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.endeavourTwo(ship));
+                steps.add(keeper.find(ship));
+                yield new Standing("Endeavour 2 is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
             }
             case STRAKE -> {
