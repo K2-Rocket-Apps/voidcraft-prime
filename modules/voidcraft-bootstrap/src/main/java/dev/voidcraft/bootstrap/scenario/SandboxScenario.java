@@ -293,7 +293,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.add(keeper.find(ship));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
             r.beat(EndeavourTwoHull.SHIP_NAME + " is yours: the Endeavour with every weapon, engine, shield"
-                    + " and system refitted CAPITAL; her tube takes heavy torpedoes only. Board through the starboard airlock; every console is free.");
+                    + " and system refitted CAPITAL; her tube takes heavy torpedoes only."
+                    + " Board through the starboard airlock; every console is free.");
         }));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight Endeavour 2",
                 HOLD_TICKS + 1, held -> { },
