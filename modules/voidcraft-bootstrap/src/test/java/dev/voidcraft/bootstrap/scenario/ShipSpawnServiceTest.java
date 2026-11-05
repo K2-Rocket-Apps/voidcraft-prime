@@ -185,7 +185,9 @@ class ShipSpawnServiceTest {
         ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
         harness.spawns = spawns;
         harness.step(null);
-        assertEquals(List.of("endeavour", "endeavour2", "drone", "strake", "halcyon", "tempest", "bastion"), spawns.kinds());
+        assertEquals(
+                List.of("endeavour", "endeavour2", "drone", "strake", "halcyon", "tempest", "bastion"),
+                spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
             int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
@@ -234,7 +236,9 @@ class ShipSpawnServiceTest {
 
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
-        assertTrue(unknown.getMessage().contains("endeavour, endeavour2, drone, strake, halcyon, tempest"), unknown.getMessage());
+        assertTrue(
+                unknown.getMessage().contains("endeavour, endeavour2, drone, strake, halcyon, tempest"),
+                unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
         DevCommandException busy = assertThrows(DevCommandException.class,

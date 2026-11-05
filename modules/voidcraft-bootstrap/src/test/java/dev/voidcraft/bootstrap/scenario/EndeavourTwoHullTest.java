@@ -53,7 +53,9 @@ class EndeavourTwoHullTest {
 
     @Test
     void originalEndeavourIsUntouched() {
-        assertEquals(EndeavourHull.PHASER_ARRAY_LIGHT, EndeavourHull.blueprint().blocks().get(EndeavourHull.PORT_PHASER).type());
+        assertEquals(
+                EndeavourHull.PHASER_ARRAY_LIGHT,
+                EndeavourHull.blueprint().blocks().get(EndeavourHull.PORT_PHASER).type());
         assertEquals(TractorTypes.EMITTER_LIGHT_BLOCK,
                 EndeavourHull.blueprint().blocks().get(EndeavourHull.LIGHT_TRACTOR).type());
     }

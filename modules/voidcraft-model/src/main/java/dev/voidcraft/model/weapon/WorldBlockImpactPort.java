@@ -65,7 +65,8 @@ public interface WorldBlockImpactPort {
      * Breaks a planned batch in one commit, rechecking each cell and its protection first. The
      * default breaks nothing and reports every cell unloaded.
      */
-    default BreakResult breakCells(DimensionKey dimension, List<BlockCell> cells, Optional<DamageProvenance> provenance) {
+    default BreakResult breakCells(
+            DimensionKey dimension, List<BlockCell> cells, Optional<DamageProvenance> provenance) {
         return new BreakResult(List.of(), List.of(), cells);
     }
 
