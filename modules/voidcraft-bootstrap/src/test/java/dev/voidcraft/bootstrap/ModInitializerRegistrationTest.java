@@ -74,8 +74,13 @@ class ModInitializerRegistrationTest {
             for (Registry<?> registry : BuiltInRegistries.REGISTRY) {
                 setField(registry, "frozen", false);
             }
-            setField(BuiltInRegistries.BLOCK, "unregisteredIntrusiveHolders", new IdentityHashMap<>());
-            setField(BuiltInRegistries.ITEM, "unregisteredIntrusiveHolders", new IdentityHashMap<>());
+            // Every registry whose entries Minecraft gives intrusive holders, as Fabric's launch leaves them while
+            // mods initialize: Voidcraft makes blocks, items and entity types (the seat), and the others are reopened
+            // so a registration added later is not refused by the harness rather than by the game.
+            for (Registry<?> intrusive : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
+                    BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.FLUID, BuiltInRegistries.GAME_EVENT)) {
+                setField(intrusive, "unregisteredIntrusiveHolders", new IdentityHashMap<>());
+            }
             try {
                 new VoidcraftBootstrap().onInitialize();
             } catch (Throwable failure) {
