@@ -1,0 +1,11 @@
+{
+  "model": "transporter_core_light",
+  "quad_budget": 224,
+  "quads": 51,
+  "resolution": 128,
+  "texture_png_bytes": 10762,
+  "texture_rgba_bytes": 65536,
+  "textures": [
+    "transporter_core_light.png"
+  ]
+}

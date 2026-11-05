@@ -501,6 +501,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personalWeapons;
     /** ADR-0149: the armory racks' charging from ship power. */
     private volatile dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem armoryCharging;
+    private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
+    private volatile dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooks;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
     private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
@@ -538,6 +540,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: hull field emitters, cloaking devices and the emergency breach field block.
         dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.defense.HullFieldNetworking.registerAll();
+        // ADR-0152: the transporter core, pad, emitter and pattern buffer.
+        dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.registerAll();
         // ADR-0149: handheld phasers, their cells, the stun effect and the armory rack.
         dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.registerAll();
         // ADR-0107: the space suit, and beds in voidcraft:space that refuse rather than explode.
@@ -828,6 +832,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.transporter.TransporterTypes.registerInto(componentTypes);
         dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerInto(componentTypes);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
         // ADR-0148: the hull field emitter and the cloaking device, in all three classes.
@@ -876,6 +881,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         LauncherDiscoveryRules.registerInto(discoveryCatalog);
         PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
         TractorDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discoveryCatalog);
 
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
@@ -1240,6 +1246,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem(registry, allocation, ships.state());
         armory.useRacks(new dev.voidcraft.adapter.fabric.personal.FabricArmoryRacks(server));
         armoryCharging = armory;
+        // ADR-0152: every ship's transporter installations: binding, idle demand, served state and heat, and the look
+        // the server writes onto their blocks from it.
+        dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooksProjection =
+                new dev.voidcraft.bootstrap.presentation.TransporterConditionProjection(server, ships);
+        dev.voidcraft.domain.transporter.TransporterSystem transporterSystem =
+                new dev.voidcraft.domain.transporter.TransporterSystem(registry,
+                        dev.voidcraft.domain.transporter.TransporterSystem.PowerPort.ofAllocation(allocation));
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                transporterSystem.forget(transition.after().ship());
+                transporterLooksProjection.forget(transition.after().ship());
+            }
+        });
+        transporters = transporterSystem;
+        transporterLooks = transporterLooksProjection;
         dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.install(personal::submit,
                 dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations::stunned,
                 (viewer, shooter) -> {
@@ -2577,6 +2598,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,
                     ship -> automationProjector.view(ship, ships.tick()));
+            // ADR-0152: transporter installations, for `inspect transporter`.
+            if (transporters != null) {
+                devContext.attachTransporters(transporters);
+            }
             // ADR-0148: hull fields, for `defense` and `inspect defense`.
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);
@@ -2778,6 +2803,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // P3, before P5: armory racks reserve the watts what they hold needs (ADR-0149).
                 demandingArmory.declareDemand(ship, active.ships().tick());
             }
+            dev.voidcraft.domain.transporter.TransporterSystem demandingTransporters = transporters;
+            if (demandingTransporters != null) {
+                // P3, before P5: transporter cores and pattern buffers reserve their watts (ADR-0152).
+                demandingTransporters.declareDemand(ship);
+            }
             // P3, before P5: life support reserves its watts so the allocation solve decides
             // whether they arrive. Declaring after the solve would read last tick's answer.
             active.atmosphereDriver().declareLifeSupportDemand(ship, active.ships().tick());
@@ -2884,6 +2914,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (chargingArmory != null) {
                 // P6, after P5: racks store what the network actually served them (ADR-0149).
                 chargingArmory.solve(ship, active.ships().tick());
+            }
+            dev.voidcraft.domain.transporter.TransporterSystem steppingTransporters = transporters;
+            if (steppingTransporters != null) {
+                // P6, after P5: each installation OFFLINE or IDLE by what was served, and its core cooled (ADR-0152).
+                steppingTransporters.step(ship.ship());
+                dev.voidcraft.bootstrap.presentation.TransporterConditionProjection looks = transporterLooks;
+                if (looks != null) {
+                    looks.project(ship, steppingTransporters.appearanceOf(ship.ship()));
+                }
             }
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part
             // of the ship against the watts life support actually received.
@@ -3142,6 +3181,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFieldReplication = null;
             personalWeapons = null;
             armoryCharging = null;
+            transporters = null;
+            transporterLooks = null;
             dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
@@ -3350,6 +3391,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFieldReplication = null;
             personalWeapons = null;
             armoryCharging = null;
+            transporters = null;
+            transporterLooks = null;
             dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.clear();
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();

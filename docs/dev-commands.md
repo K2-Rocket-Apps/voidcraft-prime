@@ -1001,6 +1001,24 @@ progress, engine load, stability, concealment, the devices' rating, whether weap
 field blocks were written and how many unowned ones removed; and for every player online whether the server counts them
 aboard (by seat or by room) and whether her exterior is hidden from them.
 
+## Transporter installations (`inspect transporter`)
+
+ADR-0152's transporter machinery ([`transporters.md`](transporters.md)). A core binds the pads, emitters and pattern
+buffers within its binding radius (8, 12 or 16 blocks by class; a part two cores reach equally goes to the lower key),
+and an emitter belongs to the pad 3 to 6 cells below it in the same column:
+
+```
+/voidcraftdev inspect transporter <ship>
+```
+
+prints one line for each installation's core (component key, class, cell, operating state, OFFLINE or IDLE, demand
+against what the last power solve served it, heat against capacity with its alarm and `TRIPPED`, pads in service
+against the class's pad count, range), then a line for each pad (with the emitter over it, or `none`), each emitter,
+and each buffer (`served` or `unserved`). An installation is IDLE only while its core is in service and was served its
+idle watts; a core with no conduit to a supply, an inoperative or destroyed core, is OFFLINE. Nothing transports yet
+(T3 adds operations), so heat only falls. The blocks show the same state: a block whose installation is IDLE glows,
+a DEGRADED one shows its red fault glow, and anything else is dark.
+
 ## Crew work (`crew`, `inspect crew`)
 
 ADR-0112's shared crew framework is how crew without a player behind them are given work. Today that means the

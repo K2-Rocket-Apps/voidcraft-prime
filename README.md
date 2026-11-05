@@ -23,19 +23,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-04. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-05, except the commit count (2026-11-04). They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
-| ADR files | 161 as of 2026-11-05 (the other rows are as of the snapshot date), numbered through 0157 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,706 production and 1,305 test-source |
-| Test classes (files containing `@Test`) | 1,185 |
-| Block definitions with blockstates | 116. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| ADR files | 161, numbered through 0157 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 2,768 production and 1,336 test-source |
+| Test classes (files containing `@Test`) | 1,215 |
+| Block definitions with blockstates | 126. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 37 |
 | Directories under `verification/` | 125 |
-| Scripts under `scripts/` | 105 |
+| Scripts under `scripts/` | 106 tracked files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -59,6 +59,7 @@ Snapshot counts as of 2026-11-04. They drift, so refresh them when work moves th
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
 | Handheld phasers (pistol, rifle), energy cells, the armory rack; energy weapons that harm the people on their line | Implemented. Every setting, stun included, is a physical shot through the ship damage rules; a body stops what would kill it and the rest goes on; ship beams now harm exposed players and crew in rooms they break into. Held in both hands with the barrel along the look, the beam leaving the drawn emitter, a rifle scope (2x/4x/8x) and a switchable holographic sight. Models, animations and sounds are not yet judged by the owner | ADR-0149 and its Amendment 2; [`docs/handheld-phasers.md`](docs/handheld-phasers.md), `verification/phaser-handling/capture.sh` |
 | Hull defense: hull polarization, emergency breach fields, active camouflage, full cloaking, the Defense Console | Implemented and fitted on the Endeavour and the Strake. Polarization takes damage after shields and before blocks, and resists tractors; breach fields seal holes whenever she has power, until shot down; under camouflage outsiders see a moving ghost, under the cloak nothing, while the server decides who is aboard and sees her. Hidden on vanilla, Sodium and Sodium with Iris (shaders off); a modified client could still draw her | ADR-0148; [`docs/hull-defense.md`](docs/hull-defense.md); `verification/hull-defense/capture.sh`, `scripts/hull-defense-multiplayer-smoke.sh`, `scripts/hull-defense-server-perf.sh` |
+| Transporters: core (three classes), pad, emitter, pattern buffer (two classes) | Machinery only (T2 of epic #569): placeable, bound into installations, powered by conduit and shown OFFLINE, idle or damaged by the server. Nothing transports yet; operations, the console and the factory fit-outs are T3 | ADR-0152 to ADR-0157 (ADR-0152 Amendment 2); [`docs/transporters.md`](docs/transporters.md); `TransporterPowerIntegrationTest` |
 | Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |

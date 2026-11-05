@@ -142,6 +142,7 @@ final class ClientAssetCompletenessTest {
         ComputerIds.class,
         AppearanceIds.class,
         DefenseIds.class,
+        dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
         PersonalCombatIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
@@ -165,6 +166,7 @@ final class ClientAssetCompletenessTest {
         AppearanceRegistrations.class,
         DefenseRegistrations.class,
         PersonalCombatRegistrations.class,
+        dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.class,
     };
 
     @Test

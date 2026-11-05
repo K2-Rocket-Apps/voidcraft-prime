@@ -799,6 +799,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   outside; walk-outs, a late join, what each is sent, a restart), judged by `scripts/hull-defense-multiplayer-judge.py`;
   `scripts/hull-defense-server-perf.sh [strakes]` measures the server tick, GC and heap per window (fields off,
   polarized, fire, breach, camouflage, cloak) for the R710. Both share Gradle's build outputs: run nothing else meanwhile.
+- **Transporters** ([ADR-0152](docs/decisions/0152-transporter-architecture.md) to
+  [ADR-0157](docs/decisions/0157-transporter-factory-fit-out.md), [`docs/transporters.md`](docs/transporters.md), the
+  plan in `docs/superpowers/plans/2026-11-05-transporter-system-master-plan.md`): the core (three classes), pad,
+  emitter and pattern buffer (two classes) are built (T2, #572); `TransporterSystem` binds and powers them and
+  `/voidcraftdev inspect transporter <ship>` prints every installation. Their models are generated:
+  `python3 scripts/render-transporter-blocks.py` then `python3 scripts/asset_pipeline.py export`
+  (`checkTransporterBlocks` checks them).
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

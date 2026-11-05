@@ -18,6 +18,8 @@ import dev.voidcraft.model.shield.ShieldEmitterSupport;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorTuning;
+import dev.voidcraft.model.transporter.PatternBufferRatings;
+import dev.voidcraft.model.transporter.TransporterTuning;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
@@ -209,6 +211,24 @@ public final class ComponentClassStats {
                 stat("tooltip.voidcraft.stat.breach_cells", tuning.breachCellsPerCluster()),
                 stat("tooltip.voidcraft.stat.watts_span", tuning.holdWatts(),
                         tuning.holdWatts() + tuning.regenWatts()));
+    }
+
+    /**
+     * A transporter core (ADR-0152): how many pads it runs at once and how far, its binding reach, and its draw from
+     * idle to charging, from the same {@link TransporterTuning} the server runs it at.
+     */
+    public static ComponentClassTooltip transporterCore(ComponentGrade grade) {
+        TransporterTuning tuning = TransporterTuning.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.transporter_pads", tuning.pads(), trim(tuning.rangeMetres())),
+                stat("tooltip.voidcraft.stat.transporter_binding", tuning.bindingRadius()),
+                stat("tooltip.voidcraft.stat.watts_span", tuning.idleWatts(), tuning.chargingWatts()));
+    }
+
+    /** A pattern buffer (ADR-0152): its draw from idle to an operation in progress. */
+    public static ComponentClassTooltip patternBuffer(ComponentGrade grade) {
+        PatternBufferRatings ratings = PatternBufferRatings.of(grade);
+        return tooltip(grade, stat("tooltip.voidcraft.stat.watts_span", ratings.idleWatts(), ratings.activeWatts()));
     }
 
     /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */

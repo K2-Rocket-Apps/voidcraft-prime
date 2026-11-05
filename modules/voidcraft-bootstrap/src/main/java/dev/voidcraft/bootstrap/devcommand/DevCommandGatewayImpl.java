@@ -334,6 +334,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             case "automation" -> DevAutomation.inspect(ctx, ship.ship());
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
+            case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }

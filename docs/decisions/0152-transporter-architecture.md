@@ -108,3 +108,34 @@ Made while building the pure model, after its two reviews:
 - **The heat trip latches** as the tractor's does: tripped at 85% of capacity, it stays tripped until under 60%.
 - **Deferred to T11:** `InhibitorVolume`, listed in the plan's T1, has no consumer before T11's `InhibitorField`, so it
   is built there (AGENTS.md: no contract without a near-term consumer).
+
+
+## Amendment 2 (2026-11-05, phase T2, [#572](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/572))
+
+What T2 builds, and where the plan's T2 list moved, so nothing on it is silently dropped:
+
+- **Built.** The core (LIGHT, STANDARD, CAPITAL), pad, emitter and pattern buffer (STANDARD, CAPITAL) as blocks with
+  items, discovery rules (a core or buffer needs a horizontal facing, an emitter must face down, a pad has none),
+  material rows, and `TransporterSystem`: P3 binding (nearest core within its binding radius, ties to the lower key,
+  rebound only when the exact list of transporter components changes) and idle reservations, P6 served state (OFFLINE
+  or IDLE) and cooling with the latched trip. A core and a buffer are allocator loads like any other (`isLoad`,
+  NORMAL priority); a pad and an emitter draw nothing of their own. `/voidcraftdev inspect transporter <ship>` prints
+  every installation.
+- **How the machinery looks in T2.** Each block carries a `condition` block state (`offline`, `active`, `damaged`)
+  the server writes from the committed installation state (`TransporterConditionProjection`, at most 16 writes and 8
+  reconcile reads a ship a tick, as a projected-state mutation). The models and textures are generated from a box
+  design (`scripts/transporter_design.py`, `scripts/render-transporter-blocks.py`, checked by
+  `checkTransporterBlocks`). The animated looks the plan lists (the core's turning coil, the pad's petal chase, the
+  emitter's vanes, the buffer's rising motes, CHARGING and OPERATING) need the stage clock, so their block-entity
+  renderers move to **T5** with the rest of the cinematic presentation.
+- **Moved to T3:** the Transporter Operations Console (its menu has nothing to show until operations exist, and a
+  console registered without one opens the Helm's), the STANDBY switch with it, the Engineering page's transporter
+  readout (it needs the replicated installation view the console introduces), and the integrity multipliers on lock
+  quality and cooldown (they act only on operations).
+- **Moved to T6:** the projector table, with the hologram it draws.
+- **Moved to T8:** the compartment rule of binding (a core binds only parts in its own or an adjoining compartment),
+  with the Cutaway work that first reads compartments.
+- **Not built:** `InvalidationTopic.TRANSPORTER_INSTALLATION`, because binding reads the capability index each P3 and
+  compares the exact part list, so no topic is needed for it to be current; and `PermissionedTransporterInspector`,
+  because the only reader is the developer suite, already behind its flag and permission level 4. Each is added when
+  a consumer needs it.

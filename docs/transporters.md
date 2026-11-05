@@ -10,8 +10,8 @@ merged; each section says which phase that is. The design is the
 |---|---|---|---|
 | T0 | #570 | ADRs, decisions, threat model, this guide | this change |
 | T1 | #571 | Pure model and math | in review |
-| T2 | #572 | Core, pad, emitter, pattern buffer, console, projector table | not started |
-| T3 | #573 | Same-ship transport, journal, console v1, fit-outs of the Endeavour, Strake and Bastion | not started |
+| T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
+| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, Engineering readout, fit-outs of the Endeavour, Strake and Bastion | not started |
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups | not started |
 | T5 | #575 | Cinematic animation and sound (M1) | not started |
 | T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
@@ -19,6 +19,20 @@ merged; each section says which phase that is. The design is the
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
+
+## The machinery (T2)
+
+| Block | Classes | What it does now |
+|---|---|---|
+| `voidcraft:transporter_core` (`_light`, `_capital`) | LIGHT, STANDARD, CAPITAL | Owns an installation. Placed facing you; fed by conduit; draws 20 / 40 / 80 W idle |
+| `voidcraft:transporter_pad` | one | A full block set into the deck; the passenger stands on it. Draws through its core |
+| `voidcraft:transporter_emitter` | one | Hangs from the ceiling 3 to 6 blocks over a pad, lens down; collides only in its top 6 px |
+| `voidcraft:pattern_buffer` (`_capital`) | STANDARD, CAPITAL | Fed by conduit; draws 30 / 60 W idle |
+
+A core binds every pad, emitter and buffer within 8 / 12 / 16 blocks (by class) that no nearer core claims. While the
+core is intact and served its idle watts the installation is IDLE and its blocks glow; a damaged part shows a red fault
+glow; anything unbound, unpowered or broken is dark. `/voidcraftdev inspect transporter <ship>` lists each
+installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3.
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

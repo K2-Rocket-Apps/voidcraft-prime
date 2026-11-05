@@ -332,7 +332,8 @@ public final class DevCommands {
                 .then(inspectNode("combat"))
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))
-                .then(inspectNode("defense"));
+                .then(inspectNode("defense"))
+                .then(inspectNode("transporter"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
