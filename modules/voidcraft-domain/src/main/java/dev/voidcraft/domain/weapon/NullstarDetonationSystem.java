@@ -131,18 +131,35 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         List<NullstarDetonation> done = new ArrayList<>();
         while (it.hasNext()) {
             NullstarDetonation d = it.next();
-            switch (d.phase) {
-                case PUNCH -> stepPunch(d, now);
-                case SPLASH -> stepSplash(d, now);
-                case CLOSING -> {
-                    if (now.tick() >= d.closeAtTick) {
-                        done.add(d);
+            try {
+                switch (d.phase) {
+                    case PUNCH -> stepPunch(d, now);
+                    case SPLASH -> stepSplash(d, now);
+                    case CLOSING -> {
+                        if (now.tick() >= d.closeAtTick) {
+                            done.add(d);
+                        }
                     }
+                }
+            } catch (RuntimeException fault) {
+                // Never throw into the P7 tick loop: count it and force this detonation closed.
+                countFault();
+                d.phase = NullstarDetonation.Phase.CLOSING;
+                d.closeAtTick = now.tick();
+                d.forced = true;
+                if (!done.contains(d)) {
+                    done.add(d);
                 }
             }
         }
         for (NullstarDetonation d : done) {
+            // Unanswered pulses: Ledger.close books in-flight as DISSIPATED_LATE (never silently dropped).
             guard(d.ledger::close);
+            if (d.forced) {
+                guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_REFUSED));
+            } else if (waves.isEmpty()) {
+                guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_UNLOADED));
+            }
             d.pending.clear();
             active.remove(d.causeRef());
             closed.put(d.key, d.ledger);
@@ -160,7 +177,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         return active.size();
     }
 
-    /** @return how many ledger mutations were refused as over-draws and counted */
+    /** @return how many ledger mutations or detonation steps faulted and were counted */
     public long ledgerFaults() {
         return ledgerFaults;
     }
@@ -199,6 +216,10 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         }
         EnergyAccount acct = committed.orElseThrow();
         guard(() -> d.ledger.settle(acct, p.volume()));
+        if (d.phase == NullstarDetonation.Phase.CLOSING && waves.isEmpty()) {
+            // Late leftover after the no-sink hand-off: book it with the remainder, never back to an orphan pool.
+            guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_UNLOADED));
+        }
         if (p.volume() && d.phase == NullstarDetonation.Phase.SPLASH) {
             long spent = (long) acct.incoming() - acct.leftoverExit();
             boolean low = spent * 1000L < (long) p.energy() * NullstarTuning.SPLASH_STALL_PERMILLE;
@@ -259,21 +280,26 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         if (energy <= 0) {
             return;
         }
-        boolean[] ok = {true};
-        guard(() -> d.ledger.submit(energy));
-        long sequence = damage.mintRequestSequence(ship);
-        DamageResult<?> result;
+        if (!guard(() -> d.ledger.submit(energy))) {
+            return; // ledger refused the spend: never send EU the books do not hold
+        }
+        DamageResult<?> result = null;
+        long sequence;
         try {
+            sequence = damage.mintRequestSequence(ship);
             DamageRequest request = new DamageRequest(
                     ship, frame, impact, origin, Optional.of(d.forward), energy, NEUTRAL_FREQUENCY_DECI_GHZ,
                     kind, DamageIngress.PRIMARY, radius, travel, d.causeRef(), sequence, d.provenance,
                     blastCentre);
             result = damage.submit(request);
         } catch (IllegalArgumentException invalid) {
-            result = null;
-            ok[0] = false;
+            guard(() -> d.ledger.refuse(energy));
+            return;
+        } catch (RuntimeException failed) {
+            guard(() -> d.ledger.refuse(energy));
+            throw failed; // tick() counts it and force-closes this detonation
         }
-        if (!ok[0] || !result.isAvailable()) {
+        if (result == null || !result.isAvailable()) {
             guard(() -> d.ledger.refuse(energy));
             return;
         }
@@ -307,13 +333,19 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         });
     }
 
-    private void guard(Runnable ledgerCall) {
+    private boolean guard(Runnable ledgerCall) {
         try {
             ledgerCall.run();
-        } catch (IllegalArgumentException refused) {
-            if (ledgerFaults < Long.MAX_VALUE) {
-                ledgerFaults++;
-            }
+            return true;
+        } catch (RuntimeException refused) {
+            countFault();
+            return false;
+        }
+    }
+
+    private void countFault() {
+        if (ledgerFaults < Long.MAX_VALUE) {
+            ledgerFaults++;
         }
     }
 

@@ -41,6 +41,8 @@ final class NullstarDetonation {
     int nextPulse;
     int splashPulses;
     int lowSpendStreak;
+    /** Set when a step faulted: the remainder is booked refused at close. */
+    boolean forced;
     long closeAtTick = Long.MIN_VALUE;
 
     NullstarDetonation(

@@ -45,11 +45,15 @@ class NullstarDetonationSystemTest {
         long seq;
         boolean gone;
         boolean refuseSubmit;
+        boolean throwOnMint;
 
         @Override public Optional<Long> boundFrameVersion(ShipHandle ship) {
             return gone ? Optional.empty() : Optional.of(1L);
         }
-        @Override public long mintRequestSequence(ShipHandle ship) { return ++seq; }
+        @Override public long mintRequestSequence(ShipHandle ship) {
+            if (throwOnMint) throw new IllegalStateException("boom");
+            return ++seq;
+        }
         @Override public DamageResult<?> submit(DamageRequest request) {
             if (refuseSubmit) {
                 return DamageResult.unavailable(DamageFaultCode.INVALID_HIT);
@@ -266,5 +270,54 @@ class NullstarDetonationSystemTest {
         sys.onOutcome("nullstar:projectile#999", 1, Optional.of(spentArmor(4000)));
         assertEquals(4_000, sys.ledger(KEY).orElseThrow().get(Bucket.ARMOR));
         assertEquals(NullstarTuning.of(CAPITAL).punchPulses(), 25);
+    }
+
+    @Test void lateOutcomeAfterHandOffWithoutWaveSinkIsBookedAndBalancedAtClose() {
+        sys = new NullstarDetonationSystem(engine, 16);
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        for (int i = 0; i < 25; i++) { engine.now = t(i).tick(); sys.tick(t(i)); }
+        // splash pulses go out unanswered; then the ship vanishes -> hand-off with no sink
+        for (int i = 25; i < 28; i++) { engine.now = t(i).tick(); sys.tick(t(i)); }
+        engine.gone = true;
+        sys.tick(t(28));
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(0, l.pool());
+        // late answers arrive after hand-off: full pass-through leftover
+        for (DamageRequest r : engine.requests) {
+            sys.onOutcome(r.causeRef(), r.sequence(), Optional.of(passThrough(r.energy())));
+        }
+        assertEquals(0, l.pool());
+        assertTrue(l.balanced());
+        for (int i = 29; i < 120; i++) sys.tick(t(i));
+        assertEquals(0, sys.activeDetonations());
+        assertEquals(0, l.pool());
+        assertEquals(0, l.inFlight());
+        assertEquals(250_000, l.get(Bucket.DISSIPATED_UNLOADED));
+        assertTrue(l.balanced());
+        assertEquals(0, sys.ledgerFaults());
+    }
+
+    @Test void runtimeFaultInStepIsCountedAndForceClosesWithoutThrowing() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+        engine.throwOnMint = true;
+        sys.tick(t(1)); // must not throw
+        assertTrue(sys.ledgerFaults() >= 1);
+        assertEquals(0, sys.activeDetonations());
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(0, l.pool());
+        assertEquals(0, l.inFlight());
+        assertTrue(l.balanced());
+        assertEquals(1, engine.requests.size());
+    }
+
+    @Test void refusedLedgerSubmitSendsNoDamageRequest() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        l.spendFromPool(Bucket.TERRAIN, 250_000); // drain the pool behind the system's back
+        sys.tick(t(0));
+        assertTrue(engine.requests.isEmpty());
+        assertEquals(1, sys.ledgerFaults());
+        assertTrue(l.balanced());
     }
 }
