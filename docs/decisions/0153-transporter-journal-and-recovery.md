@@ -65,4 +65,3 @@ A body is at most 64 KiB; `encode` refuses a larger one and the `Intent` record 
 a repeated passenger, so nothing that is written can be refused on reading. On reading, a short final frame or an
 all-zero tail is a cut-short write and is ignored; a bad length check, checksum, version, tag, ordinal or count makes
 the segment unreadable, and the store sets it aside as `.unreadable`.
-

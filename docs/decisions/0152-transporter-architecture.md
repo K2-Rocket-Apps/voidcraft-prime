@@ -108,4 +108,3 @@ Made while building the pure model, after its two reviews:
 - **The heat trip latches** as the tractor's does: tripped at 85% of capacity, it stays tripped until under 60%.
 - **Deferred to T11:** `InhibitorVolume`, listed in the plan's T1, has no consumer before T11's `InhibitorField`, so it
   is built there (AGENTS.md: no contract without a near-term consumer).
-
