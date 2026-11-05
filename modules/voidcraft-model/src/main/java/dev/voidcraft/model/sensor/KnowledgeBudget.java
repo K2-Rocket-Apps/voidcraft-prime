@@ -52,8 +52,12 @@ public record KnowledgeBudget(
      */
     public static final int CONTACT_BYTES = 248;
 
-    /** Worst-case wire cost of one {@link ScanTier#DEEP} contact, measured the same way. */
-    public static final int DEEP_CONTACT_BYTES = 1536;
+    /**
+     * Worst-case wire cost of one {@link ScanTier#DEEP} contact, measured the same way. 1600 since ADR-0152 Amendment
+     * 9's life-sign fields (a presence flag and six banded region counts) took a saturated deep Science contact to
+     * 1592.
+     */
+    public static final int DEEP_CONTACT_BYTES = 1600;
 
     /** S — Patrol: 24 KiB/s per observer, 5% of it here. */
     public static final KnowledgeBudget PATROL = new KnowledgeBudget(
