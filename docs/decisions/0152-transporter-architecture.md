@@ -417,3 +417,23 @@ What T4 builds, and what it changes from the plan:
   on another ship, the in-process `TransporterLumenIntegrationTest`, and a `lumenLiveEval` order. The in-process proof
   is `LumenTransporterToolsTest` (every tool submits its documented kind and payload, the refusals, no coordinates and
   no involuntary tool).
+
+## Amendment 11 (2026-11-05, phases T14 to T16, [#584](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/584) to [#586](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/586))
+
+- **T14, measured in process only.** `TransporterTickCostTest` times the transporter's own server work a tick (P3
+  demand, P6 step, P7 resolve, P8 commit; the power solve excluded) for eight LIGHT installations of two pads each on
+  one ship, 400 ticks idle and 400 with one transporting. In this cloud container (the session's own runner, Java 17,
+  not the reference server): idle p50 86 us and p95 220 us, busy p50 97 us and p95 339 us, the worst tick 7.7 ms (JIT
+  warm-up). Its guard fails a p95 over 2 ms. Also bounded by construction: the site catalog's 4,096 probes a tick
+  (`TransportSiteCatalogTest`), the hologram's per-frame scan and upload budgets (`PhysicalHologram`, the MSD's), and
+  at most two projections drawn a frame. **Not measured, and not claimed:** the reference server (now on SSD) under
+  `scripts/transporter-load-measure.sh` (not written), the owner's GPU frame times for the focused view and the
+  projection, and the renderer matrix (Sodium, Iris). Every budget the plan marks PROPOSED that this does not name
+  stays PROPOSED.
+- **T15, ship-to-station and space deployment, is not built.** It needs a landing on a place in the world rather than
+  on a ship (a world-space site catalog over a realized object's blocks, an open-space check against world blocks,
+  the sealed-suit rule, and a transport destination as a realization cause); none of those ports exists yet. No
+  transport can land anywhere but on a ship's pad or site.
+- **T16, the production gate, is not met.** The in-process suites for every phase run in `./gradlew build`; none of the
+  live smokes the phases name (`scripts/transporter-*-smoke.sh`) exists or has run, no real-client capture has been
+  taken, and the contracts are not frozen. `docs/transporters.md`, `AGENTS.md` and the README carry what is built.
