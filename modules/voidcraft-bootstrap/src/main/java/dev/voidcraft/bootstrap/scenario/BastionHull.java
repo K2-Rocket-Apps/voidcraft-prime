@@ -266,8 +266,8 @@ public final class BastionHull {
     }
 
     /**
-     * The transporter room (D4): eleven by eleven, walled, with the through-corridor's lane along its centreline and its
-     * four-pad transporter on the port side (ADR-0157, plan section 18.3).
+     * The transporter room (D4): eleven by eleven, walled, with the through-corridor's lane along its centreline and
+     * its four-pad transporter on the port side (ADR-0157, plan section 18.3).
      */
     public static final BlockRegion TRANSPORTER_ROOM = BlockRegion.between(new BlockCell(-5, 15, -30),
             new BlockCell(5, 18, -20));

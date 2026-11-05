@@ -37,7 +37,8 @@ public final class HarnessTransporters {
      * @return the handler
      */
     public static dev.voidcraft.domain.station.TransportWindowHandler windowHandler(
-            dev.voidcraft.domain.shield.ShieldPowerSystem shields, dev.voidcraft.domain.shield.ShieldRaiseGate raiseGate,
+            dev.voidcraft.domain.shield.ShieldPowerSystem shields,
+            dev.voidcraft.domain.shield.ShieldRaiseGate raiseGate,
             dev.voidcraft.domain.ship.ShipDirectory directory) {
         return new dev.voidcraft.domain.station.TransportWindowHandler(new dev.voidcraft.domain.transporter
                 .TransportWindows(shields, raiseGate, directory,

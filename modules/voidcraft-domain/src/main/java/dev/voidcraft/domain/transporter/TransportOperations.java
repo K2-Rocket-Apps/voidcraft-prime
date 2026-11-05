@@ -275,7 +275,8 @@ public final class TransportOperations {
             return refuse(control, TransportFaultCode.STALE_OPERATION);
         }
         if (!sameShip) {
-            if (ports.directory().isEmpty() || !ports.directory().orElseThrow().resolve(destinationShip).isAvailable()) {
+            if (ports.directory().isEmpty()
+                    || !ports.directory().orElseThrow().resolve(destinationShip).isAvailable()) {
                 return refuse(control, TransportFaultCode.TARGET_NOT_READY);
             }
             if (!ports.affiliation().friendly(ship.ship(), destinationShip)) {
@@ -870,8 +871,10 @@ public final class TransportOperations {
             }
             ModelPoint to = slot(leg.destination());
             WorldPoint feet = live.toWorld(to);
-            WorldVector velocity = motion.isAvailable() ? deckVelocity(motion.orElseThrow().linearVelocityMetresPerSecond(),
-                    motion.orElseThrow().angularVelocityRadiansPerSecond(), live, feet) : new WorldVector(0, 0, 0);
+            WorldVector velocity = motion.isAvailable()
+                    ? deckVelocity(motion.orElseThrow().linearVelocityMetresPerSecond(),
+                            motion.orElseThrow().angularVelocityRadiansPerSecond(), live, feet)
+                    : new WorldVector(0, 0, 0);
             moves.add(new ActorMove(leg.actor(), new TransportAnchor.Ship(ship.ship(), where.orElseThrow().feet()),
                     new TransportAnchor.Ship(control.destinationShip, to), feet, velocity, live.dimension(),
                     leg.yaw()));

@@ -785,8 +785,8 @@ final class ScenarioHarness {
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFields));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFields).forEach(stationBus::register);
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transporters).forEach(stationBus::register);
-        stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(shieldPower, hullFields,
-                world.directory()));
+        stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(shieldPower,
+                hullFields, world.directory()));
         fireResults = new dev.voidcraft.domain.firecontrol.FireResultLedger(
                 registry, dev.voidcraft.domain.firecontrol.SeatContacts.of(knowledge, targetDesignations),
                 (ship, mount) -> allocation.last(ship)

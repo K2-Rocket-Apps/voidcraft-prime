@@ -9,7 +9,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The live crash-recovery rig's pause (plan section 19.6): with {@code -Dvoidcraft.devCommands=true} and
- * {@code -Dvoidcraft.transporter.faultPause=<point>}, the server logs {@code TRANSPORTER_FAULT_POINT <point>} and sleeps
+ * {@code -Dvoidcraft.transporter.faultPause=<point>}, the server logs {@code TRANSPORTER_FAULT_POINT <point>} and
+ * sleeps
  * five seconds when an operation reaches that point, so {@code scripts/transporter-crash-recovery-smoke.sh} can kill it
  * there. Without both properties nothing is installed.
  */

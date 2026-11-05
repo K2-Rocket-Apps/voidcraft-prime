@@ -155,8 +155,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     }
 
     /**
-     * The ships a console may target, in turn: her own, then every friendly ship in her dimension with a pad, within the
-     * core's reach of her, in key order.
+     * The ships a console may target, in turn: her own, then every friendly ship in her dimension with a pad, within
+     * the core's reach of her, in key order.
      *
      * @param ship the console's ship
      * @param installation the installation it is bound to

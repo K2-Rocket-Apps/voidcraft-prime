@@ -14,8 +14,8 @@ import java.util.Objects;
 
 /**
  * Opens and closes transport windows (ADR-0156, plan section 12.3) on the real shields: a window stands one region down
- * through {@link ShieldPowerSystem#setRegionEnabled}, and at its closing tick raises it again, unless ADR-0148's stealth
- * field holds the raise (its recovery raises the shields itself). A window never outlives 200 ticks.
+ * through {@link ShieldPowerSystem#setRegionEnabled}, and at its closing tick raises it again, unless ADR-0148's
+ * stealth field holds the raise (its recovery raises the shields itself). A window never outlives 200 ticks.
  */
 @CalledOn(ThreadRole.GAME)
 public final class TransportWindows {

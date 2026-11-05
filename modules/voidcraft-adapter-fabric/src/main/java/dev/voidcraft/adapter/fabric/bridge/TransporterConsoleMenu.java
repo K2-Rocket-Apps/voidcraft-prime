@@ -11,8 +11,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * The Transporter Operations console's menu (ADR-0152). Its keys (source and destination pad, lock, energize,
  * energize self, abort, standby) are menu buttons decided by the station pipeline under the session this menu holds
- * open; the installation's view travels {@code voidcraft:transporter_view} to the seat. Closing it releases the seat, as
- * every console's menu does; an operation in flight carries on, because it is the installation's.
+ * open; the installation's view travels {@code voidcraft:transporter_view} to the seat. Closing it releases the
+ * seat, as every console's menu does; an operation in flight carries on, because it is the installation's.
  */
 public final class TransporterConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 

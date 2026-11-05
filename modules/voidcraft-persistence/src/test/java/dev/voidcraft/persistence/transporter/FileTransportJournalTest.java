@@ -59,7 +59,8 @@ class FileTransportJournalTest {
         }
         try (FileTransportJournal journal = FileTransportJournal.open(directory, 0)) {
             assertEquals(first + 1, journal.serverEpoch());
-            assertTrue(journal.recoveryLines().isEmpty(), "a settled journal needs nothing: " + journal.recoveryLines());
+            assertTrue(journal.recoveryLines().isEmpty(),
+                    "a settled journal needs nothing: " + journal.recoveryLines());
         }
     }
 
