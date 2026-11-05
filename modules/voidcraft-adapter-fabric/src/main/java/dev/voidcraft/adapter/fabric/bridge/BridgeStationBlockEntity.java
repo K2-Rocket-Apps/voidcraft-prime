@@ -313,8 +313,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * #BUTTON_TACTICAL_OVERCHARGE_BASE} already chose.
      */
     public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
-    /** The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). */
-    public static final int BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY = 135;
+    /**
+     * The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). Below the main viewer's ids, as
+     * every role's id is, and within a signed byte, which is all vanilla's button packet carries.
+     */
+    public static final int BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY = 45;
 
     /** Discrete Helm maneuver presets, button ids 10..18 (see {@link #handleButton}). */
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;

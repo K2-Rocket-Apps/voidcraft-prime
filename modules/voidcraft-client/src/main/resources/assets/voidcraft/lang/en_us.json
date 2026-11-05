@@ -2809,6 +2809,7 @@
   "key.voidcraft.communicator_recall": "Communicator: recall",
   "voidcraft.plot.fact_present.life_signs_present": "life signs",
   "voidcraft.plot.fact.life_sign_regions": "life signs %s",
+  "voidcraft.plot.fact.personnel_tracks": "tracks %s",
   "voidcraft.transporter.marker.inhibited": "inhibited",
   "voidcraft.transporter.marker.forbidden": "forbidden to boarders",
   "voidcraft.ship_alert.intruder_alert": "INTRUDER ALERT",

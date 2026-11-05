@@ -542,7 +542,7 @@ level-4 pattern lock. Its decisions are implemented as approved; what is chosen 
   no inhibitor over them, every region crossed between the core and them down, and a destination. An attempt that gets
   past the immunity check counts toward the rate and makes the person immune for 60 s whether or not it goes on.
 - **The Captain's authorization.** `command.authorize_involuntary` (`InvoluntaryAuthorizationPayload`) is the COMMAND
-  domain's first command: the Captain's console has an AUTHORIZE INVOLUNTARY TRANSPORT key (button 135) and the server
+  domain's first command: the Captain's console has an AUTHORIZE INVOLUNTARY TRANSPORT key (button 45) and the server
   says on the action bar that it applied. `CaptainAuthorizations` holds it for 1,200 ticks.
 - **Destinations.** A brig receiver of the installation that is in service, served, holding nobody and has two clear
   cells above it (`BRIG_UNAVAILABLE` otherwise), the region crossed out of the person's ship and into her own down. Or
