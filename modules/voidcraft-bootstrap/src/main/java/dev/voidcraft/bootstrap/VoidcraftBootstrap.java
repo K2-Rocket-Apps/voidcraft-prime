@@ -504,6 +504,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    /** ADR-0152 Amendment 5: each transport's authoritative moments, sent to the players near it. */
+    private volatile dev.voidcraft.application.transporter.TransportCycleBroadcaster transportCycles;
     private volatile dev.voidcraft.persistence.transporter.FileTransportJournal transportJournal;
     private volatile dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooks;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
@@ -1311,6 +1313,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 journalPort, Optional.of(new dev.voidcraft.domain.transporter.ShieldPathEvaluator(
                                         shields.fieldLookup(), ships.state(), windowLedger, affiliation)),
                                 affiliation));
+        dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
+                new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
+                        (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
+                                .TransporterNetworking.sendCycle(server, dimension, anchors, radius, event.encode()));
+        operations.useCycleListener(cycles);
+        transportCycles = cycles;
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource(ships.directory(), operations,
                         transportPassengers));
@@ -3116,6 +3124,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             for (var ship : active.ships().directory().activeShips()) {
                 committingTransports.commit(ship, active.ships().tick().tick());
             }
+            dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles = transportCycles;
+            if (cycles != null) {
+                // After P8's moves: every running transport's anchors again, read from this tick's frames.
+                cycles.tick(active.ships().tick().tick());
+            }
         }
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
@@ -3273,6 +3286,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporters = null;
             transporterLooks = null;
             transportOperations = null;
+            transportCycles = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
@@ -3491,6 +3505,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporters = null;
             transporterLooks = null;
             transportOperations = null;
+            transportCycles = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;

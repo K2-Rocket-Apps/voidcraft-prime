@@ -805,7 +805,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   emitter and pattern buffer (two classes) are built (T2, #572); `TransporterSystem` binds and powers them and
   `/voidcraftdev inspect transporter <ship>` prints every installation. Their models are generated:
   `python3 scripts/render-transporter-blocks.py` then `python3 scripts/asset_pipeline.py export`
-  (`checkTransporterBlocks` checks them).
+  (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the nine cues;
+  every transport's look and sound follows `voidcraft:transporter_cycle` events (ADR-0152 Amendment 5).
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

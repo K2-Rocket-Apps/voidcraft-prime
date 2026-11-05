@@ -91,6 +91,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.

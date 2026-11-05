@@ -209,3 +209,30 @@ What T4 builds, and what it changes from the plan:
   `scripts/transporter-ship-to-ship-smoke.sh` and `scripts/transporter-moving-ship-smoke.sh`. The in-process proof is
   `TransporterShipToShipIntegrationTest` (100 m/s with a turning target, groups, every refusal, a shield raised into the
   path, a window that is no hole for a hostile pair).
+
+## Amendment 5 (2026-11-05, phase T5, [#575](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/575))
+
+- **Cycle events, server to client.** `TransportOperations` tells a `TransportCycleListener` (domain) the three
+  authoritative moments: started (ENERGIZE accepted, with every leg as ship-local slots), committed (P8 of the commit
+  tick, with who moved) and ended (completed or not). `TransportCycleBroadcaster` (application) turns them into
+  `TransportCycleEvent`s (model, version 1, at most 16 legs and 1,024 bytes): START, UPDATE every 2 ticks re-read from
+  the ships' frames after P8, COMMIT, COMPLETE or ABORT, with the sequence tick and each leg's world-space ends. They
+  go on `voidcraft:transporter_cycle` to players in the same dimension within 64 m of an end. An operation nothing ended
+  is dropped after 400 ticks.
+- **The client decides nothing.** `TransportEffectTimeline` (client, pure) maps a sequence tick and the server's
+  COMMIT/end flags to the source and destination column strengths, the two-tick hide (31 to 32), the first-person
+  vignette, the flash (at most 3 ticks, none with reduced flashes) and the cues; no cue for a moment the server has not
+  reported (materialize and complete need COMMIT). `TransportEffects` (adapter-fabric-client) re-anchors the local
+  clock to the server's sequence tick when they differ by more than 3, draws the columns after the translucent pass,
+  spawns vanilla `END_ROD` and `ELECTRIC_SPARK` particles, plays the cues at the pads, and draws the vignette and flash
+  for the passenger only. `EntityRenderDispatcherTransportMixin` hides a named passenger in the hide window.
+  `TransportConsoleCues` plays the console's own cues (open, selection, lock, cancel before energize).
+- **Sounds.** Nine cues synthesised by `scripts/render-transporter-sounds.py` (reusing `render-combat-sounds.py`'s
+  filters and encoder) as `CombatCue.TRANSPORTER_*`, each under plan section 15.1's ceiling; the client's total sound
+  budget rises to 320 KiB.
+- **Deferred, and not claimed:** the shader dissolve (the hide is its fallback); block-entity animation of pads,
+  emitters and cores; the charge, core-hum and sensor-scan loops; new particle types; the interference and
+  equipment-failure cues; a transporter page in the settings; and the real-client capture
+  (`verification/transporter-cinematic/`). The in-process proof is `TransportCycleBroadcasterTest`,
+  `TransportEffectTimelineTest`, `TransportConsoleCuesTest`, `TransportCycleEventTest` and the cycle assertions in
+  `TransporterSameShipIntegrationTest`.

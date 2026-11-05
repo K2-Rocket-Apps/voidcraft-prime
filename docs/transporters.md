@@ -13,7 +13,7 @@ merged; each section says which phase that is. The design is the
 | T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
 | T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4) | built; live smokes and Tactical window key outstanding |
-| T5 | #575 | Cinematic animation and sound (M1) | not started |
+| T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5; shader dissolve and block animations deferred) | built; real-client capture outstanding |
 | T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
 | T9–T13 | #579–#583 | Recall, sensing, boarding, involuntary transport, Lumen | not started |
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
@@ -62,6 +62,32 @@ goes together, one to a pad, landing on the target's pads in turn; a group, or a
 pattern buffer. A raised shield face the beam would cross blocks it: yours on the way out, theirs on the way in, or a
 third ship's in between. Tactical can open a **transport window**, one face stood down for up to 10 seconds: a real
 hole for fire, but still closed to anyone's transport but a friend's.
+
+## What a transport looks and sounds like (T5)
+
+Everything you see and hear follows what the server decided, sent on `voidcraft:transporter_cycle` to every player
+within 64 m of either pad: START when ENERGIZE is accepted, an UPDATE every 2 ticks (so a player arriving late, or a
+lagging client, picks the sequence up at the right tick), COMMIT the tick the passenger moves, then COMPLETE or ABORT.
+A light column rises on the source pad and fades as you go; a fainter one waits on the destination and brightens when
+you arrive, and both follow their decks if the ships move. The passenger is not drawn for the two ticks either side of
+the move. In first person the passenger sees a shimmer close in at the edges and a short white flash at the transfer
+(at most 150 ms). **Reduce motion** removes the shimmer and thins the particles; **reduce flashes** removes the flash.
+
+| Cue | Heard |
+|---|---|
+| `transporter_console_activate` | the console opens |
+| `transporter_target_select` | a pad or ship is chosen |
+| `transporter_lock_acquired` | the lock holds |
+| `transporter_energize` | ENERGIZE is accepted |
+| `transporter_dematerialize` | the column takes the passenger (tick 16) |
+| `transporter_transfer` | the move (tick 32) |
+| `transporter_materialize` | the arrival (tick 33) |
+| `transporter_complete` | the column settles (tick 50) |
+| `transporter_abort` | a cancel before the move |
+
+Not yet: the shader dissolve over the passenger's body, animated pads, emitters and cores, the charge, core-hum and
+sensor-scan loops, the interference and equipment-failure cues, and a settings page of their own (ADR-0152
+Amendment 5).
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

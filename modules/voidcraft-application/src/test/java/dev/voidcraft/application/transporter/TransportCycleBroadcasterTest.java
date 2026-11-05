@@ -1,0 +1,149 @@
+package dev.voidcraft.application.transporter;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.transporter.TransportCycleListener;
+import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.fault.ShipFault;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.transporter.TransportCycleEvent;
+import dev.voidcraft.model.transporter.TransportOperationId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class TransportCycleBroadcasterTest {
+
+    private static final DimensionKey SPACE = new DimensionKey("voidcraft", "space");
+    private static final ShipKey HOME = new ShipKey(1);
+    private static final ShipKey AWAY = new ShipKey(2);
+    private static final UUID CREW = new UUID(7, 7);
+
+    private final Map<ShipKey, WorldPoint> positions = new HashMap<>();
+    private final List<Sent> sent = new ArrayList<>();
+    private final TransportCycleBroadcaster broadcaster = new TransportCycleBroadcaster(new Directory(), new State(),
+            (dimension, anchors, radius, event) -> sent.add(new Sent(dimension, anchors, radius, event)));
+    private final TransportOperationId operation = new TransportOperationId(new UUID(1, 2), 3);
+
+    @Test
+    void aWholeCycleIsSentAtItsAuthoritativeMomentsAndFollowsAMovingDeck() {
+        positions.put(HOME, new WorldPoint(100, 64, 0));
+        positions.put(AWAY, new WorldPoint(140, 64, 0));
+        List<TransportCycleListener.Leg> legs = List.of(new TransportCycleListener.Leg(CREW, HOME,
+                new ModelPoint(10.5, 5, 10.5), AWAY, new ModelPoint(12.5, 3, 8.5)));
+
+        broadcaster.started(operation, legs, 1_000);
+        assertEquals(1, sent.size());
+        Sent start = sent.get(0);
+        assertEquals(TransportCycleEvent.Kind.START, start.event().kind());
+        assertEquals(SPACE, start.dimension());
+        assertEquals(0, start.event().sequenceTick());
+        assertEquals(TransportCycleBroadcaster.AUDIENCE_METRES, start.radius());
+        assertEquals(new WorldPoint(102.5, 61, 2.5), start.event().legs().get(0).from());
+        assertEquals(new WorldPoint(144.5, 59, 0.5), start.event().legs().get(0).to());
+        assertEquals(List.of(start.event().legs().get(0).from(), start.event().legs().get(0).to()), start.anchors());
+
+        broadcaster.tick(1_001);
+        assertEquals(1, sent.size(), "odd ticks send nothing");
+        positions.put(AWAY, new WorldPoint(150, 64, 0));
+        broadcaster.tick(1_002);
+        assertEquals(2, sent.size());
+        Sent update = sent.get(1);
+        assertEquals(TransportCycleEvent.Kind.UPDATE, update.event().kind());
+        assertEquals(2, update.event().sequenceTick());
+        assertEquals(new WorldPoint(154.5, 59, 0.5), update.event().legs().get(0).to(),
+                "the destination follows the moving deck");
+
+        broadcaster.committed(operation, List.of(CREW), 1_032);
+        assertEquals(TransportCycleEvent.Kind.COMMIT, sent.get(2).event().kind());
+        assertEquals(32, sent.get(2).event().sequenceTick());
+        broadcaster.ended(operation, true, 1_050);
+        assertEquals(TransportCycleEvent.Kind.COMPLETE, sent.get(3).event().kind());
+        assertEquals(0, broadcaster.activeCount());
+        broadcaster.tick(1_052);
+        assertEquals(4, sent.size(), "an ended operation is not sent again");
+    }
+
+    @Test
+    void anOperationEndedWithoutAMoveIsAnAbort() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10);
+        broadcaster.ended(operation, false, 20);
+        assertEquals(TransportCycleEvent.Kind.ABORT, sent.get(sent.size() - 1).event().kind());
+        assertEquals(10, sent.get(sent.size() - 1).event().sequenceTick());
+    }
+
+    @Test
+    void aLegWhoseShipCannotBeReadIsLeftOutAndNothingIsSentWithoutOne() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                AWAY, new ModelPoint(8, 5, 12))), 10);
+        assertTrue(sent.isEmpty(), "no leg could be placed, so no event: " + sent);
+        assertEquals(1, broadcaster.activeCount(), "it is still followed, in case the ship comes back");
+    }
+
+    @Test
+    void anOperationNothingEndedIsDroppedOnceStale() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10);
+        broadcaster.tick(10 + TransportCycleBroadcaster.STALE_TICKS + 1);
+        assertEquals(0, broadcaster.activeCount());
+    }
+
+    private record Sent(DimensionKey dimension, List<WorldPoint> anchors, double radius, TransportCycleEvent event) {
+    }
+
+    private ShipHandle handle(ShipKey ship) {
+        return new ShipHandle(ship, ShipEpoch.INITIAL);
+    }
+
+    private final class Directory implements ShipDirectory {
+        @Override
+        public ShipResult<ShipHandle> resolve(ShipKey ship) {
+            return positions.containsKey(ship) ? ShipResult.of(handle(ship))
+                    : ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN));
+        }
+
+        @Override
+        public ShipResult<ShipLifecycleState> stateOf(ShipKey ship) {
+            return ShipResult.of(ShipLifecycleState.ACTIVE);
+        }
+
+        @Override
+        public Set<ShipHandle> activeShips() {
+            return Set.of();
+        }
+    }
+
+    private final class State implements ShipStatePort {
+        @Override
+        public ShipResult<ShipFrame> frameOf(ShipHandle ship) {
+            return ShipResult.of(new ShipFrame(SPACE, new ModelPoint(8, 8, 8), positions.get(ship.ship()),
+                    Rotation.IDENTITY, 1.0));
+        }
+
+        @Override
+        public ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_UNKNOWN));
+        }
+    }
+}

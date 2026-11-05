@@ -144,17 +144,17 @@ public record CombatCueProfile(
             case PHASER_LOW_ENERGY -> new CombatCueProfile(0.5, 1.0, 7, 1, 1);
             // Armory dock 0.50 s at pitch 0.9 -> 12 ticks.
             case ARMORY_DOCK -> new CombatCueProfile(0.7, 0.9, 12, 1, 2);
-            // ADR-0152's transporter cues: each file's length at pitch 1.0, rounded up a tick; a Bastion group beams
-            // four at once, so they admit four a tick.
-            case TRANSPORTER_CONSOLE_ACTIVATE -> new CombatCueProfile(0.6, 1.0, 7, 4, 8);
-            case TRANSPORTER_TARGET_SELECT -> new CombatCueProfile(0.5, 1.0, 5, 4, 8);
-            case TRANSPORTER_LOCK_ACQUIRED -> new CombatCueProfile(0.7, 1.0, 11, 4, 8);
-            case TRANSPORTER_ENERGIZE -> new CombatCueProfile(0.9, 1.0, 17, 4, 8);
-            case TRANSPORTER_DEMATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 8);
-            case TRANSPORTER_TRANSFER -> new CombatCueProfile(0.9, 1.0, 9, 4, 8);
-            case TRANSPORTER_MATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 8);
-            case TRANSPORTER_COMPLETE -> new CombatCueProfile(0.7, 1.0, 11, 4, 8);
-            case TRANSPORTER_ABORT -> new CombatCueProfile(0.8, 1.0, 15, 4, 8);
+            // ADR-0152's transporter cues: each file's length at pitch 1.0, rounded up a tick. The console's own three
+            // are heard only by its seat; the pad cues admit four, because a Bastion group beams four at once.
+            case TRANSPORTER_CONSOLE_ACTIVATE -> new CombatCueProfile(0.6, 1.0, 7, 1, 2);
+            case TRANSPORTER_TARGET_SELECT -> new CombatCueProfile(0.5, 1.0, 5, 1, 2);
+            case TRANSPORTER_LOCK_ACQUIRED -> new CombatCueProfile(0.7, 1.0, 11, 1, 2);
+            case TRANSPORTER_ENERGIZE -> new CombatCueProfile(0.9, 1.0, 17, 4, 4);
+            case TRANSPORTER_DEMATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_TRANSFER -> new CombatCueProfile(0.9, 1.0, 9, 4, 4);
+            case TRANSPORTER_MATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_COMPLETE -> new CombatCueProfile(0.7, 1.0, 11, 4, 4);
+            case TRANSPORTER_ABORT -> new CombatCueProfile(0.8, 1.0, 15, 4, 4);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

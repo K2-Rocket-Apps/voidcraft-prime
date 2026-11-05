@@ -76,6 +76,9 @@ class TransporterSameShipIntegrationTest {
     private final Map<UUID, Integer> moved = new HashMap<>();
     private final List<TransportJournalEntry> journal = new ArrayList<>();
     private final Set<TransportOperationId> durable = new HashSet<>();
+    /** What the presentation was told, in order: "started", "committed" and "ended" with their ticks. */
+    private final List<String> cycle = new ArrayList<>();
+    private final List<Long> cycleTicks = new ArrayList<>();
     private boolean journalWorks = true;
     private long nextPlan = 2_500L;
 
@@ -105,6 +108,25 @@ class TransporterSameShipIntegrationTest {
                     feet.put(move.actor(), ((TransportAnchor.Ship) move.to()).feet());
                     moved.merge(move.actor(), 1, Integer::sum);
                 }, new Journal()));
+        operations.useCycleListener(new dev.voidcraft.domain.transporter.TransportCycleListener() {
+            @Override
+            public void started(TransportOperationId operation, List<Leg> legs, long tick) {
+                cycle.add("started " + legs.size());
+                cycleTicks.add(tick);
+            }
+
+            @Override
+            public void committed(TransportOperationId operation, List<UUID> movedActors, long tick) {
+                cycle.add("committed " + movedActors.size());
+                cycleTicks.add(tick);
+            }
+
+            @Override
+            public void ended(TransportOperationId operation, boolean completed, long tick) {
+                cycle.add("ended " + completed);
+                cycleTicks.add(tick);
+            }
+        });
         world.suspend(ship);
         world.reload(ship);
         drainDiscovery();
@@ -138,6 +160,9 @@ class TransporterSameShipIntegrationTest {
         assertTrue(view().cooldownTicks() > 0, "the installation cools down");
         assertTrue(operations.installations().installationOf(ship, core()).orElseThrow().heat() > 0, "and heats");
         assertEquals(1, view().transports());
+        assertEquals(List.of("started 1", "committed 1", "ended true"), cycle,
+                "the presentation hears the start, the move and the end, once each");
+        assertEquals(32L, cycleTicks.get(1) - cycleTicks.get(0), "the move is told at the sequence's tick 32");
     }
 
     @Test
@@ -200,6 +225,7 @@ class TransporterSameShipIntegrationTest {
         assertEquals(Optional.empty(), operations.abort(handle(), core(), now()));
         assertEquals(TransportJournalEntry.Outcome.CANCELLED, lastSettlement());
         assertTrue(moved.isEmpty());
+        assertEquals(List.of("started 1", "ended false"), cycle, "a cancel is told as an end with nobody moved");
     }
 
     @Test

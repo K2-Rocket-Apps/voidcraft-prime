@@ -1,12 +1,17 @@
 package dev.voidcraft.adapter.fabric.client.transporter;
 
 import dev.voidcraft.adapter.fabric.bridge.TransporterConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.menu.AuditedScreen;
 import dev.voidcraft.adapter.fabric.client.menu.UiText;
 import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.menu.Box;
+import dev.voidcraft.client.transporter.TransportConsoleCues;
+import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.transporter.TransportStage;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
@@ -42,6 +47,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private Box sequenceCard;
     private UiText text;
     private long drawnView = -1;
+    private boolean announced;
+    private Optional<TransporterConsoleView> heard = Optional.empty();
 
     /**
      * @param menu the console's menu
@@ -94,6 +101,20 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         key(3, lower, keyWidth, "screen.voidcraft.transporter.standby", TransporterConsoles.BUTTON_STANDBY, standby,
                 GREY);
         drawnView = TransporterClient.received();
+        if (!announced) {
+            announced = true;
+            cue(CombatCue.TRANSPORTER_CONSOLE_ACTIVATE);
+        }
+    }
+
+    /** Plays one of the console's own cues to its seat. */
+    private void cue(CombatCue cue) {
+        if (minecraft != null && minecraft.level != null && minecraft.player != null) {
+            var level = minecraft.level;
+            var player = minecraft.player;
+            CombatAudio.personal(cue, 1.0, 1.0f, AccessibilityHolder.get()).ifPresent(play -> CombatAudioClient
+                    .play(level, play, player.getX(), player.getEyeY(), player.getZ()));
+        }
     }
 
     private void key(int column, int y, int w, String label, int button, boolean selected, int accent) {
@@ -114,6 +135,13 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     protected void containerTick() {
         super.containerTick();
         if (TransporterClient.received() != drawnView) {
+            Optional<TransporterConsoleView> now = TransporterClient.view();
+            if (now.isPresent()) {
+                for (CombatCue cue : TransportConsoleCues.between(heard, now.get())) {
+                    cue(cue);
+                }
+                heard = now;
+            }
             rebuildWidgets();
         }
     }
