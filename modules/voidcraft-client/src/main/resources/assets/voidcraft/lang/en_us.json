@@ -2777,6 +2777,7 @@
   "voidcraft.transporter.communicator.refused": "%s",
   "voidcraft.plot.fact_present.life_signs_present": "life signs",
   "voidcraft.plot.fact.life_sign_regions": "life signs %s",
+  "voidcraft.plot.fact.personnel_tracks": "tracks %s",
   "voidcraft.transporter.marker.inhibited": "inhibited",
   "voidcraft.ship_alert.intruder_alert": "INTRUDER ALERT",
   "voidcraft.ship_alert.hostile_transporter_lock": "HOSTILE TRANSPORTER LOCK",
