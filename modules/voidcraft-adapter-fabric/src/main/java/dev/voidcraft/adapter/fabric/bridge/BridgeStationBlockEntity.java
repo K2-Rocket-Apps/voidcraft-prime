@@ -382,6 +382,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * limit ("too many commands") and every phaser was aimed at the lock whether it bore or not.
      */
     public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
+    /**
+     * NULLSTAR, button id 40 (ADR-0151): launch every Nullstar launcher on the ship, and nothing else. It is
+     * the only console key that launches a Nullstar; FIRE ALL (104), the Banks page and ENGAGE ALL (108)
+     * leave Nullstar mounts out, since they belong to no bank ({@link TacticalFirePresets#nullstarLaunch}).
+     */
+    public static final int BUTTON_TACTICAL_NULLSTAR_LAUNCH = 40;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -1790,6 +1796,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                                 ? TacticalFirePresets.weaponFire(source, ship, 1)
                                 : TacticalFirePresets.launch(source, session, ship, role, 1));
             }
+            case BUTTON_TACTICAL_NULLSTAR_LAUNCH -> {
+                Optional<CommandAcknowledgement> last = Optional.empty();
+                for (TacticalFirePresets.Press press : TacticalFirePresets.nullstarLaunch(source, ship)) {
+                    Optional<CommandAcknowledgement> ack =
+                            firePress(gateway, session, handle, ship, now, player, serverLevel, press);
+                    last = ack.isPresent() ? ack : last;
+                }
+                return last;
+            }
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
                 Optional<Long> token = source.nextDesignationToken(session, ship, role);
                 if (token.isEmpty()) {
@@ -1959,6 +1974,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (press instanceof TacticalFirePresets.Refused refused) {
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
             FireMount mount = refused.reason().equals(TacticalFirePresets.NO_WEAPON_MOUNT)
+                    || refused.reason().equals(TacticalFirePresets.NO_NULLSTAR_MOUNT)
                     ? FireMount.WEAPON
                     : FireMount.LAUNCHER;
             FireRefusal reason = refused.reason().equals(TacticalFirePresets.NO_DESIGNATION)

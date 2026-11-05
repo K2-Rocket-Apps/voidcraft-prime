@@ -658,6 +658,8 @@
   "voidcraft.tactical.banks.torpedo_salvo.nothing": "No tube bearing on the target is ready",
   "voidcraft.tactical.banks.pd_auto_all": "PD AUTO",
   "voidcraft.tactical.banks.pd_off_all": "PD OFF",
+  "voidcraft.tactical.banks.nullstar": "NULLSTAR",
+  "voidcraft.tactical.banks.nullstar.tooltip": "Launch the Nullstar warhead at the locked target. The only key that launches it: FIRE ALL and ENGAGE ALL never do",
   "voidcraft.tactical.banks.point_defense.all": "Set every point-defense mount on the ship to this mode",
   "voidcraft.tactical.banks.point_defense.none": "This hull has no point defense",
   "voidcraft.tactical.banks.mount.weapon": "%s W%s %s",

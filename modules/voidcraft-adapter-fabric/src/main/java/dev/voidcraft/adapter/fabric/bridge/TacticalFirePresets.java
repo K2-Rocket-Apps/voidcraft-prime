@@ -34,6 +34,8 @@ public final class TacticalFirePresets {
 
     /** The ship has no weapon mount for the fire key to fire. */
     public static final String NO_WEAPON_MOUNT = "NO_WEAPON_MOUNT";
+    /** The NULLSTAR key's refusal: the ship carries no Nullstar launcher. */
+    public static final String NO_NULLSTAR_MOUNT = "NO_NULLSTAR_MOUNT";
     /** The ship has no launcher mount for the launch key to launch from. */
     public static final String NO_LAUNCHER_MOUNT = "NO_LAUNCHER_MOUNT";
     /** The seat has designated nothing it can still see, so a guided round has nothing to follow. */
@@ -104,6 +106,30 @@ public final class TacticalFirePresets {
                 StationCommandKinds.WEAPON_REQUEST_FIRE,
                 new CommandTarget.OnComponent(new ComponentKey(mount.orElseThrow())),
                 new CommandPayload.WeaponFireRequestPayload(forward.orElseThrow()));
+    }
+
+    /**
+     * The NULLSTAR key (ADR-0151): one fire request for each Nullstar launcher on the ship, each aimed
+     * along its own forward, in weapon-slot order. It is the only console key that launches a Nullstar:
+     * Nullstar mounts belong to no bank, so FIRE ALL, the bank keys and ENGAGE ALL never name one. The
+     * weapon system still decides every launch: its EU charge and cooldown, one round in flight per
+     * launcher, the ship's lock for guidance, and a clear line out of its own hull.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @return one envelope body per mount, or a single named refusal when the ship carries none
+     */
+    public static java.util.List<Press> nullstarLaunch(BridgeStatusSource source, ShipKey ship) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        java.util.List<Press> presses = new java.util.ArrayList<>();
+        for (long mount : source.nullstarMountComponentKeys(ship)) {
+            source.mountForward(ship, mount).ifPresent(forward -> presses.add(new Submit(
+                    StationCommandKinds.WEAPON_REQUEST_FIRE,
+                    new CommandTarget.OnComponent(new ComponentKey(mount)),
+                    new CommandPayload.WeaponFireRequestPayload(forward))));
+        }
+        return presses.isEmpty() ? java.util.List.of(new Refused(NO_NULLSTAR_MOUNT)) : java.util.List.copyOf(presses);
     }
 
     /**
