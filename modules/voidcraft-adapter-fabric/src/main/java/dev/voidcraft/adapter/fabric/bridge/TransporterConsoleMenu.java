@@ -64,9 +64,21 @@ public final class TransporterConsoleMenu extends AbstractContainerMenu implemen
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (blockEntity != null) {
-            blockEntity.handleButton(player, id);
+            blockEntity.handleButton(player, buttonOnWire(id));
         }
         return true;
+    }
+
+    /**
+     * Vanilla carries a menu button's id as a signed byte ({@code ServerboundContainerButtonClickPacket}), so on a
+     * dedicated server 140 arrives as -116; a single-player world passes the packet unserialised and never shows it.
+     * The transporter's keys are 140 to 255, so the byte is read back unsigned.
+     *
+     * @param id the id as the packet delivered it
+     * @return the console's button id
+     */
+    public static int buttonOnWire(int id) {
+        return id & 0xFF;
     }
 
     @Override
