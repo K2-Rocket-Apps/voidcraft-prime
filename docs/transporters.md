@@ -14,7 +14,9 @@ merged; each section says which phase that is. The design is the
 | T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4) | built; live smokes and Tactical window key outstanding |
 | T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5; shader dissolve and block animations deferred) | built; real-client capture outstanding |
-| T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
+| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
+| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
+| T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
 | T9–T13 | #579–#583 | Recall, sensing, boarding, involuntary transport, Lumen | not started |
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
@@ -88,6 +90,21 @@ the move. In first person the passenger sees a shimmer close in at the edges and
 Not yet: the shader dissolve over the passenger's body, animated pads, emitters and cores, the charge, core-hum and
 sensor-scan loops, the interference and equipment-failure cues, and a settings page of their own (ADR-0152
 Amendment 5).
+
+## The hologram and landing markers (T6 to T8)
+
+The console's middle panel is a hologram of the ship it is aimed at: your own, or the friendly ship you chose with TO
+SHIP. Drag to turn it and scroll to zoom. **1** shows her as she looks (Physical, her blocks' own textures), **2** the
+cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **[** and **]**; **R**
+resets the view. Everyone near the console sees the same hologram floating over it, turning as you turn it, unless
+they are not crew or allies, who see only your own ship as a still schematic.
+
+Besides pads, every room has up to eight **landing markers** where a person fits: green (it could beam now), amber (it
+would, but at the edge of range, or the ship is turning), red (blocked: occupied, obstructed, no floor, vacuum, a
+shield in the way), grey (out of reach, or the transporter cannot beam). Each is also a shape (filled circle,
+triangle, cross, hollow circle) and listed with its room and reason. Click one, or press **Tab**, to choose it; then
+LOCK and **Shift+E** to energize. One passenger goes to a marker, from the chosen pad. A marker is checked again the
+moment you energize and the moment you go, so something put there after it turned green stops the transport.
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

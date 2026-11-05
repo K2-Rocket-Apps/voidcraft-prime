@@ -236,3 +236,88 @@ What T4 builds, and what it changes from the plan:
   (`verification/transporter-cinematic/`). The in-process proof is `TransportCycleBroadcasterTest`,
   `TransportEffectTimelineTest`, `TransportConsoleCuesTest`, `TransportCycleEventTest` and the cycle assertions in
   `TransporterSameShipIntegrationTest`.
+
+## Amendment 6 (2026-11-05, phase T6, [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+- **The console's keys on a dedicated server.** Vanilla carries a menu button's id as a signed byte, so the transporter
+  keys (140 and up) arrived negative on a dedicated server and did nothing; a single-player world never serialises the
+  packet. `TransporterConsoleMenu.buttonOnWire` reads the byte back unsigned, and `TransporterButtonWireTest`
+  round-trips every key.
+- **One picture, two presentations.** `transporter_view` version 2 names the ship the console's hologram draws (its
+  chosen target, else her own) by its client-facing id. The screen's middle card is the focused view: the Master
+  Systems Display's own renderer (ADR-0084) drawing that ship from `TransporterHologramCache` (four ships, least
+  recently drawn first, 96 MiB, apart from the MSD's single kept ship). Technical is the shields emphasis, with the
+  ship's shield faces wherever this client holds her systems report; Cutaway cuts at the chosen deck. Drag turns it,
+  the wheel zooms, and the keys are rebindable `KeyMapping`s under "Voidcraft Transporter" (`TransporterKeys`): 1, 2, 3
+  for the mode, R to reset, `[` `]` or Page Up and Page Down for the deck, L and X for LOCK and ABORT, and **Shift+E**
+  for ENERGIZE (a deviation from plan section 6.8's plain E, because E closes a container screen by habit). The tab
+  strip shows SHIPS, PADS and PLANETS, the last greyed "SURFACE UNAVAILABLE" until T17.
+- **The in-world projection.** The operator's camera goes to the server on `voidcraft:transporter_camera`
+  (`TransporterCameraReport`, at most ten a second, taken at most every other tick, only from a player at a
+  transporter console). Every 4 ticks the server sends each player within 24 m of a held console a
+  `TransporterProjectionView` on `voidcraft:transporter_projection`, built per observer by `TransportProjectionAudience`
+  (D-06): the operator, anyone aboard her ship and anyone aboard a ship friendly to her see the operator's ship and
+  camera; anyone else sees only the console's own ship as a still schematic, with no stage. `TransporterProjectionRenderer`
+  (a block-entity renderer on the console that only notes where it stands, then a draw after the translucent pass)
+  draws the nearest two, depth-tested and writing no depth, additive, mirroring the camera through `HoloOrbitCamera`'s
+  damped follow (instant under reduced motion). A console nobody holds shows its own ship, turning slowly. Under Iris
+  the last pose a console is drawn with in a frame wins, so a shadow pass drawn first does not place it.
+- **Deviations, recorded.** The focused view keeps the MSD camera's own limits (pitch from level to straight down,
+  zoom 0.6 to 3.5) rather than plan section 6.8's 85 degrees either way and 0.4 to 12; `HoloOrbitCamera` holds the
+  plan's limits for the projection. Pan, double-click focus, the room highlight and the contact ring are not drawn
+  yet, and the shield-path line, damage and system markers, scan sweep and scale bar of Technical mode are the MSD's
+  own overlays only where it draws them. The budgets of plan section 6.9 are not measured; the real-client captures
+  (`verification/transporter-hologram/`, items 2 and 3) are not taken.
+- **Proof in process:** `HoloOrbitCameraTest`, `HoloPickingTest`, `HologramCachePolicyTest`,
+  `TransporterProjectionViewTest`, `TransportProjectionAudienceTest`, `TransporterConsoleViewTest`.
+
+## Amendment 7 (2026-11-05, phases T7 and T8, [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577), [#578](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/578))
+
+- **Physical mode.** `AppearanceGrid` keeps one appearance key a cell (a block state id, not a schematic family) and
+  finds the faces that show at LOD 0, 1 or 2 (a coarse cell takes the key most of its blocks hold, ties to the lower
+  key): an enclosed cell draws nothing, glass shows what is behind it, see-through faces come after opaque ones.
+  `PhysicalHologram` reads a ship's client blocks 24 sections a frame, finds her faces on a worker from a frozen copy,
+  picks the finest LOD within 120,000 faces, writes 12,000 faces a frame with each block's own atlas sprite (the
+  face's first baked quad, else its particle sprite), key-light shading by face, light-emitting blocks unshaded and
+  see-through ones at 45% opacity, and uploads once into one vertex buffer; one builder is shared, because 1.20.1's
+  builder cannot free its native memory. It is read again every 5 s while drawn; up to four are kept within 64 MiB.
+  The focused view draws it in place of the schematic mesh (`ShipSchematicView.HullOverride`) and the projection over
+  the console draws it as a solid miniature.
+- **This is the plan's vanilla fallback path, not its primary technique.** No custom core shader: no sprite-wrapped
+  greedy quads (one quad a cell face), no fresnel rim, scanline or projection dither, no bloom, no ambient occlusion,
+  no Fast-graphics switch. Model blocks (consoles, slopes) are drawn as their cell's faces, not their baked geometry.
+- **Contacts.** A hostile ship cannot be the hologram's ship before T11's boarding (TO SHIP lists only friendly ships),
+  so Physical draws only own and allied ships, from client blocks, which plan section 6.6 entitles in full. The
+  server's appearance shell for contacts (`voidcraft:hull_appearance`), orientation at DEEP and its disclosure tests
+  move to T11.
+- **Landing sites** (`TransportSiteCatalog`, domain). For each room of a ship's published compartment topology the
+  catalog walks the room's air outward from its anchor cell (at most 4,096 cells a room, 4,096 probes a tick for every
+  ship together) and keeps up to eight slots: solid floor below, empty body and head cells in the same room, no seat,
+  console, station, door, lift, airlock, hangar, ladder or breach block beside or under it, at least 2 cells apart,
+  clear of walls before against them, nearest the room's floor centre, in a fixed order. Every installation pad is a
+  site, first. A room holding a pad is the TRANSPORTER ROOM; any other is DECK n, COMPARTMENT k, its deck the rank of
+  its lowest slot's height. A catalog is built only for a ship a console looks at and rebuilt only when her topology
+  publishes a new version; a site's id carries the catalog's revision, so an id from an older build names nothing.
+- **Markers** (`LandingMarkerColour`, `LandingMarkerReason`; `TransportOperations.evaluateSites`). Each site is
+  evaluated for the installation every time the console's view is built (every 4 ticks for a seated operator): RED for
+  occupied, obstructed, no floor, vacuum, a shield face in the path, or beyond the buffer rule; GREY when out of reach
+  or when the installation cannot beam; AMBER at the edge of range (over 90%), on a ship turning faster than 0.3 rad/s,
+  or while cooling down; else GREEN. Shapes carry the state without colour (filled circle, triangle, cross, hollow
+  circle). `transporter_view` version 2 carries up to 64 markers and 16 room labels.
+- **Transports to a site.** `transporter.select_site` (`TransporterSitePayload`, the site's floor cell) chooses it; a
+  pad marker chooses that pad instead, so groups still use pads. One passenger goes, from the chosen pad. The site is
+  checked when chosen, at ENERGIZE and again at the commit (fresh samples of floor, body and head, and occupancy), so a
+  block or a person put there after a GREEN refuses the transport with `DESTINATION_UNSAFE` or
+  `DESTINATION_OCCUPIED`. A non-solid block that is not air now counts as an obstruction for every landing.
+- **The console.** Markers are drawn on the hologram in Technical and Cutaway (Cutaway only those on the chosen deck),
+  picked by a click on them (`HoloPicking`, by projected position) or stepped through with Tab and Shift+Tab, listed as
+  rows with their room and first reason, and the chosen site is named in the sequence card. Marker keys are buttons
+  160 to 223.
+- **Not yet, and not claimed:** the operator's vacuum acknowledgement (a vacuum site is RED, not AMBER), inhibitors,
+  room names from the generators (MAIN HALL, the Bastion's D1 to D6 names), a room highlight on click, the probe and
+  evaluation budgets measured, and the real-client captures (Bastion D1 to D6 cutaways; a corridor marker on a turning
+  Strake). A marker key names a site by its index in the current catalog, so a catalog rebuilt between a view and a
+  press may choose its neighbour; the selection is shown before LOCK and re-validated at the commit.
+- **Proof in process:** `AppearanceGridTest`, `TransportSiteCatalogTest` (candidate rules, caps, labels, determinism,
+  rebuild on a new version, stale ids, the probe budget), and `TransporterSameShipIntegrationTest`'s site transport and
+  its block-after-ENERGIZE refusal.
