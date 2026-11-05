@@ -36,6 +36,7 @@ final class TacticalBanksControls {
     private Button pointDefenseAuto;
     private Button pointDefenseOff;
     private Button pursue;
+    private Button nullstar;
     private Boolean pursuing;
     private Button bankPageButton;
     private Button mountPageButton;
@@ -80,6 +81,11 @@ final class TacticalBanksControls {
                 () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE),
                 press);
         pursuing = null;
+        // ADR-0151: the only key that launches a Nullstar.
+        nullstar = key(add, left, top, TacticalBanksPanel.nullstarSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
+                "voidcraft.tactical.banks.nullstar",
+                () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_LAUNCH), press);
+        nullstar.setTooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.nullstar.tooltip")));
         for (int row = 0; row < bankFire.length; row++) {
             int index = row;
             bankFire[row] = key(add, left, top, TacticalBanksPanel.bankFireSlot(row),

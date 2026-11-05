@@ -272,6 +272,18 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * Every Nullstar launcher mount on one ship, in weapon-slot order: what the Tactical console's
+     * dedicated NULLSTAR key launches, and the only console key that does (ADR-0151). Nullstar mounts
+     * belong to no weapon bank, so no bank, FIRE ALL or ENGAGE ALL press ever names one.
+     *
+     * @param ship the ship
+     * @return the mounts' component keys, empty when the ship carries none
+     */
+    default java.util.List<Long> nullstarMountComponentKeys(ShipKey ship) {
+        return java.util.List.of();
+    }
+
+    /**
      * The launcher in one slot (L1 is slot 1), by the readiness report's numbering.
      *
      * @param ship the ship

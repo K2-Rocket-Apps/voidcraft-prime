@@ -110,7 +110,7 @@ class TacticalBanksPanelTest {
                 TacticalBanksPanel.fireAllBearingSlot(), TacticalBanksPanel.phasersSlot(),
                 TacticalBanksPanel.torpedoSalvoSlot(),
                 TacticalBanksPanel.pointDefenseAutoSlot(), TacticalBanksPanel.pointDefenseOffSlot(),
-                TacticalBanksPanel.pursueSlot()));
+                TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.nullstarSlot()));
         for (int row = 0; row < TacticalBanksPanel.BANK_ROWS; row++) {
             slots.add(TacticalBanksPanel.bankFireSlot(row));
         }
@@ -189,6 +189,7 @@ class TacticalBanksPanelTest {
         // ADR-0106: PURSUE & DESTROY, and DISENGAGE while a pursuit runs.
         fit(TacticalBanksPanel.pursueSlot(), "voidcraft.tactical.pursue", misfits);
         fit(TacticalBanksPanel.pursueSlot(), "voidcraft.tactical.disengage", misfits);
+        fit(TacticalBanksPanel.nullstarSlot(), "voidcraft.tactical.banks.nullstar", misfits);
         fit(TacticalBanksPanel.bankFireSlot(0), "voidcraft.tactical.banks.fire", misfits);
         fit(TacticalBanksPanel.mountFireSlot(0), "voidcraft.tactical.banks.fire", misfits);
         int bankPages = TacticalBanksPanel.pages(WeaponBank.COUNT, TacticalBanksPanel.BANK_ROWS);

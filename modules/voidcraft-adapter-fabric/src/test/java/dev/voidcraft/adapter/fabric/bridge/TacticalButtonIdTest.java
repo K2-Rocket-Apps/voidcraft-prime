@@ -57,6 +57,7 @@ class TacticalButtonIdTest {
             ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_LAUNCHER_SLOT_BASE + slot - 1);
         }
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL);
+        ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_LAUNCH);
         ids.addAll(bankIds());
         ids.addAll(tractorIds());
         return ids;

@@ -94,12 +94,40 @@ class TacticalFirePresetsTest {
                 TacticalFirePresets.launch(source, SESSION, SHIP, TACTICAL));
     }
 
+    @Test
+    @DisplayName("ADR-0151: NULLSTAR fires every Nullstar launcher along its own forward, and only those")
+    void nullstarLaunchesOnlyTheNullstarMounts() {
+        Stub source = new Stub();
+        source.weapon = Optional.of(5L);
+        source.nullstars = java.util.List.of(9L);
+        source.forwards.put(5L, EAST);
+        source.forwards.put(9L, DOWN);
+
+        assertEquals(java.util.List.of(new TacticalFirePresets.Submit(
+                StationCommandKinds.WEAPON_REQUEST_FIRE,
+                new CommandTarget.OnComponent(new ComponentKey(9L)),
+                new CommandPayload.WeaponFireRequestPayload(DOWN))),
+                TacticalFirePresets.nullstarLaunch(source, SHIP));
+    }
+
+    @Test
+    @DisplayName("ADR-0151: NULLSTAR on a ship with no Nullstar launcher is refused by name")
+    void nullstarWithoutAMountIsRefusedByName() {
+        Stub source = new Stub();
+        source.weapon = Optional.of(5L);
+        source.forwards.put(5L, EAST);
+
+        assertEquals(java.util.List.of(new TacticalFirePresets.Refused(TacticalFirePresets.NO_NULLSTAR_MOUNT)),
+                TacticalFirePresets.nullstarLaunch(source, SHIP));
+    }
+
     /** Answers only what the two keys ask; every other readout is empty. */
     private static final class Stub implements BridgeStatusSource {
 
         Optional<Long> weapon = Optional.empty();
         Optional<Long> launcher = Optional.empty();
         Optional<ShipKey> designated = Optional.empty();
+        java.util.List<Long> nullstars = java.util.List.of();
         final Map<Long, ModelVector> forwards = new HashMap<>();
         SessionKey askedSession;
         StationRole askedRole;
@@ -112,6 +140,11 @@ class TacticalFirePresetsTest {
         @Override
         public Optional<Long> primaryLauncherMountComponentKey(ShipKey ship) {
             return ship.equals(SHIP) ? launcher : Optional.empty();
+        }
+
+        @Override
+        public java.util.List<Long> nullstarMountComponentKeys(ShipKey ship) {
+            return ship.equals(SHIP) ? nullstars : java.util.List.of();
         }
 
         @Override
