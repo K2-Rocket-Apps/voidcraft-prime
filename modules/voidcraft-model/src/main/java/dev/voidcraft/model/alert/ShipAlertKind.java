@@ -189,6 +189,15 @@ public enum ShipAlertKind {
      */
     INTRUDER_ALERT(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.ANNOUNCED,
             CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE),
+
+    /**
+     * A hostile transporter holds a pattern lock on someone aboard and is beaming them out against their will (ADR-0156
+     * D5, plan section 11.4): her crew have the warning's seconds to raise a shield, switch on an inhibitor or jam.
+     * Announced, as the intruder alert is, naming no one. Declared last so no existing kind's wire number moves.
+     */
+    HOSTILE_TRANSPORTER_LOCK(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 190, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
             CommandDomain.DEFENSE);
 
     /** The translation key prefix every kind's display name is under. */

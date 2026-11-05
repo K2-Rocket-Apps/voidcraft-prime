@@ -109,6 +109,21 @@ public final class HarnessTransporters {
     }
 
     /**
+     * Involuntary transport's three commands over a rig's own operations (ADR-0156 D5): the rig's rules leave it off,
+     * so the transport is refused as it would be live by default; the Captain's authorization and RELEASE apply.
+     *
+     * @param operations the rig's transport operations
+     * @param blocks its ships' blocks
+     * @return the handlers
+     */
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> involuntaryHandlers(
+            TransportOperations operations, dev.voidcraft.domain.ship.ShipBlockPort blocks) {
+        return dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(operations,
+                new dev.voidcraft.domain.transporter.CaptainAuthorizations(),
+                new dev.voidcraft.domain.transporter.BrigFields(operations.installations(), blocks));
+    }
+
+    /**
      * The crew recall command over a rig's own operations (ADR-0152 Amendment 8): nobody is paired in a rig.
      *
      * @param operations the rig's transport operations

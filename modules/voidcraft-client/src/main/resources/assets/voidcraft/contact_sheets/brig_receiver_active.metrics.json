@@ -1,0 +1,11 @@
+{
+  "model": "brig_receiver_active",
+  "quad_budget": 128,
+  "quads": 47,
+  "resolution": 128,
+  "texture_png_bytes": 6309,
+  "texture_rgba_bytes": 65536,
+  "textures": [
+    "brig_receiver_active.png"
+  ]
+}

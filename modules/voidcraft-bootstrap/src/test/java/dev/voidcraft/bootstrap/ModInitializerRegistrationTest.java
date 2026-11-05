@@ -142,6 +142,13 @@ class ModInitializerRegistrationTest {
                 failures.add(id + ": not a registered block");
                 continue;
             }
+            if (id.equals(TransporterIds.BRIG_FIELD)) {
+                // The cage is raised by its receiver, never placed by hand: a block with no item.
+                if (BuiltInRegistries.ITEM.containsKey(id)) {
+                    failures.add(id + ": the brig field must not have an item");
+                }
+                continue;
+            }
             Item item = BuiltInRegistries.ITEM.get(id);
             if (!(item instanceof BlockItem held) || held.getBlock() != block) {
                 failures.add(id + ": no block item places it");

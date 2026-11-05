@@ -47,6 +47,12 @@ public final class TransporterNetworking {
     /** What each observer near a held console draws over it (ADR-0152 Amendment 6). */
     public static final ResourceLocation PROJECTION = new ResourceLocation("voidcraft", "transporter_projection");
 
+    /**
+     * An involuntary transport's warning to its target (ADR-0156 D5): the ticks until the commit, or 0 when the warning
+     * ends. Sent to the target alone, and carrying nothing about who beams them or from where.
+     */
+    public static final ResourceLocation WARNING = new ResourceLocation("voidcraft", "transporter_warning");
+
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
@@ -86,6 +92,21 @@ public final class TransporterNetworking {
                 }
             });
         });
+    }
+
+    /**
+     * Tells an involuntary transport's target how long until the commit, or that the warning is over.
+     *
+     * @param player the target
+     * @param ticks ticks until the commit, 0 to clear the banner
+     */
+    public static void sendWarning(ServerPlayer player, int ticks) {
+        if (!ServerPlayNetworking.canSend(player, WARNING)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeVarInt(Math.max(0, Math.min(Short.MAX_VALUE, ticks)));
+        ServerPlayNetworking.send(player, WARNING, buf);
     }
 
     /**

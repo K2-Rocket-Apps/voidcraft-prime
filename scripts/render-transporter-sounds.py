@@ -46,6 +46,7 @@ CEILING = {
     "transporter_complete": 0.50,
     "transporter_abort": 0.70,
     "transporter_interference": 0.60,
+    "transporter_involuntary_warning": 1.00,
 }
 PEAK = {
     "transporter_console_activate": -8.0,
@@ -58,6 +59,7 @@ PEAK = {
     "transporter_complete": -7.0,
     "transporter_abort": -6.0,
     "transporter_interference": -10.0,
+    "transporter_involuntary_warning": -5.0,
 }
 QUALITY = 1
 
@@ -197,6 +199,16 @@ def interference():
     return combat.finish(x + detuned * np.exp(-t / 0.4), PEAK["transporter_interference"], 1, 60)
 
 
+def involuntary_warning():
+    """A pulsing dissonant tremolo (plan section 15.1): a minor second beating under an 8 Hz pulse, its ends faded so
+    the server's once-a-second replay runs on without a click."""
+    t = t_of(1.00)
+    pulse = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 8 * t))
+    body = tone(t, 440, 10.0) + tone(t, 466.2, 10.0) + 0.5 * tone(t, 880, 10.0) + 0.35 * tone(t, 932.3, 10.0)
+    fade = np.minimum(1.0, np.minimum(t / 0.02, (1.0 - t) / 0.02))
+    return combat.finish(body * (0.35 + 0.65 * pulse) * fade, PEAK["transporter_involuntary_warning"], 2, 20)
+
+
 CUES = {
     "transporter_console_activate": console_activate,
     "transporter_target_select": target_select,
@@ -208,6 +220,7 @@ CUES = {
     "transporter_complete": complete,
     "transporter_abort": abort,
     "transporter_interference": interference,
+    "transporter_involuntary_warning": involuntary_warning,
 }
 
 

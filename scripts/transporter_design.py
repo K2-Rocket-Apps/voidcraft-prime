@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The transporter's machinery (ADR-0152) as box models: the one source of truth for the shipped block models of
-`voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`
-and `voidcraft:pattern_buffer` (and `_capital`).
+`voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`,
+`voidcraft:pattern_buffer` (and `_capital`) and `voidcraft:brig_receiver`.
 
 `scripts/render-transporter-blocks.py` builds the Blockbench sources under art/blockbench/<block>/ from these boxes,
 painting them with the computer blocks' materials and decals (`scripts/computer_design.py` documents both, and the
@@ -12,7 +12,7 @@ Every model is authored facing north: the core's and buffer's front (the status 
 north face, and the emitter's lens looks north with its mounting plate against the south face; the blockstates turn
 each to its `facing` (the emitter's `facing=down` puts the plate against the ceiling). The pad has no facing.
 """
-from computer_design import (FRAME, GLOW, PANEL, RECESS, RUBBER, SCREEN, TRIM, box, decal)
+from computer_design import (AMBER, FRAME, GLOW, PANEL, RECESS, RUBBER, SCREEN, TRIM, box, decal)
 
 # Quad budgets, between the bridge consoles' 96 and the computer core's 224. The renderer fails above them.
 CORE_BUDGET = 224
@@ -79,6 +79,30 @@ def transporter_pad():
         box(0, 15, 15, 16, 16, 16, TRIM),
         box(0, 15, 1, 1, 16, 15, TRIM),
         box(15, 15, 1, 16, 16, 15, TRIM),
+    ]
+
+
+# --------------------------------------------------------------------------------------------- the brig receiver
+
+BRIG_BUDGET = 128
+
+
+def brig_receiver():
+    """Plan section 5.12: a floor pad with a raised frame round its lens and four corner posts, the anchors of the
+    cage it raises over its prisoner. Hazard-striped sides set it apart from a transporter pad."""
+    band = [decal("stripe", 0, 9, 16, 10, AMBER), decal("stripe", 0, 11, 16, 12, AMBER)]
+    return [
+        box(0, 0, 0, 16, 13, 16, PANEL, decals={"north": band, "east": band, "south": band, "west": band,
+                                                "up": [decal("holo", 4, 4, 12, 12)]}),
+        box(1, 13, 1, 15, 14, 3, TRIM),
+        box(1, 13, 13, 15, 14, 15, TRIM),
+        box(1, 13, 3, 3, 14, 13, TRIM),
+        box(13, 13, 3, 15, 14, 13, TRIM),
+        box(6, 13, 6, 10, 14, 10, GLOW),
+        box(0, 13, 0, 1, 16, 1, FRAME),
+        box(15, 13, 0, 16, 16, 1, FRAME),
+        box(0, 13, 15, 1, 16, 16, FRAME),
+        box(15, 13, 15, 16, 16, 16, FRAME),
     ]
 
 

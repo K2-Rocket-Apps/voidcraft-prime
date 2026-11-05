@@ -313,6 +313,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * #BUTTON_TACTICAL_OVERCHARGE_BASE} already chose.
      */
     public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
+    /** The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). */
+    public static final int BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY = 135;
+
     /** Discrete Helm maneuver presets, button ids 10..18 (see {@link #handleButton}). */
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
@@ -1315,12 +1318,22 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
+        } else if (page.equals(StationRoles.CAPTAIN) && buttonId == BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY) {
+            // ADR-0156 D5: the Captain's one command, the authorization an involuntary transport needs. The pipeline
+            // proves the COMMAND domain, so only a seat holding the Captain's role may give it.
+            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
+                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY, handle.get(),
+                    host.station().orElseThrow(), CommandTarget.NONE,
+                    new CommandPayload.InvoluntaryAuthorizationPayload(true)), now));
+            if (acknowledgement.get().status() != CommandStatus.REJECTED) {
+                player.displayClientMessage(Component.translatable(
+                        "message.voidcraft.console.involuntary_authorized"), true);
+            }
         } else {
-            // Captain and Damage Control are read-only consoles: their whole detail travels the
-            // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
-            // of its own (CommandDomain.COMMAND has none; Damage Control's repair/hazard surface
-            // is a physical tool interaction, not a station command — see RepairInteractionBridge
-            // and DamageControlStationProjector's own javadoc). No new command is invented here.
+            // Damage Control is a read-only console: its whole detail travels the voidcraft:bridge_readout channel,
+            // and its repair/hazard surface is a physical tool interaction, not a station command (see
+            // RepairInteractionBridge and DamageControlStationProjector's own javadoc). The Captain's console's only
+            // command is the authorization above. No new command is invented here.
             acknowledgement = Optional.empty();
         }
         // The pipeline's own answer, said out loud. Discarding it is what made a Forward press

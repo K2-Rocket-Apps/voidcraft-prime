@@ -113,6 +113,8 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
     private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
+    private dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
+    private dev.voidcraft.domain.transporter.BrigFields brigFields;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -352,6 +354,28 @@ public final class DevCommandContext {
      */
     public void attachPersonnelSensing(dev.voidcraft.domain.transporter.PersonnelSensing sensing) {
         this.personnelSensing = Objects.requireNonNull(sensing, "sensing");
+    }
+
+    /**
+     * Attaches ADR-0156 D5's involuntary transport for {@code transporter <ship> authorize|involuntary|release}.
+     *
+     * @param authorizations the Captain's authorizations
+     * @param brigs the brig receivers' cages
+     */
+    public void attachInvoluntary(dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations,
+            dev.voidcraft.domain.transporter.BrigFields brigs) {
+        this.captainAuthorizations = Objects.requireNonNull(authorizations, "authorizations");
+        this.brigFields = Objects.requireNonNull(brigs, "brigs");
+    }
+
+    /** @return the attached Captain's authorizations, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.CaptainAuthorizations> captainAuthorizations() {
+        return java.util.Optional.ofNullable(captainAuthorizations);
+    }
+
+    /** @return the attached brig cages, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.BrigFields> brigFields() {
+        return java.util.Optional.ofNullable(brigFields);
     }
 
     /** @return the attached personnel sensing, if the composition root attached it */

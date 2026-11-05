@@ -35,6 +35,12 @@ public final class TransporterIds {
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");
 
+    /** The brig receiver (plan section 5.12): an involuntary transport's landing aboard a ship. */
+    public static final ResourceLocation BRIG_RECEIVER = id("brig_receiver");
+
+    /** The brig field (plan section 5.12): the cage a brig receiver raises; a block with no item. */
+    public static final ResourceLocation BRIG_FIELD = id("brig_field");
+
     /** The personal scrambler (plan section 5.11): an item, held in the off-hand. */
     public static final ResourceLocation SCRAMBLER = id("personal_scrambler");
 

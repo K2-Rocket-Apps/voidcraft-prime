@@ -519,6 +519,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.transporter.FabricPersonnelSensing personnelSensingPorts;
     private volatile dev.voidcraft.domain.transporter.InteriorDisclosure interiorDisclosure;
     private volatile dev.voidcraft.bootstrap.transporter.TransporterConsoleSource transporterConsoleSource;
+    /** ADR-0156 D5: involuntary transport's authorizations, brig cages and warnings. */
+    private volatile dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
+    private volatile dev.voidcraft.domain.transporter.BrigFields brigFields;
+    private volatile dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer involuntaryWarnings;
     /** ADR-0152 Amendment 5: each transport's authoritative moments, sent to the players near it. */
     private volatile dev.voidcraft.application.transporter.TransportCycleBroadcaster transportCycles;
     private volatile dev.voidcraft.persistence.transporter.FileTransportJournal transportJournal;
@@ -1420,6 +1424,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 operations.forget(transition.after().ship(), ships.tick().tick());
                 siteCatalog.forget(transition.after().ship());
                 disclosure.forget(transition.after().ship());
+                dev.voidcraft.domain.transporter.BrigFields retiringCages = brigFields;
+                if (retiringCages != null) {
+                    retiringCages.forget(transition.after().ship());
+                }
+                dev.voidcraft.domain.transporter.CaptainAuthorizations retiringGrants = captainAuthorizations;
+                if (retiringGrants != null) {
+                    retiringGrants.forget(transition.after().ship());
+                }
                 dev.voidcraft.domain.transporter.PersonnelSensing retiring = personnelSensing;
                 if (retiring != null) {
                     retiring.forget(transition.after().ship());
@@ -1625,6 +1637,45 @@ public final class VoidcraftBootstrap implements ModInitializer {
         personnelSensing = sensing;
         personnelSensingPorts = sensingPorts;
         interiorDisclosure = disclosure;
+        // ADR-0156 D5: involuntary transport, off unless the server's rules turn it on: the Captain's authorizations,
+        // the brig receivers' cages, and the warning its target and their crew are given.
+        dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations =
+                new dev.voidcraft.domain.transporter.CaptainAuthorizations();
+        dev.voidcraft.domain.transporter.BrigFields brigFieldSystem =
+                new dev.voidcraft.domain.transporter.BrigFields(transporterSystem, ships.blocks());
+        dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer warningsServer =
+                new dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer(server, shipAlerts);
+        java.util.function.BooleanSupplier matchLiveNow = () -> {
+            dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+            return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
+        };
+        operations.useInvoluntary(new dev.voidcraft.domain.transporter.TransportOperations.Involuntary(
+                () -> transporterRules, matchLiveNow, authorizations, sensing, brigFieldSystem, player -> {
+                    net.minecraft.server.level.ServerPlayer online = server.getPlayerList().getPlayer(player);
+                    return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
+                            .isSealed(online);
+                }, (dimension, at) -> openSpace(server, ships, dimension, at), warningsServer));
+        captainAuthorizations = authorizations;
+        brigFields = brigFieldSystem;
+        involuntaryWarnings = warningsServer;
+        dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.install((level, pos) -> {
+            dev.voidcraft.domain.transporter.BrigFields cages = brigFields;
+            if (cages == null) {
+                return dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN;
+            }
+            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
+                    dimensionKeyOf(level), new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            if (site.isEmpty()) {
+                return ships.inShipyard(level, pos)
+                        ? dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN
+                        : dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNOWNED;
+            }
+            return cages.owns(site.orElseThrow().ship().ship(), site.orElseThrow().cell())
+                    ? dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.OWNED
+                    : dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNOWNED;
+        });
+        transporterConsoleSource.useInvoluntary(authorizations, brigFieldSystem, () -> transporterRules,
+                matchLiveNow);
         transporterConsoleSource.useSensing(sensing, () -> communicatorRegistry, transportRecalls);
         locks.useInterference(interference);
         // The server's side of the causal record. A crew already sees why their own lock moved,
@@ -1812,6 +1863,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations).forEach(stationBus::register);
         dev.voidcraft.domain.station.PersonnelSensingHandler.all(personnelSensing).forEach(stationBus::register);
+        dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(transportOperations, captainAuthorizations,
+                brigFields).forEach(stationBus::register);
         stationBus.register(new dev.voidcraft.domain.station.TransportRecallHandler(transportRecalls));
         stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
@@ -2804,6 +2857,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (personnelSensing != null) {
                 devContext.attachPersonnelSensing(personnelSensing);
             }
+            if (captainAuthorizations != null && brigFields != null) {
+                devContext.attachInvoluntary(captainAuthorizations, brigFields);
+            }
             // ADR-0148: hull fields, for `defense` and `inspect defense`.
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);
@@ -3253,6 +3309,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (recalling != null) {
                 recalling.tick(active.ships().tick().tick());
             }
+            dev.voidcraft.domain.transporter.BrigFields cages = brigFields;
+            if (cages != null) {
+                // After P8's arrivals: each cage whose time, power or receiver is gone drops (plan section 5.12).
+                for (var ship : active.ships().directory().activeShips()) {
+                    cages.step(ship, active.ships().tick().tick());
+                }
+            }
+            dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer warning = involuntaryWarnings;
+            if (warning != null) {
+                warning.tick(active.ships().tick().tick());
+            }
             saveCommunicators(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {
@@ -3443,6 +3510,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             personnelSensingPorts = null;
             interiorDisclosure = null;
             transporterConsoleSource = null;
+            captainAuthorizations = null;
+            brigFields = null;
+            involuntaryWarnings = null;
+            dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.reset();
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
@@ -3674,6 +3745,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             personnelSensingPorts = null;
             interiorDisclosure = null;
             transporterConsoleSource = null;
+            captainAuthorizations = null;
+            brigFields = null;
+            involuntaryWarnings = null;
+            dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.reset();
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
@@ -3717,6 +3792,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
      */
     /** A ship's block extent, when she resolves and her extent can be read. */
+    /**
+     * Whether a place is open space for an involuntary transport's exterior slot (ADR-0156 D5): its two body cells are
+     * loaded air, and no ship's bounds reach it.
+     */
+    private static boolean openSpace(MinecraftServer server, VsShipAdapter ships, DimensionKey dimension,
+            dev.voidcraft.model.space.WorldPoint at) {
+        ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION,
+                new ResourceLocation(dimension.namespace(), dimension.path())));
+        if (level == null) {
+            return false;
+        }
+        net.minecraft.core.BlockPos feet = net.minecraft.core.BlockPos.containing(at.x(), at.y(), at.z());
+        if (!level.isLoaded(feet) || !level.getBlockState(feet).isAir() || !level.getBlockState(feet.above()).isAir()) {
+            return false;
+        }
+        var near = ships.locator().shipsIntersecting(new dev.voidcraft.model.space.WorldAabb(dimension,
+                new dev.voidcraft.model.space.WorldPoint(at.x() - 1, at.y() - 1, at.z() - 1),
+                new dev.voidcraft.model.space.WorldPoint(at.x() + 1, at.y() + 2, at.z() + 1)));
+        return near.isAvailable() && near.orElseThrow().isEmpty();
+    }
+
     private static Optional<dev.voidcraft.model.space.BlockRegion> extentOf(VsShipAdapter ships, ShipKey ship) {
         var handle = ships.directory().resolve(ship);
         if (!handle.isAvailable()) {

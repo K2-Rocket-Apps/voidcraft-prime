@@ -483,6 +483,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         int x = padsCard.x() + 8;
         int w = padsCard.width() - 16;
         int y = padsCard.y() + 30;
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        if (view.involuntary().allowed() || view.involuntary().brigs() > 0) {
+            bottom = renderInvoluntary(graphics, view.involuntary(), x, w, bottom);
+        }
         TransporterConsoleView.Scan scan = view.scan();
         if (scan.ship() == 0) {
             text.draw(graphics, tr("screen.voidcraft.transporter.scan_none"), x, y, w, DIM);
@@ -502,7 +506,6 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             text.draw(graphics, tr("screen.voidcraft.transporter.tracks_none"), x, y, w, DIM);
             return;
         }
-        int bottom = padsCard.y() + padsCard.height() - 12;
         for (int i = 0; i < view.tracks().size() && y + 10 < bottom; i++) {
             TransporterConsoleView.Track track = view.tracks().get(i);
             String label = track.name().isEmpty() ? tr("screen.voidcraft.transporter.life_sign", track.label())
@@ -526,6 +529,49 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
             y += 11;
         }
+    }
+
+    /**
+     * The involuntary panel at the foot of LIFE SIGNS (ADR-0156 D5): the Captain's authorization, the brig, the locked
+     * person's immunity, and TO BRIG, TO SPACE and RELEASE. Shown only where the server's rules allow involuntary
+     * transport, or the installation has a brig receiver to release.
+     *
+     * @return the top of the panel, the last line the track list may use
+     */
+    private int renderInvoluntary(GuiGraphics graphics, TransporterConsoleView.Involuntary panel, int x, int w,
+            int bottom) {
+        int y = bottom - 32;
+        String authorization = panel.allowed()
+                ? panel.authorizedTicks() > 0
+                        ? tr("screen.voidcraft.transporter.involuntary_authorized", (panel.authorizedTicks() + 19) / 20)
+                        : tr("screen.voidcraft.transporter.involuntary_unauthorized")
+                : tr("screen.voidcraft.transporter.involuntary_off");
+        text.draw(graphics, authorization, x, y, w, panel.allowed() && panel.authorizedTicks() > 0
+                ? HoloChrome.argb(0xFF, RED) : DIM);
+        String brig = panel.holdingTicks() > 0
+                ? tr("screen.voidcraft.transporter.brig_holding", (panel.holdingTicks() + 19) / 20)
+                : tr("screen.voidcraft.transporter.brig_free", panel.brigsFree(), panel.brigs());
+        if (panel.immuneTicks() > 0) {
+            brig += "  " + tr("screen.voidcraft.transporter.immune", (panel.immuneTicks() + 19) / 20);
+        }
+        text.draw(graphics, brig, x, y + 10, w, DIM);
+        int third = (w - 8) / 3;
+        int row = y + 21;
+        if (panel.allowed()) {
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.involuntary_brig") + "]", x, row, third,
+                    HoloChrome.argb(0xFF, RED));
+            clickables.add(new Clickable(x, row - 1, third, 10,
+                    () -> press(TransporterConsoles.BUTTON_INVOLUNTARY_BRIG).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.involuntary_space") + "]", x + third + 4, row,
+                    third, HoloChrome.argb(0xFF, RED));
+            clickables.add(new Clickable(x + third + 4, row - 1, third, 10,
+                    () -> press(TransporterConsoles.BUTTON_INVOLUNTARY_EXTERIOR).onPress(null)));
+        }
+        text.draw(graphics, "[" + tr("screen.voidcraft.transporter.brig_release") + "]", x + 2 * (third + 4), row,
+                third, HoloChrome.argb(0xFF, AMBER));
+        clickables.add(new Clickable(x + 2 * (third + 4), row - 1, third, 10,
+                () -> press(TransporterConsoles.BUTTON_RELEASE_BRIG).onPress(null)));
+        return y - 4;
     }
 
     private void renderPads(GuiGraphics graphics, TransporterConsoleView view) {

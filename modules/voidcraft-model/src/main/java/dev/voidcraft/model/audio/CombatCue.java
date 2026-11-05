@@ -141,7 +141,13 @@ public enum CombatCue {
      * ADR-0155: a transporter lock degraded by jamming or a scrambler, and a scrambler's crackle (plan sections 5.11
      * and 15.1). Appended last, as every cue is.
      */
-    TRANSPORTER_INTERFERENCE("combat.transporter_interference", false);
+    TRANSPORTER_INTERFERENCE("combat.transporter_interference", false),
+
+    /**
+     * ADR-0156 D5: the pulsing tremolo of an involuntary transport's warning, played at its target every second of it
+     * (plan section 15.1's involuntary_warning). Appended last.
+     */
+    TRANSPORTER_INVOLUNTARY_WARNING("combat.transporter_involuntary_warning", false);
 
     private final String eventPath;
     private final boolean looping;

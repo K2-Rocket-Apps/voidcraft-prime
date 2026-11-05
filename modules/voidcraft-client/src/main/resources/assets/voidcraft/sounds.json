@@ -334,5 +334,14 @@
         "attenuation_distance": 16
       }
     ]
+  },
+  "combat.transporter_involuntary_warning": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_involuntary_warning",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_involuntary_warning",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

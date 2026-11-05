@@ -43,6 +43,27 @@ public final class TransporterRegistrations {
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
 
+    /** The brig receiver (plan section 5.12): a pad with the condition look, lit by its own watts. */
+    public static final Block BRIG_RECEIVER_BLOCK = new TransporterPadBlock(
+            conditioned(3.0f, MapColor.COLOR_ORANGE), optic("tooltip.voidcraft.brig_receiver.role"));
+
+    /**
+     * The brig field (plan section 5.12): a cage panel a brig receiver raises round its prisoner and owns. It cannot be
+     * broken or blown up, drops nothing, and removes itself when no cage owns it.
+     */
+    public static final Block BRIG_FIELD_BLOCK = new BrigFieldBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_ORANGE)
+            .strength(-1.0f, 3_600_000.0f)
+            .noLootTable()
+            .noOcclusion()
+            .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)
+            .sound(SoundType.AMETHYST)
+            .lightLevel(state -> 6)
+            .isValidSpawn((state, level, pos, type) -> false)
+            .isRedstoneConductor((state, level, pos) -> false)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false));
+
     /** The personal scrambler (plan section 5.11): its cell is its durability. */
     public static final ScramblerItem SCRAMBLER = new ScramblerItem(new FabricItemSettings());
 
@@ -73,6 +94,9 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
         machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
+        machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
+        // The field is never placed by hand: a block with no item.
+        Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.SCRAMBLER, SCRAMBLER);

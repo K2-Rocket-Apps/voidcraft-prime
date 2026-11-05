@@ -40,6 +40,10 @@ public final class TransporterClient {
     /** Registers the screen and the view receiver; once. */
     public static void registerAll() {
         MenuScreens.register(BridgeRegistrations.transporterConsoleMenuType(), TransporterConsoleScreen::new);
+        // The brig field's honeycomb is translucent: the prisoner shows through the cage (plan section 5.12).
+        net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
+                dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.BRIG_FIELD_BLOCK,
+                net.minecraft.client.renderer.RenderType.translucent());
         ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.VIEW, (client, handler, buf, sender) -> {
             TransporterConsoleView decoded;
             try {
@@ -74,7 +78,13 @@ public final class TransporterClient {
                                 decoded.z()), new Told(decoded, System.nanoTime()));
                     });
                 });
+        ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.WARNING, (client, handler, buf, sender) -> {
+            int ticks = buf.readVarInt();
+            client.execute(() -> TransporterWarningHud.warn(ticks));
+        });
+        TransporterWarningHud.registerAll();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            TransporterWarningHud.warn(0);
             reset();
             PROJECTIONS.clear();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();

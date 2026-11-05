@@ -363,6 +363,10 @@ public final class TransporterSystem {
                 looks.put(buffer.placement().cell(),
                         lookOf(buffer, idle && view.servedBuffers().contains(buffer.key())));
             }
+            for (ComponentRecord brig : installation.brigs()) {
+                // A brig receiver is lit by its own watts, not its core's (plan section 5.12).
+                looks.put(brig.placement().cell(), lookOf(brig, brigServed(ship, brig.key())));
+            }
         }
         looks.values().removeIf(Objects::isNull);
         return looks;

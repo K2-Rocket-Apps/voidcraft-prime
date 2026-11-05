@@ -33,6 +33,10 @@ final class DevTransporter {
      * @return what was placed
      */
     static String run(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb, String arguments) {
+        if ("involuntary".equalsIgnoreCase(verb) || "release".equalsIgnoreCase(verb)
+                || "authorize".equalsIgnoreCase(verb)) {
+            return involuntary(ctx, ship, verb.toLowerCase(Locale.ROOT), arguments);
+        }
         if ("scan".equalsIgnoreCase(verb) || "pattern".equalsIgnoreCase(verb)) {
             return sensing(ctx, ship, verb.toLowerCase(Locale.ROOT), arguments);
         }
@@ -40,7 +44,8 @@ final class DevTransporter {
             return window(ctx, ship, arguments);
         }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit', 'window', 'scan' or 'pattern', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit', 'window', 'scan', 'pattern', 'authorize', 'involuntary' or"
+                    + " 'release', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -147,6 +152,49 @@ final class DevTransporter {
             throw new DevCommandException(verb + " refused: " + refused.orElseThrow());
         }
         return verb + ": core " + core.value() + (none ? " released" : " set to " + value);
+    }
+
+    /**
+     * {@code transporter <ship> authorize [off]}, {@code involuntary <brig|space>} and {@code release} (ADR-0156 D5):
+     * the Captain's authorization, an involuntary transport from her first installation and the brig's release, as
+     * the Captain's and the Transporter console's keys send them, with the suite's server grant in place of a seat.
+     * The server's rules still decide: with {@code involuntary} off the transport is refused as it is live.
+     */
+    private static String involuntary(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb,
+            String arguments) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        if ("authorize".equals(verb)) {
+            dev.voidcraft.domain.transporter.CaptainAuthorizations grants = ctx.captainAuthorizations()
+                    .orElseThrow(() -> new DevCommandException("involuntary transport is not composed"));
+            boolean grant = !"off".equalsIgnoreCase(arguments.trim());
+            grants.authorize(ship.ship(), grant, ctx.tick().tick());
+            return grant ? "authorize: " + ship.ship() + " may make involuntary transports for 60 s"
+                    : "authorize: withdrawn on " + ship.ship();
+        }
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        TransporterSystem.InstallationView first = views.get(0);
+        if ("release".equals(verb)) {
+            int released = ctx.brigFields().orElseThrow(() -> new DevCommandException(
+                    "involuntary transport is not composed")).release(ship, first.installation());
+            return "release: " + released + " prisoner(s) let go on " + ship.ship();
+        }
+        String where = arguments.trim().toLowerCase(Locale.ROOT);
+        if (!where.equals("brig") && !where.equals("space")) {
+            throw new DevCommandException("expected 'involuntary <brig|space>', got '" + arguments + "'");
+        }
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = operations.involuntary(ship,
+                first.installation().core().key(), where.equals("brig"), ctx.tick().tick());
+        if (refused.isPresent()) {
+            throw new DevCommandException("involuntary refused: " + refused.orElseThrow());
+        }
+        return "involuntary: core " + first.installation().core().key().value() + " charging to beam its pattern lock"
+                + " to the " + where;
     }
 
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {

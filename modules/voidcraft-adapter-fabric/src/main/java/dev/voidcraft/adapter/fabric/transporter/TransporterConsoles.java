@@ -47,6 +47,12 @@ public final class TransporterConsoles {
     public static final int BUTTON_SCAN_NEXT = 148;
     /** PATTERN: a pattern lock on the next tracked life sign, then none (ADR-0155, level 4). */
     public static final int BUTTON_PATTERN_NEXT = 149;
+    /** INVOLUNTARY to the brig: the pattern-locked person to a brig receiver (ADR-0156 D5). */
+    public static final int BUTTON_INVOLUNTARY_BRIG = 150;
+    /** INVOLUNTARY to open space: the pattern-locked person to an exterior slot (ADR-0156 D5). */
+    public static final int BUTTON_INVOLUNTARY_EXTERIOR = 151;
+    /** RELEASE: every prisoner the installation's brig receivers hold (plan section 5.12). */
+    public static final int BUTTON_RELEASE_BRIG = 152;
     /** CREW SIGNALS: BEAM UP crew row {@code n} is {@code BUTTON_CREW_BEAM_BASE + n} (plan section 9.4). */
     public static final int BUTTON_CREW_BEAM_BASE = 224;
     /** CREW SIGNALS: EMERGENCY EXTRACT crew row {@code n} is {@code BUTTON_CREW_EXTRACT_BASE + n}. */
@@ -182,7 +188,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_PATTERN_NEXT
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_RELEASE_BRIG
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST;
     }
 }

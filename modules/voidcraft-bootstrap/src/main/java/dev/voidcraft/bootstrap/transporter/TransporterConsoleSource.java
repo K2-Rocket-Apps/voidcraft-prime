@@ -48,6 +48,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private volatile java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew =
             () -> null;
     private volatile dev.voidcraft.domain.transporter.TransportRecallService recalls;
+    private volatile dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations;
+    private volatile dev.voidcraft.domain.transporter.BrigFields brigs;
+    private volatile java.util.function.Supplier<dev.voidcraft.model.transporter.TransporterRules> rules;
+    private volatile java.util.function.BooleanSupplier matchLive = () -> false;
 
     /**
      * What the console's projection needs (ADR-0152 Amendment 6).
@@ -113,6 +117,24 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         this.sensing = Objects.requireNonNull(sensing, "sensing");
         this.crew = Objects.requireNonNull(crew, "crew");
         this.recalls = recalls;
+    }
+
+    /**
+     * Gives the console involuntary transport's state for its panel (ADR-0156 D5).
+     *
+     * @param authorizations the Captain's authorizations
+     * @param brigs the brig receivers' cages
+     * @param rules the server's rules
+     * @param matchLive whether a match is LIVE now
+     */
+    public void useInvoluntary(dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations,
+            dev.voidcraft.domain.transporter.BrigFields brigs,
+            java.util.function.Supplier<dev.voidcraft.model.transporter.TransporterRules> rules,
+            java.util.function.BooleanSupplier matchLive) {
+        this.authorizations = Objects.requireNonNull(authorizations, "authorizations");
+        this.brigs = Objects.requireNonNull(brigs, "brigs");
+        this.rules = Objects.requireNonNull(rules, "rules");
+        this.matchLive = Objects.requireNonNull(matchLive, "matchLive");
     }
 
     @Override
@@ -224,7 +246,33 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
-                TransporterConsoleView.Involuntary.NONE);
+                involuntaryOf(handle.orElseThrow(), parts, tick));
+    }
+
+    /** The involuntary panel (ADR-0156 D5): whether the rules allow it now, the authorization, the brig, immunity. */
+    private TransporterConsoleView.Involuntary involuntaryOf(ShipHandle ship,
+            TransporterInstallations.Installation parts, long tick) {
+        dev.voidcraft.domain.transporter.CaptainAuthorizations grants = authorizations;
+        dev.voidcraft.domain.transporter.BrigFields cages = brigs;
+        java.util.function.Supplier<dev.voidcraft.model.transporter.TransporterRules> read = rules;
+        if (grants == null || cages == null || read == null) {
+            return TransporterConsoleView.Involuntary.NONE;
+        }
+        boolean allowed = read.get().involuntaryNow(matchLive.getAsBoolean());
+        int inService = (int) parts.brigs().stream().filter(TransporterInstallations::inService).count();
+        int free = 0;
+        for (ComponentRecord brig : parts.brigs()) {
+            if (cages.stillFree(ship, brig)) {
+                free++;
+            }
+        }
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        long immune = held == null ? 0 : held.patternOf(ship.ship(), parts.core().key())
+                .map(person -> operations.immunity(person, tick)).orElse(0L);
+        return new TransporterConsoleView.Involuntary(allowed,
+                (int) Math.min(Integer.MAX_VALUE, grants.remaining(ship.ship(), tick)), inService,
+                Math.min(free, inService), (int) Math.min(Integer.MAX_VALUE, cages.longestHold(ship.ship(), tick)),
+                (int) Math.min(Integer.MAX_VALUE, immune));
     }
 
     /** The installation's scan, as the console shows it (ADR-0155). */
@@ -469,6 +517,16 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         }
         if (button == TransporterConsoles.BUTTON_PATTERN_NEXT) {
             return nextPattern(ship, parts.core().key());
+        }
+        if (button == TransporterConsoles.BUTTON_INVOLUNTARY_BRIG
+                || button == TransporterConsoles.BUTTON_INVOLUNTARY_EXTERIOR) {
+            return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE,
+                    new CommandPayload.TransporterInvoluntaryPayload(core,
+                            button == TransporterConsoles.BUTTON_INVOLUNTARY_BRIG)));
+        }
+        if (button == TransporterConsoles.BUTTON_RELEASE_BRIG) {
+            return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_RELEASE_BRIG,
+                    new CommandPayload.TransporterCorePayload(core)));
         }
         if (operation.destinationShip().isPresent() && (button == TransporterConsoles.BUTTON_SOURCE_NEXT
                 || button == TransporterConsoles.BUTTON_DESTINATION_NEXT)) {

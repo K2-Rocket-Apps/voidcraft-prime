@@ -212,6 +212,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
+        drawAuthorizeChip(graphics);
         if (viewerPage) {
             viewer.render(graphics, font, mouseX, mouseY, viewerStatus(), ship, accessibility);
             drawTabs(graphics, mouseX, mouseY, bubbleRgb);
@@ -293,6 +294,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && authorizeChip().contains(mouseX, mouseY)) {
+            send(dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY);
+            return true;
+        }
         if (layout.viewerTab().contains(mouseX, mouseY)) {
             setViewerPage(true);
             return true;
@@ -450,6 +455,27 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             }
         }
         graphics.fill(bar.x() + 4, bar.bottom() - 1, bar.right() - 4, bar.bottom(), HoloDraw.fade(accent, 0.4));
+    }
+
+    /**
+     * AUTHORIZE INVOLUNTARY TRANSPORT (ADR-0156 D5): the Captain's one command, just above the mode tabs at the right.
+     * The server decides whether it applies and says so on the action bar.
+     */
+    private Rect authorizeChip() {
+        Component label = Component.translatable("screen.voidcraft.captain.authorize_involuntary");
+        int width = font.width(label) + 10;
+        Rect firstTab = layout.tabs().get(0);
+        return new Rect(layout.panel().right() - width - 8, firstTab.y() - 15, width, 12);
+    }
+
+    private void drawAuthorizeChip(GuiGraphics graphics) {
+        Rect chip = authorizeChip();
+        int red = 0xFFFF4D5E;
+        graphics.fill(chip.x(), chip.y(), chip.right(), chip.bottom(), HoloDraw.fade(red, 0.18));
+        graphics.renderOutline(chip.x(), chip.y(), chip.width(), chip.height(), red);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                Component.translatable("screen.voidcraft.captain.authorize_involuntary"), chip.x() + 5, chip.y() + 2,
+                red);
     }
 
     private void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb,
