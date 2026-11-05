@@ -59,6 +59,21 @@ public final class TransporterTypes {
     /** How far from its block an inhibitor reaches, metres (PROPOSED). */
     public static final double INHIBITOR_RADIUS = 8.0;
 
+    /**
+     * A brig receiver (plan section 5.12): the only landing of an involuntary transport aboard a ship. It binds to the
+     * nearest core as a pad does, and draws its own watts: {@value #BRIG_IDLE_WATTS} idle, {@value #BRIG_HOLDING_WATTS}
+     * while it holds someone.
+     */
+    public static final ComponentTypeId BRIG_RECEIVER = new ComponentTypeId("voidcraft", "transporter/brig_receiver");
+    /** The brig receiver's block. */
+    public static final BlockTypeId BRIG_RECEIVER_BLOCK = new BlockTypeId("voidcraft", "brig_receiver");
+    /** The cage a brig receiver raises round its prisoner: owned by the receiver, never placed by hand. */
+    public static final BlockTypeId BRIG_FIELD_BLOCK = new BlockTypeId("voidcraft", "brig_field");
+    /** A brig receiver's draw while empty, watts (PROPOSED). */
+    public static final int BRIG_IDLE_WATTS = 50;
+    /** A brig receiver's draw while it holds someone, watts (PROPOSED). */
+    public static final int BRIG_HOLDING_WATTS = 300;
+
     /** A core is built in every class. */
     public static final Set<ComponentGrade> CORE_GRADES = ComponentGrade.all();
     /** Pads and emitters have one class. */
@@ -93,6 +108,8 @@ public final class TransporterTypes {
                 .withSupportedGrades(BUFFER_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(INHIBITOR, Set.of(POWERED, INHIBITION))
                 .withSupportedGrades(OPTIC_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(BRIG_RECEIVER, Set.of(POWERED, BINDABLE))
+                .withSupportedGrades(OPTIC_GRADES));
     }
 
     /**
@@ -100,7 +117,8 @@ public final class TransporterTypes {
      * @return whether it is a transporter load the power allocator attaches: a core, a pattern buffer or an inhibitor
      */
     public static boolean isPoweredType(ComponentTypeId type) {
-        return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type);
+        return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type)
+                || BRIG_RECEIVER.equals(type);
     }
 
     /**

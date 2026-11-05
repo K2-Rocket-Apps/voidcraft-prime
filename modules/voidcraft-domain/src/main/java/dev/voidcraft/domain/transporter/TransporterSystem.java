@@ -130,6 +130,8 @@ public final class TransporterSystem {
     }
 
     private final ComponentRegistry components;
+    private java.util.function.BiPredicate<ShipKey, ComponentKey> brigHolding = (ship, brig) -> false;
+    private final Map<ShipKey, Map<ComponentKey, Integer>> brigAsked = new HashMap<>();
     private final PowerPort power;
     private final Map<ShipKey, ShipState> ships = new HashMap<>();
 
@@ -197,6 +199,16 @@ public final class TransporterSystem {
             if (wanted == DemandState.OFFLINE) {
                 continue;
             }
+            for (ComponentRecord brig : installation.brigs()) {
+                // A brig receiver draws its own watts whatever its core does (plan section 5.12): a prisoner is held
+                // by the receiver's power, not the core's.
+                if (TransporterInstallations.inService(brig)) {
+                    int watts = brigHolding.test(ship.ship(), brig.key()) ? TransporterTypes.BRIG_HOLDING_WATTS
+                            : TransporterTypes.BRIG_IDLE_WATTS;
+                    power.reserve(ship, brig.key(), watts);
+                    brigAsked.computeIfAbsent(ship.ship(), key -> new HashMap<>()).put(brig.key(), watts);
+                }
+            }
             for (ComponentRecord buffer : installation.buffers()) {
                 if (TransporterInstallations.inService(buffer)) {
                     PatternBufferRatings ratings = PatternBufferRatings.of(buffer.grade());
@@ -206,6 +218,40 @@ public final class TransporterSystem {
                 }
             }
         }
+    }
+
+    /**
+     * Tells the system which brig receivers hold someone, so they ask for their holding watts.
+     *
+     * @param holding whether a ship's brig receiver holds a prisoner
+     */
+    public void useBrigHolding(java.util.function.BiPredicate<ShipKey, ComponentKey> holding) {
+        this.brigHolding = Objects.requireNonNull(holding, "holding");
+    }
+
+    /**
+     * Whether a brig receiver is in service and was served the watts it asked for in the last solve.
+     *
+     * @param ship the ship
+     * @param brig the receiver
+     * @return whether it works
+     */
+    public boolean brigServed(ShipKey ship, ComponentKey brig) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(brig, "brig");
+        for (ComponentRecord record : components.byCapability(ship, TransporterTypes.BINDABLE)) {
+            if (record.key().equals(brig)) {
+                if (!TransporterTypes.BRIG_RECEIVER.equals(record.typeId())
+                        || !TransporterInstallations.inService(record)) {
+                    return false;
+                }
+                // Against what it asked for in the solve that served it: a receiver that has just taken a prisoner
+                // asks for its holding watts from the next solve on.
+                Integer asked = brigAsked.getOrDefault(ship, Map.of()).get(brig);
+                return asked != null && power.served(ship, brig).orElse(0.0) + 0.5 >= asked;
+            }
+        }
+        return false;
     }
 
     /**
@@ -398,6 +444,7 @@ public final class TransporterSystem {
      */
     public void forget(ShipKey ship) {
         ships.remove(Objects.requireNonNull(ship, "ship"));
+        brigAsked.remove(ship);
     }
 
     private static List<PartSignature> signature(List<ComponentRecord> cores, List<ComponentRecord> parts) {

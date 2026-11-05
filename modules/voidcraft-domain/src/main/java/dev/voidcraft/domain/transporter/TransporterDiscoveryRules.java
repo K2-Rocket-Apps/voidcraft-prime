@@ -56,6 +56,9 @@ public final class TransporterDiscoveryRules {
         GradedBlocks.register(catalog, TransporterTypes.INHIBITOR_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.INHIBITOR, TOPICS, (sample, grade) -> Optional.of(component(TransporterTypes.INHIBITOR,
                         new ComponentPlacement(sample.cell(), UP), grade)));
+        GradedBlocks.register(catalog, TransporterTypes.BRIG_RECEIVER_BLOCK, TransporterTypes.OPTIC_GRADES,
+                TransporterTypes.BRIG_RECEIVER, TOPICS, (sample, grade) -> Optional.of(component(
+                        TransporterTypes.BRIG_RECEIVER, new ComponentPlacement(sample.cell(), UP), grade)));
         GradedBlocks.register(catalog, TransporterTypes.EMITTER_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.EMITTER, TOPICS, (sample, grade) -> sample.facing()
                         .filter(facing -> facing == BlockFacing.DOWN)

@@ -380,6 +380,24 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_PATTERN_LOCK = new StationCommandKind(
             "voidcraft", "transporter.pattern_lock", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * Beam the person a pattern lock is held on against their will, to a brig receiver or into open space (ADR-0156
+     * D5, plan section 11.4): an action, decided by the server's rules and the Captain's authorization.
+     */
+    public static final StationCommandKind TRANSPORTER_INVOLUNTARY_ENERGIZE = new StationCommandKind(
+            "voidcraft", "transporter.involuntary_energize", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Release every prisoner the installation's brig receivers hold (plan section 5.12): an action. */
+    public static final StationCommandKind TRANSPORTER_RELEASE_BRIG = new StationCommandKind(
+            "voidcraft", "transporter.release_brig", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * The Captain authorizes involuntary transport for the next 60 s, or withdraws the authorization (ADR-0156 D5):
+     * the COMMAND domain, so only a seat holding the Captain's role may; an action, because each grant is its own.
+     */
+    public static final StationCommandKind COMMAND_AUTHORIZE_INVOLUNTARY = new StationCommandKind(
+            "voidcraft", "command.authorize_involuntary", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -466,6 +484,9 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_SITE,
                 TRANSPORTER_RECALL_CREW,
                 TRANSPORTER_SCAN_SHIP,
-                TRANSPORTER_PATTERN_LOCK);
+                TRANSPORTER_PATTERN_LOCK,
+                TRANSPORTER_INVOLUNTARY_ENERGIZE,
+                TRANSPORTER_RELEASE_BRIG,
+                COMMAND_AUTHORIZE_INVOLUNTARY);
     }
 }

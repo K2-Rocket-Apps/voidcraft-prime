@@ -37,9 +37,10 @@ public final class TransportIntruderAlerts implements TransportCycleListener {
     @Override
     public void started(TransportOperationId operation, List<Leg> legs, long tick) {
         for (Leg leg : legs) {
-            if (leg.from() instanceof TransportAnchor.Ship ship && !ship.ship().equals(leg.destinationShip())
-                    && !affiliation.friendly(ship.ship(), leg.destinationShip())) {
-                boarded.put(operation, leg.destinationShip());
+            if (leg.from() instanceof TransportAnchor.Ship ship && leg.destinationShip().isPresent()
+                    && !ship.ship().equals(leg.destinationShip().get())
+                    && !affiliation.friendly(ship.ship(), leg.destinationShip().get())) {
+                boarded.put(operation, leg.destinationShip().get());
                 return;
             }
         }

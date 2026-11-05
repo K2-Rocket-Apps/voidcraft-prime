@@ -122,9 +122,19 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         List<WorldPoint> anchors = new ArrayList<>();
         DimensionKey dimension = null;
         for (Leg leg : entry.legs()) {
-            Optional<ShipFrame> to = frame(leg.destinationShip());
-            if (to.isEmpty()) {
-                continue;
+            DimensionKey endDimension;
+            WorldPoint end;
+            if (leg.destination() instanceof TransportAnchor.Ship deck) {
+                Optional<ShipFrame> to = frame(deck.ship());
+                if (to.isEmpty()) {
+                    continue;
+                }
+                endDimension = to.get().dimension();
+                end = to.get().toWorld(deck.feet());
+            } else {
+                TransportAnchor.World open = (TransportAnchor.World) leg.destination();
+                endDimension = open.dimension();
+                end = open.feet();
             }
             DimensionKey legDimension;
             WorldPoint start;
@@ -140,7 +150,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
                 legDimension = world.dimension();
                 start = world.feet();
             }
-            if (!legDimension.equals(to.get().dimension())) {
+            if (!legDimension.equals(endDimension)) {
                 continue;
             }
             if (dimension == null) {
@@ -148,7 +158,6 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
             } else if (!dimension.equals(legDimension)) {
                 continue;
             }
-            WorldPoint end = to.get().toWorld(leg.to());
             legs.add(new TransportCycleEvent.Leg(leg.actor(), start, end));
             anchors.add(start);
             anchors.add(end);

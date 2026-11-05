@@ -98,6 +98,79 @@ public final class TransportOperations {
     /** The share of the core's range beyond which a transport needs a pattern buffer (plan section 5.5). */
     public static final double BUFFER_RANGE_SHARE = 0.5;
 
+    /** The share of the core's range within which an involuntary transport's target must stand (ADR-0156 D5). */
+    public static final double INVOLUNTARY_RANGE_SHARE = 0.5;
+    /** An involuntary transport's energy, and so its heat, against a voluntary one's (plan section 11.4). */
+    public static final double INVOLUNTARY_ENERGY_FACTOR = 2.0;
+    /** An installation's cooldown after an involuntary transport, ticks: 30 s. */
+    public static final long INVOLUNTARY_COOLDOWN_TICKS = 600L;
+    /** How long any involuntary attempt makes its target immune to another, ticks: 60 s (D-13). */
+    public static final long INVOLUNTARY_IMMUNITY_TICKS = 1_200L;
+    /** The most involuntary attempts one ship may make in a minute. */
+    public static final int INVOLUNTARY_ATTEMPTS_PER_MINUTE = 3;
+    /** How far outside a hull an exterior slot may be, metres, nearest first (plan section 11.4: 8 to 16). */
+    public static final double[] EXTERIOR_DISTANCES = {8.0, 12.0, 16.0};
+
+    /** What an involuntary transport tells its target and their ship (plan section 11.4's warning). */
+    public interface InvoluntaryWarnings {
+
+        /** Tells nobody. */
+        InvoluntaryWarnings NONE = new InvoluntaryWarnings() {
+        };
+
+        /**
+         * The warning begins: the target's banner and sound, the shimmer on them, their crew's alert.
+         *
+         * @param target the person
+         * @param targetShip the ship they are aboard
+         * @param operatorShip the ship beaming them
+         * @param commitTicks ticks until the commit
+         * @param tick the server tick
+         */
+        default void warn(UUID target, ShipKey targetShip, ShipKey operatorShip, int commitTicks, long tick) {
+        }
+
+        /**
+         * The warning ends: committed, or aborted.
+         *
+         * @param target the person
+         * @param moved whether they were moved
+         */
+        default void ended(UUID target, boolean moved) {
+        }
+    }
+
+    /**
+     * What involuntary transport needs (ADR-0156 D5): the server's rules, the match, the Captain's authorizations,
+     * the pattern locks, the brig cages, who wears a sealed suit, which places are open space, and the warnings.
+     *
+     * @param rules the server's transporter rules
+     * @param matchLive whether a match is LIVE now
+     * @param authorizations the Captain's authorizations
+     * @param sensing the scans and pattern locks
+     * @param brigs the brig receivers' cages
+     * @param sealedSuit whether a person wears a sealed suit and helmet
+     * @param openSpace whether a place in a dimension is clear: air, and aboard no ship
+     * @param warnings what the target and their ship are told
+     */
+    public record Involuntary(java.util.function.Supplier<dev.voidcraft.model.transporter.TransporterRules> rules,
+            java.util.function.BooleanSupplier matchLive, CaptainAuthorizations authorizations,
+            PersonnelSensing sensing, BrigFields brigs, java.util.function.Predicate<UUID> sealedSuit,
+            java.util.function.BiPredicate<dev.voidcraft.model.space.DimensionKey, WorldPoint> openSpace,
+            InvoluntaryWarnings warnings) {
+
+        public Involuntary {
+            Objects.requireNonNull(rules, "rules");
+            Objects.requireNonNull(matchLive, "matchLive");
+            Objects.requireNonNull(authorizations, "authorizations");
+            Objects.requireNonNull(sensing, "sensing");
+            Objects.requireNonNull(brigs, "brigs");
+            Objects.requireNonNull(sealedSuit, "sealedSuit");
+            Objects.requireNonNull(openSpace, "openSpace");
+            Objects.requireNonNull(warnings, "warnings");
+        }
+    }
+
     /**
      * The pipeline's ports.
      *
@@ -196,6 +269,11 @@ public final class TransportOperations {
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
+    private Involuntary involuntary;
+    /** The tick {@link #step} last ran, for the reads it makes outside a tick argument. */
+    private long lastTick;
+    private final Map<UUID, Long> immuneUntil = new HashMap<>();
+    private final Map<ShipKey, java.util.ArrayDeque<Long>> involuntaryAttempts = new HashMap<>();
 
     /**
      * @param system the installations, their power and heat
@@ -242,6 +320,269 @@ public final class TransportOperations {
      */
     public void useBoarding(TransportBoarding rules) {
         this.boarding = Objects.requireNonNull(rules, "rules");
+    }
+
+    /**
+     * Turns involuntary transport's machinery on (ADR-0156 D5); without it every involuntary command is refused
+     * {@code INVOLUNTARY_DISABLED}, as the server's rules refuse it by default.
+     *
+     * @param config what it needs
+     */
+    public void useInvoluntary(Involuntary config) {
+        this.involuntary = Objects.requireNonNull(config, "config");
+    }
+
+    /**
+     * @param person a person
+     * @param tick the server tick
+     * @return ticks left on their immunity to involuntary transport, 0 when none
+     */
+    public long immunity(UUID person, long tick) {
+        Long until = immuneUntil.get(person);
+        return until == null ? 0L : Math.max(0L, until - tick);
+    }
+
+    /**
+     * Starts an involuntary transport of the person an installation holds a pattern lock on (ADR-0156 D5, plan
+     * section 11.4): to a free brig receiver of its own ship, or to a slot in open space (beside her when the person
+     * wears a sealed suit; beside their own ship, in vacuum, only when the rules allow it). Every gate is checked now
+     * and again each tick until the commit; the attempt counts toward the ship's rate and grants the person their
+     * immunity at once, whether or not it succeeds. The installation charges as for any transport, and the warning
+     * begins when it energizes.
+     *
+     * @param ship the installation's ship
+     * @param core its core
+     * @param toBrig true for a brig receiver, false for open space
+     * @param tick the server tick
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> involuntary(ShipHandle ship, ComponentKey core, boolean toBrig, long tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(core, "core");
+        Control control = control(ship.ship(), core);
+        Involuntary config = involuntary;
+        if (config == null || !config.rules().get().involuntaryNow(config.matchLive().getAsBoolean())) {
+            return refuse(control, TransportFaultCode.INVOLUNTARY_DISABLED);
+        }
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        if (view.isEmpty() || view.get().state() != TransporterSystem.InstallationState.IDLE) {
+            return refuse(control, TransportFaultCode.CORE_OFFLINE);
+        }
+        if (control.inSequence() || control.recall != null || control.abduction != null) {
+            return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
+        }
+        if (control.standby) {
+            return refuse(control, TransportFaultCode.STANDBY);
+        }
+        Optional<TransportFaultCode> ready = installationReadiness(ship.ship(), control, tick);
+        if (ready.isPresent()) {
+            return refuse(control, ready.orElseThrow());
+        }
+        if (!config.authorizations().authorized(ship.ship(), tick)) {
+            return refuse(control, TransportFaultCode.AUTHORIZATION_REQUIRED);
+        }
+        java.util.ArrayDeque<Long> attempts = involuntaryAttempts.computeIfAbsent(ship.ship(),
+                key -> new java.util.ArrayDeque<>());
+        while (!attempts.isEmpty() && attempts.peekFirst() <= tick - CaptainAuthorizations.VALID_TICKS) {
+            attempts.pollFirst();
+        }
+        if (attempts.size() >= INVOLUNTARY_ATTEMPTS_PER_MINUTE) {
+            return refuse(control, TransportFaultCode.RATE_LIMITED);
+        }
+        TransporterInstallations.Installation installation = view.get().installation();
+        if (!installation.hasBuffer()) {
+            return refuse(control, TransportFaultCode.BUFFER_REQUIRED);
+        }
+        Optional<UUID> target = config.sensing().patternOf(ship.ship(), core);
+        Optional<ShipKey> targetShip = config.sensing().targetOf(ship.ship(), core);
+        if (target.isEmpty() || targetShip.isEmpty()) {
+            return refuse(control, TransportFaultCode.PATTERN_LOCK_REQUIRED);
+        }
+        Optional<TransportFaultCode> locked = config.sensing().patternFault(ship.ship(), core, tick);
+        if (locked.isPresent()) {
+            return refuse(control, locked.orElseThrow());
+        }
+        if (immunity(target.orElseThrow(), tick) > 0) {
+            return refuse(control, TransportFaultCode.TARGET_IMMUNE);
+        }
+        Abduction abduction = new Abduction(target.orElseThrow(), targetShip.orElseThrow(), toBrig, tick);
+        Optional<TransportFaultCode> fault = abductionFault(ship, installation, abduction, tick);
+        attempts.addLast(tick);
+        immuneUntil.put(target.orElseThrow(), tick + INVOLUNTARY_IMMUNITY_TICKS);
+        if (fault.isPresent()) {
+            return refuse(control, fault.orElseThrow());
+        }
+        control.sourcePad = null;
+        control.destinationShip = toBrig ? ship.ship() : null;
+        control.destinationPad = null;
+        control.destinationSite = null;
+        control.abduction = abduction;
+        control.profile = TransportTimingProfile.involuntary(config.rules().get().involuntaryWarningTicks());
+        control.stage = TransportStage.LOCKING;
+        control.capacitor = 0;
+        control.energizeRequested = true;
+        control.selfDeadline = -1;
+        control.lastFault = null;
+        return Optional.empty();
+    }
+
+    /**
+     * Every gate of an involuntary transport but the authorization, the rate and the immunity: the lock, where the
+     * person is, range, inhibitors, the shields at both ends, and the destination. Resolves the destination into the
+     * abduction.
+     */
+    private Optional<TransportFaultCode> abductionFault(ShipHandle ship,
+            TransporterInstallations.Installation installation, Abduction abduction, long tick) {
+        Involuntary config = involuntary;
+        if (config == null || !config.rules().get().involuntaryNow(config.matchLive().getAsBoolean())) {
+            return Optional.of(TransportFaultCode.INVOLUNTARY_DISABLED);
+        }
+        if (!installation.hasBuffer()) {
+            return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
+        }
+        Optional<UUID> locked = config.sensing().patternOf(ship.ship(), installation.core().key());
+        if (locked.filter(abduction.target()::equals).isEmpty()) {
+            return Optional.of(TransportFaultCode.PATTERN_LOCK_REQUIRED);
+        }
+        Optional<TransportFaultCode> pattern = config.sensing().patternFault(ship.ship(), installation.core().key(),
+                tick);
+        if (pattern.isPresent()) {
+            return pattern;
+        }
+        Optional<TransportPassengerPort.Presence> presence = ports.passengers().locate(abduction.target());
+        if (presence.isEmpty()) {
+            return Optional.of(TransportFaultCode.ACTOR_DISCONNECTED);
+        }
+        Optional<ShipHandle> theirs = ports.directory().flatMap(directory -> {
+            ShipResult<ShipHandle> resolved = directory.resolve(abduction.targetShip());
+            return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
+        });
+        ShipResult<ShipFrame> here = ports.state().frameOf(ship);
+        if (theirs.isEmpty() || !here.isAvailable()) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        ShipResult<ShipFrame> there = ports.state().frameOf(theirs.get());
+        if (!there.isAvailable() || presence.get().aboard().filter(abduction.targetShip()::equals).isEmpty()
+                || !here.orElseThrow().dimension().equals(presence.get().dimension())) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        WorldPoint feet = presence.get().feet();
+        WorldPoint coreAt = here.orElseThrow().toWorld(new ModelPoint(installation.core().placement().cell().x()
+                + 0.5, installation.core().placement().cell().y() + 0.5, installation.core().placement().cell().z()
+                + 0.5));
+        if (distance(coreAt, feet) > INVOLUNTARY_RANGE_SHARE * installation.tuning().rangeMetres()) {
+            return Optional.of(TransportFaultCode.OUT_OF_RANGE);
+        }
+        if (system.inhibited(abduction.targetShip(), there.orElseThrow().toModel(feet))) {
+            return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
+        }
+        if (ports.shields().isPresent()) {
+            // The lock reaches the person through their ship's bubble: every region crossed must be down there.
+            Optional<TransportFaultCode> reaching = ports.shields().orElseThrow().blocked(ship, coreAt, theirs.get(),
+                    feet, tick);
+            if (reaching.isPresent()) {
+                return reaching;
+            }
+        }
+        if (abduction.toBrig()) {
+            Optional<ComponentRecord> brig = abduction.brig() == null ? config.brigs().free(ship, installation)
+                    : installation.brigs().stream().filter(record -> record.key().equals(abduction.brig()))
+                            .filter(record -> config.brigs().stillFree(ship, record)).findFirst();
+            if (brig.isEmpty()) {
+                return Optional.of(TransportFaultCode.BRIG_UNAVAILABLE);
+            }
+            abduction.brig = brig.get().key();
+            abduction.brigCell = brig.get().placement().cell();
+            if (ports.shields().isPresent()) {
+                WorldPoint landing = here.orElseThrow().toWorld(slot(Landing.of(brig.get())));
+                Optional<TransportFaultCode> out = ports.shields().orElseThrow().blocked(theirs.get(), feet, ship,
+                        landing, tick);
+                if (out.isPresent()) {
+                    return out;
+                }
+            }
+            return Optional.empty();
+        }
+        boolean suited = config.sealedSuit().test(abduction.target());
+        if (!suited && !config.rules().get().involuntaryVacuum()) {
+            return Optional.of(TransportFaultCode.VACUUM_FORBIDDEN);
+        }
+        // Suited: beside the operator's ship. Unsuited, where the rules allow it: beside their own ship, in vacuum.
+        ShipHandle beside = suited ? ship : theirs.get();
+        ShipHandle away = suited ? theirs.get() : ship;
+        Optional<WorldPoint> slot = abduction.exterior != null && config.openSpace().test(abduction.dimension,
+                abduction.exterior) ? Optional.of(abduction.exterior) : exteriorSlot(beside, away);
+        if (slot.isEmpty()) {
+            return Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+        }
+        abduction.exterior = slot.get();
+        abduction.dimension = here.orElseThrow().dimension();
+        if (ports.shields().isPresent()) {
+            Optional<TransportFaultCode> out = ports.shields().orElseThrow().blockedIntoOpenSpace(theirs.get(), feet,
+                    slot.get(), tick);
+            if (out.isPresent()) {
+                return out;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * A place in open space 8, 12 or 16 m outside a ship's hull, on the side away from another ship, then above her
+     * and below her: the first that is clear.
+     */
+    private Optional<WorldPoint> exteriorSlot(ShipHandle beside, ShipHandle away) {
+        Involuntary config = involuntary;
+        ShipResult<ShipFrame> frame = ports.state().frameOf(beside);
+        ShipResult<dev.voidcraft.model.space.BlockRegion> extent = ports.blocks().extentOf(beside);
+        if (config == null || !frame.isAvailable() || !extent.isAvailable()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.space.BlockRegion box = extent.orElseThrow();
+        ModelPoint middle = new ModelPoint((box.min().x() + box.max().x() + 1) / 2.0,
+                (box.min().y() + box.max().y() + 1) / 2.0, (box.min().z() + box.max().z() + 1) / 2.0);
+        WorldPoint centre = frame.orElseThrow().toWorld(middle);
+        double half = 0.5 * frame.orElseThrow().scale() * Math.sqrt(Math.pow(box.max().x() - box.min().x() + 1, 2)
+                + Math.pow(box.max().y() - box.min().y() + 1, 2) + Math.pow(box.max().z() - box.min().z() + 1, 2));
+        ShipResult<ShipFrame> other = ports.state().frameOf(away);
+        List<double[]> directions = new ArrayList<>();
+        if (other.isAvailable()) {
+            WorldPoint them = other.orElseThrow().worldAnchor();
+            double dx = centre.x() - them.x();
+            double dz = centre.z() - them.z();
+            double length = Math.sqrt(dx * dx + dz * dz);
+            if (length > 1e-6) {
+                directions.add(new double[] {dx / length, 0, dz / length});
+            }
+        }
+        directions.add(new double[] {0, 1, 0});
+        directions.add(new double[] {0, -1, 0});
+        for (double[] direction : directions) {
+            for (double gap : EXTERIOR_DISTANCES) {
+                double reach = half + gap;
+                WorldPoint at = new WorldPoint(centre.x() + direction[0] * reach, centre.y() + direction[1] * reach,
+                        centre.z() + direction[2] * reach);
+                if (config.openSpace().test(frame.orElseThrow().dimension(), at)) {
+                    return Optional.of(at);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Ends an involuntary transport that never reached its sequence: the installation goes back to idle. */
+    private void endAbduction(Control control, TransportFaultCode fault) {
+        Involuntary config = involuntary;
+        if (config != null && control.abduction != null && control.inSequence()) {
+            config.warnings().ended(control.abduction.target(), false);
+        }
+        control.abduction = null;
+        control.profile = null;
+        control.energizeRequested = false;
+        control.capacitor = 0;
+        control.stage = TransportStage.TARGETING;
+        control.lastFault = fault;
     }
 
     /**
@@ -295,7 +636,7 @@ public final class TransportOperations {
             return Optional.of(TransportFaultCode.CORE_OFFLINE);
         }
         Control control = control(ship.ship(), core);
-        if (control.inSequence()) {
+        if (control.inSequence() || control.abduction != null) {
             return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
         }
         TransporterInstallations.Installation installation = view.orElseThrow().installation();
@@ -348,7 +689,7 @@ public final class TransportOperations {
             return Optional.of(TransportFaultCode.CORE_OFFLINE);
         }
         Control control = control(ship.ship(), core);
-        if (control.inSequence()) {
+        if (control.inSequence() || control.abduction != null) {
             return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
         }
         Optional<ComponentRecord> source = pad(view.orElseThrow().installation(), sourcePad);
@@ -444,8 +785,10 @@ public final class TransportOperations {
                 continue;
             }
             if (existing != null && (existing.inSequence() || existing.standby || existing.recall != null
+                    || existing.abduction != null
                     || tick < existing.cooldownUntil)) {
-                why = existing.inSequence() || existing.recall != null ? TransportFaultCode.OPERATION_IN_PROGRESS
+                why = existing.inSequence() || existing.recall != null || existing.abduction != null
+                        ? TransportFaultCode.OPERATION_IN_PROGRESS
                         : existing.standby ? TransportFaultCode.STANDBY : TransportFaultCode.COOLING_DOWN;
                 continue;
             }
@@ -536,7 +879,7 @@ public final class TransportOperations {
         if (control.stage == null || control.sourcePad == null) {
             return refuse(control, TransportFaultCode.NO_TARGET);
         }
-        if (control.inSequence()) {
+        if (control.inSequence() || control.abduction != null) {
             return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
         }
         if (control.standby) {
@@ -660,6 +1003,7 @@ public final class TransportOperations {
      */
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void step(ShipHandle ship, long tick) {
+        lastTick = tick;
         system.step(ship.ship());
         Map<ComponentKey, Control> controls = ships.get(ship.ship());
         if (controls == null) {
@@ -749,6 +1093,16 @@ public final class TransportOperations {
                 faultHook.accept(TransportFaultPoint.AFTER_COMMITTED);
                 control.transports++;
                 moved.add(move.actor());
+                Involuntary config = involuntary;
+                if (control.abduction != null && config != null) {
+                    if (control.abduction.toBrig()) {
+                        Abduction abduction = control.abduction;
+                        system.installationOf(ship.ship(), control.core).flatMap(view -> view.installation().brigs()
+                                .stream().filter(record -> record.key().equals(abduction.brig)).findFirst())
+                                .ifPresent(brig -> config.brigs().detain(ship, brig, move.actor(), tick));
+                    }
+                    config.warnings().ended(move.actor(), true);
+                }
             }
             if (!moved.isEmpty()) {
                 cycle.committed(plan.operation(), moved, tick);
@@ -820,7 +1174,8 @@ public final class TransportOperations {
     private void stepOne(ShipHandle ship, TransporterSystem.InstallationView view, Control control, long tick) {
         TransporterInstallations.Installation installation = view.installation();
         ComponentKey core = installation.core().key();
-        if (control.stage == TransportStage.TARGETING && control.sourcePad == null && control.recall == null) {
+        if (control.stage == TransportStage.TARGETING && control.sourcePad == null && control.recall == null
+                && control.abduction == null) {
             // A recall ended: the installation is idle again, with nothing chosen.
             control.stage = null;
             control.destinationPad = null;
@@ -832,6 +1187,16 @@ public final class TransportOperations {
         if (control.recall != null && !control.inSequence() && tick - control.recall.since() > RECALL_WAIT_TICKS) {
             endRecall(control, TransportFaultCode.LOCK_TOO_WEAK);
             return;
+        }
+        if (control.abduction != null && !control.inSequence()) {
+            // Before the warning: the gates hold while the installation charges, or the attempt ends.
+            Optional<TransportFaultCode> lapsed = tick - control.abduction.since > RECALL_WAIT_TICKS
+                    ? Optional.of(TransportFaultCode.LOCK_TOO_WEAK)
+                    : abductionFault(ship, installation, control.abduction, tick);
+            if (lapsed.isPresent()) {
+                endAbduction(control, lapsed.orElseThrow());
+                return;
+            }
         }
         if (control.stage.isBeforeCommit() && !control.inSequence()) {
             control.quality = quality(ship, installation, control);
@@ -845,7 +1210,7 @@ public final class TransportOperations {
         }
         if (control.inSequence()) {
             if (control.stage.isBeforeCommit()) {
-                Optional<TransportFaultCode> broken = sequenceFault(ship, view, control);
+                Optional<TransportFaultCode> broken = sequenceFault(ship, view, control, tick);
                 if (broken.isPresent()) {
                     cancel(ship.ship(), core, control, broken.orElseThrow(), tick);
                     control.stage = TransportStage.TARGETING;
@@ -862,7 +1227,8 @@ public final class TransportOperations {
         TransportSequence.Inputs inputs = new TransportSequence.Inputs(LockQualityMath.band(control.quality),
                 control.capacitor >= control.requiredEnergy && control.requiredEnergy > 0,
                 control.energizeRequested, control.acknowledged, false);
-        TransportSequence.Step step = TransportSequence.next(control.stage, sequenceTick, profile, inputs);
+        TransportSequence.Step step = TransportSequence.next(control.stage, sequenceTick,
+                control.profile != null ? control.profile : profile, inputs);
         if (step instanceof TransportSequence.Step.Abort abort) {
             cancel(ship.ship(), core, control, abort.fault(), tick);
             control.stage = TransportStage.TARGETING;
@@ -903,6 +1269,9 @@ public final class TransportOperations {
         TransporterInstallations.Installation installation = view.installation();
         if (control.recall != null) {
             return beginRecall(ship, installation, control, tick);
+        }
+        if (control.abduction != null) {
+            return beginAbduction(ship, installation, control, tick);
         }
         Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
         if (destinationShip.isEmpty()) {
@@ -1021,6 +1390,41 @@ public final class TransportOperations {
         return startSequence(home, installation, control, List.of(leg), control.recall.kind(), tick);
     }
 
+    /** An involuntary transport at ENERGIZE: every gate again, then the warning and the sequence. */
+    private Optional<TransportFaultCode> beginAbduction(ShipHandle ship,
+            TransporterInstallations.Installation installation, Control control, long tick) {
+        Abduction abduction = control.abduction;
+        Optional<TransportFaultCode> fault = abductionFault(ship, installation, abduction, tick);
+        Optional<TransportPassengerPort.Presence> presence = ports.passengers().locate(abduction.target());
+        if (fault.isEmpty() && presence.isEmpty()) {
+            fault = Optional.of(TransportFaultCode.ACTOR_DISCONNECTED);
+        }
+        if (fault.isPresent()) {
+            endAbduction(control, fault.orElseThrow());
+            return fault;
+        }
+        TransportPassengerPort.Presence person = presence.orElseThrow();
+        Leg leg;
+        if (abduction.toBrig()) {
+            ComponentRecord brig = installation.brigs().stream().filter(record -> record.key().equals(abduction.brig))
+                    .findFirst().orElseThrow();
+            leg = new Leg(person.actor(), null, Landing.of(brig), person.yawDegrees(),
+                    new TransportAnchor.World(person.dimension(), person.feet()));
+        } else {
+            leg = new Leg(person.actor(), null, null, person.yawDegrees(),
+                    new TransportAnchor.World(person.dimension(), person.feet()),
+                    new TransportAnchor.World(abduction.dimension, abduction.exterior));
+        }
+        Optional<TransportFaultCode> started = startSequence(ship, installation, control, List.of(leg),
+                TransportOperationKind.INVOLUNTARY, tick);
+        Involuntary config = involuntary;
+        if (started.isEmpty() && config != null) {
+            config.warnings().warn(abduction.target(), abduction.targetShip(), ship.ship(),
+                    (control.profile != null ? control.profile : profile).commitTick(), tick);
+        }
+        return started;
+    }
+
     /** Ends a recall that never reached its sequence: the installation goes back to idle. */
     private void endRecall(Control control, TransportFaultCode fault) {
         control.recall = null;
@@ -1040,7 +1444,7 @@ public final class TransportOperations {
         for (Leg leg : legs) {
             control.legs.put(leg.actor(), leg);
             planned.add(new TransportJournalEntry.PlannedMove(leg.actor(), leg.from(ship.ship()),
-                    new TransportAnchor.Ship(control.destinationShip, slot(leg.destination()))));
+                    leg.to(control.destinationShip)));
         }
         control.spentEnergy = control.capacitor;
         control.capacitor = 0;
@@ -1055,7 +1459,7 @@ public final class TransportOperations {
         List<TransportCycleListener.Leg> cycleLegs = new ArrayList<>();
         for (Leg leg : legs) {
             cycleLegs.add(new TransportCycleListener.Leg(leg.actor(), leg.from(ship.ship()),
-                    control.destinationShip, slot(leg.destination())));
+                    leg.to(control.destinationShip)));
         }
         cycle.started(control.operation, cycleLegs, tick);
         faultHook.accept(TransportFaultPoint.BEFORE_INTENT_ACK);
@@ -1104,12 +1508,17 @@ public final class TransportOperations {
 
     /** What may stop an operation between ENERGIZE and its commit. */
     private Optional<TransportFaultCode> sequenceFault(ShipHandle ship, TransporterSystem.InstallationView view,
-            Control control) {
+            Control control, long tick) {
         if (!TransporterInstallations.inService(view.installation().core())) {
             return Optional.of(TransportFaultCode.CORE_DAMAGED);
         }
         if (view.state() != TransporterSystem.InstallationState.IDLE) {
             return Optional.of(TransportFaultCode.POWER_INTERRUPTED);
+        }
+        if (control.abduction != null) {
+            // Every counterplay of plan section 11.4 lands here, each tick of the warning: a raised region, an
+            // inhibitor, a scrambler, jamming, distance, a lost lock, a depowered core, buffer or brig.
+            return abductionFault(ship, view.installation(), control.abduction, tick);
         }
         if (destinationHandle(ship, control).isEmpty()) {
             return Optional.of(TransportFaultCode.TARGET_DESTROYED);
@@ -1151,6 +1560,9 @@ public final class TransportOperations {
     /** P7's re-validation and the plan; a shield turned into the path, or a target out of range, empties it. */
     private RelocationPlan plan(ShipHandle ship, TransporterInstallations.Installation installation,
             Control control, long tick) {
+        if (control.abduction != null) {
+            return planAbduction(ship, installation, control, tick);
+        }
         Optional<ShipHandle> destination = destinationHandle(ship, control);
         if (destination.isEmpty() || !ports.state().frameOf(destination.orElseThrow()).isAvailable()) {
             control.lastFault = TransportFaultCode.TARGET_NOT_READY;
@@ -1234,6 +1646,45 @@ public final class TransportOperations {
         return new RelocationPlan(control.operation, moves, tick);
     }
 
+    /** P7 for an involuntary transport: every gate once more, then the one move, to the brig or into open space. */
+    private RelocationPlan planAbduction(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control, long tick) {
+        Abduction abduction = control.abduction;
+        Optional<TransportFaultCode> fault = abductionFault(ship, installation, abduction, tick);
+        Optional<TransportPassengerPort.Presence> presence = ports.passengers().locate(abduction.target());
+        Leg leg = control.legs.get(abduction.target());
+        if (fault.isEmpty() && (presence.isEmpty() || leg == null)) {
+            fault = Optional.of(TransportFaultCode.ACTOR_DISCONNECTED);
+        }
+        if (fault.isPresent()) {
+            TransportFaultCode why = fault.orElseThrow();
+            control.lastFault = why == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                    || why == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                    || why == TransportFaultCode.SHIELD_BLOCKED_PATH ? TransportFaultCode.SHIELD_RESTORED : why;
+            control.legs.clear();
+            return new RelocationPlan(control.operation, List.of(), tick);
+        }
+        TransportPassengerPort.Presence person = presence.orElseThrow();
+        TransportAnchor.World from = new TransportAnchor.World(person.dimension(), person.feet());
+        if (abduction.toBrig()) {
+            ShipFrame live = ports.state().frameOf(ship).orElseThrow();
+            ComponentRecord brig = installation.brigs().stream().filter(record -> record.key().equals(abduction.brig))
+                    .findFirst().orElseThrow();
+            ModelPoint to = slot(Landing.of(brig));
+            WorldPoint feet = live.toWorld(to);
+            var motion = ports.state().kinematicsOf(ship);
+            WorldVector velocity = motion.isAvailable()
+                    ? deckVelocity(motion.orElseThrow().linearVelocityMetresPerSecond(),
+                            motion.orElseThrow().angularVelocityRadiansPerSecond(), live, feet)
+                    : new WorldVector(0, 0, 0);
+            return new RelocationPlan(control.operation, List.of(new ActorMove(abduction.target(), from,
+                    new TransportAnchor.Ship(ship.ship(), to), feet, velocity, live.dimension(), leg.yaw())), tick);
+        }
+        return new RelocationPlan(control.operation, List.of(new ActorMove(abduction.target(), from,
+                new TransportAnchor.World(abduction.dimension, abduction.exterior), abduction.exterior,
+                new WorldVector(0, 0, 0), abduction.dimension, leg.yaw())), tick);
+    }
+
     /**
      * The destination deck's velocity at a point: {@code v + ω × r}, r from the body's origin.
      *
@@ -1273,6 +1724,8 @@ public final class TransportOperations {
         settle(control, TransportJournalEntry.Outcome.COMPLETED, tick);
         coolDown(ship, installation, control, tick);
         control.legs.clear();
+        control.abduction = null;
+        control.profile = null;
         control.stage = TransportStage.TARGETING;
     }
 
@@ -1282,6 +1735,12 @@ public final class TransportOperations {
         settle(control, TransportJournalEntry.Outcome.CANCELLED, tick);
         coolDown(ship, installation, control, tick);
         control.legs.clear();
+        Involuntary config = involuntary;
+        if (control.abduction != null && config != null) {
+            config.warnings().ended(control.abduction.target(), false);
+        }
+        control.abduction = null;
+        control.profile = null;
         control.stage = TransportStage.TARGETING;
     }
 
@@ -1302,6 +1761,12 @@ public final class TransportOperations {
         control.legs.clear();
         // A recall cancelled before its sequence (an ABORT, STANDBY) is over: settle() clears one that had begun.
         control.recall = null;
+        Involuntary config = involuntary;
+        if (control.abduction != null && config != null) {
+            config.warnings().ended(control.abduction.target(), false);
+        }
+        control.abduction = null;
+        control.profile = null;
         if (fault != null) {
             control.lastFault = fault;
         }
@@ -1329,6 +1794,9 @@ public final class TransportOperations {
         system.addHeat(ship, installation.core().key(), TransporterPowerHeatMath.heatFor(tuning, control.spentEnergy));
         control.spentEnergy = 0;
         long cooldown = tuning.cooldownTicks();
+        if (control.abduction != null) {
+            cooldown = Math.max(cooldown, INVOLUNTARY_COOLDOWN_TICKS);
+        }
         if (installation.core().operatingState() == ComponentOperatingState.DEGRADED) {
             cooldown = cooldown * 3 / 2;
         }
@@ -1343,9 +1811,14 @@ public final class TransportOperations {
         if (control.inSequence()) {
             return Optional.of(TransportFaultCode.OPERATION_IN_PROGRESS);
         }
-        if (control.sourcePad == null && control.recall == null) {
+        if (control.sourcePad == null && control.recall == null && control.abduction == null) {
             return Optional.of(TransportFaultCode.NO_TARGET);
         }
+        return installationReadiness(ship, control, tick);
+    }
+
+    /** Whether the installation itself may start a transport: IDLE, not tripped, not cooling down. */
+    private Optional<TransportFaultCode> installationReadiness(ShipKey ship, Control control, long tick) {
         Optional<TransporterSystem.InstallationView> view = system.installationOf(ship, control.core);
         if (view.isEmpty() || view.orElseThrow().state() != TransporterSystem.InstallationState.IDLE) {
             return Optional.of(TransportFaultCode.CORE_OFFLINE);
@@ -1557,6 +2030,11 @@ public final class TransportOperations {
         if (control.recall != null) {
             return recallQuality(ship, installation, control);
         }
+        if (control.abduction != null) {
+            Involuntary config = involuntary;
+            return config == null ? 0.0 : config.sensing().patternQuality(ship.ship(), installation.core().key(),
+                    lastTick);
+        }
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
         boolean toSite = control.destinationSite != null;
         Optional<ComponentRecord> destination = toSite ? Optional.empty()
@@ -1664,6 +2142,11 @@ public final class TransportOperations {
 
     private long requiredEnergy(ShipHandle ship, TransporterInstallations.Installation installation,
             Control control) {
+        if (control.abduction != null) {
+            // Twice a voluntary passenger's energy, so twice the heat (plan section 11.4).
+            return Math.round(INVOLUNTARY_ENERGY_FACTOR * TransporterPowerHeatMath.operationEnergy(
+                    installation.tuning(), 1, control.distance, 0));
+        }
         if (control.recall != null) {
             long energy = TransporterPowerHeatMath.operationEnergy(installation.tuning(), 1, control.distance, 0);
             return control.recall.kind() == TransportOperationKind.EMERGENCY_RECALL
@@ -1794,11 +2277,20 @@ public final class TransportOperations {
      * @param startedAt where a recall found them, or null
      */
     private record Leg(UUID actor, ComponentRecord source, Landing destination, double yaw,
-            TransportAnchor.World startedAt) {
+            TransportAnchor.World startedAt, TransportAnchor.World exterior) {
+
+        Leg(UUID actor, ComponentRecord source, Landing destination, double yaw, TransportAnchor.World startedAt) {
+            this(actor, source, destination, yaw, startedAt, null);
+        }
 
         /** @return where they leave from, as the journal and the presentation name it */
         TransportAnchor from(ShipKey ship) {
             return source == null ? startedAt : new TransportAnchor.Ship(ship, slot(source));
+        }
+
+        /** @return where they arrive: a deck of the destination ship, or a place in open space */
+        TransportAnchor to(ShipKey destinationShip) {
+            return exterior != null ? exterior : new TransportAnchor.Ship(destinationShip, slot(destination));
         }
     }
 
@@ -1810,6 +2302,41 @@ public final class TransportOperations {
      * @param since the tick it was asked for
      */
     private record Recall(UUID holder, TransportOperationKind kind, long since) {
+    }
+
+    /** An involuntary transport (ADR-0156 D5): who, from which ship, and where to, resolved at each check. */
+    private static final class Abduction {
+        private final UUID target;
+        private final ShipKey targetShip;
+        private final boolean toBrig;
+        private final long since;
+        private ComponentKey brig;
+        private BlockCell brigCell;
+        private WorldPoint exterior;
+        private dev.voidcraft.model.space.DimensionKey dimension;
+
+        private Abduction(UUID target, ShipKey targetShip, boolean toBrig, long since) {
+            this.target = target;
+            this.targetShip = targetShip;
+            this.toBrig = toBrig;
+            this.since = since;
+        }
+
+        private UUID target() {
+            return target;
+        }
+
+        private ShipKey targetShip() {
+            return targetShip;
+        }
+
+        private boolean toBrig() {
+            return toBrig;
+        }
+
+        private ComponentKey brig() {
+            return brig;
+        }
     }
 
     /**
@@ -1845,6 +2372,10 @@ public final class TransportOperations {
         private ComponentKey destinationPad;
         private BlockCell destinationSite;
         private Recall recall;
+        /** An involuntary transport in flight (ADR-0156 D5), or null. */
+        private Abduction abduction;
+        /** The timing table of the operation in flight when it is not the installation's own, or null. */
+        private TransportTimingProfile profile;
         private double quality;
         private double distance;
         private long requiredEnergy;

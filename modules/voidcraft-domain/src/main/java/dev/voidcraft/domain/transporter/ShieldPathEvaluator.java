@@ -91,6 +91,26 @@ public final class ShieldPathEvaluator {
         return between(destination, from, destination, to, tick);
     }
 
+    /**
+     * The path of a beam out of a ship into open space aboard no ship, an involuntary transport's exterior slot
+     * (ADR-0156 D5): the source's exit face and every ship the beam passes, with no entry to cross.
+     *
+     * @param source the ship the beam leaves
+     * @param from where the passenger is, world space
+     * @param to the slot in open space, world space
+     * @param tick the tick now, for the windows
+     * @return the fault that blocks the beam, empty when the path is clear
+     */
+    public Optional<TransportFaultCode> blockedIntoOpenSpace(ShipHandle source, WorldPoint from, WorldPoint to,
+            long tick) {
+        Objects.requireNonNull(source, "source");
+        Optional<TransportFaultCode> leaving = crossing(source, from, to, Crossing.EXIT, source, source, tick);
+        if (leaving.isPresent()) {
+            return leaving;
+        }
+        return between(source, from, source, to, tick);
+    }
+
     /** Every other ship whose bubble the beam passes through. */
     private Optional<TransportFaultCode> between(ShipHandle source, WorldPoint from, ShipHandle destination,
             WorldPoint to, long tick) {

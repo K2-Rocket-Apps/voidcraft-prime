@@ -341,6 +341,28 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * An involuntary transport of the person an installation holds a pattern lock on (ADR-0156 D5).
+     *
+     * @param core the installation's core
+     * @param toBrig true for a brig receiver of the ship, false for a slot in open space
+     */
+    record TransporterInvoluntaryPayload(long core, boolean toBrig) implements CommandPayload {
+        public TransporterInvoluntaryPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * The Captain's authorization of involuntary transport (ADR-0156 D5).
+     *
+     * @param grant true to authorize for the next 60 s, false to withdraw
+     */
+    record InvoluntaryAuthorizationPayload(boolean grant) implements CommandPayload {
+    }
+
+    /**
      * Beams a paired crew member home (ADR-0152 Amendment 8).
      *
      * @param communicator their communicator's id
