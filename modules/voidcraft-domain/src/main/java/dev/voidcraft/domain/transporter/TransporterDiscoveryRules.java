@@ -40,7 +40,7 @@ public final class TransporterDiscoveryRules {
     }
 
     /**
-     * Registers the four blocks' rules.
+     * Registers the five blocks' rules.
      *
      * @param catalog the catalog to extend
      */
@@ -52,6 +52,9 @@ public final class TransporterDiscoveryRules {
                 (sample, grade) -> horizontal(sample, TransporterTypes.PATTERN_BUFFER, grade));
         GradedBlocks.register(catalog, TransporterTypes.PAD_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.PAD, TOPICS, (sample, grade) -> Optional.of(component(TransporterTypes.PAD,
+                        new ComponentPlacement(sample.cell(), UP), grade)));
+        GradedBlocks.register(catalog, TransporterTypes.INHIBITOR_BLOCK, TransporterTypes.OPTIC_GRADES,
+                TransporterTypes.INHIBITOR, TOPICS, (sample, grade) -> Optional.of(component(TransporterTypes.INHIBITOR,
                         new ComponentPlacement(sample.cell(), UP), grade)));
         GradedBlocks.register(catalog, TransporterTypes.EMITTER_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.EMITTER, TOPICS, (sample, grade) -> sample.facing()

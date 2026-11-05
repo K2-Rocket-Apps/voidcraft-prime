@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fake;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
@@ -89,6 +90,10 @@ class TransporterShipToShipIntegrationTest {
     private final Set<TransportOperationId> durable = new HashSet<>();
     private final Map<ShipKey, Set<ShieldRegion>> holding = new HashMap<>();
     private boolean friends = true;
+    /** ADR-0152 Amendment 9: whether the rules let A board B, and whether B's rooms are known to A. */
+    private boolean boardingAllowed;
+    private boolean roomsDisclosed;
+    private final dev.voidcraft.domain.alert.ShipAlertSystem alerts = new dev.voidcraft.domain.alert.ShipAlertSystem();
     private final TransportWindowLedger windows = new TransportWindowLedger();
     private long nextPlan = 4_000L;
 
@@ -140,6 +145,18 @@ class TransporterShipToShipIntegrationTest {
                             moves.add(move);
                         }, new Journal(), Optional.of(new ShieldPathEvaluator(fields, world.state(), windows,
                                 affiliation)), affiliation));
+        operations.useBoarding(new dev.voidcraft.domain.transporter.TransportBoarding() {
+            @Override
+            public boolean allows(ShipKey from, ShipKey to) {
+                return boardingAllowed;
+            }
+
+            @Override
+            public boolean disclosed(ShipKey from, ShipKey to, BlockCell floor) {
+                return roomsDisclosed;
+            }
+        });
+        operations.useCycleListener(new dev.voidcraft.domain.transporter.TransportIntruderAlerts(alerts, affiliation));
         for (ShipKey ship : List.of(shipA, shipB)) {
             world.suspend(ship);
             world.reload(ship);
@@ -317,6 +334,77 @@ class TransporterShipToShipIntegrationTest {
                 hostile.blocked(handle(shipA), from, handle(shipB), to, now()), "a window is not a hole for them");
     }
 
+    private static final BlockCell B_DECK = new BlockCell(10, 9, 10);
+    private static final BlockCell B_INHIBITOR = new BlockCell(12, 9, 10);
+
+    /** B gets her own reactor and a deck cell no pad stands on: a boarding site. */
+    private void fitBoardingTarget() {
+        commit(shipB, new BlockMutation.SetBlock(new BlockCell(14, 9, 10), PowerTypes.REACTOR_CORE_BLOCK),
+                new BlockMutation.SetBlock(new BlockCell(13, 9, 10), PowerTypes.CONDUIT_BLOCK),
+                new BlockMutation.SetBlock(B_DECK, new dev.voidcraft.model.block.BlockTypeId("voidcraft",
+                        "hull_plate")));
+        drainDiscovery();
+        tick();
+    }
+
+    @Test
+    @DisplayName("boarding: refused by the rules, refused into an unknown room, allowed into a known one, alerting B")
+    void boarding() {
+        fitBoardingTarget();
+        friends = false;
+        UUID crew = stand(shipA, PAD_A1);
+        assertEquals(Optional.of(TransportFaultCode.NOT_AUTHORIZED), operations.selectSite(handle(shipA), core(),
+                padAt(shipA, PAD_A1), shipB, B_DECK), "the rules allow no boarding");
+        boardingAllowed = true;
+        assertEquals(Optional.of(TransportFaultCode.NOT_AUTHORIZED), operations.selectSite(handle(shipA), core(),
+                padAt(shipA, PAD_A1), shipB, B_DECK), "the room is not known to them");
+        assertEquals(Optional.of(TransportFaultCode.NOT_AUTHORIZED), operations.selectTarget(handle(shipA), core(),
+                padAt(shipA, PAD_A1), shipB, padAt(shipB, PAD_B1)), "a hostile ship's pad is never a destination");
+        roomsDisclosed = true;
+        assertEquals(Optional.empty(), operations.selectSite(handle(shipA), core(), padAt(shipA, PAD_A1), shipB,
+                B_DECK));
+        operations.lock(handle(shipA), core());
+        operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
+        runUntil(() -> moved.containsKey(crew), 600);
+        assertEquals(new Where(shipB, new ModelPoint(B_DECK.x() + 0.5, B_DECK.y() + 1.0, B_DECK.z() + 0.5)),
+                where.get(crew));
+        assertTrue(alerts.view(shipB, new dev.voidcraft.model.time.TickStamp(now())).alerts().stream()
+                .anyMatch(alert -> alert.kind() == dev.voidcraft.model.alert.ShipAlertKind.INTRUDER_ALERT),
+                "B's crew are told");
+        assertTrue(alerts.view(shipA, new dev.voidcraft.model.time.TickStamp(now())).alerts().stream()
+                .noneMatch(alert -> alert.kind() == dev.voidcraft.model.alert.ShipAlertKind.INTRUDER_ALERT));
+    }
+
+    @Test
+    @DisplayName("a powered inhibitor over the site refuses the beam at ENERGIZE, and one switched on after it at the commit")
+    void inhibitor() {
+        fitBoardingTarget();
+        friends = false;
+        boardingAllowed = true;
+        roomsDisclosed = true;
+        commit(shipB, new BlockMutation.SetBlock(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK));
+        drainDiscovery();
+        tick();
+        tick();
+        UUID crew = stand(shipA, PAD_A1);
+        assertEquals(Optional.empty(), operations.selectSite(handle(shipA), core(), padAt(shipA, PAD_A1), shipB,
+                B_DECK));
+        operations.lock(handle(shipA), core());
+        operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
+        runUntil(() -> view().lastFault().orElse(null) == TransportFaultCode.INHIBITED_DESTINATION, 600);
+        assertTrue(moved.isEmpty());
+        commit(shipB, new BlockMutation.SetBlock(B_INHIBITOR, dev.voidcraft.model.block.BlockTypeId.AIR));
+        drainDiscovery();
+        tick();
+        operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.ENERGIZING, 600);
+        commit(shipB, new BlockMutation.SetBlock(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK));
+        drainDiscovery();
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertFalse(moved.containsKey(crew), "re-checked at the commit");
+        assertEquals(Optional.of(TransportFaultCode.INHIBITED_DESTINATION), view().lastFault());
+    }
+
     // ----------------------------------------------------------------------------------------------- helpers
 
     private void start(BlockCell source, ShipKey destinationShip, BlockCell destination) {
@@ -374,8 +462,8 @@ class TransporterShipToShipIntegrationTest {
     }
 
     private void tick() {
-        for (int attempts = 0; attempts < 1_000 && (power.published(shipA).isEmpty() || power.dirty(shipA));
-                attempts++) {
+        for (int attempts = 0; attempts < 1_000 && (power.published(shipA).isEmpty() || power.dirty(shipA)
+                || power.dirty(shipB)); attempts++) {
             power.pumpTopology();
         }
         long now = now();
@@ -383,6 +471,9 @@ class TransporterShipToShipIntegrationTest {
             operations.declareDemand(handle(ship));
         }
         allocation.solve(handle(shipA), world.tick()).orElseThrow();
+        if (power.published(shipB).isPresent()) {
+            allocation.solve(handle(shipB), world.tick());
+        }
         for (ShipKey ship : List.of(shipA, shipB)) {
             operations.step(handle(ship), now);
             operations.resolve(handle(ship), now);

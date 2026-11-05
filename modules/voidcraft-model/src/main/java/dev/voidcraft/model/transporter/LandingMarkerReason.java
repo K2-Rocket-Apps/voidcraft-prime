@@ -30,7 +30,9 @@ public enum LandingMarkerReason {
     /** The target's interior is not disclosed. */
     UNDISCLOSED,
     /** The installation cannot beam now: offline, cooling, busy. */
-    UNAVAILABLE;
+    UNAVAILABLE,
+    /** A transporter inhibitor covers it (ADR-0152 Amendment 9). */
+    INHIBITED;
 
     /** @return the translation key of its words */
     public String translationKey() {

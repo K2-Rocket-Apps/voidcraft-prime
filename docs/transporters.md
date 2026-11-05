@@ -18,7 +18,8 @@ merged; each section says which phase that is. The design is the
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8) | built; console tab, overlay and live smoke outstanding |
-| T10–T13 | #580–#583 | Sensing, boarding, involuntary transport, Lumen | not started |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into rooms open to space; inhibitors; intruder alerts (Amendment 9) | built; tracks, scramblers and live smokes outstanding |
+| T12–T13 | #582–#583 | Involuntary transport, Lumen | not started |
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -114,6 +115,15 @@ range, use it to be beamed home onto the first free pad; hold still for the thre
 it to call **distress**: for a minute your crew may extract you without asking. If an operator asks to beam you up, you
 are asked in chat; click ACCEPT or DENY within ten seconds. Shields in the way, a full ship, being out of range or
 moving off stop it, and you are told why.
+
+## Boarding, inhibitors and life signs (T10 and T11)
+
+A science scan now tells whether anyone is aboard a contact, and a deep scan how many, and roughly where (fore,
+middle or aft, high or low). Whether you may beam onto a ship that is not friendly is the server's rule
+(`config/voidcraft-transporter.properties`: `boarding` and `boarding.match`, each `OFF`, `OPPOSING_SIDES` or `ON`).
+Even then you may only land in a room you know: today, one open to space through a breach. A **transporter
+inhibitor**, powered, turns hostile beams away from everything within 8 m of it, both into that space and out of it.
+When a hostile transport lands aboard, the ship's crew see an **INTRUDER ALERT**.
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

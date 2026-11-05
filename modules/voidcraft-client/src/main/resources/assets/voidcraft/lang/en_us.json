@@ -2733,5 +2733,8 @@
   "voidcraft.transporter.communicator.accepted": "Agreed: hold still",
   "voidcraft.transporter.communicator.refused": "%s",
   "voidcraft.plot.fact_present.life_signs_present": "life signs",
-  "voidcraft.plot.fact.life_sign_regions": "life signs %s"
+  "voidcraft.plot.fact.life_sign_regions": "life signs %s",
+  "voidcraft.transporter.marker.inhibited": "inhibited",
+  "voidcraft.ship_alert.intruder_alert": "INTRUDER ALERT",
+  "block.voidcraft.transporter_inhibitor": "Transporter Inhibitor"
 }

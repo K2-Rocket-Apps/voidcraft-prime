@@ -261,7 +261,8 @@ public final class ProductionMaterialCatalog {
         // opens the deck as destroying any deck cell would.
         for (String path : List.of(
                 "transporter_core", "transporter_core_light", "transporter_core_capital",
-                "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital")) {
+                "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital",
+                "transporter_inhibitor")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity

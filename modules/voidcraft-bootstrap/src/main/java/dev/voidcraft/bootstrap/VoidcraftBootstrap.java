@@ -504,6 +504,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    /** ADR-0152 Amendment 9: the server's transporter rules, read at start. */
+    private volatile dev.voidcraft.model.transporter.TransporterRules transporterRules =
+            dev.voidcraft.model.transporter.TransporterRules.DEFAULTS;
     /** ADR-0152 Amendment 8: who may be beamed home, the pairings, their store and the revision last saved. */
     private volatile dev.voidcraft.domain.transporter.TransportRecallService transportRecalls;
     private volatile dev.voidcraft.domain.transporter.CommunicatorRegistry communicatorRegistry;
@@ -1333,7 +1336,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
                         (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
                                 .TransporterNetworking.sendCycle(server, dimension, anchors, radius, event.encode()));
-        operations.useCycleListener(cycles);
+        // ADR-0152 Amendment 9: the server's transporter rules, boarding by them, and intruder alerts.
+        dev.voidcraft.model.transporter.TransporterRules rules = dev.voidcraft.bootstrap.transporter
+                .TransporterRulesFile.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
+        transporterRules = rules;
+        operations.useBoarding(new dev.voidcraft.application.transporter.RulesTransportBoarding(() -> rules,
+                matchSides, () -> {
+                    dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+                    return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
+                }, atmosphere::published));
+        operations.useCycleListener(dev.voidcraft.domain.transporter.TransportCycleListener.both(cycles,
+                new dev.voidcraft.domain.transporter.TransportIntruderAlerts(shipAlerts, affiliation)));
         transportCycles = cycles;
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource(ships.directory(), operations,

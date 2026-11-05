@@ -29,6 +29,9 @@ public final class TransporterIds {
     /** The capital pattern buffer. */
     public static final ResourceLocation BUFFER_CAPITAL = id("pattern_buffer_capital");
 
+    /** The transporter inhibitor (ADR-0152 Amendment 9). */
+    public static final ResourceLocation INHIBITOR = id("transporter_inhibitor");
+
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");
 

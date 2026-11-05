@@ -19,6 +19,35 @@ public interface TransportCycleListener {
     };
 
     /**
+     * @param first one listener
+     * @param second another
+     * @return a listener that tells both, in that order
+     */
+    static TransportCycleListener both(TransportCycleListener first, TransportCycleListener second) {
+        Objects.requireNonNull(first, "first");
+        Objects.requireNonNull(second, "second");
+        return new TransportCycleListener() {
+            @Override
+            public void started(TransportOperationId operation, List<Leg> legs, long tick) {
+                first.started(operation, legs, tick);
+                second.started(operation, legs, tick);
+            }
+
+            @Override
+            public void committed(TransportOperationId operation, List<UUID> moved, long tick) {
+                first.committed(operation, moved, tick);
+                second.committed(operation, moved, tick);
+            }
+
+            @Override
+            public void ended(TransportOperationId operation, boolean completed, long tick) {
+                first.ended(operation, completed, tick);
+                second.ended(operation, completed, tick);
+            }
+        };
+    }
+
+    /**
      * One passenger's leg: where they leave from, a ship-local slot or (for a recall) a place in the world, and the
      * ship-local slot they arrive on.
      *

@@ -1,0 +1,72 @@
+package dev.voidcraft.application.transporter;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.match.MatchSides;
+import dev.voidcraft.domain.match.SideId;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.atmosphere.CompartmentAggregates;
+import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.transporter.TransporterRules;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class RulesTransportBoardingTest {
+
+    private static final ShipKey RED = new ShipKey(1);
+    private static final ShipKey BLUE = new ShipKey(2);
+    private static final ShipKey STRAY = new ShipKey(3);
+    private static final MatchSides SIDES = new MatchSides() {
+        @Override
+        public Optional<SideId> sideOf(ShipKey ship) {
+            return ship.equals(RED) ? Optional.of(new SideId("red"))
+                    : ship.equals(BLUE) ? Optional.of(new SideId("blue")) : Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipKey> crewShipOf(ActorKey actor) {
+            return Optional.empty();
+        }
+    };
+
+    private boolean live;
+    private TransporterRules rules = TransporterRules.DEFAULTS;
+
+    private RulesTransportBoarding boarding() {
+        CompartmentId breached = new CompartmentId(1);
+        CompartmentId sealed = new CompartmentId(2);
+        return new RulesTransportBoarding(() -> rules, SIDES, () -> live, ship -> Optional.of(
+                new CompartmentPublishedView(ship, 1, true, false, Map.of(
+                        breached, new CompartmentAggregates(10, 10, true, new BlockCell(0, 1, 0)),
+                        sealed, new CompartmentAggregates(10, 10, false, new BlockCell(5, 1, 0))), Map.of(),
+                        cell -> cell.x() < 3 ? Optional.of(breached) : Optional.of(sealed))));
+    }
+
+    @Test
+    void theRulesDecideWhoMayBoardWhomInAndOutOfAMatch() {
+        RulesTransportBoarding boarding = boarding();
+        assertTrue(boarding.allows(RED, BLUE), "opposing sides, outside a match, by default");
+        assertFalse(boarding.allows(RED, STRAY), "a ship of no side");
+        live = true;
+        assertFalse(boarding.allows(RED, BLUE), "a Fleet Battle boards nobody by default");
+        rules = new TransporterRules(TransporterRules.Boarding.OFF, TransporterRules.Boarding.OPPOSING_SIDES, false,
+                64);
+        assertTrue(boarding.allows(RED, BLUE));
+        live = false;
+        assertFalse(boarding.allows(RED, BLUE), "OFF outside a match");
+        rules = new TransporterRules(TransporterRules.Boarding.ON, TransporterRules.Boarding.OFF, false, 64);
+        assertTrue(boarding.allows(RED, STRAY));
+    }
+
+    @Test
+    void onlyARoomOpenToSpaceIsKnownToBoarders() {
+        RulesTransportBoarding boarding = boarding();
+        assertTrue(boarding.disclosed(RED, BLUE, new BlockCell(1, 0, 0)));
+        assertFalse(boarding.disclosed(RED, BLUE, new BlockCell(6, 0, 0)));
+    }
+}

@@ -192,6 +192,7 @@ public final class TransportOperations {
     private final Ports ports;
     private final TransportTimingProfile profile;
     private final Map<ShipKey, Map<ComponentKey, Control>> ships = new HashMap<>();
+    private TransportBoarding boarding = TransportBoarding.NONE;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -232,6 +233,29 @@ public final class TransportOperations {
      */
     public void useCycleListener(TransportCycleListener listener) {
         this.cycle = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
+     * Lets transports land on ships that are not friendly, under the server's rules (ADR-0152 Amendment 9).
+     *
+     * @param rules who may board whom, and which rooms are known to them
+     */
+    public void useBoarding(TransportBoarding rules) {
+        this.boarding = Objects.requireNonNull(rules, "rules");
+    }
+
+    /**
+     * @param from an installation's ship
+     * @param to another ship
+     * @return whether a transport from one to the other would be boarding: they are different and not friendly
+     */
+    public boolean hostile(ShipKey from, ShipKey to) {
+        return !from.equals(to) && !ports.affiliation().friendly(from, to);
+    }
+
+    /** @return the boarding rules in force */
+    public TransportBoarding boarding() {
+        return boarding;
     }
 
     // ------------------------------------------------------------------------------------------------ commands
@@ -337,7 +361,10 @@ public final class TransportOperations {
                     || !ports.directory().orElseThrow().resolve(destinationShip).isAvailable()) {
                 return refuse(control, TransportFaultCode.TARGET_NOT_READY);
             }
-            if (!ports.affiliation().friendly(ship.ship(), destinationShip)) {
+            if (!ports.affiliation().friendly(ship.ship(), destinationShip)
+                    && (!boarding.allows(ship.ship(), destinationShip)
+                            || !boarding.disclosed(ship.ship(), destinationShip, floor))) {
+                // A hostile ship may be boarded only as the rules allow, and only into a room known to the boarders.
                 return refuse(control, TransportFaultCode.NOT_AUTHORIZED);
             }
             destination = Optional.of(ports.directory().orElseThrow().resolve(destinationShip).orElseThrow());
@@ -452,6 +479,17 @@ public final class TransportOperations {
         double reach = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
         if (distance(presence.feet(), end) > reach) {
             return Optional.of(TransportFaultCode.OUT_OF_RANGE);
+        }
+        Optional<ShipKey> foreign = presence.aboard().filter(ship -> hostile(home.ship(), ship));
+        if (foreign.isPresent() && ports.directory().isPresent()) {
+            ShipResult<ShipHandle> aboard = ports.directory().orElseThrow().resolve(foreign.orElseThrow());
+            if (aboard.isAvailable()) {
+                ShipResult<ShipFrame> there = ports.state().frameOf(aboard.orElseThrow());
+                if (there.isAvailable() && system.inhibited(foreign.orElseThrow(),
+                        there.orElseThrow().toModel(presence.feet()))) {
+                    return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
+                }
+            }
         }
         if (ports.shields().isPresent()) {
             ShipHandle source = presence.aboard().filter(ship -> !ship.equals(home.ship()))
@@ -1021,6 +1059,10 @@ public final class TransportOperations {
             if (distance > BUFFER_RANGE_SHARE * installation.tuning().rangeMetres() && !installation.hasBuffer()) {
                 return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
             }
+            if (hostile(source.ship(), destination.ship())
+                    && system.inhibited(destination.ship(), slot(leg.destination()))) {
+                return Optional.of(TransportFaultCode.INHIBITED_DESTINATION);
+            }
             if (ports.shields().isPresent()) {
                 Optional<TransportFaultCode> blocked = ports.shields().orElseThrow().blocked(source, start,
                         destination, end, tick);
@@ -1141,8 +1183,12 @@ public final class TransportOperations {
                 control.legs.remove(leg.actor());
                 continue;
             }
-            Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), leg.destination(),
-                    control.destinationShip);
+            Optional<TransportFaultCode> landing = leg.destination().pad() == null
+                    && hostile(ship.ship(), control.destinationShip)
+                    && (!boarding.allows(ship.ship(), control.destinationShip)
+                            || !boarding.disclosed(ship.ship(), control.destinationShip, leg.destination().floor()))
+                    ? Optional.of(TransportFaultCode.NOT_AUTHORIZED)
+                    : landingFault(destination.orElseThrow(), leg.destination(), control.destinationShip);
             if (landing.isPresent()) {
                 control.lastFault = landing.orElseThrow();
                 control.legs.remove(leg.actor());
@@ -1385,9 +1431,19 @@ public final class TransportOperations {
         boolean turning = spinOf(destination.orElseThrow()) > SITE_ROTATION_LIMIT;
         boolean cooling = control != null && tick < control.cooldownUntil;
         WorldPoint start = from.orElseThrow().toWorld(slot(source.orElseThrow()));
+        boolean boarding = hostile(ship.ship(), destinationShip);
         for (BlockCell floor : floors) {
             java.util.EnumSet<LandingMarkerReason> reasons = java.util.EnumSet.noneOf(LandingMarkerReason.class);
             LandingMarkerColour colour = LandingMarkerColour.GREEN;
+            if (boarding && (!this.boarding.allows(ship.ship(), destinationShip)
+                    || !this.boarding.disclosed(ship.ship(), destinationShip, floor))) {
+                verdicts.add(new SiteVerdict(LandingMarkerColour.GREY,
+                        java.util.EnumSet.of(LandingMarkerReason.UNDISCLOSED)));
+                continue;
+            }
+            if (boarding && system.inhibited(destinationShip, slot(Landing.site(floor)))) {
+                reasons.add(LandingMarkerReason.INHIBITED);
+            }
             if (!ports.passengers().standingOn(destination.orElseThrow(), floor).isEmpty()) {
                 reasons.add(LandingMarkerReason.OCCUPIED);
             }

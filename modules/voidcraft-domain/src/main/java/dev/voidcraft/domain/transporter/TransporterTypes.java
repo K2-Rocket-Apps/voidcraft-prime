@@ -48,6 +48,17 @@ public final class TransporterTypes {
     /** The standard buffer's block; the capital buffer is its graded variant. */
     public static final BlockTypeId BUFFER_BLOCK = new BlockTypeId("voidcraft", "pattern_buffer");
 
+    /** A transporter inhibitor (ADR-0152 Amendment 9): blocks hostile beams within its radius while powered. */
+    public static final ComponentTypeId INHIBITOR = new ComponentTypeId("voidcraft", "transporter/inhibitor");
+    /** What an inhibitor does. */
+    public static final CapabilityId INHIBITION = new CapabilityId("voidcraft", "transporter/inhibition");
+    /** The inhibitor's block. */
+    public static final BlockTypeId INHIBITOR_BLOCK = new BlockTypeId("voidcraft", "transporter_inhibitor");
+    /** What an inhibitor draws while it works, watts (PROPOSED). */
+    public static final int INHIBITOR_WATTS = 25;
+    /** How far from its block an inhibitor reaches, metres (PROPOSED). */
+    public static final double INHIBITOR_RADIUS = 8.0;
+
     /** A core is built in every class. */
     public static final Set<ComponentGrade> CORE_GRADES = ComponentGrade.all();
     /** Pads and emitters have one class. */
@@ -80,14 +91,16 @@ public final class TransporterTypes {
                 .withSupportedGrades(OPTIC_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(PATTERN_BUFFER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(BUFFER_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(INHIBITOR, Set.of(POWERED, INHIBITION))
+                .withSupportedGrades(OPTIC_GRADES));
     }
 
     /**
      * @param type a component type
-     * @return whether it is a transporter load the power allocator attaches: a core or a pattern buffer
+     * @return whether it is a transporter load the power allocator attaches: a core, a pattern buffer or an inhibitor
      */
     public static boolean isPoweredType(ComponentTypeId type) {
-        return CORE.equals(type) || PATTERN_BUFFER.equals(type);
+        return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type);
     }
 
     /**

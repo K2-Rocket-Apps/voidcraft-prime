@@ -91,7 +91,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         }
         TransportOperations.OperationView operation = operations.viewOf(ship,
                 bound.orElseThrow().installation().core().key(), tick).orElseThrow();
-        Optional<Long> target = operation.destinationShip().filter(other -> !other.equals(ship))
+        Optional<Long> target = operation.destinationShip()
+                .filter(other -> !other.equals(ship) && !operations.hostile(ship, other))
                 .flatMap(projection.engineIds());
         return Optional.of(new TransporterProjectionView(own.orElseThrow(), console.x(), console.y(), console.z(),
                 target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage()));
@@ -185,6 +186,11 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             return new Markers(List.of(), List.of(), -1);
         }
         List<TransportSiteCatalog.Site> sites = listed(catalog.orElseThrow());
+        if (operations.hostile(ship.ship(), destination)) {
+            // A hostile ship's interior never reaches the client: only her disclosed rooms' sites (Amendment 9).
+            sites = sites.stream().filter(site -> !site.pad()
+                    && operations.boarding().disclosed(ship.ship(), destination, site.floor())).toList();
+        }
         List<String> rooms = new ArrayList<>();
         Map<Integer, Integer> roomIndex = new HashMap<>();
         List<BlockCell> floors = new ArrayList<>();
@@ -244,7 +250,15 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (catalog.isEmpty() || index < 0 || index >= listed(catalog.orElseThrow()).size()) {
             return Optional.empty();
         }
-        TransportSiteCatalog.Site site = listed(catalog.orElseThrow()).get(index);
+        List<TransportSiteCatalog.Site> shown = listed(catalog.orElseThrow());
+        if (operations.hostile(ship, destination)) {
+            shown = shown.stream().filter(candidate -> !candidate.pad()
+                    && operations.boarding().disclosed(ship, destination, candidate.floor())).toList();
+        }
+        if (index >= shown.size()) {
+            return Optional.empty();
+        }
+        TransportSiteCatalog.Site site = shown.get(index);
         List<ComponentRecord> sources = sortedPads(parts).stream().filter(TransporterInstallations::inService)
                 .toList();
         if (sources.isEmpty()) {
@@ -269,7 +283,9 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
 
     /** The ship the console's hologram draws: the chosen target, else her own; 0 when neither has a client id. */
     private long hologramShip(ShipKey ship, TransportOperations.OperationView operation) {
-        return operation.destinationShip().filter(other -> !other.equals(ship)).flatMap(projection.engineIds())
+        // A hostile target is not drawn from the client's blocks, which would show her whole interior (plan 6.6).
+        return operation.destinationShip().filter(other -> !other.equals(ship) && !operations.hostile(ship, other))
+                .flatMap(projection.engineIds())
                 .or(() -> projection.engineIds().apply(ship)).orElse(0L);
     }
 
@@ -354,8 +370,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         List<ShipHandle> others = new ArrayList<>(directory.activeShips());
         others.sort(Comparator.comparingLong(other -> other.ship().value()));
         for (ShipHandle other : others) {
-            if (other.ship().equals(ship) || operations.installations().padsOf(other.ship()).isEmpty()
-                    || !ports.affiliation().friendly(ship, other.ship())) {
+            boolean hostile = operations.hostile(ship, other.ship());
+            // A friendly ship with a pad, or (Amendment 9) a hostile one the rules let her crew board.
+            if (other.ship().equals(ship) || hostile && !operations.boarding().allows(ship, other.ship())
+                    || !hostile && operations.installations().padsOf(other.ship()).isEmpty()) {
                 continue;
             }
             var there = ports.state().frameOf(other);
@@ -389,6 +407,17 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
                     List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty()), false);
+        }
+        if (operations.hostile(ship, next)) {
+            // Boarding lands only on a disclosed site, never on a hostile ship's pad (Amendment 9).
+            Optional<TransportSiteCatalog.Site> site = projection.sites().request(next).stream()
+                    .flatMap(catalog -> catalog.sites().stream())
+                    .filter(candidate -> !candidate.pad() && operations.boarding().disclosed(ship, next,
+                            candidate.floor()))
+                    .findFirst();
+            return site.map(found -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_SITE,
+                    new CommandPayload.TransporterSitePayload(parts.core().key().value(), source.value(),
+                            next.value(), found.floor().x(), found.floor().y(), found.floor().z())));
         }
         Optional<ComponentRecord> landing = operations.installations().padsOf(next).stream()
                 .filter(TransporterInstallations::inService).findFirst();

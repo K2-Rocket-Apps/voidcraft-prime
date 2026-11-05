@@ -165,6 +165,12 @@ public final class TransporterSystem {
     public void declareDemand(ShipHandle ship, java.util.function.Function<ComponentKey, DemandState> stateOf) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(stateOf, "stateOf");
+        for (ComponentRecord inhibitor : components.byCapability(ship.ship(), TransporterTypes.INHIBITION)) {
+            // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendment 9).
+            if (TransporterInstallations.inService(inhibitor)) {
+                power.reserve(ship, inhibitor.key(), TransporterTypes.INHIBITOR_WATTS);
+            }
+        }
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -200,6 +206,37 @@ public final class TransporterSystem {
                 }
             }
         }
+    }
+
+    /**
+     * Whether a point of a ship is within reach of one of her inhibitors that is in service and was served its watts
+     * in the last solve (ADR-0152 Amendment 9).
+     *
+     * @param ship the ship
+     * @param at a point in her model space
+     * @return whether an inhibitor covers it
+     */
+    public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(at, "at");
+        double reach = TransporterTypes.INHIBITOR_RADIUS * TransporterTypes.INHIBITOR_RADIUS;
+        for (ComponentRecord inhibitor : components.byCapability(ship, TransporterTypes.INHIBITION)) {
+            if (!TransporterInstallations.inService(inhibitor)) {
+                continue;
+            }
+            OptionalDouble served = power.served(ship, inhibitor.key());
+            if (served.isEmpty() || served.getAsDouble() < TransporterTypes.INHIBITOR_WATTS - 0.5) {
+                continue;
+            }
+            var cell = inhibitor.placement().cell();
+            double dx = at.x() - (cell.x() + 0.5);
+            double dy = at.y() - (cell.y() + 0.5);
+            double dz = at.z() - (cell.z() + 0.5);
+            if (dx * dx + dy * dy + dz * dz <= reach) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

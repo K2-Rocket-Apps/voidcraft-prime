@@ -32,6 +32,9 @@ public final class TransporterRegistrations {
     /** The capital core. */
     public static final Block CORE_CAPITAL_BLOCK = core(ComponentGrade.CAPITAL, 4.5f);
 
+    /** The transporter inhibitor (ADR-0152 Amendment 9): a powered block that turns hostile beams away around it. */
+    public static final Block INHIBITOR_BLOCK = new Block(properties(3.0f, MapColor.COLOR_PURPLE));
+
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
 
@@ -61,6 +64,7 @@ public final class TransporterRegistrations {
         machine(TransporterIds.EMITTER, EMITTER_BLOCK);
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
+        machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
         TransporterCommunicators.registerCommands();

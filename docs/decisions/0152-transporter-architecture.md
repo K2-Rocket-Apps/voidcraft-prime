@@ -357,3 +357,38 @@ What T4 builds, and what it changes from the plan:
   `TransporterRecallIntegrationTest` (a recall from space; forged, foreign, revoked and re-paired communicators; the
   consent matrix with refusal, lapse and standing consent; emergency gating and the buffer; range, a full ship, one
   recall a holder, moving off; a destroyed home) and `FileCommunicatorStoreTest`.
+
+## Amendment 9 (2026-11-05, phases T10 and T11, [#580](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/580), [#581](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/581))
+
+- **Personnel sensing, levels 1 and 2** (plan section 10.2). `KnowledgeField` appends `LIFE_SIGNS_PRESENT` (existence
+  from a classification scan) and `LIFE_SIGN_REGIONS` (six banded counts from a deep scan: her longer horizontal axis
+  in thirds, each in an upper and a lower half), both for the SENSORS role in `DisclosureMatrix`.
+  `CrewTruthContributor` feeds them and the existing `CREW_COUNT` from the players the server counts aboard each ship
+  (ADR-0148's occupancy) and where they stand; a person's place and name never enter the truth. The contact plot shows
+  them by their keys.
+- **Boarding** (plan section 11.1). `config/voidcraft-transporter.properties` (`TransporterRules`, version 1; an
+  unknown key or bad value is refused by name and the defaults kept): `boarding` outside a match and `boarding.match`
+  during one, each `OFF`, `OPPOSING_SIDES` or `ON` (defaults `OPPOSING_SIDES` and `OFF`, D-12). A transport to a ship
+  that is not friendly is boarding: it may land only on a site (never a hostile pad), only where the rules allow
+  (`RulesTransportBoarding`), and only in a room known to the boarders. The one disclosure rule built is plan section
+  10.4's rule 2: a room open to space through a breach, by the published topology. Everything else of a hostile ship
+  stays unknown, and none of it reaches the client: her markers are filtered to known rooms, and the console's
+  hologram and projection show the console's own ship rather than draw hers from client blocks. The rules and the
+  room are checked when the site is chosen, at ENERGIZE and at the commit. Shield paths apply as to any transport,
+  and a window is never a hole for a hostile pair. The console's TO SHIP offers a hostile ship only when the rules let
+  her crew board it, choosing its first known site.
+- **Inhibitors.** `voidcraft:transporter_inhibitor` (STANDARD, 25 W, PROPOSED) reserves its own watts, needing no core,
+  and while served covers 8 m around it: a transport from a ship not friendly to its own is refused landing there
+  (`INHIBITED_DESTINATION`), and a recall from aboard a hostile ship inside one is refused at its source
+  (`INHIBITED_SOURCE`), at ENERGIZE and again at the commit, so one switched on mid-sequence still stops it. Friendly
+  transports pass (`HOSTILE_ONLY`). An inhibited site reads RED `INHIBITED`.
+- **Intruder alerts.** `ShipAlertKind.INTRUDER_ALERT` (appended, CRITICAL, announced, naming no one and no room) is
+  raised on a ship when a transport from a ship not friendly to her commits aboard her (`TransportIntruderAlerts`).
+- **Not yet, and not claimed:** personnel tracks and pattern locks (levels 3 and 4), the loss rules, identity, the
+  other disclosure rules (a side's own visits, a deep scan with a transporter lock), life-sign markers in the
+  hologram, the anti-wallhack packet test; the scrambler item, inhibitor modes (LOCKDOWN), Defense console control and
+  the wall ripple, `no_transport` rooms, spawn and seat exclusions beyond the site rules, the room in the alert, the
+  `inhibitor_blocked` and `intruder_alert` cues, an ADR-0123 amendment, and `scripts/transporter-boarding-smoke.sh`.
+  Boarders gain nothing else: consoles still refuse them as `NOT_CREW` and `MatchBlockGuard` still decides blocks,
+  unchanged by this work. The in-process proof is `CrewTruthContributorTest`, `TransporterRulesTest`,
+  `RulesTransportBoardingTest` and `TransporterShipToShipIntegrationTest`'s boarding and inhibitor cases.
