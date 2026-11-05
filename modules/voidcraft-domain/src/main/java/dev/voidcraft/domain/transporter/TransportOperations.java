@@ -188,6 +188,7 @@ public final class TransportOperations {
     private final Map<ShipKey, Map<ComponentKey, Control>> ships = new HashMap<>();
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
+    private TransportCycleListener cycle = TransportCycleListener.NONE;
 
     /**
      * @param system the installations, their power and heat
@@ -216,6 +217,15 @@ public final class TransportOperations {
      */
     public void useFaultHook(Consumer<TransportFaultPoint> hook) {
         this.faultHook = Objects.requireNonNull(hook, "hook");
+    }
+
+    /**
+     * Installs the listener the presentation is driven by (plan section 14.5).
+     *
+     * @param listener told when each sequence begins, commits and ends
+     */
+    public void useCycleListener(TransportCycleListener listener) {
+        this.cycle = Objects.requireNonNull(listener, "listener");
     }
 
     // ------------------------------------------------------------------------------------------------ commands
@@ -490,6 +500,7 @@ public final class TransportOperations {
                 continue;
             }
             control.committed = true;
+            List<UUID> moved = new ArrayList<>();
             for (ActorMove move : plan.moves()) {
                 Marker marker = new Marker(plan.operation(), move.actor());
                 if (!commitMarkers.add(marker)) {
@@ -507,6 +518,10 @@ public final class TransportOperations {
                 ports.journal().append(new TransportJournalEntry.Committed(plan.operation(), move.actor(), tick));
                 faultHook.accept(TransportFaultPoint.AFTER_COMMITTED);
                 control.transports++;
+                moved.add(move.actor());
+            }
+            if (!moved.isEmpty()) {
+                cycle.committed(plan.operation(), moved, tick);
             }
         }
     }
@@ -739,6 +754,12 @@ public final class TransportOperations {
         control.lastFault = null;
         ports.journal().append(new TransportJournalEntry.Intent(control.operation, TransportOperationKind.VOLUNTARY,
                 installation.core().key(), planned, tick));
+        List<TransportCycleListener.Leg> cycleLegs = new ArrayList<>();
+        for (Leg leg : legs) {
+            cycleLegs.add(new TransportCycleListener.Leg(leg.actor(), ship.ship(), slot(leg.source()),
+                    control.destinationShip, slot(leg.destination())));
+        }
+        cycle.started(control.operation, cycleLegs, tick);
         faultHook.accept(TransportFaultPoint.BEFORE_INTENT_ACK);
         return Optional.empty();
     }
@@ -934,6 +955,7 @@ public final class TransportOperations {
             return;
         }
         ports.journal().append(new TransportJournalEntry.Settled(control.operation, outcome, tick));
+        cycle.ended(control.operation, outcome == TransportJournalEntry.Outcome.COMPLETED, tick);
         TransportOperationId settled = control.operation;
         commitMarkers.removeIf(marker -> marker.operation().equals(settled));
         control.operation = null;

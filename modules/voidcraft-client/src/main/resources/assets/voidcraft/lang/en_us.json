@@ -2668,5 +2668,14 @@
   "subtitles.voidcraft.combat.phaser_empty": "Phaser clicks empty",
   "subtitles.voidcraft.combat.phaser_overheat": "Phaser overheats",
   "subtitles.voidcraft.combat.phaser_low_energy": "Phaser low energy",
+  "subtitles.voidcraft.combat.transporter_console_activate": "Transporter console wakes",
+  "subtitles.voidcraft.combat.transporter_target_select": "Transporter target chosen",
+  "subtitles.voidcraft.combat.transporter_lock_acquired": "Transporter lock acquired",
+  "subtitles.voidcraft.combat.transporter_energize": "Transporter energizes",
+  "subtitles.voidcraft.combat.transporter_dematerialize": "Transporter dematerializes",
+  "subtitles.voidcraft.combat.transporter_transfer": "Transporter beams",
+  "subtitles.voidcraft.combat.transporter_materialize": "Transporter materializes",
+  "subtitles.voidcraft.combat.transporter_complete": "Transport complete",
+  "subtitles.voidcraft.combat.transporter_abort": "Transport aborted",
   "subtitles.voidcraft.combat.armory_dock": "Armory rack docks"
 }
