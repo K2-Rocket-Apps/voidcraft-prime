@@ -97,7 +97,25 @@ public enum TransportFaultCode {
     /** A transporter inhibitor covers the passenger's end (Amendment 9). */
     INHIBITED_SOURCE,
     /** A transporter inhibitor covers the destination (Amendment 9). */
-    INHIBITED_DESTINATION;
+    INHIBITED_DESTINATION,
+    /** No transporter scan of that ship is held, or not for long enough (ADR-0155 D2). */
+    NO_SCAN,
+    /** That life sign is not tracked now: never seen, lost, or in a room not disclosed (ADR-0155 D2). */
+    NO_TRACK,
+    /** An involuntary transport needs a level-4 pattern lock on the person (ADR-0155 D2, ADR-0156 D4). */
+    PATTERN_LOCK_REQUIRED,
+    /** The person carries an active scrambler (plan section 5.11). */
+    SCRAMBLED,
+    /** The observer's sensors are jammed too hard to track a person (ADR-0155 D4). */
+    JAMMED,
+    /** An involuntary transport needs the Captain's authorization within the last 60 s (ADR-0156 D4). */
+    AUTHORIZATION_REQUIRED,
+    /** That person was the target of an involuntary attempt too recently (ADR-0156 D4). */
+    TARGET_IMMUNE,
+    /** No brig receiver is free, powered and bound to the installation (plan section 5.12). */
+    BRIG_UNAVAILABLE,
+    /** A landing in open vacuum needs the server's involuntary.vacuum rule, or the person's sealed suit (11.4). */
+    VACUUM_FORBIDDEN;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {
@@ -107,7 +125,8 @@ public enum TransportFaultCode {
     /** @return true for a fault that is the operator's or the ship's state, false for one a passenger caused */
     public boolean isInstallationFault() {
         return switch (this) {
-            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED, CONSENT_DENIED -> false;
+            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED, CONSENT_DENIED, SCRAMBLED,
+                    TARGET_IMMUNE -> false;
             default -> true;
         };
     }

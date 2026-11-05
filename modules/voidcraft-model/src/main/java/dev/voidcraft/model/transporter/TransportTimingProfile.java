@@ -5,7 +5,7 @@ package dev.voidcraft.model.transporter;
  *
  * <p>Ticks count from the accepted ENERGIZE. Stage boundaries, the journal deadline and the passengers' control lock
  * are all here, so the server's stage clock and the client's animation read one table. Only the standard profile
- * exists until a phase consumes another (emergency recall in T9, involuntary transport in T12). The profile becomes
+ * exists besides {@link #INVOLUNTARY} (T12), whose commit follows its warning by at least 48 ticks. The profile becomes
  * data-driven, with a version, when T3's tuning loader reads it; until then this constant is the only table.
  *
  * @param energyFieldStart first tick of the energy-field part of {@link TransportStage#ENERGIZING}
@@ -21,6 +21,40 @@ public record TransportTimingProfile(int energyFieldStart, int dematerializeStar
 
     /** The standard voluntary profile: 60 ticks, commit at tick 32 (1.6 s), control back at 40. */
     public static final TransportTimingProfile STANDARD = new TransportTimingProfile(6, 16, 28, 32, 40, 50, 60);
+
+    /**
+     * The least warning an involuntary transport gives before its commit, ticks (plan section 11.4, ADR-0156 D4): fixed
+     * in code, so neither a rules file nor a tuning can bring it lower.
+     */
+    public static final int INVOLUNTARY_WARNING_FLOOR = 48;
+
+    /** The involuntary transport's warning by default, ticks (3.2 s, D-13). */
+    public static final int INVOLUNTARY_WARNING_DEFAULT = 64;
+
+    /** The involuntary profile at its default warning: commit at tick 64. */
+    public static final TransportTimingProfile INVOLUNTARY = involuntary(INVOLUNTARY_WARNING_DEFAULT);
+
+    /**
+     * The involuntary profile (plan section 11.4): the sequence starts when the warning is sent, and the commit comes
+     * {@code warningTicks} later; the rest of the table keeps the standard profile's spacing around its commit.
+     *
+     * @param warningTicks ticks from the warning to the commit, at least {@link #INVOLUNTARY_WARNING_FLOOR}
+     * @return the table
+     * @throws IllegalArgumentException below the floor
+     */
+    public static TransportTimingProfile involuntary(int warningTicks) {
+        if (warningTicks < INVOLUNTARY_WARNING_FLOOR) {
+            throw new IllegalArgumentException("an involuntary transport warns at least " + INVOLUNTARY_WARNING_FLOOR
+                    + " ticks before its commit, got " + warningTicks);
+        }
+        int commit = warningTicks;
+        return new TransportTimingProfile(STANDARD.energyFieldStart(),
+                commit - (STANDARD.commitTick() - STANDARD.dematerializeStart()),
+                commit - (STANDARD.commitTick() - STANDARD.journalDeadline()), commit,
+                commit + (STANDARD.controlReturnTick() - STANDARD.commitTick()),
+                commit + (STANDARD.completeStart() - STANDARD.commitTick()),
+                commit + (STANDARD.length() - STANDARD.commitTick()));
+    }
 
     /** How far a passenger may drift from their slot before the commit without being interrupted, in metres. */
     public static final double SLOT_TOLERANCE_METRES = 0.5;

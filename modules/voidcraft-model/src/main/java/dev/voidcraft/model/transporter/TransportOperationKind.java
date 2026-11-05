@@ -15,5 +15,10 @@ public enum TransportOperationKind {
     /** An operator beamed a paired crew member home, with their consent (Amendment 8). */
     REMOTE_BEAM_UP,
     /** An operator extracted a paired crew member in an emergency, under their emergency consent (Amendment 8). */
-    EMERGENCY_RECALL
+    EMERGENCY_RECALL,
+    /**
+     * A person beamed against their will under a level-4 pattern lock (ADR-0156 D4, plan section 11.4): off unless the
+     * server's rules turn it on, warned for at least 48 ticks, to a brig receiver or open space.
+     */
+    INVOLUNTARY
 }

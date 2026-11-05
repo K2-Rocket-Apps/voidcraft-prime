@@ -45,16 +45,31 @@ import java.util.Optional;
  * @param rooms the room labels the markers name, at most {@link #MAX_ROOMS} (Amendment 7)
  * @param markers the landing markers on the hologram's ship, at most {@link #MAX_MARKERS} (Amendment 7)
  * @param selectedMarker the chosen marker's id, or -1
+ * @param scan the installation's transporter scan of another ship (ADR-0155 D2), {@link Scan#NONE} when none
+ * @param tracks the life signs that scan tracks, at most {@link #MAX_TRACKS}, each quantized and only in disclosed
+ *     rooms
+ * @param crew the ship's paired crew, the CREW SIGNALS tab, at most {@link #MAX_CREW} (plan section 9.4)
+ * @param involuntary whether involuntary transport may be used and the brig's state (ADR-0156 D4)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
         ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
         int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
-        List<Marker> markers, int selectedMarker) {
+        List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+        Involuntary involuntary) {
 
-    /** The wire version: 2 adds the hologram's ship, rooms and markers. */
-    public static final int VERSION = 2;
+    /** The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig. */
+    public static final int VERSION = 3;
+
+    /** The most life-sign tracks a view carries (the disclosure matrix's cap for {@code PERSONNEL_TRACKS}). */
+    public static final int MAX_TRACKS = 16;
+
+    /** The most crew rows a view carries. */
+    public static final int MAX_CREW = 8;
+
+    /** The most characters of a name (a Minecraft name is at most 16). */
+    public static final int MAX_NAME_CHARS = 16;
 
     /** The most room labels a view carries. */
     public static final int MAX_ROOMS = 16;
@@ -69,12 +84,55 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
     public static final int MAX_PADS = 16;
 
     /** The most bytes a view's wire form may take. */
-    public static final int MAX_BYTES = 4_096;
+    public static final int MAX_BYTES = 6_144;
 
     /** A console with no core in reach. */
     public static final TransporterConsoleView UNBOUND = new TransporterConsoleView(false, 0, ComponentGrade.STANDARD,
             false, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, -1, -1, List.of(),
-            Optional.empty(), 0, 0, -1, 0, 0, 0, List.of(), List.of(), -1);
+            Optional.empty(), 0, 0, -1, 0, 0, 0, List.of(), List.of(), -1, Scan.NONE, List.of(), List.of(),
+            Involuntary.NONE);
+
+    /**
+     * A view with no scan, tracks, crew or brig: the version 2 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the other ship
+     * @param targetPad its pad
+     * @param targetPads its pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms room labels
+     * @param markers markers
+     * @param selectedMarker the chosen marker
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker,
+                Scan.NONE, List.of(), List.of(), Involuntary.NONE);
+    }
 
     public TransporterConsoleView {
         Objects.requireNonNull(grade, "grade");
@@ -102,6 +160,117 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         for (Marker marker : markers) {
             if (marker.room() < -1 || marker.room() >= rooms.size()) {
                 throw new IllegalArgumentException("a marker names room " + marker.room() + " of " + rooms.size());
+            }
+        }
+        Objects.requireNonNull(scan, "scan");
+        Objects.requireNonNull(involuntary, "involuntary");
+        tracks = List.copyOf(tracks);
+        crew = List.copyOf(crew);
+        if (tracks.size() > MAX_TRACKS || crew.size() > MAX_CREW) {
+            throw new IllegalArgumentException("a view carries at most " + MAX_TRACKS + " tracks and " + MAX_CREW
+                    + " crew rows");
+        }
+    }
+
+    /**
+     * A transporter scan of another ship (ADR-0155 D2): which ship, and how long the scan has been held.
+     *
+     * @param ship the scanned ship's key, 0 for none
+     * @param heldTicks how long the scan has been held
+     * @param tracking whether it is held long enough to track (3 s) and not jammed
+     * @param jammed whether the observer's sensors are jammed too hard to track
+     * @param shielded whether a raised shield region on the scan's path keeps it to counts
+     */
+    public record Scan(long ship, int heldTicks, boolean tracking, boolean jammed, boolean shielded) {
+
+        /** No scan. */
+        public static final Scan NONE = new Scan(0, 0, false, false, false);
+
+        public Scan {
+            if (ship < 0 || heldTicks < 0) {
+                throw new IllegalArgumentException("a scan's ship and time are not negative");
+            }
+        }
+    }
+
+    /**
+     * One life sign a scan tracks (ADR-0155 D2 and D5): where it was last measured, on a 2-block grid of a disclosed
+     * room, in the scanned ship's model space.
+     *
+     * @param label its stable number, LIFE SIGN n
+     * @param name its name when the rules let the observer know it (one's own side, an ally, a paired communicator),
+     *     else empty
+     * @param x the measured cell's centre
+     * @param y the measured cell's floor
+     * @param z the measured cell's centre
+     * @param ageTicks ticks since it was measured
+     * @param lost whether it is no longer tracked: frozen where it was last measured
+     * @param scrambler whether it carries an active scrambler (plan section 5.11)
+     * @param patternPermille the quality of a pattern lock on it, 0 to 1000, or -1 for none
+     * @param patternHeld whether that lock is held long enough to be a level-4 lock (2 s)
+     */
+    public record Track(int label, String name, float x, float y, float z, int ageTicks, boolean lost,
+            boolean scrambler, int patternPermille, boolean patternHeld) {
+
+        public Track {
+            Objects.requireNonNull(name, "name");
+            if (label <= 0 || name.length() > MAX_NAME_CHARS || ageTicks < 0 || patternPermille < -1
+                    || patternPermille > 1000) {
+                throw new IllegalArgumentException("a track's label is positive, its name at most " + MAX_NAME_CHARS
+                        + " characters, its age not negative and its lock -1 to 1000");
+            }
+            if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) {
+                throw new IllegalArgumentException("a track's place must be finite");
+            }
+        }
+    }
+
+    /**
+     * One paired crew member, as the CREW SIGNALS tab lists them (plan section 9.4).
+     *
+     * @param communicator their communicator's id
+     * @param name their name
+     * @param online whether they are on the server
+     * @param rangeMetres how far they are from the ship, whole metres, -1 when not in her dimension
+     * @param standingConsent whether they let the crew beam them up without a prompt
+     * @param emergencyConsent whether they allow an emergency extraction
+     * @param emergency whether an emergency condition holds for them now
+     * @param verdict why a beam-up would be refused now, empty when it would be tried
+     */
+    public record CrewSignal(long communicator, String name, boolean online, int rangeMetres, boolean standingConsent,
+            boolean emergencyConsent, boolean emergency, Optional<TransportFaultCode> verdict) {
+
+        public CrewSignal {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(verdict, "verdict");
+            if (communicator <= 0 || name.length() > MAX_NAME_CHARS || rangeMetres < -1) {
+                throw new IllegalArgumentException("a crew row names a positive communicator and a name of at most "
+                        + MAX_NAME_CHARS + " characters");
+            }
+        }
+    }
+
+    /**
+     * Involuntary transport and the brig (ADR-0156 D4, plan sections 5.12 and 11.4).
+     *
+     * @param allowed whether the server's rules allow involuntary transport now
+     * @param authorizedTicks ticks left on the Captain's authorization, 0 when none
+     * @param brigs how many brig receivers the installation has in service
+     * @param brigsFree how many of them are free
+     * @param holdingTicks ticks left on the longest detention, 0 when nobody is held
+     * @param immuneTicks ticks left on the chosen track's immunity, 0 when none
+     */
+    public record Involuntary(boolean allowed, int authorizedTicks, int brigs, int brigsFree, int holdingTicks,
+            int immuneTicks) {
+
+        /** Off, and no brig. */
+        public static final Involuntary NONE = new Involuntary(false, 0, 0, 0, 0, 0);
+
+        public Involuntary {
+            if (authorizedTicks < 0 || brigs < 0 || brigsFree < 0 || brigsFree > brigs || holdingTicks < 0
+                    || immuneTicks < 0) {
+                throw new IllegalArgumentException("involuntary counts are not negative, and no more brigs free than "
+                        + "there are");
             }
         }
     }
@@ -195,6 +364,41 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 out.writeInt(marker.reasons());
             }
             out.writeInt(selectedMarker);
+            out.writeLong(scan.ship());
+            out.writeInt(scan.heldTicks());
+            out.writeBoolean(scan.tracking());
+            out.writeBoolean(scan.jammed());
+            out.writeBoolean(scan.shielded());
+            out.writeByte(tracks.size());
+            for (Track track : tracks) {
+                out.writeShort(track.label());
+                out.writeUTF(track.name());
+                out.writeFloat(track.x());
+                out.writeFloat(track.y());
+                out.writeFloat(track.z());
+                out.writeShort(Math.min(Short.MAX_VALUE, track.ageTicks()));
+                out.writeBoolean(track.lost());
+                out.writeBoolean(track.scrambler());
+                out.writeShort(track.patternPermille());
+                out.writeBoolean(track.patternHeld());
+            }
+            out.writeByte(crew.size());
+            for (CrewSignal row : crew) {
+                out.writeLong(row.communicator());
+                out.writeUTF(row.name());
+                out.writeBoolean(row.online());
+                out.writeInt(row.rangeMetres());
+                out.writeBoolean(row.standingConsent());
+                out.writeBoolean(row.emergencyConsent());
+                out.writeBoolean(row.emergency());
+                out.writeShort(row.verdict().map(Enum::ordinal).orElse(-1));
+            }
+            out.writeBoolean(involuntary.allowed());
+            out.writeInt(involuntary.authorizedTicks());
+            out.writeByte(Math.min(127, involuntary.brigs()));
+            out.writeByte(Math.min(127, involuntary.brigsFree()));
+            out.writeInt(involuntary.holdingTicks());
+            out.writeInt(involuntary.immuneTicks());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -269,12 +473,43 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                         pick(LandingMarkerColour.values(), in.readByte()), in.readInt()));
             }
             int selectedMarker = in.readInt();
+            Scan scan = new Scan(in.readLong(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean());
+            int trackCount = in.readByte();
+            if (trackCount < 0 || trackCount > MAX_TRACKS) {
+                throw new IllegalArgumentException("track count out of range: " + trackCount);
+            }
+            List<Track> tracks = new ArrayList<>();
+            for (int i = 0; i < trackCount; i++) {
+                tracks.add(new Track(in.readShort(), in.readUTF(), in.readFloat(), in.readFloat(), in.readFloat(),
+                        in.readShort(), in.readBoolean(), in.readBoolean(), in.readShort(), in.readBoolean()));
+            }
+            int crewCount = in.readByte();
+            if (crewCount < 0 || crewCount > MAX_CREW) {
+                throw new IllegalArgumentException("crew count out of range: " + crewCount);
+            }
+            List<CrewSignal> crew = new ArrayList<>();
+            for (int i = 0; i < crewCount; i++) {
+                long communicator = in.readLong();
+                String name = in.readUTF();
+                boolean present = in.readBoolean();
+                int range = in.readInt();
+                boolean standing = in.readBoolean();
+                boolean emergencyConsent = in.readBoolean();
+                boolean emergency = in.readBoolean();
+                int verdictOrdinal = in.readShort();
+                crew.add(new CrewSignal(communicator, name, present, range, standing, emergencyConsent, emergency,
+                        verdictOrdinal < 0 ? Optional.empty()
+                                : Optional.of(pick(TransportFaultCode.values(), verdictOrdinal))));
+            }
+            Involuntary involuntary = new Involuntary(in.readBoolean(), in.readInt(), in.readByte(), in.readByte(),
+                    in.readInt(), in.readInt());
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
-                    targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker);
+                    targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
+                    involuntary);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }
