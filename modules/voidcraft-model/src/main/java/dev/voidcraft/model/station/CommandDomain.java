@@ -62,5 +62,12 @@ public enum CommandDomain {
      * console's role and the single seat of a one-seat ship hold it. Appended last, because a domain's ordinal is
      * written to the wire and to saved knowledge.
      */
-    DEFENSE
+    DEFENSE,
+
+    /**
+     * The ship's transporters (ADR-0152): targets, locks, energize and abort. Only the Transporter Operations console's
+     * role and the single seat of a one-seat ship hold it. Appended last, because a domain's ordinal is written to the
+     * wire and to saved knowledge.
+     */
+    TRANSPORTER
 }

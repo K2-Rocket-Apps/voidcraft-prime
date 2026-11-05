@@ -149,6 +149,56 @@ final class ShipSchematicView implements AutoCloseable {
 
     private final HologramRenderer renderer = new HologramRenderer();
     private ShipHologram hologram;
+    private final java.util.function.LongFunction<ShipHologram> holograms;
+    private HullOverride hullOverride;
+
+    /** Draws the hull in place of the schematic mesh: the transporter's Physical mode (ADR-0152 Amendment 7). */
+    @FunctionalInterface
+    interface HullOverride {
+        /**
+         * @param level the client level
+         * @param camera the frame's camera
+         * @return whether it drew the hull; false falls back to the schematic mesh
+         */
+        boolean draw(ClientLevel level, HoloCamera camera);
+    }
+
+    /** The last frame's camera and cut, for a caller that draws marks of its own (ADR-0152 Amendment 7). */
+    private HoloCamera lastCamera;
+    private BlockRegion lastExtent;
+    private double lastCutY = Double.POSITIVE_INFINITY;
+
+    /** @return the camera the last frame was drawn with, null before the first */
+    HoloCamera lastCamera() {
+        return lastCamera;
+    }
+
+    /** @return the extent the last frame was drawn from, null before the first */
+    BlockRegion lastExtent() {
+        return lastExtent;
+    }
+
+    /** @return the ship-local height above which the last frame's cutaway hid the hull, infinity for none */
+    double lastCutY() {
+        return lastCutY;
+    }
+
+    /** @param override what draws the hull instead of the schematic mesh, or null for the mesh */
+    void hullOverride(HullOverride override) {
+        this.hullOverride = override;
+    }
+
+    /** The Master Systems Display's view: its one kept ship ({@link ShipHologram#of}). */
+    ShipSchematicView() {
+        this(ShipHologram::of);
+    }
+
+    /**
+     * @param holograms where each ship's hologram comes from: the transporter's own cache (ADR-0152 Amendment 6)
+     */
+    ShipSchematicView(java.util.function.LongFunction<ShipHologram> holograms) {
+        this.holograms = java.util.Objects.requireNonNull(holograms, "holograms");
+    }
     private BlockRegion wireExtent;
     private List<ShieldWireframe.Segment> wire = List.of();
     private ShipSystemsProjection indexed;
@@ -257,7 +307,7 @@ final class ShipSchematicView implements AutoCloseable {
         if (level == null || stage.width() <= 0 || stage.height() <= 0) {
             return false;
         }
-        hologram = ShipHologram.of(ship);
+        hologram = holograms.apply(ship);
         hologram.update(level);
         BlockRegion extent = hologram.extent();
         if (extent == null) {
@@ -271,6 +321,9 @@ final class ShipSchematicView implements AutoCloseable {
         HoloCamera camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
                 scene.view().yaw(), scene.view().pitch(), viewport, stage);
         double cut = cutHeight(scene.cutDeck(), extent);
+        lastCamera = camera;
+        lastExtent = extent;
+        lastCutY = extent.min().y() + cut;
         Frame frame = new Frame(graphics.pose().last().pose(), camera, shape, reach, scene, stage, scratch, extent,
                 extent.min().y() + cut);
         index(scene.systems());
@@ -286,8 +339,10 @@ final class ShipSchematicView implements AutoCloseable {
             renderer.begin(viewport);
             try {
                 int height = extent.max().y() - extent.min().y() + 1;
-                hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
-                        scene.accessibility(), scene.seconds(), height, cut));
+                if (hullOverride == null || !hullOverride.draw(level, camera)) {
+                    hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
+                            scene.accessibility(), scene.seconds(), height, cut));
+                }
                 BufferBuilder fields = HoloDraw.beginDepth();
                 drawProjector(frame, fields);
                 drawRing(frame, fields);

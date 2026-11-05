@@ -108,6 +108,33 @@ public enum CombatCue {
     PHASER_LOW_ENERGY("combat.phaser_low_energy", false),
 
     /** A phaser or cell docked in, or taken from, an armory rack. */
+    /** ADR-0152: transporter console wakes (plan section 15.1). */
+    TRANSPORTER_CONSOLE_ACTIVATE("combat.transporter_console_activate", false),
+
+    /** ADR-0152: transporter target chosen (plan section 15.1). */
+    TRANSPORTER_TARGET_SELECT("combat.transporter_target_select", false),
+
+    /** ADR-0152: transporter lock acquired (plan section 15.1). */
+    TRANSPORTER_LOCK_ACQUIRED("combat.transporter_lock_acquired", false),
+
+    /** ADR-0152: transporter energizes (plan section 15.1). */
+    TRANSPORTER_ENERGIZE("combat.transporter_energize", false),
+
+    /** ADR-0152: transporter dematerializes (plan section 15.1). */
+    TRANSPORTER_DEMATERIALIZE("combat.transporter_dematerialize", false),
+
+    /** ADR-0152: transporter beams (plan section 15.1). */
+    TRANSPORTER_TRANSFER("combat.transporter_transfer", false),
+
+    /** ADR-0152: transporter materializes (plan section 15.1). */
+    TRANSPORTER_MATERIALIZE("combat.transporter_materialize", false),
+
+    /** ADR-0152: transport complete (plan section 15.1). */
+    TRANSPORTER_COMPLETE("combat.transporter_complete", false),
+
+    /** ADR-0152: transport aborted (plan section 15.1). */
+    TRANSPORTER_ABORT("combat.transporter_abort", false),
+
     ARMORY_DOCK("combat.armory_dock", false);
 
     private final String eventPath;

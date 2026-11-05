@@ -779,4 +779,20 @@ public interface DevCommandGateway {
     default String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         throw new DevCommandGatewayException("hull fields are not composed on this server");
     }
+
+    /**
+     * {@code transporter <ship> <verb> [arguments]} (ADR-0152, ADR-0157): {@code refit <endeavour|strake|bastion> <ox>
+     * <oy> <oz>} fits a ship built before the transporter fit-out with it, where her blueprint's origin is at the
+     * ship-local cell given, refusing whole when any target cell holds something the refit may not replace.
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when the command is malformed or refused
+     */
+    default String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("transporters are not composed on this server");
+    }
 }

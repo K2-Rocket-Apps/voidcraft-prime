@@ -51,8 +51,9 @@ import java.util.Map;
  * (D6 up to D1) with four cells of headroom each.
  *
  * <p>Power is real conduit. {@link BastionPower} routes one ship-wide grid, a shortest path per powered thing
- * through her armour and deck plating (never her outer skin, never a walkway), and the build fails loudly
- * if anything is left unreached.
+ * through her armour and deck plating (preferring them to open air, taking outer skin only as a last resort, never a
+ * walkway). Anything left unreached is listed in {@link BastionPower.Report#unreached()}, which
+ * {@code BastionHullTest} asserts is empty; the build itself does not throw.
  */
 public final class BastionHull {
 
@@ -264,9 +265,26 @@ public final class BastionHull {
         return x;
     }
 
-    /** The reserved transporter room (D4): eleven by eleven, walled, empty, for the transporter feature. */
+    /**
+     * The transporter room (D4): eleven by eleven, walled, with the through-corridor's lane along its centreline and
+     * its four-pad transporter on the port side (ADR-0157, plan section 18.3).
+     */
     public static final BlockRegion TRANSPORTER_ROOM = BlockRegion.between(new BlockCell(-5, 15, -30),
             new BlockCell(5, 18, -20));
+
+    /** Her four transporter pads, set into the D4 floor, aft pair first. */
+    public static final List<BlockCell> TRANSPORTER_PADS = List.of(new BlockCell(3, 14, -28),
+            new BlockCell(5, 14, -28), new BlockCell(3, 14, -26), new BlockCell(5, 14, -26));
+    /** The emitter four cells over each pad, in the same order. */
+    public static final List<BlockCell> TRANSPORTER_EMITTERS = List.of(new BlockCell(3, 18, -28),
+            new BlockCell(5, 18, -28), new BlockCell(3, 18, -26), new BlockCell(5, 18, -26));
+    /** Her Transporter Operations console, facing SOUTH, its operator at {@code (4, 15, -20)}. */
+    public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(4, 15, -21);
+    /** Her CAPITAL transporter core, against the starboard wall, facing EAST. */
+    public static final BlockCell TRANSPORTER_CORE = new BlockCell(-5, 15, -28);
+    /** Her two CAPITAL pattern buffers, against the starboard wall, facing EAST. */
+    public static final List<BlockCell> PATTERN_BUFFERS = List.of(new BlockCell(-5, 15, -26),
+            new BlockCell(-5, 15, -24));
 
     static final int POD_FLOOR = 14;
     static final int POD_ROW = -6;
@@ -650,6 +668,7 @@ public final class BastionHull {
         b.airlocks();
         b.podBays();
         b.transporterRoom();
+        b.transporterFitOut();
         b.fittings();
         b.power = BastionPower.route(b);
         b.bridgeDressing();
@@ -1023,13 +1042,63 @@ public final class BastionHull {
                 for (int z = r.min().z() - 1; z <= r.max().z() + 1; z++) {
                     for (int y = r.min().y(); y <= r.max().y(); y++) {
                         boolean wall = x < r.min().x() || x > r.max().x() || z < r.min().z() || z > r.max().z();
-                        boolean door = Math.abs(x + 0.5) <= CORRIDOR_HALF + 0.5 && y <= r.min().y() + 2;
-                        if (wall && !door) {
+                        boolean lane = Math.abs(x + 0.5) <= CORRIDOR_HALF + 0.5 && y <= r.min().y() + 2;
+                        if (wall && !lane) {
                             ship.set(new BlockCell(x, y, z), WALL_PANEL);
-                        } else {
+                        } else if (lane) {
+                            // The through-corridor's lane and both doorways stay clear for people.
                             clear(x, y, z);
+                        } else {
+                            // The rest is air the transporter fit-out may stand in; it is walled off from conduit
+                            // routing once the fit-out is placed.
+                            ship.clear(new BlockCell(x, y, z));
                         }
                     }
+                }
+            }
+        }
+
+        /**
+         * Plan section 18.3: the four-pad transporter (B1 to B12) and its accent lights (B14), then every air cell
+         * left in the room, and its floor and deckhead lights, marked as walkway so no conduit takes them.
+         */
+        void transporterFitOut() {
+            for (BlockCell pad : TRANSPORTER_PADS) {
+                fit(pad, dev.voidcraft.domain.transporter.TransporterTypes.PAD_BLOCK, null, "transporter pad",
+                        false);
+            }
+            for (BlockCell emitter : TRANSPORTER_EMITTERS) {
+                fit(emitter, dev.voidcraft.domain.transporter.TransporterTypes.EMITTER_BLOCK, BlockFacing.DOWN,
+                        "transporter emitter", false);
+            }
+            fit(TRANSPORTER_CONSOLE, ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.SOUTH,
+                    "console (transporter room)", true);
+            fit(TRANSPORTER_CORE, dev.voidcraft.domain.transporter.TransporterTypes.CORE_CAPITAL_BLOCK,
+                    BlockFacing.EAST, "transporter core", true);
+            for (BlockCell buffer : PATTERN_BUFFERS) {
+                fit(buffer, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_CAPITAL_BLOCK, BlockFacing.EAST,
+                        "pattern buffer", true);
+            }
+            for (int z = -29; z <= -25; z++) {
+                fit(new BlockCell(6, 17, z), LIGHT, null, "transporter light", false);
+            }
+            for (int z = -29; z <= -23; z++) {
+                fit(new BlockCell(-6, 17, z), LIGHT, null, "transporter light", false);
+            }
+            BlockRegion r = TRANSPORTER_ROOM;
+            for (int x = r.min().x(); x <= r.max().x(); x++) {
+                for (int y = r.min().y(); y <= r.max().y(); y++) {
+                    for (int z = r.min().z(); z <= r.max().z(); z++) {
+                        if (at(x, y, z) == null) {
+                            walk(x, y, z);
+                        }
+                    }
+                }
+            }
+            for (int x : new int[] {4, 0, -4}) {
+                for (int z : new int[] {-24, -30}) {
+                    walk(x, r.min().y() - 1, z);
+                    walk(x, r.max().y() + 1, z);
                 }
             }
         }
@@ -1123,7 +1192,7 @@ public final class BastionHull {
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
-                        StationRoles.DEFENSE),
+                        StationRoles.DEFENSE, StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, count("reactor_core_capital"),
                 PowerTypes.STORAGE, STORAGE_BANK.size(),
                 PowerTypes.BREAKER, BREAKERS.size(),
@@ -1149,7 +1218,11 @@ public final class BastionHull {
                 AtmosphereTypes.LIFE_SUPPORT, LIFE_SUPPORT_UNITS.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 2,
                 ComputerCoreTypes.CORE, COMPUTER_CORES.size(),
-                TurboliftTypes.TURBOLIFT, turboliftPads());
+                TurboliftTypes.TURBOLIFT, turboliftPads(),
+                dev.voidcraft.domain.transporter.TransporterTypes.CORE, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.PAD, TRANSPORTER_PADS.size(),
+                dev.voidcraft.domain.transporter.TransporterTypes.EMITTER, TRANSPORTER_EMITTERS.size(),
+                dev.voidcraft.domain.transporter.TransporterTypes.PATTERN_BUFFER, PATTERN_BUFFERS.size());
     }
 
     /** @return how many turbolift pads her shafts carry */

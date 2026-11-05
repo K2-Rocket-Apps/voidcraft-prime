@@ -633,7 +633,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
-                        StationRoles.DEFENSE),
+                        StationRoles.DEFENSE, StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -655,7 +655,11 @@ public final class SandboxScenario implements ScenarioDefinition {
                 HullCameraTypes.HULL_CAMERA, EndeavourHull.CAMERAS.size(),
                 ComputerCoreTypes.CORE, 1,
                 dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER, EndeavourHull.HULL_FIELD_EMITTERS.size(),
-                dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE, 1);
+                dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.CORE, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.PAD, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.EMITTER, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.PATTERN_BUFFER, 1);
     }
 
     private static void briefing(ScenarioRun run, CrewedShip endeavour, Keeper keeper) {

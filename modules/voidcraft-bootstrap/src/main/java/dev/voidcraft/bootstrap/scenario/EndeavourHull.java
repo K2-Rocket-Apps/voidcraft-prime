@@ -124,6 +124,24 @@ public final class EndeavourHull {
     public static final BlockCell DEFENSE_CONSOLE = new BlockCell(-5, 2, 13);
 
     /**
+     * Her transporter alcove (ADR-0157, plan section 18.1), in the midships room's port forward quarter: one pad set
+     * into the deck, its emitter hung three cells above it, the console facing aft of the bridge bulkhead with its
+     * operator at {@code (4, 2, 8)}, a LIGHT core and a STANDARD pattern buffer against the port wall, fed by two deck
+     * conduits into the life-support branch at {@code (6, 1, 5)}.
+     */
+    public static final BlockCell TRANSPORTER_PAD = new BlockCell(4, 1, 6);
+    /** The emitter over her one pad. */
+    public static final BlockCell TRANSPORTER_EMITTER = new BlockCell(4, 4, 6);
+    /** Her Transporter Operations console, facing SOUTH. */
+    public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(4, 2, 7);
+    /** Her LIGHT transporter core, facing WEST. */
+    public static final BlockCell TRANSPORTER_CORE = new BlockCell(6, 2, 6);
+    /** Her STANDARD pattern buffer, facing WEST. */
+    public static final BlockCell PATTERN_BUFFER = new BlockCell(6, 2, 7);
+    /** The two deck conduits that feed the core and buffer from the life-support branch. */
+    public static final List<BlockCell> TRANSPORTER_CONDUITS = List.of(new BlockCell(6, 1, 6), new BlockCell(6, 1, 7));
+
+    /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
      * Tactical ahead and the Captain's console behind, facing the main viewscreen.
      */
@@ -314,10 +332,10 @@ public final class EndeavourHull {
     public static final BlockCell CLOAKING_DEVICE = new BlockCell(-1, 1, -7);
 
     /**
-     * How many consoles the bridge and engineering carry, announced after her build: nine before the Lumen
-     * computer fit-out added the Computer Station (ADR-0136 D3), ten since.
+     * How many consoles she carries, announced after her build: nine before the Lumen computer fit-out added the
+     * Computer Station (ADR-0136 D3), ten until the transporter fit-out added its console (ADR-0157), eleven since.
      */
-    public static final int CONSOLES = 10;
+    public static final int CONSOLES = 11;
 
     private EndeavourHull() {
     }
@@ -385,6 +403,7 @@ public final class EndeavourHull {
         bridge(ship);
         midships(ship);
         engineering(ship);
+        transporter(ship);
         power(ship);
         outside(ship);
         exterior(ship);
@@ -603,6 +622,20 @@ public final class EndeavourHull {
         }
         ship.set(ENGINEERING_AFT, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
         ship.set(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, BlockFacing.WEST);
+    }
+
+    /** Plan section 18.1: the transporter alcove, after the rooms and before the trunk is laid. */
+    private static void transporter(Blueprint ship) {
+        ship.set(TRANSPORTER_PAD, dev.voidcraft.domain.transporter.TransporterTypes.PAD_BLOCK);
+        ship.set(TRANSPORTER_EMITTER, dev.voidcraft.domain.transporter.TransporterTypes.EMITTER_BLOCK,
+                BlockFacing.DOWN);
+        ship.set(TRANSPORTER_CONSOLE, ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.SOUTH);
+        ship.set(TRANSPORTER_CORE, dev.voidcraft.domain.transporter.TransporterTypes.CORE_LIGHT_BLOCK,
+                BlockFacing.WEST);
+        ship.set(PATTERN_BUFFER, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_BLOCK, BlockFacing.WEST);
+        for (BlockCell conduit : TRANSPORTER_CONDUITS) {
+            ship.set(conduit, CONDUIT);
+        }
     }
 
     // ------------------------------------------------------------------ power

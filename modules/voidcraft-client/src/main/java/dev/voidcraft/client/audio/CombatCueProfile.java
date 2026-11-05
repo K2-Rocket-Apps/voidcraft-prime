@@ -74,6 +74,10 @@ public record CombatCueProfile(
             case PHASER_STUN_DISCHARGE -> 28;
             case PHASER_CUTTING, PHASER_IMPACT_BODY, PHASER_IMPACT_STUN, PHASER_IMPACT_SURFACE -> 20;
             case PHASER_OVERHEAT, ARMORY_DOCK -> 16;
+            // ADR-0152: a console's cues are for the room it stands in; a beam's for the decks around the pad.
+            case TRANSPORTER_CONSOLE_ACTIVATE, TRANSPORTER_TARGET_SELECT, TRANSPORTER_LOCK_ACQUIRED,
+                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT -> 16;
+            case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };
     }
@@ -140,6 +144,17 @@ public record CombatCueProfile(
             case PHASER_LOW_ENERGY -> new CombatCueProfile(0.5, 1.0, 7, 1, 1);
             // Armory dock 0.50 s at pitch 0.9 -> 12 ticks.
             case ARMORY_DOCK -> new CombatCueProfile(0.7, 0.9, 12, 1, 2);
+            // ADR-0152's transporter cues: each file's length at pitch 1.0, rounded up a tick. The console's own three
+            // are heard only by its seat; the pad cues admit four, because a Bastion group beams four at once.
+            case TRANSPORTER_CONSOLE_ACTIVATE -> new CombatCueProfile(0.6, 1.0, 7, 1, 2);
+            case TRANSPORTER_TARGET_SELECT -> new CombatCueProfile(0.5, 1.0, 5, 1, 2);
+            case TRANSPORTER_LOCK_ACQUIRED -> new CombatCueProfile(0.7, 1.0, 11, 1, 2);
+            case TRANSPORTER_ENERGIZE -> new CombatCueProfile(0.9, 1.0, 17, 4, 4);
+            case TRANSPORTER_DEMATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_TRANSFER -> new CombatCueProfile(0.9, 1.0, 9, 4, 4);
+            case TRANSPORTER_MATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_COMPLETE -> new CombatCueProfile(0.7, 1.0, 11, 4, 4);
+            case TRANSPORTER_ABORT -> new CombatCueProfile(0.8, 1.0, 15, 4, 4);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

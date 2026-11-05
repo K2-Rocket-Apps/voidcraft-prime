@@ -1,0 +1,54 @@
+package dev.voidcraft.adapter.fabric.transporter;
+
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * The transporter blocks' ids (ADR-0152), kept apart from {@link TransporterRegistrations} so they can be read without
+ * constructing a block: {@code ClientAssetCompletenessTest} reads ids by reflection.
+ */
+public final class TransporterIds {
+
+    /** The standard transporter core. */
+    public static final ResourceLocation CORE = id("transporter_core");
+
+    /** The light transporter core. */
+    public static final ResourceLocation CORE_LIGHT = id("transporter_core_light");
+
+    /** The capital transporter core. */
+    public static final ResourceLocation CORE_CAPITAL = id("transporter_core_capital");
+
+    /** The transporter pad. */
+    public static final ResourceLocation PAD = id("transporter_pad");
+
+    /** The ceiling-hung transporter emitter. */
+    public static final ResourceLocation EMITTER = id("transporter_emitter");
+
+    /** The standard pattern buffer. */
+    public static final ResourceLocation BUFFER = id("pattern_buffer");
+
+    /** The capital pattern buffer. */
+    public static final ResourceLocation BUFFER_CAPITAL = id("pattern_buffer_capital");
+
+    /** The transporter inhibitor (ADR-0152 Amendment 9). */
+    public static final ResourceLocation INHIBITOR = id("transporter_inhibitor");
+
+    /** The communicator (ADR-0152 Amendment 8). */
+    public static final ResourceLocation COMMUNICATOR = id("communicator");
+
+    /**
+     * @param block a block
+     * @return whether it is a transporter core of any class
+     */
+    public static boolean isCore(net.minecraft.world.level.block.Block block) {
+        net.minecraft.resources.ResourceLocation key =
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+        return CORE.equals(key) || CORE_LIGHT.equals(key) || CORE_CAPITAL.equals(key);
+    }
+
+    private TransporterIds() {
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation("voidcraft", path);
+    }
+}

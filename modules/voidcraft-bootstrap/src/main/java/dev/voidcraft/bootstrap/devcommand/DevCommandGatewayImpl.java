@@ -334,6 +334,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             case "automation" -> DevAutomation.inspect(ctx, ship.ship());
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
+            case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }
@@ -418,6 +419,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         return translating(() -> DevDefense.run(ctx, ship, verb, arguments));
+    }
+
+    @Override
+    public String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevTransporter.run(ctx, ship, verb, arguments));
     }
 
     @Override

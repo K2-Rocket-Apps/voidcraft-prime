@@ -256,6 +256,15 @@ public final class ProductionMaterialCatalog {
                 "defense_console")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
+        // ADR-0152: the transporter's machinery is ship equipment priced like every other component block. A pad set
+        // into a deck still seals its cell (an unknown solid block seals, ProductionSealCatalog), so destroying it
+        // opens the deck as destroying any deck cell would.
+        for (String path : List.of(
+                "transporter_core", "transporter_core_light", "transporter_core_capital",
+                "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital",
+                "transporter_inhibitor")) {
+            catalog.register(new BlockTypeId("voidcraft", path), system);
+        }
         // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity
         // before the walk, which then passes through its cells as the hole they are.
         catalog.registerPassThrough(new BlockTypeId("voidcraft", "breach_field"));

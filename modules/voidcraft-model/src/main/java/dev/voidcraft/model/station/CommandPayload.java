@@ -256,6 +256,149 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A transporter installation's choice of pads (ADR-0152). The installation is named by its core's component key;
+     * the ship is the envelope's own.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the destination pad is on, 0 for the envelope's own ship
+     * @param destinationPad the pad they arrive on
+     */
+    record TransporterTargetPayload(long core, long sourcePad, long destinationShip, long destinationPad)
+            implements CommandPayload {
+        public TransporterTargetPayload {
+            if (core <= 0 || sourcePad <= 0 || destinationPad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip + ", " + destinationPad);
+            }
+            if (destinationShip == 0 && sourcePad == destinationPad) {
+                throw new IllegalArgumentException("a transport's source and destination differ, got " + sourcePad);
+            }
+        }
+
+        /**
+         * A choice of two pads on the envelope's own ship.
+         *
+         * @param core the installation's core
+         * @param sourcePad the pad passengers leave from
+         * @param destinationPad the pad they arrive on
+         */
+        public TransporterTargetPayload(long core, long sourcePad, long destinationPad) {
+            this(core, sourcePad, 0, destinationPad);
+        }
+    }
+
+    /**
+     * A transporter installation's choice of a source pad and a landing site (ADR-0152 Amendment 7): the floor cell a
+     * landing marker stands on, in the destination ship's model space. The server re-validates it at ENERGIZE and
+     * again at the commit; the client only ever sent the marker it picked.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the site is on, 0 for the envelope's own ship
+     * @param floorX the site's floor cell
+     * @param floorY the site's floor cell
+     * @param floorZ the site's floor cell
+     */
+    record TransporterSitePayload(long core, long sourcePad, long destinationShip, int floorX, int floorY, int floorZ)
+            implements CommandPayload {
+        public TransporterSitePayload {
+            if (core <= 0 || sourcePad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip);
+            }
+        }
+    }
+
+    /**
+     * Beams a paired crew member home (ADR-0152 Amendment 8).
+     *
+     * @param communicator their communicator's id
+     * @param emergency whether it is an emergency extraction
+     */
+    record TransporterRecallPayload(long communicator, boolean emergency) implements CommandPayload {
+        public TransporterRecallPayload {
+            if (communicator <= 0) {
+                throw new IllegalArgumentException("a communicator id is positive, got " + communicator);
+            }
+        }
+    }
+
+    /**
+     * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
+     * raised again when the window closes.
+     *
+     * @param region the region
+     * @param durationTicks how long, 1 to 200 ticks
+     */
+    record TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks)
+            implements CommandPayload {
+
+        /** The longest window, in ticks. */
+        public static final int MAX_TICKS = 200;
+
+        public TransportWindowPayload {
+            Objects.requireNonNull(region, "region");
+            if (durationTicks < 1 || durationTicks > MAX_TICKS) {
+                throw new IllegalArgumentException("a transport window lasts 1.." + MAX_TICKS + " ticks, got "
+                        + durationTicks);
+            }
+        }
+    }
+
+    /**
+     * Energize a transporter installation (ADR-0152): now, or after a countdown the operator spends stepping onto the
+     * source pad.
+     *
+     * @param core the installation's core
+     * @param selfDelayTicks 0 to energize now, otherwise 20 to 200 ticks before energizing with the operator aboard
+     */
+    record TransporterEnergizePayload(long core, int selfDelayTicks) implements CommandPayload {
+
+        /** The shortest self-energize countdown, in ticks. */
+        public static final int MIN_SELF_DELAY = 20;
+        /** The longest self-energize countdown, in ticks. */
+        public static final int MAX_SELF_DELAY = 200;
+
+        public TransporterEnergizePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+            if (selfDelayTicks != 0 && (selfDelayTicks < MIN_SELF_DELAY || selfDelayTicks > MAX_SELF_DELAY)) {
+                throw new IllegalArgumentException("a self-energize countdown is 0 or " + MIN_SELF_DELAY + ".."
+                        + MAX_SELF_DELAY + " ticks, got " + selfDelayTicks);
+            }
+        }
+    }
+
+    /**
+     * One transporter installation, for a lock or an abort (ADR-0152).
+     *
+     * @param core the installation's core
+     */
+    record TransporterCorePayload(long core) implements CommandPayload {
+        public TransporterCorePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * A transporter installation in or out of STANDBY (ADR-0152).
+     *
+     * @param core the installation's core
+     * @param standby whether it should stand by, drawing nothing
+     */
+    record TransporterStandbyPayload(long core, boolean standby) implements CommandPayload {
+        public TransporterStandbyPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
      * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
      * request, so the shape check is only that one is named.

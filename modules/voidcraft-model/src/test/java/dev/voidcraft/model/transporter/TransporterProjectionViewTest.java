@@ -1,0 +1,55 @@
+package dev.voidcraft.model.transporter;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Arrays;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class TransporterProjectionViewTest {
+
+    private final TransporterProjectionView view = new TransporterProjectionView(11, 4, 9, -2, 22, true,
+            new TransporterCameraReport(TransporterHoloMode.CUTAWAY, 1.25f, -0.5f, 3.0f, 2),
+            Optional.of(TransportStage.LOCKED));
+
+    @Test
+    void viewsAndReportsRoundTripWithinTheirCaps() {
+        byte[] bytes = view.encode();
+        assertTrue(bytes.length <= TransporterProjectionView.MAX_BYTES, "size " + bytes.length);
+        assertEquals(view, TransporterProjectionView.decode(bytes));
+        byte[] report = view.camera().encode();
+        assertTrue(report.length <= TransporterCameraReport.MAX_BYTES);
+        assertEquals(view.camera(), TransporterCameraReport.decode(report));
+    }
+
+    @Test
+    void anOutsiderIsShownTheConsolesOwnShipSchematicAndNoStage() {
+        TransporterProjectionView outsider = view.outsider(11);
+        assertEquals(11, outsider.drawnShip());
+        assertFalse(outsider.target());
+        assertEquals(TransporterHoloMode.TECHNICAL, outsider.camera().mode());
+        assertEquals(-1, outsider.camera().deck());
+        assertEquals(Optional.empty(), outsider.stage());
+    }
+
+    @Test
+    void aClientsCameraIsClampedAndMalformedBytesAreRefused() {
+        TransporterCameraReport wild = new TransporterCameraReport(TransporterHoloMode.PHYSICAL, 100f, 9f, 500f, -1);
+        assertTrue(Math.abs(wild.yaw()) <= Math.PI + 1e-6);
+        assertEquals((float) Math.toRadians(85.0), wild.pitch(), 1e-6);
+        assertEquals(12f, wild.zoom());
+        assertThrows(IllegalArgumentException.class,
+                () -> new TransporterCameraReport(TransporterHoloMode.PHYSICAL, Float.NaN, 0, 1, -1));
+        byte[] bytes = view.encode();
+        assertThrows(IllegalArgumentException.class,
+                () -> TransporterProjectionView.decode(Arrays.copyOf(bytes, bytes.length - 2)));
+        byte[] longer = Arrays.copyOf(bytes, bytes.length + 1);
+        assertThrows(IllegalArgumentException.class, () -> TransporterProjectionView.decode(longer));
+        byte[] report = view.camera().encode();
+        report[1] = 9;
+        assertThrows(IllegalArgumentException.class, () -> TransporterCameraReport.decode(report));
+    }
+}

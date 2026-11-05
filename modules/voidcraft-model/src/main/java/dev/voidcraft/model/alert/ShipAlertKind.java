@@ -180,7 +180,16 @@ public enum ShipAlertKind {
      * Declared last so no existing kind's wire number moves.
      */
     ARENA_BOUNDARY(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 40, Visibility.ANNOUNCED,
-            CommandDomain.FLIGHT);
+            CommandDomain.FLIGHT),
+
+    /**
+     * A hostile transport committed aboard this ship (ADR-0152 Amendment 9, plan section 11.5): her own crew know her
+     * interior, so they are told someone was beamed aboard, announced to everyone aboard and routed to the Captain and
+     * Tactical, naming no one and no room. Declared last so no existing kind's wire number moves.
+     */
+    INTRUDER_ALERT(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

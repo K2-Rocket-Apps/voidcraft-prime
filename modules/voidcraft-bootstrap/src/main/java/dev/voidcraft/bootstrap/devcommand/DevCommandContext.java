@@ -110,6 +110,8 @@ public final class DevCommandContext {
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -321,6 +323,34 @@ public final class DevCommandContext {
             dev.voidcraft.bootstrap.defense.HullFieldReplicationHook replication) {
         this.hullFields = Objects.requireNonNull(fields, "fields");
         this.hullFieldReplication = Objects.requireNonNull(replication, "replication");
+    }
+
+    /**
+     * Attaches ADR-0152's transporter installations and operations for {@code inspect transporter}.
+     *
+     * @param operations the transport operations, which hold the installations
+     */
+    public void attachTransporters(dev.voidcraft.domain.transporter.TransportOperations operations) {
+        this.transporters = Objects.requireNonNull(operations, "operations");
+    }
+
+    /**
+     * Attaches ADR-0156's transport windows for {@code transporter <ship> window}.
+     *
+     * @param windows the transport windows
+     */
+    public void attachTransportWindows(dev.voidcraft.domain.transporter.TransportWindows windows) {
+        this.transportWindows = Objects.requireNonNull(windows, "windows");
+    }
+
+    /** @return the attached transport windows, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportWindows> transportWindows() {
+        return java.util.Optional.ofNullable(transportWindows);
+    }
+
+    /** @return the attached transport operations, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportOperations> transporters() {
+        return java.util.Optional.ofNullable(transporters);
     }
 
     /** @return the attached hull field system, if the composition root attached it */

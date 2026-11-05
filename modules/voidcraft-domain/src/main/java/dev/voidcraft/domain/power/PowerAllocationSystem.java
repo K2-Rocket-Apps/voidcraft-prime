@@ -681,6 +681,13 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 extra)) {
             addReserved(loads, ranks, extra, record, PowerPriority.HIGH);
         }
+        // ADR-0152: a transporter core and its pattern buffers draw only what TransporterSystem reserved this tick, and
+        // shed with the ship's ordinary systems (NORMAL): an idle core and buffer are small loads, and a charge is the
+        // crew's choice to spend power.
+        for (ComponentRecord record : reserving(ship,
+                dev.voidcraft.domain.transporter.TransporterTypes.POWERED, extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+        }
         // ADR-0149: a phaser armory rack draws only what ArmoryChargingSystem reserved for what it is charging this
         // tick, and sheds first (LOW): recharging spare sidearms is the last thing a ship in trouble powers.
         for (ComponentRecord record : reserving(ship,
@@ -1000,7 +1007,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || TractorTypes.isEmitter(record.typeId())
                 || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())
                 || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
-                || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record);
+                || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
+                || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -1014,6 +1022,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
             return PowerPriority.HIGH;
+        }
+        if (dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())) {
+            // ADR-0152: a transporter core and its buffers shed with the ship's ordinary systems.
+            return PowerPriority.NORMAL;
         }
         if (ThrusterTypes.isActuatorType(record.typeId())
                 || WeaponTypes.isMountType(record.typeId())

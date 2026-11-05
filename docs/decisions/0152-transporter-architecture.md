@@ -1,0 +1,471 @@
+# ADR-0152: Transporter architecture: components, operation state machine, tick phases, typed targets, timing
+
+- **Status:** **Accepted**, 2026-11-05. The repository owner approved the transporter master plan and its
+  implementation ("implement all") in the Claude Code session that built this record; every open decision takes the
+  plan's recommended default (section 26 of the plan). Tracked by [epic #569](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/569).
+- **Numbers:** every number in this record is **PROPOSED** and tuned in playtest and phase T14, except where a value
+  is stated as fixed.
+- **Plan:** [`docs/superpowers/plans/2026-11-05-transporter-system-master-plan.md`](../superpowers/plans/2026-11-05-transporter-system-master-plan.md)
+  (PR #568), sections 4, 5 and 8. This record is phase T0 ([#570](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/570)).
+- **Placeholder in the plan:** ADR-T1. Numbers 0152–0157 were taken because the Nullstar plan names `0151` for itself.
+
+## Context
+
+Voidcraft has no transporter. The turbolift (ADR-0075) already relocates a player through a ship's live `ShipFrame`,
+but synchronously inside a menu click and only within one ship. A transporter crosses ships, may cross dimensions,
+has PvP consequences, and needs power, heat, damage, sensors and shields to matter.
+
+## Decision
+
+1. **Real components.** Core (`voidcraft:transporter/core`, LIGHT/STANDARD/CAPITAL), pad, emitter, pattern buffer,
+   Transporter Operations console (role `voidcraft:transporter`, new `CommandDomain.TRANSPORTER`, appended),
+   projector table; later the beacon, communicator, inhibitor, scrambler and brig receiver. Each is discovered from
+   its block, powered by the real allocator, heated, damageable, and registered only in the phase that makes it
+   work. Pads and emitters are *bound optics* of the nearest core within its binding radius; the core, buffer,
+   projector and inhibitor are conduit-fed loads; consoles are not loads.
+2. **One operation, one state machine.** An installation is `OFFLINE` (core destroyed or unserved) or `IDLE`; an
+   operation runs `TARGETING → LOCKING ⇄ LOCKED → ENERGIZING → DEMATERIALIZING → COMMIT → MATERIALIZING → COOLDOWN →
+   COMPLETED`, falling back from `LOCKED` to `LOCKING` when the lock degrades, with `CANCELLED` possible only before
+   `COMMIT`. A pre-commit cancel never moves anyone. An operation found unsettled after a restart is settled by
+   recovery (ADR-0153), never resumed.
+3. **Tick phases.** P3 admits `transporter.*` station commands through `StationGateway` and reserves power; P6
+   advances charge, heat, lock and the stage clock; P7 (`TransportResolver`) re-validates everything against the
+   tick's frozen state and emits an immutable `RelocationPlan`; P8 (`TransportCommitter`) relocates each passenger at
+   most once; P9 replicates; P10 hands journal records to the writer.
+4. **Typed targets, never client coordinates.** `PadTarget`, `LandingMarkerTarget`, `BeaconTarget`,
+   `CommunicatorTarget`, `WorldSiteTarget`, `SpaceDeploymentTarget`, later `SurfaceTarget`; each subtype is added by
+   the phase that consumes it. A hull destination is a ship-local `ShipAnchor`, resolved through the destination
+   ship's `ShipFrame` at the commit tick.
+5. **Timing.** `STANDARD`: 60 ticks from the accepted energize, commit at tick 32 (1.6 s); stage boundaries 0–5
+   precharge, 6–15 energy field, 16–31 dematerialize, 32 commit, 33–49 materialize, 50–59 complete. The capacitor
+   pre-charges while `LOCKED`, so the timing never stretches. `EMERGENCY` (T9): same ticks, premium power.
+   `INVOLUNTARY` (T12): commit at warning + 64 ticks by default, with a code-enforced floor of 48 ticks.
+6. **Passengers.** A voluntary operation moves only the operator (self-energize), players who confirmed, own crew
+   with standing consent, or a paired communicator holder under its consent rules; anyone else is excluded. During
+   ticks 0–39 a passenger may not attack, use items or open containers; damage applies normally throughout; moving
+   more than 0.5 m before the commit aborts for that passenger; control returns at tick 40.
+7. **Affiliation.** "Friendly" and "crew" are one function, `TransportAffiliation`: in a LIVE match, the ship's match
+   side; otherwise, when a server damage claim names the ship, its owner and allies (another ship is friendly when its
+   own claim owner is this ship's owner or ally); for a ship no claim names, everyone under
+   `-Dvoidcraft.damage.unclaimed=open` (the default), and under `protected` nobody, with only server operators allowed
+   to transport to or from her. Persistent ownership (issue #382) replaces the claim rows through an ADR when it lands.
+8. **Module placement.** Pure records and math in `voidcraft-model`; systems, discovery, handlers, the journal port
+   and the occupancy port in `voidcraft-domain`; tick driver, resolver, committer, recovery and adapter ports in
+   `voidcraft-application`; the file journal in `voidcraft-persistence`; blocks, the actor relocation and channels in
+   `voidcraft-adapter-fabric`; client presentation in the client modules; wiring and fit-outs in bootstrap. The
+   gravity hand-off goes through a `TransportArrivals` callback that bootstrap installs (`CrewGravityHook` is in
+   bootstrap).
+
+9. **Other decisions recorded here.** D-09: emergency consent is ON by default for a ship's own crew. D-17: the power
+   and heat values of plan section 13, with no coupling to reactor coolant in v1. D-19: new block textures are 32 × 32.
+   D-21: beacons may stand off-ship; installations are ships-only in v1. D-23: no cross-dimension transport before
+   planetary transport (T17).
+
+## Contracts (version 1)
+
+- **Records** (`dev.voidcraft.model.transporter`): `TransportOperationId(UUID, serverEpoch)`,
+  `TransportOperationKind`, `TransportTarget` and its subtypes, `TransportAnchor.Ship(ship, ModelPoint feet)` and
+  `TransportAnchor.World(dimension, WorldPoint feet)`, `LandingSlot(anchor, yaw)`, `TransportFault(code, region,
+  detail)`, `ActorMove(actor, from, to, resolvedFeet, arrivalVelocity, destinationDimension, yaw)`,
+  `RelocationPlan(operation, moves, commitTick)` with at most one move per passenger.
+- **Faults:** `TransportFaultCode`, append-only; T1 holds the values T3 and T4 produce, and each later phase appends
+  its own (plan section 4.6 lists the full set). Each value has a lang key `voidcraft.transporter.fault.<name>`.
+- **Channels** (each wire-versioned by its first byte, bounded, validated on receipt; client-to-server payloads carry
+  server-issued tokens only): `voidcraft:transporter_request` (C→S, console requests and a nonce),
+  `voidcraft:transporter_view` (S→C, change-only, at most 4 Hz and 8 KiB per message per session),
+  `voidcraft:transporter_cycle` (S→C, stage events to entitled observers), `voidcraft:hull_appearance` (S→C, T7),
+  `voidcraft:transporter_alert` (S→C, T11), `voidcraft:transport_communicator` (C→S, T9). Each channel is added by the
+  phase that uses it; payloads are in plan section 4.7.
+- **Rate limits:** 10 transporter requests a second per player; one operation created per installation per 10 ticks;
+  4 communicator requests per 5 s per player; over the limit the request is refused `RATE_LIMITED`, logged once per
+  window.
+
+## Consequences
+
+The turbolift is unchanged. Every later transporter phase extends this record by amendment. Faults are an
+append-only `TransportFaultCode` enum with a lang key and a Lumen explanation each.
+
+## Alternatives rejected
+
+Relocating in the console's click handler like the turbolift (no P7 re-validation, no journal); trusting a client
+landing point; a ship-wide "shields down" check instead of crossed regions; a separate AI-only transport path.
+
+## Amendment 1 (2026-11-05, phase T1, [#571](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/571))
+
+Made while building the pure model, after its two reviews:
+
+- **Ticks 50–59 are the stage `COMPLETING`**, as the plan's tick table names them, followed by `COMPLETED`.
+  **Cooldown is not an operation stage but the installation's own timer**: it starts when an operation reaches
+  `COMPLETED`, or when one is cancelled after its sequence had begun (from `ENERGIZING` or `DEMATERIALIZING`, when the
+  capacitor's energy is already spent), so an aborted beam still cools the machine. A cancel before ENERGIZE starts no
+  cooldown. This replaces the plan diagram's `CANCELLED --> COOLDOWN` edge.
+- **The guards** that decide when a legal transition is taken are one pure function, `TransportSequence.next`: a lock
+  is held at STABLE (or UNSTABLE for an emergency recall), ENERGIZE is offered with a full capacitor, the sequence moves
+  at the canonical ticks, and an operation without a journal acknowledgement by tick 28 aborts
+  (`JOURNAL_NOT_DURABLE`).
+- **Two fault codes are added** to the plan's list: `COOLING_DOWN` (a new operation while the installation is still
+  cooling) and `RELOCATION_FAILED` (the adapter could not move a passenger; plan section 19.2).
+- **The heat trip latches** as the tractor's does: tripped at 85% of capacity, it stays tripped until under 60%.
+- **Deferred to T11:** `InhibitorVolume`, listed in the plan's T1, has no consumer before T11's `InhibitorField`, so it
+  is built there (AGENTS.md: no contract without a near-term consumer).
+
+
+## Amendment 2 (2026-11-05, phase T2, [#572](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/572))
+
+What T2 builds, and where the plan's T2 list moved, so nothing on it is silently dropped:
+
+- **Built.** The core (LIGHT, STANDARD, CAPITAL), pad, emitter and pattern buffer (STANDARD, CAPITAL) as blocks with
+  items, discovery rules (a core or buffer needs a horizontal facing, an emitter must face down, a pad has none),
+  material rows, and `TransporterSystem`: P3 binding (nearest core within its binding radius, ties to the lower key,
+  rebound only when the exact list of transporter components changes) and idle reservations, P6 served state (OFFLINE
+  or IDLE) and cooling with the latched trip. A core and a buffer are allocator loads like any other (`isLoad`,
+  NORMAL priority); a pad and an emitter draw nothing of their own. `/voidcraftdev inspect transporter <ship>` prints
+  every installation.
+- **How the machinery looks in T2.** Each block carries a `condition` block state (`offline`, `active`, `damaged`)
+  the server writes from the committed installation state (`TransporterConditionProjection`, at most 16 writes and 8
+  reconcile reads a ship a tick, as a projected-state mutation). The models and textures are generated from a box
+  design (`scripts/transporter_design.py`, `scripts/render-transporter-blocks.py`, checked by
+  `checkTransporterBlocks`). The animated looks the plan lists (the core's turning coil, the pad's petal chase, the
+  emitter's vanes, the buffer's rising motes, CHARGING and OPERATING) need the stage clock, so their block-entity
+  renderers move to **T5** with the rest of the cinematic presentation.
+- **Moved to T3:** the Transporter Operations Console (its menu has nothing to show until operations exist, and a
+  console registered without one opens the Helm's), the STANDBY switch with it, the Engineering page's transporter
+  readout (it needs the replicated installation view the console introduces), and the integrity multipliers on lock
+  quality and cooldown (they act only on operations).
+- **Moved to T6:** the projector table, with the hologram it draws.
+- **Moved to T8:** the compartment rule of binding (a core binds only parts in its own or an adjoining compartment),
+  with the Cutaway work that first reads compartments.
+- **Not built:** `InvalidationTopic.TRANSPORTER_INSTALLATION`, because binding reads the capability index each P3 and
+  compares the exact part list, so no topic is needed for it to be current; and `PermissionedTransporterInspector`,
+  because the only reader is the developer suite, already behind its flag and permission level 4. Each is added when
+  a consumer needs it.
+
+## Amendment 3 (2026-11-05, phase T3, [#573](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/573))
+
+What T3 builds, and what it changes from the plan:
+
+- **Built.** `TransportOperations`: one operation an installation, run on the server tick: P3 commands (choose pads,
+  lock, energize, energize self, abort, standby) and demand by state, P6 the stage machine (`TransportSequence`), the
+  capacitor filled by what P5 served, and the passenger checked against the source pad every tick, P7 the
+  re-validation and `RelocationPlan`, P8 the move with its commit marker set before the adapter is called. The
+  `Intent` is appended when the operation is energized; it commits only once the journal says it is durable
+  (ADR-0153). `FileTransportJournal`, `TransportRecovery` (it never moves anyone), the dev-only
+  `voidcraft.transporter.faultPause`, `FabricTransportActor`, `FabricTransportPassengers`, the Transporter
+  Operations console (role `voidcraft:transporter`, domain `TRANSPORTER`, exclusive) with its view channel
+  `voidcraft:transporter_view` and HoloChrome screen, `/voidcraftdev transporter <ship> refit`, and the three factory
+  fit-outs (ADR-0157). Every fault the console can show has its words.
+- **One passenger an operation in T3.** Two players on the source pad is `PAD_OBSTRUCTED`; groups are T4.
+- **Four fault codes are appended:** `NO_PASSENGER`, `NO_TARGET`, `OPERATION_IN_PROGRESS` and `STANDBY`.
+- **Duplicate packets** are refused by the station bus, which requires a strictly increasing sequence per session;
+  there is no separate 64-nonce cache. An ENERGIZE while an operation runs is `OPERATION_IN_PROGRESS`.
+- **The self-energize operator** is matched by `ActorKey` against whoever stands on the source pad when the countdown
+  ends, because the session carries the actor's key, not the player's UUID.
+- **A console operates the nearest core within that core's binding radius**, as a pad binds; with none in reach it
+  shows `CORE_OFFLINE` and its keys do nothing. The FROM PAD and TO PAD keys step through the installation's pads in
+  service.
+- **The Strake's pattern buffer is at `(6, 2, 10)`, not `(6, 2, 11)`:** no hidden structure touches `(6, 2, 11)`, so
+  her conduit router could not feed it.
+- **The refit takes the blueprint origin as arguments**, because a ship built earlier does not record it, and it
+  builds only over air or plain structure, refusing the whole plan otherwise (`TransporterRefit`).
+- **Not yet done, and not claimed:** the live runs of plan T3 item 8 (`scripts/transporter-same-ship-smoke.sh`,
+  `scripts/transporter-crash-recovery-smoke.sh`, `verification/transporter-fitout/capture.sh`) and the
+  `inspect inventory` command the crash judge would use. The in-process proofs are
+  `TransporterSameShipIntegrationTest`, `TransportRecoveryTest` (a stop at every fault point), `FileTransportJournalTest`
+  and `TransporterFitOutTest`. The live runs are recorded as outstanding in the guide.
+
+## Amendment 4 (2026-11-05, phase T4, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574))
+
+What T4 builds, and what it changes from the plan:
+
+- **Targets on another ship.** `transporter.select_target` carries a destination ship (0 for her own). A target ship
+  must be live, friendly (`TransportAffiliation`, implemented by `ClaimTransportAffiliation`: match side, else damage
+  claims, else the unclaimed-ship setting; `NOT_AUTHORIZED` otherwise) and carry the chosen pad; any pad on her may be
+  a destination, bound to a core or not.
+- **Moving ships.** Destinations stay ship-local anchors and are resolved through the destination ship's frame in P7
+  of the commit tick; the arrival velocity is the destination deck's `v + ω × r` (`r` from the frame's world anchor).
+  The lock's motion factor takes the faster spin of the two ships (`LockQualityMath.motionFactor`, acceleration not
+  yet measured, so 0). Out of reach, the console says `OUT_OF_RANGE` rather than sit at LOCKING.
+- **Range and the buffer rule.** Beyond `effectiveRange` the transport is `OUT_OF_RANGE`; beyond half the core's
+  range, or with more than one passenger, it needs a pattern buffer in service (`BUFFER_REQUIRED`).
+- **Groups.** One passenger from each of the installation's pads with exactly one standing on it (the chosen source pad
+  first, up to the core's pad count) lands on the chosen destination pad and the destination ship's next free pads
+  (`NO_PAD_FREE` when there are not enough). One intent names them all; each is validated and moved on their own.
+- **The shield path rule** (`ShieldPathEvaluator`, over `ShieldFieldLookup`, which weapons use): a holding region of the
+  source ship crossed on the way out (`SHIELD_BLOCKED_SOURCE`), of the destination on the way in
+  (`SHIELD_BLOCKED_DESTINATION`), or of a third ship whose bubble the beam passes (`SHIELD_BLOCKED_PATH`, appended)
+  blocks; checked at ENERGIZE and again in P7, where a newly blocked path ends the operation with nobody moved
+  (`SHIELD_RESTORED`, settled `CANCELLED`, cooldown spent).
+- **Transport windows** (`shield.open_transport_window`, SHIELDS domain; `TransportWindows`,
+  `ShieldPowerSystem.setRegionEnabled`, `TransportWindowLedger`): the region is really stood down, so fire passes it;
+  a transport across it is blocked unless the window's ship is friendly to both ends; it is raised again at its
+  closing tick unless the stealth field holds the raise. **Not yet:** the Tactical console's window key and the WINDOW
+  badge on Tactical and the MSD, and the D-07 request/auto-approve flow from the transporter console; until then a
+  window is opened by the command from a seat that holds SHIELDS, or by `/voidcraftdev transporter <ship> window`.
+  Windows do not yet close early when their transport completes.
+- **The console** gains TO SHIP: her own ship, then each friendly ship in her dimension with a pad within the core's
+  reach.
+- **Not yet done, and not claimed:** keeping a distant destination's chunks loaded (`TransportWorldPort.holdLoaded`;
+  an unloaded target is `TARGET_NOT_READY`), cross-dimension transport, the Engineering page readout, and the live runs
+  `scripts/transporter-ship-to-ship-smoke.sh` and `scripts/transporter-moving-ship-smoke.sh`. The in-process proof is
+  `TransporterShipToShipIntegrationTest` (100 m/s with a turning target, groups, every refusal, a shield raised into the
+  path, a window that is no hole for a hostile pair).
+
+## Amendment 5 (2026-11-05, phase T5, [#575](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/575))
+
+- **Cycle events, server to client.** `TransportOperations` tells a `TransportCycleListener` (domain) the three
+  authoritative moments: started (ENERGIZE accepted, with every leg as ship-local slots), committed (P8 of the commit
+  tick, with who moved) and ended (completed or not). `TransportCycleBroadcaster` (application) turns them into
+  `TransportCycleEvent`s (model, version 1, at most 16 legs and 1,024 bytes): START, UPDATE every 2 ticks re-read from
+  the ships' frames after P8, COMMIT, COMPLETE or ABORT, with the sequence tick and each leg's world-space ends. They
+  go on `voidcraft:transporter_cycle` to players in the same dimension within 64 m of an end. An operation nothing ended
+  is dropped after 400 ticks.
+- **The client decides nothing.** `TransportEffectTimeline` (client, pure) maps a sequence tick and the server's
+  COMMIT/end flags to the source and destination column strengths, the two-tick hide (31 to 32), the first-person
+  vignette, the flash (at most 3 ticks, none with reduced flashes) and the cues; no cue for a moment the server has not
+  reported (materialize and complete need COMMIT). `TransportEffects` (adapter-fabric-client) re-anchors the local
+  clock to the server's sequence tick when they differ by more than 3, draws the columns after the translucent pass,
+  spawns vanilla `END_ROD` and `ELECTRIC_SPARK` particles, plays the cues at the pads, and draws the vignette and flash
+  for the passenger only. `EntityRenderDispatcherTransportMixin` hides a named passenger in the hide window.
+  `TransportConsoleCues` plays the console's own cues (open, selection, lock, cancel before energize).
+- **Sounds.** Nine cues synthesised by `scripts/render-transporter-sounds.py` (reusing `render-combat-sounds.py`'s
+  filters and encoder) as `CombatCue.TRANSPORTER_*`, each under plan section 15.1's ceiling; the client's total sound
+  budget rises to 320 KiB.
+- **Deferred, and not claimed:** the shader dissolve (the hide is its fallback); block-entity animation of pads,
+  emitters and cores; the charge, core-hum and sensor-scan loops; new particle types; the interference and
+  equipment-failure cues; a transporter page in the settings; and the real-client capture
+  (`verification/transporter-cinematic/`). The in-process proof is `TransportCycleBroadcasterTest`,
+  `TransportEffectTimelineTest`, `TransportConsoleCuesTest`, `TransportCycleEventTest` and the cycle assertions in
+  `TransporterSameShipIntegrationTest`.
+
+## Amendment 6 (2026-11-05, phase T6, [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+- **The console's keys on a dedicated server.** Vanilla carries a menu button's id as a signed byte, so the transporter
+  keys (140 and up) arrived negative on a dedicated server and did nothing; a single-player world never serialises the
+  packet. `TransporterConsoleMenu.buttonOnWire` reads the byte back unsigned, and `TransporterButtonWireTest`
+  round-trips every key.
+- **One picture, two presentations.** `transporter_view` version 2 names the ship the console's hologram draws (its
+  chosen target, else her own) by its client-facing id. The screen's middle card is the focused view: the Master
+  Systems Display's own renderer (ADR-0084) drawing that ship from `TransporterHologramCache` (four ships, least
+  recently drawn first, 96 MiB, apart from the MSD's single kept ship). Technical is the shields emphasis, with the
+  ship's shield faces wherever this client holds her systems report; Cutaway cuts at the chosen deck. Drag turns it,
+  the wheel zooms, and the keys are rebindable `KeyMapping`s under "Voidcraft Transporter" (`TransporterKeys`): 1, 2, 3
+  for the mode, Home to reset, Page Up and Page Down for the deck, L and Delete for LOCK and ABORT, and **Shift+E**
+  for ENERGIZE. Plan section 6.8's R, `[` `]` and X are other Voidcraft bindings' defaults (`VoidcraftKeyDefaultsTest`),
+  and its plain E closes a container screen by habit; every key can be rebound. The tab
+  strip shows SHIPS, PADS and PLANETS, the last greyed "SURFACE UNAVAILABLE" until T17.
+- **The in-world projection.** The operator's camera goes to the server on `voidcraft:transporter_camera`
+  (`TransporterCameraReport`, at most ten a second, taken at most every other tick, only from a player at a
+  transporter console). Every 4 ticks the server sends each player within 24 m of a held console a
+  `TransporterProjectionView` on `voidcraft:transporter_projection`, built per observer by `TransportProjectionAudience`
+  (D-06): the operator, anyone aboard her ship and anyone aboard a ship friendly to her see the operator's ship and
+  camera; anyone else sees only the console's own ship as a still schematic, with no stage. `TransporterProjectionRenderer`
+  (a block-entity renderer on the console that only notes where it stands, then a draw after the translucent pass)
+  draws the nearest two, depth-tested and writing no depth, additive, mirroring the camera through `HoloOrbitCamera`'s
+  damped follow (instant under reduced motion). A console nobody holds shows its own ship, turning slowly. Under Iris
+  the last pose a console is drawn with in a frame wins, so a shadow pass drawn first does not place it.
+- **Deviations, recorded.** The focused view keeps the MSD camera's own limits (pitch from level to straight down,
+  zoom 0.6 to 3.5) rather than plan section 6.8's 85 degrees either way and 0.4 to 12; `HoloOrbitCamera` holds the
+  plan's limits for the projection. Pan, double-click focus, the room highlight and the contact ring are not drawn
+  yet, and the shield-path line, damage and system markers, scan sweep and scale bar of Technical mode are the MSD's
+  own overlays only where it draws them. The budgets of plan section 6.9 are not measured; the real-client captures
+  (`verification/transporter-hologram/`, items 2 and 3) are not taken.
+- **Proof in process:** `HoloOrbitCameraTest`, `HoloPickingTest`, `HologramCachePolicyTest`,
+  `TransporterProjectionViewTest`, `TransportProjectionAudienceTest`, `TransporterConsoleViewTest`.
+
+## Amendment 7 (2026-11-05, phases T7 and T8, [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577), [#578](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/578))
+
+- **Physical mode.** `AppearanceGrid` keeps one appearance key a cell (a block state id, not a schematic family) and
+  finds the faces that show at LOD 0, 1 or 2 (a coarse cell takes the key most of its blocks hold, ties to the lower
+  key): an enclosed cell draws nothing, glass shows what is behind it, see-through faces come after opaque ones.
+  `PhysicalHologram` reads a ship's client blocks 24 sections a frame, finds her faces on a worker from a frozen copy,
+  picks the finest LOD within 120,000 faces, writes 12,000 faces a frame with each block's own atlas sprite (the
+  face's first baked quad, else its particle sprite), key-light shading by face, light-emitting blocks unshaded and
+  see-through ones at 45% opacity, and uploads once into one vertex buffer; one builder is shared, because 1.20.1's
+  builder cannot free its native memory. It is read again every 5 s while drawn; up to four are kept within 64 MiB.
+  The focused view draws it in place of the schematic mesh (`ShipSchematicView.HullOverride`) and the projection over
+  the console draws it as a solid miniature.
+- **This is the plan's vanilla fallback path, not its primary technique.** No custom core shader: no sprite-wrapped
+  greedy quads (one quad a cell face), no fresnel rim, scanline or projection dither, no bloom, no ambient occlusion,
+  no Fast-graphics switch. Model blocks (consoles, slopes) are drawn as their cell's faces, not their baked geometry.
+- **Contacts.** A hostile ship cannot be the hologram's ship before T11's boarding (TO SHIP lists only friendly ships),
+  so Physical draws only own and allied ships, from client blocks, which plan section 6.6 entitles in full. The
+  server's appearance shell for contacts (`voidcraft:hull_appearance`), orientation at DEEP and its disclosure tests
+  move to T11.
+- **Landing sites** (`TransportSiteCatalog`, domain). For each room of a ship's published compartment topology the
+  catalog walks the room's air outward from its anchor cell (at most 4,096 cells a room, 4,096 probes a tick for every
+  ship together) and keeps up to eight slots: solid floor below, empty body and head cells in the same room, no seat,
+  console, station, door, lift, airlock, hangar, ladder or breach block beside or under it, at least 2 cells apart,
+  clear of walls before against them, nearest the room's floor centre, in a fixed order. Every installation pad is a
+  site, first. A room holding a pad is the TRANSPORTER ROOM; any other is DECK n, COMPARTMENT k, its deck the rank of
+  its lowest slot's height. A catalog is built only for a ship a console looks at and rebuilt only when her topology
+  publishes a new version; a site's id carries the catalog's revision, so an id from an older build names nothing.
+- **Markers** (`LandingMarkerColour`, `LandingMarkerReason`; `TransportOperations.evaluateSites`). Each site is
+  evaluated for the installation every time the console's view is built (every 4 ticks for a seated operator): RED for
+  occupied, obstructed, no floor, vacuum, a shield face in the path, or beyond the buffer rule; GREY when out of reach
+  or when the installation cannot beam; AMBER at the edge of range (over 90%), on a ship turning faster than 0.3 rad/s,
+  or while cooling down; else GREEN. Shapes carry the state without colour (filled circle, triangle, cross, hollow
+  circle). `transporter_view` version 2 carries up to 64 markers and 16 room labels.
+- **Transports to a site.** `transporter.select_site` (`TransporterSitePayload`, the site's floor cell) chooses it; a
+  pad marker chooses that pad instead, so groups still use pads. One passenger goes, from the chosen pad. The site is
+  checked when chosen, at ENERGIZE and again at the commit (fresh samples of floor, body and head, and occupancy), so a
+  block or a person put there after a GREEN refuses the transport with `DESTINATION_UNSAFE` or
+  `DESTINATION_OCCUPIED`. A non-solid block that is not air now counts as an obstruction for every landing.
+- **The console.** Markers are drawn on the hologram in Technical and Cutaway (Cutaway only those on the chosen deck),
+  picked by a click on them (`HoloPicking`, by projected position) or stepped through with Tab and Shift+Tab, listed as
+  rows with their room and first reason, and the chosen site is named in the sequence card. Marker keys are buttons
+  160 to 223.
+- **Not yet, and not claimed:** the operator's vacuum acknowledgement (a vacuum site is RED, not AMBER), inhibitors,
+  room names from the generators (MAIN HALL, the Bastion's D1 to D6 names), a room highlight on click, the probe and
+  evaluation budgets measured, and the real-client captures (Bastion D1 to D6 cutaways; a corridor marker on a turning
+  Strake). A marker key names a site by its index in the current catalog, so a catalog rebuilt between a view and a
+  press may choose its neighbour; the selection is shown before LOCK and re-validated at the commit.
+- **Proof in process:** `AppearanceGridTest`, `TransportSiteCatalogTest` (candidate rules, caps, labels, determinism,
+  rebuild on a new version, stale ids, the probe budget), and `TransporterSameShipIntegrationTest`'s site transport and
+  its block-after-ENERGIZE refusal.
+
+## Amendment 8 (2026-11-05, phase T9, [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579))
+
+- **Communicators.** `voidcraft:communicator` (one a stack): right-click a transporter core of the ship you are
+  aboard (ADR-0148's occupancy) to pair it; use it to be beamed home; sneak and use it to call distress. Its tag is a
+  copy of its pairing sealed with HMAC-SHA256 under the world's own secret (`CommunicatorSeal`); the server's
+  `CommunicatorRegistry` is the authority. Revoking bumps the pairing's epoch; pairing an item again re-pairs it to the
+  new ship at a new epoch; a player pairs at most eight. A destroyed (retired) home ship orphans its pairings, kept for
+  the audit trail. `FileCommunicatorStore` keeps them in `<world>/voidcraft/transporter/communicators.dat` (version 1,
+  written whole and moved over the last; an unreadable file is set aside as `.unreadable`) and the secret in
+  `communicator-secret.dat`, saved within a second of a change and at shutdown.
+- **Consent** (`TransportRecallService`, plan section 9.2). A holder's own recall is its own consent. An operator's
+  beam-up (`transporter.recall_crew`, TRANSPORTER domain) prompts the holder in chat with ACCEPT and DENY buttons that
+  run `/transporter consent <request> accept|deny`, ten seconds to answer, unless they gave standing consent. An
+  emergency extraction needs the holder's emergency consent (on by default, D-09) and an emergency: health below 30%,
+  the suit's tank below a quarter, or a distress call in the last minute; without the consent it asks like a beam-up.
+  A pairing is per ship, so no other ship's operator can reach it. A forged, foreign, stale or revoked communicator is
+  `COMMUNICATOR_UNPAIRED`.
+- **The recall operation** (`TransportOperations.recall`, kinds `RECALL`, `REMOTE_BEAM_UP`, `EMERGENCY_RECALL`,
+  appended). The home ship's first installation in core key order that may beam now and has a free pad in service
+  takes the holder onto its first free pad in pad key order (`NO_PAD_FREE` otherwise). The holder's own signal is the
+  lock's sensor (confidence 1.0); range, the shield path (out of the ship the holder is aboard, if any) and the
+  holder staying within 2 m of where the sequence found them are checked when asked, at ENERGIZE and at the commit.
+  The journal records the move from a world anchor. An emergency extraction needs a pattern buffer and costs half
+  again the energy (`EMERGENCY_ENERGY_FACTOR`, PROPOSED). A recall that has not locked and charged within 10 s gives
+  up (`LOCK_TOO_WEAK`), and the installation returns to idle.
+- **Not yet, and not claimed:** the communicator overlay (the holder is told on the action bar), the console's CREW
+  SIGNALS tab (an operator's beam-up is the station command, reachable from Lumen in T13), revocation from the console
+  and on leaving a crew or side, a breached or burning room as an emergency (the room's breach is not read), the
+  recipe, the `emergency_recall` cue and the `EMERGENCY` timing profile (an extraction runs the standard 60-tick
+  sequence), armory charging, and `scripts/transporter-recall-smoke.sh`. The suit's oxygen is read only while its
+  tank is below full, as there is no per-player vacuum flag. The in-process proof is
+  `TransporterRecallIntegrationTest` (a recall from space; forged, foreign, revoked and re-paired communicators; the
+  consent matrix with refusal, lapse and standing consent; emergency gating and the buffer; range, a full ship, one
+  recall a holder, moving off; a destroyed home) and `FileCommunicatorStoreTest`.
+
+## Amendment 9 (2026-11-05, phases T10 and T11, [#580](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/580), [#581](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/581))
+
+- **Personnel sensing, levels 1 and 2** (plan section 10.2). `KnowledgeField` appends `LIFE_SIGNS_PRESENT` (existence
+  from a classification scan) and `LIFE_SIGN_REGIONS` (six banded counts from a deep scan: her longer horizontal axis
+  in thirds, each in an upper and a lower half), both for the SENSORS role in `DisclosureMatrix`.
+  `CrewTruthContributor` feeds them and the existing `CREW_COUNT` from the players the server counts aboard each ship
+  (ADR-0148's occupancy) and where they stand; a person's place and name never enter the truth. The contact plot shows
+  them by their keys.
+- **Boarding** (plan section 11.1). `config/voidcraft-transporter.properties` (`TransporterRules`, version 1; an
+  unknown key or bad value is refused by name and the defaults kept): `boarding` outside a match and `boarding.match`
+  during one, each `OFF`, `OPPOSING_SIDES` or `ON` (defaults `OPPOSING_SIDES` and `OFF`, D-12). A transport to a ship
+  that is not friendly is boarding: it may land only on a site (never a hostile pad), only where the rules allow
+  (`RulesTransportBoarding`), and only in a room known to the boarders. The one disclosure rule built is plan section
+  10.4's rule 2: a room open to space through a breach, by the published topology. Everything else of a hostile ship
+  stays unknown, and none of it reaches the client: her markers are filtered to known rooms, and the console's
+  hologram and projection show the console's own ship rather than draw hers from client blocks. The rules and the
+  room are checked when the site is chosen, at ENERGIZE and at the commit. Shield paths apply as to any transport,
+  and a window is never a hole for a hostile pair. The console's TO SHIP offers a hostile ship only when the rules let
+  her crew board it, choosing its first known site.
+- **Inhibitors.** `voidcraft:transporter_inhibitor` (STANDARD, 25 W, PROPOSED) reserves its own watts, needing no core,
+  and while served covers 8 m around it: a transport from a ship not friendly to its own is refused landing there
+  (`INHIBITED_DESTINATION`), and a recall from aboard a hostile ship inside one is refused at its source
+  (`INHIBITED_SOURCE`), at ENERGIZE and again at the commit, so one switched on mid-sequence still stops it. Friendly
+  transports pass (`HOSTILE_ONLY`). An inhibited site reads RED `INHIBITED`.
+- **Intruder alerts.** `ShipAlertKind.INTRUDER_ALERT` (appended, CRITICAL, announced, naming no one and no room) is
+  raised on a ship when a transport from a ship not friendly to her commits aboard her (`TransportIntruderAlerts`).
+- **Not yet, and not claimed:** personnel tracks and pattern locks (levels 3 and 4), the loss rules, identity, the
+  other disclosure rules (a side's own visits, a deep scan with a transporter lock), life-sign markers in the
+  hologram, the anti-wallhack packet test; the scrambler item, inhibitor modes (LOCKDOWN), Defense console control and
+  the wall ripple, `no_transport` rooms, spawn and seat exclusions beyond the site rules, the room in the alert, the
+  `inhibitor_blocked` and `intruder_alert` cues, an ADR-0123 amendment, and `scripts/transporter-boarding-smoke.sh`.
+  Boarders gain nothing else: consoles still refuse them as `NOT_CREW` and `MatchBlockGuard` still decides blocks,
+  unchanged by this work. The in-process proof is `CrewTruthContributorTest`, `TransporterRulesTest`,
+  `RulesTransportBoardingTest` and `TransporterShipToShipIntegrationTest`'s boarding and inhibitor cases.
+
+## Amendment 10 (2026-11-05, phases T12 and T13, [#582](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/582), [#583](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/583))
+
+- **T12, involuntary transport, is blocked and not built.** Plan section 11.4 requires a level-4 pattern lock on the
+  person (section 10.2), which needs the level-3 personnel tracks Amendment 9 did not build. Starting an involuntary
+  transport without that lock would bypass the gate the plan puts on it, so no involuntary operation, brig receiver,
+  warning or Captain authorization exists. What is in place is its rules gate: `TransporterRules.involuntary` is off
+  by default and `involuntary.warning_ticks` refuses a value under 48 (default 64), so a rules file cannot set it below
+  the floor. No station command, Lumen tool or console key can start one. T12 needs T10's tracks and pattern locks
+  first; this is recorded on #582.
+- **T13, Lumen** (plan section 17.2). Action tools in `ConsoleTools`, each the command a console key sends, on the
+  ship's first installation in core key order (`TransporterConsoles.Source.installation`): `transporter_select_target`
+  (pads numbered as the console lists them), `transporter_lock`, `transporter_energize` (its description tells the
+  model to state the destination first when the speaker did not name it), `transporter_abort`,
+  `transporter_recall_crew` (a communicator by number; the holder's consent policy decides), and
+  `shield_request_transport_window` (SHIELDS, 1 to 10 s). The read tool `transporter_status` (`ReadTools`, through
+  `TransporterLumenStatus`) reports each installation's class, state, pads in service, stage, cooldown, lock and last
+  fault, and the crew's communicators by number with their consent and emergency flags. No tool takes coordinates, sees
+  a marker or a hostile interior, or starts an involuntary transport; a ship with no transporter is refused in words,
+  and every station refusal is explained by `LumenExplanations` as for every other tool. Calls run from the speaker's
+  console or the ship's computer seat by a yielding claim, as every Lumen order does (ADR-0137).
+- **Not yet, and not claimed:** `transporter_targets` (markers, crew signals and beacons as tokens), choosing a target
+  on another ship, the in-process `TransporterLumenIntegrationTest`, and a `lumenLiveEval` order. The in-process proof
+  is `LumenTransporterToolsTest` (every tool submits its documented kind and payload, the refusals, no coordinates and
+  no involuntary tool).
+
+## Amendment 11 (2026-11-05, phases T14 to T16, [#584](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/584) to [#586](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/586))
+
+- **T14, measured in process only.** `TransporterTickCostTest` times the transporter's own server work a tick (P3
+  demand, P6 step, P7 resolve, P8 commit; the power solve excluded) for eight LIGHT installations of two pads each on
+  one ship, 400 ticks idle and 400 with one transporting. In this cloud container (the session's own runner, Java 17,
+  not the reference server): idle p50 86 us and p95 220 us, busy p50 97 us and p95 339 us, the worst tick 7.7 ms (JIT
+  warm-up). Its guard fails a p95 over 2 ms. Also bounded by construction: the site catalog's 4,096 probes a tick
+  (`TransportSiteCatalogTest`), the hologram's per-frame scan and upload budgets (`PhysicalHologram`, the MSD's), and
+  at most two projections drawn a frame. **Not measured, and not claimed:** the reference server (now on SSD) under
+  `scripts/transporter-load-measure.sh` (not written), the owner's GPU frame times for the focused view and the
+  projection, and the renderer matrix (Sodium, Iris). Every budget the plan marks PROPOSED that this does not name
+  stays PROPOSED.
+- **T15, ship-to-station and space deployment, is not built.** It needs a landing on a place in the world rather than
+  on a ship (a world-space site catalog over a realized object's blocks, an open-space check against world blocks,
+  the sealed-suit rule, and a transport destination as a realization cause); none of those ports exists yet. No
+  transport can land anywhere but on a ship's pad or site.
+- **T16, the production gate, is not met.** The in-process suites for every phase run in `./gradlew build`; none of the
+  live smokes the phases name (`scripts/transporter-*-smoke.sh`) exists or has run, no real-client capture has been
+  taken, and the contracts are not frozen. `docs/transporters.md`, `AGENTS.md` and the README carry what is built.
+
+## Amendment 12 (2026-11-05, the independent review)
+
+Two reviewers in separate agent contexts, one on server authority and one on the client, reviewed the whole branch.
+What they found, each fixed and re-verified by the suites named:
+
+- **A recall from open space skipped every shield.** `ShieldPathEvaluator.blockedFromOpenSpace` now checks the home
+  ship's entry face and every ship in between (`TransporterShipToShipIntegrationTest`).
+- **Anyone aboard could pair a communicator.** Only her crew may now (`TransportCrew`, `ClaimTransportCrew`: match
+  crew during a match, else her damage claim, else the unclaimed-ship setting), and a holder no longer crew is refused
+  `NOT_CREW` (`TransporterRecallIntegrationTest`).
+- **An ABORT or STANDBY before a recall's ENERGIZE left it half-cleared**, and a pad choice made during one was beamed
+  as the recall. `cancel`, `selectTarget` and `selectSite` now clear it.
+- **A choice made while friendly was beamed after the ships turned hostile.** ENERGIZE and the commit refuse a pad on a
+  hostile ship, and a site unless the rules and the room allow it.
+- **A recall replaced a console's prepared transport** even when another installation was idle; idle ones go first.
+- **A cycle event told every player near either end both ends.** Its legs now carry only the ends near the viewer
+  (`TransportCycleEvent` version 2, `seenFrom`). Its byte cap rises to 2,048, to fit 16 legs.
+- **A hostile target's pad count reached the console.** It is no longer sent.
+- **A beam-up prompt answered after a re-pairing beamed to the new ship.** A prompt is bound to its ship and epoch, and
+  each ship may have at most 8 outstanding. Orphaned pairings no longer count against a player's eight.
+- **An undecodable `communicators.dat` was overwritten** within a second. It is set aside, the store is not saved
+  that run, a bad secret file is replaced, and saves are forced to disk (`FileCommunicatorStoreTest`).
+- **Journal recovery settled each segment alone**, so a record in the next segment after a rollover was missed. It now
+  settles all readable segments together.
+- **Physical mode's shared builder could stall, then crash the client** (`discard()` leaves it building). An abandoned
+  batch is ended and released; an owner that stops being drawn gives the builder up after 200 ms. The scan has a 750 us
+  budget a frame and runs once a frame for a ship; the grid holds at most 4,194,304 cells.
+- **The transporter keys, registered as bindings on 1, 2, 3, L and E, could take E from the inventory.** They are read
+  from key codes inside the screen only, and are no longer rebindable.
+- **The operator's last camera report could be dropped.** The server keeps the latest. A projection is sent only in
+  the console's dimension while the operator is near it, and effects and meshes are dropped on a level change.

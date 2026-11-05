@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "transporter_pad",
+  "model": "transporter_pad.bbmodel",
+  "textures": [
+    "transporter_pad.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 96,
+  "variants": {
+    "active": {
+      "model": "transporter_pad_active.bbmodel",
+      "textures": [
+        "transporter_pad_active.png"
+      ]
+    },
+    "damaged": {
+      "model": "transporter_pad_damaged.bbmodel",
+      "textures": [
+        "transporter_pad_damaged.png"
+      ]
+    }
+  },
+  "blockstates": {
+    "condition=offline": "default",
+    "condition=active": "active",
+    "condition=damaged": "damaged"
+  },
+  "item_variant": "active"
+}

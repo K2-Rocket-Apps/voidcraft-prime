@@ -345,6 +345,50 @@ public final class StationCommandKinds {
     public static final StationCommandKind DEFENSE_SET_STEALTH = new StationCommandKind(
             "voidcraft", "defense.set_stealth", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * A transporter installation's source and destination pads (ADR-0152): desired state, because choosing again
+     * replaces the choice.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_TARGET = new StationCommandKind(
+            "voidcraft", "transporter.select_target", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * A transporter installation's source pad and a landing marker's floor cell as its destination (ADR-0152
+     * Amendment 7): desired state, because choosing again replaces the choice.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_SITE = new StationCommandKind(
+            "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
+     * against their consent by the recall service.
+     */
+    public static final StationCommandKind TRANSPORTER_RECALL_CREW = new StationCommandKind(
+            "voidcraft", "transporter.recall_crew", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Lock the selected target (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
+            "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Energize now, or after a countdown for the operator to step onto the pad (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_ENERGIZE = new StationCommandKind(
+            "voidcraft", "transporter.energize", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Abort the installation's operation before its commit (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_ABORT = new StationCommandKind(
+            "voidcraft", "transporter.abort", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Put an installation in or out of STANDBY (ADR-0152): desired state. */
+    public static final StationCommandKind TRANSPORTER_SET_STANDBY = new StationCommandKind(
+            "voidcraft", "transporter.set_standby", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Stand one shield region down for a friendly transport (ADR-0156, plan section 12.3): SHIELDS domain, so
+     * Tactical's (or a one-seat ship's Conn's); an action, because each window is its own.
+     */
+    public static final StationCommandKind SHIELD_OPEN_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.open_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -398,6 +442,14 @@ public final class StationCommandKinds {
                 AUTOMATION_REQUEST_EDIT,
                 DEFENSE_SET_POLARIZATION,
                 DEFENSE_SET_POLARIZATION_POWER,
-                DEFENSE_SET_STEALTH);
+                DEFENSE_SET_STEALTH,
+                TRANSPORTER_SELECT_TARGET,
+                TRANSPORTER_LOCK,
+                TRANSPORTER_ENERGIZE,
+                TRANSPORTER_ABORT,
+                TRANSPORTER_SET_STANDBY,
+                SHIELD_OPEN_TRANSPORT_WINDOW,
+                TRANSPORTER_SELECT_SITE,
+                TRANSPORTER_RECALL_CREW);
     }
 }

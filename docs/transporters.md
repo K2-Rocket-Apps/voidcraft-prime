@@ -1,0 +1,244 @@
+# Transporters
+
+Status: **being implemented** (epic #569). Nothing in this guide is playable until the phase that delivers it has
+merged; each section says which phase that is. The design is the
+[master plan](superpowers/plans/2026-11-05-transporter-system-master-plan.md); the decisions are ADR-0152 to ADR-0157.
+
+## What exists by phase
+
+| Phase | Issue | Delivers | State |
+|---|---|---|---|
+| T0 | #570 | ADRs, decisions, threat model, this guide | this change |
+| T1 | #571 | Pure model and math | in review |
+| T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
+| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4) | built; live smokes and Tactical window key outstanding |
+| T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5; shader dissolve and block animations deferred) | built; real-client capture outstanding |
+| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
+| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
+| T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8) | built; console tab, overlay and live smoke outstanding |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into rooms open to space; inhibitors; intruder alerts (Amendment 9) | built; tracks, scramblers and live smokes outstanding |
+| T12 | #582 | Involuntary transport (Amendment 10) | blocked on T10's tracks and pattern locks; rules gate only |
+| T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
+| T14 | #584 | Hardening (Amendment 11) | measured in process only; reference server and GPU outstanding |
+| T15 | #585 | Stations and space deployment (Amendment 11) | not built |
+| T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
+| T17 | #587 | Planets | blocked on #39, #40, #41 |
+| T18 | #588 | Cargo and relays | future |
+
+## The machinery (T2)
+
+| Block | Classes | What it does now |
+|---|---|---|
+| `voidcraft:transporter_core` (`_light`, `_capital`) | LIGHT, STANDARD, CAPITAL | Owns an installation. Placed facing you; fed by conduit; draws 20 / 40 / 80 W idle |
+| `voidcraft:transporter_pad` | one | A full block set into the deck; the passenger stands on it. Draws through its core |
+| `voidcraft:transporter_emitter` | one | Hangs from the ceiling 3 to 6 blocks over a pad, lens down; collides only in its top 6 px |
+| `voidcraft:pattern_buffer` (`_capital`) | STANDARD, CAPITAL | Fed by conduit; draws 30 / 60 W idle |
+
+A core binds every pad, emitter and buffer within 8 / 12 / 16 blocks (by class) that no nearer core claims. While the
+core is intact and served its idle watts the installation is IDLE and its blocks glow; a damaged part shows a red fault
+glow; anything unbound, unpowered or broken is dark. `/voidcraftdev inspect transporter <ship>` lists each
+installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3.
+
+## Beaming pad to pad (T3)
+
+Stand on a pad. At the **Transporter Operations console** near the core (`voidcraft:transporter_console`), press
+**FROM PAD** and **TO PAD** to choose where you leave from and arrive, **LOCK**, then **ENERGIZE**. The capacitor charges
+from the ship's power while the lock holds; when it is full the 3-second sequence runs and you arrive on the other pad
+at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto the source pad. **ABORT** works until the moment
+of transport. **STANDBY** switches the installation off. One person a pad, and one transport at a time; a sequence that
+began, even if aborted, heats the core and starts its cooldown.
+
+Every refusal is named on the console: nobody on the pad (`NO_PASSENGER`), two on it (`PAD_OBSTRUCTED`), someone or
+something on the destination (`DESTINATION_OCCUPIED`, `DESTINATION_UNSAFE`), power cut mid-sequence
+(`POWER_INTERRUPTED`), the passenger stepping off (`ACTOR_INTERRUPTED`), the core still cooling (`COOLING_DOWN`), and
+so on. Every transport is written to a journal under `<world>/voidcraft/transporter/journal/` before it may happen; a
+crash never moves anyone again on reboot.
+
+The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
+her D4 transporter room) are built with one. A ship built earlier can be fitted with
+`/voidcraftdev transporter <ship> refit <class> <ox> <oy> <oz>` ([`dev-commands.md`](dev-commands.md)).
+
+## Beaming to another ship (T4)
+
+**TO SHIP** steps through your own ship and every friendly ship with a pad within your core's reach (256 m LIGHT,
+1,024 m STANDARD, 4,096 m CAPITAL; a pattern buffer adds reach). Both ships may be moving and turning: you arrive on
+the pad you chose, in that ship's own frame, moving with her deck. Everyone standing on one of your installation's pads
+goes together, one to a pad, landing on the target's pads in turn; a group, or a target beyond half your range, needs a
+pattern buffer. A raised shield face the beam would cross blocks it: yours on the way out, theirs on the way in, or a
+third ship's in between. Tactical can open a **transport window**, one face stood down for up to 10 seconds: a real
+hole for fire, but still closed to anyone's transport but a friend's.
+
+## What a transport looks and sounds like (T5)
+
+Everything you see and hear follows what the server decided, sent on `voidcraft:transporter_cycle` to every player
+within 64 m of either pad: START when ENERGIZE is accepted, an UPDATE every 2 ticks (so a player arriving late, or a
+lagging client, picks the sequence up at the right tick), COMMIT the tick the passenger moves, then COMPLETE or ABORT.
+A light column rises on the source pad and fades as you go; a fainter one waits on the destination and brightens when
+you arrive, and both follow their decks if the ships move. The passenger is not drawn for the two ticks either side of
+the move. In first person the passenger sees a shimmer close in at the edges and a short white flash at the transfer
+(at most 150 ms). **Reduce motion** removes the shimmer and thins the particles; **reduce flashes** removes the flash.
+
+| Cue | Heard |
+|---|---|
+| `transporter_console_activate` | the console opens |
+| `transporter_target_select` | a pad or ship is chosen |
+| `transporter_lock_acquired` | the lock holds |
+| `transporter_energize` | ENERGIZE is accepted |
+| `transporter_dematerialize` | the column takes the passenger (tick 16) |
+| `transporter_transfer` | the move (tick 32) |
+| `transporter_materialize` | the arrival (tick 33) |
+| `transporter_complete` | the column settles (tick 50) |
+| `transporter_abort` | a cancel before the move |
+
+Not yet: the shader dissolve over the passenger's body, animated pads, emitters and cores, the charge, core-hum and
+sensor-scan loops, the interference and equipment-failure cues, and a settings page of their own (ADR-0152
+Amendment 5).
+
+## The hologram and landing markers (T6 to T8)
+
+The console's middle panel is a hologram of the ship it is aimed at: your own, or the friendly ship you chose with TO
+SHIP. Drag to turn it and scroll to zoom. **1** shows her as she looks (Physical, her blocks' own textures), **2** the
+cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **Page Up** and
+**Page Down**; **Home** resets the view. Everyone near the console sees the same hologram floating over it, turning as you turn it, unless
+they are not crew or allies, who see only your own ship as a still schematic.
+
+Besides pads, every room has up to eight **landing markers** where a person fits: green (it could beam now), amber (it
+would, but at the edge of range, or the ship is turning), red (blocked: occupied, obstructed, no floor, vacuum, a
+shield in the way), grey (out of reach, or the transporter cannot beam). Each is also a shape (filled circle,
+triangle, cross, hollow circle) and listed with its room and reason. Click one, or press **Tab**, to choose it; then
+LOCK and **Shift+E** to energize. One passenger goes to a marker, from the chosen pad. A marker is checked again the
+moment you energize and the moment you go, so something put there after it turned green stops the transport.
+
+## Getting back to your ship (T9)
+
+Take a **communicator** to a transporter core of your ship and right-click the core with it: it is paired. Anywhere in
+range, use it to be beamed home onto the first free pad; hold still for the three seconds the beam takes. Sneak and use
+it to call **distress**: for a minute your crew may extract you without asking. If an operator asks to beam you up, you
+are asked in chat; click ACCEPT or DENY within ten seconds. Shields in the way, a full ship, being out of range or
+moving off stop it, and you are told why.
+
+## Boarding, inhibitors and life signs (T10 and T11)
+
+A science scan now tells whether anyone is aboard a contact, and a deep scan how many, and roughly where (fore,
+middle or aft, high or low). Whether you may beam onto a ship that is not friendly is the server's rule
+(`config/voidcraft-transporter.properties`: `boarding` and `boarding.match`, each `OFF`, `OPPOSING_SIDES` or `ON`).
+Even then you may only land in a room you know: today, one open to space through a breach. A **transporter
+inhibitor**, powered, turns hostile beams away from everything within 8 m of it, both into that space and out of it.
+When a hostile transport lands aboard, the ship's crew see an **INTRUDER ALERT**.
+
+## Decisions (plan section 26), as approved on 2026-11-05
+
+The owner approved implementation with every decision at its recommended default.
+
+| ID | Decision | Adopted | Record |
+|---|---|---|---|
+| D-01 | Scope, phases, milestones | As planned | ADR-0152 |
+| D-02 | Bastion redundancy | One installation with two pattern buffers; a second room later | ADR-0157 |
+| D-03 | Contact fidelity in Physical mode | Appearance shell ≤ 64 cells at BETTER, ≤ 256 cells with material ids at DEEP | ADR-0154 |
+| D-04 | Contact orientation | Disclosed at DEEP while a lock is held | ADR-0154 |
+| D-05 | "Allied" | `TransportAffiliation` only | ADR-0152 |
+| D-06 | Enemy at your projection | Own ship, Technical, no markers | ADR-0154 |
+| D-07 | Friendly shield windows | Per-region window approved by Tactical; per-ship auto-approve toggle, ON in the sandbox, OFF in matches | ADR-0156 |
+| D-08 | Personnel sensing thresholds | As proposed, tuned in playtest | ADR-0155 |
+| D-09 | Emergency consent for own crew | ON | ADR-0152 D9 |
+| D-10 | Identifying hostile individuals | Never in v1 | ADR-0155 |
+| D-11 | Involuntary transport | Built, off by default, forced off in the Fleet Battle alpha | ADR-0156 |
+| D-12 | Boarding defaults | Sandbox `ON`, Fleet Battle `OFF`, otherwise `OPPOSING_SIDES`; reactor rooms `no_transport` | ADR-0156 |
+| D-13 | Involuntary parameters | Warning 64 ticks (floor 48), Captain authorization, 60 s immunity, 60 s brig, vacuum off | ADR-0156 |
+| D-14 | Lock thresholds | 0.75 stable, 0.60 refuse | ADR-0156 |
+| D-15 | Damage during a charge | No abort; death aborts | ADR-0156 |
+| D-16 | Recovery policy | Never replay; measure a targeted player save | ADR-0153 |
+| D-17 | Power and heat values | As proposed, no reactor-coolant coupling in v1 | ADR-0152 D9 |
+| D-18 | Transport out of one's own cloak | Refused in v1 | ADR-0156 |
+| D-19 | Texture density | 32 × 32 | ADR-0152 D9 |
+| D-20 | Survival recipes for ship blocks | Creative-only | ADR-0157 |
+| D-21 | Off-ship installations and beacons | Beacons yes; installations on ships only | ADR-0152 D9 |
+| D-22 | Scrambler slot | Off-hand | ADR-0156 |
+| D-23 | Cross-dimension before planets | None before T17 | ADR-0152 D9 |
+| D-24 | Conn holds `TRANSPORTER` | Granted | ADR-0156 |
+
+## Threat model
+
+| Threat | Mitigation | Phase |
+|---|---|---|
+| A client forges a destination, lock, shield state or allegiance | Requests carry server-issued tokens only; every check is re-run in P7 from authoritative state | T3 |
+| Replay of an old request or operation | Per-session nonce window; operation ids carry a persisted server epoch | T3 |
+| Double relocation or duplication | In-memory commit markers set before the move; no retry; recovery never replays; the journal holds no player data | T3 |
+| Moving a player who did not consent | Voluntary passengers must be the operator, have confirmed, have standing consent, or be a consenting communicator holder | T3 |
+| Wallhack through the hologram, markers or life signs | Geometry and compartments only as disclosed; tracks quantized, rate-limited and filtered per observer; anti-leak tests | T7, T10 |
+| Abduction abuse | Involuntary transport off by default, Captain authorization, a warning floor in code, immunity, rate limits, counterplay | T12 |
+| Using a friendly shield window to board | A window is open only for the operation that opened it | T4 |
+| Boarders taking over a ship | Boarding grants a position only; consoles, blocks and ownership keep their own guards | T11 |
+| Server stalls on disk | Durable journal writes happen on a writer thread; the tick never waits on I/O | T3 |
+| Packet spam | Rate limits per player and per installation; `RATE_LIMITED` logged once per window | T3 |
+| Forged communicator | The server registry is authoritative; the item carries a server HMAC | T9 |
+| Grief transports into protected rooms | `no_transport` compartments in the rules; inhibitors; spawn exclusions | T11 |
+| A shield window used to time enemy fire | Windows last at most 200 ticks, show as WINDOW on both ships' displays where disclosed, and are the crew's own decision | T4 |
+| Lumen beaming crew without consent | Lumen's tools submit the same commands and pass the same consent rules; it has no involuntary tool | T13 |
+| A boarder reading the console's projection | A non-crew observer sees only the console's own ship in Technical mode, with no markers or contacts | T6 |
+| A transport used as an escape button | Damage during the charge does not abort; a passenger stays vulnerable until control returns | T3 |
+
+## Tuning and rules files (schemas; each value is PROPOSED until measured)
+
+- `TransporterTuning` per core grade (LIGHT / STANDARD / CAPITAL): pads 1 / 2 / 4; range 256 / 1,024 / 4,096 m;
+  binding radius 8 / 12 / 16 blocks; idle 20 / 40 / 80 W, targeting 60 / 120 / 250 W, charging 300 / 600 / 1,500 W;
+  `E_base` 3,000 / 6,000 / 12,000, `E_passenger` 2,000 / 3,000 / 4,000, `E_range` 2,000 / 4,000 / 8,000 W·t; heat
+  10 / 8 / 6 units per 1,000 W·t consumed, cooling 2 / 3 / 6 units a tick, capacity 1,000 / 1,600 / 3,000 units
+  (warning 60%, trip 85% latched until under 60%, damage above 100%); cooldown 240 / 200 / 160 ticks. The heat
+  figures are new in T1 (the plan gives only the thresholds). In full: pads, range, binding radius, watts, `E_base`,
+  `E_passenger`, `E_range`, the interference surcharge (25% per band step), cooling, heat thresholds, cooldown (plan
+  sections 5 and 13).
+- `TransportTimingProfile`: `STANDARD` (60 ticks, commit 32, control at 40), `EMERGENCY`, `INVOLUNTARY` (default 64,
+  floor 48).
+- `TransporterRules`, read from `<world>/voidcraft/transporter/rules.json`, versioned: `boarding`, `involuntary`, `involuntary_vacuum`,
+  `involuntary_warning_ticks` (≥ 48), `window_auto_approve`, `no_transport` compartment classes, rate limits. An
+  invalid file keeps the previous valid rules and logs why.
+
+## Console wireframes (T3 to T8)
+
+The console screen (T3's version one; T6 adds the 3D focused view over the same layout):
+
+```
++--------------------------------------------------------------------------------+
+| TRANSPORTER OPERATIONS - USS STRAKE            CORE  READY  [####----] 52% heat |
+|--------------------------------------------------------------------------------|
+| SHIPS | PADS | CREW SIGNALS | BEACONS | STATIONS | PLANETS (unavailable) | MAINT |
+|--------------------------------------------------------------------------------|
+| Targets                 | Hologram / list view       | Solution                   |
+|  > USS Endeavour  150 m |                            |  Target  Endeavour pad 1   |
+|    USS Bastion    480 m |   (T3: list of pads;       |  Range   150 m (stable)    |
+|    CONTACT 3      2.1km |    T6+: the 3D model)      |  Lock    0.86 STABLE       |
+|                         |                            |  Path    PORT exit  OPEN   |
+|                         |                            |          STBD entry WINDOW |
+|                         |                            |  Power   600/600 W  [100%] |
+|                         |                            |  Pads    1 of 2 selected   |
+|--------------------------------------------------------------------------------|
+|  [ LOCK ]   [ ENERGIZE ]   [ ENERGIZE SELF 5 s ]   [ ABORT ]   status: LOCKED   |
++--------------------------------------------------------------------------------+
+```
+
+The communicator overlay (T9), drawn at the screen's lower right while the item is in use:
+
+```
++-------------------------------+
+| COMMUNICATOR - USS ENDEAVOUR  |
+| IN RANGE . PAD 1 FREE . CLEAR |
+| [ RECALL ] [ DISTRESS ] [ X ] |
+| standing consent:   off       |
+| emergency consent:  on        |
++-------------------------------+
+```
+
+The in-world projection (T5 Technical, T6 and T7 full): the selected ship floating over the console aperture or the
+projector table, a contact ring around it, the shield-path line, and a small stage ring under the model that follows
+the operation's stage. No text panels are drawn in the world; text stays on the operator's screen.
+
+## Sound brief (T5, T9, T11, T12)
+
+All transporter cues are original and synthesized by `scripts/render-transporter-sounds.py` (mono, 44.1 kHz Ogg),
+with no franchise or third-party samples. The palette: high glass-like partials over a warm mechanical bass and an
+airy granular sheen; a small harmonic up-sweep at departure and a down-sweep at arrival. Lock acquired, abort and
+completion must be told apart by interval and contour alone, never only by loudness. The intruder alert and the
+involuntary warning use intervals no combat alarm uses. Durations, triggers and budgets are in plan section 15.1.

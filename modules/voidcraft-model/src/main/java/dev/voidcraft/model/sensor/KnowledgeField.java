@@ -111,5 +111,17 @@ public enum KnowledgeField {
      * (16 cells along the longest axis) at {@code BETTER} and finer (32) at {@code DEEP}. Appended last, as
      * {@link #COMBAT_STATUS} was.
      */
-    HULL_SILHOUETTE
+    HULL_SILHOUETTE,
+
+    /**
+     * Whether anyone is aboard (ADR-0152 Amendment 9, personnel sensing level 1): an existence flag from a
+     * classification scan up, for the SENSORS role. Appended last.
+     */
+    LIFE_SIGNS_PRESENT,
+
+    /**
+     * How many are aboard in each sixth of the hull (Amendment 9, level 2): her length in thirds, each split into an
+     * upper and a lower half, banded, from a deep scan, for the SENSORS role. Appended last.
+     */
+    LIFE_SIGN_REGIONS
 }

@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""The transporter's machinery (ADR-0152) as box models: the one source of truth for the shipped block models of
+`voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`
+and `voidcraft:pattern_buffer` (and `_capital`).
+
+`scripts/render-transporter-blocks.py` builds the Blockbench sources under art/blockbench/<block>/ from these boxes,
+painting them with the computer blocks' materials and decals (`scripts/computer_design.py` documents both, and the
+block-local pixel grid every box here is on), and `scripts/asset_pipeline.py export` turns them into the game's
+models. Change the hardware here, never in the generated .bbmodel or .png.
+
+Every model is authored facing north: the core's and buffer's front (the status lens strip, the state bar) is the
+north face, and the emitter's lens looks north with its mounting plate against the south face; the blockstates turn
+each to its `facing` (the emitter's `facing=down` puts the plate against the ceiling). The pad has no facing.
+"""
+from computer_design import (FRAME, GLOW, PANEL, RECESS, RUBBER, SCREEN, TRIM, box, decal)
+
+# Quad budgets, between the bridge consoles' 96 and the computer core's 224. The renderer fails above them.
+CORE_BUDGET = 224
+PAD_BUDGET = 96
+EMITTER_BUDGET = 160
+BUFFER_BUDGET = 192
+
+
+# ------------------------------------------------------------------------------------------------ the core
+
+def _core(columns, plinth):
+    """A waist-high cabinet: an armoured housing between two posts, a recessed glass column (or two) with its
+    focusing coil, cable bundles at the base, the status lens strip on the front and heat-sink fins at the back."""
+    floor = plinth + 2
+    parts = [
+        box(0, 0, 0, 16, plinth, 16, FRAME, decals={"north": [decal("slot", 2, 0.5, 14, plinth - 0.5)]}),
+        box(0, plinth, 0, 2, 14, 16, FRAME, decals={"west": [decal("vent", 3, 2, 13, 14 - plinth - 2)]}),
+        box(14, plinth, 0, 16, 14, 16, FRAME, decals={"east": [decal("vent", 3, 2, 13, 14 - plinth - 2)]}),
+        box(0, 14, 0, 16, 16, 16, TRIM, decals={"up": [decal("grille", 2, 9, 14, 15)],
+                                                "north": [decal("seam", 1, 1.5, 15, 2)]}),
+        box(2, plinth, 10, 14, 14, 16, PANEL, faces={"north": RECESS},
+            decals={"south": [decal("vent", 2, 2, 10, 14 - plinth - 3),
+                              decal("screws", 0.5, 0.5, 11.5, 14 - plinth - 0.5)]}),
+        box(2, plinth, 0, 14, floor, 10, PANEL,
+            decals={"north": [decal("stripe", 2, 0.5, 9, 1.5), decal("led", 10, 0.5, 11, 1.5)],
+                    "up": [decal("seam", 0, 9, 12, 10)]}),
+        box(2, 12.5, 0, 14, 14, 2, TRIM),
+        box(3, floor, 7, 5, floor + 2, 10, RUBBER),
+        box(11, floor, 7, 13, floor + 2, 10, RUBBER),
+    ]
+    for x0, x1 in columns:
+        parts.append(box(x0, floor, 4, x1, 12.5, 8, GLOW))
+    low, high = columns[0][0] - 1, columns[-1][1] + 1
+    for y in (floor + 2, 10):
+        parts.append(box(low, y, 3, high, y + 1, 9, TRIM))
+    return parts
+
+
+def transporter_core_light():
+    """The LIGHT core: one slim column."""
+    return _core([(7, 9)], 2)
+
+
+def transporter_core():
+    """The STANDARD core: one column."""
+    return _core([(6, 10)], 2)
+
+
+def transporter_core_capital():
+    """The CAPITAL core: twin columns on a heavier plinth."""
+    return _core([(4, 7), (9, 12)], 3)
+
+
+# ------------------------------------------------------------------------------------------------- the pad
+
+def transporter_pad():
+    """A full cube set flush into the deck: hull plate with a lit conduit band on its sides, and on top the emitter
+    plate of petals round a central lens inside a thin raised lip."""
+    band = [decal("stripe", 0, 10, 16, 11), decal("seam", 0, 4, 16, 5)]
+    return [
+        box(0, 0, 0, 16, 15, 16, PANEL, decals={"north": band, "east": band, "south": band, "west": band,
+                                                "up": [decal("holo", 2, 2, 14, 14)]}),
+        box(0, 15, 0, 16, 16, 1, TRIM),
+        box(0, 15, 15, 16, 16, 16, TRIM),
+        box(0, 15, 1, 1, 16, 15, TRIM),
+        box(15, 15, 1, 16, 16, 15, TRIM),
+    ]
+
+
+# --------------------------------------------------------------------------------------------- the emitter
+
+def transporter_emitter():
+    """A plate hung from the ceiling: a mounting plate, a ring of eight focusing vanes and a dome lens looking down
+    at the pad. Authored looking north; the plate and ring are the 6 px the block collides with."""
+    parts = [
+        box(0, 0, 12, 16, 16, 16, FRAME, decals={"north": [decal("screws", 1, 1, 15, 15)]}),
+        box(3, 3, 10, 13, 13, 12, TRIM),
+        box(5, 5, 7, 11, 11, 10, GLOW),
+    ]
+    for x0, y0, x1, y1 in ((7.5, 0.5, 8.5, 3), (7.5, 13, 8.5, 15.5), (0.5, 7.5, 3, 8.5), (13, 7.5, 15.5, 8.5),
+                           (1.5, 1.5, 3, 3), (13, 1.5, 14.5, 3), (1.5, 13, 3, 14.5), (13, 13, 14.5, 14.5)):
+        parts.append(box(x0, y0, 9, x1, y1, 12, TRIM))
+    return parts
+
+
+# --------------------------------------------------------------------------------------- the pattern buffer
+
+def _buffer(tank, rods):
+    """A vertical tank in a cage frame: smoked glass with light motes rising through it, banded, with coolant pipes
+    and the state bar on the base's front."""
+    low, high = tank
+    rod_decals = [decal("rod", s, 1, s + 2, 11) for s in rods]
+    return [
+        box(0, 0, 0, 16, 2, 16, FRAME, decals={"north": [decal("stripe", 3, 0.5, 13, 1.5)]}),
+        box(0, 14, 0, 16, 16, 16, FRAME, decals={"up": [decal("gland", 6, 6, 10, 10)],
+                                                 "north": [decal("seam", 1, 0.5, 15, 1)]}),
+        box(0, 2, 0, 2, 14, 2, FRAME),
+        box(14, 2, 0, 16, 14, 2, FRAME),
+        box(0, 2, 14, 2, 14, 16, FRAME),
+        box(14, 2, 14, 16, 14, 16, FRAME),
+        box(low, 2, low, high, 14, high, SCREEN,
+            decals={side: rod_decals for side in ("north", "east", "south", "west")}),
+        box(low - 0.5, 4, low - 0.5, high + 0.5, 5, high + 0.5, TRIM),
+        box(low - 0.5, 11, low - 0.5, high + 0.5, 12, high + 0.5, TRIM),
+        box(high + 0.5, 3, 7, 15, 4.5, 9, TRIM),
+        box(1, 11.5, 7, low - 0.5, 13, 9, TRIM),
+    ]
+
+
+def pattern_buffer():
+    """The STANDARD buffer: one rod of motes a face."""
+    return _buffer((4, 12), (3,))
+
+
+def pattern_buffer_capital():
+    """The CAPITAL buffer: a wider tank, two rods of motes a face."""
+    return _buffer((3, 13), (2.5, 5.5))

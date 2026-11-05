@@ -2268,7 +2268,8 @@ flowchart LR
 2. **Depends on:** T10, ADR-T5, D-12.
 3. **Modifies:** `MatchRuntime`/match rules (boarding policy per mode), `ShipAlertBook` alerts, Defense console
    (inhibitor control), ADR-0123 amendment.
-4. **New:** `InhibitorField`, `TransporterRules` loader/validator, scrambler item logic.
+4. **New:** `InhibitorVolume` (moved from T1, which had no consumer for it; ADR-0152 amendment 1),
+   `InhibitorField`, `TransporterRules` loader/validator, scrambler item logic.
 5. **Contracts:** rules file v1.
 6. **Assets/UI:** inhibitor wall ripple, alerts.
 7. **Tests:** boarding allowed/refused matrix, no console/block rights gained (`NOT_CREW`, `MatchBlockGuard`),

@@ -1,0 +1,63 @@
+{
+  "namespace": "voidcraft",
+  "name": "transporter_emitter",
+  "model": "transporter_emitter.bbmodel",
+  "textures": [
+    "transporter_emitter.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 160,
+  "variants": {
+    "active": {
+      "model": "transporter_emitter_active.bbmodel",
+      "textures": [
+        "transporter_emitter_active.png"
+      ]
+    },
+    "damaged": {
+      "model": "transporter_emitter_damaged.bbmodel",
+      "textures": [
+        "transporter_emitter_damaged.png"
+      ]
+    }
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    },
+    "up": {
+      "x": 270
+    },
+    "down": {
+      "x": 90
+    }
+  },
+  "blockstates": {
+    "condition=offline,facing=north": "default",
+    "condition=offline,facing=east": "default",
+    "condition=offline,facing=south": "default",
+    "condition=offline,facing=west": "default",
+    "condition=offline,facing=up": "default",
+    "condition=offline,facing=down": "default",
+    "condition=active,facing=north": "active",
+    "condition=active,facing=east": "active",
+    "condition=active,facing=south": "active",
+    "condition=active,facing=west": "active",
+    "condition=active,facing=up": "active",
+    "condition=active,facing=down": "active",
+    "condition=damaged,facing=north": "damaged",
+    "condition=damaged,facing=east": "damaged",
+    "condition=damaged,facing=south": "damaged",
+    "condition=damaged,facing=west": "damaged",
+    "condition=damaged,facing=up": "damaged",
+    "condition=damaged,facing=down": "damaged"
+  },
+  "item_variant": "active"
+}

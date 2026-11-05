@@ -244,5 +244,86 @@
         "attenuation_distance": 16
       }
     ]
+  },
+  "combat.transporter_console_activate": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_console_activate",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_console_activate",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_target_select": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_target_select",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_target_select",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_lock_acquired": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_lock_acquired",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_lock_acquired",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_energize": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_energize",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_energize",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.transporter_dematerialize": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_dematerialize",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_dematerialize",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.transporter_transfer": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_transfer",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_transfer",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.transporter_materialize": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_materialize",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_materialize",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.transporter_complete": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_complete",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_complete",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_abort": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_abort",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_abort",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }
