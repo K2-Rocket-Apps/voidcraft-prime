@@ -1,0 +1,91 @@
+# ADR-0152: Transporter architecture: components, operation state machine, tick phases, typed targets, timing
+
+- **Status:** **Accepted**, 2026-11-05. The repository owner approved the transporter master plan and its
+  implementation ("implement all") in the Claude Code session that built this record; every open decision takes the
+  plan's recommended default (section 26 of the plan). Tracked by [epic #569](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/569).
+- **Numbers:** every number in this record is **PROPOSED** and tuned in playtest and phase T14, except where a value
+  is stated as fixed.
+- **Plan:** [`docs/superpowers/plans/2026-11-05-transporter-system-master-plan.md`](../superpowers/plans/2026-11-05-transporter-system-master-plan.md)
+  (PR #568), sections 4, 5 and 8. This record is phase T0 ([#570](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/570)).
+- **Placeholder in the plan:** ADR-T1. Numbers 0152–0157 were taken because the Nullstar plan names `0151` for itself.
+
+## Context
+
+Voidcraft has no transporter. The turbolift (ADR-0075) already relocates a player through a ship's live `ShipFrame`,
+but synchronously inside a menu click and only within one ship. A transporter crosses ships, may cross dimensions,
+has PvP consequences, and needs power, heat, damage, sensors and shields to matter.
+
+## Decision
+
+1. **Real components.** Core (`voidcraft:transporter/core`, LIGHT/STANDARD/CAPITAL), pad, emitter, pattern buffer,
+   Transporter Operations console (role `voidcraft:transporter`, new `CommandDomain.TRANSPORTER`, appended),
+   projector table; later the beacon, communicator, inhibitor, scrambler and brig receiver. Each is discovered from
+   its block, powered by the real allocator, heated, damageable, and registered only in the phase that makes it
+   work. Pads and emitters are *bound optics* of the nearest core within its binding radius; the core, buffer,
+   projector and inhibitor are conduit-fed loads; consoles are not loads.
+2. **One operation, one state machine.** An installation is `OFFLINE` (core destroyed or unserved) or `IDLE`; an
+   operation runs `TARGETING → LOCKING ⇄ LOCKED → ENERGIZING → DEMATERIALIZING → COMMIT → MATERIALIZING → COOLDOWN →
+   COMPLETED`, falling back from `LOCKED` to `LOCKING` when the lock degrades, with `CANCELLED` possible only before
+   `COMMIT`. A pre-commit cancel never moves anyone. An operation found unsettled after a restart is settled by
+   recovery (ADR-0153), never resumed.
+3. **Tick phases.** P3 admits `transporter.*` station commands through `StationGateway` and reserves power; P6
+   advances charge, heat, lock and the stage clock; P7 (`TransportResolver`) re-validates everything against the
+   tick's frozen state and emits an immutable `RelocationPlan`; P8 (`TransportCommitter`) relocates each passenger at
+   most once; P9 replicates; P10 hands journal records to the writer.
+4. **Typed targets, never client coordinates.** `PadTarget`, `LandingMarkerTarget`, `BeaconTarget`,
+   `CommunicatorTarget`, `WorldSiteTarget`, `SpaceDeploymentTarget`, later `SurfaceTarget`; each subtype is added by
+   the phase that consumes it. A hull destination is a ship-local `ShipAnchor`, resolved through the destination
+   ship's `ShipFrame` at the commit tick.
+5. **Timing.** `STANDARD`: 60 ticks from the accepted energize, commit at tick 32 (1.6 s); stage boundaries 0–5
+   precharge, 6–15 energy field, 16–31 dematerialize, 32 commit, 33–49 materialize, 50–59 complete. The capacitor
+   pre-charges while `LOCKED`, so the timing never stretches. `EMERGENCY` (T9): same ticks, premium power.
+   `INVOLUNTARY` (T12): commit at warning + 64 ticks by default, with a code-enforced floor of 48 ticks.
+6. **Passengers.** A voluntary operation moves only the operator (self-energize), players who confirmed, own crew
+   with standing consent, or a paired communicator holder under its consent rules; anyone else is excluded. During
+   ticks 0–39 a passenger may not attack, use items or open containers; damage applies normally throughout; moving
+   more than 0.5 m before the commit aborts for that passenger; control returns at tick 40.
+7. **Affiliation.** "Friendly" and "crew" are one function, `TransportAffiliation`: in a LIVE match, the ship's match
+   side; otherwise, when a server damage claim names the ship, its owner and allies (another ship is friendly when its
+   own claim owner is this ship's owner or ally); for a ship no claim names, everyone under
+   `-Dvoidcraft.damage.unclaimed=open` (the default), and under `protected` nobody, with only server operators allowed
+   to transport to or from her. Persistent ownership (issue #382) replaces the claim rows through an ADR when it lands.
+8. **Module placement.** Pure records and math in `voidcraft-model`; systems, discovery, handlers, the journal port
+   and the occupancy port in `voidcraft-domain`; tick driver, resolver, committer, recovery and adapter ports in
+   `voidcraft-application`; the file journal in `voidcraft-persistence`; blocks, the actor relocation and channels in
+   `voidcraft-adapter-fabric`; client presentation in the client modules; wiring and fit-outs in bootstrap. The
+   gravity hand-off goes through a `TransportArrivals` callback that bootstrap installs (`CrewGravityHook` is in
+   bootstrap).
+
+9. **Other decisions recorded here.** D-09: emergency consent is ON by default for a ship's own crew. D-17: the power
+   and heat values of plan section 13, with no coupling to reactor coolant in v1. D-19: new block textures are 32 × 32.
+   D-21: beacons may stand off-ship; installations are ships-only in v1. D-23: no cross-dimension transport before
+   planetary transport (T17).
+
+## Contracts (version 1)
+
+- **Records** (`dev.voidcraft.model.transporter`): `TransportOperationId(UUID, serverEpoch)`,
+  `TransportOperationKind`, `TransportTarget` and its subtypes, `TransportAnchor.Ship(ship, ModelPoint feet)` and
+  `TransportAnchor.World(dimension, WorldPoint feet)`, `LandingSlot(anchor, yaw)`, `TransportFault(code, region,
+  detail)`, `ActorMove(actor, from, to, resolvedFeet, arrivalVelocity, destinationDimension, yaw)`,
+  `RelocationPlan(operation, moves, commitTick)` with at most one move per passenger.
+- **Faults:** `TransportFaultCode`, append-only; T1 holds the values T3 and T4 produce, and each later phase appends
+  its own (plan section 4.6 lists the full set). Each value has a lang key `voidcraft.transporter.fault.<name>`.
+- **Channels** (each wire-versioned by its first byte, bounded, validated on receipt; client-to-server payloads carry
+  server-issued tokens only): `voidcraft:transporter_request` (C→S, console requests and a nonce),
+  `voidcraft:transporter_view` (S→C, change-only, at most 4 Hz and 8 KiB per message per session),
+  `voidcraft:transporter_cycle` (S→C, stage events to entitled observers), `voidcraft:hull_appearance` (S→C, T7),
+  `voidcraft:transporter_alert` (S→C, T11), `voidcraft:transport_communicator` (C→S, T9). Each channel is added by the
+  phase that uses it; payloads are in plan section 4.7.
+- **Rate limits:** 10 transporter requests a second per player; one operation created per installation per 10 ticks;
+  4 communicator requests per 5 s per player; over the limit the request is refused `RATE_LIMITED`, logged once per
+  window.
+
+## Consequences
+
+The turbolift is unchanged. Every later transporter phase extends this record by amendment. Faults are an
+append-only `TransportFaultCode` enum with a lang key and a Lumen explanation each.
+
+## Alternatives rejected
+
+Relocating in the console's click handler like the turbolift (no P7 re-validation, no journal); trusting a client
+landing point; a ship-wide "shields down" check instead of crossed regions; a separate AI-only transport path.

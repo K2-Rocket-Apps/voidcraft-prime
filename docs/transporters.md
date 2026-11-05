@@ -1,0 +1,131 @@
+# Transporters
+
+Status: **being implemented** (epic #569). Nothing in this guide is playable until the phase that delivers it has
+merged; each section says which phase that is. The design is the
+[master plan](superpowers/plans/2026-11-05-transporter-system-master-plan.md); the decisions are ADR-0152 to ADR-0157.
+
+## What exists by phase
+
+| Phase | Issue | Delivers | State |
+|---|---|---|---|
+| T0 | #570 | ADRs, decisions, threat model, this guide | this change |
+| T1 | #571 | Pure model and math | not started |
+| T2 | #572 | Core, pad, emitter, pattern buffer, console, projector table | not started |
+| T3 | #573 | Same-ship transport, journal, console v1, fit-outs of the Endeavour, Strake and Bastion | not started |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups | not started |
+| T5 | #575 | Cinematic animation and sound (M1) | not started |
+| T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
+| T9–T13 | #579–#583 | Recall, sensing, boarding, involuntary transport, Lumen | not started |
+| T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
+| T17 | #587 | Planets | blocked on #39, #40, #41 |
+| T18 | #588 | Cargo and relays | future |
+
+## Decisions (plan section 26), as approved on 2026-11-05
+
+The owner approved implementation with every decision at its recommended default.
+
+| ID | Decision | Adopted | Record |
+|---|---|---|---|
+| D-01 | Scope, phases, milestones | As planned | ADR-0152 |
+| D-02 | Bastion redundancy | One installation with two pattern buffers; a second room later | ADR-0157 |
+| D-03 | Contact fidelity in Physical mode | Appearance shell ≤ 64 cells at BETTER, ≤ 256 cells with material ids at DEEP | ADR-0154 |
+| D-04 | Contact orientation | Disclosed at DEEP while a lock is held | ADR-0154 |
+| D-05 | "Allied" | `TransportAffiliation` only | ADR-0152 |
+| D-06 | Enemy at your projection | Own ship, Technical, no markers | ADR-0154 |
+| D-07 | Friendly shield windows | Per-region window approved by Tactical; per-ship auto-approve toggle, ON in the sandbox, OFF in matches | ADR-0156 |
+| D-08 | Personnel sensing thresholds | As proposed, tuned in playtest | ADR-0155 |
+| D-09 | Emergency consent for own crew | ON | ADR-0152 D9 |
+| D-10 | Identifying hostile individuals | Never in v1 | ADR-0155 |
+| D-11 | Involuntary transport | Built, off by default, forced off in the Fleet Battle alpha | ADR-0156 |
+| D-12 | Boarding defaults | Sandbox `ON`, Fleet Battle `OFF`, otherwise `OPPOSING_SIDES`; reactor rooms `no_transport` | ADR-0156 |
+| D-13 | Involuntary parameters | Warning 64 ticks (floor 48), Captain authorization, 60 s immunity, 60 s brig, vacuum off | ADR-0156 |
+| D-14 | Lock thresholds | 0.75 stable, 0.60 refuse | ADR-0156 |
+| D-15 | Damage during a charge | No abort; death aborts | ADR-0156 |
+| D-16 | Recovery policy | Never replay; measure a targeted player save | ADR-0153 |
+| D-17 | Power and heat values | As proposed, no reactor-coolant coupling in v1 | ADR-0152 D9 |
+| D-18 | Transport out of one's own cloak | Refused in v1 | ADR-0156 |
+| D-19 | Texture density | 32 × 32 | ADR-0152 D9 |
+| D-20 | Survival recipes for ship blocks | Creative-only | ADR-0157 |
+| D-21 | Off-ship installations and beacons | Beacons yes; installations on ships only | ADR-0152 D9 |
+| D-22 | Scrambler slot | Off-hand | ADR-0156 |
+| D-23 | Cross-dimension before planets | None before T17 | ADR-0152 D9 |
+| D-24 | Conn holds `TRANSPORTER` | Granted | ADR-0156 |
+
+## Threat model
+
+| Threat | Mitigation | Phase |
+|---|---|---|
+| A client forges a destination, lock, shield state or allegiance | Requests carry server-issued tokens only; every check is re-run in P7 from authoritative state | T3 |
+| Replay of an old request or operation | Per-session nonce window; operation ids carry a persisted server epoch | T3 |
+| Double relocation or duplication | In-memory commit markers set before the move; no retry; recovery never replays; the journal holds no player data | T3 |
+| Moving a player who did not consent | Voluntary passengers must be the operator, have confirmed, have standing consent, or be a consenting communicator holder | T3 |
+| Wallhack through the hologram, markers or life signs | Geometry and compartments only as disclosed; tracks quantized, rate-limited and filtered per observer; anti-leak tests | T7, T10 |
+| Abduction abuse | Involuntary transport off by default, Captain authorization, a warning floor in code, immunity, rate limits, counterplay | T12 |
+| Using a friendly shield window to board | A window is open only for the operation that opened it | T4 |
+| Boarders taking over a ship | Boarding grants a position only; consoles, blocks and ownership keep their own guards | T11 |
+| Server stalls on disk | Durable journal writes happen on a writer thread; the tick never waits on I/O | T3 |
+| Packet spam | Rate limits per player and per installation; `RATE_LIMITED` logged once per window | T3 |
+| Forged communicator | The server registry is authoritative; the item carries a server HMAC | T9 |
+| Grief transports into protected rooms | `no_transport` compartments in the rules; inhibitors; spawn exclusions | T11 |
+| A shield window used to time enemy fire | Windows last at most 200 ticks, show as WINDOW on both ships' displays where disclosed, and are the crew's own decision | T4 |
+| Lumen beaming crew without consent | Lumen's tools submit the same commands and pass the same consent rules; it has no involuntary tool | T13 |
+| A boarder reading the console's projection | A non-crew observer sees only the console's own ship in Technical mode, with no markers or contacts | T6 |
+| A transport used as an escape button | Damage during the charge does not abort; a passenger stays vulnerable until control returns | T3 |
+
+## Tuning and rules files (schemas; each value is PROPOSED until measured)
+
+- `TransporterTuning` per core grade: pads, range, binding radius, idle/targeting/charging watts, `E_base`,
+  `E_passenger`, `E_range`, the interference surcharge (25% per band step), cooling, heat thresholds, cooldown (plan
+  sections 5 and 13).
+- `TransportTimingProfile`: `STANDARD` (60 ticks, commit 32, control at 40), `EMERGENCY`, `INVOLUNTARY` (default 64,
+  floor 48).
+- `TransporterRules`, read from `<world>/voidcraft/transporter/rules.json`, versioned: `boarding`, `involuntary`, `involuntary_vacuum`,
+  `involuntary_warning_ticks` (≥ 48), `window_auto_approve`, `no_transport` compartment classes, rate limits. An
+  invalid file keeps the previous valid rules and logs why.
+
+## Console wireframes (T3 to T8)
+
+The console screen (T3's version one; T6 adds the 3D focused view over the same layout):
+
+```
++--------------------------------------------------------------------------------+
+| TRANSPORTER OPERATIONS - USS STRAKE            CORE  READY  [####----] 52% heat |
+|--------------------------------------------------------------------------------|
+| SHIPS | PADS | CREW SIGNALS | BEACONS | STATIONS | PLANETS (unavailable) | MAINT |
+|--------------------------------------------------------------------------------|
+| Targets                 | Hologram / list view       | Solution                   |
+|  > USS Endeavour  150 m |                            |  Target  Endeavour pad 1   |
+|    USS Bastion    480 m |   (T3: list of pads;       |  Range   150 m (stable)    |
+|    CONTACT 3      2.1km |    T6+: the 3D model)      |  Lock    0.86 STABLE       |
+|                         |                            |  Path    PORT exit  OPEN   |
+|                         |                            |          STBD entry WINDOW |
+|                         |                            |  Power   600/600 W  [100%] |
+|                         |                            |  Pads    1 of 2 selected   |
+|--------------------------------------------------------------------------------|
+|  [ LOCK ]   [ ENERGIZE ]   [ ENERGIZE SELF 5 s ]   [ ABORT ]   status: LOCKED   |
++--------------------------------------------------------------------------------+
+```
+
+The communicator overlay (T9), drawn at the screen's lower right while the item is in use:
+
+```
++-------------------------------+
+| COMMUNICATOR - USS ENDEAVOUR  |
+| IN RANGE . PAD 1 FREE . CLEAR |
+| [ RECALL ] [ DISTRESS ] [ X ] |
+| standing consent:   off       |
+| emergency consent:  on        |
++-------------------------------+
+```
+
+The in-world projection (T5 Technical, T6 and T7 full): the selected ship floating over the console aperture or the
+projector table, a contact ring around it, the shield-path line, and a small stage ring under the model that follows
+the operation's stage. No text panels are drawn in the world; text stays on the operator's screen.
+
+## Sound brief (T5, T9, T11, T12)
+
+All transporter cues are original and synthesized by `scripts/render-transporter-sounds.py` (mono, 44.1 kHz Ogg),
+with no franchise or third-party samples. The palette: high glass-like partials over a warm mechanical bass and an
+airy granular sheen; a small harmonic up-sweep at departure and a down-sweep at arrival. Lock acquired, abort and
+completion must be told apart by interval and contour alone, never only by loudness. The intruder alert and the
+involuntary warning use intervals no combat alarm uses. Durations, triggers and budgets are in plan section 15.1.
