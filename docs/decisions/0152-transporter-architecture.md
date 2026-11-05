@@ -469,3 +469,58 @@ What they found, each fixed and re-verified by the suites named:
   from key codes inside the screen only, and are no longer rebindable.
 - **The operator's last camera report could be dropped.** The server keeps the latest. A projection is sent only in
   the console's dimension while the operator is near it, and effects and meshes are dropped on a level change.
+
+## Amendment 13 (2026-11-05, phase T10 completed, [#580](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/580); the T11 scrambler, [#581](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/581))
+
+Built after #592, toward T12 ([#582](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/582)), which needs the
+level-4 lock this adds. ADR-0155's decisions are implemented as they stand; what is chosen here within them is named.
+
+- **Scans** (`PersonnelSensing`, domain). `transporter.scan_ship` (`TransporterScanPayload`) starts or stops an
+  installation's scan of another ship; a ship not held at DEEP by any observer aboard the scanning ship is refused
+  `NO_SCAN`. The scan is held while that tier holds, the scanned ship is within the core's nominal range of the core,
+  both are in one dimension, and the installation is IDLE; any lapse restarts its clock and freezes its tracks.
+  `KnowledgeField.PERSONNEL_TRACKS` is appended with its `DisclosureMatrix` row (DEEP only, the TRANSPORTER domain,
+  16 entries, a 2-block quantum); it is the gate the scan reads, and tracks never travel as a contact field.
+- **Tracks.** After 60 ticks a scan measures, every 10 ticks (20 under LIGHT jamming, staggered by core key), each
+  person the occupancy counts aboard whose room (the compartment at their feet) is open to space or disclosed to the
+  scanning ship's side. A measurement is the feet's cell snapped to the 2-block grid in the scanned ship's model
+  space; the view sends the grid square's centre. A person is not measured, and an existing track is lost and frozen,
+  when their room is unknown, an inhibitor covers them, a polarized section is over them (the hull field's resistance
+  at that cell, ADR-0148), the shield path rule finds a raised region between the core and them, or the scanner is
+  jammed at MODERATE or worse. A person never measured has no track, so nobody in an unknown room is ever listed.
+  Labels are stable for the scan's life; at most 16 tracks a scan. **Chosen here:** a scrambler's holder is measured
+  even under a polarized section, which is how plan section 5.11's "easier to detect" is read.
+- **Identity** (ADR-0155 D5). A name is shown when the person is crew of the scanning ship's side (`TransportCrew`,
+  side-wide in a match) or holds an active communicator paired with that ship or a ship friendly to it both ways;
+  otherwise `LIFE SIGN n`.
+- **Interior disclosure** (`InteriorDisclosure`, ADR-0155 D3). Per ship incarnation (a new epoch starts unknown),
+  each room keeps up to 16 visitors, 16 scanning ships and 16 beacon owners, at most 1,024 rooms a ship. Rule 1: every
+  20 ticks each player's occupancy room is a visit; it counts for a side whose crew they are. Rule 3: a scan held 200
+  ticks discloses, every 20 ticks, each room whose bounding box (from the site catalog's walk, now recorded per room)
+  lies within 6, 10 or 16 blocks of the hull face turned toward the scanner, along the axis the scanner lies furthest
+  out on, unless a polarized section covers the box's middle. Beacons (rule 1's other half) have their entry point
+  and arrive with the beacon block. `RulesTransportBoarding.disclosed` consults it, so boarding lands in visited and
+  scanned rooms as well as exposed ones. A retired ship is forgotten; a match's ships retire at its reset, which is
+  how 10.4's "cleared on match reset" holds.
+- **Pattern locks** (level 4). `transporter.pattern_lock` (`TransporterPatternPayload`, a track's label, 0 to release)
+  holds a lock on a current track; a lost track drops it. Its quality is plan section 10.5's product with a sensor
+  factor of 0.95, the range factor against the nominal range, the faster spin of the two ships, the core's health,
+  the scanner's interference band and the buffer; times 0.4 while the person carries an active scrambler.
+  `patternFault` is empty only when it has been held 40 ticks on a current track, carries no scrambler and is STABLE.
+- **The scrambler** (plan section 5.11, D-22). `voidcraft:personal_scrambler`: use toggles it; it works only from the
+  off-hand, where its 12,000-tick cell (its durability) drains while on and it crackles every 40 ticks with the new
+  `interference` cue (plan section 15.1, synthesized by `render-transporter-sounds.py`); its icon is painted by
+  `scripts/render-transporter-items.py`; recipe in `data/voidcraft/recipes/personal_scrambler.json`.
+- **The console.** Keys SCAN (148) and PATTERN (149); the left card's tabs PADS, CREW SIGNALS and LIFE SIGNS. CREW
+  SIGNALS (plan section 9.4, deferred by Amendment 8) lists up to 8 paired crew with range, consent flags, the
+  emergency mark and the reason a beam-up would be refused (offline, other dimension, out of reach, or the recall's
+  shield path rule); BEAM UP (224 + row) and EXTRACT (232 + row) send `transporter.recall_crew`. LIFE SIGNS rows (240 +
+  row) lock or release. `transporter_view` version 3 carries the scan, up to 16 tracks, up to 8 crew rows and the
+  involuntary panel (all off until T12); its cap rises to 6,144 bytes.
+- **Developer tools.** `transporter <ship> scan <ship|none>` and `pattern <label|none>`; `inspect transporter` prints
+  each scan, its tracks and the pattern lock.
+- **Not yet, and not claimed:** life-sign markers drawn on a contact's hologram (a hostile ship is not drawn from
+  client blocks, so they wait for T7's appearance shell), the recon beacon, inhibitor modes, and the live two-client
+  check of plan T10 item 8. The in-process proof is `TransporterPersonnelSensingIntegrationTest` (two fake ships with
+  real discovery, power, installations, shield path and site catalog; its anti-wallhack case checks 400 ticks of
+  views), `InteriorDisclosureTest`, and `TransporterConsoleViewTest`'s version-3 case.

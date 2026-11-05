@@ -112,6 +112,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
     private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -341,6 +342,21 @@ public final class DevCommandContext {
      */
     public void attachTransportWindows(dev.voidcraft.domain.transporter.TransportWindows windows) {
         this.transportWindows = Objects.requireNonNull(windows, "windows");
+    }
+
+    /**
+     * Attaches ADR-0155's personnel sensing for {@code transporter <ship> scan|pattern} and {@code inspect
+     * transporter}.
+     *
+     * @param sensing the scans, tracks and pattern locks
+     */
+    public void attachPersonnelSensing(dev.voidcraft.domain.transporter.PersonnelSensing sensing) {
+        this.personnelSensing = Objects.requireNonNull(sensing, "sensing");
+    }
+
+    /** @return the attached personnel sensing, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.transporter.PersonnelSensing> personnelSensing() {
+        return java.util.Optional.ofNullable(personnelSensing);
     }
 
     /** @return the attached transport windows, if the composition root attached them */

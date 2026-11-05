@@ -1039,6 +1039,19 @@ chosen pads, the lock, the capacitor, the passengers, the cooldown and the last 
 stands one of her shield regions down for a transport window (ADR-0156), as Tactical's
 `shield.open_transport_window` does; it is raised again when the window closes.
 
+```
+/voidcraftdev transporter <ship> scan <ship-key|none>
+/voidcraftdev transporter <ship> pattern <life-sign|none>
+```
+
+start or stop her first installation's transporter scan of another ship, and hold or release a pattern lock on one of
+the life signs it tracks (ADR-0155, [`transporters.md`](transporters.md) "Life signs"), as the console's SCAN and
+PATTERN keys do. The scan is refused (`NO_SCAN`) unless one of her observers holds that ship at DEEP. Under each
+`operation core` line `inspect transporter` then prints the scan (`held`, `tracking`, `jammed`, `shielded`), each
+life sign the scan tracks with its name, cell, age, `LOST` and `SCRAMBLER`, and the pattern lock's hold, quality and
+fault. Names and cells are shown here because the suite is level 4; a console only ever receives them under the
+disclosure rules.
+
 `-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
 (with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches
 that point, so a crash-recovery run can kill the server there (plan section 19.6).

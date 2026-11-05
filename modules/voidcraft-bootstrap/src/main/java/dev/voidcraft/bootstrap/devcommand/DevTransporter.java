@@ -33,11 +33,14 @@ final class DevTransporter {
      * @return what was placed
      */
     static String run(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb, String arguments) {
+        if ("scan".equalsIgnoreCase(verb) || "pattern".equalsIgnoreCase(verb)) {
+            return sensing(ctx, ship, verb.toLowerCase(Locale.ROOT), arguments);
+        }
         if ("window".equalsIgnoreCase(verb)) {
             return window(ctx, ship, arguments);
         }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit' or 'window', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit', 'window', 'scan' or 'pattern', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -109,6 +112,43 @@ final class DevTransporter {
         return "transport window: " + ship.ship() + " " + region + " down for " + ticks + " ticks";
     }
 
+    /**
+     * {@code transporter <ship> scan <ship|none>} and {@code transporter <ship> pattern <label|none>} (ADR-0155): the
+     * first installation's scan and pattern lock, as the console's SCAN and PATTERN keys set them, with the suite's
+     * server grant in place of a seat. What a scan sees is decided exactly as live: a ship the sensors do not hold deep
+     * is refused.
+     */
+    private static String sensing(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb,
+            String arguments) {
+        dev.voidcraft.domain.transporter.PersonnelSensing sensing = ctx.personnelSensing()
+                .orElseThrow(() -> new DevCommandException("personnel sensing is not composed on this server"));
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        dev.voidcraft.model.component.ComponentKey core = views.get(0).installation().core().key();
+        String word = arguments.trim();
+        boolean none = word.isEmpty() || "none".equalsIgnoreCase(word);
+        long value;
+        try {
+            value = none ? 0L : Long.parseLong(word);
+        } catch (NumberFormatException malformed) {
+            throw new DevCommandException("expected '" + verb + " <number|none>', got '" + arguments + "'");
+        }
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = "scan".equals(verb)
+                ? sensing.scan(ship, core, none ? java.util.Optional.empty()
+                        : java.util.Optional.of(new ShipKey(value)), ctx.tick().tick())
+                : sensing.patternLock(ship, core, (int) Math.min(Integer.MAX_VALUE, value), ctx.tick().tick());
+        if (refused.isPresent()) {
+            throw new DevCommandException(verb + " refused: " + refused.orElseThrow());
+        }
+        return verb + ": core " + core.value() + (none ? " released" : " set to " + value);
+    }
+
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
         dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
@@ -116,7 +156,35 @@ final class DevTransporter {
         for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view
                 : operations.viewsOf(ship)) {
             lines.add(operationLine(view));
+            ctx.personnelSensing().ifPresent(sensing -> lines.addAll(sensingLines(sensing, ship, view.core(),
+                    ctx.tick().tick())));
         }
+        return lines;
+    }
+
+    /**
+     * @param sensing the personnel sensing
+     * @param ship the installation's ship
+     * @param core its core
+     * @param tick the server tick
+     * @return its scan, each track and its pattern lock, for a developer at level 4: names and cells included
+     */
+    static List<String> sensingLines(dev.voidcraft.domain.transporter.PersonnelSensing sensing, ShipKey ship,
+            dev.voidcraft.model.component.ComponentKey core, long tick) {
+        List<String> lines = new java.util.ArrayList<>();
+        sensing.scanOf(ship, core).ifPresent(scan -> {
+            lines.add(String.format(Locale.ROOT, "    scan %s held=%dt tracking=%s jammed=%s shielded=%s",
+                    scan.target(), tick - scan.since(), scan.tracking(), scan.jammed(), scan.shielded()));
+            for (dev.voidcraft.domain.transporter.PersonnelSensing.Track track : sensing.tracksOf(ship, core)) {
+                lines.add(String.format(Locale.ROOT, "      life sign %d %s at %s age=%dt%s%s", track.label(),
+                        track.name().orElse("(unnamed)"), track.cell(), tick - track.measuredTick(),
+                        track.lost() ? " LOST" : "", track.scrambler() ? " SCRAMBLER" : ""));
+            }
+            sensing.patternOf(ship, core).ifPresent(person -> lines.add(String.format(Locale.ROOT,
+                    "      pattern lock held=%dt quality=%.2f fault=%s", sensing.patternHeldTicks(ship, core, tick),
+                    sensing.patternQuality(ship, core, tick),
+                    sensing.patternFault(ship, core, tick).map(Enum::name).orElse("none"))));
+        });
         return lines;
     }
 

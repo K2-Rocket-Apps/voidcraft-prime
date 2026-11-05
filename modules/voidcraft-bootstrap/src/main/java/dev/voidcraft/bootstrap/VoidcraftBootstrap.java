@@ -2801,6 +2801,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (transportWindows != null) {
                 devContext.attachTransportWindows(transportWindows);
             }
+            if (personnelSensing != null) {
+                devContext.attachPersonnelSensing(personnelSensing);
+            }
             // ADR-0148: hull fields, for `defense` and `inspect defense`.
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);

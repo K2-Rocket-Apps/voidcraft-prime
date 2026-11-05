@@ -808,7 +808,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the nine cues;
   every transport's look and sound follows `voidcraft:transporter_cycle` events (ADR-0152 Amendment 5). The console's
   hologram, its projection (`voidcraft:transporter_camera`, `transporter_projection`) and landing markers
-  (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7.
+  (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7. Scans, life-sign tracks and pattern
+  locks (`PersonnelSensing`, `InteriorDisclosure`; `/voidcraftdev transporter <ship> scan|pattern`), the CREW SIGNALS
+  tab and the personal scrambler are Amendment 13; `python3 scripts/render-transporter-items.py` paints the
+  scrambler's icon (`--check` verifies it).
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

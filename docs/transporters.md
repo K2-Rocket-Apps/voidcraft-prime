@@ -17,8 +17,8 @@ merged; each section says which phase that is. The design is the
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
-| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8) | built; console tab, overlay and live smoke outstanding |
-| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into rooms open to space; inhibitors; intruder alerts (Amendment 9) | built; tracks, scramblers and live smokes outstanding |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13) | built; overlay, beacons and live smoke outstanding |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13) | built; life-sign markers on a contact's hologram (with its appearance shell), inhibitor modes and live smokes outstanding |
 | T12 | #582 | Involuntary transport (Amendment 10) | blocked on T10's tracks and pattern locks; rules gate only |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11) | measured in process only; reference server and GPU outstanding |
@@ -124,7 +124,42 @@ moving off stop it, and you are told why.
 A science scan now tells whether anyone is aboard a contact, and a deep scan how many, and roughly where (fore,
 middle or aft, high or low). Whether you may beam onto a ship that is not friendly is the server's rule
 (`config/voidcraft-transporter.properties`: `boarding` and `boarding.match`, each `OFF`, `OPPOSING_SIDES` or `ON`).
-Even then you may only land in a room you know: today, one open to space through a breach. A **transporter
+Even then you may only land in a room your side knows: one open to space through a breach, one a crew member of your
+side has stood in while she was this ship, or one a held transporter scan has reached.
+
+### Life signs (ADR-0155)
+
+At the transporter console, **SCAN** chooses the next ship your ship's sensors hold at a deep scan, within your core's
+range; press it past the last to stop. The LIFE SIGNS tab shows the scan: `HOLDING` for its first three seconds, then
+`TRACKING`. Each person aboard in a room your side knows is a **life sign**, measured twice a second on a two-block
+grid and shown with how old the measurement is. You see a name only for your own side or an ally, or for someone
+carrying a communicator paired with your side; everyone else is `LIFE SIGN n`. Held ten seconds, a scan also makes
+known the rooms within 6, 10 or 16 blocks (light, standard or capital core) of the hull face it looks at, unless a
+polarized hull section covers them.
+
+A track is lost, and freezes grey where it was last measured (it never follows the person), when they leave a known
+room, when an inhibitor covers them, when a polarized hull section is over them, when one of her raised shield
+regions lies between your core and them (`A raised shield hides some of them`), or when your sensors are jammed at
+MODERATE or worse (`JAMMED`; LIGHT jamming halves the update rate).
+
+Click a life sign, or press **PATTERN**, to hold a **pattern lock** on it: after two seconds on a current track at a
+stable quality it is a level-4 lock, which an involuntary transport needs (T12). It moves nobody by itself.
+
+### The personal scrambler
+
+A belt-clip disc with a crystal core (`voidcraft:personal_scrambler`, crafted from four iron ingots around an
+amethyst shard over redstone). Use it to turn it on; it works only from your **off-hand**, runs ten minutes on its
+cell and crackles faintly while on. Any pattern lock on you by a ship that is not your own is weakened to 0.4 of its
+quality, which keeps it from ever being stable. It makes you easier to find, not harder: a deep scan tracks you even
+under a polarized hull section, and your track is marked `SCRAMBLER`.
+
+### CREW SIGNALS
+
+The console's CREW SIGNALS tab lists every crew member carrying a communicator paired with this ship: their range,
+`S` for standing consent and `E` for emergency consent, `EMERGENCY` when an emergency holds for them, and why a
+beam-up would be refused now (out of range, a raised shield on the way, not in this dimension, offline). **BEAM UP**
+asks them (or beams them at once with standing consent); **EXTRACT** is the emergency extraction, which needs their
+emergency consent and an emergency. A **transporter
 inhibitor**, powered, turns hostile beams away from everything within 8 m of it, both into that space and out of it.
 When a hostile transport lands aboard, the ship's crew see an **INTRUDER ALERT**.
 
