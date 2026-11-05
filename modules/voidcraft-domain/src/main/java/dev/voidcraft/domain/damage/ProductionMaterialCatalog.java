@@ -211,6 +211,10 @@ public final class ProductionMaterialCatalog {
                 "phaser_array",
                 "phaser_array_light",
                 "phaser_array_capital",
+                // ADR-0151: Nullstar launcher, priced as a weapon mount.
+                "nullstar_launcher",
+                "nullstar_launcher_light",
+                "nullstar_launcher_capital",
                 // ADR-0081 D1: the light and capital tractor emitters, priced as the standard one.
                 "tractor_emitter_light",
                 "tractor_emitter_capital")) {

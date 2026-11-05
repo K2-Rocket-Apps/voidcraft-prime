@@ -172,7 +172,8 @@ class NullstarDetonationSystemTest {
         assertEquals(15, splash.size());
         assertTrue(splash.stream().allMatch(r -> r.kind() == DamageKind.BLAST && r.energy() == 10_000
                 && r.blastCentre().isPresent() && r.maxTravelCells() == 0));
-        assertEquals(List.of(8, 12, 16, 16), splash.subList(0, 4).stream().map(DamageRequest::blastRadiusCells).toList());
+        assertEquals(List.of(8, 12, 16, 16), splash.subList(0,
+                4).stream().map(DamageRequest::blastRadiusCells).toList());
         assertTrue(waves.isEmpty());
         step(i, r -> Optional.empty());
         assertEquals(1, waves.size());
@@ -215,7 +216,8 @@ class NullstarDetonationSystemTest {
         for (int i = 0; i < 9; i++) step(i, r -> Optional.of(spentArmor(r.energy())));
         assertEquals(9, engine.requests.size());
         assertEquals(2672, engine.requests.get(0).energy());
-        assertTrue(engine.requests.subList(1, 9).stream().allMatch(r -> r.energy() == 2666 && r.maxTravelCells() == 48));
+        assertTrue(engine.requests.subList(1,
+                9).stream().allMatch(r -> r.energy() == 2666 && r.maxTravelCells() == 48));
     }
 
     @Test void ledgerBalancesAtEveryTickAndInFlightZeroAfterClose() {

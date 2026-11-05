@@ -52,8 +52,8 @@ public final class WeaponTypes {
     public static final BlockTypeId PHASER_ARRAY_BLOCK = new BlockTypeId("voidcraft", "phaser_array");
 
     /**
-     * The block a placed Nullstar launcher is; its classes are {@code nullstar_launcher_standard}
-     * and {@code nullstar_launcher_capital}.
+     * The block a placed Nullstar launcher is; its classes are {@code nullstar_launcher_light}
+     * and {@code nullstar_launcher_capital} ({@code GradedBlocks} leaves the standard path bare).
      */
     public static final BlockTypeId NULLSTAR_LAUNCHER_BLOCK = new BlockTypeId("voidcraft", "nullstar_launcher");
 

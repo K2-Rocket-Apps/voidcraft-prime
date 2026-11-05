@@ -57,8 +57,10 @@ class NullstarWaveSchedulerTest {
         @Override public TerrainProbe probe(DimensionKey d) {
             return cell -> {
                 probes++;
-                if (broken.contains(cell)) return new TerrainProbe.Cell(TerrainProbe.Kind.AIR, BlockTypeId.AIR, Optional.empty());
-                return override.apply(cell).orElse(new TerrainProbe.Cell(TerrainProbe.Kind.SOLID, DIRT, Optional.empty()));
+                if (broken.contains(cell)) return new TerrainProbe.Cell(TerrainProbe.Kind.AIR, BlockTypeId.AIR,
+                        Optional.empty());
+                return override.apply(cell).orElse(new TerrainProbe.Cell(TerrainProbe.Kind.SOLID, DIRT,
+                        Optional.empty()));
             };
         }
         @Override public BreakResult breakCells(DimensionKey d, List<BlockCell> cells, Optional<DamageProvenance> p) {
@@ -72,7 +74,8 @@ class NullstarWaveSchedulerTest {
             breaks += ok.size();
             return new BreakResult(ok, failed, unloaded);
         }
-        @Override public Optional<Hit> firstHit(DimensionKey d, WorldPoint from, WorldPoint to) { return Optional.empty(); }
+        @Override public Optional<Hit> firstHit(DimensionKey d, WorldPoint from,
+                WorldPoint to) { return Optional.empty(); }
         @Override public boolean breakBlock(DimensionKey d, Hit hit, Optional<DamageProvenance> p) { return false; }
         @Override public void explode(DimensionKey d, Hit hit, int r, int e, Optional<DamageProvenance> p) { }
     }

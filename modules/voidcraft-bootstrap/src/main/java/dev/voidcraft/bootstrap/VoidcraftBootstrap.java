@@ -1521,7 +1521,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.application.weapon.NullstarWaveScheduler nullstarWaves =
                 new dev.voidcraft.application.weapon.NullstarWaveScheduler(
                         worldBlockImpact, entityImpact, ProductionMaterialCatalog.create(),
-                        () -> averageTickMillis(server),
+                        new dev.voidcraft.adapter.fabric.weapon.FabricTickHealth(server),
                         (key, shipKey, cell, eu) -> {
                             var handle = ships.directory().resolve(shipKey);
                             return handle.isAvailable()
@@ -1529,6 +1529,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         });
         nullstarWaves.useEndHook(nullstarDetonations::waveEnded);
         nullstarDetonations.useWaves(nullstarWaves);
+        // ADR-0151: flash / shockwave progress / end packets to nearby clients.
+        var nullstarFx = new dev.voidcraft.bootstrap.weapon.NullstarBroadcastHook(server);
+        nullstarDetonations.useDetonationListener(nullstarFx);
+        nullstarWaves.useListener(nullstarFx);
         pointDefense.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // Firing is announced apart from interception: a miss is fired all the same, and until this
         // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter

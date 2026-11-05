@@ -199,7 +199,8 @@ class NullstarProjectileTest {
         assertEquals(20_000, ProjectileTuning.nullstar(ComponentGrade.LIGHT).warhead().energy());
         assertEquals(60_000, ProjectileTuning.nullstar(ComponentGrade.STANDARD).warhead().energy());
         assertEquals(250_000, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).warhead().energy());
-        assertEquals(2_500, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).propulsion().maxTurnMilliDegreesPerTick());
+        assertEquals(2_500,
+                ProjectileTuning.nullstar(ComponentGrade.CAPITAL).propulsion().maxTurnMilliDegreesPerTick());
         assertEquals(576, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).propulsion().maxRangeMetres());
         assertEquals(20, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).warhead().armDelayTicks());
         assertEquals(ProjectileTuning.nullstar(ComponentGrade.LIGHT),

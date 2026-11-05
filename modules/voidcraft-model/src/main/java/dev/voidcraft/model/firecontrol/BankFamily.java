@@ -34,8 +34,9 @@ public enum BankFamily {
             case PHASER_ARRAY -> PHASER;
             case BEAM -> BEAM;
             case SPINAL -> SPINAL;
-            // Task 1: share spinal banks until fire-control grows a Nullstar family (bank table
-            // is family x sector on the wire; appending a family today would shift every index).
+            // ADR-0151: of() still answers SPINAL for exhaustiveness / wire tests, but
+            // WeaponBankIndex excludes Nullstar mounts so they never join a spinal bank fire.
+            // A dedicated BankFamily.NULLSTAR needs a Tactical button-id redesign first.
             case NULLSTAR -> SPINAL;
         };
     }

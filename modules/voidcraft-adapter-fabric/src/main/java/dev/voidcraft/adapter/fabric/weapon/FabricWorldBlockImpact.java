@@ -1,13 +1,18 @@
 package dev.voidcraft.adapter.fabric.weapon;
 
 import dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge;
-import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.weapon.TerrainProbe;
+import dev.voidcraft.model.weapon.WorldBlockImpactPort;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -20,6 +25,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
@@ -34,24 +41,74 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * <p>The built-in policy protects the world border and spawn, and checks an online firing player's
  * ordinary interaction permission. This repository has no general world-claim service; a server
  * that installs one can supply {@link Protection} without changing combat or the Ship API.
+ *
+ * <p>Nullstar terrain waves (ADR-0151) use {@link #probe} and {@link #breakCells} with flags
+ * {@link #NULLSTAR_BREAK_FLAGS}: batch clears that never load chunks, never break block entities,
+ * and never drop items.
  */
 public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
+
+    /**
+     * Flags for Nullstar terrain clears: notify clients, skip neighbour shape cascades, suppress
+     * drops (design A10.2 / ADR-0151). Value is 50 = 2|16|32.
+     */
+    public static final int NULLSTAR_BREAK_FLAGS =
+            Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
     @FunctionalInterface
     public interface Protection {
         boolean mayDamage(ServerLevel level, BlockPos pos, Optional<ServerPlayer> player);
     }
 
+    /**
+     * Which ship, if any, currently occupies a world cell the Nullstar wave is probing. Empty means
+     * ordinary world. Injected so the fabric adapter stays free of a VS type.
+     */
+    @FunctionalInterface
+    public interface ShipOccupancy {
+        Optional<ShipKey> occupying(DimensionKey dimension, BlockCell cell);
+    }
+
+    /**
+     * Read/write seam for Nullstar probe and batch break. Deliberately free of {@code BlockState}
+     * so unit tests can drive it without bootstrapping Minecraft's registries.
+     */
+    public interface NullstarLevel {
+        boolean hasChunkAt(BlockPos pos);
+
+        boolean isAir(BlockPos pos);
+
+        boolean isFluid(BlockPos pos);
+
+        boolean hasBlockEntity(BlockPos pos);
+
+        /** True for bedrock and friends ({@code destroySpeed < 0}). */
+        boolean unbreakable(BlockPos pos);
+
+        BlockTypeId blockType(BlockPos pos);
+
+        boolean mayDamage(BlockPos pos, Optional<DamageProvenance> provenance);
+
+        /** Clears the cell to air with the given flags; return whether it changed. */
+        boolean setAir(BlockPos pos, int flags);
+    }
+
     private final MinecraftServer server;
     private final Protection protection;
+    private final ShipOccupancy ships;
 
     public FabricWorldBlockImpact(MinecraftServer server) {
-        this(server, (level, pos, player) -> true);
+        this(server, (level, pos, player) -> true, (dimension, cell) -> Optional.empty());
     }
 
     public FabricWorldBlockImpact(MinecraftServer server, Protection protection) {
+        this(server, protection, (dimension, cell) -> Optional.empty());
+    }
+
+    public FabricWorldBlockImpact(MinecraftServer server, Protection protection, ShipOccupancy ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.protection = Objects.requireNonNull(protection, "protection");
+        this.ships = Objects.requireNonNull(ships, "ships");
     }
 
     @Override
@@ -91,6 +148,118 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
                     Optional.of(new BlockTypeId(id.getNamespace(), id.getPath())),
                     state.getDestroySpeed(level, pos) >= 0.0f));
         }, ignored -> Optional.empty());
+    }
+
+    @Override
+    public TerrainProbe probe(DimensionKey dimension) {
+        Objects.requireNonNull(dimension, "dimension");
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return cell -> new TerrainProbe.Cell(
+                    TerrainProbe.Kind.UNLOADED, BlockTypeId.AIR, Optional.empty());
+        }
+        NullstarLevel view = liveLevel(level, Optional.empty());
+        return cell -> {
+            Optional<ShipKey> ship = ships.occupying(dimension, cell);
+            return classify(view, cell, ship);
+        };
+    }
+
+    @Override
+    public BreakResult breakCells(
+            DimensionKey dimension, List<BlockCell> cells, Optional<DamageProvenance> provenance) {
+        Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(cells, "cells");
+        Objects.requireNonNull(provenance, "provenance");
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return new BreakResult(List.of(), List.of(), List.copyOf(cells));
+        }
+        return breakCellsOn(liveLevel(level, provenance), cells, provenance);
+    }
+
+    /**
+     * Classifies one cell for the Nullstar frontier. Package API used by unit tests.
+     *
+     * @param level the world view
+     * @param cell the cell
+     * @param ship occupying ship, if any
+     * @return the classification
+     */
+    public static TerrainProbe.Cell classify(
+            NullstarLevel level, BlockCell cell, Optional<ShipKey> ship) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(ship, "ship");
+        if (ship.isPresent()) {
+            return new TerrainProbe.Cell(TerrainProbe.Kind.SHIP, BlockTypeId.AIR, ship);
+        }
+        BlockPos pos = pos(cell);
+        if (!level.hasChunkAt(pos)) {
+            return new TerrainProbe.Cell(TerrainProbe.Kind.UNLOADED, BlockTypeId.AIR, Optional.empty());
+        }
+        if (level.isAir(pos)) {
+            return new TerrainProbe.Cell(TerrainProbe.Kind.AIR, BlockTypeId.AIR, Optional.empty());
+        }
+        if (level.isFluid(pos)) {
+            return new TerrainProbe.Cell(TerrainProbe.Kind.PASS, level.blockType(pos), Optional.empty());
+        }
+        if (level.hasBlockEntity(pos)) {
+            return new TerrainProbe.Cell(
+                    TerrainProbe.Kind.BLOCK_ENTITY, level.blockType(pos), Optional.empty());
+        }
+        if (level.unbreakable(pos)) {
+            return new TerrainProbe.Cell(
+                    TerrainProbe.Kind.UNBREAKABLE, level.blockType(pos), Optional.empty());
+        }
+        return new TerrainProbe.Cell(TerrainProbe.Kind.SOLID, level.blockType(pos), Optional.empty());
+    }
+
+    /**
+     * Breaks a planned batch against a {@link NullstarLevel}. Package API used by unit tests.
+     *
+     * @param level the world view
+     * @param cells planned cells
+     * @param provenance who fired
+     * @return broken / failed / unloaded
+     */
+    public static BreakResult breakCellsOn(
+            NullstarLevel level, List<BlockCell> cells, Optional<DamageProvenance> provenance) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(cells, "cells");
+        Objects.requireNonNull(provenance, "provenance");
+        List<BlockCell> ordered = new ArrayList<>(cells);
+        ordered.sort(Comparator
+                .comparingInt((BlockCell c) -> c.x() >> 4)
+                .thenComparingInt(c -> c.z() >> 4)
+                .thenComparingInt(c -> c.y() >> 4)
+                .thenComparingInt(BlockCell::x)
+                .thenComparingInt(BlockCell::y)
+                .thenComparingInt(BlockCell::z));
+        List<BlockCell> broken = new ArrayList<>();
+        List<BlockCell> failed = new ArrayList<>();
+        List<BlockCell> unloaded = new ArrayList<>();
+        for (BlockCell cell : ordered) {
+            BlockPos pos = pos(cell);
+            if (!level.hasChunkAt(pos)) {
+                unloaded.add(cell);
+                continue;
+            }
+            if (level.isAir(pos) || level.isFluid(pos)) {
+                failed.add(cell);
+                continue;
+            }
+            if (level.hasBlockEntity(pos) || level.unbreakable(pos) || !level.mayDamage(pos, provenance)) {
+                failed.add(cell);
+                continue;
+            }
+            if (level.setAir(pos, NULLSTAR_BREAK_FLAGS)) {
+                broken.add(cell);
+            } else {
+                failed.add(cell);
+            }
+        }
+        return new BreakResult(broken, failed, unloaded);
     }
 
     @Override
@@ -150,6 +319,51 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
         };
         VanillaExplosionIngressBridge.explodeWorldWarhead(
                 level, hit.point(), Math.min(16.0f, blastRadiusCells), energy, provenance, calculator);
+    }
+
+    private NullstarLevel liveLevel(ServerLevel level, Optional<DamageProvenance> provenance) {
+        return new NullstarLevel() {
+            @Override
+            public boolean hasChunkAt(BlockPos pos) {
+                return level.hasChunkAt(pos);
+            }
+
+            @Override
+            public boolean isAir(BlockPos pos) {
+                return level.getBlockState(pos).isAir();
+            }
+
+            @Override
+            public boolean isFluid(BlockPos pos) {
+                BlockState state = level.getBlockState(pos);
+                return !state.isAir() && !state.getFluidState().isEmpty();
+            }
+
+            @Override
+            public boolean hasBlockEntity(BlockPos pos) {
+                return level.getBlockEntity(pos) != null;
+            }
+
+            @Override
+            public boolean unbreakable(BlockPos pos) {
+                return level.getBlockState(pos).getDestroySpeed(level, pos) < 0.0f;
+            }
+
+            @Override
+            public BlockTypeId blockType(BlockPos pos) {
+                return FabricWorldBlockImpact.blockType(level.getBlockState(pos));
+            }
+
+            @Override
+            public boolean mayDamage(BlockPos pos, Optional<DamageProvenance> p) {
+                return FabricWorldBlockImpact.this.mayDamage(level, pos, p);
+            }
+
+            @Override
+            public boolean setAir(BlockPos pos, int flags) {
+                return level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
+            }
+        };
     }
 
     private boolean mayDamage(ServerLevel level, BlockPos pos, Optional<DamageProvenance> provenance) {

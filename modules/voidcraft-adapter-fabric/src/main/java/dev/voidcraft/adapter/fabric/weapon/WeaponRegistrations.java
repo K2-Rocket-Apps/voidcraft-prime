@@ -55,6 +55,14 @@ public final class WeaponRegistrations {
     public static final Block PHASER_ARRAY_CAPITAL_BLOCK =
             mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.phaserArray(ComponentGrade.CAPITAL));
 
+    /** Nullstar launcher (ADR-0151): sturdier than a phaser, matching its warhead role. */
+    public static final Block NULLSTAR_LAUNCHER_BLOCK =
+            mount(MapColor.COLOR_PURPLE, 4.0f, 12.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.STANDARD));
+    public static final Block NULLSTAR_LAUNCHER_LIGHT_BLOCK =
+            mount(MapColor.COLOR_PURPLE, 3.0f, 9.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.LIGHT));
+    public static final Block NULLSTAR_LAUNCHER_CAPITAL_BLOCK =
+            mount(MapColor.COLOR_PURPLE, 6.0f, 18.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.CAPITAL));
+
     private WeaponRegistrations() {
     }
 
@@ -68,6 +76,9 @@ public final class WeaponRegistrations {
         registerBlock(WeaponIds.PHASER_ARRAY, PHASER_ARRAY_BLOCK);
         registerBlock(WeaponIds.PHASER_ARRAY_LIGHT, PHASER_ARRAY_LIGHT_BLOCK);
         registerBlock(WeaponIds.PHASER_ARRAY_CAPITAL, PHASER_ARRAY_CAPITAL_BLOCK);
+        registerBlock(WeaponIds.NULLSTAR_LAUNCHER, NULLSTAR_LAUNCHER_BLOCK);
+        registerBlock(WeaponIds.NULLSTAR_LAUNCHER_LIGHT, NULLSTAR_LAUNCHER_LIGHT_BLOCK);
+        registerBlock(WeaponIds.NULLSTAR_LAUNCHER_CAPITAL, NULLSTAR_LAUNCHER_CAPITAL_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(BEAM_MOUNT_BLOCK);
             entries.accept(SPINAL_MOUNT_BLOCK);
@@ -77,6 +88,9 @@ public final class WeaponRegistrations {
             entries.accept(PHASER_ARRAY_LIGHT_BLOCK);
             entries.accept(PHASER_ARRAY_BLOCK);
             entries.accept(PHASER_ARRAY_CAPITAL_BLOCK);
+            entries.accept(NULLSTAR_LAUNCHER_LIGHT_BLOCK);
+            entries.accept(NULLSTAR_LAUNCHER_BLOCK);
+            entries.accept(NULLSTAR_LAUNCHER_CAPITAL_BLOCK);
         });
     }
 

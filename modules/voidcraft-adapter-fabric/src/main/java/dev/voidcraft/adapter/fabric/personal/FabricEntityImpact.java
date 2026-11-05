@@ -135,6 +135,51 @@ public final class FabricEntityImpact implements EntityImpactPort {
     }
 
     @Override
+    public List<BodyHit> bodiesWithin(DimensionKey dimension, WorldPoint centre, double radiusMetres,
+            PersonnelEffect effect, Optional<DamageProvenance> provenance) {
+        Objects.requireNonNull(centre, "centre");
+        Objects.requireNonNull(effect, "effect");
+        Objects.requireNonNull(provenance, "provenance");
+        if (!(radiusMetres > 0.0) || !Double.isFinite(radiusMetres)) {
+            return List.of();
+        }
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return List.of();
+        }
+        Vec3 mid = new Vec3(centre.x(), centre.y(), centre.z());
+        AABB box = new AABB(mid, mid).inflate(radiusMetres);
+        Optional<ServerPlayer> attacker = provenance.flatMap(this::onlinePlayer);
+        long now = level.getGameTime();
+        double radiusSq = radiusMetres * radiusMetres;
+        List<BodyHit> found = new ArrayList<>();
+        for (LivingEntity body : level.getEntitiesOfClass(LivingEntity.class, box, candidate -> true)) {
+            if (!struckAtAll(body, Optional.empty(), provenance, attacker)) {
+                continue;
+            }
+            Vec3 at = body.position();
+            if (at.distanceToSqr(mid) > radiusSq) {
+                continue;
+            }
+            int capacity = effect == PersonnelEffect.STUN
+                    ? stuns.capacity(body, now)
+                    : lethalEnergy(body, source(level, attacker, centre, true));
+            found.add(new BodyHit(new BodyInterception.Body(body.getId(), 0.0, Math.min(MAX_CAPACITY,
+                    Math.max(1, capacity))), new WorldPoint(at.x, at.y, at.z)));
+        }
+        found.sort(Comparator.comparingDouble(hit -> {
+            WorldPoint p = hit.point();
+            double dx = p.x() - centre.x();
+            double dy = p.y() - centre.y();
+            double dz = p.z() - centre.z();
+            return dx * dx + dy * dy + dz * dz;
+        }));
+        // Scheduler caps to 16; bound here too so a direct caller cannot flood.
+        int limit = Math.min(found.size(), 16);
+        return List.copyOf(found.subList(0, limit));
+    }
+
+    @Override
     public boolean strike(DimensionKey dimension, long bodyId, int energy, PersonnelEffect effect, WorldPoint from,
             Optional<DamageProvenance> provenance, boolean shipBeam) {
         if (energy <= 0 || bodyId < Integer.MIN_VALUE || bodyId > Integer.MAX_VALUE) {
