@@ -20,6 +20,63 @@ final class DevTransporter {
     private DevTransporter() {
     }
 
+    /** The plan id a refit commits under: one fixed id, far from any build's. */
+    private static final long REFIT_PLAN_ID = Long.MAX_VALUE - 152L;
+
+    /**
+     * {@code transporter <ship> refit <endeavour|strake|bastion> <ox> <oy> <oz>} (ADR-0157, plan section 18.5).
+     *
+     * @param ctx the suite's systems
+     * @param ship the ship
+     * @param verb {@code refit}
+     * @param arguments the class and the blueprint origin's ship-local cell
+     * @return what was placed
+     */
+    static String run(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb, String arguments) {
+        if (!"refit".equalsIgnoreCase(verb)) {
+            throw new DevCommandException("expected 'refit', got '" + verb + "'");
+        }
+        String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
+        if (words.length != 4) {
+            throw new DevCommandException("expected 'refit <endeavour|strake|bastion> <ox> <oy> <oz>'");
+        }
+        dev.voidcraft.bootstrap.scenario.Blueprint blueprint;
+        dev.voidcraft.model.space.BlockCell origin;
+        try {
+            blueprint = dev.voidcraft.bootstrap.scenario.TransporterRefit.blueprintOf(words[0]);
+            origin = new dev.voidcraft.model.space.BlockCell(Integer.parseInt(words[1]), Integer.parseInt(words[2]),
+                    Integer.parseInt(words[3]));
+        } catch (IllegalArgumentException malformed) {
+            throw new DevCommandException(malformed.getMessage());
+        }
+        dev.voidcraft.domain.ship.ShipBlockPort blocks = ctx.shipBlocks();
+        dev.voidcraft.bootstrap.scenario.TransporterRefit.Plan plan = dev.voidcraft.bootstrap.scenario.TransporterRefit
+                .plan(blueprint, origin, cell -> {
+                    var sample = blocks.sample(ship, cell);
+                    if (!sample.isAvailable()) {
+                        throw new DevCommandException("her cell " + cell + " cannot be read; is she loaded?");
+                    }
+                    var type = sample.orElseThrow().type();
+                    return type.equals(dev.voidcraft.model.block.BlockTypeId.AIR) ? java.util.Optional.empty()
+                            : java.util.Optional.of(type);
+                });
+        if (!plan.allowed()) {
+            throw new DevCommandException("refit refused, " + plan.conflicts().size() + " cell(s) hold something else: "
+                    + String.join("; ", plan.conflicts().subList(0, Math.min(8, plan.conflicts().size()))));
+        }
+        if (plan.mutations().isEmpty()) {
+            return "refit: " + ship.ship() + " already carries the " + words[0] + " transporter (" + plan.unchanged()
+                    + " cells as the blueprint names them)";
+        }
+        var committed = blocks.commit(new dev.voidcraft.model.block.BlockMutationPlan(ship,
+                new dev.voidcraft.model.block.PlanId(REFIT_PLAN_ID), plan.mutations()));
+        if (!committed.isAvailable()) {
+            throw new DevCommandException("refit refused, " + committed.fault().orElseThrow().code());
+        }
+        return "refit: placed " + plan.mutations().size() + " blocks of the " + words[0] + " transporter on "
+                + ship.ship() + " (" + plan.unchanged() + " already in place)";
+    }
+
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
         dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));

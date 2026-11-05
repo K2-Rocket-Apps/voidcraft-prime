@@ -139,3 +139,36 @@ What T2 builds, and where the plan's T2 list moved, so nothing on it is silently
   compares the exact part list, so no topic is needed for it to be current; and `PermissionedTransporterInspector`,
   because the only reader is the developer suite, already behind its flag and permission level 4. Each is added when
   a consumer needs it.
+
+## Amendment 3 (2026-11-05, phase T3, [#573](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/573))
+
+What T3 builds, and what it changes from the plan:
+
+- **Built.** `TransportOperations`: one operation an installation, run on the server tick: P3 commands (choose pads,
+  lock, energize, energize self, abort, standby) and demand by state, P6 the stage machine (`TransportSequence`), the
+  capacitor filled by what P5 served, and the passenger checked against the source pad every tick, P7 the
+  re-validation and `RelocationPlan`, P8 the move with its commit marker set before the adapter is called. The
+  `Intent` is appended when the operation is energized; it commits only once the journal says it is durable
+  (ADR-0153). `FileTransportJournal`, `TransportRecovery` (it never moves anyone), the dev-only
+  `voidcraft.transporter.faultPause`, `FabricTransportActor`, `FabricTransportPassengers`, the Transporter
+  Operations console (role `voidcraft:transporter`, domain `TRANSPORTER`, exclusive) with its view channel
+  `voidcraft:transporter_view` and HoloChrome screen, `/voidcraftdev transporter <ship> refit`, and the three factory
+  fit-outs (ADR-0157). Every fault the console can show has its words.
+- **One passenger an operation in T3.** Two players on the source pad is `PAD_OBSTRUCTED`; groups are T4.
+- **Four fault codes are appended:** `NO_PASSENGER`, `NO_TARGET`, `OPERATION_IN_PROGRESS` and `STANDBY`.
+- **Duplicate packets** are refused by the station bus, which requires a strictly increasing sequence per session;
+  there is no separate 64-nonce cache. An ENERGIZE while an operation runs is `OPERATION_IN_PROGRESS`.
+- **The self-energize operator** is matched by `ActorKey` against whoever stands on the source pad when the countdown
+  ends, because the session carries the actor's key, not the player's UUID.
+- **A console operates the nearest core within that core's binding radius**, as a pad binds; with none in reach it
+  shows `CORE_OFFLINE` and its keys do nothing. The FROM PAD and TO PAD keys step through the installation's pads in
+  service.
+- **The Strake's pattern buffer is at `(6, 2, 10)`, not `(6, 2, 11)`:** no hidden structure touches `(6, 2, 11)`, so
+  her conduit router could not feed it.
+- **The refit takes the blueprint origin as arguments**, because a ship built earlier does not record it, and it
+  builds only over air or plain structure, refusing the whole plan otherwise (`TransporterRefit`).
+- **Not yet done, and not claimed:** the live runs of plan T3 item 8 (`scripts/transporter-same-ship-smoke.sh`,
+  `scripts/transporter-crash-recovery-smoke.sh`, `verification/transporter-fitout/capture.sh`) and the
+  `inspect inventory` command the crash judge would use. The in-process proofs are
+  `TransporterSameShipIntegrationTest`, `TransportRecoveryTest` (a stop at every fault point), `FileTransportJournalTest`
+  and `TransporterFitOutTest`. The live runs are recorded as outstanding in the guide.

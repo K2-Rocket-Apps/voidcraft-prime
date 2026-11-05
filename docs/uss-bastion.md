@@ -12,7 +12,7 @@ the sandbox picker and `ShipSpawnService` as `bastion`.
 Fitted (all verified live by `SpawnBastionCapitalTest`): 196 weapon mounts (4 spinal, 24 beam, 96 phaser, 24 heavy
 tubes, 48 PD); 48 capital magazines (2 per tube, 288 rounds); 48 shield emitters F12/A8/P8/S8/D6/V6; 24 hull-field
 emitters; 8 cloaks; 6 tractors; 32 reactors; 192 mains, 136 lift engines, 256 manoeuvring thrusters; 2 escape-pod
-bays; a reserved, walled transporter room; 51 consoles; 203,543 blocks.
+bays; a walled transporter room with a four-pad CAPITAL transporter (ADR-0157); 51 consoles and its Transporter Operations console; 203,543 blocks.
 
 ## Blockers resolved from the code
 
@@ -33,3 +33,14 @@ bays; a reserved, walled transporter room; 51 consoles; 203,543 blocks.
 
 Single power network; airlocks on deck 4 with no ground ramp; pod bays are placed but not registered with
 `HangarService`; no command chair or canopy; 6 tractors (the tables list 6, an earlier draft said 7).
+
+## Transporter room (ADR-0157)
+
+The D4 transporter room (`TRANSPORTER_ROOM`, `x = -5..5, y = 15..18, z = -30..-20`) carries her transporter: four pads
+in the floor at `(3|5, 14, -28|-26)`, an emitter four cells over each at `y = 18`, the Transporter Operations console at
+`(4, 15, -21)` facing aft with its operator at `(4, 15, -20)`, a CAPITAL core at `(-5, 15, -28)` and two CAPITAL pattern
+buffers at `(-5, 15, -26)` and `(-5, 15, -24)` against the starboard wall, and twelve accent light strips along the
+walls. `transporterRoom()` now keeps only the through-corridor's lane (`x = -2..1, y = 15..17`) and both doorways
+clear for people; `transporterFitOut()` places the transporter and then marks every air cell left in the room, and its
+floor and deckhead lights, as walkway, so `BastionPower` routes the core's, buffers' and console's feeds under the floor
+and never through the room. The holographic projector table of the plan (B13) arrives with the hologram in T6.

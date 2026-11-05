@@ -374,6 +374,11 @@ final class CascadeCombat {
                 harness.world.directory(), harness.world.blocks(), harness.registry, hullShells, harness.allocation,
                 harness.helm, harness.shields, harness.shieldPower, harness.propulsion, harness.atmosphere))
                 .forEach(bus::register);
+        // ADR-0152: the transporter console's five kinds, over the harness's transport operations (this hull has no
+        // transporter, so every one is refused as it would be live).
+        dev.voidcraft.domain.station.TransporterCommandHandler.all(dev.voidcraft.bootstrap.transporter.HarnessTransporters
+                .of(harness.registry, harness.allocation, harness.world.state(), harness.world.blocks()))
+                .forEach(bus::register);
         dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
                 dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();

@@ -7,12 +7,12 @@ saucer/nacelle copy. Record: [ADR-0122](decisions/0122-uss-strake-redesign.md).
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **10,786** (`StrakeHullTest`; 10,782 before the Lumen computer fit-out, 10,784 before the Automation Console, 10,785 before the Defense Console) |
+| Blocks | **10,791** (`StrakeHullTest`; 10,782 before the Lumen computer fit-out, 10,784 before the Automation Console, 10,785 before the Defense Console, 10,786 before the transporter fit-out) |
 | Class | STANDARD systems (Issue #271): no capital block, no light combat fit |
 | Shape | Spear bow, swept delta wings ending in blade nacelles, sculpted white command blister, dorsal fin |
 | Extent (ship-local) | x -20..20, y 0..14, z -47..52 (about 99 m long, 41 m across the nacelles) |
-| Mass (block-weighed, 1,000 kg a block) | 10,786 t (10,786,000 kg) |
-| Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft); with the viewscreen console and the Computer Station, 10 bridge and engineering consoles in all |
+| Mass (block-weighed, 1,000 kg a block) | 10,791 t (10,791,000 kg) |
+| Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft); with the viewscreen console and the Computer Station, 10 bridge and engineering consoles in all; and the Transporter Operations console in the main hall |
 
 ## What she looks like
 
@@ -53,6 +53,15 @@ name, **STRAKE**, painted along both wings. Corridor lamps and the nacelle "warp
   needed one, and that run bypassed the breaker); and the Computer Station on the bridge. One core is the whole
   computer: losing it silences Lumen and leaves every console working by hand.
 - **Airlock**: starboard housing at z = 17..19 with a pressure door at each end.
+
+## Transporter (ADR-0157)
+
+Two pads set into the main hall's deck at `(5, 1, 8)` and `(5, 1, 10)`, each with an emitter six cells above it at
+`y = 7`; the Transporter Operations console at `(3, 2, 9)` facing starboard, its operator at `(2, 2, 9)`; a STANDARD
+core at `(6, 2, 9)` and a STANDARD pattern buffer at `(6, 2, 10)` against the port wall, both fed by the hidden-conduit
+router (`StrakePower`). The plan placed the buffer at `(6, 2, 11)`; no hidden structure touches that cell, so the router
+could not reach it, and it stands one cell forward, beside the core. Pad to pad works on her from T3; see
+[`transporters.md`](transporters.md).
 
 ## Power: how it is made, and what proves it
 
@@ -103,7 +112,7 @@ See `docs/decisions/0122-uss-strake-redesign.md` and the pull request's report f
   (`reactors_one_room`, `life_support_one_room`) therefore fail, as they do for the Endeavour. Splitting them with
   automatic blast doors needs the scripted Damage Control step the Cosco's sandbox runs.
 - She is a heavy hull: 8 main engines give her about 1.9 m/s^2 forward, her turns are slow (STANDARD 250 kN thrusters
-  on a 10,786,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
+  on a 10,791,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
 
 ## Real-client evidence and the large-hull rendering fix
 

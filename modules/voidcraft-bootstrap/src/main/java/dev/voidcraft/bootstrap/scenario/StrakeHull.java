@@ -229,10 +229,28 @@ public final class StrakeHull {
             new CameraMount(new BlockCell(0, 0, 6), BlockFacing.DOWN));
 
     /**
-     * Console count announced after build (bridge + aft engineering): ten before the Lumen computer fit-out added
-     * the Computer Station (ADR-0136 D3), eleven since.
+     * Her two-pad transporter (ADR-0157, plan section 18.2), on the main hall's port side between the ribs at
+     * {@code z = 6} and {@code z = 12}: two pads set into the deck, an emitter hung six cells over each, the console
+     * facing starboard with its operator at {@code (2, 2, 9)}, and a STANDARD core and pattern buffer against the port
+     * wall that the hidden-conduit router feeds.
      */
-    public static final int CONSOLES = 11;
+    public static final List<BlockCell> TRANSPORTER_PADS = List.of(new BlockCell(5, 1, 8), new BlockCell(5, 1, 10));
+    /** The emitter over each pad, in the same order. */
+    public static final List<BlockCell> TRANSPORTER_EMITTERS =
+            List.of(new BlockCell(5, 7, 8), new BlockCell(5, 7, 10));
+    /** Her Transporter Operations console, facing WEST. */
+    public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(3, 2, 9);
+    /** Her STANDARD transporter core, facing WEST. */
+    public static final BlockCell TRANSPORTER_CORE = new BlockCell(6, 2, 9);
+    /** Her STANDARD pattern buffer, facing WEST. */
+    public static final BlockCell PATTERN_BUFFER = new BlockCell(6, 2, 10);
+
+    /**
+     * Console count announced after build (bridge + aft engineering): ten before the Lumen computer fit-out added
+     * the Computer Station (ADR-0136 D3), eleven until the transporter fit-out added its console (ADR-0157), twelve
+     * since.
+     */
+    public static final int CONSOLES = 12;
 
     private StrakeHull() {
     }
@@ -356,6 +374,7 @@ public final class StrakeHull {
         build.bridge();
         build.engineering();
         build.equipment();
+        build.transporter();
         build.power();
         build.dress();
         build.verify();
@@ -540,6 +559,19 @@ public final class StrakeHull {
             return cell.x() > 0 ? BlockFacing.EAST : BlockFacing.WEST;
         }
 
+        /** Plan section 18.2: the transporter, after the other equipment and before power is routed to it. */
+        void transporter() {
+            for (BlockCell pad : TRANSPORTER_PADS) {
+                place(pad, dev.voidcraft.domain.transporter.TransporterTypes.PAD_BLOCK);
+            }
+            for (BlockCell emitter : TRANSPORTER_EMITTERS) {
+                place(emitter, dev.voidcraft.domain.transporter.TransporterTypes.EMITTER_BLOCK, BlockFacing.DOWN);
+            }
+            place(TRANSPORTER_CONSOLE, ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.WEST);
+            place(TRANSPORTER_CORE, dev.voidcraft.domain.transporter.TransporterTypes.CORE_BLOCK, BlockFacing.WEST);
+            place(PATTERN_BUFFER, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_BLOCK, BlockFacing.WEST);
+        }
+
         /** The bus, the lock's feeds, and then conduit to every load that is still dark. */
         void power() {
             for (int z = AFT_WALL + 2; z <= SCREEN_Z - 1; z++) {
@@ -587,6 +619,8 @@ public final class StrakeHull {
             loads.addAll(OUTER_DOOR);
             loads.addAll(INNER_DOOR);
             loads.add(AIRLOCK_CONTROLLER);
+            loads.add(TRANSPORTER_CORE);
+            loads.add(PATTERN_BUFFER);
             wiring.feed(loads);
         }
 
@@ -769,7 +803,7 @@ public final class StrakeHull {
                 List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING, StationRoles.SCIENCE,
                         StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
-                        StationRoles.DEFENSE),
+                        StationRoles.DEFENSE, StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, WARP_CORE.size(),
                 PowerTypes.STORAGE, STORAGE.size(),
                 PowerTypes.BREAKER, 1,
@@ -792,7 +826,11 @@ public final class StrakeHull {
                 GravityGeneratorTypes.GENERATOR, GRAVITY_GENERATORS.size(),
                 ComputerCoreTypes.CORE, 1,
                 HullFieldTypes.EMITTER, HULL_FIELD_EMITTERS.size(),
-                CloakingDeviceTypes.DEVICE, CLOAKING_DEVICES.size());
+                CloakingDeviceTypes.DEVICE, CLOAKING_DEVICES.size(),
+                dev.voidcraft.domain.transporter.TransporterTypes.CORE, 1,
+                dev.voidcraft.domain.transporter.TransporterTypes.PAD, TRANSPORTER_PADS.size(),
+                dev.voidcraft.domain.transporter.TransporterTypes.EMITTER, TRANSPORTER_EMITTERS.size(),
+                dev.voidcraft.domain.transporter.TransporterTypes.PATTERN_BUFFER, 1);
     }
 
     /** A hull camera site. */

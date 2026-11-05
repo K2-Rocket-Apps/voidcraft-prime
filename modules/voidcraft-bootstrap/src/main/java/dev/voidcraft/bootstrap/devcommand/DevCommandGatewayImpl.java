@@ -422,6 +422,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevTransporter.run(ctx, ship, verb, arguments));
+    }
+
+    @Override
     public String engage(ShipHandle ship, ActorKey actor, String mode, String rules) {
         return translating(() -> {
             boolean on;

@@ -105,6 +105,7 @@ public final class DevCommands {
                 .then(engageCommands())
                 .then(automationCommands())
                 .then(defenseCommands())
+                .then(transporterCommands())
                 .then(crewCommands())
                 .then(statusCommands())
                 .then(doorCommands())
@@ -555,6 +556,27 @@ public final class DevCommands {
                                 .suggest("stealth").suggest("strike").suggest("fields").buildFuture())
                         .then(argumentsArg);
         return Commands.literal("defense").then(shipArgument("ship", verbArg));
+    }
+
+    /**
+     * {@code transporter <ship> refit <class> <ox> <oy> <oz>} (ADR-0157): the non-destructive transporter refit of a
+     * ship built before her class's fit-out.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> transporterCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.transporter(handle, actorFor(ctx),
+                                    StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("refit").buildFuture())
+                        .then(argumentsArg);
+        return Commands.literal("transporter").then(shipArgument("ship", verbArg));
     }
 
     /**

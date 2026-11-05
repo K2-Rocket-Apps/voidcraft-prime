@@ -1019,6 +1019,23 @@ idle watts; a core with no conduit to a supply, an inoperative or destroyed core
 (T3 adds operations), so heat only falls. The blocks show the same state: a block whose installation is IDLE glows,
 a DEGRADED one shows its red fault glow, and anything else is dark.
 
+### Refitting an older ship (`transporter <ship> refit`)
+
+```
+/voidcraftdev transporter <ship> refit <endeavour|strake|bastion> <ox> <oy> <oz>
+```
+
+fits a ship built before ADR-0157 with her class's transporter, where `<ox> <oy> <oz>` is the ship-local cell her
+blueprint's origin is at. It places each transporter block, the console and each conduit cell of the class's current
+blueprint only where she has air or plain structure (deck, plating, armour, wall panel, a light), and refuses the whole
+refit, naming up to eight cells, when any of them holds anything else. A ship that already carries it is told so and
+left alone. `inspect transporter` then shows the installation; the `operation core` line under it shows the stage, the
+chosen pads, the lock, the capacitor, the passengers, the cooldown and the last fault.
+
+`-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
+(with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches
+that point, so a crash-recovery run can kill the server there (plan section 19.6).
+
 ## Crew work (`crew`, `inspect crew`)
 
 ADR-0112's shared crew framework is how crew without a player behind them are given work. Today that means the

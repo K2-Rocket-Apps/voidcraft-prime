@@ -1,0 +1,74 @@
+package dev.voidcraft.bootstrap.transporter;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.transporter.TransportJournalPort;
+import dev.voidcraft.domain.transporter.TransportOperations;
+import dev.voidcraft.domain.transporter.TransportPassengerPort;
+import dev.voidcraft.domain.transporter.TransporterSystem;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.transporter.TransportJournalEntry;
+import dev.voidcraft.model.transporter.TransportOperationId;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Transport operations for an in-process rig with no players (ADR-0152): powered and steppable as production's are,
+ * with a passenger port that names nobody, an actor port that refuses, and an in-memory journal that is durable at
+ * once. Nothing is ever moved through it.
+ */
+public final class HarnessTransporters {
+
+    private HarnessTransporters() {
+    }
+
+    /**
+     * @param registry the component registry
+     * @param allocation the power allocator
+     * @param state ship frames
+     * @param blocks ship blocks
+     * @return the operations
+     */
+    public static TransportOperations of(ComponentRegistry registry, PowerAllocationSystem allocation,
+            ShipStatePort state, ShipBlockPort blocks) {
+        Set<TransportOperationId> durable = new HashSet<>();
+        return new TransportOperations(
+                new TransporterSystem(registry, TransporterSystem.PowerPort.ofAllocation(allocation)),
+                new TransportOperations.Ports(state, blocks, new TransportPassengerPort() {
+                    @Override
+                    public List<Passenger> standingOn(ShipHandle ship, BlockCell pad) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public Optional<Passenger> find(UUID actor, ShipHandle ship) {
+                        return Optional.empty();
+                    }
+                }, move -> {
+                    throw new IllegalStateException("this rig has no players to move");
+                }, new TransportJournalPort() {
+                    @Override
+                    public void append(TransportJournalEntry entry) {
+                        if (entry instanceof TransportJournalEntry.Intent intent) {
+                            durable.add(intent.operation());
+                        }
+                    }
+
+                    @Override
+                    public boolean durable(TransportOperationId operation) {
+                        return durable.contains(operation);
+                    }
+
+                    @Override
+                    public long serverEpoch() {
+                        return 1;
+                    }
+                }));
+    }
+}

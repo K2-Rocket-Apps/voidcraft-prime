@@ -11,7 +11,7 @@ merged; each section says which phase that is. The design is the
 | T0 | #570 | ADRs, decisions, threat model, this guide | this change |
 | T1 | #571 | Pure model and math | in review |
 | T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
-| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, Engineering readout, fit-outs of the Endeavour, Strake and Bastion | not started |
+| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups | not started |
 | T5 | #575 | Cinematic animation and sound (M1) | not started |
 | T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
@@ -33,6 +33,25 @@ A core binds every pad, emitter and buffer within 8 / 12 / 16 blocks (by class) 
 core is intact and served its idle watts the installation is IDLE and its blocks glow; a damaged part shows a red fault
 glow; anything unbound, unpowered or broken is dark. `/voidcraftdev inspect transporter <ship>` lists each
 installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3.
+
+## Beaming pad to pad (T3)
+
+Stand on a pad. At the **Transporter Operations console** near the core (`voidcraft:transporter_console`), press
+**FROM PAD** and **TO PAD** to choose where you leave from and arrive, **LOCK**, then **ENERGIZE**. The capacitor charges
+from the ship's power while the lock holds; when it is full the 3-second sequence runs and you arrive on the other pad
+at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto the source pad. **ABORT** works until the moment
+of transport. **STANDBY** switches the installation off. One person a pad, and one transport at a time; a sequence that
+began, even if aborted, heats the core and starts its cooldown.
+
+Every refusal is named on the console: nobody on the pad (`NO_PASSENGER`), two on it (`PAD_OBSTRUCTED`), someone or
+something on the destination (`DESTINATION_OCCUPIED`, `DESTINATION_UNSAFE`), power cut mid-sequence
+(`POWER_INTERRUPTED`), the passenger stepping off (`ACTOR_INTERRUPTED`), the core still cooling (`COOLING_DOWN`), and
+so on. Every transport is written to a journal under `<world>/voidcraft/transporter/journal/` before it may happen; a
+crash never moves anyone again on reboot.
+
+The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
+her D4 transporter room) are built with one. A ship built earlier can be fitted with
+`/voidcraftdev transporter <ship> refit <class> <ox> <oy> <oz>` ([`dev-commands.md`](dev-commands.md)).
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 
