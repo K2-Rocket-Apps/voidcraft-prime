@@ -380,7 +380,7 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 41 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
+domain truth type. 42 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
