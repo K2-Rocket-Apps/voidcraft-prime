@@ -77,7 +77,7 @@ equipment follows: the **transport inhibitor**, **transport beacon**, **personal
 (`IDLE → TARGETING → LOCKING → ENERGIZING → DEMATERIALIZING → COMMIT → MATERIALIZING → COOLDOWN`). It runs inside
 Voidcraft's existing tick phases: P3 admits station commands and declares power demand, P6 advances charge,
 heat and lock, P7 makes the final checks and produces an immutable relocation plan, and P8 relocates each
-passenger exactly once. Destinations are always **server-issued typed references** (a pad, a landing marker, a
+passenger at most once (never duplicated). Destinations are always **server-issued typed references** (a pad, a landing marker, a
 beacon, later a surface site), never client coordinates. A destination aboard a Valkyrien Skies hull is stored
 in **ship-local coordinates** and resolved through that ship's live `ShipFrame` at the commit tick, which is the
 pattern the turbolift already uses (ADR-0075, `TurboliftGateway`). A durable journal entry is written, off the
@@ -104,7 +104,7 @@ markers. Everything else (sensors and life signs, boarding, inhibitors, involunt
 Lumen, space deployment) follows in phases T9–T16. Planetary transport (T17) is **blocked** on open issues
 #39, #40 and #41, because no playable planet surface exists.
 
-**Decisions the owner must make before T0 closes** are listed in section 26 (twenty-two of them, each with a
+**Decisions the owner must make before T0 closes** are listed in section 26 (twenty-three of them, each with a
 recommendation). The largest are: how much of an enemy ship's exterior and interior a transporter scan may
 disclose (D-03, D-04, D-05), whether a friendly "transport window" is a real per-region shield state (D-07),
 the involuntary-transport rules (D-11 to D-13), and the journal's recovery policy (D-16).
@@ -143,7 +143,7 @@ transporter ADRs take **the next free numbers when T0 is written**, referred to 
 | Placeholder | Subject |
 |---|---|
 | ADR-T1 | Transporter architecture: components, state machine, tick phases, typed targets, timing profiles |
-| ADR-T2 | Transport journal, recovery policy and exactly-once relocation proof |
+| ADR-T2 | Transport journal, recovery policy and the at-most-once, never-duplicated relocation proof |
 | ADR-T3 | Transporter hologram: disclosure tiers, appearance shell, rendering pipeline, compatibility |
 | ADR-T4 | Personnel sensing: `CREW_COUNT`/`INTERNAL_LAYOUT` contributors, life signs, pattern locks (amends ADR-0031's contributor list and ADR-0148 D9's single purpose of `ShipOccupancy`) |
 | ADR-T5 | Shield transport windows, inhibitors, scramblers, boarding and involuntary transport (amends ADR-0123's match rules) |
@@ -159,10 +159,24 @@ transporter ADRs take **the next free numbers when T0 is written**, referred to 
 | Hologram of an enemy | Physically shaded, recognizable geometry | Exterior proxy only; never exact block mesh unless legitimately disclosed | Physical mode for a hostile contact draws only a server-sent *appearance shell* at the resolution its scan tier earned (D-03). Own and allied ships draw at full fidelity |
 | Hostile destination | Known, safe landing location; shields must allow | Scanner-qualified safe interior markers, inhibitors protect | Same; marker sources enumerated in section 11.2 |
 | Friendly shield window | Real shield state change, authorized by that ship | Same (recommended) | Same; new per-region command (section 12.3) |
-| Planets | Blocked on #39/#41 if no surface | Same | Blocked phase T17 with `SurfaceTargetResolver` interface only |
+| Planets | Blocked on #39/#41 if no surface | Same | Blocked phase T17; no planetary interface or target type is added before it |
 | Tiers and ranges | Not specified | 256 / 1,024 / 4,096 blocks; 1 / 2 / 4 pads | Adopted as PROPOSED tuning for LIGHT / STANDARD / CAPITAL cores |
 | Lock quality | Not specified | Product of five factors; 0.75 / 0.60 thresholds | Adopted as PROPOSED (section 10.5), with the double-counting caveat |
 | Delivery units | Phases with 10 attributes each | PR A–H | Section 21's T0–T18 phases; the report's PR A–H map onto them (section 21.1) |
+
+### 2.4 Affiliation: what "side", "friendly", "allied" and "crew" mean
+
+Every check in this plan that says *side*, *friendly*, *allied* or *crew* asks one domain function,
+`TransportAffiliation`, built only from facts that exist today:
+
+| Situation | A player or ship is friendly to ship S when | Source |
+|---|---|---|
+| S is in a LIVE match | They are on S's match side | `MatchSides` / `MatchSideRegistry` (ADR-0123) |
+| S is not in a match and a damage claim names S | They are S's claim owner or one of its allies (players by UUID; another ship is friendly when its own claim owner is S's owner or ally) | `voidcraft/damage-claims.txt` (`docs/damage-protection.md`) |
+| S is not in a match and no claim names S | Under `-Dvoidcraft.damage.unclaimed=open` (the default) everyone is friendly to S (the co-op sandbox case); under `protected` nobody is, and only server operators may transport to or from S | ADR-0067 D6 |
+
+*Crew* of S means friendly to S. Persistent ship ownership (issue #382) does not exist yet; when it lands it
+replaces the claim rows of this table through an ADR, not by changing call sites.
 
 ---
 
@@ -325,10 +339,10 @@ stateDiagram-v2
   LOCKED --> LOCKING: quality drops (DEGRADED)
   LOCKING --> CANCELLED: lock broken / timeout / abort
   LOCKED --> ENERGIZING: transporter.energize (+ reservations + journal intent queued)
-  ENERGIZING --> DEMATERIALIZING: capacitor full, journal intent durable
+  ENERGIZING --> DEMATERIALIZING: tick 16
   ENERGIZING --> CANCELLED: power/heat/lock/actor/target fault
   DEMATERIALIZING --> COMMIT: commit tick, P7 checks pass
-  DEMATERIALIZING --> CANCELLED: P7 check fails
+  DEMATERIALIZING --> CANCELLED: P7 check fails, or no journal ack by tick 28
   COMMIT --> MATERIALIZING: P8 relocated each actor once
   MATERIALIZING --> COOLDOWN
   CANCELLED --> COOLDOWN
@@ -343,16 +357,22 @@ stateDiagram-v2
 
 All numbers are PROPOSED and live in `TransportTimingProfile`, versioned and data-driven.
 
-**`STANDARD` (all voluntary transports):** 60 ticks from the accepted energize, commit at tick 32.
+**`STANDARD` (all voluntary transports): the canonical tick table.** 60 ticks from the accepted energize, commit
+at tick 32. Section 14.2's animation uses exactly these boundaries.
 
 | Ticks | Stage | Server gates |
 |---|---|---|
-| 0–11 | `ENERGIZING` / precharge | The capacitor was pre-charged while `LOCKED` (ENERGIZE is offered only once it holds the operation's energy, section 13.1); it now discharges along the sequence. Abort if the core's served watts fall below its idle floor for 10 consecutive ticks |
-| 12–21 | `ENERGIZING` / energy field | Journal intent must be durable by tick 30 |
-| 22–31 | `DEMATERIALIZING` | Actor must stay within 0.5 m of the pad centre (or the beacon fix); taking damage does **not** abort by default (D-15) |
+| (before 0) | `LOCKED`, pre-charge | The capacitor charges from served watts; ENERGIZE is offered only once it holds the operation's energy (section 13.1) |
+| 0–5 | `ENERGIZING` / precharge | Journal `INTENT` handed to the writer at tick 0; the capacitor discharges along the sequence |
+| 6–15 | `ENERGIZING` / energy field | — |
+| 16–31 | `DEMATERIALIZING` | Passenger rules of 4.5a apply. The journal acknowledgement must arrive by tick 28, otherwise the operation aborts before commit (`JOURNAL_NOT_DURABLE`) |
 | 32 | `COMMIT` | P7 checks, P8 relocation. **1.6 s** after energize |
-| 33–49 | `MATERIALIZING` | Destination effects; the passenger can move from tick 40 (proposed control lock 8 ticks) |
+| 33–49 | `MATERIALIZING` | Destination effects; passenger rules of 4.5a; control returns at tick 40 |
 | 50–59 | `COMPLETE` | Pads fade; operation enters `COOLDOWN` |
+
+**One power rule for the whole sequence (ticks 0–31):** the core must be served at least its idle watts (the
+transport's energy comes from the already-full capacitor). Served below idle for 10 consecutive ticks →
+`POWER_INTERRUPTED`, a pre-commit abort; the capacitor's energy is spent either way.
 
 **`INVOLUNTARY` (section 11.4):** the target is warned at tick W (on their HUD, in audio and with a visible
 shimmer). Commit is at **W + `warningTicks`**, where `warningTicks` defaults to **64 (3.2 s)** and the loader
@@ -363,7 +383,34 @@ an involuntary operation, because the two are different `TransportOperationKind`
 creation.
 
 **`EMERGENCY` (recall):** same 60 ticks, but energize may start before full lock quality is reached if the
-recall policy allows it (D-09), at a power premium; never shorter than `STANDARD`.
+recall policy allows it (D-14), at a power premium; never shorter than `STANDARD`.
+
+### 4.5a Who may be a passenger, and what a passenger may do
+
+**Eligibility (checked at ENERGIZE and again in P7).** A `VOLUNTARY` or `EMERGENCY_RECALL` operation may move only:
+
+1. the operator who pressed ENERGIZE SELF;
+2. a player standing on a selected pad who **confirmed** (a consent prompt on their screen, "BEAM TO <target>? YES /
+   NO", answered within 10 s; the confirmation is bound to the operation id); or
+3. a crew member of the source ship (section 2.4) who enabled *standing consent* on their communicator or in their
+   settings for that ship; or
+4. a paired communicator holder under the consent rules of section 9.2.
+
+Anyone else standing on a selected pad (an enemy boarder, a bystander without consent) is **excluded** from the
+operation and their pad slot is dropped; if the operator tries to include them, the request is refused as
+`INVOLUNTARY_DISABLED` (or becomes an `INVOLUNTARY` operation only through its own command, section 11.4). A
+voluntary 1.6 s commit therefore never moves a non-consenting player. Test: `PassengerEligibilityTest` (T3).
+
+**What a passenger may do (all profiles; INVOLUNTARY uses its own stage lengths):**
+
+| Ticks | Where | Movement | Attack, use items, open containers | Damage |
+|---|---|---|---|---|
+| 0–31 | Source | May look around; moving more than 0.5 m from the slot aborts for that passenger (`ACTOR_INTERRUPTED`) | Refused | Applies normally (no invulnerability); death aborts for that passenger |
+| 32 | — | Relocated (P8) | — | — |
+| 33–39 | Destination | None (the client is held in place) | Refused | Applies normally; the passenger is visible as a materializing silhouette from tick 33, so a defender can see and engage them |
+| 40– | Destination | Normal | Normal | Normal |
+
+Test: `PassengerRulesTest` (T3), and the live smokes check that an attack pressed during ticks 33–39 does nothing.
 
 ### 4.6 Data model (records, all immutable)
 
@@ -371,6 +418,7 @@ recall policy allows it (D-09), at a power premium; never shorter than `STANDARD
 // dev.voidcraft.model.transporter (illustrative shapes, final names fixed in ADR-T1)
 record TransportOperationId(UUID id, long serverEpoch) { }
 enum TransportOperationKind { VOLUNTARY, EMERGENCY_RECALL, INVOLUNTARY }
+// The full hierarchy after every phase; each subtype is added by the phase that consumes it (T1 adds PadTarget).
 sealed interface TransportTarget permits PadTarget, LandingMarkerTarget, BeaconTarget, CommunicatorTarget,
         SpaceDeploymentTarget, WorldSiteTarget, SurfaceTarget { }
 record PadTarget(ShipKey ship, ComponentKey pad, long installationRevision) implements TransportTarget { }
@@ -408,12 +456,12 @@ known ids, list caps, stale epochs refused). Client→server payloads carry **to
 
 | Channel | Dir | Payload (bounded) | When |
 |---|---|---|---|
-| `voidcraft:transporter_request` | C→S | `sessionId`, `kind` (SELECT_TARGET, SCAN, LOCK, ENERGIZE, ABORT, SET_MODE, REQUEST_WINDOW), `targetToken` (long), `nonce` (int, idempotency), `passengerSelection` (≤ pad count) | Console input; becomes a station command envelope in P3 |
+| `voidcraft:transporter_request` | C→S | `sessionId`, `kind` (SELECT_TARGET, SCAN, LOCK, ENERGIZE, ENERGIZE_SELF, ABORT, SET_MODE, SET_ENABLED, REQUEST_WINDOW, SET_INHIBITOR, RECALL_CREW, PAIR_COMMUNICATOR, REVOKE_COMMUNICATOR, BRIG_RELEASE, INVOLUNTARY_ENERGIZE, CONFIRM_PASSENGER; each kind exists from the phase that delivers it), `targetToken` (long), `nonce` (int, idempotency), `passengerSelection` (≤ pad count) | Console input; becomes a station command envelope in P3 |
 | `voidcraft:transporter_view` | S→C | Session view: installation status (power served/requested, capacitor, heat band, pads free/occupied/damaged), target list (contact tokens, pad tokens, marker tokens with colour + label), lock quality band and its named limiting factor, shield-path verdict per crossed region (own ship exact; target only as disclosed), fault | Change-only, ≤ 4 Hz per session, ≤ 8 KiB per message (proposed) |
-| `voidcraft:transporter_cycle` | S→C | `opId`, `stage`, `startTick`, `commitTick`, source anchor (ship key + ship-local point), destination anchor (only to observers entitled to see it), passenger entity ids, `kind`, style flags (emergency, involuntary, interference) | Stage changes only; to players within presentation range of either end (section 14.6) |
+| `voidcraft:transporter_cycle` | S→C | `opId`, `stage`, `startTick`, `commitTick`, source anchor (ship key + ship-local point), destination anchor (only to observers entitled to see it), passenger entity ids, `kind`, style flags (emergency, involuntary, interference) | Stage changes only; to players within presentation range of either end (section 14.5) |
 | `voidcraft:hull_appearance` | S→C | Appearance shell chunks (section 6.6) | Once per (ship, revision, tier) per observer, rate-limited |
 | `voidcraft:transporter_alert` | S→C | Intruder / incoming-signature alerts to a defending crew that legitimately detected them | On detection |
-| `voidcraft:transport_communicator` | C→S | `communicatorSlot`, `nonce`, `kind` (RECALL, CANCEL, CONSENT_ACCEPT, CONSENT_DENY) | Item use |
+| `voidcraft:transport_communicator` | C→S | `communicatorSlot`, `nonce`, `kind` (RECALL, DISTRESS, CANCEL, CONSENT_ACCEPT, CONSENT_DENY, SET_STANDING_CONSENT, SET_EMERGENCY_CONSENT) | Item use |
 
 Rate limits (PROPOSED): 10 transporter requests per second per player, 1 operation creation per installation
 per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_LIMITED`, logged once per window.
@@ -424,6 +472,9 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
 
 ### 5.1 Rules common to every transporter block
 
+- **Registered in its logic phase.** The core, pad, emitter, pattern buffer, console and projector table are
+  registered in T2; the beacon and the communicator in T9; the inhibitor and the scrambler in T11; the brig receiver
+  in T12. Nothing is registered before the phase that makes it work, so no block or item ever exists as decoration.
 - **Real components.** Each block below is discovered by `TransporterDiscoveryRules.registerInto(catalog)` (the
   `HullFieldDiscoveryRules` pattern), becomes a `ComponentRecord` with a grade, fresh health and an operating
   state (OPERATIONAL / DEGRADED / INOPERATIVE), and invalidates `POWER_TOPOLOGY` and `COMPONENT_INDEX` (plus a new
@@ -489,7 +540,8 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
 | Aspect | Specification |
 |---|---|
 | Component | `voidcraft:transporter/emitter`; one grade |
-| Role | Focuses the field over one pad. A pad with an intact emitter directly above it (within 4 cells, same column) gets the emitter factor 1.0; without one 0.85; LIGHT cores require none, STANDARD and CAPITAL cores require one per pad they use (`EMITTER_DAMAGED` otherwise) |
+| Role | Focuses the field over one pad. A pad whose emitter is the first block above its standing cells in the same column, no more than 6 cells above the
+   pad, gets the emitter factor 1.0; without one 0.85; LIGHT cores require none, STANDARD and CAPITAL cores require one per pad they use (`EMITTER_DAMAGED` otherwise) |
 | Model | Ceiling-hung: a top-mounted plate with a ring of eight focusing vanes around a dome lens; collision only the top 6 px of the cell, so it hangs in the topmost interior cell without stealing headroom |
 | States | OFFLINE dark vanes; IDLE dim lens; CHARGING vanes glow and rotate (BER); OPERATING bright downward cone (beam is drawn by `TransportEffects`); DAMAGED one vane sparks |
 | Power | Bound optic, like the pad |
@@ -564,7 +616,7 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
 | Crafting | Recipe in `data/voidcraft/recipes/transport_communicator.json` |
 | Tests | Pairing, revocation, forged data, depleted cell, wrong side |
 
-### 5.11 Personal scrambler: `voidcraft:personal_scrambler` (item, worn in the off-hand or a belt slot via the chest armour slot rule D-22)
+### 5.11 Personal scrambler: `voidcraft:personal_scrambler` (item, held in the off-hand, D-22)
 
 | Aspect | Specification |
 |---|---|
@@ -583,6 +635,28 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
 | Release | The field holds for the configured detention time (PROPOSED 60 s, D-13), drops when the receiver loses power or is destroyed, and can be released from the Transporter or Security console |
 | Power | Conduit-fed: 50 W idle, 300 W while holding (PROPOSED) |
 | Tests | Field ownership, release on power loss, detention timer, cannot be targeted for voluntary arrivals by another side |
+| Model | A 1×1 floor pad with a raised hexagonal frame and four corner posts; between the posts, the `voidcraft:brig_field` cage: a 1×1×2 non-solid-looking but full-collision field block drawn as translucent amber hexagon panels with a slow shimmer (its own Blockbench model, emissive texture, no item form) |
+| Placement and discovery | Any facing; must have two air cells above; discovered as `voidcraft:transporter/brig_receiver`; binds to the nearest core like a pad |
+
+### 5.13 Attribute matrix (every component, every attribute the request lists)
+
+`N/A` always gives its reason. "BER" = block-entity renderer; states are OFFLINE / IDLE / CHARGING / OPERATING /
+DAMAGED unless stated.
+
+| Component (phase) | ID and registration | Model, texture, icon (Blockbench) | States and animation | Sounds | Power | Heat | Integrity | Placement / facing | Discovery | Creative / crafting | Acceptance criterion |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Core (T2) | 5.2 | 5.2; 32 px; item model from block | 5.2; BER coil and column | `core_hum`, `equipment_failure` | conduit, 5.2 | own stock, 13.2 | 13.3 | horizontal, front = lens | 5.2 | ship tab / N/A: no ship component has a recipe (D-20) | Installation goes OFFLINE when it is unpowered or destroyed; draws exactly the stage demand |
+| Pad (T2) | 5.3 | 5.3; full cube, emissive petals | 5.3 (+TARGETED, OBSTRUCTED); BER petal chase | N/A: beam cues play at the pad | bound optic | N/A: heat is the core's | 5.3 | none (symmetric) | 5.3 | ship tab / D-20 | Offered only when clear; a player never falls through it |
+| Emitter (T2) | 5.4 | 5.4; ceiling-hung, 6 px collision | 5.4; BER vane rotation | N/A: beam cues | bound optic | N/A: the core's | 5.4 | DOWN only | 5.4 | ship tab / D-20 | Paired with the pad below within 6 cells; no head collision |
+| Pattern buffer (T2) | 5.5 | 5.5 | 5.5; BER motes | `equipment_failure` | conduit, 5.5 | 10% of the core's heat per operation, own trip at 85% (PROPOSED) | 5.5 | horizontal | 5.5 | ship tab / D-20 | Advanced operations refused without it; holds no player data |
+| Console (T2) | 5.6 | 5.6 | 5.6; BER key banks and aperture ring | `console_activate`, `target_select` | N/A: consoles are not loads | N/A: no load, no heat | 5.6 | horizontal, front = operator | station binding (ADR-0026) + installation binding | ship tab / D-20 | Exclusive lease; hologram dark when the core is unserved |
+| Projector table (T2) | 5.7 | 5.7 | OFFLINE dark glass; IDLE emitter pixels shimmer, own ship turning; CHARGING/OPERATING the hologram's stage colours; DAMAGED flicker and dropouts; BER draws the hologram | `console_activate` when a session starts | conduit, 5.7 | N/A: 40–90 W display, below every heat model's threshold | DEGRADED: LOD floor 1; INOPERATIVE: falls back to the console | any horizontal facing; needs 3 air cells above | 5.7 | ship tab / D-20 | Draws the session hologram for entitled observers only |
+| Inhibitor (T11) | 5.8 | 5.8; wall box with coils | OFFLINE; ACTIVE (`HOSTILE_ONLY`) blue coil glow; `LOCKDOWN` red coil glow; DAMAGED sparks; BER wall ripple | `inhibitor_blocked` | conduit, 5.8 | own stock: 1 unit per refusal, trip at 85% (PROPOSED) | DEGRADED: coverage reach −1; INOPERATIVE: off and alert | wall-mounted, front faces into the room | `voidcraft:transporter/inhibitor` | ship tab / D-20 | A covered compartment is never a GREEN marker for a hostile installation and is refused at P7 |
+| Beacon (T9) | 5.9 | 5.9; tripod, rotating head | OFFLINE grey; TRANSMITTING head turns, green light; LOW CELL amber; DAMAGED red flicker | `console_activate`-like chirp on placement | own cell + optional conduit | N/A: milliwatt transmitter | 2 hits → INOPERATIVE (PROPOSED) | any, needs 2 air cells above | registry, 5.9 | utility tab; recipe (T9) | Offered to its affiliation only; `BEACON_OFFLINE` when depleted or destroyed |
+| Communicator (T9) | 5.10 | 5.10; held 3D model, icon | Lid closed/open; light green (paired, in range), amber (out of range or blocked), red (unpaired), blinking (request in flight) | `emergency_recall`; a soft chirp on use | own cell | N/A | N/A: an item | held | registry, 9.1 | utility tab; recipe (T9) | Recall works within the rules; forged or revoked items refused |
+| Scrambler (T11) | 5.11 | 5.11; belt disc, icon | Off; ON core glow; cell LOW | faint crackle while on | own cell | N/A | N/A: an item | off-hand | N/A: an item | utility tab; recipe (T11) | Holder's hostile lock capped below the threshold |
+| Brig receiver (T12) | 5.12 | 5.12 above | OFFLINE; READY dim frame; HOLDING amber cage; DAMAGED flicker (field drops when INOPERATIVE) | `materialize` at arrival; a hum while holding | conduit, 5.12 | N/A: below heat thresholds | INOPERATIVE releases | 5.12 above | 5.12 above | ship tab / D-20 | Holds for the detention time, releases on power loss |
+| `brig_field` (T12) | `voidcraft:brig_field`, owned by its receiver (ADR-0148 field-ownership pattern) | 5.12 above | shimmer only | N/A | N/A: the receiver's | N/A | unbreakable by players; removed by its owner only | placed only by the receiver | N/A: not a component | not in any tab | Never exists without its receiver |
 
 ---
 
@@ -696,7 +770,7 @@ chunks. So the geometry source is chosen by **disclosure tier**:
 | Relationship to the target | Source | Detail | Interior |
 |---|---|---|---|
 | Own ship (player aboard, or the console's own ship) | Client blocks | LOD 0 | Full |
-| Allied (same match side, or `IffRelation.FRIENDLY` with a data link, D-05) | Client blocks if loaded, else appearance shell at DEEP | LOD 0 | Full, from client blocks; compartment catalog from the server |
+| Allied (`TransportAffiliation`, section 2.4; D-05) | Client blocks if loaded, else appearance shell at DEEP | LOD 0 | Full, from client blocks; compartment catalog from the server |
 | Contact at BASIC | Class glyph only (existing) | — | None |
 | Contact at BETTER | Appearance shell, ≤ 64 cells on the longest side, materials as 8 coarse classes (PROPOSED) | coarse | None |
 | Contact at DEEP | Appearance shell, ≤ 256 cells on the longest side (one block per cell for every ship up to 256 long; Bastion is 190), materials as appearance ids from an allow-list of hull/glass/light/engine blocks (PROPOSED) | high | Only disclosed compartments and markers (section 10) |
@@ -752,6 +826,7 @@ view is open.
 | Render-thread scan | reuse `ShipHologram.SCAN_CELLS`/`SCAN_NANOS` per frame, shared with the MSD |
 | Upload per frame | reuse `UPLOAD_BYTES` |
 | Focused-view frame-time increment | p95 ≤ 2.0 ms on the owner's GPU for the Bastion at LOD 0 |
+| Capital allied targets (Tempest, 243,709 blocks; Cosco, about 1.18 million) | LOD 1 floor in the world projection; LOD 0 in the focused view only within `HologramModel`'s primitive budget, otherwise coarsened as the MSD does; focused p95 ≤ 4.0 ms (PROPOSED) |
 | World projection frame-time increment | p95 ≤ 1.0 ms per visible projection; at most 2 projections drawn per frame (nearest first) |
 | Remesh on block change | only the affected regions (existing `HologramModel` behaviour) |
 | Appearance-shell rebuild (server) | ≤ 2 ms per tick of section reads, shared with silhouettes |
@@ -794,7 +869,7 @@ automated check counts interior-face pixels against a mask rendered with interio
 
 ### 7.1 The operator's journey
 
-1. The idle projection shows the console's own ship in Physical mode, slowly turning, with a sparse ring of
+1. The idle projection shows the console's own ship (Technical mode from T5, Physical from T7), slowly turning, with a sparse ring of
    disclosed sensor contacts around it (the existing per-observer contact report, drawn as small glyphs at their
    bearing and banded range).
 2. The operator opens the console (station session, lease). Tabs: **SHIPS**, **PADS**, **CREW SIGNALS**,
@@ -802,7 +877,7 @@ automated check counts interior-face pixels against a mask rendered with interio
 3. In SHIPS they pick a contact by its `ContactToken`. Its name shows only if IFF and sensors disclose it
    (otherwise "CONTACT 3 — CRUISER-CLASS"). A contact disclosed only at BASIC is listed but not selectable for a
    transport.
-4. The hologram eases (0.6 s) from own ship to the selected ship: Physical mode at the disclosed fidelity, oriented
+4. (From T6) the hologram eases (0.6 s) from own ship to the selected ship: Physical mode at the disclosed fidelity, oriented
    as disclosed (own/allied: live orientation; contact: orientation only at DEEP with a lock, otherwise drawn
    level with a "BEARING UNKNOWN" tag).
 5. They rotate and zoom. Known transporter pads appear as pad markers (own/allied ships; a contact's pads only
@@ -848,7 +923,7 @@ block change dirties a compartment:
    range, lock, shield path, inhibitor, occupancy, pressure and oxygen, ship angular velocity; the result is the
    colour and the reasons. Evaluation reads only published views and cached samples; it never scans a hull.
 
-For a **contact**, the catalog is only built from compartments that ADR-T4's `INTERIOR_LAYOUT` contributor has
+For a **contact**, the catalog is only built from compartments that ADR-T4's `INTERNAL_LAYOUT` contributor has
 disclosed to the observer's side, and markers from those compartments are the only non-GREY markers the console
 can show (section 10.4). A beacon or communicator is a marker of its own (its slot is the cell it reports).
 
@@ -883,6 +958,12 @@ can show (section 10.4). A beacon or communicator is a marker of its own (its sl
   arrival is placed at the *server* position; X-05 verifies that the client never sees the passenger outside the
   hull, and if it does, the materialize effect hides the first 8 ticks while the client converges (the passenger
   is invisible and immobile in that window by the STANDARD profile's control lock anyway).
+- **Keeping a distant destination loaded:** from `LOCKED` until `COMPLETE` or cancel, the operation holds the
+  destination loaded through a new `TransportWorldPort.holdLoaded(anchor, untilTick)` (the adapter places a
+  bounded chunk ticket over the destination ship's or site's chunks, the ADR-0097/ADR-0109 ticket precedent; ships
+  stay behind the Ship API): at most 9 chunks per operation and 64 per server (PROPOSED). Without it, a ship beyond
+  view distance would unload and every long-range transport would end `TARGET_NOT_READY`.
+  Test: `TransportWorldHoldTest` (bounds, release on cancel and completion, no leak after a crash).
 - **Lock motion factor:** `motionStability = clamp(1 − |ω| / ω_max − |a| / a_max, 0.5, 1)` (PROPOSED ω_max =
   2 rad/s, a_max = 40 m/s²).
 - **Tests at realistic and extreme speeds:** stationary; 31 m/s (the turbolift's measured case); 100 m/s;
@@ -894,12 +975,12 @@ can show (section 10.4). A beacon or communicator is a marker of its own (its sl
 
 ## 8. Transport modes (request Part 5)
 
-| # | Mode | Operation kind / target | Delivered in | Depends on | Available in v1 (M1)? |
+| # | Mode | Operation kind / target | Delivered in | Depends on | In M1 (end of T5)? |
 |---|---|---|---|---|---|
 | 1 | Pad-to-pad, same ship | VOLUNTARY / `PadTarget` | T3 | T1, T2 | Yes |
 | 2 | Pad-to-pad between friendly ships | VOLUNTARY / `PadTarget` | T4 | T3, shield path | Yes |
 | 3 | Pad to a valid free location | VOLUNTARY / `LandingMarkerTarget` | T8 | Site catalog, Cutaway | No (M2) |
-| 4 | Ship-to-ship boarding | VOLUNTARY / `LandingMarkerTarget` on a hostile ship | T11 | T8, T10, T5 inhibitors, match policy | No |
+| 4 | Ship-to-ship boarding | VOLUNTARY / `LandingMarkerTarget` on a hostile ship | T11 | T8, T10, inhibitors (same phase), match policy | No |
 | 5 | Ship-to-station | VOLUNTARY / `WorldSiteTarget` or `LandingMarkerTarget` (a station built as blocks in `voidcraft:space`, ADR-0109) | T15 | T8 marker generator for world structures | No |
 | 6 | Ship-to-space deployment for suited players | VOLUNTARY / `SpaceDeploymentTarget` | T15 | Suit check (`SpaceSuitItem`), T8 | No |
 | 7 | Emergency recall | EMERGENCY_RECALL / `CommunicatorTarget` | T9 | Communicator, buffer | No |
@@ -910,7 +991,8 @@ can show (section 10.4). A beacon or communicator is a marker of its own (its sl
 | 12 | Ship-to-planet and planet-to-ship | VOLUNTARY / `SurfaceTarget` | T17 | **#39, #40, #41** | No (blocked) |
 | 13 | Cargo transport and transporter relays | (future) | T18 | Cargo system (none exists), relays design | No (future) |
 
-A mode that is not delivered is refused with a named fault and greyed in the UI; no mode is faked.
+A mode that is not delivered is refused with a named fault and greyed in the UI; no mode is faked. "Version one" in
+this plan means everything through M2 (T0–T8, section 28.3); M1 is the first playable point inside it.
 
 ---
 
@@ -945,8 +1027,8 @@ A mode that is not delivered is refused with a named fault and greyed in the UI;
 3. A free, OPERATIONAL pad of an installation on the home ship is reserved (the nearest-free choice is
    deterministic); no pad free → `NO_PAD_FREE` (the holder is told; an operator sees the request queued).
 4. Lock on the **authenticated communicator signal**: sensor confidence is 1.0 while the holder is within the
-   core's range, so no hostile-interior scan is needed; range, shields, inhibitors, jamming and scramblers still
-   apply. A holder aboard a hostile ship whose crossed region is up gets `SHIELD_BLOCKED_SOURCE`; a holder in an
+   core's range, so no hostile-interior scan is needed; range, shields and jamming still apply (inhibitor and
+   scrambler checks join when T11 delivers them). A holder aboard a hostile ship whose crossed region is up gets `SHIELD_BLOCKED_SOURCE`; a holder in an
    inhibited room gets `INHIBITED_SOURCE`. They must move or wait for an opening.
 5. EMERGENCY_RECALL uses the `EMERGENCY` profile (premium power ×1.5, PROPOSED), a buffer is required.
 6. Commit and arrival as any transport.
@@ -987,7 +1069,7 @@ moved; after commit they reconnect wherever their saved data says. A request who
 | L1 Presence | "Life signs present / none" | BETTER scan, SENSORS role | New `LIFE_SIGNS_PRESENT` (existence), appended to `KnowledgeField` |
 | L2 Count and regions | Count (exact) and per-section coarse counts ("forward: 2–3, aft: 1") | DEEP scan; region granularity = the ship split into thirds along her length × upper/lower half | `CREW_COUNT` (exact, existing row) + new `LIFE_SIGN_REGIONS` (banded) |
 | L3 Tracks | Per-person track: position quantized to the compartment and a 2-block grid, updated ≤ 2 Hz, with measurement age | DEEP scan + a **transporter scan lock** on the ship held ≥ 3 s + within the core's range, and the person's compartment disclosed (10.4) | New `PERSONNEL_TRACKS` (per-observer, rate-limited) |
-| L4 Pattern lock | A transporter lock on one person, usable for involuntary transport or a rescue | L3 track held ≥ 2 s and no scrambler at full effect and no inhibitor over the compartment | `TransportLock` (not a knowledge field) |
+| L4 Pattern lock | A transporter lock on one person, usable for involuntary transport or a rescue | L3 track held ≥ 2 s and (from T11) no scrambler at full effect and no inhibitor over the compartment | `TransportLock` (not a knowledge field) |
 
 ### 10.3 What breaks tracking
 
@@ -996,8 +1078,8 @@ moved; after commit they reconnect wherever their saved data says. A request who
   personnel scans through a raised region (the same path rule as the beam).
 - **Jammed:** `InterferenceBand` ≥ MODERATE on the observer's sensors → L3 and L4 unavailable; LIGHT halves the
   update rate.
-- **Protected:** an inhibitor in `HOSTILE_ONLY` or `LOCKDOWN` covering the compartment, or a polarized hull section
-  (ADR-0148) over it → L3 lost for that compartment; L2 count still includes them.
+- **Protected:** (from T11) an inhibitor in `HOSTILE_ONLY` or `LOCKDOWN` covering the compartment, or (from T10) a
+  polarized hull section (ADR-0148) over it → L3 lost for that compartment; L2 count still includes them.
 - **Cloaked ship:** no contact, so nothing.
 - When a track is lost, its marker freezes at the last measured cell, greys out and shows its age; it never moves
   on with the person's true position.
@@ -1031,6 +1113,10 @@ emitterFactor × bufferFactor, 0, 1)` (PROPOSED; the report's formula with the t
 - Thresholds (PROPOSED, D-14): ≥ 0.75 **stable** (energize allowed), 0.60–0.75 **unstable** (energize allowed only
   for EMERGENCY_RECALL, amber), < 0.60 refuse. Quality is a gate, never a dice roll: no random failure, no random
   death.
+- **Effective range.** With every other factor at 1, a stable lock needs `d ≤ 0.71 × range` (`0.76 ×` with a
+  pattern buffer), so the usable ranges are about **180 / 725 / 2,900 m** for LIGHT / STANDARD / CAPITAL; between
+  that and the nominal range ENERGIZE is withdrawn (unstable lock), and beyond the nominal range P7 refuses
+  (`OUT_OF_RANGE`).
 
 ### 10.6 Identity
 
@@ -1056,8 +1142,9 @@ through one versioned `TransporterRules` file (`<world>/voidcraft/transporter/ru
 
 ### 11.1 Boarding is allowed when, and only when
 
-1. The match/server rules allow boarding for this pair of sides (`boarding: OFF | MATCH_ONLY | ON`; default
-   `MATCH_ONLY` in Fleet Battle when enabled for that mode, `ON` in the sandbox, D-12).
+1. The match/server rules allow boarding for this pair of sides (`boarding: OFF | OPPOSING_SIDES | ON`; `OPPOSING_SIDES` allows boarding only between
+   opposing sides of a LIVE match; defaults: Fleet Battle `OFF` until playtested, sandbox `ON`, other game modes
+   `OPPOSING_SIDES`; D-12).
 2. The destination is a **disclosed** landing marker (section 10.4) evaluated GREEN, or AMBER with the operator's
    acknowledgement.
 3. Every crossed shield region on the path is actually down (disabled, collapsed, or a window opened by that
@@ -1083,10 +1170,10 @@ still decides breaking and placing, damage claims still decide what they may dam
 |---|---|
 | Kind | `TransportOperationKind.INVOLUNTARY`, fixed at creation, its own handler, its own station command kind `transporter.involuntary_energize`, its own permission (Transporter role **and** a Captain authorization on the source ship within the last 60 s, D-13) |
 | Enabled | `involuntary: OFF` by default in `TransporterRules`, and **forced OFF** in the Fleet Battle alpha and casual/sandbox defaults. A server operator must turn it on per game mode |
-| Destinations | (a) a brig receiver of the operator's ship; (b) a "safe exterior space location": a slot 8–16 m outside the operator's ship hull in open space (server-generated); (c) **open-space vacuum** near the target's own ship **only** when `involuntary_vacuum: ON` is also set by the operator's PvP rules |
+| Destinations | (a) a brig receiver of the operator's ship; (b) a "safe exterior space location": a slot 8–16 m outside the operator's ship hull in open space (server-generated), offered **only** when the target wears a sealed suit and helmet; without one, the slot counts as (c); (c) **open-space vacuum** near the target's own ship **only** when `involuntary_vacuum: ON` is also set by the operator's PvP rules |
 | Requirements | L4 pattern lock on that person (10.2), every crossed shield region down at **both** the target's location and the destination, no inhibitor over the target's compartment, scrambler not at full effect, buffer present, range ≤ 50% of the core range |
 | Warning | At energize, the target receives: a HUD banner "TRANSPORTER LOCK — YOU ARE BEING BEAMED" with a countdown, a distinct audio cue (`transporter.involuntary_warning`, audible to them and nearby), a visible shimmer on their body visible to everyone near them, and their own ship's crew get an intruder-style alert "HOSTILE TRANSPORTER LOCK ON <deck/room>" if their sensors detect it |
-| Timing | `INVOLUNTARY` profile: commit at warning + 64 ticks (3.2 s) default; configurable, **floor 48 ticks (2.4 s)** enforced in code; a value below 48 makes the rules file fail validation and the server keep the previous valid rules |
+| Timing | Counted in server ticks from the tick the warning is sent (T12's live test also records when the target's client displayed it). `INVOLUNTARY` profile: commit at warning + 64 ticks (3.2 s) default; configurable, **floor 48 ticks (2.4 s)** enforced in code; a value below 48 makes the rules file fail validation and the server keep the previous valid rules |
 | Counterplay during the warning | Move into an inhibited room; activate a scrambler (quality ×0.4 drops the lock below the threshold); have their own ship raise the crossed region (a raise during the warning aborts with `SHIELD_RESTORED`); jam (EWAR TARGETED at the operator ship); break the line by moving out of range; destroy or depower the operator's core or buffer; any of these aborts before commit |
 | Costs | Energy ×2 the standard per-passenger cost, heat ×2, cooldown 30 s per installation, and a per-target immunity of 60 s after any involuntary attempt on them (successful or not) (PROPOSED, D-13) |
 | Rate limits | 1 involuntary operation per installation at a time; ≤ 3 attempts per minute per operator ship |
@@ -1191,14 +1278,14 @@ Energy per operation (the capacitor **pre-charges while the operation is `LOCKED
 `E = E_base + n × E_passenger + E_range × d/range + E_interference`, with `E_base` 3,000 / 6,000 / 12,000 W·t,
 `E_passenger` 2,000 / 3,000 / 4,000 W·t, `E_range` 2,000 / 4,000 / 8,000 W·t, `E_interference` = 25% of the sum per
 interference band step. Example: the Endeavour (LIGHT, one passenger, 200 m away; 400 m would be beyond her 256 m range):
-3,000 + 2,000 + 1,562 = 6,562 W·t → 22 ticks of pre-charge at 300 W. Her plant (1,800 W at the 450 W cap, `EndeavourHull`
-`WARP_CORE` comment) can serve that while her shields and weapons keep most of theirs; the allocator's priorities
-decide, not the transporter.
+3,000 + 2,000 + 1,562 = 6,562 W·t → 22 ticks of pre-charge at 300 W. Whether her plant (1,800 W at the 450 W cap, `EndeavourHull` `WARP_CORE` comment, which records that four cores
+were needed just to feed her existing loads) serves that alongside her shields and weapons is measured in T3
+(section 18.3a); the allocator's priorities decide, not the transporter.
 
-Rules: charge only from served watts; during the 60-tick sequence, served below 50% of the demand for 10
-consecutive ticks → `POWER_INTERRUPTED` (pre-commit abort, the energy spent so far is lost, D-15); a lock held
-longer than 30 s with a full capacitor bleeds it at the idle rate; no partial transport; aborted charges still add
-heat.
+Rules: charge only from served watts; during the 60-tick sequence the single power rule of section 4.5 applies
+(core served below idle for 10 consecutive ticks → `POWER_INTERRUPTED`, the capacitor's energy is spent); a lock
+held longer than 30 s with a full capacitor bleeds it at the idle rate; no partial transport; aborted charges still
+add heat.
 
 ### 13.2 Heat
 
@@ -1229,7 +1316,9 @@ buffers (section 18.3); a second room for full redundancy is a later Bastion cha
 ### 13.5 Engineering and diagnostics
 
 - **Engineering console:** the existing Engineering page lists the transporter loads with served/requested watts,
-  heat band and faults (the reactor/heat page precedent, PR #542).
+  heat band and faults (the reactor/heat page precedent, PR #542), and the crew control them like any load: the
+  allocator's existing priorities (POWER domain) and a transporter STANDBY switch (`transporter.set_enabled`, on the
+  Engineering and Transporter consoles) that drops every installation to OFFLINE and its demand to zero.
 - **Dev and admin:** `/voidcraftdev inspect transporter <ship>` (permissioned, rate-limited and audited like
   `inspect lock`, because it names targets): installations, bound components, power, capacitor, heat, cooldown,
   current operation with stage, target, lock factors, shield-path verdict, journal state. `/voidcraftdev
@@ -1255,6 +1344,8 @@ buffers (section 18.3); a second room for full redundancy is a later Bastion cha
   "de-energize" and never shows an arrival.
 
 ### 14.2 Timeline (STANDARD profile, 20 TPS, ticks from the accepted energize)
+
+Stage boundaries are the canonical tick table of section 4.5; this table adds what is drawn and heard.
 
 | Ticks | Stage | Source pad / room | Passenger (real model) | Destination | Sound |
 |---|---|---|---|---|---|
@@ -1371,8 +1462,8 @@ extended to cover `TransporterCue` (registered event, `sounds.json` entry, subti
 - Positional, mono, at the authoritative anchor in the ship's live transform (`playLocalSound` at the anchor each
   frame for loops, the `TractorLoopController` pattern: one loop per emitter, bounded, pitch from state).
 - A success cue (`materialize`, `complete`) plays only after the server's commit event; `abort` never plays for a
-  successful operation and vice versa; `lock_lost` is never played for a deliberate operator cancel (the Issue #182
-  rule).
+  successful operation and vice versa; a deliberate operator cancel plays the soft `abort` cue, never `interference` or an alarm (the Issue #182 rule:
+  an alarm must not sound for what the crew chose).
 - Budgets (PROPOSED, `TransporterCueProfile`): ≤ 4 concurrent loops (nearest first), ≤ 8 one-shots per tick, ≤ 12
   concurrent one-shots across all transporter cues.
 - Vacuum: follow the combat cues' existing rule (cues are heard as the ship's systems/helmet audio, no special
@@ -1500,7 +1591,7 @@ of it so the area next to the centreline stays open.
 |---|---|---|---|---|---|
 | E1 | `voidcraft:transporter_pad` | (4, 1, 6) | — | `hull_plating` (deck) | bound to E5 |
 | E2 | `voidcraft:transporter_emitter` | (4, 4, 6) | DOWN | air | bound to E5 |
-| E3 | `voidcraft:transporter_console` | (4, 2, 7) | SOUTH | air | console (unpowered); hologram lit by E5 |
+| E3 | `voidcraft:transporter_console` | (4, 2, 7) | SOUTH | air | console (unpowered); hologram lit by E5. **Holographic projector:** the console's integrated projector (5.6), volume over `(4, 3..4, 7)`; no table (no room for one) |
 | E4 | `voidcraft:pattern_buffer` | (6, 2, 7) | WEST | air | conduit E7 below |
 | E5 | `voidcraft:transporter_core_light` | (6, 2, 6) | WEST | air | conduit E6 below |
 | E6 | `voidcraft:power_conduit` | (6, 1, 6) | — | `hull_plating` | joins the existing conduit at (6, 1, 5) |
@@ -1555,7 +1646,7 @@ run up the port wall at `x = 7..9, z = 4..7` (`StrakePower` output).
 | S2 | `voidcraft:transporter_pad` | (5, 1, 10) | — | `belt_armor` (deck) | bound to S6 |
 | S3 | `voidcraft:transporter_emitter` | (5, 7, 8) | DOWN | air | bound to S6 |
 | S4 | `voidcraft:transporter_emitter` | (5, 7, 10) | DOWN | air | bound to S6 |
-| S5 | `voidcraft:transporter_console` | (3, 2, 9) | WEST | air | console |
+| S5 | `voidcraft:transporter_console` | (3, 2, 9) | WEST | air | console. **Holographic projector:** the console's integrated projector (5.6), volume over `(3, 3..4, 9)` in the tall hall |
 | S6 | `voidcraft:transporter_core` | (6, 2, 9) | WEST | air | `StrakePower` routes a hidden run (expected via deck `(6, 1, 9)`) |
 | S7 | `voidcraft:pattern_buffer` | (6, 2, 11) | WEST | air | `StrakePower` (expected via deck `(6, 1, 11)`) |
 
@@ -1570,6 +1661,9 @@ run up the port wall at `x = 7..9, z = 4..7` (`StrakePower` output).
   is a conduit cell). The router's existing routes are re-derived deterministically; `StrakeHullTest` (breaker in
   series on the main bus, every load fed) must pass unchanged.
 - **Pressure integrity:** nothing touches her skin; the two pads replace interior deck armour above her keel.
+- **Exact conduit cells:** `StrakePower` is a deterministic router, so the cells it chooses for S6 and S7 are exact
+  but can only be printed by running the changed generator; T3 records them in the fit test's golden snapshot and in
+  ADR-T6. The same holds for `BastionPower` and B9–B13.
 
 ### 18.3 USS Bastion: four-pad transporter room on D4 (CAPITAL core)
 
@@ -1584,7 +1678,7 @@ with its half-cell offset); floor `y = 14` (hull plating) with light strips at `
 `Build.clear()`, which also marks it `keepClear`, and `fit()` refuses any non-console fitting on a `keepClear` cell.
 T3 changes `transporterRoom()` to clear the air with `ship.clear` and mark `keepClear` only for (a) the corridor lane
 `x = −2..1, y = 15..17` along the whole room and (b) both doorways; adds a `transporterFitOut()` step between
-`transporterRoom()` and `fittings()` that places R1–R14 with `fit(...)`; then marks the standing cells and the
+`transporterRoom()` and `fittings()` that places B1–B14 with `fit(...)`; then marks the standing cells and the
 maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off them.
 
 **Plan view at `y = 15`** (columns `x = 6` port … `−6` starboard; rows `z = −19` … `−31`):
@@ -1611,32 +1705,40 @@ maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off t
 
 | # | Block | Cell (x, y, z) | Facing | Replaces | Power (`fit(..., needsPower)`) |
 |---|---|---|---|---|---|
-| R1 | `voidcraft:transporter_pad` | (3, 14, −28) | — | `hull_plating` (D4 floor) | false (bound to R10) |
-| R2 | `voidcraft:transporter_pad` | (5, 14, −28) | — | `hull_plating` | false |
-| R3 | `voidcraft:transporter_pad` | (3, 14, −26) | — | `hull_plating` | false |
-| R4 | `voidcraft:transporter_pad` | (5, 14, −26) | — | `hull_plating` | false |
-| R5 | `voidcraft:transporter_emitter` | (3, 18, −28) | DOWN | air | false |
-| R6 | `voidcraft:transporter_emitter` | (5, 18, −28) | DOWN | air | false |
-| R7 | `voidcraft:transporter_emitter` | (3, 18, −26) | DOWN | air | false |
-| R8 | `voidcraft:transporter_emitter` | (5, 18, −26) | DOWN | air | false |
-| R9 | `voidcraft:transporter_console` | (4, 15, −21) | SOUTH | air | true (every Bastion console is routed, `fittings()` precedent) |
-| R10 | `voidcraft:transporter_core_capital` | (−5, 15, −28) | EAST | air | true |
-| R11 | `voidcraft:pattern_buffer_capital` | (−5, 15, −26) | EAST | air | true |
-| R12 | `voidcraft:pattern_buffer_capital` | (−5, 15, −24) | EAST | air | true |
-| R13 | `voidcraft:holo_projector_capital` | (4, 15, −23) | SOUTH | air | true |
-| R14 | `voidcraft:light_strip` ×12 | port wall `(6, 17, z)` for `z = −29..−25`; starboard wall `(−6, 17, z)` for `z = −29..−23` | — | `wall_panel` | — |
+| B1 | `voidcraft:transporter_pad` | (3, 14, −28) | — | `hull_plating` (D4 floor) | false (bound to B10) |
+| B2 | `voidcraft:transporter_pad` | (5, 14, −28) | — | `hull_plating` | false |
+| B3 | `voidcraft:transporter_pad` | (3, 14, −26) | — | `hull_plating` | false |
+| B4 | `voidcraft:transporter_pad` | (5, 14, −26) | — | `hull_plating` | false |
+| B5 | `voidcraft:transporter_emitter` | (3, 18, −28) | DOWN | air | false |
+| B6 | `voidcraft:transporter_emitter` | (5, 18, −28) | DOWN | air | false |
+| B7 | `voidcraft:transporter_emitter` | (3, 18, −26) | DOWN | air | false |
+| B8 | `voidcraft:transporter_emitter` | (5, 18, −26) | DOWN | air | false |
+| B9 | `voidcraft:transporter_console` | (4, 15, −21) | SOUTH | air | true (every Bastion console is routed, `fittings()` precedent) |
+| B10 | `voidcraft:transporter_core_capital` | (−5, 15, −28) | EAST | air | true |
+| B11 | `voidcraft:pattern_buffer_capital` | (−5, 15, −26) | EAST | air | true |
+| B12 | `voidcraft:pattern_buffer_capital` | (−5, 15, −24) | EAST | air | true |
+| B13 | `voidcraft:holo_projector_capital` | (4, 15, −23) | SOUTH | air | true |
+| B14 | `voidcraft:light_strip` ×12 | port wall `(6, 17, z)` for `z = −29..−25`; starboard wall `(−6, 17, z)` for `z = −29..−23` | — | `wall_panel` | — |
 
 - **Power:** `BastionPower.route` gives each `needsPower` fitting a shortest conduit path through armour and deck
   plating (never the outer skin, never a walkway); the floor under every powered fitting is non-walkway plating, so
-  R9–R13 are reachable. The build fails loudly if any is left unreached (existing behaviour).
+  B9–B13 are reachable. The build fails loudly if any is left unreached (existing behaviour).
 - **Standing cells marked `walk`:** pads `(3|5, 15..16, −28|−26)`, operator `(4, 15..16, −20)`, the maintenance aisle
   `x = −4..−3, y = 15..16, z = −29..−21`, and the lane.
 - **Preserved:** the through-corridor lane and both doorways (`BastionHullTest`'s walkability flood still reaches
   `(0, 15, −25)`), the turbolifts, the airlocks, every floor and deckhead light, D3 above (nothing at `y = 19` is
   touched) and D5 below (pads replace only `y = 14` floor cells, whose undersides become D5's ceiling).
-- **Atmosphere:** all solid, sealing; the room's volume shrinks by 9 cells (R5–R13); no skin cell is touched.
+- **Atmosphere:** all solid, sealing; the room's volume shrinks by 9 cells (B5–B13); no skin cell is touched.
 - **Docs:** `docs/uss-bastion.md` and the `TRANSPORTER_ROOM` Javadoc ("walled, empty, for the transporter feature")
   are updated in T3; ADR-T6 records the change (ADR-0150 is not rewritten).
+
+### 18.3a Power headroom
+
+| Ship | Plant (from the generator) | Transporter loads (PROPOSED) | What T3 must show |
+|---|---|---|---|
+| Endeavour | Four reactor cores, 1,800 W at the 450 W cap; her generator comment records that four were needed just to feed her existing loads | 20 W idle, 300 W while pre-charging, buffer 30/200 W | `inspect power` at rest: idle loads served; during a pre-charge: what each other load lost. If idle is not served at rest, a fifth core is added (ADR-T6) |
+| Strake | Six STANDARD cores, 2.7 kW at the cap | 40 W idle, 600 W charging, buffer 30/200 W | Same |
+| Bastion | 32 capital reactor cores (`interior.csv`) | 80 W idle, 1,500 W charging, two buffers 60/400 W, projector 90 W | Same |
 
 ### 18.4 Requirements for all three
 
@@ -1677,8 +1779,10 @@ maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off t
 - Existing suites run unchanged and must stay green: `EndeavourLevelFlightTest`, `EndeavourAirlockAndLiftTest`,
   `EndeavourCameraFramingTest`, `StrakeHullTest`, `BastionHullTest`, `ShipSpawnServiceTest`, the scenario cast
   snapshots (whose fingerprints are updated deliberately in the same commit, with the reason).
-- `TransporterFitOutTransportTest` (in-process, fake adapter): pad-to-pad on each ship and Endeavour ↔ Strake ↔
-  Bastion pad-to-pad with both ships moving.
+- `TransporterFitOutTransportTest` (in-process, fake adapter): pad-to-pad on the Strake and on the Bastion (the
+  Endeavour has one pad), and Endeavour ↔ Strake ↔ Bastion pad-to-pad with both ships moving.
+- The Strake's fit test asserts each emitter is the first block above its pad's standing cells and within the 6-cell
+  limit of section 5.4 (Strake 6, Bastion 4, Endeavour 3).
 
 ### 18.7 Real-client screenshots
 
@@ -1689,11 +1793,13 @@ doorway, from the operator's cell and from the pad, with the console open; frame
 ### 18.8 Real ship-to-ship transporter tests
 
 `scripts/transporter-ship-to-ship-smoke.sh`: a dedicated server and two real clients under Xvfb. The Endeavour,
-Strake and Bastion are spawned in `voidcraft:space` 300–600 m apart; the Strake is flown at 30 m/s and turned through
-the Helm by `/voidcraftdev helm`. Client A, on the Endeavour's pad, is beamed to the Strake's pad 1 by client B at the
+Strake and Bastion are spawned in `voidcraft:space`: the Strake 150 m from the Endeavour (inside the LIGHT core's
+effective stable-lock range of about 180 m, section 10.5) and the Bastion 500 m from the Strake (inside the STANDARD
+effective range of about 725 m). The Strake is flown at up to 30 m/s on `goto` legs that keep her 100–170 m from the
+Endeavour, and turned through the Helm by `/voidcraftdev helm`. Client A, on the Endeavour's pad, is beamed to the Strake's pad 1 by client B at the
 Endeavour console (keys pressed by the harness), then from the Strake's pad 2 to the Bastion's pad 3 by Lumen-free
 self-energize; then a two-passenger transport Bastion → Strake. Judged by `scripts/transporter-ship-to-ship-judge.py`
-from the server's `inspect transporter` output and stage logs: each passenger relocated exactly once per operation,
+from the server's `inspect transporter` output and stage logs: each passenger relocated exactly once per operation (no crash in these runs),
 landed within 0.5 m of the slot in the destination frame, never outside a hull, no duplicate entity on any client,
 no `Received ship create packet for already loaded ship` line in either client log (the ADR-0145 check).
 
@@ -1745,13 +1851,13 @@ and reported, the others proceed, and the console shows the per-passenger result
   `MatchArenaLedger` and `FileCombatStatusStore` conventions); segments with every operation settled are deleted.
 - **Durability off the server thread:** a single daemon writer thread owns the files. The server thread hands it
   immutable records through a bounded queue and never blocks on I/O. For `INTENT`, the writer calls
-  `FileChannel.force(true)` and posts an acknowledgement the server reads in P6. The operation may not pass tick 30
-  of its sequence without that acknowledgement (`JOURNAL_NOT_DURABLE`, pre-commit abort after a 10-tick grace).
+  `FileChannel.force(true)` and posts an acknowledgement the server reads in P6. The operation commits only with that
+  acknowledgement; if it has not arrived by tick 28, the operation aborts before commit (`JOURNAL_NOT_DURABLE`).
   `COMMITTED` and `SETTLED` are written without `force` (they are hints for reporting, not for correctness, see
   19.4).
 - **Latency:** ADR-0003's last documented measurement of the reference server is 23–35 ms for a synchronous 4 KiB
-  write on its former spinning disk; the owner reports the server is now on SSDs. Either way the 1.5 s between
-  ENERGIZE and tick 30 leaves ample margin; X-12 measures the SSD host and the result goes into ADR-T2.
+  write on its former spinning disk; the owner reports the server is now on SSDs. Either way the 1.4 s between
+  ENERGIZE and tick 28 leaves ample margin; X-12 measures the SSD host and the result goes into ADR-T2.
 
 ### 19.4 Recovery policy (D-16): never replay a relocation
 
@@ -1785,7 +1891,7 @@ effect; nothing else happens.
 | Multiple passengers | Each validated in P7 | Each moved once in P8 |
 | Destination obstructed | P7 refuses (`DESTINATION_OCCUPIED` / `DESTINATION_UNSAFE`); no bounded re-slotting outside the same disclosed marker (report 20.2) | — |
 | Destination ship destroyed or unloaded | `TARGET_DESTROYED` / `TARGET_NOT_READY` | The passenger is on that ship as any crew member would be |
-| Cross-dimension | A bounded chunk ticket on the destination chunk from LOCKED to COMPLETE; refused if the destination level is not loaded by tick 30 | Vanilla cross-level teleport; the passenger's dimension is in their saved data |
+| Cross-dimension | The same bounded hold (7.5) in the destination level from LOCKED to COMPLETE; refused if it is not loaded by tick 28. Exercised in-process from T3 with the fake adapter; live it needs a mode that crosses dimensions: D-23 decides whether communicator recall between the overworld and `voidcraft:space` is allowed before T17, otherwise the live test is blocked with T17 | Vanilla cross-level teleport; the passenger's dimension is in their saved data |
 | Death | `ACTOR_DEAD` abort for that passenger | Normal death; respawn never triggers a transporter action |
 | Respawn identity | ADR-0145 keeps one VS identity per player across respawns; the transporter keys actors by player UUID only | — |
 | Source installation destroyed | Abort | Already moved |
@@ -1803,6 +1909,9 @@ effect; nothing else happens.
   then a reboot, judged by `scripts/transporter-crash-recovery-judge.py`: the passenger's position is the source or
   the destination, never both; one player entity; inventory checksum (taken before ENERGIZE by a new
   dev-only `/voidcraftdev inspect inventory <player>` added in T3) unchanged; journal settled. The judge also proves the run exercised every point.
+- `TransportLifecycleTest` (in-process): every row of 19.5 without a crash: passenger disconnect before and after
+  commit, operator disconnect, death before and after commit, source installation destroyed, destination ship
+  destroyed or unloaded, match reset, duplicate packets.
 - `scripts/gate-failure-experiments.sh` gains a seeded defect (relocate twice) that the judge must catch.
 
 ---
@@ -1903,7 +2012,7 @@ flowchart LR
 
 ### T0 — Decisions, ADRs, tuning catalog, threat model
 
-1. **Delivers:** ADR-T1…T6 (Proposed → Accepted on owner approval), the owner's answers to section 26, the
+1. **Delivers:** ADR-T1…T6 (Proposed → Accepted on owner approval), the owner's answers to section 26 (D-01 to D-23), the
    `TransporterTuning`/`TransportTimingProfile`/`TransporterRules` schema (documented, not yet code), a threat model
    (spoofed packets, replay, wallhack via hologram or markers, abduction abuse, duplication, grief), an issue per
    phase with the issue contract.
@@ -1921,8 +2030,12 @@ flowchart LR
 
 ### T1 — Pure model and math (`voidcraft-model`)
 
-1. **Delivers:** all records of 4.6; `TransportStage` machine (pure transition function with guards);
-   `TransportTimingProfile` (STANDARD, EMERGENCY, INVOLUNTARY with the 48-tick floor); `LockQualityMath`;
+1. **Delivers:** the records of 4.6 that T3 and T4 consume (`TransportOperationId`, `TransportOperationKind` with
+   `VOLUNTARY`, `TransportTarget` with `PadTarget` only, the anchors, `LandingSlot`, `TransportFault`,
+   `RelocationPlan`, `ActorMove`); every other target subtype, kind and profile is added by the phase that consumes it
+   (`LandingMarkerTarget` T8; `BeaconTarget`, `CommunicatorTarget`, `EMERGENCY` T9; `INVOLUNTARY` T12;
+   `WorldSiteTarget`, `SpaceDeploymentTarget` T15; `SurfaceTarget` T17); `TransportStage` machine (pure transition
+   function with guards); `TransportTimingProfile` (STANDARD); `LockQualityMath`;
    `TransporterPowerHeatMath`; `LandingClearance` (player-box test over a cell sample); `TransportPath` (source exit
    and destination entry using `ShieldBoundary`); `InhibitorVolume` (compartment-set predicate);
    `TransportJournalEntry` codec.
@@ -1932,7 +2045,7 @@ flowchart LR
 5. **Contracts:** journal record binary layout (versioned).
 6. **Assets/UI:** none.
 7. **Tests:** `TransportStageTest` (every legal and illegal transition), `TransportTimingProfileTest` (60 ticks,
-   commit 32; involuntary default 64, refuses 47, accepts 48), `LockQualityMathTest`, `TransporterPowerHeatMathTest`,
+   commit 32; T12 adds: involuntary default 64, refuses 47, accepts 48), `LockQualityMathTest`, `TransporterPowerHeatMathTest`,
    `TransportPathTest` (golden: six regions, rotated frames 0/90/180/270° and arbitrary quaternions, large
    coordinates near ±29,999,000, segment from inside to outside and outside to inside, same-ship), `LandingClearanceTest`,
    `JournalCodecTest` (round trip, torn tail, CRC failure).
@@ -1943,9 +2056,10 @@ flowchart LR
 
 ### T2 — Equipment: blocks, items, discovery, power, heat, assets
 
-1. **Delivers:** every block and item of section 5 registered, discovered, powered, heated and damageable;
-   installations and binding; Engineering page readouts; `/voidcraftdev inspect transporter`; creative tab entries;
-   recipes for the communicator and scrambler; final Blockbench models and textures for all blocks and items.
+1. **Delivers:** the core, pad, emitter, pattern buffer, console and projector table (sections 5.2–5.7)
+   registered, discovered, powered, heated and damageable; installations and binding; Engineering page readouts and
+   the transporter standby switch; `/voidcraftdev inspect transporter`; creative tab entries; final Blockbench models
+   and textures for these blocks.
 2. **Depends on:** T1.
 3. **Modifies:** `VoidcraftBootstrap` (discovery registration next to `HullFieldDiscoveryRules.registerInto`),
    `ProductionMaterialCatalog` (rows), `StationRoles`/`CommandDomain` (append `TRANSPORTER`)/`StationPermissions`,
@@ -1988,8 +2102,10 @@ flowchart LR
    Bastion, the client operates the console with key presses and self-energizes from pad 1 to pad 4; judged from
    `inspect transporter`. `verification/transporter-fitout/capture.sh` (18.7).
    `scripts/transporter-crash-recovery-smoke.sh` (19.6).
-9. **Acceptance:** a passenger is relocated exactly once, on the server, from a real console, on each of the three
-   ships; every fault in the T3 subset is reachable and named; crash recovery proven at every fault point.
+9. **Acceptance:** a passenger is relocated at most once and never duplicated (exactly once in every run without a
+   crash), on the server, from a real console, pad to pad on the Strake and the Bastion; the Endeavour, which has one
+   pad, proves her installation in T3 by discovery, power and a READY readout, and her transports in T4
+   (ship-to-ship); every fault in the T3 subset is reachable and named; crash recovery proven at every fault point.
 10. **Playable:** **yes** (same-ship, plain presentation).
 
 ### T4 — Ship-to-ship, moving ships, shield paths, windows, multi-passenger
@@ -2098,14 +2214,16 @@ flowchart LR
 
 ### T9 — Communicators, beacons, recall, remote beam-up, emergency extraction
 
-1. **Delivers:** section 9 entirely; beacon block; CREW SIGNALS tab; `emergency_recall` cue.
+1. **Delivers:** section 9 entirely; the beacon block and the communicator item (registration, model, recipe);
+   CREW SIGNALS tab; `emergency_recall` cue; the `EMERGENCY` timing profile and the `EMERGENCY_RECALL` kind;
+   `BeaconTarget` and `CommunicatorTarget`.
 2. **Depends on:** T8 (markers for beacons), T4.
 3. **Modifies:** armory rack charging for communicators (`voidcraft:phaser_armory` precedent).
 4. **New:** `CommunicatorRegistry` (+ persistence), `transport_communicator` channel, overlay, `BeaconRegistry`.
 5. **Contracts:** registry file format v1, HMAC item data.
 6. **Assets/UI:** communicator overlay and consent prompt.
-7. **Tests:** pairing, revocation, forged item, consent matrix, emergency conditions, out of range, shield/inhibitor
-   blocking, `NO_PAD_FREE`, destroyed home ship.
+7. **Tests:** pairing, revocation, forged item, consent matrix, emergency conditions, out of range, shield blocking
+   (inhibitor blocking is added to this suite in T11), `NO_PAD_FREE`, destroyed home ship.
 8. **Real-client:** `scripts/transporter-recall-smoke.sh` (two clients: an EVA crew member in vacuum recalled to a
    moving Endeavour; a recall refused while aboard a shielded hostile ship, then succeeding when the region drops).
 9. **Acceptance:** recall works from space, from another ship and from a damaged compartment within the rules;
@@ -2123,8 +2241,8 @@ flowchart LR
 4. **New:** `PersonnelSensing`, `TransportLock`, contributors.
 5. **Contracts:** per-observer track packets (rate-limited, quantized).
 6. **Assets/UI:** life-sign glyphs with age, "LIFE SIGN n" labels.
-7. **Tests:** `PersonnelSensingDisclosureTest` (anti-wallhack, 10.7), loss rules (shield, jam, inhibitor,
-   polarization, cloak), identity rules, rate caps.
+7. **Tests:** `PersonnelSensingDisclosureTest` (anti-wallhack, 10.7), loss rules (shield, jam, polarization,
+   cloak; the inhibitor rule is added in T11), identity rules, rate caps.
 8. **Real-client:** two clients on two ships; the observer's hologram shows only disclosed tracks, verified against
    the server's truth by the judge.
 9. **Acceptance:** no undisclosed position or name ever leaves the server; tracks freeze when lost.
@@ -2132,7 +2250,8 @@ flowchart LR
 
 ### T11 — Hostile boarding, inhibitors, scramblers, intruder alerts, match policy
 
-1. **Delivers:** section 11.1–11.3, 11.5; inhibitor modes and coverage; scrambler effect; intruder alerts;
+1. **Delivers:** section 11.1–11.3, 11.5; the inhibitor block and the scrambler item (registration, models, the
+   scrambler's recipe); inhibitor modes and coverage; scrambler effect; intruder alerts;
    `TransporterRules` (boarding settings) with match integration; `inhibitor_blocked`, `intruder_alert` cues.
 2. **Depends on:** T10, ADR-T5, D-12.
 3. **Modifies:** `MatchRuntime`/match rules (boarding policy per mode), `ShipAlertBook` alerts, Defense console
@@ -2150,13 +2269,14 @@ flowchart LR
 
 ### T12 — Involuntary transport and the brig receiver (disabled by default)
 
-1. **Delivers:** 11.4 entirely; brig receiver and `voidcraft:brig_field`; `involuntary_warning` cue.
+1. **Delivers:** 11.4 entirely; brig receiver and `voidcraft:brig_field` (registration, models); the
+   `INVOLUNTARY` kind and timing profile (default 64 ticks, floor 48); `involuntary_warning` cue.
 2. **Depends on:** T11, D-11, D-13.
 3. **Modifies:** rules, Captain console (authorization), Security/Transporter release control.
 4. **New:** involuntary handler and profile path, `BrigFieldLedger`.
 5. **Contracts:** `transporter.involuntary_energize`, captain authorization token.
 6. **Assets/UI:** warning HUD banner, brig cage model.
-7. **Tests:** floor 48 enforced, default 64, disabled-by-default, every counterplay aborts, immunity, no damage
+7. **Tests:** `TransportTimingProfileTest` extended (floor 48 enforced, default 64), disabled-by-default, every counterplay aborts, immunity, no damage
    applied, brig release on power loss.
 8. **Real-client:** `scripts/transporter-involuntary-smoke.sh` (two clients, rules enabled: warning visible and
    audible on the target's client ≥ 2.4 s before commit, measured from client timestamps; scrambler aborts).
@@ -2237,98 +2357,101 @@ flowchart LR
 
 ### T18 — Cargo transport and relays (future)
 
-Depends on a cargo/inventory transaction system that does not exist and on a relay design. Nothing is coded or
-reserved for it before then; the sealed `TransportTarget` hierarchy is extended when that work is approved.
+1. **Delivers:** cargo transport and transporter relays (to be specified). 2. **Depends on:** a cargo/inventory
+transaction system that does not exist, a relay design and T16. 3–8. **Code, contracts, assets, tests and
+verification:** not specified until those dependencies exist; nothing is coded or reserved before then (the sealed
+`TransportTarget` hierarchy is extended when the work is approved). 9. **Acceptance:** written with that issue.
+10. **Playable:** no.
 
 ---
 
 ## 22. Requirements traceability matrix (request Part 19)
 
-Module abbreviations: **M** model, **D** domain, **A** application, **P** persistence, **F** adapter-fabric,
+Requirement IDs are `REQ-nn`; risk IDs are `R-nn` (section 23). Module abbreviations: **M** model, **D** domain, **A** application, **P** persistence, **F** adapter-fabric,
 **FC** adapter-fabric-client, **C** client, **VC** adapter-vs-client, **B** bootstrap. "Ext. dep." is an external
 dependency or owner decision.
 
 | ID | Requirement (request part) | Plan § | Phase | Owner / location | Tests | Acceptance | Ext. dep. |
 |---|---|---|---|---|---|---|---|
-| R01 | Repository audit and evidence table (1) | 3 | T0 | this document | — | Table present, verified paths | — |
-| R02 | Transporter core (2) | 5.2 | T2 | D `transporter`, F | discovery, demand, heat | 5.2 | — |
-| R03 | Pads: departure/arrival, detection, clearance, lighting, rings, collision (2) | 5.3, 14 | T2, T3, T5 | D, F, FC | slot, obstruction, collision live | 5.3 | — |
-| R04 | Emitters incl. ceiling (2) | 5.4 | T2 | D, F, FC | pairing, headroom | 5.4 | — |
-| R05 | Pattern buffer, no duplicates (2) | 5.5 | T2, T3 | D, P | gating, journal schema scan | 5.5 | — |
-| R06 | Transporter Operations Console (2) | 5.6 | T2, T3, T6 | F `bridge`, FC | role/lease | 5.6 | — |
-| R07 | Holographic projector/table visible in world (2, 3) | 5.7, 6.1, 6.7 | T2, T6 | F, FC | entitlement | 6.11 captures | — |
-| R08 | Transport inhibitor (2, 8) | 5.8, 11 | T2, T11 | D `InhibitorField` | coverage, race | 11.1 | D-12 |
-| R09 | Transport beacon (2, 6) | 5.9, 9 | T9 | D, F | registration, depletion | 9 | D-21 |
-| R10 | Personal communicator (2, 6) | 5.10, 9 | T9 | D, F, P | pairing, forgery, consent | 9 | D-09 |
-| R11 | Personal scrambler (2, 8) | 5.11, 10.5 | T11 | D, F | lock effect | 11.4 counterplay | D-22 |
-| R12 | Brig receiver (2, 8) | 5.12, 11.4 | T12 | D, F | field ownership, release | 11.4 | D-13 |
-| R13 | IDs, registration, models, textures, icons, Blockbench, states, sounds, power, heat, placement, discovery, creative/crafting, tests for every component (2) | 5.1–5.12 | T2 (+T9/T11/T12 items) | F, art/blockbench | asset completeness, render audit | no placeholder | D-19, D-20 |
-| R14 | Physical mode, material-shaded, recognizable (3) | 6.2, 6.4 | T7 | C, FC | encoding, budgets | recognizability review | X-01, D-03 |
-| R15 | Technical mode (3) | 6.2, 6.5 | T6 | FC (existing pipeline) | shield faces, path | captures | — |
-| R16 | Cutaway mode, decks, rooms, markers (3) | 6.2, 6.5, 7.3 | T8 | C, D | catalog, picking | captures | — |
-| R17 | 3D controls: rotate, zoom, pan, double-click focus, deck, rooms, markers, modes, reset, keyboard, accessibility (3) | 6.8 | T6, T8 | C, FC | input tests | live drive | — |
-| R18 | Real-world projection for nearby crew; focused view reuses model; no flat-GUI replacement (3) | 6.1, 6.7 | T6 | FC | entitlement | captures | D-06 |
-| R19 | Rendering architecture: caching, multi-ship, updates, materials, world/focused, LOD, budgets, depth, Sodium/Iris, fallback (3, 17) | 6.3–6.10, 20 | T6, T7, T14 | C, FC | budgets | matrix | X-01–X-03 |
-| R20 | Real-client visual tests proving detail (3) | 6.11 | T7 | verification/ | judge + reviewer | 6.11 | — |
-| R21 | Tactical sensor display of known vessels, smooth focus (4) | 7.1 | T6 | FC | — | captures | — |
-| R22 | Server-issued landing markers in four colours, no client coordinates (4) | 7.2–7.4 | T8 | D `LandingMarkerService` | colour matrix | 7.4 | — |
-| R23 | Landing checks: clearance, floor, shields, inhibitors, atmosphere, topology, equipment, range, sensors, movement, permissions (4) | 7.4 | T3–T11 | A `TransportResolver` | per check | 7.4 | — |
-| R24 | Revalidate immediately before relocation (4, 16) | 4.3, 7.4 | T3 | A | race tests | P7 checks | — |
-| R25 | Moving/rotating ships, ship-local anchors resolved at commit, velocity, gravity, collision, realistic and extreme speeds (4) | 7.5 | T4 | A, F | speed matrix | 0.5 m | X-05, X-06 |
-| R26 | Pad-to-pad same ship (5) | 8 | T3 | all | integration | T3 | — |
-| R27 | Pad-to-pad friendly ships (5) | 8 | T4 | all | integration, live | T4 | — |
-| R28 | Pad to free location (5) | 8, 7.3 | T8 | D | integration | T8 | — |
-| R29 | Ship-to-ship boarding (5, 8) | 11 | T11 | D, A | boarding matrix | T11 | D-12 |
-| R30 | Ship-to-station (5) | 8, T15 | T15 | D | station markers | T15 | — |
-| R31 | Ship-to-space deployment for suited players (5) | 8, T15 | T15 | D | suit checks | T15 | — |
-| R32 | Emergency recall (5, 6) | 9.2 | T9 | D | consent/emergency | T9 | D-09 |
-| R33 | Communicator beam-back (5, 6) | 9.3 | T9 | D, F | recall | T9 | — |
-| R34 | Operator-initiated remote beam-up (5, 6) | 9.2 | T9 | D | consent prompt | T9 | — |
-| R35 | Lumen-assisted transport (5, 14) | 17 | T13 | F `computer` | tool tests, live eval | T13 | — |
-| R36 | Multi-passenger synchronized (5) | 19.2 | T4 | A | partial group | T4 | — |
-| R37 | Ship-to-planet and back (5, 13) | 16 | T17 | A | round trip | T17 | **#39 #40 #41** |
-| R38 | Future cargo and relays (5) | 8, T18 | T18 | — | — | — | cargo system |
-| R39 | Pairing, revocation, consent, authentication, UI, recovery for communicators (6) | 9 | T9 | D, P, FC | 9 tests | T9 | — |
-| R40 | Emergency extraction cases: space, hull repair, planet, damaged compartments, away teams (6) | 9.2 | T9 (planet: T17) | D | conditions | T9 | #41 |
-| R41 | Shield/interference/range/equipment still meaningful for extraction; hostile shields block (6) | 9.3, 12 | T9 | A | blocking | T9 | — |
-| R42 | Four personnel sensing levels (7) | 10.2 | T10 | D `PersonnelSensing` | per level | T10 | D-08 |
-| R43 | Life-sign markers from measured info; lost tracking in shielded/jammed/protected compartments (7) | 10.3 | T10 | D, FC | loss rules | T10 | — |
-| R44 | Identities only when legitimately known (7) | 10.6 | T10 | D | identity rules | T10 | D-10 |
-| R45 | `CREW_COUNT`/`INTERNAL_LAYOUT` investigated, truth sources (7) | 3.1 A9/A12, 10.1, 10.4 | T10 | D `sensor` | disclosure test | no wallhack | ADR-T4 |
-| R46 | No wallhack (7) | 10.7, 6.6 | T7, T10 | D, A | anti-wallhack tests | 10.7 | — |
-| R47 | Hostile boarding conditions; no console/block/ownership rights (8) | 11.1–11.3 | T11 | D, `match` | rights tests | T11 | #398 separate |
-| R48 | Involuntary transport: separate type, per-mode config, off by default and in alpha (8) | 11.4 | T12 | D, A | default-off | T12 | D-11 |
-| R49 | Involuntary destinations: brig, safe exterior, vacuum only when enabled (8) | 11.4 | T12 | D | destination rules | T12 | D-13 |
-| R50 | Counterplay list (8) | 11.4, 11.6 | T11, T12 | D | each aborts | T12 | — |
-| R51 | Involuntary timing ≥3.2 s default, never <2.4 s, no 1.6 s contradiction (8) | 4.5, 11.4 | T1, T12 | M `TransportTimingProfile` | floor tests | live timing | — |
-| R52 | Transporter applies no damage (8) | 11.4 | T12 | A | no damage source | T12 | — |
-| R53 | Balancing, authentication, restrictions, tests, recovery for involuntary (8) | 11.4 | T12 | D, A | 11.4 tests | T12 | D-13 |
-| R54 | Crossed shield regions, authoritative geometry, source/destination/intervening (9) | 12.1 | T4 | M `TransportPath`, D | golden + integration | T4 | — |
-| R55 | Friendly windows as real shield state, authorized by that ship, no hostile exploit (9) | 12.3 | T4 | D `shield` | window tests | T4 | D-07 |
-| R56 | Polarization, cloak, camouflage, EWAR, breach fields, inhibitors, shield restoration (9) | 12.4 | T4, T10, T11 | D | per defense | T11 | D-18 |
-| R57 | Real power: idle, targeting, charging, operation energy, passengers/difficulty (10) | 13.1 | T2, T3 | M, D | demand tests | T3 | D-17 |
-| R58 | Heat, cooldowns (10) | 13.2 | T2, T3 | M, D | heat trip | T3 | D-17 |
-| R59 | Damage reduces/disables (10) | 13.3 | T2 | D | degraded tests | T2 | — |
-| R60 | Capital redundancy (10) | 13.4, 18.3 | T3 | B, D | two buffers | T3 | R-12 |
-| R61 | Discovery rules, fault codes, diagnostics, engineering controls (10) | 4.6, 13.5 | T2 | D, F, diagnostics | inspector | T2 | — |
-| R62 | Six-stage ~3 s cinematic with exact ticks (11) | 14.2 | T5 | FC | effect state tests | 14.8 | — |
-| R63 | Character, armour, item dissolve; first/third person; observers; sync; accessibility; GPU; fallback; real-client tests; no fake entities (11) | 14.3–14.8 | T5 | FC, VC | 14.8 judge | 14.8 | X-08, X-09 |
-| R64 | Original layered sounds for 15 events (12) | 15.1 | T5, T9, T11, T12 | M `audio`, FC, scripts | sound gate | 15.3 | — |
-| R65 | Spatial, synced, attenuated; subtitles; registrations; asset verification; listening tests (12) | 15.2, 15.3 | T5 | FC, B test | completeness test | 15.3 | owner session |
-| R66 | Planet globe; only real data; blocked if no surface (13) | 16 | T6 (display), T17 | FC | refused visual-only | T17 | #39 #40 #41 |
-| R67 | Manual, self, communicator, Lumen operation for solo players (14) | 17 | T3, T9, T13 | D, F | 17.3 | T13 | — |
-| R68 | Endeavour fit-out (15) | 18.1 | T3 | B `EndeavourHull` | fit test | 18.6–18.8 | — |
-| R69 | Strake fit-out (15) | 18.2 | T3 | B `StrakeHull` | fit test | 18.6–18.8 | — |
-| R70 | Bastion fit-out (15) | 18.3 | T3 | B `BastionHull` | fit test | 18.6–18.8 | — |
-| R71 | Placement tables, orientation, power, clearance, walkability, atmosphere, generator changes, migration, tests, screenshots, ship-to-ship (15) | 18.4–18.8 | T3, T4 | B | 18.6 | 18.7, 18.8 | — |
-| R72 | Only three ships (15) | 2.3, 18 | T3 | B | snapshot tests prove no other hull changed | — | — |
-| R73 | Server state machine, validated ids, tick phases, P7/P8 (16) | 4.3, 4.4, 19.1 | T1, T3 | A | stage tests | T3 | — |
-| R74 | At most once per actor (16) | 19.2 | T3 | A | fault injection | 19.6 | — |
-| R75 | Journal, recovery, lifecycle; proven by fault injection (16) | 19.3–19.6 | T3 | A, P | 19.6 | live kill -KILL | D-16, X-07, X-12, X-13 |
-| R76 | Performance and compatibility budgets, labelled proposed (17) | 20 | T14 | all | load measure | 20.1 | — |
-| R77 | Phased roadmap with 10 attributes (18) | 21 | — | this document | — | — | — |
-| R78 | Traceability, risks, diagram, test matrix, walkthroughs, decisions, experiments, milestones (19) | 22–28 | — | this document | — | — | — |
-| R79 | Planning-only delivery, checks, one review pass, PR to develop (20) | 29 | — | this document | — | — | owner: two review agents allowed |
+| REQ-01 | Repository audit and evidence table (1) | 3 | T0 | this document | — | Table present, verified paths | — |
+| REQ-02 | Transporter core (2) | 5.2 | T2 | D `transporter`, F | discovery, demand, heat | 5.2 | — |
+| REQ-03 | Pads: departure/arrival, detection, clearance, lighting, rings, collision (2) | 5.3, 14 | T2, T3, T5 | D, F, FC | slot, obstruction, collision live | 5.3 | — |
+| REQ-04 | Emitters incl. ceiling (2) | 5.4 | T2 | D, F, FC | pairing, headroom | 5.4 | — |
+| REQ-05 | Pattern buffer, no duplicates (2) | 5.5 | T2, T3 | D, P | gating, journal schema scan | 5.5 | — |
+| REQ-06 | Transporter Operations Console (2) | 5.6 | T2, T3, T6 | F `bridge`, FC | role/lease | 5.6 | — |
+| REQ-07 | Holographic projector/table visible in world (2, 3) | 5.7, 6.1, 6.7 | T2, T6 | F, FC | entitlement | 6.11 captures | — |
+| REQ-08 | Transport inhibitor (2, 8) | 5.8, 11 | T2, T11 | D `InhibitorField` | coverage, race | 11.1 | D-12 |
+| REQ-09 | Transport beacon (2, 6) | 5.9, 9 | T9 | D, F | registration, depletion | 9 | D-21 |
+| REQ-10 | Personal communicator (2, 6) | 5.10, 9 | T9 | D, F, P | pairing, forgery, consent | 9 | D-09 |
+| REQ-11 | Personal scrambler (2, 8) | 5.11, 10.5 | T11 | D, F | lock effect | 11.4 counterplay | D-22 |
+| REQ-12 | Brig receiver (2, 8) | 5.12, 11.4 | T12 | D, F | field ownership, release | 11.4 | D-13 |
+| REQ-13 | IDs, registration, models, textures, icons, Blockbench, states, sounds, power, heat, placement, discovery, creative/crafting, tests for every component (2) | 5.1–5.12 | T2 (+T9/T11/T12 items) | F, art/blockbench | asset completeness, render audit | no placeholder | D-19, D-20 |
+| REQ-14 | Physical mode, material-shaded, recognizable (3) | 6.2, 6.4 | T7 | C, FC | encoding, budgets | recognizability review | X-01, D-03 |
+| REQ-15 | Technical mode (3) | 6.2, 6.5 | T6 | FC (existing pipeline) | shield faces, path | captures | — |
+| REQ-16 | Cutaway mode, decks, rooms, markers (3) | 6.2, 6.5, 7.3 | T8 | C, D | catalog, picking | captures | — |
+| REQ-17 | 3D controls: rotate, zoom, pan, double-click focus, deck, rooms, markers, modes, reset, keyboard, accessibility (3) | 6.8 | T6, T8 | C, FC | input tests | live drive | — |
+| REQ-18 | Real-world projection for nearby crew; focused view reuses model; no flat-GUI replacement (3) | 6.1, 6.7 | T6 | FC | entitlement | captures | D-06 |
+| REQ-19 | Rendering architecture: caching, multi-ship, updates, materials, world/focused, LOD, budgets, depth, Sodium/Iris, fallback (3, 17) | 6.3–6.10, 20 | T6, T7, T14 | C, FC | budgets | matrix | X-01–X-03 |
+| REQ-20 | Real-client visual tests proving detail (3) | 6.11 | T7 | verification/ | judge + reviewer | 6.11 | — |
+| REQ-21 | Tactical sensor display of known vessels, smooth focus (4) | 7.1 | T6 | FC | — | captures | — |
+| REQ-22 | Server-issued landing markers in four colours, no client coordinates (4) | 7.2–7.4 | T8 | D `LandingMarkerService` | colour matrix | 7.4 | — |
+| REQ-23 | Landing checks: clearance, floor, shields, inhibitors, atmosphere, topology, equipment, range, sensors, movement, permissions (4) | 7.4 | T3–T11 | A `TransportResolver` | per check | 7.4 | — |
+| REQ-24 | Revalidate immediately before relocation (4, 16) | 4.3, 7.4 | T3 | A | race tests | P7 checks | — |
+| REQ-25 | Moving/rotating ships, ship-local anchors resolved at commit, velocity, gravity, collision, realistic and extreme speeds (4) | 7.5 | T4 | A, F | speed matrix | 0.5 m | X-05, X-06 |
+| REQ-26 | Pad-to-pad same ship (5) | 8 | T3 | all | integration | T3 | — |
+| REQ-27 | Pad-to-pad friendly ships (5) | 8 | T4 | all | integration, live | T4 | — |
+| REQ-28 | Pad to free location (5) | 8, 7.3 | T8 | D | integration | T8 | — |
+| REQ-29 | Ship-to-ship boarding (5, 8) | 11 | T11 | D, A | boarding matrix | T11 | D-12 |
+| REQ-30 | Ship-to-station (5) | 8, T15 | T15 | D | station markers | T15 | — |
+| REQ-31 | Ship-to-space deployment for suited players (5) | 8, T15 | T15 | D | suit checks | T15 | — |
+| REQ-32 | Emergency recall (5, 6) | 9.2 | T9 | D | consent/emergency | T9 | D-09 |
+| REQ-33 | Communicator beam-back (5, 6) | 9.3 | T9 | D, F | recall | T9 | — |
+| REQ-34 | Operator-initiated remote beam-up (5, 6) | 9.2 | T9 | D | consent prompt | T9 | — |
+| REQ-35 | Lumen-assisted transport (5, 14) | 17 | T13 | F `computer` | tool tests, live eval | T13 | — |
+| REQ-36 | Multi-passenger synchronized (5) | 19.2 | T4 | A | partial group | T4 | — |
+| REQ-37 | Ship-to-planet and back (5, 13) | 16 | T17 | A | round trip | T17 | **#39 #40 #41** |
+| REQ-38 | Future cargo and relays (5) | 8, T18 | T18 | — | — | — | cargo system |
+| REQ-39 | Pairing, revocation, consent, authentication, UI, recovery for communicators (6) | 9 | T9 | D, P, FC | 9 tests | T9 | — |
+| REQ-40 | Emergency extraction cases: space, hull repair, planet, damaged compartments, away teams (6) | 9.2 | T9 (planet: T17) | D | conditions | T9 | #41 |
+| REQ-41 | Shield/interference/range/equipment still meaningful for extraction; hostile shields block (6) | 9.3, 12 | T9 | A | blocking | T9 | — |
+| REQ-42 | Four personnel sensing levels (7) | 10.2 | T10 | D `PersonnelSensing` | per level | T10 | D-08 |
+| REQ-43 | Life-sign markers from measured info; lost tracking in shielded/jammed/protected compartments (7) | 10.3 | T10 | D, FC | loss rules | T10 | — |
+| REQ-44 | Identities only when legitimately known (7) | 10.6 | T10 | D | identity rules | T10 | D-10 |
+| REQ-45 | `CREW_COUNT`/`INTERNAL_LAYOUT` investigated, truth sources (7) | 3.1 A9/A12, 10.1, 10.4 | T10 | D `sensor` | disclosure test | no wallhack | ADR-T4 |
+| REQ-46 | No wallhack (7) | 10.7, 6.6 | T7, T10 | D, A | anti-wallhack tests | 10.7 | — |
+| REQ-47 | Hostile boarding conditions; no console/block/ownership rights (8) | 11.1–11.3 | T11 | D, `match` | rights tests | T11 | #398 separate |
+| REQ-48 | Involuntary transport: separate type, per-mode config, off by default and in alpha (8) | 11.4 | T12 | D, A | default-off | T12 | D-11 |
+| REQ-49 | Involuntary destinations: brig, safe exterior, vacuum only when enabled (8) | 11.4 | T12 | D | destination rules | T12 | D-13 |
+| REQ-50 | Counterplay list (8) | 11.4, 11.6 | T11, T12 | D | each aborts | T12 | — |
+| REQ-51 | Involuntary timing ≥3.2 s default, never <2.4 s, no 1.6 s contradiction (8) | 4.5, 11.4 | T12 | M `TransportTimingProfile` | floor tests | live timing | — |
+| REQ-52 | Transporter applies no damage (8) | 11.4 | T12 | A | no damage source | T12 | — |
+| REQ-53 | Balancing, authentication, restrictions, tests, recovery for involuntary (8) | 11.4 | T12 | D, A | 11.4 tests | T12 | D-13 |
+| REQ-54 | Crossed shield regions, authoritative geometry, source/destination/intervening (9) | 12.1 | T4 | M `TransportPath`, D | golden + integration | T4 | — |
+| REQ-55 | Friendly windows as real shield state, authorized by that ship, no hostile exploit (9) | 12.3 | T4 | D `shield` | window tests | T4 | D-07 |
+| REQ-56 | Polarization, cloak, camouflage, EWAR, breach fields, inhibitors, shield restoration (9) | 12.4 | T4, T10, T11 | D | per defense | T11 | D-18 |
+| REQ-57 | Real power: idle, targeting, charging, operation energy, passengers/difficulty (10) | 13.1 | T2, T3 | M, D | demand tests | T3 | D-17 |
+| REQ-58 | Heat, cooldowns (10) | 13.2 | T2, T3 | M, D | heat trip | T3 | D-17 |
+| REQ-59 | Damage reduces/disables (10) | 13.3 | T2 | D | degraded tests | T2 | — |
+| REQ-60 | Capital redundancy (10) | 13.4, 18.3 | T3 | B, D | two buffers | T3 | R-12 |
+| REQ-61 | Discovery rules, fault codes, diagnostics, engineering controls (10) | 4.6, 13.5 | T2 | D, F, diagnostics | inspector | T2 | — |
+| REQ-62 | Six-stage ~3 s cinematic with exact ticks (11) | 14.2 | T5 | FC | effect state tests | 14.8 | — |
+| REQ-63 | Character, armour, item dissolve; first/third person; observers; sync; accessibility; GPU; fallback; real-client tests; no fake entities (11) | 14.3–14.8 | T5 | FC, VC | 14.8 judge | 14.8 | X-08, X-09 |
+| REQ-64 | Original layered sounds for 15 events (12) | 15.1 | T5, T9, T11, T12 | M `audio`, FC, scripts | sound gate | 15.3 | — |
+| REQ-65 | Spatial, synced, attenuated; subtitles; registrations; asset verification; listening tests (12) | 15.2, 15.3 | T5 | FC, B test | completeness test | 15.3 | owner session |
+| REQ-66 | Planet globe; only real data; blocked if no surface (13) | 16 | T6 (display), T17 | FC | refused visual-only | T17 | #39 #40 #41 |
+| REQ-67 | Manual, self, communicator, Lumen operation for solo players (14) | 17 | T3, T9, T13 | D, F | 17.3 | T13 | — |
+| REQ-68 | Endeavour fit-out (15) | 18.1 | T3 | B `EndeavourHull` | fit test | 18.6–18.8 | — |
+| REQ-69 | Strake fit-out (15) | 18.2 | T3 | B `StrakeHull` | fit test | 18.6–18.8 | — |
+| REQ-70 | Bastion fit-out (15) | 18.3 | T3 | B `BastionHull` | fit test | 18.6–18.8 | — |
+| REQ-71 | Placement tables, orientation, power, clearance, walkability, atmosphere, generator changes, migration, tests, screenshots, ship-to-ship (15) | 18.4–18.8 | T3, T4 | B | 18.6 | 18.7, 18.8 | — |
+| REQ-72 | Only three ships (15) | 2.3, 18 | T3 | B | snapshot tests prove no other hull changed | — | — |
+| REQ-73 | Server state machine, validated ids, tick phases, P7/P8 (16) | 4.3, 4.4, 19.1 | T1, T3 | A | stage tests | T3 | — |
+| REQ-74 | At most once per actor (16) | 19.2 | T3 | A | fault injection | 19.6 | — |
+| REQ-75 | Journal, recovery, lifecycle; proven by fault injection (16) | 19.3–19.6 | T3 | A, P | 19.6 | live kill -KILL | D-16, X-07, X-12, X-13 |
+| REQ-76 | Performance and compatibility budgets, labelled proposed (17) | 20 | T14 | all | load measure | 20.1 | — |
+| REQ-77 | Phased roadmap with 10 attributes (18) | 21 | — | this document | — | — | — |
+| REQ-78 | Traceability, risks, diagram, test matrix, walkthroughs, decisions, experiments, milestones (19) | 22–28 | — | this document | — | — | — |
+| REQ-79 | Planning-only delivery, checks, review pass, PR to develop (20) | 29 | — | this document | — | — | owner's later instruction: two review agents |
 
 ---
 
@@ -2395,9 +2518,10 @@ dependency or owner decision.
    puts her under way across the Endeavour's bow.
 2. Walk aboard the Endeavour through the starboard airlock and forward through midships to the port-forward
    transporter alcove.
-3. The console's projection idles above it: the Endeavour turning slowly, the Strake as a contact glyph to port.
-4. Right-click the console: the focused view opens. SHIPS lists the USS Strake by name (same side). Select her: the
-   hologram eases to her (Technical mode at M1, Physical from T7) with her two pads marked.
+3. The console's projection idles above it: the Endeavour in Technical mode, turning slowly (T5).
+4. Right-click the console: the T3 console screen opens. SHIPS lists the USS Strake by name (friendly by section 2.4).
+   Select her: her two pads are listed with their state. (From T6 the focused view and the eased 3D focus replace this
+   list view; from T7 she is drawn in Physical mode.)
 5. Click PAD 1 and LOCK. The reticle tracks her as she moves; the capacitor pre-charges; the solution panel reads
    range 150 m and the shield path: for example Endeavour PORT exit and Strake STARBOARD entry, both raised. In the sandbox the
    D-07 per-ship toggle (default ON outside matches) auto-approves same-side transport windows, so a window opens on
@@ -2406,8 +2530,9 @@ dependency or owner decision.
 6. Press ENERGIZE SELF and step onto the pad within 5 s. Pads chase, the emitter ignites, ribbons rise, the player's
    model, armour and held item dissolve; at tick 32 the server relocates them; on the Strake, still moving at 30 m/s,
    pad 1 materializes them; at tick 40 they can walk; both windows close.
-7. If the Strake had drifted beyond 256 m during the charge, the P7 check would have refused (`OUT_OF_RANGE`) with
-   a de-energize and nobody would have moved.
+7. Had the Strake drifted beyond about 180 m before ENERGIZE, the lock would have fallen below stable and ENERGIZE
+   would have been withdrawn; had she passed 256 m during the charge, the P7 check would have refused
+   (`OUT_OF_RANGE`) with a de-energize and nobody would have moved.
 
 ### 25.2 Boarding raid (T11)
 
@@ -2447,14 +2572,14 @@ Each has a recommendation; T0 records the answers in the ADRs.
 | D-02 | Capital redundancy for the Bastion in v1 | (a) one installation + two buffers; (b) add a second room | (a) now, (b) as a later Bastion issue |
 | D-03 | Hostile contact fidelity in Physical mode | (a) ADR-0134 shell only (≤32 cells); (b) appearance shell up to 64 at BETTER / 256 at DEEP with material ids; (c) full client blocks | (b) |
 | D-04 | Disclose contact orientation | (a) never (ADR-0134 D6); (b) at DEEP with a held lock | (b) |
-| D-05 | Who counts as "allied" for full-fidelity holograms and interiors | same match side only; plus IFF FRIENDLY with a data link | same match side, plus same-owner ships outside matches |
+| D-05 | Who counts as "allied" for full-fidelity holograms, interiors and friendly transports | (a) `TransportAffiliation` of section 2.4 only; (b) (a) plus any contact the sensors classify IFF FRIENDLY | (a) |
 | D-06 | What an enemy standing at your console's projection sees | (a) nothing; (b) own ship, Technical, no markers | (b) |
 | D-07 | Friendly shield windows | (a) per-region window approved by Tactical/Captain; (b) auto-approved for same-side transports by ship policy; (c) manual region shutdown only | (a) with (b) as a per-ship toggle, default ON in sandbox, OFF in matches |
 | D-08 | Personnel sensing thresholds (10.2) | as proposed or stricter | as proposed, tuned in playtest |
 | D-09 | Emergency consent default for own crew | ON / OFF | ON |
 | D-10 | Identification of hostile individuals | (a) never; (b) after a held L4 lock | (a) for v1 |
 | D-11 | Involuntary transport existence | (a) build it, off by default (request); (b) do not build (report) | (a), forced off in Fleet Battle alpha and casual defaults |
-| D-12 | Boarding defaults | per mode: sandbox ON, Fleet Battle OFF until playtested, MATCH_ONLY otherwise | as stated; reactor rooms `no_transport` |
+| D-12 | Boarding defaults | per mode: sandbox `ON`, Fleet Battle `OFF` until playtested, `OPPOSING_SIDES` otherwise | as stated; reactor rooms `no_transport` |
 | D-13 | Involuntary parameters | warning 64 ticks (floor 48 fixed), Captain authorization, immunity 60 s, brig detention 60 s, vacuum destination off | as stated |
 | D-14 | Lock thresholds | 0.75 / 0.60 | as stated, tuned in playtest |
 | D-15 | Damage during charge | (a) no abort; (b) abort on any damage | (a): vulnerability stays, but no abort (no free escape button); a death aborts |
@@ -2465,9 +2590,11 @@ Each has a recommendation; T0 records the answers in the ADRs.
 | D-20 | Survival recipes for ship transporter blocks | creative-only (as every ship component today) / recipes | creative-only until survival progression defines component crafting |
 | D-21 | Off-ship (world) installations and beacons | allow / ships only | beacons yes, installations ships only in v1 |
 | D-22 | Scrambler slot | off-hand only / belt via a curios-like slot (none exists) | off-hand only (no new slot system) |
+| D-23 | Cross-dimension transport before planets | (a) none before T17; (b) communicator recall between the overworld and `voidcraft:space`, with range measured from the home ship to the holder's position mapped by the space dimension's existing arrival rule (`/voidcraftdev space go`) and a fixed cap | (a); revisit with #39's frames |
 
-The request also asked for "exactly ONE" review agent; the owner later allowed two review agents at the end of
-this planning task. The review record (section 29) states what was run.
+The request asked for "exactly ONE" review agent; during this planning session the owner then instructed that no
+subagents be used until the very end and that **two** code-review agents were allowed there, followed by fixes,
+before the PR into `develop`. Two were run (section 29.3).
 
 ---
 
@@ -2511,16 +2638,15 @@ and transports to free landing markers inside own and allied ships.
 
 | First version (T0–T8, M2) | Later (T9–T16) | Blocked / future |
 |---|---|---|
-| All transporter equipment except inhibitor, beacon, communicator, scrambler and brig receiver logic (those blocks/items are registered in T2 but only function from their phases) | Communicators, beacons, recall, remote beam-up, emergency extraction (T9) | Planetary transport (T17: #39, #40, #41) |
+| Core, pads, emitters, pattern buffers, console, projector table | Communicators, beacons, recall, remote beam-up, emergency extraction (T9) | Planetary transport (T17: #39, #40, #41) |
 | Same-ship, ship-to-ship, multi-passenger, self-energize, free-location (own/allied) | Personnel sensing (T10), boarding/inhibitors/scramblers (T11), involuntary/brig (T12), Lumen (T13), stations and space deployment (T15) | Cargo and relays (T18) |
 | Three-mode hologram, cinematic AV v1 | Performance hardening (T14), production gate (T16) | — |
 
-Note on T2: a block registered before its logic phase is placeable and discoverable, draws its idle power, and its
-console/use action says plainly "not available yet" (no fake function).
+Every block and item is registered only in the phase that gives it its function (section 5.1).
 
 ### 28.4 Full-feature completion criteria (T16)
 
-1. Every row of section 22 except R37/R38 is delivered with its tests and acceptance evidence.
+1. Every row of section 22 except REQ-37, REQ-38 and the planetary parts of REQ-40 and REQ-66 is delivered with its tests and acceptance evidence.
 2. All live smokes in section 24 pass on the final commit on a dedicated server with two real clients (four where
    specified), and the renderer matrix passes or records each fallback.
 3. Every PROPOSED number is replaced by a measured value or a recorded miss.
@@ -2539,11 +2665,11 @@ console/use action says plainly "not available yet" (no fake function).
 - Every class, path and line number in section 3 and the fit-out sections was opened on commit `cb55fae1`.
 - The three fit-outs' coordinates come from dumping the real blueprints (18.0); the facing convention was checked
   in `BlockFacing.java` (`WEST(−1, 0, 0)`, `EAST(1, 0, 0)`, `NORTH(0, 0, −1)`, `SOUTH(0, 0, 1)`).
-- Issues #39, #41 and #398 were read on GitHub (open).
+- Issues #39, #41 and #398 were read on GitHub (open); #40 is cited from `VISION.md` (Phase 13, unchecked).
 - The supplied report was read in full; its second upload was byte-identical to the first.
 - `./gradlew checkFormat` was run on this document (the repository's Markdown rules: UTF-8, no trailing whitespace,
   final newline).
 
 ### 29.2 Review record
 
-Filled in after the end-of-task review pass (section 29.3 is appended by the review step).
+See section 29.3.
