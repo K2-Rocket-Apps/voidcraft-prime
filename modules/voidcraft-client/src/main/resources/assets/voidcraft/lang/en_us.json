@@ -2731,5 +2731,7 @@
   "voidcraft.transporter.communicator.accept": "[ACCEPT]",
   "voidcraft.transporter.communicator.deny": "[DENY]",
   "voidcraft.transporter.communicator.accepted": "Agreed: hold still",
-  "voidcraft.transporter.communicator.refused": "%s"
+  "voidcraft.transporter.communicator.refused": "%s",
+  "voidcraft.plot.fact_present.life_signs_present": "life signs",
+  "voidcraft.plot.fact.life_sign_regions": "life signs %s"
 }

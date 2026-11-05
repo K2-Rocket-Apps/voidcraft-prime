@@ -238,6 +238,14 @@ public final class DisclosureMatrix {
         // contact's tier (16 cells at BETTER, 32 at DEEP), and it travels on its own channel, never as this field.
         put(rows, KnowledgeField.HULL_SILHOUETTE, absent(), existence(), existence(), none(), 1,
                 0, 0, 0);
+
+        // ADR-0152 Amendment 9: personnel sensing, levels 1 and 2. Whether anyone is aboard from a classification
+        // scan, how many in each sixth of the hull from a deep one, both for the SENSORS role. Where a person stands,
+        // and who they are, are never a contact field.
+        put(rows, KnowledgeField.LIFE_SIGNS_PRESENT, absent(), existence(), existence(), sensors(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.LIFE_SIGN_REGIONS, absent(), absent(), banded(), sensors(), 6,
+                0, BANDED_BUCKETS, 0);
         return new DisclosureMatrix(rows);
     }
 

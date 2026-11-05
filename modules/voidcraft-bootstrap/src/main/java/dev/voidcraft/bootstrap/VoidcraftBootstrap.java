@@ -1513,7 +1513,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorWorld,
                 new PhysicalTruthAssembler(java.util.List.of(
                         componentTruth, new ShieldTruthContributor(shieldSnapshots),
-                        new CombatStatusTruthContributor(combatStatus::status), silhouetteTruth)),
+                        new CombatStatusTruthContributor(combatStatus::status), silhouetteTruth,
+                        // ADR-0152 Amendment 9: who is aboard, counted and placed by the server alone.
+                        new dev.voidcraft.domain.sensor.CrewTruthContributor(ship -> crewAboard(server,
+                                transportPassengers, ships, ship), ship -> extentOf(ships, ship)))),
                 componentTruth,
                 discoveredSubsystems,
                 spoofOverlay,
@@ -3631,6 +3634,34 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * dimension id up against in the first place — {@link ProjectileSystem#tick} needs every loaded
      * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
      */
+    /** A ship's block extent, when she resolves and her extent can be read. */
+    private static Optional<dev.voidcraft.model.space.BlockRegion> extentOf(VsShipAdapter ships, ShipKey ship) {
+        var handle = ships.directory().resolve(ship);
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        var extent = ships.blocks().extentOf(handle.orElseThrow());
+        return extent.isAvailable() ? Optional.of(extent.orElseThrow()) : Optional.empty();
+    }
+
+    /** Where each player the server counts aboard a ship stands, in her model space (ADR-0152 Amendment 9). */
+    private java.util.List<dev.voidcraft.model.space.ModelPoint> crewAboard(MinecraftServer server,
+            dev.voidcraft.bootstrap.transporter.FabricTransportPassengers passengers, VsShipAdapter ships,
+            ShipKey ship) {
+        dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+        var handle = ships.directory().resolve(ship);
+        if (occupancy == null || !handle.isAvailable()) {
+            return java.util.List.of();
+        }
+        java.util.List<dev.voidcraft.model.space.ModelPoint> aboard = new java.util.ArrayList<>();
+        for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (occupancy.aboard(player.getUUID()).filter(ship::equals).isPresent()) {
+                passengers.find(player.getUUID(), handle.orElseThrow()).ifPresent(found -> aboard.add(found.feet()));
+            }
+        }
+        return aboard;
+    }
+
     /** Saves the communicator registry when it changed, at most once a second unless forced (a shutdown). */
     private void saveCommunicators(long tick, boolean force) {
         dev.voidcraft.domain.transporter.CommunicatorRegistry registry = communicatorRegistry;
