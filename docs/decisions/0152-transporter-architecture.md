@@ -480,7 +480,7 @@ level-4 lock this adds. ADR-0155's decisions are implemented as they stand; what
   `NO_SCAN`. The scan is held while that tier holds, the scanned ship is within the core's nominal range of the core,
   both are in one dimension, and the installation is IDLE; any lapse restarts its clock and freezes its tracks.
   `KnowledgeField.PERSONNEL_TRACKS` is appended with its `DisclosureMatrix` row (DEEP only, the TRANSPORTER domain,
-  16 entries, a 2-block quantum); it is the gate the scan reads, and tracks never travel as a contact field.
+  one entry, a 2-block quantum; the view caps the tracks at 16); it is the gate the scan reads, and tracks never travel as a contact field.
 - **Tracks.** After 60 ticks a scan measures, every 10 ticks (20 under LIGHT jamming, staggered by core key), each
   person the occupancy counts aboard whose room (the compartment at their feet) is open to space or disclosed to the
   scanning ship's side. A measurement is the feet's cell snapped to the 2-block grid in the scanned ship's model
