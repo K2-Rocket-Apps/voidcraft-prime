@@ -7,6 +7,7 @@ import dev.voidcraft.client.schematic.DisplayTransition;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.schematic.SystemsDisplayMode;
 import dev.voidcraft.client.schematic.SystemsDisplayPresentation;
+import dev.voidcraft.client.schematic.hologram.HoloCamera;
 import dev.voidcraft.client.schematic.hologram.HullDecks;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.model.shield.ShieldColour;
@@ -118,6 +119,39 @@ public final class TransporterHologramView implements AutoCloseable {
     /** @return the zoom drawn */
     public double zoom() {
         return zoom;
+    }
+
+    /**
+     * Where a ship-local point of the drawn ship landed in the last frame.
+     *
+     * @param x ship-local x
+     * @param y ship-local y
+     * @param z ship-local z
+     * @return its GUI x, GUI y and depth (-1 near to 1 far), empty before the first frame
+     */
+    public Optional<double[]> project(double x, double y, double z) {
+        HoloCamera camera = view.lastCamera();
+        return camera == null ? Optional.empty() : Optional.of(camera.project(x, y, z));
+    }
+
+    /**
+     * Whether a ship-local height shows on the last frame's Cutaway deck: on the deck's own floor or above it, and
+     * at or under its cut. Without a cut everything shows.
+     *
+     * @param y a marker's feet
+     * @param deck the deck chosen
+     * @return whether to draw it
+     */
+    public boolean onDeck(double y, int deck) {
+        double cut = view.lastCutY();
+        BlockRegion extent = view.lastExtent();
+        if (Double.isInfinite(cut) || extent == null) {
+            return true;
+        }
+        int[] floors = view.decks().floors();
+        double floor = deck >= 0 && deck < floors.length ? extent.min().y() + floors[deck] + 0.5
+                : Double.NEGATIVE_INFINITY;
+        return y <= cut + 0.5 && y >= floor;
     }
 
     /** @return how many decks the drawn ship has, 0 until surveyed */

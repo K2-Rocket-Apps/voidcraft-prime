@@ -6,6 +6,7 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -24,6 +25,8 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.transporter.ActorMove;
 import dev.voidcraft.model.transporter.LandingClearance;
+import dev.voidcraft.model.transporter.LandingMarkerColour;
+import dev.voidcraft.model.transporter.LandingMarkerReason;
 import dev.voidcraft.model.transporter.LockQualityMath;
 import dev.voidcraft.model.transporter.RelocationPlan;
 import dev.voidcraft.model.transporter.TransportAnchor;
@@ -146,7 +149,8 @@ public final class TransportOperations {
      * @param stage its stage, empty while nothing is chosen
      * @param sourcePad the chosen source pad
      * @param destinationShip the ship the destination pad is on, when it is another ship
-     * @param destinationPad the chosen destination pad
+     * @param destinationPad the chosen destination pad, empty when the destination is a site
+     * @param destinationSite the chosen landing site's floor cell, when the destination is not a pad (Amendment 7)
      * @param sequenceTick ticks since ENERGIZE, or -1 outside a sequence
      * @param capacitor the energy stored for the next transport
      * @param requiredEnergy the energy the chosen transport needs
@@ -163,9 +167,11 @@ public final class TransportOperations {
             Optional<ComponentKey> sourcePad, Optional<ShipKey> destinationShip, Optional<ComponentKey> destinationPad,
             int sequenceTick, long capacitor, long requiredEnergy, double lockQuality, double distance,
             List<UUID> passengers, long cooldownTicks, long selfCountdownTicks,
-            Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports) {
+            Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports,
+            Optional<BlockCell> destinationSite) {
 
         public OperationView {
+            Objects.requireNonNull(destinationSite, "destinationSite");
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(stage, "stage");
             Objects.requireNonNull(sourcePad, "sourcePad");
@@ -286,6 +292,65 @@ public final class TransportOperations {
         control.sourcePad = sourcePad;
         control.destinationShip = destinationShip;
         control.destinationPad = destinationPad;
+        control.destinationSite = null;
+        control.stage = TransportStage.TARGETING;
+        control.capacitor = 0;
+        control.energizeRequested = false;
+        control.selfDeadline = -1;
+        control.lastFault = null;
+        return Optional.empty();
+    }
+
+    /**
+     * Chooses an installation's source pad and a landing site on any friendly ship: the floor cell a landing marker
+     * stands on (ADR-0152 Amendment 7). One passenger goes, from the source pad; the site is checked now, again at
+     * ENERGIZE and again at the commit, so a block or a person put there meanwhile refuses the transport.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the pad the passenger leaves from
+     * @param destinationShip the ship the site is on
+     * @param floor the cell the passenger will stand on top of, in that ship's model space
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> selectSite(ShipHandle ship, ComponentKey core, ComponentKey sourcePad,
+            ShipKey destinationShip, BlockCell floor) {
+        Objects.requireNonNull(destinationShip, "destinationShip");
+        Objects.requireNonNull(floor, "floor");
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        if (view.isEmpty()) {
+            return Optional.of(TransportFaultCode.CORE_OFFLINE);
+        }
+        Control control = control(ship.ship(), core);
+        if (control.inSequence()) {
+            return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
+        }
+        Optional<ComponentRecord> source = pad(view.orElseThrow().installation(), sourcePad);
+        boolean sameShip = destinationShip.equals(ship.ship());
+        if (source.isEmpty() || sameShip && source.orElseThrow().placement().cell().equals(floor)) {
+            return refuse(control, TransportFaultCode.STALE_OPERATION);
+        }
+        Optional<ShipHandle> destination = Optional.of(ship);
+        if (!sameShip) {
+            if (ports.directory().isEmpty()
+                    || !ports.directory().orElseThrow().resolve(destinationShip).isAvailable()) {
+                return refuse(control, TransportFaultCode.TARGET_NOT_READY);
+            }
+            if (!ports.affiliation().friendly(ship.ship(), destinationShip)) {
+                return refuse(control, TransportFaultCode.NOT_AUTHORIZED);
+            }
+            destination = Optional.of(ports.directory().orElseThrow().resolve(destinationShip).orElseThrow());
+        }
+        Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), Landing.site(floor),
+                destinationShip);
+        if (landing.isPresent()) {
+            return refuse(control, landing.orElseThrow());
+        }
+        control.sourcePad = sourcePad;
+        control.destinationShip = destinationShip;
+        control.destinationPad = null;
+        control.destinationSite = floor;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
         control.energizeRequested = false;
@@ -667,8 +732,10 @@ public final class TransportOperations {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
         }
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = padOn(control.destinationShip, control.destinationPad);
-        if (source.isEmpty() || destination.isEmpty()) {
+        boolean toSite = control.destinationSite != null;
+        Optional<ComponentRecord> destination = toSite ? Optional.empty()
+                : padOn(control.destinationShip, control.destinationPad);
+        if (source.isEmpty() || !toSite && destination.isEmpty()) {
             return Optional.of(TransportFaultCode.STALE_OPERATION);
         }
         // The group: the chosen source pad first, then every other pad of the installation with one passenger on it.
@@ -684,7 +751,8 @@ public final class TransportOperations {
             if (riders.size() >= installation.tuning().pads()) {
                 break;
             }
-            if (control.destinationShip.equals(ship.ship()) && pad.key().equals(destination.orElseThrow().key())) {
+            if (control.destinationShip.equals(ship.ship()) && destination.isPresent()
+                    && pad.key().equals(destination.orElseThrow().key())) {
                 continue;
             }
             List<TransportPassengerPort.Passenger> aboard = ports.passengers().standingOn(ship,
@@ -699,24 +767,30 @@ public final class TransportOperations {
         if (!riders.containsKey(source.orElseThrow().key())) {
             return Optional.of(TransportFaultCode.NO_PASSENGER);
         }
+        if (toSite) {
+            // A landing site has one slot: the passenger on the chosen pad goes, anyone on another pad stays.
+            riders.keySet().retainAll(java.util.Set.of(source.orElseThrow().key()));
+        }
         if (riders.size() > 1 && !installation.hasBuffer()) {
             return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
         }
-        // The landings: the chosen destination pad first, then the destination ship's next free pads.
-        Optional<TransportFaultCode> first = landingFault(destinationShip.orElseThrow(), destination.orElseThrow());
+        // The landings: the chosen site, or the chosen destination pad and then the destination ship's next free pads.
+        Landing chosen = toSite ? Landing.site(control.destinationSite) : Landing.of(destination.orElseThrow());
+        Optional<TransportFaultCode> first = landingFault(destinationShip.orElseThrow(), chosen,
+                control.destinationShip);
         if (first.isPresent()) {
             return first;
         }
-        List<ComponentRecord> landings = new ArrayList<>();
-        landings.add(destination.orElseThrow());
-        for (ComponentRecord pad : system.padsOf(control.destinationShip)) {
+        List<Landing> landings = new ArrayList<>();
+        landings.add(chosen);
+        for (ComponentRecord pad : toSite ? List.<ComponentRecord>of() : system.padsOf(control.destinationShip)) {
             if (landings.size() >= riders.size()) {
                 break;
             }
-            boolean used = landings.stream().anyMatch(chosen -> chosen.key().equals(pad.key()))
+            boolean used = landings.stream().anyMatch(landing -> pad.key().equals(landing.pad()))
                     || control.destinationShip.equals(ship.ship()) && riders.containsKey(pad.key());
             if (!used && landingFault(destinationShip.orElseThrow(), pad).isEmpty()) {
-                landings.add(pad);
+                landings.add(Landing.of(pad));
             }
         }
         if (landings.size() < riders.size()) {
@@ -813,9 +887,10 @@ public final class TransportOperations {
         TransportFaultCode last = null;
         for (Leg leg : List.copyOf(control.legs.values())) {
             Optional<ComponentRecord> source = pad(view.installation(), leg.source().key());
-            Optional<ComponentRecord> landing = padOn(control.destinationShip, leg.destination().key());
-            if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow()) || landing.isEmpty()
-                    || !TransporterInstallations.inService(landing.orElseThrow())) {
+            boolean padGone = leg.destination().pad() != null
+                    && padOn(control.destinationShip, leg.destination().pad())
+                            .filter(TransporterInstallations::inService).isEmpty();
+            if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow()) || padGone) {
                 control.legs.remove(leg.actor());
                 last = TransportFaultCode.STALE_OPERATION;
                 continue;
@@ -863,7 +938,8 @@ public final class TransportOperations {
                 control.legs.remove(leg.actor());
                 continue;
             }
-            Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), leg.destination());
+            Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), leg.destination(),
+                    control.destinationShip);
             if (landing.isPresent()) {
                 control.lastFault = landing.orElseThrow();
                 control.legs.remove(leg.actor());
@@ -1018,13 +1094,161 @@ public final class TransportOperations {
                 : Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
     }
 
+    /** A landing, pad or site: the pad's own checks, or a site's floor, clearance and occupancy, fresh. */
+    private Optional<TransportFaultCode> landingFault(ShipHandle ship, Landing landing, ShipKey destinationShip) {
+        if (landing.pad() != null) {
+            Optional<ComponentRecord> pad = padOn(destinationShip, landing.pad());
+            return pad.isEmpty() ? Optional.of(TransportFaultCode.DESTINATION_UNSAFE)
+                    : landingFault(ship, pad.orElseThrow());
+        }
+        return siteFault(ship, landing.floor());
+    }
+
+    /** How fast a ship may turn before a site on her reads AMBER, radians a second (plan section 7.2). */
+    public static final double SITE_ROTATION_LIMIT = 0.3;
+
+    /** The share of the reach beyond which a site reads AMBER, at the edge of range. */
+    public static final double SITE_EDGE_SHARE = 0.9;
+
+    /**
+     * One landing site's state for an installation, from published state and this tick's frames (plan section 7.3,
+     * step 5). It reads no hull: one sample of three cells, one shield path and two frames a site.
+     *
+     * @param colour its colour
+     * @param reasons why it is not GREEN
+     */
+    public record SiteVerdict(LandingMarkerColour colour, java.util.Set<LandingMarkerReason> reasons) {
+
+        public SiteVerdict {
+            Objects.requireNonNull(colour, "colour");
+            reasons = java.util.Set.copyOf(reasons);
+        }
+    }
+
+    /**
+     * Evaluates landing sites for an installation (plan section 7.2): RED when known to be blocked, AMBER when it
+     * would pass but at the edge of range or on a turning ship, GREY when the installation cannot beam or the site is
+     * out of reach, else GREEN. The commit checks every one of these again.
+     *
+     * @param ship the installation's ship
+     * @param core its core
+     * @param destinationShip the ship the sites are on
+     * @param floors each site's floor cell, in that ship's model space
+     * @param vacuum which of them are in a room open to vacuum
+     * @param tick the server tick now
+     * @return one verdict a site, in order
+     */
+    public List<SiteVerdict> evaluateSites(ShipHandle ship, ComponentKey core, ShipKey destinationShip,
+            List<BlockCell> floors, java.util.function.Predicate<BlockCell> vacuum, long tick) {
+        List<SiteVerdict> verdicts = new ArrayList<>();
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        Control control = ships.getOrDefault(ship.ship(), Map.of()).get(core);
+        Optional<ShipHandle> destination = destinationShip.equals(ship.ship()) ? Optional.of(ship)
+                : ports.directory().flatMap(directory -> {
+                    ShipResult<ShipHandle> resolved = directory.resolve(destinationShip);
+                    return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
+                });
+        boolean unavailable = view.isEmpty() || view.orElseThrow().state() != TransporterSystem.InstallationState.IDLE
+                || view.orElseThrow().tripped() || destination.isEmpty() || control != null && control.standby;
+        Optional<ComponentRecord> source = Optional.empty();
+        if (!unavailable) {
+            TransporterInstallations.Installation installation = view.orElseThrow().installation();
+            source = control != null && control.sourcePad != null ? pad(installation, control.sourcePad)
+                    : installation.padsInService().stream().findFirst();
+        }
+        ShipResult<ShipFrame> from = unavailable ? null : ports.state().frameOf(ship);
+        ShipResult<ShipFrame> to = unavailable ? null : ports.state().frameOf(destination.orElseThrow());
+        if (unavailable || source.isEmpty() || !from.isAvailable() || !to.isAvailable()
+                || !from.orElseThrow().dimension().equals(to.orElseThrow().dimension())) {
+            for (int i = 0; i < floors.size(); i++) {
+                verdicts.add(new SiteVerdict(LandingMarkerColour.GREY,
+                        java.util.EnumSet.of(LandingMarkerReason.UNAVAILABLE)));
+            }
+            return verdicts;
+        }
+        TransporterInstallations.Installation installation = view.orElseThrow().installation();
+        double range = installation.tuning().rangeMetres();
+        double reach = LockQualityMath.effectiveRange(range, installation.hasBuffer());
+        boolean turning = spinOf(destination.orElseThrow()) > SITE_ROTATION_LIMIT;
+        boolean cooling = control != null && tick < control.cooldownUntil;
+        WorldPoint start = from.orElseThrow().toWorld(slot(source.orElseThrow()));
+        for (BlockCell floor : floors) {
+            java.util.EnumSet<LandingMarkerReason> reasons = java.util.EnumSet.noneOf(LandingMarkerReason.class);
+            LandingMarkerColour colour = LandingMarkerColour.GREEN;
+            if (!ports.passengers().standingOn(destination.orElseThrow(), floor).isEmpty()) {
+                reasons.add(LandingMarkerReason.OCCUPIED);
+            }
+            LandingClearance.Verdict clearance = LandingClearance.check(cell -> kindOf(destination.orElseThrow(),
+                    cell), new BlockCell(floor.x(), floor.y() + 1, floor.z()));
+            if (clearance == LandingClearance.Verdict.NO_FLOOR) {
+                reasons.add(LandingMarkerReason.NO_FLOOR);
+            } else if (clearance != LandingClearance.Verdict.CLEAR) {
+                reasons.add(LandingMarkerReason.OBSTRUCTED);
+            }
+            if (vacuum.test(floor)) {
+                reasons.add(LandingMarkerReason.VACUUM);
+            }
+            WorldPoint end = to.orElseThrow().toWorld(slot(Landing.site(floor)));
+            double distance = distance(start, end);
+            boolean outOfRange = distance > reach;
+            if (!outOfRange && distance > BUFFER_RANGE_SHARE * range && !installation.hasBuffer()) {
+                reasons.add(LandingMarkerReason.UNAVAILABLE);
+            }
+            if (ports.shields().isPresent() && !outOfRange && ports.shields().orElseThrow().blocked(ship, start,
+                    destination.orElseThrow(), end, tick).isPresent()) {
+                reasons.add(LandingMarkerReason.SHIELD);
+            }
+            if (!reasons.isEmpty()) {
+                colour = LandingMarkerColour.RED;
+            } else if (outOfRange) {
+                colour = LandingMarkerColour.GREY;
+                reasons.add(LandingMarkerReason.OUT_OF_RANGE);
+            } else {
+                if (distance > SITE_EDGE_SHARE * reach) {
+                    reasons.add(LandingMarkerReason.EDGE_OF_RANGE);
+                }
+                if (turning) {
+                    reasons.add(LandingMarkerReason.ROTATING);
+                }
+                if (cooling) {
+                    reasons.add(LandingMarkerReason.UNAVAILABLE);
+                }
+                colour = reasons.isEmpty() ? LandingMarkerColour.GREEN : LandingMarkerColour.AMBER;
+            }
+            verdicts.add(new SiteVerdict(colour, reasons));
+        }
+        return verdicts;
+    }
+
+    /**
+     * Whether a site can be landed on now (plan section 7.4): solid floor, an empty body and head cell, nobody on it.
+     *
+     * @param ship the site's ship
+     * @param floor the cell the passenger stands on top of
+     * @return why not, if not
+     */
+    public Optional<TransportFaultCode> siteFault(ShipHandle ship, BlockCell floor) {
+        if (!ports.passengers().standingOn(ship, floor).isEmpty()) {
+            return Optional.of(TransportFaultCode.DESTINATION_OCCUPIED);
+        }
+        LandingClearance.Verdict verdict = LandingClearance.check(cell -> kindOf(ship, cell),
+                new BlockCell(floor.x(), floor.y() + 1, floor.z()));
+        return verdict == LandingClearance.Verdict.CLEAR ? Optional.empty()
+                : Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+    }
+
     private LandingClearance.CellKind kindOf(ShipHandle ship, BlockCell cell) {
         ShipResult<BlockSample> sample = ports.blocks().sample(ship, cell);
         if (!sample.isAvailable()) {
             return LandingClearance.CellKind.HAZARD;
         }
-        return sample.orElseThrow().solid() ? LandingClearance.CellKind.FULL_SOLID
-                : LandingClearance.CellKind.PASSABLE;
+        BlockSample block = sample.orElseThrow();
+        if (block.solid()) {
+            return LandingClearance.CellKind.FULL_SOLID;
+        }
+        // Air is passable; a non-solid block (a seat, a console's base, a rail) is no place to materialise into.
+        return block.type().equals(BlockTypeId.AIR) ? LandingClearance.CellKind.PASSABLE
+                : LandingClearance.CellKind.PARTIAL_SOLID;
     }
 
     /**
@@ -1033,11 +1257,13 @@ public final class TransportOperations {
      */
     private double quality(ShipHandle ship, TransporterInstallations.Installation installation, Control control) {
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = padOn(control.destinationShip, control.destinationPad);
+        boolean toSite = control.destinationSite != null;
+        Optional<ComponentRecord> destination = toSite ? Optional.empty()
+                : padOn(control.destinationShip, control.destinationPad);
         Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
-        if (source.isEmpty() || destination.isEmpty() || destinationShip.isEmpty()
+        if (source.isEmpty() || !toSite && destination.isEmpty() || destinationShip.isEmpty()
                 || !TransporterInstallations.inService(source.orElseThrow())
-                || !TransporterInstallations.inService(destination.orElseThrow())) {
+                || !toSite && !TransporterInstallations.inService(destination.orElseThrow())) {
             control.distance = 0;
             return 0.0;
         }
@@ -1053,10 +1279,13 @@ public final class TransportOperations {
                 || !from.orElseThrow().dimension().equals(to.orElseThrow().dimension())) {
             return 0.0;
         }
+        ModelPoint landingSlot = toSite ? slot(Landing.site(control.destinationSite)) : slot(destination.orElseThrow());
         control.distance = distance(from.orElseThrow().toWorld(slot(source.orElseThrow())),
-                to.orElseThrow().toWorld(slot(destination.orElseThrow())));
+                to.orElseThrow().toWorld(landingSlot));
         double hardware = installation.core().operatingState() == ComponentOperatingState.DEGRADED ? 0.8 : 1.0;
-        for (ComponentRecord pad : List.of(source.orElseThrow(), destination.orElseThrow())) {
+        List<ComponentRecord> padsUsed = toSite ? List.of(source.orElseThrow())
+                : List.of(source.orElseThrow(), destination.orElseThrow());
+        for (ComponentRecord pad : padsUsed) {
             if (pad.operatingState() == ComponentOperatingState.DEGRADED) {
                 hardware *= 0.9;
             }
@@ -1068,7 +1297,8 @@ public final class TransportOperations {
             control.lastFault = TransportFaultCode.OUT_OF_RANGE;
         }
         double range = LockQualityMath.rangeFactor(control.distance, reach);
-        boolean destinationEmitter = emitterOver(control.destinationShip, destination.orElseThrow().key());
+        // A site has no emitter over it: the beam lands without one, as a pad without an emitter does.
+        boolean destinationEmitter = !toSite && emitterOver(control.destinationShip, destination.orElseThrow().key());
         return LockQualityMath.quality(1.0, range, LockQualityMath.motionFactor(spin, 0.0), hardware, 1.0,
                 destinationEmitter ? 1.0 : LockQualityMath.NO_EMITTER_FACTOR,
                 installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
@@ -1095,8 +1325,10 @@ public final class TransportOperations {
     private long requiredEnergy(ShipHandle ship, TransporterInstallations.Installation installation,
             Control control) {
         int passengers = 0;
+        // A landing site takes one passenger (Amendment 7); pads take one from each pad.
+        int most = control.destinationSite != null ? 1 : installation.tuning().pads();
         for (ComponentRecord pad : installation.padsInService()) {
-            if (passengers >= installation.tuning().pads()) {
+            if (passengers >= most) {
                 break;
             }
             if (ports.passengers().standingOn(ship, pad.placement().cell()).size() == 1) {
@@ -1148,7 +1380,8 @@ public final class TransportOperations {
     private OperationView viewOf(ShipKey ship, ComponentKey core, Control control, long tick) {
         if (control == null) {
             return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0);
+                    Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0,
+                    Optional.empty());
         }
         return new OperationView(core, control.standby, Optional.ofNullable(control.stage),
                 Optional.ofNullable(control.sourcePad),
@@ -1158,7 +1391,8 @@ public final class TransportOperations {
                 control.capacitor, control.requiredEnergy, control.quality, control.distance,
                 List.copyOf(control.legs.keySet()), Math.max(0, control.cooldownUntil - tick),
                 control.selfDeadline < 0 ? -1 : Math.max(0, control.selfDeadline - tick),
-                Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports);
+                Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports,
+                Optional.ofNullable(control.destinationSite));
     }
 
     private Control control(ShipKey ship, ComponentKey core) {
@@ -1205,8 +1439,31 @@ public final class TransportOperations {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    /** One passenger's journey: from one pad to another. */
-    private record Leg(UUID actor, ComponentRecord source, ComponentRecord destination, double yaw) {
+    /** One passenger's journey: from a pad to a landing. */
+    private record Leg(UUID actor, ComponentRecord source, Landing destination, double yaw) {
+    }
+
+    /**
+     * Where a passenger lands: a pad, or a landing site's floor cell (Amendment 7).
+     *
+     * @param floor the cell they stand on top of
+     * @param pad the pad, or null for a site
+     */
+    private record Landing(BlockCell floor, ComponentKey pad) {
+
+        static Landing of(ComponentRecord pad) {
+            return new Landing(pad.placement().cell(), pad.key());
+        }
+
+        static Landing site(BlockCell floor) {
+            return new Landing(floor, null);
+        }
+    }
+
+    /** Where a passenger stands on a landing: the middle of its floor cell's top. */
+    private static ModelPoint slot(Landing landing) {
+        BlockCell cell = landing.floor();
+        return new ModelPoint(cell.x() + 0.5, cell.y() + 1.0, cell.z() + 0.5);
     }
 
     /** One installation's operation state. */
@@ -1217,6 +1474,7 @@ public final class TransportOperations {
         private ComponentKey sourcePad;
         private ShipKey destinationShip;
         private ComponentKey destinationPad;
+        private BlockCell destinationSite;
         private double quality;
         private double distance;
         private long requiredEnergy;

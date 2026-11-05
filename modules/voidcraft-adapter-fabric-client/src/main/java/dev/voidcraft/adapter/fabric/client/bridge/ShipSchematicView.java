@@ -163,6 +163,26 @@ final class ShipSchematicView implements AutoCloseable {
         boolean draw(ClientLevel level, HoloCamera camera);
     }
 
+    /** The last frame's camera and cut, for a caller that draws marks of its own (ADR-0152 Amendment 7). */
+    private HoloCamera lastCamera;
+    private BlockRegion lastExtent;
+    private double lastCutY = Double.POSITIVE_INFINITY;
+
+    /** @return the camera the last frame was drawn with, null before the first */
+    HoloCamera lastCamera() {
+        return lastCamera;
+    }
+
+    /** @return the extent the last frame was drawn from, null before the first */
+    BlockRegion lastExtent() {
+        return lastExtent;
+    }
+
+    /** @return the ship-local height above which the last frame's cutaway hid the hull, infinity for none */
+    double lastCutY() {
+        return lastCutY;
+    }
+
     /** @param override what draws the hull instead of the schematic mesh, or null for the mesh */
     void hullOverride(HullOverride override) {
         this.hullOverride = override;
@@ -301,6 +321,9 @@ final class ShipSchematicView implements AutoCloseable {
         HoloCamera camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
                 scene.view().yaw(), scene.view().pitch(), viewport, stage);
         double cut = cutHeight(scene.cutDeck(), extent);
+        lastCamera = camera;
+        lastExtent = extent;
+        lastCutY = extent.min().y() + cut;
         Frame frame = new Frame(graphics.pose().last().pose(), camera, shape, reach, scene, stage, scratch, extent,
                 extent.min().y() + cut);
         index(scene.systems());

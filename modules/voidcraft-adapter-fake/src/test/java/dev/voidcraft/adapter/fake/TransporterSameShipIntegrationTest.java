@@ -64,6 +64,10 @@ class TransporterSameShipIntegrationTest {
     private static final BlockCell CORE = new BlockCell(2, 9, 0);
     private static final BlockCell PAD_A = new BlockCell(4, 9, 2);
     private static final BlockCell PAD_B = new BlockCell(4, 9, 5);
+    /** A floor cell that is no pad: a landing site (ADR-0152 Amendment 7). */
+    private static final BlockCell DECK = new BlockCell(7, 9, 2);
+    private static final dev.voidcraft.model.block.BlockTypeId PLATE =
+            new dev.voidcraft.model.block.BlockTypeId("voidcraft", "hull_plate");
 
     private FakeShipWorld world;
     private ShipKey ship;
@@ -215,6 +219,56 @@ class TransporterSameShipIntegrationTest {
         assertTrue(moved.isEmpty());
         assertEquals(TransportJournalEntry.Outcome.CANCELLED, lastSettlement());
         assertTrue(view().cooldownTicks() > 0, "a sequence that began costs its cooldown");
+    }
+
+    @Test
+    @DisplayName("a landing site: evaluated, chosen, and the passenger lands on its floor once, as on a pad")
+    void toASite() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        UUID crew = stand(PAD_A);
+        UUID other = stand(DECK);
+        assertEquals(Optional.of(TransportFaultCode.DESTINATION_OCCUPIED),
+                operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK), "someone stands there");
+        feet.remove(other);
+        BlockCell nowhere = new BlockCell(9, 9, 9);
+        List<TransportOperations.SiteVerdict> verdicts = operations.evaluateSites(handle(), core(), ship,
+                List.of(DECK, nowhere), cell -> false, now());
+        assertEquals(dev.voidcraft.model.transporter.LandingMarkerColour.GREEN, verdicts.get(0).colour(),
+                verdicts.get(0).toString());
+        assertEquals(dev.voidcraft.model.transporter.LandingMarkerColour.RED, verdicts.get(1).colour());
+        assertTrue(verdicts.get(1).reasons().contains(dev.voidcraft.model.transporter.LandingMarkerReason.NO_FLOOR));
+        assertTrue(operations.evaluateSites(handle(), core(), ship, List.of(DECK), cell -> true, now()).get(0)
+                .reasons().contains(dev.voidcraft.model.transporter.LandingMarkerReason.VACUUM));
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        assertEquals(Optional.of(DECK), view().destinationSite());
+        assertEquals(Optional.empty(), view().destinationPad());
+        assertEquals(Optional.empty(), operations.lock(handle(), core()));
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        runUntil(() -> moved.containsKey(crew), 500);
+        assertTrue(standing(DECK, feet.get(crew)), "on the site's floor: " + feet.get(crew));
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertEquals(1, moved.get(crew), "exactly once");
+        assertEquals(TransportJournalEntry.Outcome.COMPLETED, lastSettlement());
+    }
+
+    @Test
+    @DisplayName("a block put on a site after ENERGIZE refuses the commit, and nobody is moved")
+    void aSiteFilledAfterEnergize() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        UUID crew = stand(PAD_A);
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        operations.lock(handle(), core());
+        operations.energize(handle(), core(), 0, Optional.empty(), now());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.ENERGIZING, 400);
+        commit(new BlockMutation.SetBlock(new BlockCell(DECK.x(), DECK.y() + 1, DECK.z()), PLATE));
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertTrue(moved.isEmpty(), "re-validated at the commit");
+        assertEquals(Optional.of(TransportFaultCode.DESTINATION_UNSAFE), view().lastFault());
+        assertFalse(moved.containsKey(crew));
     }
 
     @Test

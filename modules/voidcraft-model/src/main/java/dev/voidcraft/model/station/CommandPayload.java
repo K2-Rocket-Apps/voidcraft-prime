@@ -289,6 +289,28 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A transporter installation's choice of a source pad and a landing site (ADR-0152 Amendment 7): the floor cell a
+     * landing marker stands on, in the destination ship's model space. The server re-validates it at ENERGIZE and
+     * again at the commit; the client only ever sent the marker it picked.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the site is on, 0 for the envelope's own ship
+     * @param floorX the site's floor cell
+     * @param floorY the site's floor cell
+     * @param floorZ the site's floor cell
+     */
+    record TransporterSitePayload(long core, long sourcePad, long destinationShip, int floorX, int floorY, int floorZ)
+            implements CommandPayload {
+        public TransporterSitePayload {
+            if (core <= 0 || sourcePad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip);
+            }
+        }
+    }
+
+    /**
      * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
      * raised again when the window closes.
      *

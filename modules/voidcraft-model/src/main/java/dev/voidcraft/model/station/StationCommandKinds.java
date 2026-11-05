@@ -352,6 +352,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_SELECT_TARGET = new StationCommandKind(
             "voidcraft", "transporter.select_target", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * A transporter installation's source pad and a landing marker's floor cell as its destination (ADR-0152
+     * Amendment 7): desired state, because choosing again replaces the choice.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_SITE = new StationCommandKind(
+            "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -434,6 +441,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_ENERGIZE,
                 TRANSPORTER_ABORT,
                 TRANSPORTER_SET_STANDBY,
-                SHIELD_OPEN_TRANSPORT_WINDOW);
+                SHIELD_OPEN_TRANSPORT_WINDOW,
+                TRANSPORTER_SELECT_SITE);
     }
 }

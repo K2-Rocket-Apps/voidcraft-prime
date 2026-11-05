@@ -504,6 +504,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    /** ADR-0152 Amendment 7: each ship's landing sites. */
+    private volatile dev.voidcraft.domain.transporter.TransportSiteCatalog transportSites;
     /** ADR-0152 Amendment 5: each transport's authoritative moments, sent to the players near it. */
     private volatile dev.voidcraft.application.transporter.TransportCycleBroadcaster transportCycles;
     private volatile dev.voidcraft.persistence.transporter.FileTransportJournal transportJournal;
@@ -1313,6 +1315,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 journalPort, Optional.of(new dev.voidcraft.domain.transporter.ShieldPathEvaluator(
                                         shields.fieldLookup(), ships.state(), windowLedger, affiliation)),
                                 affiliation));
+        // ADR-0152 Amendment 7: where a transport may land besides pads, built only for ships a console looks at.
+        dev.voidcraft.domain.transporter.TransportSiteCatalog siteCatalog =
+                new dev.voidcraft.domain.transporter.TransportSiteCatalog(atmosphere::published, ships.blocks(),
+                        ships.directory(), ship -> transporterSystem.padsOf(ship).stream()
+                                .map(pad -> pad.placement().cell()).toList());
+        transportSites = siteCatalog;
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
                         (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
@@ -1329,11 +1337,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                             hullFieldReplication;
                                     return occupancy == null ? Optional.empty() : occupancy.aboard(player);
                                 }, new dev.voidcraft.application.transporter.TransportProjectionAudience(
-                                        affiliation))));
+                                        affiliation), siteCatalog)));
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
+                siteCatalog.forget(transition.after().ship());
                 windowLedger.forget(transition.after().ship());
                 transporterLooksProjection.forget(transition.after().ship());
             }
@@ -3132,6 +3141,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             for (var ship : active.ships().directory().activeShips()) {
                 committingTransports.commit(ship, active.ships().tick().tick());
             }
+            dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
+            if (sites != null) {
+                // After P8: this tick's share of the landing-site walks (ADR-0152 Amendment 7, plan section 7.3).
+                sites.tick(active.ships().tick().tick());
+            }
             dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles = transportCycles;
             if (cycles != null) {
                 // After P8's moves: every running transport's anchors again, read from this tick's frames.
@@ -3295,6 +3309,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporterLooks = null;
             transportOperations = null;
             transportCycles = null;
+            transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
@@ -3514,6 +3529,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporterLooks = null;
             transportOperations = null;
             transportCycles = null;
+            transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;

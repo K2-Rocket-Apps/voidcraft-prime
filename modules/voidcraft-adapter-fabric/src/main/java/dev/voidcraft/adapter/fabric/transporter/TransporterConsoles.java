@@ -37,6 +37,12 @@ public final class TransporterConsoles {
     /** Destination ship: this ship, then each friendly ship with pads in reach, in turn. */
     public static final int BUTTON_SHIP_NEXT = 147;
 
+    /** The first landing-marker key: marker {@code n} of the view is {@code BUTTON_MARKER_BASE + n} (Amendment 7). */
+    public static final int BUTTON_MARKER_BASE = 160;
+
+    /** The last landing-marker key. */
+    public static final int BUTTON_MARKER_LAST = BUTTON_MARKER_BASE + TransporterConsoleView.MAX_MARKERS - 1;
+
     /** The server's side of a console. */
     public interface Source {
 
@@ -141,6 +147,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_SHIP_NEXT;
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_SHIP_NEXT
+                || button >= BUTTON_MARKER_BASE && button <= BUTTON_MARKER_LAST;
     }
 }

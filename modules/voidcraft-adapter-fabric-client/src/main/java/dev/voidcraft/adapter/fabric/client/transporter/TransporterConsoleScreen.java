@@ -13,16 +13,21 @@ import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.menu.Box;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
+import dev.voidcraft.client.transporter.HoloPicking;
 import dev.voidcraft.client.transporter.TransportConsoleCues;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.transporter.LandingMarkerColour;
+import dev.voidcraft.model.transporter.LandingMarkerReason;
 import dev.voidcraft.model.transporter.TransportStage;
 import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
 import dev.voidcraft.model.transporter.TransporterHoloMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -57,6 +62,9 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private TransporterHoloMode mode = TransporterHoloMode.TECHNICAL;
     private int deck;
     private final long opened = System.nanoTime();
+    /** The markers as drawn this frame, by their index in the view, for picking. */
+    private final List<HoloPicking.Projected> drawnMarkers = new ArrayList<>();
+    private final List<Integer> drawnMarkerIndex = new ArrayList<>();
     private UiText text;
     private long drawnView = -1;
     private boolean announced;
@@ -225,6 +233,11 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             text.draw(graphics, tr("screen.voidcraft.transporter.hologram_waiting"), area.x() + 4,
                     area.y() + area.height() / 2, area.width() - 8, DIM);
         }
+        drawnMarkers.clear();
+        drawnMarkerIndex.clear();
+        if (drawn && view.isPresent()) {
+            renderMarkers(graphics, view.get(), area);
+        }
         int decks = hologram.decks();
         String footer = mode == TransporterHoloMode.CUTAWAY && decks > 0
                 ? tr("screen.voidcraft.transporter.deck", Math.min(deck, decks - 1) + 1, decks)
@@ -234,6 +247,73 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         TransporterClient.reportCamera(new TransporterCameraReport(mode, (float) hologram.yaw(),
                 (float) hologram.pitch(), (float) Math.max(0.4, hologram.zoom()),
                 mode == TransporterHoloMode.CUTAWAY ? Math.min(deck, TransporterCameraReport.MAX_DECK) : -1));
+    }
+
+    /** The landing markers the server sent, on the hull, by colour and by shape (plan section 7.2). */
+    private void renderMarkers(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        List<TransporterConsoleView.Marker> markers = view.markers();
+        for (int i = 0; i < markers.size(); i++) {
+            TransporterConsoleView.Marker marker = markers.get(i);
+            if (mode == TransporterHoloMode.CUTAWAY && !hologram.onDeck(marker.y(), deck)) {
+                continue;
+            }
+            Optional<double[]> at = hologram.project(marker.x(), marker.y() + 0.2, marker.z());
+            if (at.isEmpty()) {
+                continue;
+            }
+            double[] p = at.get();
+            if (p[2] > 1.0 || p[0] < area.x() || p[0] >= area.right() || p[1] < area.y() || p[1] >= area.bottom()) {
+                continue;
+            }
+            int colour = markerColour(marker.colour());
+            String glyph = marker.colour().glyph();
+            int x = (int) Math.round(p[0]);
+            int y = (int) Math.round(p[1]);
+            if (marker.id() == view.selectedMarker()) {
+                graphics.drawCenteredString(font, "\u25CE", x, y - 4, HoloChrome.argb(0xFF, TEAL));
+            }
+            graphics.drawCenteredString(font, glyph, x, y - 4, colour);
+            drawnMarkers.add(new HoloPicking.Projected(p[0], p[1], p[2]));
+            drawnMarkerIndex.add(i);
+        }
+    }
+
+    private static int markerColour(LandingMarkerColour colour) {
+        return switch (colour) {
+            case GREEN -> HoloChrome.argb(0xFF, GREEN);
+            case AMBER -> HoloChrome.argb(0xFF, AMBER);
+            case RED -> HoloChrome.argb(0xFF, RED);
+            case GREY -> HoloChrome.argb(0xFF, GREY);
+        };
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && overHologram(mouseX, mouseY)) {
+            OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
+            if (picked.isPresent()) {
+                press(TransporterConsoles.BUTTON_MARKER_BASE + drawnMarkerIndex.get(picked.getAsInt())).onPress(null);
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** Tab: the next marker after the chosen one, in the view's order (plan section 6.8's keyboard focus). */
+    private void nextMarker(boolean back) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty() || view.get().markers().isEmpty()) {
+            return;
+        }
+        List<TransporterConsoleView.Marker> markers = view.get().markers();
+        int current = -1;
+        for (int i = 0; i < markers.size(); i++) {
+            if (markers.get(i).id() == view.get().selectedMarker()) {
+                current = i;
+            }
+        }
+        int next = Math.floorMod(current + (back ? -1 : 1), markers.size());
+        press(TransporterConsoles.BUTTON_MARKER_BASE + next).onPress(null);
     }
 
     private Rect hologramArea() {
@@ -265,6 +345,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_TAB) {
+            nextMarker(hasShiftDown());
+            return true;
+        }
         TransporterKeys.Action action = TransporterKeys.actionOf(keyCode, scanCode);
         // E closes a container screen by habit, so ENERGIZE asks for Shift with it; E alone closes as ever.
         if (action == TransporterKeys.Action.ENERGIZE && !hasShiftDown()) {
@@ -316,6 +400,27 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             text.draw(graphics, line, padsCard.x() + 38, y, w - 30, colour);
             y += 12;
         }
+        // The no-hologram list (plan section 6.8): every marker as a row, its shape, room and first reason.
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        if (!view.markers().isEmpty() && y + 14 < bottom) {
+            y += 4;
+            text.draw(graphics, tr("screen.voidcraft.transporter.markers", view.markers().size()), padsCard.x() + 8, y,
+                    w, DIM);
+            y += 11;
+            for (TransporterConsoleView.Marker marker : view.markers()) {
+                if (y >= bottom) {
+                    break;
+                }
+                String room = marker.room() >= 0 ? view.rooms().get(marker.room())
+                        : tr("screen.voidcraft.transporter.site_unnamed");
+                String why = LandingMarkerReason.of(marker.reasons()).stream().findFirst()
+                        .map(reason -> " \u2014 " + tr(reason.translationKey())).orElse("");
+                text.draw(graphics, marker.colour().glyph() + " " + room + why, padsCard.x() + 8, y, w,
+                        marker.id() == view.selectedMarker() ? HoloChrome.argb(0xFF, TEAL)
+                                : markerColour(marker.colour()));
+                y += 10;
+            }
+        }
     }
 
     private void renderSequence(GuiGraphics graphics, TransporterConsoleView view) {
@@ -326,7 +431,12 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 tr(view.online() ? "screen.voidcraft.transporter.online" : "screen.voidcraft.transporter.offline")),
                 x, y, w, view.online() ? HoloChrome.argb(0xFF, GREEN) : HoloChrome.argb(0xFF, AMBER));
         y += 12;
-        String target = view.target() == 0
+        Optional<TransporterConsoleView.Marker> site = view.destination() < 0 ? view.markers().stream()
+                .filter(marker -> marker.id() == view.selectedMarker()).findFirst() : Optional.empty();
+        String target = site.isPresent()
+                ? tr("screen.voidcraft.transporter.target_site", site.get().room() >= 0
+                        ? view.rooms().get(site.get().room()) : tr("screen.voidcraft.transporter.site_unnamed"))
+                : view.target() == 0
                 ? tr("screen.voidcraft.transporter.target_here", view.destination() + 1)
                 : tr("screen.voidcraft.transporter.target_ship", view.target(), view.targetPad() + 1,
                         view.targetPads());

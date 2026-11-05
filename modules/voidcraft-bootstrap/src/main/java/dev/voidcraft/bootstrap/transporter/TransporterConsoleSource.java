@@ -6,6 +6,7 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.transporter.TransportOperations;
 import dev.voidcraft.domain.transporter.TransportPassengerPort;
+import dev.voidcraft.domain.transporter.TransportSiteCatalog;
 import dev.voidcraft.domain.transporter.TransporterInstallations;
 import dev.voidcraft.domain.transporter.TransporterSystem;
 import dev.voidcraft.model.component.ComponentKey;
@@ -18,12 +19,15 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.transporter.LandingMarkerReason;
 import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
 import dev.voidcraft.model.transporter.TransporterProjectionView;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,11 +52,14 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
      * @param engineIds each ship's client-facing id
      * @param aboard the ship a player is aboard
      * @param audience who is entitled to the operator's picture
+     * @param sites where transports may land besides pads (Amendment 7)
      */
     public record Projection(ShipStatePort state, Function<ShipKey, Optional<Long>> engineIds,
-            Function<UUID, Optional<ShipKey>> aboard, TransportProjectionAudience audience) {
+            Function<UUID, Optional<ShipKey>> aboard, TransportProjectionAudience audience,
+            TransportSiteCatalog sites) {
 
         public Projection {
+            Objects.requireNonNull(sites, "sites");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(engineIds, "engineIds");
             Objects.requireNonNull(aboard, "aboard");
@@ -157,6 +164,7 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         int capacitor = operation.requiredEnergy() <= 0 ? 0
                 : (int) Math.min(1000L, 1000L * operation.capacitor() / operation.requiredEnergy());
         int heat = (int) Math.min(1000L, 1000L * installation.heat() / parts.tuning().heatCapacity());
+        Markers markers = markers(handle.orElseThrow(), core, operation, tick);
         return new TransporterConsoleView(true, core.value(), parts.core().grade(),
                 installation.state() == TransporterSystem.InstallationState.IDLE, operation.standby(),
                 operation.stage(), operation.sequenceTick(), capacitor, heat, installation.alarm(),
@@ -165,7 +173,98 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.round(1000 * operation.lockQuality()), source, destination, listed, operation.lastFault(),
                 operation.transports(), target, targetPad, targetPads,
                 (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
-                List.of(), List.of(), -1);
+                markers.rooms(), markers.markers(), markers.selected());
+    }
+
+    /** The landing markers on the hologram's ship, at most a view's worth, each as this installation sees it. */
+    private Markers markers(ShipHandle ship, ComponentKey core, TransportOperations.OperationView operation,
+            long tick) {
+        ShipKey destination = operation.destinationShip().orElse(ship.ship());
+        Optional<TransportSiteCatalog.Catalog> catalog = projection.sites().request(destination);
+        if (catalog.isEmpty()) {
+            return new Markers(List.of(), List.of(), -1);
+        }
+        List<TransportSiteCatalog.Site> sites = listed(catalog.orElseThrow());
+        List<String> rooms = new ArrayList<>();
+        Map<Integer, Integer> roomIndex = new HashMap<>();
+        List<BlockCell> floors = new ArrayList<>();
+        for (TransportSiteCatalog.Site site : sites) {
+            floors.add(site.floor());
+        }
+        Map<BlockCell, Boolean> vacuum = new HashMap<>();
+        for (TransportSiteCatalog.Site site : sites) {
+            vacuum.put(site.floor(), site.vacuum());
+        }
+        List<TransportOperations.SiteVerdict> verdicts = operations.evaluateSites(ship, core, destination, floors,
+                cell -> vacuum.getOrDefault(cell, false), tick);
+        List<TransporterConsoleView.Marker> markers = new ArrayList<>();
+        int selected = -1;
+        Optional<BlockCell> chosenFloor = operation.destinationSite().or(() -> operation.destinationPad()
+                .flatMap(pad -> operations.installations().padsOf(destination).stream()
+                        .filter(record -> record.key().equals(pad)).findFirst())
+                .map(record -> record.placement().cell()));
+        for (int i = 0; i < sites.size(); i++) {
+            TransportSiteCatalog.Site site = sites.get(i);
+            int room = -1;
+            if (site.room() >= 0 && site.room() < catalog.orElseThrow().rooms().size()) {
+                Integer known = roomIndex.get(site.room());
+                if (known == null && rooms.size() < TransporterConsoleView.MAX_ROOMS) {
+                    String label = catalog.orElseThrow().rooms().get(site.room());
+                    rooms.add(label.length() > TransporterConsoleView.MAX_ROOM_CHARS
+                            ? label.substring(0, TransporterConsoleView.MAX_ROOM_CHARS) : label);
+                    known = rooms.size() - 1;
+                    roomIndex.put(site.room(), known);
+                }
+                room = known == null ? -1 : known;
+            }
+            TransportOperations.SiteVerdict verdict = verdicts.get(i);
+            markers.add(new TransporterConsoleView.Marker(site.id(), room, site.floor().x() + 0.5f,
+                    site.floor().y() + 1.0f, site.floor().z() + 0.5f, verdict.colour(),
+                    LandingMarkerReason.bits(verdict.reasons())));
+            if (chosenFloor.filter(site.floor()::equals).isPresent()) {
+                selected = site.id();
+            }
+        }
+        return new Markers(rooms, markers, selected);
+    }
+
+    /** The sites a view lists, in order: the catalog's first {@link TransporterConsoleView#MAX_MARKERS}. */
+    private static List<TransportSiteCatalog.Site> listed(TransportSiteCatalog.Catalog catalog) {
+        return catalog.sites().subList(0, Math.min(catalog.sites().size(), TransporterConsoleView.MAX_MARKERS));
+    }
+
+    private record Markers(List<String> rooms, List<TransporterConsoleView.Marker> markers, int selected) {
+    }
+
+    /** A marker key: the listed site it names, as a site or, for a pad, as that pad. */
+    private Optional<TransporterConsoles.Press> chooseMarker(ShipKey ship,
+            TransporterInstallations.Installation parts, TransportOperations.OperationView operation, int index) {
+        ShipKey destination = operation.destinationShip().orElse(ship);
+        Optional<TransportSiteCatalog.Catalog> catalog = projection.sites().catalogOf(destination);
+        if (catalog.isEmpty() || index < 0 || index >= listed(catalog.orElseThrow()).size()) {
+            return Optional.empty();
+        }
+        TransportSiteCatalog.Site site = listed(catalog.orElseThrow()).get(index);
+        List<ComponentRecord> sources = sortedPads(parts).stream().filter(TransporterInstallations::inService)
+                .toList();
+        if (sources.isEmpty()) {
+            return Optional.empty();
+        }
+        ComponentKey source = operation.sourcePad().orElse(sources.get(0).key());
+        long target = destination.equals(ship) ? 0 : destination.value();
+        if (site.pad()) {
+            Optional<ComponentRecord> pad = operations.installations().padsOf(destination).stream()
+                    .filter(record -> record.placement().cell().equals(site.floor())).findFirst();
+            if (pad.isEmpty() || target == 0 && pad.get().key().equals(source)) {
+                return Optional.empty();
+            }
+            return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET,
+                    new CommandPayload.TransporterTargetPayload(parts.core().key().value(), source.value(), target,
+                            pad.get().key().value())));
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_SITE,
+                new CommandPayload.TransporterSitePayload(parts.core().key().value(), source.value(), target,
+                        site.floor().x(), site.floor().y(), site.floor().z())));
     }
 
     /** The ship the console's hologram draws: the chosen target, else her own; 0 when neither has a client id. */
@@ -183,6 +282,9 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         TransporterInstallations.Installation parts = bound.orElseThrow().installation();
         long core = parts.core().key().value();
         TransportOperations.OperationView operation = operations.viewOf(ship, parts.core().key(), 0).orElseThrow();
+        if (button >= TransporterConsoles.BUTTON_MARKER_BASE && button <= TransporterConsoles.BUTTON_MARKER_LAST) {
+            return chooseMarker(ship, parts, operation, button - TransporterConsoles.BUTTON_MARKER_BASE);
+        }
         if (operation.destinationShip().isPresent() && (button == TransporterConsoles.BUTTON_SOURCE_NEXT
                 || button == TransporterConsoles.BUTTON_DESTINATION_NEXT)) {
             return chooseRemote(parts, operation, button == TransporterConsoles.BUTTON_SOURCE_NEXT);
@@ -286,7 +388,7 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (next.equals(ship)) {
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
-                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0), false);
+                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty()), false);
         }
         Optional<ComponentRecord> landing = operations.installations().padsOf(next).stream()
                 .filter(TransporterInstallations::inService).findFirst();

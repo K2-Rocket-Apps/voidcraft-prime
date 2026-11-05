@@ -2697,5 +2697,19 @@
   "screen.voidcraft.transporter.tab.planets": "PLANETS \u2014 SURFACE UNAVAILABLE",
   "screen.voidcraft.transporter.hologram_waiting": "No hull in view yet",
   "screen.voidcraft.transporter.hologram_keys": "1 2 3 MODE  \u00b7  DRAG TURN  \u00b7  WHEEL ZOOM  \u00b7  R RESET",
-  "screen.voidcraft.transporter.deck": "DECK %s OF %s  \u00b7  [ ] STEP"
+  "screen.voidcraft.transporter.deck": "DECK %s OF %s  \u00b7  [ ] STEP",
+  "screen.voidcraft.transporter.target_site": "TO: %s",
+  "screen.voidcraft.transporter.site_unnamed": "UNNAMED ROOM",
+  "screen.voidcraft.transporter.markers": "LANDING MARKERS (%s)  \u00b7  TAB NEXT",
+  "voidcraft.transporter.marker.occupied": "occupied",
+  "voidcraft.transporter.marker.obstructed": "obstructed",
+  "voidcraft.transporter.marker.no_floor": "no floor",
+  "voidcraft.transporter.marker.shield": "shield in the path",
+  "voidcraft.transporter.marker.out_of_range": "out of range",
+  "voidcraft.transporter.marker.edge_of_range": "edge of range",
+  "voidcraft.transporter.marker.no_lock": "no lock",
+  "voidcraft.transporter.marker.rotating": "target turning",
+  "voidcraft.transporter.marker.vacuum": "vacuum",
+  "voidcraft.transporter.marker.undisclosed": "interior unknown",
+  "voidcraft.transporter.marker.unavailable": "transporter unavailable"
 }
