@@ -31,4 +31,21 @@ class TransporterRulesTest {
         assertThrows(IllegalArgumentException.class, () -> TransporterRules.parse(Map.of("version", "2")));
         assertThrows(IllegalArgumentException.class, () -> TransporterRules.parse(Map.of("involuntary", "maybe")));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("involuntary is off outside and inside a match, and into vacuum, unless turned on")
+    void involuntaryByMode() {
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.DEFAULTS.involuntaryNow(false));
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.DEFAULTS.involuntaryNow(true));
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.DEFAULTS.involuntaryVacuum());
+        TransporterRules rules = TransporterRules.parse(java.util.Map.of("involuntary", "true",
+                "involuntary.match", "true", "involuntary.vacuum", "true"));
+        org.junit.jupiter.api.Assertions.assertTrue(rules.involuntaryNow(false));
+        org.junit.jupiter.api.Assertions.assertTrue(rules.involuntaryNow(true));
+        org.junit.jupiter.api.Assertions.assertTrue(rules.involuntaryVacuum());
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.parse(java.util.Map.of("involuntary", "true"))
+                .involuntaryNow(true), "on outside a match does not turn it on in one");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TransporterRules.parse(java.util.Map.of("involuntary.vacuum", "yes")));
+    }
 }

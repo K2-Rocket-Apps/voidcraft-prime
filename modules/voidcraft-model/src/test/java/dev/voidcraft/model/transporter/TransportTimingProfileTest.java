@@ -60,4 +60,20 @@ class TransportTimingProfileTest {
         assertThrows(IllegalArgumentException.class, () -> new TransportTimingProfile(6, 16, 28, 32, 31, 50, 60));
         assertThrows(IllegalArgumentException.class, () -> new TransportTimingProfile(0, 16, 28, 32, 40, 50, 60));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("involuntary: refuses 47 ticks, accepts 48, commits at 64 by default (plan T1, T12)")
+    void involuntaryFloor() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TransportTimingProfile.involuntary(47));
+        TransportTimingProfile floor = TransportTimingProfile.involuntary(48);
+        org.junit.jupiter.api.Assertions.assertEquals(48, floor.commitTick());
+        org.junit.jupiter.api.Assertions.assertEquals(64, TransportTimingProfile.INVOLUNTARY.commitTick());
+        org.junit.jupiter.api.Assertions.assertEquals(TransportStage.COMMIT, floor.stageAt(48));
+        org.junit.jupiter.api.Assertions.assertEquals(TransportStage.ENERGIZING, floor.stageAt(31),
+                "the warning runs before the dematerialize");
+        org.junit.jupiter.api.Assertions.assertEquals(
+                TransportTimingProfile.STANDARD.length() - TransportTimingProfile.STANDARD.commitTick(),
+                floor.length() - floor.commitTick(), "the arrival keeps the standard spacing");
+    }
 }

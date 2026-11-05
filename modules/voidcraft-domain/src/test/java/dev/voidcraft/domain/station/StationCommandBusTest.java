@@ -148,6 +148,8 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW));
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE));
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RECALL_CREW));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SCAN_SHIP));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_PATTERN_LOCK));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
         // Issue #283's Helm throttle and NAVIGATION kinds; the pipeline tests here submit none.
@@ -442,6 +444,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RECALL_CREW));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SCAN_SHIP));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_PATTERN_LOCK));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_THROTTLE));

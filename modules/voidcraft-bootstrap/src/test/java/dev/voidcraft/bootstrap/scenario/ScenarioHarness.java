@@ -787,6 +787,8 @@ final class ScenarioHarness {
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transporters).forEach(stationBus::register);
         stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.recallHandler(transporters,
                 world.directory()));
+        dev.voidcraft.bootstrap.transporter.HarnessTransporters.sensingHandlers(transporters, world.directory(),
+                world.state(), world.blocks()).forEach(stationBus::register);
         stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(shieldPower,
                 hullFields, world.directory()));
         fireResults = new dev.voidcraft.domain.firecontrol.FireResultLedger(
