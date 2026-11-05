@@ -311,6 +311,36 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A transporter scan of another ship (ADR-0155 D2).
+     *
+     * @param core the installation's core
+     * @param ship the ship to scan, 0 to stop scanning
+     */
+    record TransporterScanPayload(long core, long ship) implements CommandPayload {
+        public TransporterScanPayload {
+            if (core <= 0 || ship < 0) {
+                throw new IllegalArgumentException("a core key is positive and a ship key not negative, got " + core
+                        + ", " + ship);
+            }
+        }
+    }
+
+    /**
+     * A pattern lock on one tracked life sign (ADR-0155 D2, level 4), named by the number the console shows.
+     *
+     * @param core the installation's core
+     * @param label the life sign's number, 0 to release the lock
+     */
+    record TransporterPatternPayload(long core, int label) implements CommandPayload {
+        public TransporterPatternPayload {
+            if (core <= 0 || label < 0) {
+                throw new IllegalArgumentException("a core key is positive and a label not negative, got " + core
+                        + ", " + label);
+            }
+        }
+    }
+
+    /**
      * Beams a paired crew member home (ADR-0152 Amendment 8).
      *
      * @param communicator their communicator's id

@@ -325,5 +325,14 @@
         "attenuation_distance": 16
       }
     ]
+  },
+  "combat.transporter_interference": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_interference",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_interference",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

@@ -44,6 +44,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private final TransportOperations operations;
     private final TransportPassengerPort passengers;
     private final Projection projection;
+    private volatile dev.voidcraft.domain.transporter.PersonnelSensing sensing;
+    private volatile java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew =
+            () -> null;
+    private volatile dev.voidcraft.domain.transporter.TransportRecallService recalls;
 
     /**
      * What the console's projection needs (ADR-0152 Amendment 6).
@@ -53,12 +57,27 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
      * @param aboard the ship a player is aboard
      * @param audience who is entitled to the operator's picture
      * @param sites where transports may land besides pads (Amendment 7)
+     * @param names a player's name, for the CREW SIGNALS tab: crew of the console's own ship
      */
     public record Projection(ShipStatePort state, Function<ShipKey, Optional<Long>> engineIds,
             Function<UUID, Optional<ShipKey>> aboard, TransportProjectionAudience audience,
-            TransportSiteCatalog sites) {
+            TransportSiteCatalog sites, Function<UUID, Optional<String>> names) {
+
+        /**
+         * @param state the ships' frames
+         * @param engineIds each ship's client-facing id
+         * @param aboard the ship a player is aboard
+         * @param audience who is entitled to the operator's picture
+         * @param sites where transports may land besides pads
+         */
+        public Projection(ShipStatePort state, Function<ShipKey, Optional<Long>> engineIds,
+                Function<UUID, Optional<ShipKey>> aboard, TransportProjectionAudience audience,
+                TransportSiteCatalog sites) {
+            this(state, engineIds, aboard, audience, sites, player -> Optional.empty());
+        }
 
         public Projection {
+            Objects.requireNonNull(names, "names");
             Objects.requireNonNull(sites, "sites");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(engineIds, "engineIds");
@@ -79,6 +98,21 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         this.operations = Objects.requireNonNull(operations, "operations");
         this.passengers = Objects.requireNonNull(passengers, "passengers");
         this.projection = Objects.requireNonNull(projection, "projection");
+    }
+
+    /**
+     * Gives the console its personnel sensing and its CREW SIGNALS (ADR-0155, plan section 9.4).
+     *
+     * @param sensing the scans, tracks and pattern locks
+     * @param crew the communicator pairings, null until read
+     * @param recalls the recall service, for whether an emergency holds; null when there is none
+     */
+    public void useSensing(dev.voidcraft.domain.transporter.PersonnelSensing sensing,
+            java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew,
+            dev.voidcraft.domain.transporter.TransportRecallService recalls) {
+        this.sensing = Objects.requireNonNull(sensing, "sensing");
+        this.crew = Objects.requireNonNull(crew, "crew");
+        this.recalls = recalls;
     }
 
     @Override
@@ -188,7 +222,116 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.round(1000 * operation.lockQuality()), source, destination, listed, operation.lastFault(),
                 operation.transports(), target, targetPad, targetPads,
                 (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
-                markers.rooms(), markers.markers(), markers.selected());
+                markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
+                tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
+                TransporterConsoleView.Involuntary.NONE);
+    }
+
+    /** The installation's scan, as the console shows it (ADR-0155). */
+    private TransporterConsoleView.Scan scanOf(ShipKey ship, ComponentKey core, long tick) {
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        if (held == null) {
+            return TransporterConsoleView.Scan.NONE;
+        }
+        return held.scanOf(ship, core).map(scan -> new TransporterConsoleView.Scan(scan.target().value(),
+                (int) Math.max(0, Math.min(Integer.MAX_VALUE, tick - scan.since())), scan.tracking(), scan.jammed(),
+                scan.shielded())).orElse(TransporterConsoleView.Scan.NONE);
+    }
+
+    /**
+     * The life signs the installation's scan tracks: a quantized cell of a disclosed room each, the centre of its
+     * 2-block grid square, and a name only where the rules allow one (ADR-0155 D2 and D5).
+     */
+    private List<TransporterConsoleView.Track> tracksOf(ShipKey ship, ComponentKey core, long tick) {
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        if (held == null) {
+            return List.of();
+        }
+        Optional<java.util.UUID> pattern = held.patternOf(ship, core);
+        long patternHeld = held.patternHeldTicks(ship, core, tick);
+        int quality = (int) Math.round(1000 * held.patternQuality(ship, core, tick));
+        List<TransporterConsoleView.Track> rows = new ArrayList<>();
+        for (dev.voidcraft.domain.transporter.PersonnelSensing.Track track : held.tracksOf(ship, core)) {
+            if (rows.size() >= TransporterConsoleView.MAX_TRACKS) {
+                break;
+            }
+            boolean locked = pattern.filter(track.person()::equals).isPresent();
+            String name = track.name().map(found -> found.length() > TransporterConsoleView.MAX_NAME_CHARS
+                    ? found.substring(0, TransporterConsoleView.MAX_NAME_CHARS) : found).orElse("");
+            int grid = dev.voidcraft.domain.transporter.PersonnelSensing.GRID;
+            rows.add(new TransporterConsoleView.Track(track.label(), name, track.cell().x() + grid / 2.0f,
+                    track.cell().y(), track.cell().z() + grid / 2.0f,
+                    (int) Math.max(0, Math.min(Short.MAX_VALUE, tick - track.measuredTick())), track.lost(),
+                    track.scrambler(), locked ? Math.max(0, Math.min(1000, quality)) : -1,
+                    locked && patternHeld >= dev.voidcraft.domain.transporter.PersonnelSensing.PATTERN_HOLD_TICKS));
+        }
+        return rows;
+    }
+
+    /** The ship's paired crew, the CREW SIGNALS tab (plan section 9.4): who, how far, and what would refuse them. */
+    private List<TransporterConsoleView.CrewSignal> crewOf(ShipHandle ship,
+            TransporterInstallations.Installation installation, long tick) {
+        dev.voidcraft.domain.transporter.CommunicatorRegistry registry = crew.get();
+        if (registry == null) {
+            return List.of();
+        }
+        ShipResult<ShipFrame> frame = projection.state().frameOf(ship);
+        double reach = dev.voidcraft.model.transporter.LockQualityMath.effectiveRange(
+                installation.tuning().rangeMetres(), installation.hasBuffer());
+        dev.voidcraft.domain.transporter.TransportRecallService service = recalls;
+        List<TransporterConsoleView.CrewSignal> rows = new ArrayList<>();
+        for (dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing pairing : registry.crewOf(ship.ship())) {
+            if (rows.size() >= TransporterConsoleView.MAX_CREW || !pairing.active()) {
+                continue;
+            }
+            Optional<TransportPassengerPort.Presence> where = passengers.locate(pairing.holder());
+            String name = where.isEmpty() ? "" : projection.names().apply(pairing.holder()).orElse("");
+            if (name.length() > TransporterConsoleView.MAX_NAME_CHARS) {
+                name = name.substring(0, TransporterConsoleView.MAX_NAME_CHARS);
+            }
+            int range = -1;
+            Optional<dev.voidcraft.model.transporter.TransportFaultCode> verdict = Optional.empty();
+            if (where.isEmpty()) {
+                verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.ACTOR_DISCONNECTED);
+            } else if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(where.get().dimension())) {
+                verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.TARGET_NOT_READY);
+            } else {
+                var anchor = frame.orElseThrow().worldAnchor();
+                double dx = where.get().feet().x() - anchor.x();
+                double dy = where.get().feet().y() - anchor.y();
+                double dz = where.get().feet().z() - anchor.z();
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                range = (int) Math.min(Integer.MAX_VALUE, Math.round(distance));
+                if (where.get().aboard().filter(ship.ship()::equals).isPresent()) {
+                    verdict = Optional.empty();
+                } else if (distance > reach) {
+                    verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.OUT_OF_RANGE);
+                } else {
+                    verdict = pathVerdict(ship, where.get(), anchor, tick);
+                }
+            }
+            boolean emergency = service != null && where.isPresent() && service.inEmergency(pairing.holder(), tick);
+            rows.add(new TransporterConsoleView.CrewSignal(pairing.id(), name.isEmpty() ? "CREW " + pairing.id()
+                    : name, where.isPresent(), range, pairing.standingConsent(), pairing.emergencyConsent(),
+                    emergency, verdict));
+        }
+        return rows;
+    }
+
+    /** Whether a raised shield region lies between a crew member and the ship (the recall's own path rule). */
+    private Optional<dev.voidcraft.model.transporter.TransportFaultCode> pathVerdict(ShipHandle home,
+            TransportPassengerPort.Presence where, dev.voidcraft.model.space.WorldPoint anchor, long tick) {
+        var shields = operations.ports().shields();
+        if (shields.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipKey> aboard = where.aboard();
+        if (aboard.isPresent()) {
+            ShipResult<ShipHandle> source = directory.resolve(aboard.get());
+            return source.isAvailable() ? shields.get().blocked(source.orElseThrow(), where.feet(), home, anchor,
+                    tick) : Optional.empty();
+        }
+        return shields.get().blockedFromOpenSpace(where.feet(), home, anchor, tick);
     }
 
     /** The landing markers on the hologram's ship, at most a view's worth, each as this installation sees it. */
@@ -315,6 +458,18 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (button >= TransporterConsoles.BUTTON_MARKER_BASE && button <= TransporterConsoles.BUTTON_MARKER_LAST) {
             return chooseMarker(ship, parts, operation, button - TransporterConsoles.BUTTON_MARKER_BASE);
         }
+        if (button >= TransporterConsoles.BUTTON_CREW_BEAM_BASE && button < TransporterConsoles.BUTTON_TRACK_BASE) {
+            return crewKey(ship, button);
+        }
+        if (button >= TransporterConsoles.BUTTON_TRACK_BASE && button <= TransporterConsoles.BUTTON_TRACK_LAST) {
+            return trackKey(ship, parts.core().key(), button - TransporterConsoles.BUTTON_TRACK_BASE);
+        }
+        if (button == TransporterConsoles.BUTTON_SCAN_NEXT) {
+            return nextScan(ship, parts.core().key());
+        }
+        if (button == TransporterConsoles.BUTTON_PATTERN_NEXT) {
+            return nextPattern(ship, parts.core().key());
+        }
         if (operation.destinationShip().isPresent() && (button == TransporterConsoles.BUTTON_SOURCE_NEXT
                 || button == TransporterConsoles.BUTTON_DESTINATION_NEXT)) {
             return chooseRemote(parts, operation, button == TransporterConsoles.BUTTON_SOURCE_NEXT);
@@ -337,6 +492,81 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                     new CommandPayload.TransporterStandbyPayload(core, !operation.standby())));
             default -> Optional.empty();
         };
+    }
+
+    /** SCAN: the next ship the installation may scan, after the one it scans; after the last, none. */
+    private Optional<TransporterConsoles.Press> nextScan(ShipKey ship, ComponentKey core) {
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        if (held == null) {
+            return Optional.empty();
+        }
+        List<ShipKey> candidates = held.scannable(ship, core, other -> operations.hostile(ship, other));
+        Optional<ShipKey> current = held.targetOf(ship, core);
+        int index = current.map(candidates::indexOf).orElse(-1);
+        long next = index + 1 < candidates.size() ? candidates.get(index + 1).value() : 0L;
+        if (next == 0L && current.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SCAN_SHIP,
+                new CommandPayload.TransporterScanPayload(core.value(), next)));
+    }
+
+    /** PATTERN: a lock on the next current track after the locked one; after the last, the lock released. */
+    private Optional<TransporterConsoles.Press> nextPattern(ShipKey ship, ComponentKey core) {
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        if (held == null) {
+            return Optional.empty();
+        }
+        List<dev.voidcraft.domain.transporter.PersonnelSensing.Track> current = held.tracksOf(ship, core).stream()
+                .filter(track -> !track.lost()).toList();
+        Optional<java.util.UUID> locked = held.patternOf(ship, core);
+        int index = -1;
+        for (int i = 0; i < current.size(); i++) {
+            if (locked.filter(current.get(i).person()::equals).isPresent()) {
+                index = i;
+            }
+        }
+        int label = index + 1 < current.size() ? current.get(index + 1).label() : 0;
+        if (label == 0 && locked.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_PATTERN_LOCK,
+                new CommandPayload.TransporterPatternPayload(core.value(), label)));
+    }
+
+    /** A LIFE SIGNS row: a pattern lock on that track, or the lock released when it is the locked one. */
+    private Optional<TransporterConsoles.Press> trackKey(ShipKey ship, ComponentKey core, int row) {
+        dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+        if (held == null) {
+            return Optional.empty();
+        }
+        List<dev.voidcraft.domain.transporter.PersonnelSensing.Track> tracks = held.tracksOf(ship, core);
+        if (row < 0 || row >= tracks.size()) {
+            return Optional.empty();
+        }
+        var track = tracks.get(row);
+        boolean locked = held.patternOf(ship, core).filter(track.person()::equals).isPresent();
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_PATTERN_LOCK,
+                new CommandPayload.TransporterPatternPayload(core.value(), locked ? 0 : track.label())));
+    }
+
+    /** A CREW SIGNALS row's BEAM UP or EMERGENCY EXTRACT: the recall command for that communicator. */
+    private Optional<TransporterConsoles.Press> crewKey(ShipKey ship, int button) {
+        boolean emergency = button >= TransporterConsoles.BUTTON_CREW_EXTRACT_BASE;
+        int row = button - (emergency ? TransporterConsoles.BUTTON_CREW_EXTRACT_BASE
+                : TransporterConsoles.BUTTON_CREW_BEAM_BASE);
+        dev.voidcraft.domain.transporter.CommunicatorRegistry registry = crew.get();
+        if (registry == null) {
+            return Optional.empty();
+        }
+        List<dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing> active = registry.crewOf(ship).stream()
+                .filter(dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing::active)
+                .limit(TransporterConsoleView.MAX_CREW).toList();
+        if (row < 0 || row >= active.size()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_RECALL_CREW,
+                new CommandPayload.TransporterRecallPayload(active.get(row).id(), emergency)));
     }
 
     /**

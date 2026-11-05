@@ -366,6 +366,20 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_RECALL_CREW = new StationCommandKind(
             "voidcraft", "transporter.recall_crew", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
 
+    /**
+     * Start, or stop, a transporter scan of another ship (ADR-0155 D2): desired state, because scanning another
+     * replaces the scan.
+     */
+    public static final StationCommandKind TRANSPORTER_SCAN_SHIP = new StationCommandKind(
+            "voidcraft", "transporter.scan_ship", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Hold, or release, a pattern lock on one tracked life sign (ADR-0155 D2, level 4): desired state, because locking
+     * another replaces the lock.
+     */
+    public static final StationCommandKind TRANSPORTER_PATTERN_LOCK = new StationCommandKind(
+            "voidcraft", "transporter.pattern_lock", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -450,6 +464,8 @@ public final class StationCommandKinds {
                 TRANSPORTER_SET_STANDBY,
                 SHIELD_OPEN_TRANSPORT_WINDOW,
                 TRANSPORTER_SELECT_SITE,
-                TRANSPORTER_RECALL_CREW);
+                TRANSPORTER_RECALL_CREW,
+                TRANSPORTER_SCAN_SHIP,
+                TRANSPORTER_PATTERN_LOCK);
     }
 }

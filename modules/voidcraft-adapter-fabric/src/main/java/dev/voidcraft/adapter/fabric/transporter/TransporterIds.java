@@ -35,6 +35,9 @@ public final class TransporterIds {
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");
 
+    /** The personal scrambler (plan section 5.11): an item, held in the off-hand. */
+    public static final ResourceLocation SCRAMBLER = id("personal_scrambler");
+
     /**
      * @param block a block
      * @return whether it is a transporter core of any class

@@ -107,12 +107,14 @@ public final class TransporterCommandHandler implements StationCommandHandler {
 
     static StationFaultCode translate(TransportFaultCode code) {
         return switch (code) {
-            case NOT_AUTHORIZED -> StationFaultCode.NO_PERMISSION;
+            case NOT_AUTHORIZED, AUTHORIZATION_REQUIRED -> StationFaultCode.NO_PERMISSION;
             case NOT_CREW -> StationFaultCode.NOT_CREW;
             case MATCH_RULES, STANDBY, OPERATION_IN_PROGRESS, COOLING_DOWN, NO_TARGET, STALE_OPERATION,
-                    INVOLUNTARY_DISABLED -> StationFaultCode.WRONG_CONTEXT;
+                    INVOLUNTARY_DISABLED, NO_SCAN, NO_TRACK, PATTERN_LOCK_REQUIRED, TARGET_IMMUNE ->
+                    StationFaultCode.WRONG_CONTEXT;
             case RATE_LIMITED -> StationFaultCode.RATE_LIMITED;
-            case POWER_INSUFFICIENT, POWER_INTERRUPTED, OVERHEATED, LOCK_TOO_WEAK, LOCK_LOST, OUT_OF_RANGE ->
+            case POWER_INSUFFICIENT, POWER_INTERRUPTED, OVERHEATED, LOCK_TOO_WEAK, LOCK_LOST, OUT_OF_RANGE, JAMMED,
+                    SCRAMBLED ->
                     StationFaultCode.INSUFFICIENT_RESOURCE;
             default -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };

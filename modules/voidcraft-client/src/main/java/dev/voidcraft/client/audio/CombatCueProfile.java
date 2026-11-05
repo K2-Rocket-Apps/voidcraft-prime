@@ -76,7 +76,7 @@ public record CombatCueProfile(
             case PHASER_OVERHEAT, ARMORY_DOCK -> 16;
             // ADR-0152: a console's cues are for the room it stands in; a beam's for the decks around the pad.
             case TRANSPORTER_CONSOLE_ACTIVATE, TRANSPORTER_TARGET_SELECT, TRANSPORTER_LOCK_ACQUIRED,
-                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT -> 16;
+                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT, TRANSPORTER_INTERFERENCE -> 16;
             case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };
@@ -155,6 +155,8 @@ public record CombatCueProfile(
             case TRANSPORTER_MATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
             case TRANSPORTER_COMPLETE -> new CombatCueProfile(0.7, 1.0, 11, 4, 4);
             case TRANSPORTER_ABORT -> new CombatCueProfile(0.8, 1.0, 15, 4, 4);
+            // A scrambler's crackle and a degraded lock: one at a time a source, quiet, 0.60 s -> 13 ticks.
+            case TRANSPORTER_INTERFERENCE -> new CombatCueProfile(0.4, 1.0, 13, 1, 2);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

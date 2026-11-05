@@ -117,7 +117,7 @@ class ModInitializerRegistrationTest {
     }
 
     @Test
-    @DisplayName("every transporter id names a registered block with its item, or the communicator item")
+    @DisplayName("every transporter id names a registered block with its item, or an item (communicator, scrambler)")
     void everyTransporterIdIsRegistered() throws IllegalAccessException {
         assertInitialized();
         List<String> failures = new ArrayList<>();
@@ -128,9 +128,12 @@ class ModInitializerRegistrationTest {
             }
             ResourceLocation id = (ResourceLocation) field.get(null);
             checked++;
-            if (id.equals(TransporterIds.COMMUNICATOR)) {
+            if (id.equals(TransporterIds.COMMUNICATOR) || id.equals(TransporterIds.SCRAMBLER)) {
                 if (BuiltInRegistries.ITEM.get(id) == Items.AIR) {
-                    failures.add(id + ": the communicator item is not registered");
+                    failures.add(id + ": the item is not registered");
+                }
+                if (BuiltInRegistries.BLOCK.containsKey(id)) {
+                    failures.add(id + ": an item-only id names a block too");
                 }
                 continue;
             }

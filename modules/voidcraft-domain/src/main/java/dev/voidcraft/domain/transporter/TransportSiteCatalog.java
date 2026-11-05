@@ -11,6 +11,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -82,13 +83,16 @@ public final class TransportSiteCatalog {
      * @param revision its revision, bumped each build
      * @param rooms the room labels
      * @param sites the sites, pads first, in a fixed order
+     * @param boxes each walked room's bounding box, by compartment (ADR-0155 D3's scan-depth rule reads it)
      */
-    public record Catalog(ShipKey ship, long topologyVersion, int revision, List<String> rooms, List<Site> sites) {
+    public record Catalog(ShipKey ship, long topologyVersion, int revision, List<String> rooms, List<Site> sites,
+            Map<CompartmentId, BlockRegion> boxes) {
 
         public Catalog {
             Objects.requireNonNull(ship, "ship");
             rooms = List.copyOf(rooms);
             sites = List.copyOf(sites);
+            boxes = Map.copyOf(boxes);
         }
 
         /**
@@ -206,6 +210,13 @@ public final class TransportSiteCatalog {
         private ArrayDeque<BlockCell> frontier;
         private Set<BlockCell> visited;
         private List<Candidate> candidates;
+        private final Map<CompartmentId, BlockRegion> boxes = new HashMap<>();
+        private int minX;
+        private int minY;
+        private int minZ;
+        private int maxX;
+        private int maxY;
+        private int maxZ;
 
         private Job(ShipHandle ship, CompartmentPublishedView view) {
             this.ship = ship;
@@ -229,11 +240,20 @@ public final class TransportSiteCatalog {
                     candidates = new ArrayList<>();
                     frontier.add(anchor);
                     visited.add(anchor);
+                    minX = maxX = anchor.x();
+                    minY = maxY = anchor.y();
+                    minZ = maxZ = anchor.z();
                 }
                 CompartmentId id = rooms.get(room).getKey();
                 while (budget > 0 && !frontier.isEmpty()) {
                     BlockCell cell = frontier.poll();
                     budget--;
+                    minX = Math.min(minX, cell.x());
+                    minY = Math.min(minY, cell.y());
+                    minZ = Math.min(minZ, cell.z());
+                    maxX = Math.max(maxX, cell.x());
+                    maxY = Math.max(maxY, cell.y());
+                    maxZ = Math.max(maxZ, cell.z());
                     for (int[] step : NEIGHBOURS) {
                         BlockCell next = new BlockCell(cell.x() + step[0], cell.y() + step[1], cell.z() + step[2]);
                         if (visited.size() < WALK_LIMIT && !visited.contains(next)
@@ -245,6 +265,8 @@ public final class TransportSiteCatalog {
                     budget -= probe(id, cell);
                 }
                 if (frontier.isEmpty()) {
+                    boxes.put(id, BlockRegion.between(new BlockCell(minX, minY, minZ),
+                            new BlockCell(maxX, maxY, maxZ)));
                     chosen.put(id, choose(candidates));
                     frontier = null;
                     visited = null;
@@ -346,7 +368,7 @@ public final class TransportSiteCatalog {
                             labelOf.getOrDefault(entry.getKey(), -1), false, breached));
                 }
             }
-            return new Catalog(ship.ship(), view.topologyVersion(), revision, labels, sites);
+            return new Catalog(ship.ship(), view.topologyVersion(), revision, labels, sites, boxes);
         }
     }
 

@@ -43,6 +43,9 @@ public final class TransporterRegistrations {
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
 
+    /** The personal scrambler (plan section 5.11): its cell is its durability. */
+    public static final ScramblerItem SCRAMBLER = new ScramblerItem(new FabricItemSettings());
+
     /** The pad. */
     public static final Block PAD_BLOCK = new TransporterPadBlock(conditioned(3.0f, MapColor.METAL),
             optic("tooltip.voidcraft.transporter_pad.role"));
@@ -72,6 +75,7 @@ public final class TransporterRegistrations {
         machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
+        Registry.register(BuiltInRegistries.ITEM, TransporterIds.SCRAMBLER, SCRAMBLER);
         TransporterCommunicators.registerCommands();
     }
 

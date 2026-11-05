@@ -143,6 +143,17 @@ public final class HullFieldReplicationHook {
     }
 
     /**
+     * Where the server last counted a player: the ship and, when known, her room (ADR-0148 D9, widened by ADR-0155
+     * D1 to personnel sensing and interior disclosure).
+     *
+     * @param player the player
+     * @return the answer
+     */
+    public ShipOccupancy.Answer answer(UUID player) {
+        return occupancy.answer(player);
+    }
+
+    /**
      * Whether a ship is hidden from a player: stealthed (engaging, active or disengaging) and the player is not
      * aboard her.
      *

@@ -43,6 +43,19 @@ public final class TransporterConsoles {
     /** The last landing-marker key. */
     public static final int BUTTON_MARKER_LAST = BUTTON_MARKER_BASE + TransporterConsoleView.MAX_MARKERS - 1;
 
+    /** SCAN: the next hostile ship the ship's sensors hold deep within the core's range, then none (ADR-0155). */
+    public static final int BUTTON_SCAN_NEXT = 148;
+    /** PATTERN: a pattern lock on the next tracked life sign, then none (ADR-0155, level 4). */
+    public static final int BUTTON_PATTERN_NEXT = 149;
+    /** CREW SIGNALS: BEAM UP crew row {@code n} is {@code BUTTON_CREW_BEAM_BASE + n} (plan section 9.4). */
+    public static final int BUTTON_CREW_BEAM_BASE = 224;
+    /** CREW SIGNALS: EMERGENCY EXTRACT crew row {@code n} is {@code BUTTON_CREW_EXTRACT_BASE + n}. */
+    public static final int BUTTON_CREW_EXTRACT_BASE = BUTTON_CREW_BEAM_BASE + TransporterConsoleView.MAX_CREW;
+    /** LIFE SIGNS: a pattern lock on track row {@code n} is {@code BUTTON_TRACK_BASE + n}. */
+    public static final int BUTTON_TRACK_BASE = BUTTON_CREW_EXTRACT_BASE + TransporterConsoleView.MAX_CREW;
+    /** The last track key, and the last key a menu button byte can carry. */
+    public static final int BUTTON_TRACK_LAST = BUTTON_TRACK_BASE + TransporterConsoleView.MAX_TRACKS - 1;
+
     /** The server's side of a console. */
     public interface Source {
 
@@ -169,7 +182,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_SHIP_NEXT
-                || button >= BUTTON_MARKER_BASE && button <= BUTTON_MARKER_LAST;
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_PATTERN_NEXT
+                || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST;
     }
 }

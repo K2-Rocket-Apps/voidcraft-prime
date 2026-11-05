@@ -45,6 +45,7 @@ CEILING = {
     "transporter_materialize": 1.00,
     "transporter_complete": 0.50,
     "transporter_abort": 0.70,
+    "transporter_interference": 0.60,
 }
 PEAK = {
     "transporter_console_activate": -8.0,
@@ -56,6 +57,7 @@ PEAK = {
     "transporter_materialize": -4.0,
     "transporter_complete": -7.0,
     "transporter_abort": -6.0,
+    "transporter_interference": -10.0,
 }
 QUALITY = 1
 
@@ -181,6 +183,20 @@ def abort():
     return combat.finish(x, PEAK["transporter_abort"], 2, 120)
 
 
+def interference():
+    """Narrow-band static pulses with a slight detune (plan section 15.1): a lock fighting jamming or a scrambler."""
+    t = t_of(0.60)
+    rng = np.random.default_rng(10)
+    x = np.zeros_like(t)
+    for index, at in enumerate((0.0, 0.11, 0.19, 0.31, 0.38, 0.47)):
+        centre = 2400 + 160 * ((-1) ** index)
+        burst = combat.bandpass(rng.standard_normal(len(t)), centre * 0.92, centre * 1.08)
+        env = np.where(t >= at, np.exp(-(t - at) / 0.018), 0.0)
+        x += burst * env * rng.uniform(0.5, 1.0)
+    detuned = 0.25 * (tone(t, 1180, 0.35) + tone(t, 1193, 0.35))
+    return combat.finish(x + detuned * np.exp(-t / 0.4), PEAK["transporter_interference"], 1, 60)
+
+
 CUES = {
     "transporter_console_activate": console_activate,
     "transporter_target_select": target_select,
@@ -191,6 +207,7 @@ CUES = {
     "transporter_materialize": materialize,
     "transporter_complete": complete,
     "transporter_abort": abort,
+    "transporter_interference": interference,
 }
 
 

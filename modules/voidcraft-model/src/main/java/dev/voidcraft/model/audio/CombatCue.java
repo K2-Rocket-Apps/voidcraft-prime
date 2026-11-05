@@ -135,7 +135,13 @@ public enum CombatCue {
     /** ADR-0152: transport aborted (plan section 15.1). */
     TRANSPORTER_ABORT("combat.transporter_abort", false),
 
-    ARMORY_DOCK("combat.armory_dock", false);
+    ARMORY_DOCK("combat.armory_dock", false),
+
+    /**
+     * ADR-0155: a transporter lock degraded by jamming or a scrambler, and a scrambler's crackle (plan sections 5.11
+     * and 15.1). Appended last, as every cue is.
+     */
+    TRANSPORTER_INTERFERENCE("combat.transporter_interference", false);
 
     private final String eventPath;
     private final boolean looping;
