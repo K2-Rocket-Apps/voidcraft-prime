@@ -72,12 +72,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0156 D5's involuntary transport (plan section 11.4, T12), through the real discovery, power, installations, shield
- * path, personnel sensing and brig cages on two fake ships: A, with a core, a buffer and a brig receiver, beams a person
- * off B. It is off by default; it needs the Captain's authorization and a level-4 lock; the warning runs 64 ticks by
- * default before the commit; every counterplay aborts it before anyone moves; each attempt makes its target immune and
- * counts toward the ship's rate; the brig cages its prisoner and lets them go on power loss or after 60 s; and the
- * transporter does nothing to anyone but move them.
+ * ADR-0156 D5's involuntary transport (plan section 11.4, T12), through the real discovery, power, installations,
+ * shield path, personnel sensing and brig cages on two fake ships: A, with a core, a buffer and a brig receiver, beams
+ * a person off B. It is off by default; it needs the Captain's authorization and a level-4 lock; the warning runs 64
+ * ticks by default before the commit; every counterplay aborts it before anyone moves; each attempt makes its target
+ * immune and counts toward the ship's rate; the brig cages its prisoner and lets them go on power loss or after 60 s;
+ * and the transporter does nothing to anyone but move them.
  */
 class TransporterInvoluntaryIntegrationTest {
 
@@ -169,7 +169,8 @@ class TransporterInvoluntaryIntegrationTest {
                 disclosure, this::topology, sites, new SensingPorts());
         brigs = new BrigFields(transporters, world.blocks());
         operations.useInvoluntary(new TransportOperations.Involuntary(() -> rules, () -> false, authorizations,
-                sensing, brigs, suited::contains, (dimension, at) -> true, new TransportOperations.InvoluntaryWarnings() {
+                sensing, brigs, suited::contains, (dimension, at) -> true,
+                new TransportOperations.InvoluntaryWarnings() {
                     @Override
                     public void warn(UUID target, ShipKey targetShip, ShipKey operatorShip, int commitTicks,
                             long tick) {
@@ -310,7 +311,8 @@ class TransporterInvoluntaryIntegrationTest {
     }
 
     @Test
-    @DisplayName("open space: a suited target goes 8 to 16 m outside A's hull; an unsuited one is refused without the rule")
+    @DisplayName("open space: a suited target goes 8 to 16 m outside A's hull;"
+            + " an unsuited one is refused without the rule")
     void exterior() {
         prepare();
         assertEquals(Optional.of(TransportFaultCode.VACUUM_FORBIDDEN), involuntary(false));

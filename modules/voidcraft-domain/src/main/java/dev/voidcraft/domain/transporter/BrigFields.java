@@ -27,9 +27,9 @@ import java.util.UUID;
  * The brig receivers' cages (plan section 5.12, ADR-0156 D5): the only landing of an involuntary transport aboard a
  * ship. A prisoner stands on the receiver in its 1 x 1 x 2 cell, and the receiver raises {@code voidcraft:brig_field}
  * blocks into the air round that cell (its four sides at both heights, and its ceiling). It owns exactly the cells it
- * filled, as hull defense's breach fields own theirs (ADR-0148): it never writes over anything but air and never removes
- * anything but its own field. A cage drops after {@value #DETENTION_TICKS} ticks, when its receiver loses power or
- * service, or when the Transporter console releases it; whichever comes first. Server thread only.
+ * filled, as hull defense's breach fields own theirs (ADR-0148): it never writes over anything but air and never
+ * removes anything but its own field. A cage drops after {@value #DETENTION_TICKS} ticks, when its receiver loses power
+ * or service, or when the Transporter console releases it; whichever comes first. Server thread only.
  */
 public final class BrigFields {
 

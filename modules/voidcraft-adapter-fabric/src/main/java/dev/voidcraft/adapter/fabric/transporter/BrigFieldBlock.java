@@ -12,8 +12,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * A panel of a brig receiver's cage (plan section 5.12): solid to everything, see-through, unbreakable, and owned by the
- * cage that raised it. The server places and removes it through the Ship API; the block itself only checks, every
+ * A panel of a brig receiver's cage (plan section 5.12): solid to everything, see-through, unbreakable, and owned by
+ * the cage that raised it. The server places and removes it through the Ship API; the block itself only checks, every
  * {@value #CHECK_TICKS} ticks, that a held cage still owns it, and removes itself when none does.
  */
 public final class BrigFieldBlock extends Block {
