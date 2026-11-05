@@ -32,19 +32,24 @@ public final class TransporterRegistrations {
     /** The capital core. */
     public static final Block CORE_CAPITAL_BLOCK = core(ComponentGrade.CAPITAL, 4.5f);
 
-    /** The transporter inhibitor (ADR-0152 Amendment 9): a powered block that turns hostile beams away around it. */
+    /**
+     * The transporter inhibitor (ADR-0152 Amendment 9): a powered block that turns hostile beams away around it. It is
+     * a plain block with no {@code condition} state (its blockstate has one variant, and the condition writer skips
+     * it), so it takes the plain machine properties, never {@link #conditioned}'s light, which would read a property it
+     * does not have while its states are built.
+     */
     public static final Block INHIBITOR_BLOCK = new Block(properties(3.0f, MapColor.COLOR_PURPLE));
 
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
 
     /** The pad. */
-    public static final Block PAD_BLOCK = new TransporterPadBlock(properties(3.0f, MapColor.METAL),
+    public static final Block PAD_BLOCK = new TransporterPadBlock(conditioned(3.0f, MapColor.METAL),
             optic("tooltip.voidcraft.transporter_pad.role"));
 
     /** The emitter. */
     public static final Block EMITTER_BLOCK = new TransporterEmitterBlock(
-            properties(2.0f, MapColor.METAL).noOcclusion(), optic("tooltip.voidcraft.transporter_emitter.role"));
+            conditioned(2.0f, MapColor.METAL).noOcclusion(), optic("tooltip.voidcraft.transporter_emitter.role"));
 
     /** The standard pattern buffer. */
     public static final Block BUFFER_BLOCK = buffer(ComponentGrade.STANDARD, 3.0f);
@@ -76,12 +81,12 @@ public final class TransporterRegistrations {
     }
 
     private static Block core(ComponentGrade grade, float strength) {
-        return new TransporterMachineBlock(properties(strength, MapColor.COLOR_LIGHT_BLUE),
+        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE),
                 ComponentClassStats.transporterCore(grade));
     }
 
     private static Block buffer(ComponentGrade grade, float strength) {
-        return new TransporterMachineBlock(properties(strength, MapColor.COLOR_CYAN),
+        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_CYAN),
                 ComponentClassStats.patternBuffer(grade));
     }
 
@@ -91,12 +96,35 @@ public final class TransporterRegistrations {
                 Component.translatable("tooltip.voidcraft.stat.hit_points", ComponentGrade.STANDARD.maxHealth())));
     }
 
+    /** A transporter machine block's properties, with no light of its own. */
     private static BlockBehaviour.Properties properties(float strength, MapColor colour) {
         return BlockBehaviour.Properties.of()
                 .mapColor(colour)
                 .strength(strength, strength * 3.0f)
                 .sound(SoundType.METAL)
-                .lightLevel(state -> state.getValue(TransporterCondition.PROPERTY).light())
                 .requiresCorrectToolForDrops();
+    }
+
+    /**
+     * The properties of a block that declares {@link TransporterCondition#PROPERTY}: its light follows its look.
+     * Minecraft evaluates the light of every state while the block's states are built, in the block's constructor, so
+     * a block given these properties must add the property in {@code createBlockStateDefinition}.
+     */
+    private static BlockBehaviour.Properties conditioned(float strength, MapColor colour) {
+        return properties(strength, colour).lightLevel(TransporterRegistrations::lightOf);
+    }
+
+    /**
+     * @param state a transporter block's state
+     * @return the light its look gives off
+     * @throws IllegalArgumentException when the state has no {@code condition}: a block was given
+     *     {@link #conditioned} without declaring it
+     */
+    static int lightOf(net.minecraft.world.level.block.state.BlockState state) {
+        if (!state.hasProperty(TransporterCondition.PROPERTY)) {
+            throw new IllegalArgumentException("a transporter block given condition light declares no condition: "
+                    + state.getBlock().getClass().getName());
+        }
+        return state.getValue(TransporterCondition.PROPERTY).light();
     }
 }

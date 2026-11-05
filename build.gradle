@@ -290,6 +290,10 @@ def registryTest = tasks.register("registryTest", Test) {
     useJUnitPlatform {
         includeTags("registry")
     }
+    // Each class registers Voidcraft's blocks into the JVM's one set of built-in registries, and a second registration
+    // of the same id is refused, so each runs in a JVM of its own (ModInitializerRegistrationTest runs the whole mod
+    // initializer; ConsoleBlockEntityRegistrationTest the bridge consoles alone).
+    forkEvery = 1
     shouldRunAfter(tasks.named("test"))
 }
 tasks.named("check") {
