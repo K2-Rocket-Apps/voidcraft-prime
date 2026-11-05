@@ -62,10 +62,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-0155's personnel sensing at levels 3 and 4 (plan sections 10.2 to 10.7), through the real discovery, power,
- * installations, shield path rule and site catalog on two fake ships: A scans B, whose two rooms hold one person each.
- * Nothing is tracked before the scan is held 3 s or in a room A's side does not know; a visit or a held scan discloses a
- * room; tracks are quantized and freeze when lost; jamming, polarization and a raised region break them; a scrambler
- * keeps a pattern lock from becoming stable; and no undisclosed position or name reaches a console view's bytes.
+ * installations, shield path rule and site catalog on two fake ships: A scans B, whose two rooms hold one person
+ * each. Nothing is tracked before the scan is held 3 s or in a room A's side does not know; a visit or a held scan
+ * discloses a room; tracks are quantized and freeze when lost; jamming, polarization and a raised region break them;
+ * a scrambler keeps a pattern lock from becoming stable; and no undisclosed position or name reaches a console view's
+ * bytes.
  */
 class TransporterPersonnelSensingIntegrationTest {
 
@@ -277,7 +278,7 @@ class TransporterPersonnelSensingIntegrationTest {
     }
 
     @Test
-    @DisplayName("anti-wallhack (plan 10.7): no position of someone in an unknown room, and no hidden name, in any view")
+    @DisplayName("anti-wallhack (plan 10.7): no position in an unknown room and no hidden name, in any view")
     void antiWallhack() {
         disclosure.visited(handle(shipB), FORE, VISITOR);
         scan();

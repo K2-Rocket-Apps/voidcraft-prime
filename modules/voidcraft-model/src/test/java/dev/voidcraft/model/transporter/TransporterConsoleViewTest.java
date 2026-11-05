@@ -88,7 +88,7 @@ class TransporterConsoleViewTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("version 3: scan, tracks, crew and brig round-trip, and a full view fits its byte cap")
+    @org.junit.jupiter.api.DisplayName("version 3 round-trips, and a full view fits its byte cap")
     void versionThree() {
         java.util.List<TransporterConsoleView.Pad> pads = new java.util.ArrayList<>();
         for (int i = 0; i < TransporterConsoleView.MAX_PADS; i++) {

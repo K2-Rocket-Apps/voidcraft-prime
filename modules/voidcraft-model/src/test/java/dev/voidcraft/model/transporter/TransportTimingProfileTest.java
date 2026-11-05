@@ -62,7 +62,7 @@ class TransportTimingProfileTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("involuntary: refuses 47 ticks, accepts 48, commits at 64 by default (plan T1, T12)")
+    @org.junit.jupiter.api.DisplayName("involuntary: refuses 47 ticks, accepts 48, commits at 64 by default")
     void involuntaryFloor() {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> TransportTimingProfile.involuntary(47));

@@ -33,7 +33,7 @@ class TransporterRulesTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("involuntary is off outside and inside a match, and into vacuum, unless turned on")
+    @org.junit.jupiter.api.DisplayName("involuntary is off in and out of a match, and into vacuum, unless turned on")
     void involuntaryByMode() {
         org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.DEFAULTS.involuntaryNow(false));
         org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.DEFAULTS.involuntaryNow(true));

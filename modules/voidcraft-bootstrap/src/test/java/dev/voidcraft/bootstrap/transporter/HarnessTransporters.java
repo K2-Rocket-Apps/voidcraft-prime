@@ -68,7 +68,8 @@ public final class HarnessTransporters {
                         new dev.voidcraft.domain.transporter.PersonnelSensing.Ports() {
                             @Override
                             public dev.voidcraft.model.sensor.ScanTier deepest(
-                                    dev.voidcraft.model.ship.ShipKey observer, dev.voidcraft.model.ship.ShipKey target) {
+                                    dev.voidcraft.model.ship.ShipKey observer,
+                                    dev.voidcraft.model.ship.ShipKey target) {
                                 return dev.voidcraft.model.sensor.ScanTier.NONE;
                             }
 
