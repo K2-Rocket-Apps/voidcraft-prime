@@ -1052,6 +1052,17 @@ life sign the scan tracks with its name, cell, age, `LOST` and `SCRAMBLER`, and 
 fault. Names and cells are shown here because the suite is level 4; a console only ever receives them under the
 disclosure rules.
 
+```
+/voidcraftdev transporter <ship> authorize [off]
+/voidcraftdev transporter <ship> involuntary <brig|space>
+/voidcraftdev transporter <ship> release
+```
+
+give or withdraw the Captain's authorization of involuntary transport, start one from her first installation's pattern
+lock, and release her brig receivers' prisoners (ADR-0156 D5, ADR-0152 Amendment 14), as the Captain's and the
+Transporter console's keys do. The server's rules still decide: with `involuntary` off in
+`config/voidcraft-transporter.properties` the transport is refused `INVOLUNTARY_DISABLED`, as it is live.
+
 `-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
 (with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches
 that point, so a crash-recovery run can kill the server there (plan section 19.6).

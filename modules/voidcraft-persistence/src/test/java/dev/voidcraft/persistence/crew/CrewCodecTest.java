@@ -60,8 +60,9 @@ class CrewCodecTest {
             // ADR-0152 appends CommandDomain.TRANSPORTER and adds the five transporter payload variants and the
             // transport window payload: additive in the same way. Its Amendment 7 adds the landing-site payload
             // variant, and Amendment 8 the crew-recall payload variant, each additive in the same way. ADR-0155 adds
-            // the transporter scan and pattern-lock payload variants, additive in the same way.
-            "7d4fa59c650989603d29d5809616dbbdf281167b088a0688c32d951479046723";
+            // the transporter scan and pattern-lock payload variants, additive in the same way. ADR-0156 D5 adds the
+            // involuntary-transport and Captain's-authorization payload variants, additive in the same way.
+            "e18280b1d58d1f07810bdae13a85294eca9417714d9fc661f551b7aec23cc31d";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

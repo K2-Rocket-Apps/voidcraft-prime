@@ -524,3 +524,62 @@ level-4 lock this adds. ADR-0155's decisions are implemented as they stand; what
   check of plan T10 item 8. The in-process proof is `TransporterPersonnelSensingIntegrationTest` (two fake ships with
   real discovery, power, installations, shield path and site catalog; its anti-wallhack case checks 400 ticks of
   views), `InteriorDisclosureTest`, and `TransporterConsoleViewTest`'s version-3 case.
+
+## Amendment 14 (2026-11-05, phase T12, [#582](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/582))
+
+Involuntary transport and the brig receiver (plan sections 5.12 and 11.4, ADR-0156 D5), built on Amendment 13's
+level-4 pattern lock. Its decisions are implemented as approved; what is chosen here within them is named.
+
+- **Off unless turned on.** `TransporterRules` gains `involuntary.match` and `involuntary.vacuum` (both off). Outside a
+  match `involuntary` decides, during a LIVE match `involuntary.match` alone, so the Fleet Battle alpha and every
+  default leave it off. With the rules off every involuntary command answers `INVOLUNTARY_DISABLED`.
+- **The command.** `transporter.involuntary_energize` (`TransporterInvoluntaryPayload`: the core, brig or open space)
+  starts one from the installation's pattern lock. It is refused, in order: rules off; the installation not IDLE, busy,
+  standing by, tripped or cooling down; no Captain's authorization within 60 s (`AUTHORIZATION_REQUIRED`); a fourth
+  attempt within a minute from the ship (`RATE_LIMITED`); no pattern buffer; no level-4 lock (its own fault: no scan,
+  jammed, no track, held under 2 s, scrambled, or below stable); the person immune; and then every gate of
+  `abductionFault`: the person present and aboard the scanned ship, within half the core's nominal range of the core,
+  no inhibitor over them, every region crossed between the core and them down, and a destination. An attempt that gets
+  past the immunity check counts toward the rate and makes the person immune for 60 s whether or not it goes on.
+- **The Captain's authorization.** `command.authorize_involuntary` (`InvoluntaryAuthorizationPayload`) is the COMMAND
+  domain's first command: the Captain's console has an AUTHORIZE INVOLUNTARY TRANSPORT key (button 135) and the server
+  says on the action bar that it applied. `CaptainAuthorizations` holds it for 1,200 ticks.
+- **Destinations.** A brig receiver of the installation that is in service, served, holding nobody and has two clear
+  cells above it (`BRIG_UNAVAILABLE` otherwise), the region crossed out of the person's ship and into her own down. Or
+  open space: when the person wears a sealed suit and helmet (`SpaceSuitRegistrations.isSealed`), a slot 8, 12 or 16 m
+  beyond the operator's hull, on the side away from the person's ship, else above or below; without a sealed suit,
+  only under `involuntary.vacuum`, the same beyond the person's own ship (`VACUUM_FORBIDDEN` otherwise). **Chosen
+  here:** a slot is open space when its two body cells are loaded air and no ship's bounds reach it, and its region
+  check is the person's ship's exit face and anything between (`ShieldPathEvaluator.blockedIntoOpenSpace`, new). A
+  person with nowhere clear to go is refused `DESTINATION_UNSAFE`.
+- **The sequence.** The installation charges as for any transport, its lock the pattern lock's quality, and asks twice
+  a voluntary passenger's energy (so twice the heat). The warning begins at ENERGIZE and the commit comes by
+  `TransportTimingProfile.involuntary(warning)` (64 ticks by default, 48 at least, fixed in code); the operation keeps
+  that profile as its own. Every tick before the commit runs every gate again, so each counterplay of plan 11.4
+  (raising a crossed region, an inhibitor, a scrambler, jamming, distance, a lost track, a depowered core, buffer or
+  brig, a disconnect) ends it with nobody moved. The cooldown after it is at least 30 s. The journal records the kind
+  `INVOLUNTARY` and, for open space, a `World` destination anchor; the cycle leg's destination is now an anchor, a
+  ship's deck or a place in open space.
+- **The warning.** The target's client is sent only the countdown on `voidcraft:transporter_warning` and draws "TRANSPORTER
+  LOCK — YOU ARE BEING BEAMED" with it (`TransporterWarningHud`); the new synthesized `involuntary_warning` cue is
+  played at them once a second for them and everyone within 16 m (`InvoluntaryWarningsServer`); their ship's crew get
+  the new `HOSTILE_TRANSPORTER_LOCK` alert (CRITICAL, announced, naming no one); the shimmer on them is the cycle's own.
+  **Chosen here:** the alert is raised on the target's ship whenever the warning begins, as her crew know her own
+  interior (plan 11.5's rule for her own ship).
+- **The brig** (`BrigFields`). On arrival the receiver raises `voidcraft:brig_field` into the air round the prisoner's
+  two cells (four sides at both heights and the ceiling) and owns exactly those cells; it removes only its own field.
+  The cage drops after 1,200 ticks, when the receiver loses service or its watts (50 idle, 300 holding, compared with
+  what it asked for in the solve that served it), or on the console's RELEASE (`transporter.release_brig`). A field
+  block that no held cage owns removes itself at its next check (`BrigFieldAuthority`, every 100 ticks), so a crash
+  leaves no cage behind. The brig field is unbreakable, has no item, and is drawn as a translucent amber honeycomb
+  (`scripts/render-transporter-items.py`); the receiver is in `scripts/transporter_design.py`.
+- **The transporter applies no damage.** Survival after an arrival is the existing rules' (vacuum, the suit, gravity).
+- **The console.** LIFE SIGNS shows the involuntary panel when the rules allow it or a brig exists: the authorization
+  left, the brig's free receivers or its detention left, the locked person's immunity, and TO BRIG (150), TO SPACE (151)
+  and RELEASE (152). `transporter_view` version 3's involuntary block carries them.
+- **Developer tools.** `transporter <ship> authorize [off]`, `involuntary <brig|space>` and `release`.
+- **Not yet, and not claimed:** the live two-client check of plan T12 item 8 (`scripts/transporter-involuntary-smoke.sh`,
+  the warning's on-screen time against the server's) and the owner's listening of the new cue. The in-process proof is
+  `TransporterInvoluntaryIntegrationTest` (off by default and its gates, a whole brig run with the 64-tick warning and the
+  cage, power loss, a raised region, a scrambler and jamming each aborting before the commit, a disconnect keeping the
+  immunity, open space suited and refused unsuited, the rate) and `TransportTimingProfileTest`'s 47/48/64.

@@ -19,7 +19,7 @@ merged; each section says which phase that is. The design is the
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13) | built; overlay, beacons and live smoke outstanding |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13) | built; life-sign markers on a contact's hologram (with its appearance shell), inhibitor modes and live smokes outstanding |
-| T12 | #582 | Involuntary transport (Amendment 10) | blocked on T10's tracks and pattern locks; rules gate only |
+| T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11) | measured in process only; reference server and GPU outstanding |
 | T15 | #585 | Stations and space deployment (Amendment 11) | not built |
@@ -152,6 +152,27 @@ amethyst shard over redstone). Use it to turn it on; it works only from your **o
 cell and crackles faintly while on. Any pattern lock on you by a ship that is not your own is weakened to 0.4 of its
 quality, which keeps it from ever being stable. It makes you easier to find, not harder: a deep scan tracks you even
 under a polarized hull section, and your track is marked `SCRAMBLER`.
+
+### Involuntary transport and the brig (ADR-0156 D5)
+
+Off unless the server's operator turns it on: `involuntary=true` in `config/voidcraft-transporter.properties` (outside a
+match) and `involuntary.match=true` (during one); `involuntary.warning_ticks` sets the warning, 64 by default and never
+under 48; `involuntary.vacuum=true` lets someone without a sealed suit be put in open space.
+
+When it is on, the **Captain** presses AUTHORIZE INVOLUNTARY TRANSPORT on the Captain's console: for the next 60 s the
+ship's transporters may use it. At the transporter console, hold a level-4 pattern lock on a life sign, then press
+**TO BRIG** (a free, powered **brig receiver** of the installation) or **TO SPACE** (8 to 16 m outside your hull, only
+for someone in a sealed suit and helmet). It also needs a pattern buffer, the person within half the core's range, every
+shield region between you and them down (and between them and the brig), and no inhibitor over them; each refusal is
+named. The installation charges, and then the person is **warned**: a red banner counts down on their screen, a pulsing
+tone sounds at them, they shimmer, and their ship's crew see HOSTILE TRANSPORTER LOCK. They have the warning's time to
+step into an inhibited room, switch on a scrambler, have their ship raise the region, jam you or get out of range: any of
+these stops it before anyone moves. Each attempt costs twice the energy and heat, a 30 s cooldown, and makes the person
+immune for 60 s; a ship may try three times a minute.
+
+On a brig receiver the prisoner is caged in a translucent amber field for 60 s. The cage drops sooner if the receiver
+loses power or is broken, or when the console's RELEASE is pressed. The transporter never hurts anyone: what happens
+after an arrival in open space is the suit's and gravity's.
 
 ### CREW SIGNALS
 
