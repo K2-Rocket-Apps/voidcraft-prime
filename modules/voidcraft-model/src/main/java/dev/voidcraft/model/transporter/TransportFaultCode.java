@@ -85,7 +85,19 @@ public enum TransportFaultCode {
     /** The installation is in STANDBY (ADR-0152 Amendment 3). */
     STANDBY,
     /** A raised shield region of a ship between the two ends blocks the beam (ADR-0152 Amendment 4). */
-    SHIELD_BLOCKED_PATH;
+    SHIELD_BLOCKED_PATH,
+    /** The communicator is not paired, was revoked, or is not genuine (ADR-0152 Amendment 8). */
+    COMMUNICATOR_UNPAIRED,
+    /** The holder has not agreed to be beamed: a prompt was sent (Amendment 8). */
+    CONSENT_REQUIRED,
+    /** The holder refused, or did not answer in time (Amendment 8). */
+    CONSENT_DENIED,
+    /** No emergency condition holds for an emergency extraction (Amendment 8). */
+    NO_EMERGENCY,
+    /** A transporter inhibitor covers the passenger's end (Amendment 9). */
+    INHIBITED_SOURCE,
+    /** A transporter inhibitor covers the destination (Amendment 9). */
+    INHIBITED_DESTINATION;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {
@@ -95,7 +107,7 @@ public enum TransportFaultCode {
     /** @return true for a fault that is the operator's or the ship's state, false for one a passenger caused */
     public boolean isInstallationFault() {
         return switch (this) {
-            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED -> false;
+            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED, CONSENT_DENIED -> false;
             default -> true;
         };
     }

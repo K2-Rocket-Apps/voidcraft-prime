@@ -9,6 +9,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.transporter.TransportAnchor;
 import dev.voidcraft.model.transporter.TransportCycleEvent;
 import dev.voidcraft.model.transporter.TransportOperationId;
 import java.util.ArrayList;
@@ -121,17 +122,32 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         List<WorldPoint> anchors = new ArrayList<>();
         DimensionKey dimension = null;
         for (Leg leg : entry.legs()) {
-            Optional<ShipFrame> from = frame(leg.sourceShip());
             Optional<ShipFrame> to = frame(leg.destinationShip());
-            if (from.isEmpty() || to.isEmpty() || !from.get().dimension().equals(to.get().dimension())) {
+            if (to.isEmpty()) {
+                continue;
+            }
+            DimensionKey legDimension;
+            WorldPoint start;
+            if (leg.from() instanceof TransportAnchor.Ship ship) {
+                Optional<ShipFrame> from = frame(ship.ship());
+                if (from.isEmpty()) {
+                    continue;
+                }
+                legDimension = from.get().dimension();
+                start = from.get().toWorld(ship.feet());
+            } else {
+                TransportAnchor.World world = (TransportAnchor.World) leg.from();
+                legDimension = world.dimension();
+                start = world.feet();
+            }
+            if (!legDimension.equals(to.get().dimension())) {
                 continue;
             }
             if (dimension == null) {
-                dimension = from.get().dimension();
-            } else if (!dimension.equals(from.get().dimension())) {
+                dimension = legDimension;
+            } else if (!dimension.equals(legDimension)) {
                 continue;
             }
-            WorldPoint start = from.get().toWorld(leg.from());
             WorldPoint end = to.get().toWorld(leg.to());
             legs.add(new TransportCycleEvent.Leg(leg.actor(), start, end));
             anchors.add(start);

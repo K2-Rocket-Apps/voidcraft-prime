@@ -2,6 +2,7 @@ package dev.voidcraft.domain.transporter;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.transporter.TransportAnchor;
 import dev.voidcraft.model.transporter.TransportOperationId;
 import java.util.List;
 import java.util.Objects;
@@ -18,22 +19,34 @@ public interface TransportCycleListener {
     };
 
     /**
-     * One passenger's leg, in ship-local anchors.
+     * One passenger's leg: where they leave from, a ship-local slot or (for a recall) a place in the world, and the
+     * ship-local slot they arrive on.
      *
      * @param actor the passenger
-     * @param sourceShip the ship they leave
-     * @param from their source slot, in that ship's model space
+     * @param from where they leave from
      * @param destinationShip the ship they arrive on
      * @param to their destination slot, in that ship's model space
      */
-    record Leg(UUID actor, ShipKey sourceShip, ModelPoint from, ShipKey destinationShip, ModelPoint to) {
+    record Leg(UUID actor, TransportAnchor from, ShipKey destinationShip, ModelPoint to) {
 
         public Leg {
             Objects.requireNonNull(actor, "actor");
-            Objects.requireNonNull(sourceShip, "sourceShip");
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(destinationShip, "destinationShip");
             Objects.requireNonNull(to, "to");
+        }
+
+        /**
+         * A leg from one ship's slot to another's.
+         *
+         * @param actor the passenger
+         * @param sourceShip the ship they leave
+         * @param from their source slot, in that ship's model space
+         * @param destinationShip the ship they arrive on
+         * @param to their destination slot
+         */
+        public Leg(UUID actor, ShipKey sourceShip, ModelPoint from, ShipKey destinationShip, ModelPoint to) {
+            this(actor, new TransportAnchor.Ship(sourceShip, from), destinationShip, to);
         }
     }
 

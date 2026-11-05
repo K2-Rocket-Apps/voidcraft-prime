@@ -9,5 +9,11 @@ package dev.voidcraft.model.transporter;
 public enum TransportOperationKind {
 
     /** Passengers who are the operator, confirmed, or consented; the standard 60-tick profile. */
-    VOLUNTARY
+    VOLUNTARY,
+    /** A paired communicator's holder asked to be beamed home (ADR-0152 Amendment 8): the request is the consent. */
+    RECALL,
+    /** An operator beamed a paired crew member home, with their consent (Amendment 8). */
+    REMOTE_BEAM_UP,
+    /** An operator extracted a paired crew member in an emergency, under their emergency consent (Amendment 8). */
+    EMERGENCY_RECALL
 }

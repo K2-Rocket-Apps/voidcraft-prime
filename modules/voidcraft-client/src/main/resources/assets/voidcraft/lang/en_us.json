@@ -2711,5 +2711,11 @@
   "voidcraft.transporter.marker.rotating": "target turning",
   "voidcraft.transporter.marker.vacuum": "vacuum",
   "voidcraft.transporter.marker.undisclosed": "interior unknown",
-  "voidcraft.transporter.marker.unavailable": "transporter unavailable"
+  "voidcraft.transporter.marker.unavailable": "transporter unavailable",
+  "voidcraft.transporter.fault.communicator_unpaired": "This communicator is not paired with a ship",
+  "voidcraft.transporter.fault.consent_required": "Waiting for the crew member to agree",
+  "voidcraft.transporter.fault.consent_denied": "The crew member declined",
+  "voidcraft.transporter.fault.no_emergency": "No emergency: ask them instead",
+  "voidcraft.transporter.fault.inhibited_source": "A transporter inhibitor covers the passenger",
+  "voidcraft.transporter.fault.inhibited_destination": "A transporter inhibitor covers the destination"
 }
