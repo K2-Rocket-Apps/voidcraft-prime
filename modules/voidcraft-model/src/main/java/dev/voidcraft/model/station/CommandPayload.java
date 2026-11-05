@@ -256,6 +256,78 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A transporter installation's choice of pads (ADR-0152). The installation is named by its core's component key;
+     * the ship is the envelope's own.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationPad the pad they arrive on
+     */
+    record TransporterTargetPayload(long core, long sourcePad, long destinationPad) implements CommandPayload {
+        public TransporterTargetPayload {
+            if (core <= 0 || sourcePad <= 0 || destinationPad <= 0) {
+                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad
+                        + ", " + destinationPad);
+            }
+            if (sourcePad == destinationPad) {
+                throw new IllegalArgumentException("a transport's source and destination differ, got " + sourcePad);
+            }
+        }
+    }
+
+    /**
+     * Energize a transporter installation (ADR-0152): now, or after a countdown the operator spends stepping onto the
+     * source pad.
+     *
+     * @param core the installation's core
+     * @param selfDelayTicks 0 to energize now, otherwise 20 to 200 ticks before energizing with the operator aboard
+     */
+    record TransporterEnergizePayload(long core, int selfDelayTicks) implements CommandPayload {
+
+        /** The shortest self-energize countdown, in ticks. */
+        public static final int MIN_SELF_DELAY = 20;
+        /** The longest self-energize countdown, in ticks. */
+        public static final int MAX_SELF_DELAY = 200;
+
+        public TransporterEnergizePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+            if (selfDelayTicks != 0 && (selfDelayTicks < MIN_SELF_DELAY || selfDelayTicks > MAX_SELF_DELAY)) {
+                throw new IllegalArgumentException("a self-energize countdown is 0 or " + MIN_SELF_DELAY + ".."
+                        + MAX_SELF_DELAY + " ticks, got " + selfDelayTicks);
+            }
+        }
+    }
+
+    /**
+     * One transporter installation, for a lock or an abort (ADR-0152).
+     *
+     * @param core the installation's core
+     */
+    record TransporterCorePayload(long core) implements CommandPayload {
+        public TransporterCorePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * A transporter installation in or out of STANDBY (ADR-0152).
+     *
+     * @param core the installation's core
+     * @param standby whether it should stand by, drawing nothing
+     */
+    record TransporterStandbyPayload(long core, boolean standby) implements CommandPayload {
+        public TransporterStandbyPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
      * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
      * request, so the shape check is only that one is named.

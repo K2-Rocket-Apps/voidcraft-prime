@@ -204,6 +204,11 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_STEALTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_LOCK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_ENERGIZE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_ABORT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SET_STANDBY));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,

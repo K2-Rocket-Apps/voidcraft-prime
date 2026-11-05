@@ -75,7 +75,15 @@ public enum TransportFaultCode {
     /** Too many requests. */
     RATE_LIMITED,
     /** The relocation itself failed in the adapter; the passenger is wherever it left them. */
-    RELOCATION_FAILED;
+    RELOCATION_FAILED,
+    /** Nobody is standing on the source pad to send (ADR-0152 Amendment 3). */
+    NO_PASSENGER,
+    /** No source and destination pad has been chosen (ADR-0152 Amendment 3). */
+    NO_TARGET,
+    /** The installation already has an operation in its sequence (ADR-0152 Amendment 3). */
+    OPERATION_IN_PROGRESS,
+    /** The installation is in STANDBY (ADR-0152 Amendment 3). */
+    STANDBY;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {

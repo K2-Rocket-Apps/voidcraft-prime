@@ -150,7 +150,21 @@ public final class TransporterSystem {
      */
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public void declareDemand(ShipHandle ship) {
+        declareDemand(ship, core -> DemandState.IDLE);
+    }
+
+    /**
+     * P3, as {@link #declareDemand(ShipHandle)}, with each core's demand state chosen by its operation: TARGETING
+     * while a target is chosen and locked, PRE_CHARGING while the capacitor fills, SEQUENCE through a transport (when
+     * its buffers draw their active watts too), OFFLINE in STANDBY.
+     *
+     * @param ship the incarnation
+     * @param stateOf each in-service core's demand state, by core key
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public void declareDemand(ShipHandle ship, java.util.function.Function<ComponentKey, DemandState> stateOf) {
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(stateOf, "stateOf");
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -167,14 +181,22 @@ public final class TransporterSystem {
         for (TransporterInstallations.Installation installation : state.installations) {
             CoreState core = state.cores.computeIfAbsent(installation.core().key(), key -> new CoreState());
             boolean inService = TransporterInstallations.inService(installation.core());
-            core.demand = inService
-                    ? TransporterPowerHeatMath.demandWatts(installation.tuning(), DemandState.IDLE) : 0;
+            DemandState wanted = inService ? Objects.requireNonNull(stateOf.apply(installation.core().key()),
+                    "demand state") : DemandState.OFFLINE;
+            core.demand = TransporterPowerHeatMath.demandWatts(installation.tuning(), wanted);
             if (core.demand > 0) {
                 power.reserve(ship, installation.core().key(), core.demand);
             }
+            core.bufferDemand = new LinkedHashMap<>();
+            if (wanted == DemandState.OFFLINE) {
+                continue;
+            }
             for (ComponentRecord buffer : installation.buffers()) {
                 if (TransporterInstallations.inService(buffer)) {
-                    power.reserve(ship, buffer.key(), PatternBufferRatings.of(buffer.grade()).idleWatts());
+                    PatternBufferRatings ratings = PatternBufferRatings.of(buffer.grade());
+                    int watts = wanted == DemandState.SEQUENCE ? ratings.activeWatts() : ratings.idleWatts();
+                    core.bufferDemand.put(buffer.key(), watts);
+                    power.reserve(ship, buffer.key(), watts);
                 }
             }
         }
@@ -200,9 +222,9 @@ public final class TransporterSystem {
                     ? InstallationState.IDLE : InstallationState.OFFLINE;
             core.servedBuffers = new ArrayList<>();
             for (ComponentRecord buffer : installation.buffers()) {
-                int idle = PatternBufferRatings.of(buffer.grade()).idleWatts();
-                if (TransporterInstallations.inService(buffer)
-                        && power.served(ship, buffer.key()).orElse(0.0) + 0.5 >= idle) {
+                Integer asked = core.bufferDemand.get(buffer.key());
+                if (asked != null && TransporterInstallations.inService(buffer)
+                        && power.served(ship, buffer.key()).orElse(0.0) + 0.5 >= asked) {
                     core.servedBuffers.add(buffer.key());
                 }
             }
@@ -275,6 +297,46 @@ public final class TransporterSystem {
     }
 
     /**
+     * Adds the heat of an operation's spent energy to a core (P6 or P8); the trip latches at once.
+     *
+     * @param ship the ship
+     * @param core the core
+     * @param heat heat units, not negative
+     */
+    public void addHeat(ShipKey ship, ComponentKey core, int heat) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(core, "core");
+        if (heat < 0) {
+            throw new IllegalArgumentException("heat must not be negative, got " + heat);
+        }
+        ShipState state = ships.get(ship);
+        if (state == null || state.installations == null) {
+            return;
+        }
+        for (TransporterInstallations.Installation installation : state.installations) {
+            if (installation.core().key().equals(core)) {
+                CoreState held = state.cores.computeIfAbsent(core, key -> new CoreState());
+                held.heat = (int) Math.min(Integer.MAX_VALUE, (long) held.heat + heat);
+                held.tripped = TransporterPowerHeatMath.tripped(installation.tuning(), held.heat, held.tripped);
+                return;
+            }
+        }
+    }
+
+    /**
+     * One installation as it stands.
+     *
+     * @param ship the ship
+     * @param core its core
+     * @return its view, empty when no installation has that core
+     */
+    public java.util.Optional<InstallationView> installationOf(ShipKey ship, ComponentKey core) {
+        Objects.requireNonNull(core, "core");
+        return installationsOf(ship).stream().filter(view -> view.installation().core().key().equals(core))
+                .findFirst();
+    }
+
+    /**
      * Drops a retired ship.
      *
      * @param ship the ship
@@ -313,5 +375,6 @@ public final class TransporterSystem {
         private int heat;
         private boolean tripped;
         private List<ComponentKey> servedBuffers = List.of();
+        private Map<ComponentKey, Integer> bufferDemand = new LinkedHashMap<>();
     }
 }
