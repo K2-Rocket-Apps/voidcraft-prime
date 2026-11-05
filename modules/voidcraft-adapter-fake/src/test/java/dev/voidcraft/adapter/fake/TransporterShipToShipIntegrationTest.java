@@ -376,7 +376,7 @@ class TransporterShipToShipIntegrationTest {
     }
 
     @Test
-    @DisplayName("a powered inhibitor over the site refuses the beam at ENERGIZE, and one switched on after it at the commit")
+    @DisplayName("a powered inhibitor over the site refuses the beam at ENERGIZE; one switched on after, at the commit")
     void inhibitor() {
         fitBoardingTarget();
         friends = false;
