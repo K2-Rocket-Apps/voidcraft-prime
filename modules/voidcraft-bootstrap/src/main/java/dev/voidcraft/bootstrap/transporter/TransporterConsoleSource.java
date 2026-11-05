@@ -164,7 +164,14 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.min(Integer.MAX_VALUE, operation.selfCountdownTicks()),
                 (int) Math.round(1000 * operation.lockQuality()), source, destination, listed, operation.lastFault(),
                 operation.transports(), target, targetPad, targetPads,
-                (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())));
+                (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
+                List.of(), List.of(), -1);
+    }
+
+    /** The ship the console's hologram draws: the chosen target, else her own; 0 when neither has a client id. */
+    private long hologramShip(ShipKey ship, TransportOperations.OperationView operation) {
+        return operation.destinationShip().filter(other -> !other.equals(ship)).flatMap(projection.engineIds())
+                .or(() -> projection.engineIds().apply(ship)).orElse(0L);
     }
 
     @Override

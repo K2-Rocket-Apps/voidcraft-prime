@@ -149,6 +149,19 @@ final class ShipSchematicView implements AutoCloseable {
 
     private final HologramRenderer renderer = new HologramRenderer();
     private ShipHologram hologram;
+    private final java.util.function.LongFunction<ShipHologram> holograms;
+
+    /** The Master Systems Display's view: its one kept ship ({@link ShipHologram#of}). */
+    ShipSchematicView() {
+        this(ShipHologram::of);
+    }
+
+    /**
+     * @param holograms where each ship's hologram comes from: the transporter's own cache (ADR-0152 Amendment 6)
+     */
+    ShipSchematicView(java.util.function.LongFunction<ShipHologram> holograms) {
+        this.holograms = java.util.Objects.requireNonNull(holograms, "holograms");
+    }
     private BlockRegion wireExtent;
     private List<ShieldWireframe.Segment> wire = List.of();
     private ShipSystemsProjection indexed;
@@ -257,7 +270,7 @@ final class ShipSchematicView implements AutoCloseable {
         if (level == null || stage.width() <= 0 || stage.height() <= 0) {
             return false;
         }
-        hologram = ShipHologram.of(ship);
+        hologram = holograms.apply(ship);
         hologram.update(level);
         BlockRegion extent = hologram.extent();
         if (extent == null) {

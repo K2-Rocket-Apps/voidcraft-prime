@@ -1,0 +1,120 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ShieldImpactPalette;
+import dev.voidcraft.client.schematic.DisplayTransition;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
+import dev.voidcraft.client.schematic.SystemsDisplayMode;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation;
+import dev.voidcraft.client.schematic.hologram.HullDecks;
+import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.transporter.TransporterHoloMode;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+
+/**
+ * The transporter console's focused view of a ship (ADR-0152 Amendment 6, plan section 6.1): the Master Systems
+ * Display's own hologram (ADR-0084) of whichever ship the console shows, from {@link TransporterHologramCache}.
+ * Technical mode is its shields emphasis; Cutaway cuts at the chosen deck; Physical draws the hull with every
+ * family's colour until T7's textured pass lands. A ship's shield faces are drawn when this client holds her systems
+ * report.
+ */
+public final class TransporterHologramView implements AutoCloseable {
+
+    private static final int[] NO_CHARGES = new int[0];
+
+    private final ShipSchematicView view = new ShipSchematicView(TransporterHologramCache::of);
+    private final DisplayTransition transition = new DisplayTransition(SystemsDisplayMode.SHIELDS, 0.75);
+    private double zoom = 1.0;
+    private long lastNanos;
+
+    /**
+     * @param graphics the screen's graphics
+     * @param minecraft the client
+     * @param ship the ship to draw, by its Valkyrien Skies id
+     * @param area where to draw it, GUI pixels
+     * @param seconds the screen's clock
+     * @param accessibility the viewer's accessibility settings
+     * @param mode the mode
+     * @param deck the Cutaway deck, lowest 0
+     * @return false while the client does not hold the ship's blocks
+     */
+    public boolean draw(GuiGraphics graphics, Minecraft minecraft, long ship, Rect area, double seconds,
+            AccessibilityConfig accessibility, TransporterHoloMode mode, int deck) {
+        long now = System.nanoTime();
+        double elapsed = lastNanos == 0L ? 0.0 : Math.min(0.25, (now - lastNanos) / 1.0e9);
+        lastNanos = now;
+        SystemsDisplayMode wanted = mode == TransporterHoloMode.TECHNICAL ? SystemsDisplayMode.SHIELDS
+                : SystemsDisplayMode.OVERVIEW;
+        if (transition.mode() != wanted) {
+            transition.select(wanted);
+        }
+        transition.advance(elapsed, accessibility.motionReduced());
+        Optional<ShipSystemsClientState.Received> received = ShipSystemsClientState.received(ship);
+        Optional<ShipSystemsProjection> systems = received.map(ShipSystemsClientState.Received::projection);
+        int[] shown = received.map(r -> SystemsDisplayPresentation.shownCharges(r.projection(), r.previous(),
+                accessibility.motionReduced() ? Double.POSITIVE_INFINITY
+                        : (now - r.arrivedNanos()) / 1.0e9)).orElse(NO_CHARGES);
+        ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
+        int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
+        int cut = mode == TransporterHoloMode.CUTAWAY ? Math.max(0, deck) : -1;
+        ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, List.of(), seconds,
+                transition, accessibility, List.of(), cut, area.bottom());
+        return view.draw(graphics, minecraft, ship, area, area, scene);
+    }
+
+    /**
+     * Turns the view by a drag.
+     *
+     * @param yawRadians about the vertical
+     * @param pitchRadians the tilt
+     */
+    public void orbit(double yawRadians, double pitchRadians) {
+        transition.drag(yawRadians, pitchRadians);
+    }
+
+    /** @param factor how much nearer, above 1 closer */
+    public void zoom(double factor) {
+        if (factor > 0.0) {
+            transition.zoom(factor);
+            zoom = Math.max(DisplayTransition.MIN_ZOOM, Math.min(DisplayTransition.MAX_ZOOM, zoom * factor));
+        }
+    }
+
+    /** Back to the default framing: R. */
+    public void reset() {
+        transition.zoom(1.0 / zoom);
+        transition.drag(0.75 - transition.yaw(), -10.0);
+        zoom = 1.0;
+    }
+
+    /** @return the yaw drawn, radians */
+    public double yaw() {
+        return transition.yaw();
+    }
+
+    /** @return the pitch drawn, radians */
+    public double pitch() {
+        return transition.pitch();
+    }
+
+    /** @return the zoom drawn */
+    public double zoom() {
+        return zoom;
+    }
+
+    /** @return how many decks the drawn ship has, 0 until surveyed */
+    public int decks() {
+        HullDecks decks = view.decks();
+        return decks.count();
+    }
+
+    @Override
+    public void close() {
+        view.close();
+    }
+}

@@ -5,16 +5,21 @@ import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
+import dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache;
+import dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramView;
 import dev.voidcraft.adapter.fabric.client.menu.AuditedScreen;
 import dev.voidcraft.adapter.fabric.client.menu.UiText;
 import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.menu.Box;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.transporter.TransportConsoleCues;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.transporter.TransportStage;
+import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
+import dev.voidcraft.model.transporter.TransporterHoloMode;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -28,7 +33,9 @@ import net.minecraft.world.entity.player.Inventory;
  * with who stands on each, the chosen source and destination, the lock, the capacitor, the heat and the sequence, and
  * the keys that work them. It decides nothing: what it draws is the server's view of the installation the console is
  * bound to, and each key is a menu button the station pipeline admits or refuses against this seat's TRANSPORTER
- * domain and lease. The holographic presentation of the target is T6.
+ * domain and lease. Since ADR-0152 Amendment 6 the middle card is the focused view of the hologram: the ship the
+ * server says the console shows, drawn by the Master Systems Display's own renderer, turned with the mouse and keys,
+ * its camera reported to the server so the projection over the console mirrors it for the crew around it.
  */
 public final class TransporterConsoleScreen extends AbstractContainerScreen<TransporterConsoleMenu>
         implements AuditedScreen {
@@ -44,7 +51,12 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
 
     private Box panel;
     private Box padsCard;
+    private Box holoCard;
     private Box sequenceCard;
+    private final TransporterHologramView hologram = new TransporterHologramView();
+    private TransporterHoloMode mode = TransporterHoloMode.TECHNICAL;
+    private int deck;
+    private final long opened = System.nanoTime();
     private UiText text;
     private long drawnView = -1;
     private boolean announced;
@@ -64,8 +76,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
 
     @Override
     protected void init() {
-        int w = Math.min(width - 16, 520);
-        int h = Math.min(height - 16, 280);
+        int w = Math.min(width - 16, 760);
+        int h = Math.min(height - 16, 320);
         panel = new Box((width - w) / 2, (height - h) / 2, w, h);
         this.imageWidth = w;
         this.imageHeight = h;
@@ -76,8 +88,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         int inner = panel.width() - 20;
         int top = panel.y() + 24;
         int cardHeight = panel.height() - 24 - 2 * KEY_HEIGHT - 20;
-        padsCard = new Box(panel.x() + 10, top, inner / 2 - 3, cardHeight);
-        sequenceCard = new Box(padsCard.x() + padsCard.width() + 6, top, inner - padsCard.width() - 6, cardHeight);
+        int side = (inner - 12) * 27 / 100;
+        padsCard = new Box(panel.x() + 10, top, side, cardHeight);
+        holoCard = new Box(padsCard.x() + side + 6, top, inner - 2 * side - 12, cardHeight);
+        sequenceCard = new Box(holoCard.x() + holoCard.width() + 6, top, side, cardHeight);
         Optional<TransporterConsoleView> view = TransporterClient.view().filter(TransporterConsoleView::bound);
         int keyY = panel.y() + panel.height() - 2 * KEY_HEIGHT - 12;
         int keyWidth = (inner - 3 * 4) / 4;
@@ -169,6 +183,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 headlineColour(view));
         HoloChrome.card(graphics, font, padsCard.x(), padsCard.y(), padsCard.width(), padsCard.height(),
                 Component.translatable("screen.voidcraft.transporter.pads"), TEAL);
+        renderHologram(graphics, view);
         HoloChrome.card(graphics, font, sequenceCard.x(), sequenceCard.y(), sequenceCard.width(),
                 sequenceCard.height(), Component.translatable("screen.voidcraft.transporter.sequence"), TEAL);
         if (view.isEmpty()) {
@@ -185,6 +200,99 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         }
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+    }
+
+    /** The focused view: the hologram, its mode and deck, and the tabs this version has (plan section 7.1). */
+    private void renderHologram(GuiGraphics graphics, Optional<TransporterConsoleView> view) {
+        HoloChrome.card(graphics, font, holoCard.x(), holoCard.y(), holoCard.width(), holoCard.height(),
+                Component.translatable("screen.voidcraft.transporter.hologram",
+                        Component.translatable("screen.voidcraft.transporter.mode."
+                                + mode.name().toLowerCase(Locale.ROOT))), TEAL);
+        int tabY = holoCard.y() + 16;
+        text.draw(graphics, tr("screen.voidcraft.transporter.tab.ships"), holoCard.x() + 8, tabY, 60,
+                HoloChrome.argb(0xFF, TEAL));
+        text.draw(graphics, tr("screen.voidcraft.transporter.tab.pads"), holoCard.x() + 70, tabY, 50, DIM);
+        text.draw(graphics, tr("screen.voidcraft.transporter.tab.planets"), holoCard.x() + 122, tabY,
+                holoCard.width() - 130, HoloChrome.argb(0xFF, GREY));
+        Rect area = hologramArea();
+        long ship = view.map(TransporterConsoleView::hologramShip).orElse(0L);
+        if (view.isPresent() && view.get().target() == 0 && ship != 0) {
+            TransporterHologramCache.pin(ship);
+        }
+        boolean drawn = ship != 0 && minecraft != null && hologram.draw(graphics, minecraft, ship, area,
+                (System.nanoTime() - opened) / 1.0e9, AccessibilityHolder.get(), mode, deck);
+        if (!drawn) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.hologram_waiting"), area.x() + 4,
+                    area.y() + area.height() / 2, area.width() - 8, DIM);
+        }
+        int decks = hologram.decks();
+        String footer = mode == TransporterHoloMode.CUTAWAY && decks > 0
+                ? tr("screen.voidcraft.transporter.deck", Math.min(deck, decks - 1) + 1, decks)
+                : tr("screen.voidcraft.transporter.hologram_keys");
+        text.draw(graphics, footer, holoCard.x() + 8, holoCard.y() + holoCard.height() - 12, holoCard.width() - 16,
+                DIM);
+        TransporterClient.reportCamera(new TransporterCameraReport(mode, (float) hologram.yaw(),
+                (float) hologram.pitch(), (float) Math.max(0.4, hologram.zoom()),
+                mode == TransporterHoloMode.CUTAWAY ? Math.min(deck, TransporterCameraReport.MAX_DECK) : -1));
+    }
+
+    private Rect hologramArea() {
+        return new Rect(holoCard.x() + 4, holoCard.y() + 28, holoCard.width() - 8, holoCard.height() - 44);
+    }
+
+    private boolean overHologram(double x, double y) {
+        Rect area = hologramArea();
+        return x >= area.x() && x < area.right() && y >= area.y() && y < area.bottom();
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && overHologram(mouseX, mouseY)) {
+            hologram.orbit(dragX * 0.012, dragY * 0.012);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (overHologram(mouseX, mouseY)) {
+            hologram.zoom(Math.pow(1.15, delta));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        TransporterKeys.Action action = TransporterKeys.actionOf(keyCode, scanCode);
+        // E closes a container screen by habit, so ENERGIZE asks for Shift with it; E alone closes as ever.
+        if (action == TransporterKeys.Action.ENERGIZE && !hasShiftDown()) {
+            action = null;
+        }
+        if (action != null) {
+            switch (action) {
+                case PHYSICAL -> mode = TransporterHoloMode.PHYSICAL;
+                case TECHNICAL -> mode = TransporterHoloMode.TECHNICAL;
+                case CUTAWAY -> mode = TransporterHoloMode.CUTAWAY;
+                case RESET -> hologram.reset();
+                case DECK_DOWN -> deck = Math.max(0, deck - 1);
+                case DECK_UP -> deck = Math.min(Math.max(0, hologram.decks() - 1), deck + 1);
+                case LOCK -> press(TransporterConsoles.BUTTON_LOCK).onPress(null);
+                case ENERGIZE -> press(TransporterConsoles.BUTTON_ENERGIZE).onPress(null);
+                case ABORT -> press(TransporterConsoles.BUTTON_ABORT).onPress(null);
+                default -> {
+                }
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        hologram.close();
     }
 
     private void renderPads(GuiGraphics graphics, TransporterConsoleView view) {

@@ -250,7 +250,7 @@
     "sounds": [
       {
         "name": "voidcraft:combat/transporter_console_activate",
-        "attenuation_distance": 8
+        "attenuation_distance": 16
       }
     ]
   },
@@ -259,7 +259,7 @@
     "sounds": [
       {
         "name": "voidcraft:combat/transporter_target_select",
-        "attenuation_distance": 8
+        "attenuation_distance": 16
       }
     ]
   },

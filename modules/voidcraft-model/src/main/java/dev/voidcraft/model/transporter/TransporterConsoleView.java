@@ -41,26 +41,40 @@ import java.util.Optional;
  * @param targetPad the chosen pad's index among the target ship's pads, or -1
  * @param targetPads how many pads the target ship has
  * @param distanceMetres the beam's length, whole metres
+ * @param hologramShip the ship the console's hologram draws, by its client-facing id, 0 when none (Amendment 6)
+ * @param rooms the room labels the markers name, at most {@link #MAX_ROOMS} (Amendment 7)
+ * @param markers the landing markers on the hologram's ship, at most {@link #MAX_MARKERS} (Amendment 7)
+ * @param selectedMarker the chosen marker's id, or -1
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
         ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
         int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
-        int targetPad, int targetPads, int distanceMetres) {
+        int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+        List<Marker> markers, int selectedMarker) {
 
-    /** The wire version. */
-    public static final int VERSION = 1;
+    /** The wire version: 2 adds the hologram's ship, rooms and markers. */
+    public static final int VERSION = 2;
+
+    /** The most room labels a view carries. */
+    public static final int MAX_ROOMS = 16;
+
+    /** The most characters of a room label. */
+    public static final int MAX_ROOM_CHARS = 32;
+
+    /** The most markers a view carries (plan section 7.3: 64 on screen). */
+    public static final int MAX_MARKERS = 64;
 
     /** The most pads a view carries. */
     public static final int MAX_PADS = 16;
 
     /** The most bytes a view's wire form may take. */
-    public static final int MAX_BYTES = 1_024;
+    public static final int MAX_BYTES = 4_096;
 
     /** A console with no core in reach. */
     public static final TransporterConsoleView UNBOUND = new TransporterConsoleView(false, 0, ComponentGrade.STANDARD,
             false, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, -1, -1, List.of(),
-            Optional.empty(), 0, 0, -1, 0, 0);
+            Optional.empty(), 0, 0, -1, 0, 0, 0, List.of(), List.of(), -1);
 
     public TransporterConsoleView {
         Objects.requireNonNull(grade, "grade");
@@ -73,6 +87,43 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         }
         if (source < -1 || source >= pads.size() || destination < -1 || destination >= pads.size()) {
             throw new IllegalArgumentException("pad indices out of range: " + source + ", " + destination);
+        }
+        rooms = List.copyOf(rooms);
+        markers = List.copyOf(markers);
+        if (rooms.size() > MAX_ROOMS || markers.size() > MAX_MARKERS) {
+            throw new IllegalArgumentException("a view carries at most " + MAX_ROOMS + " rooms and " + MAX_MARKERS
+                    + " markers");
+        }
+        for (String room : rooms) {
+            if (room.length() > MAX_ROOM_CHARS) {
+                throw new IllegalArgumentException("a room label is at most " + MAX_ROOM_CHARS + " characters");
+            }
+        }
+        for (Marker marker : markers) {
+            if (marker.room() < -1 || marker.room() >= rooms.size()) {
+                throw new IllegalArgumentException("a marker names room " + marker.room() + " of " + rooms.size());
+            }
+        }
+    }
+
+    /**
+     * One landing marker, where the hologram's ship holds it (plan section 7.2). The client sends back only its id.
+     *
+     * @param id the marker's id, as the server knows it
+     * @param room its room label's index, or -1
+     * @param x its slot's centre, in the hologram ship's model space
+     * @param y the slot's floor
+     * @param z its slot's centre
+     * @param colour its state
+     * @param reasons why it is not GREEN, as {@link LandingMarkerReason#bits}
+     */
+    public record Marker(int id, int room, float x, float y, float z, LandingMarkerColour colour, int reasons) {
+
+        public Marker {
+            Objects.requireNonNull(colour, "colour");
+            if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) {
+                throw new IllegalArgumentException("a marker's place must be finite");
+            }
         }
     }
 
@@ -128,6 +179,22 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             out.writeShort(targetPad);
             out.writeShort(targetPads);
             out.writeInt(distanceMetres);
+            out.writeLong(hologramShip);
+            out.writeByte(rooms.size());
+            for (String room : rooms) {
+                out.writeUTF(room);
+            }
+            out.writeByte(markers.size());
+            for (Marker marker : markers) {
+                out.writeInt(marker.id());
+                out.writeByte(marker.room());
+                out.writeFloat(marker.x());
+                out.writeFloat(marker.y());
+                out.writeFloat(marker.z());
+                out.writeByte(marker.colour().ordinal());
+                out.writeInt(marker.reasons());
+            }
+            out.writeInt(selectedMarker);
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -183,12 +250,31 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             int targetPad = in.readShort();
             int targetPads = in.readShort();
             int distance = in.readInt();
+            long hologramShip = in.readLong();
+            int roomCount = in.readByte();
+            if (roomCount < 0 || roomCount > MAX_ROOMS) {
+                throw new IllegalArgumentException("room count out of range: " + roomCount);
+            }
+            List<String> rooms = new ArrayList<>();
+            for (int i = 0; i < roomCount; i++) {
+                rooms.add(in.readUTF());
+            }
+            int markerCount = in.readByte();
+            if (markerCount < 0 || markerCount > MAX_MARKERS) {
+                throw new IllegalArgumentException("marker count out of range: " + markerCount);
+            }
+            List<Marker> markers = new ArrayList<>();
+            for (int i = 0; i < markerCount; i++) {
+                markers.add(new Marker(in.readInt(), in.readByte(), in.readFloat(), in.readFloat(), in.readFloat(),
+                        pick(LandingMarkerColour.values(), in.readByte()), in.readInt()));
+            }
+            int selectedMarker = in.readInt();
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
-                    targetPad, targetPads, distance);
+                    targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

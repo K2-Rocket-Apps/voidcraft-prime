@@ -17,7 +17,8 @@ class TransportConsoleCuesTest {
         List<TransporterConsoleView.Pad> pads = List.of(new TransporterConsoleView.Pad(10, 0, 0, 0, true, 1, true),
                 new TransporterConsoleView.Pad(11, 4, 0, 0, true, 0, true));
         return new TransporterConsoleView(true, 3, ComponentGrade.STANDARD, true, false, stage, -1, 500, 0,
-                ThermalAlarmLevel.NOMINAL, 0, -1, 0, source, destination, pads, Optional.empty(), 0, 0, -1, 0, 4);
+                ThermalAlarmLevel.NOMINAL, 0, -1, 0, source, destination, pads, Optional.empty(), 0, 0, -1, 0, 4, 0,
+                List.of(), List.of(), -1);
     }
 
     @Test
