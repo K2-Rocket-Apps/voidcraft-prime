@@ -1,7 +1,9 @@
 package dev.voidcraft.bootstrap.transporter;
 
 import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.application.transporter.TransportProjectionAudience;
 import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.transporter.TransportOperations;
 import dev.voidcraft.domain.transporter.TransportPassengerPort;
 import dev.voidcraft.domain.transporter.TransporterInstallations;
@@ -12,14 +14,20 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
+import dev.voidcraft.model.transporter.TransporterProjectionView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The server's side of a Transporter Operations console (ADR-0152 Amendment 3). A console operates the installation
@@ -31,17 +39,78 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private final ShipDirectory directory;
     private final TransportOperations operations;
     private final TransportPassengerPort passengers;
+    private final Projection projection;
+
+    /**
+     * What the console's projection needs (ADR-0152 Amendment 6).
+     *
+     * @param state the ships' frames
+     * @param engineIds each ship's client-facing id
+     * @param aboard the ship a player is aboard
+     * @param audience who is entitled to the operator's picture
+     */
+    public record Projection(ShipStatePort state, Function<ShipKey, Optional<Long>> engineIds,
+            Function<UUID, Optional<ShipKey>> aboard, TransportProjectionAudience audience) {
+
+        public Projection {
+            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(engineIds, "engineIds");
+            Objects.requireNonNull(aboard, "aboard");
+            Objects.requireNonNull(audience, "audience");
+        }
+    }
 
     /**
      * @param directory the live ships
      * @param operations the transport operations
      * @param passengers where the server holds each player
+     * @param projection what the console's projection needs
      */
     public TransporterConsoleSource(ShipDirectory directory, TransportOperations operations,
-            TransportPassengerPort passengers) {
+            TransportPassengerPort passengers, Projection projection) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.operations = Objects.requireNonNull(operations, "operations");
         this.passengers = Objects.requireNonNull(passengers, "passengers");
+        this.projection = Objects.requireNonNull(projection, "projection");
+    }
+
+    @Override
+    public Optional<TransporterProjectionView> projection(ShipKey ship, BlockCell console,
+            TransporterCameraReport camera, long tick) {
+        Optional<TransporterSystem.InstallationView> bound = boundTo(ship, console);
+        Optional<Long> own = projection.engineIds().apply(ship);
+        if (bound.isEmpty() || own.isEmpty()) {
+            return Optional.empty();
+        }
+        TransportOperations.OperationView operation = operations.viewOf(ship,
+                bound.orElseThrow().installation().core().key(), tick).orElseThrow();
+        Optional<Long> target = operation.destinationShip().filter(other -> !other.equals(ship))
+                .flatMap(projection.engineIds());
+        return Optional.of(new TransporterProjectionView(own.orElseThrow(), console.x(), console.y(), console.z(),
+                target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage()));
+    }
+
+    @Override
+    public Optional<TransporterConsoles.ConsolePlace> consoleWorld(ShipKey ship, BlockCell console) {
+        ShipResult<ShipHandle> handle = directory.resolve(ship);
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = projection.state().frameOf(handle.orElseThrow());
+        if (!frame.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipFrame live = frame.orElseThrow();
+        return Optional.of(new TransporterConsoles.ConsolePlace(live.dimension(),
+                live.toWorld(new ModelPoint(console.x() + 0.5, console.y() + 0.5, console.z() + 0.5))));
+    }
+
+    @Override
+    public TransporterProjectionView forObserver(ShipKey ship, UUID observer, UUID operator,
+            TransporterProjectionView full) {
+        TransportProjectionAudience.Role role = projection.audience().roleOf(observer, Optional.of(operator), ship,
+                projection.aboard().apply(observer));
+        return TransportProjectionAudience.viewFor(role, full, full.consoleShip());
     }
 
     @Override

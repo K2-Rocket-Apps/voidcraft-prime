@@ -2,11 +2,16 @@ package dev.voidcraft.adapter.fabric.transporter;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
+import dev.voidcraft.model.transporter.TransporterProjectionView;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What a Transporter Operations console reads and asks (ADR-0152), installed by the composition root: the view of the
@@ -50,6 +55,49 @@ public final class TransporterConsoles {
          * @return the station command the key is, empty when it is not one or nothing is bound
          */
         Optional<Press> press(ShipKey ship, BlockCell console, int button);
+
+        /**
+         * The operator's picture for the console's projection (ADR-0152 Amendment 6).
+         *
+         * @param ship the console's ship
+         * @param console the console's cell in her model space
+         * @param camera the operator's camera, as last reported
+         * @param tick the server tick now
+         * @return the picture, empty when nothing is bound or the ship has no client-facing id
+         */
+        Optional<TransporterProjectionView> projection(ShipKey ship, BlockCell console, TransporterCameraReport camera,
+                long tick);
+
+        /**
+         * @param ship the console's ship
+         * @param console the console's cell
+         * @return where the console stands in the world, empty when her frame cannot be read
+         */
+        Optional<ConsolePlace> consoleWorld(ShipKey ship, BlockCell console);
+
+        /**
+         * @param ship the console's ship
+         * @param observer a player near it
+         * @param operator who holds it
+         * @param full the operator's picture
+         * @return what that observer is sent
+         */
+        TransporterProjectionView forObserver(ShipKey ship, UUID observer, UUID operator,
+                TransporterProjectionView full);
+    }
+
+    /**
+     * Where a console stands.
+     *
+     * @param dimension its dimension
+     * @param at its centre, world space
+     */
+    public record ConsolePlace(DimensionKey dimension, WorldPoint at) {
+
+        public ConsolePlace {
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(at, "at");
+        }
     }
 
     /**

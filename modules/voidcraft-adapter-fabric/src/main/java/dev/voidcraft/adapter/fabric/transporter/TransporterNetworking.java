@@ -6,6 +6,8 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.transporter.TransporterCameraReport;
+import dev.voidcraft.model.transporter.TransporterProjectionView;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,18 @@ public final class TransporterNetworking {
     /** A transport's authoritative moments, for its presentation (ADR-0152 Amendment 5). */
     public static final ResourceLocation CYCLE = new ResourceLocation("voidcraft", "transporter_cycle");
 
+    /** The operator's hologram camera, client to server (ADR-0152 Amendment 6). */
+    public static final ResourceLocation CAMERA = new ResourceLocation("voidcraft", "transporter_camera");
+
+    /** What each observer near a held console draws over it (ADR-0152 Amendment 6). */
+    public static final ResourceLocation PROJECTION = new ResourceLocation("voidcraft", "transporter_projection");
+
+    /** How far from a console its projection is sent, metres. */
+    public static final double PROJECTION_METRES = 24.0;
+
+    /** The fewest ticks between two camera reports a client's are taken. */
+    public static final int CAMERA_EVERY_TICKS = 2;
+
     /** How often a seated player's view is refreshed. */
     public static final int VIEW_EVERY_TICKS = 4;
     /** How often an unchanged view is sent again anyway. */
@@ -46,6 +60,8 @@ public final class TransporterNetworking {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/transporter");
     private static final Map<UUID, Sent> SENT = new ConcurrentHashMap<>();
+    private static final Map<UUID, Camera> CAMERAS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> PROJECTED = new ConcurrentHashMap<>();
 
     private TransporterNetworking() {
     }
@@ -53,7 +69,30 @@ public final class TransporterNetworking {
     /** Registers the publisher; once. */
     public static void registerAll() {
         ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishViews);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SENT.remove(handler.getPlayer().getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            SENT.remove(handler.getPlayer().getUUID());
+            CAMERAS.remove(handler.getPlayer().getUUID());
+            PROJECTED.remove(handler.getPlayer().getUUID());
+        });
+        ServerPlayNetworking.registerGlobalReceiver(CAMERA, (server, player, handler, buf, sender) -> {
+            TransporterCameraReport report;
+            try {
+                report = TransporterCameraReport.decode(buf.readByteArray(TransporterCameraReport.MAX_BYTES));
+            } catch (RuntimeException malformed) {
+                return;
+            }
+            server.execute(() -> {
+                // Only the player at a transporter console moves its camera, and no faster than every other tick.
+                if (!(player.containerMenu instanceof TransporterConsoleMenu)) {
+                    return;
+                }
+                long tick = server.getTickCount();
+                Camera last = CAMERAS.get(player.getUUID());
+                if (last == null || tick - last.tick() >= CAMERA_EVERY_TICKS) {
+                    CAMERAS.put(player.getUUID(), new Camera(report, tick));
+                }
+            });
+        });
     }
 
     /**
@@ -96,6 +135,7 @@ public final class TransporterNetworking {
                     ? menu.console() : Optional.empty();
             if (console.isEmpty()) {
                 SENT.remove(player.getUUID());
+                PROJECTED.remove(player.getUUID());
                 continue;
             }
             Sent sent = SENT.get(player.getUUID());
@@ -118,6 +158,12 @@ public final class TransporterNetworking {
                 SENT.put(player.getUUID(), new Sent(0, tick));
                 continue;
             }
+            Long projected = PROJECTED.get(player.getUUID());
+            if (projected == null || tick - projected >= VIEW_EVERY_TICKS) {
+                PROJECTED.put(player.getUUID(), tick);
+                publishProjection(player, ship.orElseThrow(), new BlockCell(pos.getX(), pos.getY(), pos.getZ()),
+                        source.orElseThrow(), tick);
+            }
             int hash = Arrays.hashCode(bytes);
             if (sent != null && sent.hash() == hash && tick - sent.tick() < UNCHANGED_EVERY_TICKS) {
                 continue;
@@ -129,6 +175,42 @@ public final class TransporterNetworking {
             }
             SENT.put(player.getUUID(), new Sent(hash, tick));
         }
+    }
+
+    /** The operator's picture, to every player near the console, each as entitled (plan section 6.7). */
+    private static void publishProjection(ServerPlayer operator, ShipKey ship, BlockCell console,
+            TransporterConsoles.Source source, long tick) {
+        Camera camera = CAMERAS.get(operator.getUUID());
+        Optional<TransporterProjectionView> full;
+        Optional<TransporterConsoles.ConsolePlace> place;
+        try {
+            full = source.projection(ship, console, camera == null ? TransporterCameraReport.DEFAULT
+                    : camera.report(), tick);
+            place = source.consoleWorld(ship, console);
+        } catch (RuntimeException failure) {
+            LOG.warn("the transporter projection for {} could not be built: {}",
+                    operator.getGameProfile().getName(), failure.toString());
+            return;
+        }
+        if (full.isEmpty() || place.isEmpty() || !(operator.level() instanceof ServerLevel level)) {
+            return;
+        }
+        WorldPoint at = place.orElseThrow().at();
+        double reach = PROJECTION_METRES * PROJECTION_METRES;
+        for (ServerPlayer observer : level.players()) {
+            if (observer.distanceToSqr(at.x(), at.y(), at.z()) > reach
+                    || !ServerPlayNetworking.canSend(observer, PROJECTION)) {
+                continue;
+            }
+            TransporterProjectionView sent = observer == operator ? full.orElseThrow()
+                    : source.forObserver(ship, observer.getUUID(), operator.getUUID(), full.orElseThrow());
+            FriendlyByteBuf buf = PacketByteBufs.create();
+            buf.writeByteArray(sent.encode());
+            ServerPlayNetworking.send(observer, PROJECTION, buf);
+        }
+    }
+
+    private record Camera(TransporterCameraReport report, long tick) {
     }
 
     private record Sent(int hash, long tick) {

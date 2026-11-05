@@ -1321,7 +1321,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         transportCycles = cycles;
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource(ships.directory(), operations,
-                        transportPassengers));
+                        transportPassengers,
+                        new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource.Projection(
+                                ships.state(), ships::engineIdFor, player -> {
+                                    // ADR-0148's occupancy: who the server counts aboard which ship.
+                                    dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy =
+                                            hullFieldReplication;
+                                    return occupancy == null ? Optional.empty() : occupancy.aboard(player);
+                                }, new dev.voidcraft.application.transporter.TransportProjectionAudience(
+                                        affiliation))));
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
