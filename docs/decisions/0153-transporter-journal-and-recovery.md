@@ -46,3 +46,23 @@ differs after a crash) and X-13 (cost of a targeted player-data save after commi
 
 Rolling forward on restart (it would move a player whose saved position may already be the destination);
 synchronous fsync on the server thread; storing passenger state in the pattern buffer.
+
+## Amendment 1 (2026-11-05, phase T1): the record layout, version 1
+
+Every integer is big-endian; a UUID is two longs (most then least significant bits); a string is Java's modified UTF-8
+with a two-byte length (`DataOutputStream.writeUTF`).
+
+| Part | Bytes |
+|---|---|
+| Frame | `int length`, `int ~length` (guards the length), `body[length]`, `int crc32(body)` |
+| Body header | `byte version` (1), `byte type` (1 intent, 2 committed, 3 settled), operation id `UUID`, `long epoch`, `long tick` |
+| Intent | `byte kind` (ordinal), `long installation` (the core's component key), `int count` (1–64), then per passenger: `UUID actor`, from-anchor, to-anchor |
+| Anchor | `byte tag` 0 = ship: `long shipKey`, `double x, y, z`; 1 = world: `utf namespace`, `utf path`, `double x, y, z` |
+| Committed | `UUID actor` |
+| Settled | `byte outcome` (0 completed, 1 cancelled, 2 recovered uncertain, 3 recovered committed) |
+
+A body is at most 64 KiB; `encode` refuses a larger one and the `Intent` record refuses 0 or more than 64 passengers or
+a repeated passenger, so nothing that is written can be refused on reading. On reading, a short final frame or an
+all-zero tail is a cut-short write and is ignored; a bad length check, checksum, version, tag, ordinal or count makes
+the segment unreadable, and the store sets it aside as `.unreadable`.
+

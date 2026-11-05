@@ -9,7 +9,7 @@ merged; each section says which phase that is. The design is the
 | Phase | Issue | Delivers | State |
 |---|---|---|---|
 | T0 | #570 | ADRs, decisions, threat model, this guide | this change |
-| T1 | #571 | Pure model and math | not started |
+| T1 | #571 | Pure model and math | in review |
 | T2 | #572 | Core, pad, emitter, pattern buffer, console, projector table | not started |
 | T3 | #573 | Same-ship transport, journal, console v1, fit-outs of the Endeavour, Strake and Bastion | not started |
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups | not started |
@@ -74,7 +74,12 @@ The owner approved implementation with every decision at its recommended default
 
 ## Tuning and rules files (schemas; each value is PROPOSED until measured)
 
-- `TransporterTuning` per core grade: pads, range, binding radius, idle/targeting/charging watts, `E_base`,
+- `TransporterTuning` per core grade (LIGHT / STANDARD / CAPITAL): pads 1 / 2 / 4; range 256 / 1,024 / 4,096 m;
+  binding radius 8 / 12 / 16 blocks; idle 20 / 40 / 80 W, targeting 60 / 120 / 250 W, charging 300 / 600 / 1,500 W;
+  `E_base` 3,000 / 6,000 / 12,000, `E_passenger` 2,000 / 3,000 / 4,000, `E_range` 2,000 / 4,000 / 8,000 W·t; heat
+  10 / 8 / 6 units per 1,000 W·t consumed, cooling 2 / 3 / 6 units a tick, capacity 1,000 / 1,600 / 3,000 units
+  (warning 60%, trip 85% latched until under 60%, damage above 100%); cooldown 240 / 200 / 160 ticks. The heat
+  figures are new in T1 (the plan gives only the thresholds). In full: pads, range, binding radius, watts, `E_base`,
   `E_passenger`, `E_range`, the interference surcharge (25% per band step), cooling, heat thresholds, cooldown (plan
   sections 5 and 13).
 - `TransportTimingProfile`: `STANDARD` (60 ticks, commit 32, control at 40), `EMERGENCY`, `INVOLUNTARY` (default 64,

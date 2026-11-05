@@ -1,0 +1,92 @@
+package dev.voidcraft.model.transporter;
+
+import java.util.Locale;
+
+/**
+ * Why a transport was refused or cancelled (plan section 4.6).
+ *
+ * <p>Append only: the ordinal is carried on the console view's wire ({@code voidcraft:transporter_view}). Each value
+ * has a lang key ({@link #translationKey()}) and, once Lumen's tools exist, an explanation. The values here are the
+ * ones the first transport phases (T3, T4) can produce, including {@link #COOLING_DOWN} and
+ * {@link #RELOCATION_FAILED}, which ADR-0152 amendment 1 adds to the plan's list; later phases append theirs.
+ */
+public enum TransportFaultCode {
+
+    /** The installation's core is missing, destroyed or unserved. */
+    CORE_OFFLINE,
+    /** The core is too damaged for this operation. */
+    CORE_DAMAGED,
+    /** The core is not served enough to pre-charge or idle. */
+    POWER_INSUFFICIENT,
+    /** Power fell below the idle floor during the sequence. */
+    POWER_INTERRUPTED,
+    /** The installation is past its heat trip. */
+    OVERHEATED,
+    /** The installation is still cooling down from its last operation. */
+    COOLING_DOWN,
+    /** The station session lacks the role or lease. */
+    NOT_AUTHORIZED,
+    /** The requester is not crew of the ship. */
+    NOT_CREW,
+    /** The server's or match's rules forbid this transport. */
+    MATCH_RULES,
+    /** No operational pad is free for the passengers. */
+    NO_PAD_FREE,
+    /** A pad's standing cells are blocked. */
+    PAD_OBSTRUCTED,
+    /** A pad that needs an emitter has none working above it. */
+    EMITTER_DAMAGED,
+    /** The operation needs a working pattern buffer. */
+    BUFFER_REQUIRED,
+    /** The lock was lost. */
+    LOCK_LOST,
+    /** The lock is below the stable threshold. */
+    LOCK_TOO_WEAK,
+    /** The destination is beyond the core's range. */
+    OUT_OF_RANGE,
+    /** A raised shield region of the source ship is on the beam's path. */
+    SHIELD_BLOCKED_SOURCE,
+    /** A raised shield region of the destination ship is on the beam's path. */
+    SHIELD_BLOCKED_DESTINATION,
+    /** A shield region came up on the path before the commit. */
+    SHIELD_RESTORED,
+    /** The destination's standing cells are unsafe (solid, no floor, hazard). */
+    DESTINATION_UNSAFE,
+    /** Someone is standing in the destination's cells. */
+    DESTINATION_OCCUPIED,
+    /** The destination ship or level is not loaded or not ready. */
+    TARGET_NOT_READY,
+    /** The destination ship no longer exists. */
+    TARGET_DESTROYED,
+    /** A passenger moved off their slot, or did something that ends their part. */
+    ACTOR_INTERRUPTED,
+    /** A passenger died. */
+    ACTOR_DEAD,
+    /** A passenger disconnected. */
+    ACTOR_DISCONNECTED,
+    /** A passenger declined or did not confirm. */
+    CONSENT_REVOKED,
+    /** Moving this person would be involuntary, which this operation is not. */
+    INVOLUNTARY_DISABLED,
+    /** The journal intent was not durable in time. */
+    JOURNAL_NOT_DURABLE,
+    /** The request names an operation, target or epoch that is no longer current. */
+    STALE_OPERATION,
+    /** Too many requests. */
+    RATE_LIMITED,
+    /** The relocation itself failed in the adapter; the passenger is wherever it left them. */
+    RELOCATION_FAILED;
+
+    /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
+    public String translationKey() {
+        return "voidcraft.transporter.fault." + name().toLowerCase(Locale.ROOT);
+    }
+
+    /** @return true for a fault that is the operator's or the ship's state, false for one a passenger caused */
+    public boolean isInstallationFault() {
+        return switch (this) {
+            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED -> false;
+            default -> true;
+        };
+    }
+}

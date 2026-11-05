@@ -89,3 +89,23 @@ append-only `TransportFaultCode` enum with a lang key and a Lumen explanation ea
 
 Relocating in the console's click handler like the turbolift (no P7 re-validation, no journal); trusting a client
 landing point; a ship-wide "shields down" check instead of crossed regions; a separate AI-only transport path.
+
+## Amendment 1 (2026-11-05, phase T1, [#571](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/571))
+
+Made while building the pure model, after its two reviews:
+
+- **Ticks 50–59 are the stage `COMPLETING`**, as the plan's tick table names them, followed by `COMPLETED`.
+  **Cooldown is not an operation stage but the installation's own timer**: it starts when an operation reaches
+  `COMPLETED`, or when one is cancelled after its sequence had begun (from `ENERGIZING` or `DEMATERIALIZING`, when the
+  capacitor's energy is already spent), so an aborted beam still cools the machine. A cancel before ENERGIZE starts no
+  cooldown. This replaces the plan diagram's `CANCELLED --> COOLDOWN` edge.
+- **The guards** that decide when a legal transition is taken are one pure function, `TransportSequence.next`: a lock
+  is held at STABLE (or UNSTABLE for an emergency recall), ENERGIZE is offered with a full capacitor, the sequence moves
+  at the canonical ticks, and an operation without a journal acknowledgement by tick 28 aborts
+  (`JOURNAL_NOT_DURABLE`).
+- **Two fault codes are added** to the plan's list: `COOLING_DOWN` (a new operation while the installation is still
+  cooling) and `RELOCATION_FAILED` (the adapter could not move a passenger; plan section 19.2).
+- **The heat trip latches** as the tractor's does: tripped at 85% of capacity, it stays tripped until under 60%.
+- **Deferred to T11:** `InhibitorVolume`, listed in the plan's T1, has no consumer before T11's `InhibitorField`, so it
+  is built there (AGENTS.md: no contract without a near-term consumer).
+
