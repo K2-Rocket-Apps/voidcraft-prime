@@ -17,7 +17,8 @@ merged; each section says which phase that is. The design is the
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
-| T9–T13 | #579–#583 | Recall, sensing, boarding, involuntary transport, Lumen | not started |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8) | built; console tab, overlay and live smoke outstanding |
+| T10–T13 | #580–#583 | Sensing, boarding, involuntary transport, Lumen | not started |
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -105,6 +106,14 @@ shield in the way), grey (out of reach, or the transporter cannot beam). Each is
 triangle, cross, hollow circle) and listed with its room and reason. Click one, or press **Tab**, to choose it; then
 LOCK and **Shift+E** to energize. One passenger goes to a marker, from the chosen pad. A marker is checked again the
 moment you energize and the moment you go, so something put there after it turned green stops the transport.
+
+## Getting back to your ship (T9)
+
+Take a **communicator** to a transporter core of your ship and right-click the core with it: it is paired. Anywhere in
+range, use it to be beamed home onto the first free pad; hold still for the three seconds the beam takes. Sneak and use
+it to call **distress**: for a minute your crew may extract you without asking. If an operator asks to beam you up, you
+are asked in chat; click ACCEPT or DENY within ten seconds. Shields in the way, a full ship, being out of range or
+moving off stop it, and you are told why.
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

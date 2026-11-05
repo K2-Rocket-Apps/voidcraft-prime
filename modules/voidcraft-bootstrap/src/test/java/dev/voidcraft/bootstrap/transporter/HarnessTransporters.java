@@ -46,6 +46,34 @@ public final class HarnessTransporters {
     }
 
     /**
+     * The crew recall command over a rig's own operations (ADR-0152 Amendment 8): nobody is paired in a rig.
+     *
+     * @param operations the rig's transport operations
+     * @param directory its live ships
+     * @return the handler
+     */
+    public static dev.voidcraft.domain.station.TransportRecallHandler recallHandler(TransportOperations operations,
+            dev.voidcraft.domain.ship.ShipDirectory directory) {
+        return new dev.voidcraft.domain.station.TransportRecallHandler(
+                new dev.voidcraft.domain.transporter.TransportRecallService(
+                        new dev.voidcraft.domain.transporter.CommunicatorRegistry(),
+                        new dev.voidcraft.domain.transporter.CommunicatorSeal(
+                                new byte[dev.voidcraft.domain.transporter.CommunicatorSeal.SECRET_BYTES]),
+                        operations, directory, new TransportPassengerPort() {
+                            @Override
+                            public List<Passenger> standingOn(ShipHandle ship, BlockCell pad) {
+                                return List.of();
+                            }
+
+                            @Override
+                            public Optional<Passenger> find(UUID actor, ShipHandle ship) {
+                                return Optional.empty();
+                            }
+                        }, prompt -> {
+                        }));
+    }
+
+    /**
      * @param registry the component registry
      * @param allocation the power allocator
      * @param state ship frames

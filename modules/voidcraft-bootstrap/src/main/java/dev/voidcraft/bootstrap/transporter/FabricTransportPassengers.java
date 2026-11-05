@@ -27,14 +27,54 @@ public final class FabricTransportPassengers implements TransportPassengerPort {
 
     private final MinecraftServer server;
     private final ShipStatePort state;
+    private final java.util.function.Function<UUID, Optional<dev.voidcraft.model.ship.ShipKey>> aboard;
 
     /**
      * @param server the running server
      * @param state ship frames
      */
     public FabricTransportPassengers(MinecraftServer server, ShipStatePort state) {
+        this(server, state, player -> Optional.empty());
+    }
+
+    /**
+     * @param server the running server
+     * @param state ship frames
+     * @param aboard the ship the server counts a player aboard (ADR-0148's occupancy), for a recall's shield path
+     */
+    public FabricTransportPassengers(MinecraftServer server, ShipStatePort state,
+            java.util.function.Function<UUID, Optional<dev.voidcraft.model.ship.ShipKey>> aboard) {
         this.server = Objects.requireNonNull(server, "server");
         this.state = Objects.requireNonNull(state, "state");
+        this.aboard = Objects.requireNonNull(aboard, "aboard");
+    }
+
+    /**
+     * Where a player is, for a recall (ADR-0152 Amendment 8): their feet, their health, and their suit's oxygen while
+     * its tank is being drawn on (below full; there is no per-player vacuum flag to read). A room's breach is not
+     * read here yet.
+     */
+    @Override
+    public Optional<Presence> locate(UUID actor) {
+        ServerPlayer player = server.getPlayerList().getPlayer(Objects.requireNonNull(actor, "actor"));
+        if (player == null || !player.isAlive() || player.isRemoved() || player.isSpectator()) {
+            return Optional.empty();
+        }
+        ResourceLocation level = player.level().dimension().location();
+        double health = player.getMaxHealth() <= 0 ? 1.0 : player.getHealth() / player.getMaxHealth();
+        double oxygen = -1;
+        net.minecraft.world.item.ItemStack chest = player.getItemBySlot(
+                net.minecraft.world.entity.EquipmentSlot.CHEST);
+        if (chest.getItem() instanceof dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem suit && suit.hasTank()) {
+            int ticks = dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem.tankTicks(chest);
+            int capacity = dev.voidcraft.model.lifesupport.VacuumExposure.TANK_CAPACITY_TICKS;
+            if (ticks < capacity) {
+                oxygen = ticks / (double) capacity;
+            }
+        }
+        return Optional.of(new Presence(actor, new DimensionKey(level.getNamespace(), level.getPath()),
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getYRot(), aboard.apply(actor),
+                health, oxygen, false));
     }
 
     @Override

@@ -322,3 +322,38 @@ What T4 builds, and what it changes from the plan:
 - **Proof in process:** `AppearanceGridTest`, `TransportSiteCatalogTest` (candidate rules, caps, labels, determinism,
   rebuild on a new version, stale ids, the probe budget), and `TransporterSameShipIntegrationTest`'s site transport and
   its block-after-ENERGIZE refusal.
+
+## Amendment 8 (2026-11-05, phase T9, [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579))
+
+- **Communicators.** `voidcraft:communicator` (one a stack): right-click a transporter core of the ship you are
+  aboard (ADR-0148's occupancy) to pair it; use it to be beamed home; sneak and use it to call distress. Its tag is a
+  copy of its pairing sealed with HMAC-SHA256 under the world's own secret (`CommunicatorSeal`); the server's
+  `CommunicatorRegistry` is the authority. Revoking bumps the pairing's epoch; pairing an item again re-pairs it to the
+  new ship at a new epoch; a player pairs at most eight. A destroyed (retired) home ship orphans its pairings, kept for
+  the audit trail. `FileCommunicatorStore` keeps them in `<world>/voidcraft/transporter/communicators.dat` (version 1,
+  written whole and moved over the last; an unreadable file is set aside as `.unreadable`) and the secret in
+  `communicator-secret.dat`, saved within a second of a change and at shutdown.
+- **Consent** (`TransportRecallService`, plan section 9.2). A holder's own recall is its own consent. An operator's
+  beam-up (`transporter.recall_crew`, TRANSPORTER domain) prompts the holder in chat with ACCEPT and DENY buttons that
+  run `/transporter consent <request> accept|deny`, ten seconds to answer, unless they gave standing consent. An
+  emergency extraction needs the holder's emergency consent (on by default, D-09) and an emergency: health below 30%,
+  the suit's tank below a quarter, or a distress call in the last minute; without the consent it asks like a beam-up.
+  A pairing is per ship, so no other ship's operator can reach it. A forged, foreign, stale or revoked communicator is
+  `COMMUNICATOR_UNPAIRED`.
+- **The recall operation** (`TransportOperations.recall`, kinds `RECALL`, `REMOTE_BEAM_UP`, `EMERGENCY_RECALL`,
+  appended). The home ship's first installation in core key order that may beam now and has a free pad in service
+  takes the holder onto its first free pad in pad key order (`NO_PAD_FREE` otherwise). The holder's own signal is the
+  lock's sensor (confidence 1.0); range, the shield path (out of the ship the holder is aboard, if any) and the
+  holder staying within 2 m of where the sequence found them are checked when asked, at ENERGIZE and at the commit.
+  The journal records the move from a world anchor. An emergency extraction needs a pattern buffer and costs half
+  again the energy (`EMERGENCY_ENERGY_FACTOR`, PROPOSED). A recall that has not locked and charged within 10 s gives
+  up (`LOCK_TOO_WEAK`), and the installation returns to idle.
+- **Not yet, and not claimed:** the communicator overlay (the holder is told on the action bar), the console's CREW
+  SIGNALS tab (an operator's beam-up is the station command, reachable from Lumen in T13), revocation from the console
+  and on leaving a crew or side, a breached or burning room as an emergency (the room's breach is not read), the
+  recipe, the `emergency_recall` cue and the `EMERGENCY` timing profile (an extraction runs the standard 60-tick
+  sequence), armory charging, and `scripts/transporter-recall-smoke.sh`. The suit's oxygen is read only while its
+  tank is below full, as there is no per-player vacuum flag. The in-process proof is
+  `TransporterRecallIntegrationTest` (a recall from space; forged, foreign, revoked and re-paired communicators; the
+  consent matrix with refusal, lapse and standing consent; emergency gating and the buffer; range, a full ship, one
+  recall a holder, moving off; a destroyed home) and `FileCommunicatorStoreTest`.

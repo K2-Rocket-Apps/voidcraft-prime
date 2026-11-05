@@ -59,8 +59,8 @@ class CrewCodecTest {
             // same way (variants and constants are written by name, and no old file names them).
             // ADR-0152 appends CommandDomain.TRANSPORTER and adds the five transporter payload variants and the
             // transport window payload: additive in the same way. Its Amendment 7 adds the landing-site payload
-            // variant, additive in the same way.
-            "c120c96e3d2681c4530409c489d36e0577bb3e19fcb136a50f619330ce5dbb08";
+            // variant, and Amendment 8 the crew-recall payload variant, each additive in the same way.
+            "310b3bef80e015af7766d8d3ab0d67918c6cb89d5db450f7e00578306349cb47";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

@@ -2717,5 +2717,19 @@
   "voidcraft.transporter.fault.consent_denied": "The crew member declined",
   "voidcraft.transporter.fault.no_emergency": "No emergency: ask them instead",
   "voidcraft.transporter.fault.inhibited_source": "A transporter inhibitor covers the passenger",
-  "voidcraft.transporter.fault.inhibited_destination": "A transporter inhibitor covers the destination"
+  "voidcraft.transporter.fault.inhibited_destination": "A transporter inhibitor covers the destination",
+  "item.voidcraft.communicator": "Communicator",
+  "tooltip.voidcraft.communicator.unpaired": "Not paired: right-click a transporter core of your ship",
+  "tooltip.voidcraft.communicator.paired": "Paired with ship %s",
+  "tooltip.voidcraft.communicator.use": "Use to beam home; sneak and use to call distress",
+  "voidcraft.transporter.communicator.unavailable": "No transporter answers",
+  "voidcraft.transporter.communicator.paired": "Communicator paired with this ship",
+  "voidcraft.transporter.communicator.not_aboard": "Pair it aboard the ship whose core this is",
+  "voidcraft.transporter.communicator.recalling": "Recall requested: hold still",
+  "voidcraft.transporter.communicator.distress": "Distress called: your crew may extract you",
+  "voidcraft.transporter.communicator.prompt": "%s asks to beam you aboard. ",
+  "voidcraft.transporter.communicator.accept": "[ACCEPT]",
+  "voidcraft.transporter.communicator.deny": "[DENY]",
+  "voidcraft.transporter.communicator.accepted": "Agreed: hold still",
+  "voidcraft.transporter.communicator.refused": "%s"
 }

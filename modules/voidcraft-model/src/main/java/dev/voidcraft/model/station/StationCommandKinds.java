@@ -359,6 +359,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_SELECT_SITE = new StationCommandKind(
             "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
+     * against their consent by the recall service.
+     */
+    public static final StationCommandKind TRANSPORTER_RECALL_CREW = new StationCommandKind(
+            "voidcraft", "transporter.recall_crew", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -442,6 +449,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_ABORT,
                 TRANSPORTER_SET_STANDBY,
                 SHIELD_OPEN_TRANSPORT_WINDOW,
-                TRANSPORTER_SELECT_SITE);
+                TRANSPORTER_SELECT_SITE,
+                TRANSPORTER_RECALL_CREW);
     }
 }

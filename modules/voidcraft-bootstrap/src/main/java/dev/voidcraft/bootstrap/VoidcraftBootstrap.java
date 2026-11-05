@@ -504,6 +504,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    /** ADR-0152 Amendment 8: who may be beamed home, the pairings, their store and the revision last saved. */
+    private volatile dev.voidcraft.domain.transporter.TransportRecallService transportRecalls;
+    private volatile dev.voidcraft.domain.transporter.CommunicatorRegistry communicatorRegistry;
+    private volatile dev.voidcraft.persistence.transporter.FileCommunicatorStore communicatorStore;
+    private long communicatorsSaved = -1;
     /** ADR-0152 Amendment 7: each ship's landing sites. */
     private volatile dev.voidcraft.domain.transporter.TransportSiteCatalog transportSites;
     /** ADR-0152 Amendment 5: each transport's authoritative moments, sent to the players near it. */
@@ -1299,7 +1304,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     }
                 });
         dev.voidcraft.bootstrap.transporter.FabricTransportPassengers transportPassengers =
-                new dev.voidcraft.bootstrap.transporter.FabricTransportPassengers(server, ships.state());
+                new dev.voidcraft.bootstrap.transporter.FabricTransportPassengers(server, ships.state(), player -> {
+                    dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+                    return occupancy == null ? Optional.empty() : occupancy.aboard(player);
+                });
         // ADR-0152 D7 / ADR-0156: who is friendly to whom, the open transport windows, and the beam path rule.
         dev.voidcraft.domain.transporter.TransportAffiliation affiliation =
                 new dev.voidcraft.application.transporter.ClaimTransportAffiliation(matchSides,
@@ -1339,10 +1347,42 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 }, new dev.voidcraft.application.transporter.TransportProjectionAudience(
                                         affiliation), siteCatalog)));
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
+        // ADR-0152 Amendment 8: communicators, their pairings on disk, and who may be beamed home with what consent.
+        java.nio.file.Path communicatorDirectory = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft")
+                .resolve("transporter");
+        dev.voidcraft.persistence.transporter.FileCommunicatorStore communicatorStore =
+                new dev.voidcraft.persistence.transporter.FileCommunicatorStore(communicatorDirectory);
+        dev.voidcraft.domain.transporter.CommunicatorRegistry communicators =
+                new dev.voidcraft.domain.transporter.CommunicatorRegistry();
+        byte[] communicatorSecret;
+        try {
+            communicators.restore(communicatorStore.load());
+            communicatorSecret = communicatorStore.secret();
+        } catch (java.io.IOException failure) {
+            LOGGER.error("The communicator registry could not be read; communicators work this run only", failure);
+            communicatorSecret = new byte[dev.voidcraft.domain.transporter.CommunicatorSeal.SECRET_BYTES];
+            new java.security.SecureRandom().nextBytes(communicatorSecret);
+        }
+        dev.voidcraft.domain.transporter.TransportRecallService recallService =
+                new dev.voidcraft.domain.transporter.TransportRecallService(communicators,
+                        new dev.voidcraft.domain.transporter.CommunicatorSeal(communicatorSecret), operations,
+                        ships.directory(), transportPassengers,
+                        prompt -> dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource.prompt(server,
+                                prompt));
+        dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.install(
+                new dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource(communicators, recallService,
+                        ships.locator(), player -> {
+                            dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+                            return occupancy == null ? Optional.empty() : occupancy.aboard(player);
+                        }, () -> ships.tick().tick()));
+        transportRecalls = recallService;
+        communicatorRegistry = communicators;
+        this.communicatorStore = communicatorStore;
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
                 siteCatalog.forget(transition.after().ship());
+                recallService.shipRetired(transition.after().ship());
                 windowLedger.forget(transition.after().ship());
                 transporterLooksProjection.forget(transition.after().ship());
             }
@@ -1708,6 +1748,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations).forEach(stationBus::register);
+        stationBus.register(new dev.voidcraft.domain.station.TransportRecallHandler(transportRecalls));
         stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
@@ -3141,6 +3182,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             for (var ship : active.ships().directory().activeShips()) {
                 committingTransports.commit(ship, active.ships().tick().tick());
             }
+            dev.voidcraft.domain.transporter.TransportRecallService recalling = transportRecalls;
+            if (recalling != null) {
+                recalling.tick(active.ships().tick().tick());
+            }
+            saveCommunicators(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {
                 // After P8: this tick's share of the landing-site walks (ADR-0152 Amendment 7, plan section 7.3).
@@ -3309,6 +3355,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporterLooks = null;
             transportOperations = null;
             transportCycles = null;
+            saveCommunicators(0, true);
+            transportRecalls = null;
+            communicatorRegistry = null;
+            communicatorStore = null;
+            communicatorsSaved = -1;
+            dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
@@ -3529,6 +3581,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporterLooks = null;
             transportOperations = null;
             transportCycles = null;
+            saveCommunicators(0, true);
+            transportRecalls = null;
+            communicatorRegistry = null;
+            communicatorStore = null;
+            communicatorsSaved = -1;
+            dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
@@ -3573,6 +3631,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * dimension id up against in the first place — {@link ProjectileSystem#tick} needs every loaded
      * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
      */
+    /** Saves the communicator registry when it changed, at most once a second unless forced (a shutdown). */
+    private void saveCommunicators(long tick, boolean force) {
+        dev.voidcraft.domain.transporter.CommunicatorRegistry registry = communicatorRegistry;
+        dev.voidcraft.persistence.transporter.FileCommunicatorStore store = communicatorStore;
+        if (registry == null || store == null || registry.revision() == communicatorsSaved) {
+            return;
+        }
+        if (!force && tick % 20 != 0) {
+            return;
+        }
+        try {
+            store.save(registry.entries());
+            communicatorsSaved = registry.revision();
+        } catch (java.io.IOException failure) {
+            LOGGER.warn("The communicator registry could not be saved: {}", failure.toString());
+        }
+    }
+
     private static DimensionKey dimensionKeyOf(ServerLevel level) {
         ResourceLocation location = level.dimension().location();
         return new DimensionKey(location.getNamespace(), location.getPath());

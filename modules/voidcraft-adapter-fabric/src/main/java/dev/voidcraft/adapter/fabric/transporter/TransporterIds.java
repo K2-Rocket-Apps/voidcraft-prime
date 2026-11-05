@@ -29,6 +29,19 @@ public final class TransporterIds {
     /** The capital pattern buffer. */
     public static final ResourceLocation BUFFER_CAPITAL = id("pattern_buffer_capital");
 
+    /** The communicator (ADR-0152 Amendment 8). */
+    public static final ResourceLocation COMMUNICATOR = id("communicator");
+
+    /**
+     * @param block a block
+     * @return whether it is a transporter core of any class
+     */
+    public static boolean isCore(net.minecraft.world.level.block.Block block) {
+        net.minecraft.resources.ResourceLocation key =
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+        return CORE.equals(key) || CORE_LIGHT.equals(key) || CORE_CAPITAL.equals(key);
+    }
+
     private TransporterIds() {
     }
 

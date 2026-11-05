@@ -311,6 +311,20 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * Beams a paired crew member home (ADR-0152 Amendment 8).
+     *
+     * @param communicator their communicator's id
+     * @param emergency whether it is an emergency extraction
+     */
+    record TransporterRecallPayload(long communicator, boolean emergency) implements CommandPayload {
+        public TransporterRecallPayload {
+            if (communicator <= 0) {
+                throw new IllegalArgumentException("a communicator id is positive, got " + communicator);
+            }
+        }
+    }
+
+    /**
      * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
      * raised again when the window closes.
      *
