@@ -28,8 +28,8 @@ import java.util.Set;
  * {@link NullstarTuning#MAX_SHIPS_SPLASHED_BY_WAVE}); unloaded cells are dropped uncharged.
  *
  * <p>The frontier never touches the world. The scheduler applies {@link Step#breaks()} through its
- * port and reports the outcome with {@link #confirm}; failed cells become held and the caller
- * refunds their cost.
+ * port and reports the outcome with {@link #confirm}; a successful break expands the wave, a failed
+ * break becomes held (and is not expanded), and the caller refunds its cost.
  *
  * <p>Not thread-safe; one instance per wave.
  */
@@ -96,13 +96,18 @@ public final class NullstarFrontier {
     private final PriorityQueue<Node> queue = new PriorityQueue<>(RANK);
     private final Set<Long> enqueued = new HashSet<>();
     private final Map<ShipKey, BlockCell> ships = new LinkedHashMap<>();
-    private final Map<BlockCell, Long> pending = new HashMap<>();
+    /** Planned breaks awaiting {@link #confirm}; expansion is deferred until a break succeeds. */
+    private final Map<BlockCell, PendingBreak> pending = new HashMap<>();
     private final List<BlockCell> held = new ArrayList<>();
     private long maxDistSqPopped;
     private long cheapestHeldCost = Long.MAX_VALUE;
     private long cheapestSolidCost = Long.MAX_VALUE;
+    /** Queued nodes reached via an air/pass run ({@code airRun > 0}). */
+    private int airPassQueued;
     private boolean radiusClipped;
     private int ticks;
+
+    private record PendingBreak(long price, Node node) {}
 
     private NullstarFrontier(BlockCell origin, NullstarTuning tuning, MaterialCatalog catalog) {
         this.origin = origin;
@@ -151,6 +156,9 @@ public final class NullstarFrontier {
         while (!queue.isEmpty() && pops < popCap && breaks.size() < breakCap && remaining >= 1) {
             Node n = queue.poll();
             pops++;
+            if (n.airRun() > 0) {
+                airPassQueued--;
+            }
             maxDistSqPopped = Math.max(maxDistSqPopped, n.distSq());
             BlockCell cell = new BlockCell(origin.x() + n.x(), origin.y() + n.y(), origin.z() + n.z());
             TerrainProbe.Cell c = Objects.requireNonNull(probe.probe(cell), "probe result");
@@ -172,8 +180,8 @@ public final class NullstarFrontier {
                         remaining -= price;
                         cost += price;
                         breaks.add(cell);
-                        pending.put(cell, price);
-                        expand(n, 0);
+                        // Expand only after confirm(broken) so a refused break cannot be tunnelled through.
+                        pending.put(cell, new PendingBreak(price, n));
                     } else {
                         hold(cell, price);
                         heldCount++;
@@ -196,10 +204,16 @@ public final class NullstarFrontier {
             }
         }
         EndReason reason;
-        if (remaining < 1 || remaining < cheapestSolidCost && cheapestSolidCost != Long.MAX_VALUE) {
-            // Nothing priced so far is affordable: the rest of the pool dissipates (spec §10.2 step 7).
+        // Plan: POOL_EMPTY when pool cannot pay the cheapest solid seen and no AIR/PASS-run nodes remain
+        // queued. Pending breaks still expand on confirm, so they keep the wave RUNNING.
+        if (remaining < 1) {
             reason = EndReason.POOL_EMPTY;
-        } else if (queue.isEmpty()) {
+        } else if (cheapestSolidCost != Long.MAX_VALUE
+                && remaining < cheapestSolidCost
+                && airPassQueued == 0
+                && pending.isEmpty()) {
+            reason = EndReason.POOL_EMPTY;
+        } else if (queue.isEmpty() && pending.isEmpty()) {
             reason = radiusClipped ? EndReason.RADIUS : EndReason.FRONTIER_EMPTY;
         } else {
             reason = EndReason.RUNNING;
@@ -217,16 +231,18 @@ public final class NullstarFrontier {
      */
     public void confirm(List<BlockCell> broken, List<BlockCell> failed) {
         for (BlockCell cell : broken) {
-            if (pending.remove(cell) == null) {
+            PendingBreak pb = pending.remove(cell);
+            if (pb == null) {
                 throw new IllegalArgumentException("not a pending break: " + cell);
             }
+            expand(pb.node(), 0);
         }
         for (BlockCell cell : failed) {
-            Long price = pending.remove(cell);
-            if (price == null) {
+            PendingBreak pb = pending.remove(cell);
+            if (pb == null) {
                 throw new IllegalArgumentException("not a pending break: " + cell);
             }
-            hold(cell, price);
+            hold(cell, pb.price());
         }
     }
 
@@ -264,6 +280,9 @@ public final class NullstarFrontier {
         }
         if (enqueued.add(pack(dx, dy, dz))) {
             queue.add(new Node(distSq, dx, dy, dz, airRun));
+            if (airRun > 0) {
+                airPassQueued++;
+            }
         }
     }
 
