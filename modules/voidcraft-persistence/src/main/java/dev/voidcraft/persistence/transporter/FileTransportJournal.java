@@ -85,8 +85,10 @@ public final class FileTransportJournal implements TransportJournalPort, AutoClo
         Files.createDirectories(directory);
         List<String> lines = new ArrayList<>();
         long epoch = nextEpoch(directory);
-        List<TransportJournalEntry.Settled> recovered = new ArrayList<>();
         List<Path> read = new ArrayList<>();
+        // Every readable segment first, then one settlement over all of them: an intent's Committed or Settled record
+        // may be in the next segment, after a rollover.
+        List<TransportJournalEntry> all = new ArrayList<>();
         for (Path file : segments(directory)) {
             List<TransportJournalEntry> entries;
             try {
@@ -97,13 +99,12 @@ public final class FileTransportJournal implements TransportJournalPort, AutoClo
                 lines.add("set aside unreadable journal segment " + file.getFileName() + ": " + unreadable);
                 continue;
             }
-            List<TransportJournalEntry.Settled> settlements = TransportRecovery.settle(entries, tick);
-            for (TransportJournalEntry.Settled settled : settlements) {
-                lines.add("settled " + settled.operation() + " as " + settled.outcome()
-                        + " on boot; nobody was moved");
-            }
-            recovered.addAll(settlements);
+            all.addAll(entries);
             read.add(file);
+        }
+        List<TransportJournalEntry.Settled> recovered = TransportRecovery.settle(all, tick);
+        for (TransportJournalEntry.Settled settled : recovered) {
+            lines.add("settled " + settled.operation() + " as " + settled.outcome() + " on boot; nobody was moved");
         }
         FileTransportJournal journal = new FileTransportJournal(directory, epoch, lines);
         journal.segment = 0;

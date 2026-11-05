@@ -67,6 +67,33 @@ public final class ShieldPathEvaluator {
         if (arriving.isPresent()) {
             return arriving;
         }
+        return between(source, from, destination, to, tick);
+    }
+
+    /**
+     * The path of a beam from open space aboard no ship, a recall's holder on a spacewalk (ADR-0152 Amendment 8): the
+     * destination's entry face and every ship the beam passes, with no exit to cross.
+     *
+     * @param from where the holder is, world space
+     * @param destination the ship they arrive on
+     * @param to the destination slot, world space
+     * @param tick the tick now, for the windows
+     * @return the fault that blocks the beam, empty when the path is clear
+     */
+    public Optional<TransportFaultCode> blockedFromOpenSpace(WorldPoint from, ShipHandle destination, WorldPoint to,
+            long tick) {
+        Objects.requireNonNull(destination, "destination");
+        Optional<TransportFaultCode> arriving = crossing(destination, from, to, Crossing.ENTRY, destination,
+                destination, tick);
+        if (arriving.isPresent()) {
+            return arriving;
+        }
+        return between(destination, from, destination, to, tick);
+    }
+
+    /** Every other ship whose bubble the beam passes through. */
+    private Optional<TransportFaultCode> between(ShipHandle source, WorldPoint from, ShipHandle destination,
+            WorldPoint to, long tick) {
         ShipResult<ShipFrame> sourceFrame = state.frameOf(source);
         if (!sourceFrame.isAvailable()) {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);

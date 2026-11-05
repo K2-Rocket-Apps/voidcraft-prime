@@ -334,6 +334,28 @@ class TransporterShipToShipIntegrationTest {
                 hostile.blocked(handle(shipA), from, handle(shipB), to, now()), "a window is not a hole for them");
     }
 
+    @Test
+    @DisplayName("review: a beam from open space into a ship is held by her raised face")
+    void openSpaceIntoARaisedFace() {
+        holding.put(shipB, java.util.EnumSet.allOf(ShieldRegion.class));
+        ShieldFieldGeometry base = ShieldFieldGeometry.standard();
+        ShieldPathEvaluator evaluator = new ShieldPathEvaluator(new ShieldFieldLookup() {
+            @Override
+            public Optional<Field> fieldOf(ShipKey ship) {
+                return Optional.of(new Field(new ShieldFieldGeometry(new ModelPoint(8, 10, 8),
+                        new ModelVector(10, 5, 10), base.surfaceEpsilonMetres(), base.maxNormalizedDistance(),
+                        base.interiorPolicy(), base.outsidePolicy(), base.tieOrder()),
+                        holding.getOrDefault(ship, Set.of())));
+            }
+        }, world.state(), windows, (a, b) -> true);
+        WorldPoint inside = world.frameOf(shipB).toWorld(slot(PAD_B1));
+        WorldPoint outside = new WorldPoint(inside.x() + 60, inside.y(), inside.z());
+        assertEquals(Optional.of(TransportFaultCode.SHIELD_BLOCKED_DESTINATION),
+                evaluator.blockedFromOpenSpace(outside, handle(shipB), inside, now()));
+        holding.put(shipB, Set.of());
+        assertEquals(Optional.empty(), evaluator.blockedFromOpenSpace(outside, handle(shipB), inside, now()));
+    }
+
     private static final BlockCell B_DECK = new BlockCell(10, 9, 10);
     private static final BlockCell B_INHIBITOR = new BlockCell(12, 9, 10);
 

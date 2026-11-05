@@ -1,45 +1,17 @@
 package dev.voidcraft.adapter.fabric.client.transporter;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The transporter console's focused-view keys (ADR-0152 Amendment 6, plan section 6.8), each a rebindable
- * {@link KeyMapping} under "Voidcraft Transporter". They are read only while the console's screen is open, so they
- * never take a key from gameplay.
+ * The transporter console's focused-view keys (ADR-0152 Amendment 6, plan section 6.8): 1, 2 and 3 for the mode, Home
+ * to reset, Page Up and Page Down for the deck, L, Shift+E and Delete for LOCK, ENERGIZE and ABORT. They are read only
+ * while the console's screen is open, straight from the key codes as the Automation Console's are, and are not
+ * registered as key bindings: a binding on 1, 2, 3, L or E would compete with the hotbar and the inventory in
+ * vanilla's one-binding-a-key map, and could take E from the inventory everywhere.
  */
 public final class TransporterKeys {
 
-    /** The Controls category. */
-    public static final String CATEGORY = "key.categories.voidcraft.transporter";
-
-    private static KeyMapping physical;
-    private static KeyMapping technical;
-    private static KeyMapping cutaway;
-    private static KeyMapping reset;
-    private static KeyMapping deckDown;
-    private static KeyMapping deckUp;
-    private static KeyMapping lock;
-    private static KeyMapping energize;
-    private static KeyMapping abort;
-
     private TransporterKeys() {
-    }
-
-    /** Registers the mappings; once, at client start. */
-    public static void registerAll() {
-        physical = key("key.voidcraft.transporter.physical", GLFW.GLFW_KEY_1);
-        technical = key("key.voidcraft.transporter.technical", GLFW.GLFW_KEY_2);
-        cutaway = key("key.voidcraft.transporter.cutaway", GLFW.GLFW_KEY_3);
-        // Defaults no other Voidcraft binding uses (VoidcraftKeyDefaultsTest): Home, Page Up and Down, Delete.
-        reset = key("key.voidcraft.transporter.reset", GLFW.GLFW_KEY_HOME);
-        deckDown = key("key.voidcraft.transporter.deck_down", GLFW.GLFW_KEY_PAGE_DOWN);
-        deckUp = key("key.voidcraft.transporter.deck_up", GLFW.GLFW_KEY_PAGE_UP);
-        lock = key("key.voidcraft.transporter.lock", GLFW.GLFW_KEY_L);
-        energize = key("key.voidcraft.transporter.energize", GLFW.GLFW_KEY_E);
-        abort = key("key.voidcraft.transporter.abort", GLFW.GLFW_KEY_DELETE);
     }
 
     /** What a key press on the focused view means. */
@@ -66,23 +38,21 @@ public final class TransporterKeys {
 
     /**
      * @param keyCode the key
-     * @param scanCode its scan code
+     * @param scanCode its scan code, unused
      * @return what it does on the focused view, or null for nothing
      */
     public static Action actionOf(int keyCode, int scanCode) {
-        if (physical == null) {
-            return null;
-        }
-        KeyMapping[] keys = {physical, technical, cutaway, reset, deckDown, deckUp, lock, energize, abort};
-        for (int i = 0; i < keys.length; i++) {
-            if (keys[i].matches(keyCode, scanCode)) {
-                return Action.values()[i];
-            }
-        }
-        return null;
-    }
-
-    private static KeyMapping key(String name, int glfwKey) {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
+        return switch (keyCode) {
+            case GLFW.GLFW_KEY_1 -> Action.PHYSICAL;
+            case GLFW.GLFW_KEY_2 -> Action.TECHNICAL;
+            case GLFW.GLFW_KEY_3 -> Action.CUTAWAY;
+            case GLFW.GLFW_KEY_HOME -> Action.RESET;
+            case GLFW.GLFW_KEY_PAGE_DOWN -> Action.DECK_DOWN;
+            case GLFW.GLFW_KEY_PAGE_UP -> Action.DECK_UP;
+            case GLFW.GLFW_KEY_L -> Action.LOCK;
+            case GLFW.GLFW_KEY_E -> Action.ENERGIZE;
+            case GLFW.GLFW_KEY_DELETE -> Action.ABORT;
+            default -> null;
+        };
     }
 }

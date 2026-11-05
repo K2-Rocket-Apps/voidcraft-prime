@@ -50,9 +50,6 @@ public final class TransporterNetworking {
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
-    /** The fewest ticks between two camera reports a client's are taken. */
-    public static final int CAMERA_EVERY_TICKS = 2;
-
     /** How often a seated player's view is refreshed. */
     public static final int VIEW_EVERY_TICKS = 4;
     /** How often an unchanged view is sent again anyway. */
@@ -82,14 +79,10 @@ public final class TransporterNetworking {
                 return;
             }
             server.execute(() -> {
-                // Only the player at a transporter console moves its camera, and no faster than every other tick.
-                if (!(player.containerMenu instanceof TransporterConsoleMenu)) {
-                    return;
-                }
-                long tick = server.getTickCount();
-                Camera last = CAMERAS.get(player.getUUID());
-                if (last == null || tick - last.tick() >= CAMERA_EVERY_TICKS) {
-                    CAMERAS.put(player.getUUID(), new Camera(report, tick));
+                // Only the player at a transporter console moves its camera. The latest report is always kept, so the
+                // last one before the operator lets go is never lost; it is used only when projections are published.
+                if (player.containerMenu instanceof TransporterConsoleMenu) {
+                    CAMERAS.put(player.getUUID(), new Camera(report, server.getTickCount()));
                 }
             });
         });
@@ -102,10 +95,10 @@ public final class TransporterNetworking {
      * @param dimension the anchors' dimension
      * @param anchors world points
      * @param radiusMetres how near a player must be
-     * @param bytes the event's wire form
+     * @param event the event; each player is sent only the ends of it near them
      */
     public static void sendCycle(MinecraftServer server, DimensionKey dimension, List<WorldPoint> anchors,
-            double radiusMetres, byte[] bytes) {
+            double radiusMetres, dev.voidcraft.model.transporter.TransportCycleEvent event) {
         ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION,
                 new ResourceLocation(dimension.namespace(), dimension.path())));
         if (level == null || anchors.isEmpty()) {
@@ -120,9 +113,13 @@ public final class TransporterNetworking {
                     break;
                 }
             }
-            if (near && ServerPlayNetworking.canSend(player, CYCLE)) {
+            if (!near || !ServerPlayNetworking.canSend(player, CYCLE)) {
+                continue;
+            }
+            var seen = event.seenFrom(point -> player.distanceToSqr(point.x(), point.y(), point.z()) <= reach);
+            if (seen.isPresent()) {
                 FriendlyByteBuf buf = PacketByteBufs.create();
-                buf.writeByteArray(bytes);
+                buf.writeByteArray(seen.get().encode());
                 ServerPlayNetworking.send(player, CYCLE, buf);
             }
         }
@@ -192,11 +189,19 @@ public final class TransporterNetworking {
                     operator.getGameProfile().getName(), failure.toString());
             return;
         }
-        if (full.isEmpty() || place.isEmpty() || !(operator.level() instanceof ServerLevel level)) {
+        if (full.isEmpty() || place.isEmpty()) {
             return;
         }
+        DimensionKey dimension = place.orElseThrow().dimension();
+        ServerLevel level = server(operator).getLevel(ResourceKey.create(Registries.DIMENSION,
+                new ResourceLocation(dimension.namespace(), dimension.path())));
         WorldPoint at = place.orElseThrow().at();
         double reach = PROJECTION_METRES * PROJECTION_METRES;
+        // The operator must still be at the console, in its dimension: a menu survives a teleport.
+        if (level == null || operator.level() != level
+                || operator.distanceToSqr(at.x(), at.y(), at.z()) > reach) {
+            return;
+        }
         for (ServerPlayer observer : level.players()) {
             if (observer.distanceToSqr(at.x(), at.y(), at.z()) > reach
                     || !ServerPlayNetworking.canSend(observer, PROJECTION)) {
@@ -208,6 +213,10 @@ public final class TransporterNetworking {
             buf.writeByteArray(sent.encode());
             ServerPlayNetworking.send(observer, PROJECTION, buf);
         }
+    }
+
+    private static MinecraftServer server(ServerPlayer player) {
+        return player.server;
     }
 
     private record Camera(TransporterCameraReport report, long tick) {

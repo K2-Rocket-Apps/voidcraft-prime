@@ -61,6 +61,9 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         if (site.isEmpty() || !aboard.apply(player.getUUID()).equals(Optional.of(site.get().ship().ship()))) {
             return reply("voidcraft.transporter.communicator.not_aboard");
         }
+        if (!recalls.mayPair(player.getUUID(), site.get().ship().ship())) {
+            return refused(TransportFaultCode.NOT_CREW);
+        }
         ShipKey home = site.get().ship().ship();
         Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
         Optional<CommunicatorRegistry.Pairing> pairing = held.isPresent()

@@ -437,3 +437,35 @@ What T4 builds, and what it changes from the plan:
 - **T16, the production gate, is not met.** The in-process suites for every phase run in `./gradlew build`; none of the
   live smokes the phases name (`scripts/transporter-*-smoke.sh`) exists or has run, no real-client capture has been
   taken, and the contracts are not frozen. `docs/transporters.md`, `AGENTS.md` and the README carry what is built.
+
+## Amendment 12 (2026-11-05, the independent review)
+
+Two reviewers in separate agent contexts, one on server authority and one on the client, reviewed the whole branch.
+What they found, each fixed and re-verified by the suites named:
+
+- **A recall from open space skipped every shield.** `ShieldPathEvaluator.blockedFromOpenSpace` now checks the home
+  ship's entry face and every ship in between (`TransporterShipToShipIntegrationTest`).
+- **Anyone aboard could pair a communicator.** Only her crew may now (`TransportCrew`, `ClaimTransportCrew`: match
+  crew during a match, else her damage claim, else the unclaimed-ship setting), and a holder no longer crew is refused
+  `NOT_CREW` (`TransporterRecallIntegrationTest`).
+- **An ABORT or STANDBY before a recall's ENERGIZE left it half-cleared**, and a pad choice made during one was beamed
+  as the recall. `cancel`, `selectTarget` and `selectSite` now clear it.
+- **A choice made while friendly was beamed after the ships turned hostile.** ENERGIZE and the commit refuse a pad on a
+  hostile ship, and a site unless the rules and the room allow it.
+- **A recall replaced a console's prepared transport** even when another installation was idle; idle ones go first.
+- **A cycle event told every player near either end both ends.** Its legs now carry only the ends near the viewer
+  (`TransportCycleEvent` version 2, `seenFrom`). Its byte cap rises to 2,048, to fit 16 legs.
+- **A hostile target's pad count reached the console.** It is no longer sent.
+- **A beam-up prompt answered after a re-pairing beamed to the new ship.** A prompt is bound to its ship and epoch, and
+  each ship may have at most 8 outstanding. Orphaned pairings no longer count against a player's eight.
+- **An undecodable `communicators.dat` was overwritten** within a second. It is set aside, the store is not saved
+  that run, a bad secret file is replaced, and saves are forced to disk (`FileCommunicatorStoreTest`).
+- **Journal recovery settled each segment alone**, so a record in the next segment after a rollover was missed. It now
+  settles all readable segments together.
+- **Physical mode's shared builder could stall, then crash the client** (`discard()` leaves it building). An abandoned
+  batch is ended and released; an owner that stops being drawn gives the builder up after 200 ms. The scan has a 750 us
+  budget a frame and runs once a frame for a ship; the grid holds at most 4,194,304 cells.
+- **The transporter keys, registered as bindings on 1, 2, 3, L and E, could take E from the inventory.** They are read
+  from key codes inside the screen only, and are no longer rebindable.
+- **The operator's last camera report could be dropped.** The server keeps the latest. A projection is sent only in
+  the console's dimension while the operator is near it, and effects and meshes are dropped on a level change.

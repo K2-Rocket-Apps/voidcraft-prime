@@ -269,6 +269,43 @@ class TransporterRecallIntegrationTest {
         assertTrue(communicators.find(item.id()).orElseThrow().orphaned());
     }
 
+    @Test
+    @DisplayName("review: an ABORT before ENERGIZE clears a recall, so the holder can be recalled again")
+    void abortClearsARecall() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        assertEquals(Optional.empty(), recalls.recall(crew, item, now()));
+        tick();
+        operations.abort(handle(), core(), now());
+        tick();
+        assertEquals(Optional.empty(), recalls.recall(crew, item, now()), "not OPERATION_IN_PROGRESS for ever");
+        runUntil(() -> moved.containsKey(crew), 600);
+    }
+
+    @Test
+    @DisplayName("review: only crew may pair, and a holder no longer crew is not beamed home")
+    void onlyCrew() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        recalls.useCrew((player, ship) -> false);
+        assertFalse(recalls.mayPair(crew, ship));
+        assertEquals(Optional.of(TransportFaultCode.NOT_CREW), recalls.recall(crew, item, now()));
+        assertTrue(moved.isEmpty());
+    }
+
+    @Test
+    @DisplayName("review: a prompt answered after its communicator was paired again moves nobody")
+    void promptBoundToItsPairing() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        assertEquals(Optional.of(TransportFaultCode.CONSENT_REQUIRED), recalls.beamUp(ship, item.id(), false,
+                now()));
+        communicators.repair(item.id(), crew, ship);
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED),
+                recalls.answer(crew, prompts.get(0).request(), true, now()));
+        assertTrue(moved.isEmpty());
+    }
+
     private ShipFrame frame() {
         return world.state().frameOf(handle()).orElseThrow();
     }

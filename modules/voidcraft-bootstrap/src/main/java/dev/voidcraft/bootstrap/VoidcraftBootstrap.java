@@ -1335,7 +1335,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
                         (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
-                                .TransporterNetworking.sendCycle(server, dimension, anchors, radius, event.encode()));
+                                .TransporterNetworking.sendCycle(server, dimension, anchors, radius, event));
         // ADR-0152 Amendment 9: the server's transporter rules, boarding by them, and intruder alerts.
         dev.voidcraft.model.transporter.TransporterRules rules = dev.voidcraft.bootstrap.transporter
                 .TransporterRulesFile.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
@@ -1368,20 +1368,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.transporter.CommunicatorRegistry communicators =
                 new dev.voidcraft.domain.transporter.CommunicatorRegistry();
         byte[] communicatorSecret;
+        boolean communicatorsReadable = true;
         try {
             communicators.restore(communicatorStore.load());
             communicatorSecret = communicatorStore.secret();
         } catch (java.io.IOException failure) {
+            // Not saved this run either, so the file that could not be read is never overwritten.
             LOGGER.error("The communicator registry could not be read; communicators work this run only", failure);
             communicatorSecret = new byte[dev.voidcraft.domain.transporter.CommunicatorSeal.SECRET_BYTES];
             new java.security.SecureRandom().nextBytes(communicatorSecret);
+            communicatorsReadable = false;
         }
         dev.voidcraft.domain.transporter.TransportRecallService recallService =
                 new dev.voidcraft.domain.transporter.TransportRecallService(communicators,
                         new dev.voidcraft.domain.transporter.CommunicatorSeal(communicatorSecret), operations,
                         ships.directory(), transportPassengers,
                         prompt -> dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource.prompt(server,
-                                prompt));
+                                prompt)).useCrew(new dev.voidcraft.application.transporter.ClaimTransportCrew(
+                                        matchSides, protection::fileClaims, protection.unclaimed()));
         dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource(communicators, recallService,
                         ships.locator(), player -> {
@@ -1393,7 +1397,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.bootstrap.transporter.TransporterLumenStatus(operations, communicators,
                         recallService, () -> ships.tick().tick()));
         communicatorRegistry = communicators;
-        this.communicatorStore = communicatorStore;
+        this.communicatorStore = communicatorsReadable ? communicatorStore : null;
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());

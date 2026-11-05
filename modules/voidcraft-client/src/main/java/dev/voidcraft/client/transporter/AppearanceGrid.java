@@ -16,7 +16,7 @@ import java.util.List;
 public final class AppearanceGrid {
 
     /** The most cells a grid may hold. */
-    public static final int MAX_CELLS = 16_777_216;
+    public static final int MAX_CELLS = 4_194_304;
 
     /** The coarsest level of detail. */
     public static final int MAX_LOD = 2;

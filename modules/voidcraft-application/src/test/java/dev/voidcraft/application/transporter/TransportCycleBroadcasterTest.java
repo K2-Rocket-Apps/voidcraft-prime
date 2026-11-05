@@ -56,9 +56,10 @@ class TransportCycleBroadcasterTest {
         assertEquals(SPACE, start.dimension());
         assertEquals(0, start.event().sequenceTick());
         assertEquals(TransportCycleBroadcaster.AUDIENCE_METRES, start.radius());
-        assertEquals(new WorldPoint(102.5, 61, 2.5), start.event().legs().get(0).from());
-        assertEquals(new WorldPoint(144.5, 59, 0.5), start.event().legs().get(0).to());
-        assertEquals(List.of(start.event().legs().get(0).from(), start.event().legs().get(0).to()), start.anchors());
+        assertEquals(new WorldPoint(102.5, 61, 2.5), start.event().legs().get(0).from().orElseThrow());
+        assertEquals(new WorldPoint(144.5, 59, 0.5), start.event().legs().get(0).to().orElseThrow());
+        assertEquals(List.of(start.event().legs().get(0).from().orElseThrow(),
+                start.event().legs().get(0).to().orElseThrow()), start.anchors());
 
         broadcaster.tick(1_001);
         assertEquals(1, sent.size(), "odd ticks send nothing");
@@ -68,7 +69,7 @@ class TransportCycleBroadcasterTest {
         Sent update = sent.get(1);
         assertEquals(TransportCycleEvent.Kind.UPDATE, update.event().kind());
         assertEquals(2, update.event().sequenceTick());
-        assertEquals(new WorldPoint(154.5, 59, 0.5), update.event().legs().get(0).to(),
+        assertEquals(new WorldPoint(154.5, 59, 0.5), update.event().legs().get(0).to().orElseThrow(),
                 "the destination follows the moving deck");
 
         broadcaster.committed(operation, List.of(CREW), 1_032);

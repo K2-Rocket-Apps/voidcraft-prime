@@ -54,6 +54,13 @@ import org.slf4j.LoggerFactory;
  */
 final class PhysicalHologram implements AutoCloseable {
 
+    /** The most time a frame's block reads take. */
+    static final long SCAN_NANOS = 750_000L;
+    /** A builder's owner that has not written for this long gives it up to another. */
+    static final long ABANDONED_NANOS = 200_000_000L;
+    /** The fewest nanoseconds between two updates of one hologram: the screen and the projection share a frame. */
+    static final long UPDATE_GAP_NANOS = 3_000_000L;
+
     /** The most faces a hull is drawn with at its level of detail. */
     static final int MAX_FACES = 120_000;
     /** Sections of blocks read in one frame. */
@@ -83,6 +90,7 @@ final class PhysicalHologram implements AutoCloseable {
      */
     private static final BufferBuilder BUILDER = new BufferBuilder(1 << 20);
     private static PhysicalHologram builderOwner;
+    private static long builderWritten;
 
     private final long shipId;
     private BlockRegion extent;
@@ -101,6 +109,7 @@ final class PhysicalHologram implements AutoCloseable {
     private int lod = -1;
     private boolean tooLarge;
     private boolean closed;
+    private long lastUpdate = Long.MIN_VALUE;
 
     private record Faces(List<AppearanceGrid.Quad> quads, int lod, BlockRegion extent) {
     }
@@ -143,6 +152,11 @@ final class PhysicalHologram implements AutoCloseable {
             return;
         }
         long now = System.nanoTime();
+        if (lastUpdate != Long.MIN_VALUE && now - lastUpdate < UPDATE_GAP_NANOS) {
+            // Drawn twice this frame (the focused view and the projection over the console): one update is enough.
+            return;
+        }
+        lastUpdate = now;
         if (grid == null && meshing == null && pending == null
                 && (scannedAt == Long.MIN_VALUE || now - scannedAt > RESCAN_NANOS)) {
             begin(level);
@@ -192,7 +206,9 @@ final class PhysicalHologram implements AutoCloseable {
         int baseX = Math.floorDiv(extent.min().x(), 16);
         int baseY = Math.floorDiv(extent.min().y(), 16);
         int baseZ = Math.floorDiv(extent.min().z(), 16);
-        for (int read = 0; read < SECTIONS_PER_FRAME && nextSection < total; read++, nextSection++) {
+        long started = System.nanoTime();
+        for (int read = 0; read < SECTIONS_PER_FRAME && nextSection < total
+                && System.nanoTime() - started < SCAN_NANOS; read++, nextSection++) {
             int sx = baseX + nextSection / (sectionsY * sectionsZ);
             int sy = baseY + nextSection / sectionsZ % sectionsY;
             int sz = baseZ + nextSection % sectionsZ;
@@ -255,12 +271,18 @@ final class PhysicalHologram implements AutoCloseable {
 
     private void write() {
         if (builderOwner != this) {
-            if (builderOwner != null) {
+            if (builderOwner != null && System.nanoTime() - builderWritten < ABANDONED_NANOS) {
                 return;
+            }
+            if (builderOwner != null) {
+                // Its owner stopped being drawn half way through: it starts over when it is drawn again.
+                builderOwner.written = 0;
+                abandonBatch();
             }
             builderOwner = this;
             BUILDER.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
         }
+        builderWritten = System.nanoTime();
         Minecraft client = Minecraft.getInstance();
         RandomSource random = RandomSource.create(42L);
         List<AppearanceGrid.Quad> quads = pending.quads();
@@ -377,6 +399,19 @@ final class PhysicalHologram implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Ends the shared builder's batch and frees what it rendered. {@code discard()} alone leaves it building, so the
+     * next {@code begin()} would throw.
+     */
+    private static void abandonBatch() {
+        if (BUILDER.building()) {
+            BufferBuilder.RenderedBuffer rendered = BUILDER.endOrDiscardIfEmpty();
+            if (rendered != null) {
+                rendered.release();
+            }
+        }
+    }
+
     /** @return the extent the drawn mesh was built from, null before the first */
     BlockRegion extent() {
         return bufferExtent;
@@ -400,7 +435,7 @@ final class PhysicalHologram implements AutoCloseable {
             meshing = null;
         }
         if (builderOwner == this) {
-            BUILDER.discard();
+            abandonBatch();
             builderOwner = null;
         }
         if (buffer != null) {

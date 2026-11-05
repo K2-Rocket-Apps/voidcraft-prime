@@ -19,8 +19,8 @@ import java.util.UUID;
  * The communicator registry on disk (ADR-0152 Amendment 8, plan section 9.1): {@code communicators.dat} beside the
  * transport journal, a version line then one pairing a line, written whole to a temporary file and moved over the
  * last, so a crash mid-save leaves the previous one; and {@code communicator-secret.dat}, the world's seal secret,
- * made once. A file this version cannot read is set aside as {@code .unreadable} and the registry starts empty, so a
- * damaged file never pairs anyone to the wrong ship.
+ * made once. A file this version cannot read or decode is set aside as {@code .unreadable} and the registry starts
+ * empty, so a damaged file never pairs anyone to the wrong ship; a save is forced to disk before it replaces the last.
  */
 public final class FileCommunicatorStore {
 
@@ -45,7 +45,13 @@ public final class FileCommunicatorStore {
         if (!Files.exists(file)) {
             return List.of();
         }
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (java.nio.charset.CharacterCodingException undecodable) {
+            Files.move(file, directory.resolve("communicators.dat.unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            return List.of();
+        }
         try {
             if (lines.isEmpty() || !lines.get(0).equals(HEADER)) {
                 throw new IllegalArgumentException("not a version " + VERSION + " communicator file");
@@ -86,7 +92,12 @@ public final class FileCommunicatorStore {
                     .append(p.orphaned() ? 1 : 0).append('\n');
         }
         Path temporary = directory.resolve("communicators.dat.tmp");
-        Files.writeString(temporary, text, StandardCharsets.UTF_8);
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(temporary,
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+                java.nio.file.StandardOpenOption.WRITE)) {
+            channel.write(java.nio.ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.UTF_8)));
+            channel.force(true);
+        }
         Files.move(temporary, directory.resolve("communicators.dat"), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
     }
@@ -98,7 +109,12 @@ public final class FileCommunicatorStore {
     public byte[] secret() throws IOException {
         Path file = directory.resolve("communicator-secret.dat");
         if (Files.exists(file)) {
-            byte[] secret = HexFormat.of().parseHex(Files.readString(file, StandardCharsets.US_ASCII).trim());
+            byte[] secret;
+            try {
+                secret = HexFormat.of().parseHex(Files.readString(file, StandardCharsets.US_ASCII).trim());
+            } catch (IllegalArgumentException | java.nio.charset.CharacterCodingException unreadable) {
+                secret = new byte[0];
+            }
             if (secret.length == CommunicatorSeal.SECRET_BYTES) {
                 return secret;
             }

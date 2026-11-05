@@ -82,7 +82,6 @@ public final class TransporterClient {
             dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.release();
         }));
         dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.registerAll();
-        TransporterKeys.registerAll();
     }
 
     /** @return the last view the server sent this seat, empty before the first */

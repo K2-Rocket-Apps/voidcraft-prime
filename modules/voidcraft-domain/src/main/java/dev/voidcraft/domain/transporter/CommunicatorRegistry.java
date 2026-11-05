@@ -59,7 +59,7 @@ public final class CommunicatorRegistry {
     public Optional<Pairing> pair(UUID holder, ShipKey home) {
         Objects.requireNonNull(holder, "holder");
         Objects.requireNonNull(home, "home");
-        if (pairingsOf(holder).size() >= MAX_PER_PLAYER) {
+        if (pairingsOf(holder).stream().filter(pairing -> !pairing.orphaned()).count() >= MAX_PER_PLAYER) {
             return Optional.empty();
         }
         Pairing pairing = new Pairing(nextId++, holder, home, 0, true, false, true, false);

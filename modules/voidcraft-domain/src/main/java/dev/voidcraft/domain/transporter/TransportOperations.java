@@ -317,6 +317,7 @@ public final class TransportOperations {
         control.destinationShip = destinationShip;
         control.destinationPad = destinationPad;
         control.destinationSite = null;
+        control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
         control.energizeRequested = false;
@@ -378,6 +379,7 @@ public final class TransportOperations {
         control.destinationShip = destinationShip;
         control.destinationPad = null;
         control.destinationSite = floor;
+        control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
         control.energizeRequested = false;
@@ -421,7 +423,21 @@ public final class TransportOperations {
         TransportFaultCode why = TransportFaultCode.CORE_OFFLINE;
         List<TransporterSystem.InstallationView> views = new ArrayList<>(system.installationsOf(home.ship()));
         views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        // An installation nobody has chosen a target on first; one with a prepared transport only when none is idle,
+        // and then its operator's choice is replaced, as the console then shows.
+        List<TransporterSystem.InstallationView> ordered = new ArrayList<>();
         for (TransporterSystem.InstallationView view : views) {
+            Control existing = ships.getOrDefault(home.ship(), Map.of()).get(view.installation().core().key());
+            if (existing == null || existing.stage == null) {
+                ordered.add(view);
+            }
+        }
+        for (TransporterSystem.InstallationView view : views) {
+            if (!ordered.contains(view)) {
+                ordered.add(view);
+            }
+        }
+        for (TransporterSystem.InstallationView view : ordered) {
             ComponentKey core = view.installation().core().key();
             Control existing = ships.getOrDefault(home.ship(), Map.of()).get(core);
             if (view.state() != TransporterSystem.InstallationState.IDLE || view.tripped()) {
@@ -492,12 +508,17 @@ public final class TransportOperations {
             }
         }
         if (ports.shields().isPresent()) {
-            ShipHandle source = presence.aboard().filter(ship -> !ship.equals(home.ship()))
-                    .flatMap(ship -> ports.directory().flatMap(directory -> {
-                        ShipResult<ShipHandle> resolved = directory.resolve(ship);
-                        return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
-                    })).orElse(home);
-            return ports.shields().orElseThrow().blocked(source, presence.feet(), home, end, tick);
+            if (presence.aboard().filter(home.ship()::equals).isPresent()) {
+                return Optional.empty();
+            }
+            Optional<ShipHandle> source = presence.aboard().flatMap(ship -> ports.directory().flatMap(directory -> {
+                ShipResult<ShipHandle> resolved = directory.resolve(ship);
+                return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
+            }));
+            // Aboard another ship, out of her bubble and into the home ship's; aboard none, into it from open space.
+            return source.isPresent()
+                    ? ports.shields().orElseThrow().blocked(source.orElseThrow(), presence.feet(), home, end, tick)
+                    : ports.shields().orElseThrow().blockedFromOpenSpace(presence.feet(), home, end, tick);
         }
         return Optional.empty();
     }
@@ -894,6 +915,13 @@ public final class TransportOperations {
         if (source.isEmpty() || !toSite && destination.isEmpty()) {
             return Optional.of(TransportFaultCode.STALE_OPERATION);
         }
+        if (hostile(ship.ship(), control.destinationShip) && (!toSite
+                || !boarding.allows(ship.ship(), control.destinationShip)
+                || !boarding.disclosed(ship.ship(), control.destinationShip, control.destinationSite))) {
+            // A ship that turned hostile since she was chosen, or rules that changed: a pad is never a boarding
+            // landing, and a site only while the rules and the room allow it.
+            return Optional.of(TransportFaultCode.NOT_AUTHORIZED);
+        }
         // The group: the chosen source pad first, then every other pad of the installation with one passenger on it.
         List<ComponentRecord> sourcePads = new ArrayList<>();
         sourcePads.add(source.orElseThrow());
@@ -1183,9 +1211,8 @@ public final class TransportOperations {
                 control.legs.remove(leg.actor());
                 continue;
             }
-            Optional<TransportFaultCode> landing = leg.destination().pad() == null
-                    && hostile(ship.ship(), control.destinationShip)
-                    && (!boarding.allows(ship.ship(), control.destinationShip)
+            Optional<TransportFaultCode> landing = hostile(ship.ship(), control.destinationShip)
+                    && (leg.destination().pad() != null || !boarding.allows(ship.ship(), control.destinationShip)
                             || !boarding.disclosed(ship.ship(), control.destinationShip, leg.destination().floor()))
                     ? Optional.of(TransportFaultCode.NOT_AUTHORIZED)
                     : landingFault(destination.orElseThrow(), leg.destination(), control.destinationShip);
@@ -1273,6 +1300,8 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.plan = null;
         control.legs.clear();
+        // A recall cancelled before its sequence (an ABORT, STANDBY) is over: settle() clears one that had begun.
+        control.recall = null;
         if (fault != null) {
             control.lastFault = fault;
         }

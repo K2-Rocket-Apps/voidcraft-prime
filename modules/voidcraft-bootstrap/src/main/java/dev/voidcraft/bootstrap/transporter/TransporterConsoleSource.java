@@ -165,7 +165,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         long target = operation.destinationShip().map(ShipKey::value).orElse(0L);
         int targetPad = -1;
         int targetPads = 0;
-        if (target != 0) {
+        if (target != 0 && !operations.hostile(ship, new ShipKey(target))) {
+            // A hostile ship's pads are her interior: neither their number nor which is chosen is shown.
             List<ComponentRecord> remote = operations.installations().padsOf(new ShipKey(target));
             targetPads = remote.size();
             for (int i = 0; i < remote.size(); i++) {

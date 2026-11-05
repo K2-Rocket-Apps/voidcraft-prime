@@ -36,6 +36,8 @@ public final class TransportRecallService {
     public static final double EMERGENCY_OXYGEN = 0.25;
     /** The most prompts outstanding at once. */
     public static final int MAX_PROMPTS = 64;
+    /** The most prompts one ship may have outstanding. */
+    public static final int MAX_PROMPTS_PER_SHIP = 8;
 
     /**
      * A beam-up waiting for its holder's answer.
@@ -44,9 +46,10 @@ public final class TransportRecallService {
      * @param communicator the communicator
      * @param holder who is asked
      * @param home the ship that would beam them
+     * @param epoch the pairing's epoch when asked
      * @param expires the tick it lapses
      */
-    public record Prompt(long request, long communicator, UUID holder, ShipKey home, long expires) {
+    public record Prompt(long request, long communicator, UUID holder, ShipKey home, long epoch, long expires) {
 
         public Prompt {
             Objects.requireNonNull(holder, "holder");
@@ -60,6 +63,7 @@ public final class TransportRecallService {
     private final ShipDirectory directory;
     private final TransportPassengerPort passengers;
     private final Consumer<Prompt> prompts;
+    private TransportCrew crew = TransportCrew.EVERYONE;
     private final Map<Long, Prompt> pending = new LinkedHashMap<>();
     private final Map<UUID, Long> distressUntil = new HashMap<>();
     private long nextRequest = 1;
@@ -80,6 +84,26 @@ public final class TransportRecallService {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.passengers = Objects.requireNonNull(passengers, "passengers");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
+    }
+
+    /**
+     * Who is a ship's crew: only crew may pair, and only crew are beamed home (plan section 9.1).
+     *
+     * @param rule the crew rule
+     * @return this service
+     */
+    public TransportRecallService useCrew(TransportCrew rule) {
+        this.crew = Objects.requireNonNull(rule, "rule");
+        return this;
+    }
+
+    /**
+     * @param player a player
+     * @param ship a ship
+     * @return whether they may pair a communicator to her
+     */
+    public boolean mayPair(UUID player, ShipKey ship) {
+        return crew.crew(player, ship);
     }
 
     /**
@@ -175,7 +199,9 @@ public final class TransportRecallService {
         if (pairing.standingConsent()) {
             return start(pairing, TransportOperationKind.REMOTE_BEAM_UP, tick);
         }
-        if (pending.size() >= MAX_PROMPTS) {
+        if (pending.size() >= MAX_PROMPTS
+                || pending.values().stream().filter(open -> open.home().equals(home)).count()
+                        >= MAX_PROMPTS_PER_SHIP) {
             return Optional.of(TransportFaultCode.RATE_LIMITED);
         }
         for (Prompt open : pending.values()) {
@@ -183,7 +209,8 @@ public final class TransportRecallService {
                 return Optional.of(TransportFaultCode.CONSENT_REQUIRED);
             }
         }
-        Prompt prompt = new Prompt(nextRequest++, communicator, pairing.holder(), home, tick + CONSENT_TICKS);
+        Prompt prompt = new Prompt(nextRequest++, communicator, pairing.holder(), home, pairing.epoch(),
+                tick + CONSENT_TICKS);
         pending.put(prompt.request(), prompt);
         prompts.accept(prompt);
         return Optional.of(TransportFaultCode.CONSENT_REQUIRED);
@@ -207,8 +234,10 @@ public final class TransportRecallService {
         if (!accept || tick > prompt.expires()) {
             return Optional.of(TransportFaultCode.CONSENT_DENIED);
         }
+        // The pairing must still be the one the prompt named: a re-pairing since asked is another ship's request.
         Optional<CommunicatorRegistry.Pairing> pairing = registry.find(prompt.communicator())
-                .filter(found -> found.active() && !found.orphaned() && found.holder().equals(holder));
+                .filter(found -> found.active() && !found.orphaned() && found.holder().equals(holder)
+                        && found.home().equals(prompt.home()) && found.epoch() == prompt.epoch());
         if (pairing.isEmpty()) {
             return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
         }
@@ -268,6 +297,10 @@ public final class TransportRecallService {
             long tick) {
         if (pairing.orphaned()) {
             return Optional.of(TransportFaultCode.TARGET_DESTROYED);
+        }
+        if (!crew.crew(pairing.holder(), pairing.home())) {
+            // No longer her crew: a pairing is not a standing way aboard (plan section 9.1).
+            return Optional.of(TransportFaultCode.NOT_CREW);
         }
         ShipResult<ShipHandle> home = directory.resolve(pairing.home());
         if (!home.isAvailable()) {

@@ -61,6 +61,7 @@ public final class TransportEffects {
     private static final int COLUMN_SIDES = 10;
 
     private static final Map<UUID, Effect> EFFECTS = new HashMap<>();
+    private static ClientLevel lastLevel;
     private static long clientTick;
 
     private TransportEffects() {
@@ -132,7 +133,7 @@ public final class TransportEffects {
                 effect.committed = true;
                 if (level != null) {
                     for (TransportCycleEvent.Leg leg : effect.legs) {
-                        play(level, CombatCue.TRANSPORTER_TRANSFER, leg.from());
+                        leg.from().ifPresent(at -> play(level, CombatCue.TRANSPORTER_TRANSFER, at));
                     }
                 }
             }
@@ -144,7 +145,7 @@ public final class TransportEffects {
             case ABORT -> {
                 if (!effect.ended && level != null && !effect.committed) {
                     for (TransportCycleEvent.Leg leg : effect.legs) {
-                        play(level, CombatCue.TRANSPORTER_ABORT, leg.from());
+                        leg.from().ifPresent(at -> play(level, CombatCue.TRANSPORTER_ABORT, at));
                     }
                 }
                 effect.ended = true;
@@ -158,8 +159,15 @@ public final class TransportEffects {
     private static void tick(Minecraft client) {
         clientTick++;
         ClientLevel level = client.level;
-        if (level == null) {
+        if (level != lastLevel) {
+            // A dimension change or a new world: nothing drawn for the old one carries over, and no hull is kept.
+            lastLevel = level;
             EFFECTS.clear();
+            dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();
+            dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.releasePhysical();
+            dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.release();
+        }
+        if (level == null) {
             return;
         }
         AccessibilityConfig accessibility = AccessibilityHolder.get();
@@ -180,14 +188,14 @@ public final class TransportEffects {
                 for (TransportCycleEvent.Leg leg : effect.legs) {
                     boolean atDestination = cue == CombatCue.TRANSPORTER_MATERIALIZE
                             || cue == CombatCue.TRANSPORTER_COMPLETE;
-                    play(level, cue, atDestination ? leg.to() : leg.from());
+                    (atDestination ? leg.to() : leg.from()).ifPresent(at -> play(level, cue, at));
                 }
             }
             effect.lastCueTick = tick;
             int sparks = accessibility.motionReduced() ? 1 : 3;
             for (TransportCycleEvent.Leg leg : effect.legs) {
-                particles(level, random, leg.from(), effect.sourceStrength(), sparks);
-                particles(level, random, leg.to(), effect.destinationStrength(), sparks);
+                leg.from().ifPresent(at -> particles(level, random, at, effect.sourceStrength(), sparks));
+                leg.to().ifPresent(at -> particles(level, random, at, effect.destinationStrength(), sparks));
             }
         }
     }
@@ -226,8 +234,8 @@ public final class TransportEffects {
         try {
             for (Effect effect : EFFECTS.values()) {
                 for (TransportCycleEvent.Leg leg : effect.legs) {
-                    column(buffer, pose, camera, leg.from(), effect.sourceStrength());
-                    column(buffer, pose, camera, leg.to(), effect.destinationStrength());
+                    leg.from().ifPresent(at -> column(buffer, pose, camera, at, effect.sourceStrength()));
+                    leg.to().ifPresent(at -> column(buffer, pose, camera, at, effect.destinationStrength()));
                 }
             }
         } finally {
