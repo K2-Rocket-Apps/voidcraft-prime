@@ -18,11 +18,12 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The personal scrambler (plan section 5.11, decision D-22): a belt-clip disc with a crystalline core. Used, it turns on
- * or off; while on and held in the off-hand it draws its cell (10 minutes in all) and crackles faintly, and any pattern
- * lock on its holder by an installation of another side is weakened to 0.4 of its quality, which keeps it below a
- * stable lock (ADR-0155). It makes its holder easier to find, not harder: a deep scan tracks them even under a polarized
- * hull section. The server reads it from the holder's off-hand ({@link #active}); the client only draws its glint.
+ * The personal scrambler (plan section 5.11, decision D-22): a belt-clip disc with a crystalline core. Used, it turns
+ * on or off; while on and held in the off-hand it draws its cell (10 minutes in all) and crackles faintly, and any
+ * pattern lock on its holder by an installation of another side is weakened to 0.4 of its quality, which keeps it below
+ * a stable lock (ADR-0155). It makes its holder easier to find, not harder: a deep scan tracks them even under a
+ * polarized hull section. The server reads it from the holder's off-hand ({@link #active}); the client only draws its
+ * glint.
  */
 public final class ScramblerItem extends Item {
 
