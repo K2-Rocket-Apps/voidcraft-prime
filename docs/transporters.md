@@ -19,7 +19,8 @@ merged; each section says which phase that is. The design is the
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8) | built; console tab, overlay and live smoke outstanding |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into rooms open to space; inhibitors; intruder alerts (Amendment 9) | built; tracks, scramblers and live smokes outstanding |
-| T12–T13 | #582–#583 | Involuntary transport, Lumen | not started |
+| T12 | #582 | Involuntary transport (Amendment 10) | blocked on T10's tracks and pattern locks; rules gate only |
+| T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14–T16 | #584–#586 | Hardening, stations and space, production gate | not started |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |

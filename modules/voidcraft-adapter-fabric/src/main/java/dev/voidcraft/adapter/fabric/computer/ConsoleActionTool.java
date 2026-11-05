@@ -105,6 +105,16 @@ final class ConsoleActionTool implements ComputerTool {
         return descriptor;
     }
 
+    /**
+     * What this tool would submit for already-validated arguments, without a seat: for tests of the catalog.
+     *
+     * @param context the arguments and the ship
+     * @return the plan
+     */
+    Plan plan(Context context) {
+        return planner.plan(context);
+    }
+
     @Override
     public ToolReply invoke(LumenCaller caller, JsonValue.Obj arguments, TickStamp tick) {
         Optional<ComputerSeat> found = ComputerSeat.of(caller, descriptor.anyOf(), tick);

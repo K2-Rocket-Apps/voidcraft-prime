@@ -90,6 +90,28 @@ public final class TransporterConsoles {
          */
         TransporterProjectionView forObserver(ShipKey ship, UUID observer, UUID operator,
                 TransporterProjectionView full);
+
+        /**
+         * What the ship computer works the transporter with (ADR-0152 Amendment 10): her first installation's core
+         * and its pads in service, in the order her consoles list them.
+         *
+         * @param ship the ship
+         * @return the installation, empty when she has none
+         */
+        Optional<Installation> installation(ShipKey ship);
+    }
+
+    /**
+     * An installation as the ship computer names it.
+     *
+     * @param core its core's component key
+     * @param pads its pads in service, in console order
+     */
+    public record Installation(long core, java.util.List<Long> pads) {
+
+        public Installation {
+            pads = java.util.List.copyOf(pads);
+        }
     }
 
     /**

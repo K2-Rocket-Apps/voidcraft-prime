@@ -99,6 +99,19 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     }
 
     @Override
+    public Optional<TransporterConsoles.Installation> installation(ShipKey ship) {
+        List<TransporterSystem.InstallationView> views = new ArrayList<>(operations.installations()
+                .installationsOf(ship));
+        views.sort(Comparator.comparingLong(view -> view.installation().core().key().value()));
+        if (views.isEmpty()) {
+            return Optional.empty();
+        }
+        TransporterInstallations.Installation first = views.get(0).installation();
+        return Optional.of(new TransporterConsoles.Installation(first.core().key().value(), sortedPads(first).stream()
+                .filter(TransporterInstallations::inService).map(pad -> pad.key().value()).toList()));
+    }
+
+    @Override
     public Optional<TransporterConsoles.ConsolePlace> consoleWorld(ShipKey ship, BlockCell console) {
         ShipResult<ShipHandle> handle = directory.resolve(ship);
         if (!handle.isAvailable()) {

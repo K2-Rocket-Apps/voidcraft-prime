@@ -392,3 +392,28 @@ What T4 builds, and what it changes from the plan:
   Boarders gain nothing else: consoles still refuse them as `NOT_CREW` and `MatchBlockGuard` still decides blocks,
   unchanged by this work. The in-process proof is `CrewTruthContributorTest`, `TransporterRulesTest`,
   `RulesTransportBoardingTest` and `TransporterShipToShipIntegrationTest`'s boarding and inhibitor cases.
+
+## Amendment 10 (2026-11-05, phases T12 and T13, [#582](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/582), [#583](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/583))
+
+- **T12, involuntary transport, is blocked and not built.** Plan section 11.4 requires a level-4 pattern lock on the
+  person (section 10.2), which needs the level-3 personnel tracks Amendment 9 did not build. Starting an involuntary
+  transport without that lock would bypass the gate the plan puts on it, so no involuntary operation, brig receiver,
+  warning or Captain authorization exists. What is in place is its rules gate: `TransporterRules.involuntary` is off
+  by default and `involuntary.warning_ticks` refuses a value under 48 (default 64), so a rules file cannot set it below
+  the floor. No station command, Lumen tool or console key can start one. T12 needs T10's tracks and pattern locks
+  first; this is recorded on #582.
+- **T13, Lumen** (plan section 17.2). Action tools in `ConsoleTools`, each the command a console key sends, on the
+  ship's first installation in core key order (`TransporterConsoles.Source.installation`): `transporter_select_target`
+  (pads numbered as the console lists them), `transporter_lock`, `transporter_energize` (its description tells the
+  model to state the destination first when the speaker did not name it), `transporter_abort`,
+  `transporter_recall_crew` (a communicator by number; the holder's consent policy decides), and
+  `shield_request_transport_window` (SHIELDS, 1 to 10 s). The read tool `transporter_status` (`ReadTools`, through
+  `TransporterLumenStatus`) reports each installation's class, state, pads in service, stage, cooldown, lock and last
+  fault, and the crew's communicators by number with their consent and emergency flags. No tool takes coordinates, sees
+  a marker or a hostile interior, or starts an involuntary transport; a ship with no transporter is refused in words,
+  and every station refusal is explained by `LumenExplanations` as for every other tool. Calls run from the speaker's
+  console or the ship's computer seat by a yielding claim, as every Lumen order does (ADR-0137).
+- **Not yet, and not claimed:** `transporter_targets` (markers, crew signals and beacons as tokens), choosing a target
+  on another ship, the in-process `TransporterLumenIntegrationTest`, and a `lumenLiveEval` order. The in-process proof
+  is `LumenTransporterToolsTest` (every tool submits its documented kind and payload, the refusals, no coordinates and
+  no involuntary tool).

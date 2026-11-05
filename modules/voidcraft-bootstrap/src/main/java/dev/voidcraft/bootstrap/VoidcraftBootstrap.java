@@ -1389,6 +1389,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return occupancy == null ? Optional.empty() : occupancy.aboard(player);
                         }, () -> ships.tick().tick()));
         transportRecalls = recallService;
+        dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.install(
+                new dev.voidcraft.bootstrap.transporter.TransporterLumenStatus(operations, communicators,
+                        recallService, () -> ships.tick().tick()));
         communicatorRegistry = communicators;
         this.communicatorStore = communicatorStore;
         ships.lifecycle().addLifecycleListener(transition -> {
@@ -3377,6 +3380,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorStore = null;
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
+            dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
@@ -3603,6 +3607,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorStore = null;
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
+            dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();

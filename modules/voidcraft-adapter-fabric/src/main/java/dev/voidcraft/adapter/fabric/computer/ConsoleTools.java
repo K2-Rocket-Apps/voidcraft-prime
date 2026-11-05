@@ -66,6 +66,77 @@ public final class ConsoleTools {
     }
 
     private static List<ComputerTool> consoles() {
+        List<ComputerTool> all = new java.util.ArrayList<>(stations());
+        all.addAll(transporter());
+        return List.copyOf(all);
+    }
+
+    /**
+     * The transporter's actions (ADR-0152 Amendment 10, plan section 17.2): each the command a Transporter Operations
+     * console key sends, on the ship's first installation. Pads are numbered as the console lists them; no tool takes
+     * coordinates, and none starts an involuntary transport.
+     */
+    private static List<ComputerTool> transporter() {
+        return List.of(
+                tool("transporter_select_target", "Choose the transporter's source and destination pads on this ship,"
+                        + " numbered as transporter_status lists them.", Set.of(CommandDomain.TRANSPORTER),
+                        ToolSchema.object()
+                                .integer("source_pad", "the pad passengers leave from", 1, 16, true)
+                                .integer("destination_pad", "the pad they arrive on", 1, 16, true).build(),
+                        c -> withInstallation(c, installation -> {
+                            int source = (int) longValue(c, "source_pad");
+                            int destination = (int) longValue(c, "destination_pad");
+                            if (source > installation.pads().size() || destination > installation.pads().size()
+                                    || source == destination) {
+                                return new ConsoleActionTool.Plan.Refuse("There is no such pair of pads in service.");
+                            }
+                            return submit(StationCommandKinds.TRANSPORTER_SELECT_TARGET, CommandTarget.NONE,
+                                    new CommandPayload.TransporterTargetPayload(installation.core(),
+                                            installation.pads().get(source - 1),
+                                            installation.pads().get(destination - 1)));
+                        })),
+                tool("transporter_lock", "Lock the transporter on its chosen target.",
+                        Set.of(CommandDomain.TRANSPORTER), ToolSchema.none(),
+                        c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_LOCK,
+                                CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
+                tool("transporter_energize", "Energize: beam whoever stands on the chosen source pad to the chosen"
+                        + " destination once the lock is stable and the capacitor full. State the destination to the"
+                        + " speaker first when they did not name it.", Set.of(CommandDomain.TRANSPORTER),
+                        ToolSchema.none(), c -> withInstallation(c, installation -> submit(
+                                StationCommandKinds.TRANSPORTER_ENERGIZE, CommandTarget.NONE,
+                                new CommandPayload.TransporterEnergizePayload(installation.core(), 0)))),
+                tool("transporter_abort", "Abort the transporter's operation before the moment of transport.",
+                        Set.of(CommandDomain.TRANSPORTER), ToolSchema.none(),
+                        c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
+                                CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
+                tool("transporter_recall_crew", "Beam a crew member home by their communicator's number from"
+                        + " transporter_status. They are asked first unless they agreed in advance; an emergency"
+                        + " extraction needs their emergency consent and a real emergency.",
+                        Set.of(CommandDomain.TRANSPORTER), ToolSchema.object()
+                                .integer("communicator", "the communicator's number", 1, Long.MAX_VALUE, true)
+                                .bool("emergency", "true for an emergency extraction", false).build(),
+                        c -> submit(StationCommandKinds.TRANSPORTER_RECALL_CREW, CommandTarget.NONE,
+                                new CommandPayload.TransporterRecallPayload(longValue(c, "communicator"),
+                                        c.arguments().bool("emergency").orElse(false)))),
+                tool("shield_request_transport_window", "Stand one shield face down for a friendly transport, for 1 to"
+                        + " 10 seconds. Fire passes it too while it is open.", Set.of(CommandDomain.SHIELDS),
+                        ToolSchema.object()
+                                .choice("face", "the shield face", REGIONS, true)
+                                .integer("seconds", "how long, 1 to 10", 1, 10, true).build(),
+                        c -> submit(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, CommandTarget.NONE,
+                                new CommandPayload.TransportWindowPayload(region(c),
+                                        (int) longValue(c, "seconds") * 20))));
+    }
+
+    private static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,
+            java.util.function.Function<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Installation,
+                    ConsoleActionTool.Plan> plan) {
+        return dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                .flatMap(source -> source.installation(c.ship())).map(plan)
+                .orElse(new ConsoleActionTool.Plan.Refuse("This ship has no transporter."));
+    }
+
+    private static List<ComputerTool> stations() {
         return List.of(
                 // --- Helm: flight and navigation ---
                 tool("helm_set_throttle", "Set the Helm throttle lever, which is forward thrust as a share of full"

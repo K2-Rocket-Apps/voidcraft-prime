@@ -135,6 +135,13 @@ final class ReadTools {
                                 .orElseGet(() -> LumenToolResult.ok(JsonValue.object()
                                         .put("results", JsonValue.array(List.of()))
                                         .put("explanation", "No fire results reported to this station yet.").build()))),
+                tool("transporter_status", "Read the ship's transporter as its Transporter Operations console shows"
+                        + " it: each installation's class, state, pads in service, stage, cooldown, lock and last"
+                        + " fault, and the crew's paired communicators by number with whether each agreed in advance"
+                        + " and is in an emergency.", Set.of(CommandDomain.TRANSPORTER), true, ToolSchema.none(),
+                        (caller, args) -> dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.installed()
+                                .map(status -> LumenToolResult.ok(status.of(ship(caller))))
+                                .orElseGet(ReadTools::notYet)),
                 tool("voidcraft_manual", "Read the crew manual: how the ship's systems work and which station"
                         + " operates what. It is general knowledge, never the state of this ship.", Set.of(), false,
                         ToolSchema.object().choice("topic", "the topic", LumenManual.topics(), true).build(),
