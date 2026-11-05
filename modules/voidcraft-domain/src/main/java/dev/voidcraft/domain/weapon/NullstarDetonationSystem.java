@@ -136,7 +136,10 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
                     case PUNCH -> stepPunch(d, now);
                     case SPLASH -> stepSplash(d, now);
                     case CLOSING -> {
-                        if (now.tick() >= d.closeAtTick) {
+                        if (!d.waveDone && now.tick() >= d.waveDeadline) {
+                            d.waveDone = true; // the wave sink never reported: close anyway
+                        }
+                        if (d.waveDone && now.tick() >= d.closeAtTick) {
                             done.add(d);
                         }
                     }
@@ -159,11 +162,72 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
                 guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_REFUSED));
             } else if (waves.isEmpty()) {
                 guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_UNLOADED));
+            } else if (reportingSink()) {
+                // Leftover of outcomes that came back after the wave ended: nobody will spend it.
+                guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_LATE));
             }
             d.pending.clear();
             active.remove(d.causeRef());
             closed.put(d.key, d.ledger);
         }
+        waves.ifPresent(sink -> {
+            try {
+                sink.tick(now);
+            } catch (RuntimeException failed) {
+                countListenerFailure();
+            }
+        });
+    }
+
+    /**
+     * A reporting wave sink finished spending {@code key}'s pool; the books close after
+     * {@link NullstarTuning#LEDGER_CLOSE_GRACE_TICKS}.
+     */
+    public void waveEnded(ProjectileKey key, TickStamp now) {
+        NullstarDetonation d = active.get(CAUSE_PREFIX + Objects.requireNonNull(key, "key"));
+        if (d == null || d.phase != NullstarDetonation.Phase.CLOSING) {
+            return;
+        }
+        d.waveDone = true;
+        d.closeAtTick = now.tick() + NullstarTuning.LEDGER_CLOSE_GRACE_TICKS;
+        if (d.ledger.pool() > 0) {
+            guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_LATE));
+        }
+    }
+
+    /**
+     * One BLAST splash pulse on a ship the terrain wave reached (design A10.2), spent from the
+     * detonation's pool and booked like every other pulse.
+     *
+     * @param key the round
+     * @param ship the ship the wave touched
+     * @param cell the first of its cells the wave reached
+     * @param eu energy, at most the pool
+     * @return true when the pulse is in flight
+     */
+    public boolean submitSplash(ProjectileKey key, ShipHandle ship, BlockCell cell, int eu) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(cell, "cell");
+        NullstarDetonation d = active.get(CAUSE_PREFIX + Objects.requireNonNull(key, "key"));
+        if (d == null || d.phase != NullstarDetonation.Phase.CLOSING || d.waveDone || eu <= 0
+                || eu > d.ledger.pool()) {
+            return false;
+        }
+        Optional<Long> frame = damage.boundFrameVersion(ship);
+        if (frame.isEmpty()) {
+            return false;
+        }
+        WorldPoint centre = new WorldPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+        int radius = Math.max(1, Math.min(
+                d.tuning.splashRadius(Integer.MAX_VALUE), maxBlastRadiusCells));
+        int before = d.pending.size();
+        submit(d, ship, frame.orElseThrow(), centre, centre.plus(d.forward.scaled(-2.0)), eu, DamageKind.BLAST,
+                radius, 0, Optional.of(centre));
+        return d.pending.size() > before;
+    }
+
+    private boolean reportingSink() {
+        return waves.map(NullstarWaveRequest.Sink::reportsEnd).orElse(false);
     }
 
     /** @return the detonation's ledger, live or recently closed */
@@ -216,6 +280,10 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         }
         EnergyAccount acct = committed.orElseThrow();
         guard(() -> d.ledger.settle(acct, p.volume()));
+        if (d.phase == NullstarDetonation.Phase.CLOSING && d.waveDone && reportingSink()) {
+            // Late leftover after the wave ended: book it, never back to an orphan pool.
+            guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_LATE));
+        }
         if (d.phase == NullstarDetonation.Phase.CLOSING && waves.isEmpty()) {
             // Late leftover after the no-sink hand-off: book it with the remainder, never back to an orphan pool.
             guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_UNLOADED));
@@ -315,11 +383,20 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_UNLOADED));
             return;
         }
+        NullstarWaveRequest.Sink sink = waves.orElseThrow();
+        boolean reporting = sink.reportsEnd();
+        if (reporting) {
+            d.waveDone = false;
+            d.waveDeadline = now.tick() + d.tuning.maxWaveTicks() + 2L * NullstarTuning.LEDGER_CLOSE_GRACE_TICKS;
+        }
         try {
-            waves.orElseThrow().accept(new NullstarWaveRequest(
-                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger));
+            sink.accept(new NullstarWaveRequest(
+                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger, d.provenance));
         } catch (RuntimeException failed) {
             countListenerFailure();
+            // The wave never started: nothing will spend the pool.
+            guard(() -> d.ledger.closeRemainder(NullstarLedger.Bucket.DISSIPATED_REFUSED));
+            d.waveDone = true;
         }
     }
 

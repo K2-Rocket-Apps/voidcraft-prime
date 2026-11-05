@@ -794,6 +794,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 + "Shield emitter type and physical bridge stations are registered.");
     }
 
+    /** Mean of the server's last 100 tick times, milliseconds (Nullstar adaptive wave budget). */
+    private static double averageTickMillis(MinecraftServer server) {
+        long[] nanos = server.tickTimes;
+        if (nanos == null || nanos.length == 0) {
+            return 0.0;
+        }
+        long sum = 0;
+        for (long n : nanos) {
+            sum += n;
+        }
+        return sum / (double) nanos.length / 1.0e6;
+    }
+
     private void startRuntime(MinecraftServer server) {
         // Never carried over from a previous world in the same JVM, and never persisted: every
         // server run starts at 1.0 with the Voidcraft tick equal to the server tick.
@@ -1501,6 +1514,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         DamageConfig.defaults(DamageTier.S).maxBlastRadiusCells());
         damage.addOutcomeObserver(nullstarDetonations);
         projectiles.useNullstarHook(nullstarDetonations);
+        // ADR-0151 / design A10.2: the terrain wave spends what the ship hit left (or the whole budget on
+        // ground contact) on blocks, ships the wave reaches and crew in its radius, under global and
+        // adaptive per-tick caps. It is ticked by the detonation system in P7 and reports each wave's
+        // end so the detonation closes its ledger after the grace.
+        dev.voidcraft.application.weapon.NullstarWaveScheduler nullstarWaves =
+                new dev.voidcraft.application.weapon.NullstarWaveScheduler(
+                        worldBlockImpact, entityImpact, ProductionMaterialCatalog.create(),
+                        () -> averageTickMillis(server),
+                        (key, shipKey, cell, eu) -> {
+                            var handle = ships.directory().resolve(shipKey);
+                            return handle.isAvailable()
+                                    && nullstarDetonations.submitSplash(key, handle.orElseThrow(), cell, eu);
+                        });
+        nullstarWaves.useEndHook(nullstarDetonations::waveEnded);
+        nullstarDetonations.useWaves(nullstarWaves);
         pointDefense.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // Firing is announced apart from interception: a miss is fired all the same, and until this
         // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter

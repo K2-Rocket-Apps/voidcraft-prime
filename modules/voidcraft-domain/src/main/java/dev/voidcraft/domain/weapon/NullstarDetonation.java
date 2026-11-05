@@ -44,6 +44,10 @@ final class NullstarDetonation {
     /** Set when a step faulted: the remainder is booked refused at close. */
     boolean forced;
     long closeAtTick = Long.MIN_VALUE;
+    /** False while a reporting wave sink still spends this detonation's pool. */
+    boolean waveDone = true;
+    /** Safety close if a reporting sink never answers. */
+    long waveDeadline = Long.MAX_VALUE;
 
     NullstarDetonation(
             ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension, WorldPoint contact,

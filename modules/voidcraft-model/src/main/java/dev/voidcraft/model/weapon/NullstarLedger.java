@@ -1,6 +1,8 @@
 package dev.voidcraft.model.weapon;
 
 import dev.voidcraft.model.damage.EnergyAccount;
+import java.util.EnumMap;
+import java.util.Map;
 
 /**
  * Exact EU conservation ledger for one Nullstar detonation.
@@ -29,6 +31,33 @@ public final class NullstarLedger {
         DISSIPATED_UNLOADED,
         DISSIPATED_REFUSED,
         DISSIPATED_LATE
+    }
+
+    /**
+     * An immutable copy of the books.
+     *
+     * @param budget the shot's EU
+     * @param pool unspent
+     * @param inFlight submitted, unanswered
+     * @param buckets every bucket's total
+     */
+    public record Snapshot(long budget, long pool, long inFlight, Map<Bucket, Long> buckets) {
+        public Snapshot {
+            buckets = Map.copyOf(buckets);
+        }
+
+        public long get(Bucket b) {
+            return buckets.getOrDefault(b, 0L);
+        }
+
+        /** True when {@code pool + inFlight + sum(buckets) == budget}. */
+        public boolean balanced() {
+            long sum = pool + inFlight;
+            for (long v : buckets.values()) {
+                sum += v;
+            }
+            return sum == budget;
+        }
     }
 
     private final long budget;
@@ -136,6 +165,15 @@ public final class NullstarLedger {
     public void close() {
         add(Bucket.DISSIPATED_LATE, inFlight);
         inFlight = 0;
+    }
+
+    /** @return an immutable copy of the books */
+    public Snapshot snapshot() {
+        Map<Bucket, Long> copy = new EnumMap<>(Bucket.class);
+        for (Bucket b : Bucket.values()) {
+            copy.put(b, buckets[b.ordinal()]);
+        }
+        return new Snapshot(budget, pool, inFlight, copy);
     }
 
     /** True when {@code pool + inFlight + sum(buckets) == budget}. */

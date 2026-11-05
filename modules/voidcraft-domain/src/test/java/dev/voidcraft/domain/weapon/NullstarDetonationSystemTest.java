@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentGrade;
@@ -319,5 +320,67 @@ class NullstarDetonationSystemTest {
         assertTrue(engine.requests.isEmpty());
         assertEquals(1, sys.ledgerFaults());
         assertTrue(l.balanced());
+    }
+
+    /** A sink that reports ends, like the production wave scheduler. */
+    static final class ReportingSink implements NullstarWaveRequest.Sink {
+        final List<NullstarWaveRequest> got = new ArrayList<>();
+        final List<Long> ticks = new ArrayList<>();
+        @Override public void accept(NullstarWaveRequest r) { got.add(r); }
+        @Override public void tick(TickStamp now) { ticks.add(now.tick()); }
+        @Override public boolean reportsEnd() { return true; }
+    }
+
+    @Test void reportingSinkKeepsDetonationOpenUntilWaveEndsThenClosesAfterGrace() {
+        ReportingSink sink = new ReportingSink();
+        sys.useWaves(sink);
+        contact(CAPITAL, 250_000, Optional.empty());
+        assertEquals(1, sink.got.size());
+        assertTrue(sink.got.get(0).provenance().isEmpty());
+        NullstarLedger l = sink.got.get(0).ledger();
+        for (int i = 0; i < 100; i++) step(i, r -> Optional.of(passThrough(r.energy())));
+        assertEquals(1, sys.activeDetonations());
+        assertEquals(100, sink.ticks.size());
+        // wave splashes a ship it reached; leftover comes back to the pool live
+        assertTrue(sys.submitSplash(KEY, SHIP, new dev.voidcraft.model.space.BlockCell(1, 2, 3), 10_000));
+        assertEquals(10_000, l.inFlight());
+        DamageRequest r = engine.requests.get(engine.requests.size() - 1);
+        assertEquals(DamageKind.BLAST, r.kind());
+        sys.onOutcome(r.causeRef(), r.sequence(), Optional.of(passThrough(10_000)));
+        answered = engine.requests.size();
+        assertEquals(250_000, l.pool());
+        l.spendFromPool(Bucket.TERRAIN, 240_000);
+        l.submit(5_000); // a splash still unanswered at wave end
+        l.closeRemainder(Bucket.DISSIPATED_HELD);
+        sys.waveEnded(KEY, t(100));
+        for (int i = 101; i < 139; i++) step(i, x -> Optional.empty());
+        assertEquals(1, sys.activeDetonations());
+        step(140, x -> Optional.empty());
+        assertEquals(0, sys.activeDetonations());
+        assertEquals(5_000, l.get(Bucket.DISSIPATED_LATE));
+        assertEquals(0, l.inFlight());
+        assertTrue(l.balanced());
+        assertFalse(sys.submitSplash(KEY, SHIP, new dev.voidcraft.model.space.BlockCell(1, 2, 3), 1));
+    }
+
+    @Test void reportingSinkThatNeverReportsIsClosedAtDeadline() {
+        ReportingSink sink = new ReportingSink();
+        sys.useWaves(sink);
+        contact(CAPITAL, 250_000, Optional.empty());
+        for (int i = 0; i < 300; i++) step(i, r -> Optional.empty());
+        assertEquals(0, sys.activeDetonations());
+        assertTrue(sys.ledger(KEY).orElseThrow().balanced());
+    }
+
+    @Test void waveSinkThatThrowsOnAcceptBooksRemainderRefused() {
+        sys.useWaves(new NullstarWaveRequest.Sink() {
+            @Override public void accept(NullstarWaveRequest r) { throw new IllegalStateException("x"); }
+            @Override public boolean reportsEnd() { return true; }
+        });
+        contact(CAPITAL, 250_000, Optional.empty());
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(250_000, l.get(Bucket.DISSIPATED_REFUSED));
+        for (int i = 0; i < 45; i++) step(i, r -> Optional.empty());
+        assertEquals(0, sys.activeDetonations());
     }
 }

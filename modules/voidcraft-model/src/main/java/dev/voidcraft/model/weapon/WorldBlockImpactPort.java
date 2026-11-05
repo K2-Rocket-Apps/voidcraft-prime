@@ -5,6 +5,7 @@ import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -35,7 +36,38 @@ public interface WorldBlockImpactPort {
         }
     }
 
+    /**
+     * What a batch break did (Nullstar terrain wave, ADR-0151).
+     *
+     * @param broken cells actually removed
+     * @param failed cells refused (protection, changed since probing): not charged
+     * @param unloaded cells whose chunk was no longer loaded: not charged
+     */
+    record BreakResult(List<BlockCell> broken, List<BlockCell> failed, List<BlockCell> unloaded) {
+        public BreakResult {
+            broken = List.copyOf(broken);
+            failed = List.copyOf(failed);
+            unloaded = List.copyOf(unloaded);
+        }
+    }
+
     Optional<Hit> firstHit(DimensionKey dimension, WorldPoint from, WorldPoint to);
+
+    /**
+     * A read-only classifier for the Nullstar wave. The default answers every cell UNLOADED, so a
+     * world without an adapter never loses a block.
+     */
+    default TerrainProbe probe(DimensionKey dimension) {
+        return cell -> new TerrainProbe.Cell(TerrainProbe.Kind.UNLOADED, BlockTypeId.AIR, Optional.empty());
+    }
+
+    /**
+     * Breaks a planned batch in one commit, rechecking each cell and its protection first. The
+     * default breaks nothing and reports every cell unloaded.
+     */
+    default BreakResult breakCells(DimensionKey dimension, List<BlockCell> cells, Optional<DamageProvenance> provenance) {
+        return new BreakResult(List.of(), List.of(), cells);
+    }
 
     /** Recheck the cell and protection before breaking it; return whether it was actually removed. */
     boolean breakBlock(DimensionKey dimension, Hit hit, Optional<DamageProvenance> provenance);
