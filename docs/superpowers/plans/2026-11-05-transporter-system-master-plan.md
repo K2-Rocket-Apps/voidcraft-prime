@@ -104,7 +104,7 @@ markers. Everything else (sensors and life signs, boarding, inhibitors, involunt
 Lumen, space deployment) follows in phases T9–T16. Planetary transport (T17) is **blocked** on open issues
 #39, #40 and #41, because no playable planet surface exists.
 
-**Decisions the owner must make before T0 closes** are listed in section 26 (twenty-three of them, each with a
+**Decisions the owner must make before T0 closes** are listed in section 26 (twenty-four of them, each with a
 recommendation). The largest are: how much of an enemy ship's exterior and interior a transporter scan may
 disclose (D-03, D-04, D-05), whether a friendly "transport window" is a real per-region shield state (D-07),
 the involuntary-transport rules (D-11 to D-13), and the journal's recovery policy (D-16).
@@ -194,7 +194,7 @@ Legend for the *Status* column: **E** exists and is reusable as-is; **X** exists
 |---|---|---|---|---|
 | A1 | Tick phases | P0–P10 in `docs/ARCHITECTURE_PLAN.md` (P3 `INGEST_COMMANDS`, P5 `SOLVE_POWER`, P6 `SOLVE_SYSTEMS`, P7 `RESOLVE_INTERACTIONS` "commit nothing", P8 `COMMIT`, P9 replication, P10 persist/publish). `@CalledIn(TickPhase…)` annotations, e.g. `ShieldPowerSystem.setEnabled` is `P3_INGEST_COMMANDS` | E | Final checks in P7 produce an immutable `RelocationPlan`; P8 relocates. Confirms the request's P7/P8 suggestion |
 | A2 | Player relocation precedent | Turbolift: `TurboliftGateway.ride` resolves a ship-local pad top through the live `ShipFrame` (`application/transit/TurboliftGateway.java:194-202`), and `TurboliftMenu.clickMenuButton` calls `ServerPlayer.teleportTo` then `TurboliftRegistrations.arrived` (`adapter/fabric/transit/TurboliftMenu.java:170-171`). ADR-0075 records a ride at 31.4 m/s landing 0.00 m from the pad, and a 0.25 s client-lag allowance (3.6 m aft at 28 m/s) | E/X | Reuse the ship-local→world resolution and the arrival hook. **Difference:** the turbolift relocates synchronously inside a menu click, outside the tick phases; the transporter must relocate in P8 with a journal (C: the turbolift pattern is not copied wholesale) |
-| A3 | Held rider on a moving ship | `VoidcraftBootstrap.java:1939-1940` wires `TurboliftRegistrations.onArrival` to `CrewGravityHook.placed(rider, ship, shipFeet)` (ADR-0079); seats use the same hook (ADR-0129 D5) | E | Every transporter arrival on a hull calls the same `placed` hook so artificial gravity holds the passenger in the destination ship's frame |
+| A3 | Held rider on a moving ship | `VoidcraftBootstrap.java:1939-1940` wires `TurboliftRegistrations.onArrival` to `CrewGravityHook.placed(rider, ship, shipFeet)` (ADR-0079); seats use the same hook (ADR-0129 D5) | E | Every transporter arrival on a hull is reported through an arrival callback that `VoidcraftBootstrap` installs and routes to the same `placed` hook (as it does for the turbolift at line 1939), so artificial gravity holds the passenger in the destination ship's frame. `CrewGravityHook` is in bootstrap, which application and adapter-fabric cannot see |
 | A4 | `ShipFrame` | `model/space/ShipFrame.java`: `toWorld/toModel` for points and vectors, `isUnitScale()` refusal | E | Destination resolution and shield-path transforms |
 | A5 | `ShipKinematics` | `model/ship/ShipKinematics.java`: frame, mass, inertia, `linearVelocityMetresPerSecond`, `angularVelocityRadiansPerSecond`, source tick | E | Point velocity `v + ω × r` for arrival and for the lock's motion-stability factor |
 | A6 | Shield geometry | `ShieldBoundary.externalCrossing(geometry, frame, origin, impact)` (`model/shield/ShieldBoundary.java:47`) intersects one segment with the bubble and maps the entry to one of six `ShieldRegion`s (FORWARD, AFT, PORT, STARBOARD, DORSAL, VENTRAL). `ShieldFieldGeometry` is the field box. `ShieldRegionState` holds per-region `charge`, `enabled`, `collapsed`, frequency, heat | E | Source-exit and destination-entry checks per crossed region (section 12) |
@@ -209,22 +209,22 @@ Legend for the *Status* column: **E** exists and is reusable as-is; **X** exists
 | A15 | Match sides | `MatchSideRegistry implements MatchSides` (`domain/match/MatchSideRegistry.java:18`), refusals `NOT_CREW`, `FRIENDLY_FIRE`, `NOT_IN_MATCH`, `MatchBlockGuard` (ADR-0123) | E/X | Boarders are not crew; boarding rules are a match policy (section 11) |
 | A16 | Power | `PowerAllocationSystem`, `PowerNetworkSystem`, `PowerTypes` (conduit, breaker, storage, reactor), consumers joined by face adjacency (`HullFieldDiscoveryRules` doc) | E | Core, buffer, projector, inhibitor and beacon are ordinary loads |
 | A17 | Heat | Per-family heat stocks with fixed cooling: `TractorPowerHeatMath`, `WeaponPowerHeatMath`, `LauncherPowerHeatMath`, `HullFieldHeatMath`; reactor coolant is reactor-only (`ReactorThermalSystem`) | E/X | `TransporterPowerHeatMath` follows the same convention. A shared component coolant loop does not exist (D-17) |
-| A18 | Component discovery | `ComponentDiscoveryCatalog`, `GradedBlocks.register`, `GradedBlocks.variant` (STANDARD has no suffix, others `_light` / `_capital`), `DiscoveredComponent`, `ComponentOperatingState` OPERATIONAL/DEGRADED/INOPERATIVE, wired in `VoidcraftBootstrap` (e.g. line 871) | E | `TransporterDiscoveryRules.registerInto` |
+| A18 | Component discovery | `ComponentDiscoveryCatalog`, `GradedBlocks.register`, `GradedBlocks.variant` (STANDARD has no suffix, others `_light` / `_capital`), `DiscoveredComponent`, `ComponentOperatingState` OPERATIONAL/DEGRADED/INOPERATIVE/DESTROYED, wired in `VoidcraftBootstrap` (e.g. line 871) | E | `TransporterDiscoveryRules.registerInto` |
 | A19 | Lumen | `ComputerTool`s in `adapter/fabric/computer/ConsoleTools.java` (`tool(name, description, domains, schema, handler → submit(kind, target, payload))`), `ComputerControlTools`, yielding claims (ADR-0137), every ship its own computer (ADR-0141), off in Fleet Battle (ADR-0142) | E/X | New `transporter_*` tools submit the same station commands |
 | A20 | Combat audio | `CombatCue` enum, `CombatCueProfile` budgets, `CueRateLimiter`, `CombatAudioClient`, `scripts/render-combat-sounds.py` (synthesized, `--verify`), mono 44.1 kHz Ogg, `ClientAssetCompletenessTest` (`modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/assets/`) | E/X | New `TransporterCue` family under the same rules (section 15) |
 | A21 | GPU hologram pipeline | `voidcraft-client/.../schematic/hologram/`: `HullVoxels` (a palette code per cell: **`SchematicPalette.Family`**, 8 families, not block identity), `HullScan` (bounded render-thread read, per-section diff), `HullMesher` (greedy per family, feature edges, regions), `HologramModel` (stale-job rejection, `MAX_PRIMITIVES` budget with coarsening), `HoloCamera`, `HullDecks` (deck detection for cutaway, ADR-0084 D6). Fabric side: `ShipHologram` (one kept ship, workers, bounded upload), `HologramRenderer` (GUI viewport, depth pre-pass, core shaders `hologram_hull/edge/overlay` with vanilla fallback), `SeatShipHologram` (world-space miniature through the client ship transform, vanilla position-colour, additive, depth-tested, Iris-safe) | E/X/V | Technical mode and the first world projection reuse it. Physical mode needs block identity and textures, which `HullVoxels` does not carry (section 6.4). Several kept ships, not one |
 | A22 | World-space drawing on ships | `BridgeMonitorRenderer implements BlockEntityRenderer<BridgeStationBlockEntity>` (ADR-0117/0118); `SeatShipHologram` | E | Pattern for the console's in-world projection (a block-entity renderer drawn in the ship's transform) |
 | A23 | Player render hooks | `EntityRenderDispatcherHideMixin` (adapter-vs-client, ADR-0148 D11: hide crew of a cloaked ship, Iris shadow pass included), `HumanoidModelPersonalMixin`, `ItemInHandLayerPersonalMixin` (ADR-0149) | E/X/V | Dematerialization wraps the same dispatcher (section 14.4) |
 | A24 | Presentation pipeline | ADR-0060 is **Proposed, no production code** | C | Do not depend on it; follow its D9 compatibility and D10 accessibility rules |
-| A25 | Persistence | Atomic temp-file-then-`ATOMIC_MOVE` writes on the server thread (`MatchArenaLedger`), `.unreadable` quarantine of corrupt files, `FileCombatStatusStore`; no fsync anywhere; ADR-0111's intent-before-act ledger and label adoption; ADR-0124's crash sweep | E/X/V | Journal follows the format and quarantine conventions but writes durably **off-thread** (section 19.3) |
+| A25 | Persistence | Atomic temp-file-then-`ATOMIC_MOVE` writes on the server thread (`MatchArenaLedger`), `.unreadable` quarantine of a corrupt file (`MatchArenaLedger`; `FileCombatStatusStore` reports an unreadable file and leaves it in place); no fsync anywhere; ADR-0111's intent-before-act ledger and label adoption; ADR-0124's crash sweep | E/X/V | Journal follows the format and quarantine conventions but writes durably **off-thread** (section 19.3) |
 | A26 | Networking | Typed channels such as `voidcraft:hull_silhouette`, `voidcraft:fire_result`, `voidcraft:seat_command`; wire-versioned Lumen channels | E | New `voidcraft:transporter_*` channels (section 4.6) |
 | A27 | Fit-out generators | `EndeavourHull`, `StrakeHull` (+`StrakePower` hidden-conduit router, `StrakeVolume`, `Builder.verify()`), `BastionHull` (+`BastionPower` grid router; `TRANSPORTER_ROOM` at lines 267-269 and `transporterRoom()` at 1020; `fit()` refuses fittings in walkways) | X/C | Section 18. **Conflict:** `BastionHull.transporterRoom()` marks the whole room as walkway (`clear()` sets `keepClear`), so any fitting placed there is refused today. T3 must narrow the walkway to the corridor lane |
-| A28 | Hull tests | `BastionHullTest` (walkability flood reaches `(0,15,-25)` "transporter room", line 296), `StrakeHullTest` (breaker in series; lift-bank centroid on centre of mass), Endeavour family (`EndeavourLevelFlightTest`, `EndeavourCameraFramingTest`, `EndeavourAirlockAndLiftTest`, …) | X/V | Every fit-out phase reruns them; mass and centroid shifts are risk R-08 |
+| A28 | Hull tests | `BastionHullTest` (walkability flood reaches `(0,15,-25)` "transporter room", line 296), `StrakeHullTest` (breaker in series) and `StrakeSystemsIntegrationTest` (lift-bank centroid on centre of mass, lines 187-188), Endeavour family (`EndeavourLevelFlightTest`, `EndeavourCameraFramingTest`, `EndeavourAirlockAndLiftTest`, …) | X/V | Every fit-out phase reruns them; mass and centroid shifts are risk R-08 |
 | A29 | Space suits and vacuum | `SpaceSuitItem`, `SpaceSuitRegistrations`, `CrewLifeSupportHook`, `SpaceWeightless` | E | Survival after a space deployment or exterior extraction comes only from these rules |
 | A30 | Planets | `model/celestial/*` (`CelestialBody`, `SurfaceCategory` "names a look, never a gameplay property"), ADR-0126 cube celestials; VISION Phase 13: #39, #40, #41 open; no surface dimension | C (blocked) | Planetary transport blocked (section 16) |
 | A31 | Capture | Issue #398 (VC-M29) "Board and capture disabled ships through explicit authority transfer": open, proposed | — | Boarding never transfers ownership |
 | A32 | Ship spawning | `ShipSpawnService` `ship spawn bastion` (line 90), `CastHull`, `CommandShips` | E | Live smokes spawn the three ships with `ship spawn` |
-| A33 | Existing transporter code | None. Only `BastionHull.TRANSPORTER_ROOM` (reserved, empty) and `CoscoRooms.Kind.TRANSPORTER_ROOM` (an empty template room) | N | Everything in section 5 onward is new |
+| A33 | Existing transporter code | None. Only `BastionHull.TRANSPORTER_ROOM` (reserved, empty) and `CoscoRooms.Kind.TRANSPORTER_ROOM`, a decorative template (`transporterPad()` places quartz slabs, sea-lantern "pads", blue glass and a cartography table) with no function | N | Everything in section 5 onward is new |
 
 ### 3.2 Experiments the audit already identifies
 
@@ -243,11 +243,11 @@ on the wire (X-04); and the SSD journal latency (X-12).
 ```mermaid
 flowchart TB
   subgraph Client["Client (voidcraft-client, voidcraft-adapter-fabric-client, voidcraft-adapter-vs-client)"]
-    CS[TransporterConsoleScreen\nfocused view + controls]
-    WP[TransporterProjectionRenderer\nBlockEntityRenderer, world-space]
-    HC[TransporterHologramCache\nper-ship meshes: Physical / Technical / Cutaway]
-    FX[TransportEffects\npads, beam, dissolve, materialize]
-    AU[TransporterAudioClient\nTransporterCue + rate limiter]
+    CS[TransporterConsoleScreen<br/>focused view + controls]
+    WP[TransporterProjectionRenderer<br/>BlockEntityRenderer, world-space]
+    HC[TransporterHologramCache<br/>per-ship meshes: Physical / Technical / Cutaway]
+    FX[TransportEffects<br/>pads, beam, dissolve, materialize]
+    AU[TransporterAudioClient<br/>TransporterCue + rate limiter]
     CS -- same state --> HC
     WP -- same state --> HC
   end
@@ -259,14 +259,14 @@ flowchart TB
     COMM[[transport_communicator C→S]]
   end
   subgraph Server["Server"]
-    GW[StationGateway\nP3 admission: role, lease, rate, match side]
-    TS[TransporterSystem\nP3 demand, P6 step]
-    TR[TransportResolver\nP7 final checks → RelocationPlan]
-    TC[TransportCommitter\nP8 relocate once per actor]
-    MK[LandingMarkerService\nbounded, cached, disclosure-filtered]
-    PS[PersonnelSensing\nlife signs, pattern locks]
-    JR[TransportJournal\nasync durable writer]
-    RP[TransporterReplication\nP9 per-observer views and cycle events]
+    GW[StationGateway<br/>P3 admission: role, lease, rate, match side]
+    TS[TransporterSystem<br/>P3 demand, P6 step]
+    TR[TransportResolver<br/>P7 final checks → RelocationPlan]
+    TC[TransportCommitter<br/>P8 relocate once per actor]
+    MK[LandingMarkerService<br/>bounded, cached, disclosure-filtered]
+    PS[PersonnelSensing<br/>life signs, pattern locks]
+    JR[TransportJournal<br/>async durable writer]
+    RP[TransporterReplication<br/>P9 per-observer views and cycle events]
   end
   subgraph Existing["Existing systems (read through ports)"]
     PWR[Power allocation]
@@ -277,7 +277,7 @@ flowchart TB
     OCC[ShipOccupancy]
     MATCH[MatchSides + MatchBlockGuard]
     SAPI[Ship API: ShipStatePort, ShipBlockPort, ShipFrame]
-    GRAV[CrewGravityHook.placed]
+    GRAV[TransportArrivals callback<br/>installed by bootstrap → CrewGravityHook.placed]
   end
   CS --> REQ --> GW --> TS
   TS --> PWR
@@ -299,13 +299,13 @@ flowchart TB
 | Module | Package (new) | Contents |
 |---|---|---|
 | `voidcraft-model` | `dev.voidcraft.model.transporter` | Pure, MC-free records and math: `TransporterTuning` (per grade), `TransportTimingProfile`, `TransportStage`, `TransportOperationId`, `TransportTarget` (sealed), `TransportFault`, `TransportFaultCode`, `LockQualityMath`, `TransporterPowerHeatMath`, `LandingClearance`, `TransportPath` (shield-path segments), `PatternLockState`, `InhibitorVolume`, `TransportJournalEntry` |
-| `voidcraft-domain` | `dev.voidcraft.domain.transporter` | `TransporterTypes`, `TransporterDiscoveryRules`, `TransporterSystem` (installation index, demand, charge, heat, lock, stage clock), `TransportOperation`, `InstallationIndex`, `TransportReservations`, `LandingMarkerService`, `PersonnelSensing`, `InhibitorField`, `TransportWindowLedger`, station handlers (`TransporterCommandHandler` per kind) |
-| `voidcraft-domain` | `dev.voidcraft.domain.sensor` (extend) | `CrewTruthContributor`, `InteriorLayoutContributor` (ADR-T4) |
+| `voidcraft-domain` | `dev.voidcraft.domain.transporter` | `TransporterTypes`, `TransporterDiscoveryRules`, `TransporterSystem` (installation index, demand, charge, heat, lock, stage clock), `TransportOperation`, `InstallationIndex`, `TransportReservations`, `LandingMarkerService`, `PersonnelSensing`, `InhibitorField`, `TransportWindowLedger`, station handlers (`TransporterCommandHandler` per kind), the `TransportJournalPort` interface (declared here so persistence can implement it: persistence may see model, contract and domain, not application) |
+| `voidcraft-domain` | `dev.voidcraft.domain.sensor` (extend) | `CrewTruthContributor`, `InteriorLayoutContributor` (ADR-T4), reading occupancy through a new domain port `OccupancyPort` (aboard ship and compartment per player), because `ShipOccupancy` lives in application and domain may depend on model only |
 | `voidcraft-domain` | `dev.voidcraft.domain.shield` (extend) | `ShieldPowerSystem.setRegionEnabled(...)` and the window ledger hook |
-| `voidcraft-application` | `dev.voidcraft.application.transporter` | `TransporterTickDriver` (P3/P6/P7/P8/P9/P10 entry points), `TransportResolver`, `TransportCommitter`, `TransportRecovery`, ports `TransportActorPort`, `TransportWorldPort`, `TransportJournalPort`, `TransportEventSink` |
+| `voidcraft-application` | `dev.voidcraft.application.transporter` | `TransporterTickDriver` (P3/P6/P7/P8/P9/P10 entry points), `TransportResolver`, `TransportCommitter`, `TransportRecovery`, ports `TransportActorPort`, `TransportWorldPort`, `TransportArrivals`, `TransportEventSink`; `ShipOccupancyView`, the application-side implementation of the domain's `OccupancyPort` over `ShipOccupancy` |
 | `voidcraft-persistence` | `dev.voidcraft.persistence.transporter` | `FileTransportJournal` (append-only segments, async durable writer, `.unreadable` quarantine) |
 | `voidcraft-diagnostics` | `dev.voidcraft.diagnostics.transporter` | `PermissionedTransporterInspector` (targets are sensitive, like `PermissionedLockInspector`) |
-| `voidcraft-adapter-fabric` | `dev.voidcraft.adapter.fabric.transporter` | Blocks, block entities, items, `TransporterRegistrations`, `TransporterIds`, `FabricTransportActor` (the one place `teleportTo` is called), channels, menus, dev commands |
+| `voidcraft-adapter-fabric` (may reach domain only through application, `module-rules.txt`) | `dev.voidcraft.adapter.fabric.transporter` | Blocks, block entities, items, `TransporterRegistrations`, `TransporterIds`, `FabricTransportActor` (the one place `teleportTo` is called), channels, menus, dev commands |
 | `voidcraft-adapter-fabric-client` | `dev.voidcraft.adapter.fabric.client.transporter` | `TransporterConsoleScreen`, `TransporterProjectionRenderer`, `TransporterHologramCache`, `PhysicalHologramRenderer`, `TransportEffects`, `TransporterAudioClient`, mixins for the dissolve |
 | `voidcraft-client` | `dev.voidcraft.client.transporter` | Pure client math: `AppearanceVoxels`, `AppearanceMesher`, `HoloOrbitCamera`, `MarkerPicking`, `CutawayModel` |
 | `voidcraft-adapter-vs-client` | (extend) | Only if X-02 chooses the compiled-section path: a VS-side accessor, recorded in `module-rules.txt` as ADR-0148 did |
@@ -321,7 +321,7 @@ flowchart TB
 | P5 | Existing power solve serves the reservations | existing |
 | P6 | `TransporterSystem.step`: charge the capacitor from served watts, heat and cooling, lock quality update, stage clock advance, pre-commit aborts (power, heat, lock lost, actor interrupted), involuntary warning clock | O(active operations) |
 | P7 | `TransportResolver.resolve`: for operations whose commit tick is now, run every final check against this tick's frozen state (ShipFrames from P1, shield states, inhibitors, block samples of the landing cells, actor validity, journal durable) and emit an immutable `RelocationPlan` or a fault. Commits nothing | ≤ `MAX_COMMITS_PER_TICK` (proposed 8) |
-| P8 | `TransportCommitter.commit`: for each actor in each plan, journal-marker check, `TransportActorPort.relocate` once, `CrewGravityHook.placed` for hull arrivals, mark `COMMITTED` in memory, enqueue the journal record | same |
+| P8 | `TransportCommitter.commit`: for each actor in each plan, journal-marker check, `TransportActorPort.relocate` once, the `TransportArrivals` callback for hull arrivals (bootstrap routes it to `CrewGravityHook.placed`), mark `COMMITTED` in memory, enqueue the journal record | same |
 | P9 | `TransporterReplication`: per-observer console views, cycle stage events to entitled observers, appearance shells on change | change-only |
 | P10 | Journal writer handoff (no I/O on the server thread), metrics | O(changed) |
 
@@ -477,7 +477,7 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
   in T12. Nothing is registered before the phase that makes it work, so no block or item ever exists as decoration.
 - **Real components.** Each block below is discovered by `TransporterDiscoveryRules.registerInto(catalog)` (the
   `HullFieldDiscoveryRules` pattern), becomes a `ComponentRecord` with a grade, fresh health and an operating
-  state (OPERATIONAL / DEGRADED / INOPERATIVE), and invalidates `POWER_TOPOLOGY` and `COMPONENT_INDEX` (plus a new
+  state (OPERATIONAL / DEGRADED / INOPERATIVE / DESTROYED), and invalidates `POWER_TOPOLOGY` and `COMPONENT_INDEX` (plus a new
   `TRANSPORTER_INSTALLATION` topic) when placed, rotated or broken. Nothing is a fixture and nothing is decorative.
 - **Installations.** `InstallationIndex` groups a core with the pads, emitters, buffers, consoles and projectors
   that are *bound* to it. Binding is computed on the ship's `TRANSPORTER_INSTALLATION` invalidation only, never per
@@ -495,8 +495,9 @@ per 10 ticks, 4 communicator requests per 5 s per player. Over-limit → `RATE_L
   are 32×32 per face (matching the bridge-kit density; D-19), with separate emissive layers. No block ships with a
   generic cube or a placeholder texture: `verification/block-render-audit/` must photograph each one baking to a
   real model, and `ClientAssetCompletenessTest` must find its blockstate, model, lang key and item model.
-- **Creative and crafting.** Ship blocks go into the Voidcraft ship-systems creative tab, like every other ship
-  component (no ship component has a recipe today). The two personal items get recipes like `phaser_pistol.json`.
+- **Creative and crafting.** Ship blocks go into the Voidcraft ship-systems creative tab. Ship components are
+  creative-only today with one exception, the phaser armory rack (`data/voidcraft/recipes/phaser_armory.json`,
+  ADR-0149). The two personal items get recipes like `phaser_pistol.json`.
   Recipes for ship blocks are a survival-progression decision (D-20).
 - **Material catalog.** Each block gets a `ProductionMaterialCatalog` row (integrity per grade). Seal behaviour
   needs no catalog row: unknown solid blocks seal (`ProductionSealCatalog`), so a pad set into a deck seals like
@@ -645,7 +646,7 @@ DAMAGED unless stated.
 
 | Component (phase) | ID and registration | Model, texture, icon (Blockbench) | States and animation | Sounds | Power | Heat | Integrity | Placement / facing | Discovery | Creative / crafting | Acceptance criterion |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Core (T2) | 5.2 | 5.2; 32 px; item model from block | 5.2; BER coil and column | `core_hum`, `equipment_failure` | conduit, 5.2 | own stock, 13.2 | 13.3 | horizontal, front = lens | 5.2 | ship tab / N/A: no ship component has a recipe (D-20) | Installation goes OFFLINE when it is unpowered or destroyed; draws exactly the stage demand |
+| Core (T2) | 5.2 | 5.2; 32 px; item model from block | 5.2; BER coil and column | `core_hum`, `equipment_failure` | conduit, 5.2 | own stock, 13.2 | 13.3 | horizontal, front = lens | 5.2 | ship tab / creative-only (D-20) | Installation goes OFFLINE when it is unpowered or destroyed; draws exactly the stage demand |
 | Pad (T2) | 5.3 | 5.3; full cube, emissive petals | 5.3 (+TARGETED, OBSTRUCTED); BER petal chase | N/A: beam cues play at the pad | bound optic | N/A: heat is the core's | 5.3 | none (symmetric) | 5.3 | ship tab / D-20 | Offered only when clear; a player never falls through it |
 | Emitter (T2) | 5.4 | 5.4; ceiling-hung, 6 px collision | 5.4; BER vane rotation | N/A: beam cues | bound optic | N/A: the core's | 5.4 | DOWN only | 5.4 | ship tab / D-20 | Paired with the pad below within 6 cells; no head collision |
 | Pattern buffer (T2) | 5.5 | 5.5 | 5.5; BER motes | `equipment_failure` | conduit, 5.5 | 10% of the core's heat per operation, own trip at 85% (PROPOSED) | 5.5 | horizontal | 5.5 | ship tab / D-20 | Advanced operations refused without it; holds no player data |
@@ -754,7 +755,8 @@ its arrays.
 - **Shield-path line:** from the source pad through the source ship's exit face to the destination slot through
   the destination's entry face, with each crossed region pulsing red (blocks) or green (open), computed by the
   server (section 12) and sent as a verdict; the client never computes it from its own shield data.
-- **Cutaway slicing:** the cut plane snaps to `HullDecks.floors()` (own/allied) or to server-provided deck heights
+- **Cutaway slicing:** the cut plane snaps to `HullDecks.floors()` (grid y from the scanned extent's lowest
+  layer, converted to ship-local y by adding the extent's minimum y; own/allied) or to server-provided deck heights
   (contact). Faces above the plane are discarded in the fragment shader by a ship-local Y clip uniform, so the
   mesh is not rebuilt per deck. Rooms come from the server's compartment catalog (`TransportSiteCatalog`, section
   7.3) with labels such as "MIDSHIPS", "MAIN HALL", "D4 TRANSPORTER ROOM"; on the Bastion the deck labels are
@@ -823,8 +825,8 @@ view is open.
 |---|---|
 | Ships kept | 4 (LRU) |
 | GPU memory for transporter meshes | ≤ 96 MiB |
-| Render-thread scan | reuse `ShipHologram.SCAN_CELLS`/`SCAN_NANOS` per frame, shared with the MSD |
-| Upload per frame | reuse `UPLOAD_BYTES` |
+| Render-thread scan | the values of `ShipHologram.SCAN_CELLS`/`SCAN_NANOS` per frame, shared with the MSD (package-private in `adapter.fabric.client.bridge` today; T6 moves them into a shared budget class) |
+| Upload per frame | the value of `UPLOAD_BYTES` (same note) |
 | Focused-view frame-time increment | p95 ≤ 2.0 ms on the owner's GPU for the Bastion at LOD 0 |
 | Capital allied targets (Tempest, 243,709 blocks; Cosco, about 1.18 million) | LOD 1 floor in the world projection; LOD 0 in the focused view only within `HologramModel`'s primitive budget, otherwise coarsened as the MSD does; focused p95 ≤ 4.0 ms (PROPOSED) |
 | World projection frame-time increment | p95 ≤ 1.0 ms per visible projection; at most 2 projections drawn per frame (nearest first) |
@@ -951,7 +953,8 @@ can show (section 10.4). A beacon or communicator is a marker of its own (its sl
   tick (the same source the turbolift uses through `ShipStatePort.frameOf`). The shield path and range use the
   same frames.
 - **Arrival velocity:** `v_point = v_linear + ω × (feet_world − centre_of_mass)` from `ShipKinematics`. The
-  passenger is then handed to `CrewGravityHook.placed(player, ship, feet)` exactly as a turbolift rider, so
+  passenger is then reported through the `TransportArrivals` callback, which `VoidcraftBootstrap` routes to
+  `CrewGravityHook.placed(player, ship, feet)` exactly as it routes a turbolift arrival, so
   artificial gravity holds them in the destination frame; X-06 measures whether setting the player's delta
   movement to `v_point` first is needed or harmful.
 - **Client lag:** a client draws a ship slightly behind the server (ADR-0075 measured 3.6 m at 28 m/s). The
@@ -1211,8 +1214,8 @@ bubble the segment enters or leaves:
   segment) names the source ship's region the beam leaves through.
 - **Destination entry:** `ShieldBoundary.externalCrossing(geom_dst, frame_dst, source, destination)` names the
   region it enters.
-- **Intervening ships:** for every other ship whose bubble the segment intersects (found through the existing
-  spatial index used by beams), both crossings are evaluated. An intervening ship's raised region blocks the beam.
+- **Intervening ships:** for every other ship whose bubble the segment intersects (found by `ShipSegmentSweep` over
+  `ShipLocatorPort.shipsIntersecting`, the box-bounded sweep weapons use), both crossings are evaluated. An intervening ship's raised region blocks the beam.
 - A crossed region **blocks** when `enabled && !collapsed && charge > 0`, unless it is in an open transport
   window authorized for this operation (12.3). Same-ship transports never cross a field (origin and destination
   inside it) and are never blocked by their own shields.
@@ -1227,8 +1230,9 @@ rule above uses the real regions and geometry only.
 
 ### 12.3 Friendly transport windows (real shield state changes)
 
-- New command `voidcraft:shield.open_transport_window` (domain SHIELDS, so Tactical, the Captain, or the
-  Transporter role through a *request* that Tactical/Captain approve, D-07) with payload
+- New command `voidcraft:shield.open_transport_window` (domain SHIELDS, so Tactical, or the Conn on a single-seat
+  ship; the Captain only by claiming Tactical's controls, ADR-0132; the Transporter role sends a `REQUEST_WINDOW`
+  that Tactical approves, D-07) with payload
   `(region, durationTicks ≤ 200, operationId)`.
 - `ShieldPowerSystem.setRegionEnabled(origin, ship, region, false)` (new, per-region `withEnabled`) stands that one
   region down for the window, logged in a `TransportWindowLedger(ship, region, operationId, opensTick,
@@ -1606,8 +1610,8 @@ of it so the area next to the centreline stays open.
   replace deck plating, and the Endeavour's deck is her belly skin (`y = 0` below is open air outside the skids),
   exactly as her existing deck conduits are; a hit that destroys the pad breaches the room like any deck cell
   (R-09). The room volume shrinks by 4 cells (E2–E5).
-- **Generator change:** a new `transporter(ship)` step in `EndeavourHull.blueprint()` after `midships(ship)` and
-  before `power(ship)`, public constants `TRANSPORTER_PAD`, `TRANSPORTER_EMITTER`, `TRANSPORTER_CONSOLE`,
+- **Generator change:** a new `transporter(ship)` step in `EndeavourHull.blueprint()` after `engineering(ship)`
+  (which follows `midships(ship)`) and before `power(ship)`, public constants `TRANSPORTER_PAD`, `TRANSPORTER_EMITTER`, `TRANSPORTER_CONSOLE`,
   `TRANSPORTER_CORE`, `PATTERN_BUFFER`; `CONSOLES` 10 → 11; class Javadoc's room list updated; the Endeavour's
   discovery minima (declared in `SandboxScenario`'s `ScenarioBuild.fitted(...)`, line 632 region) gain the
   transporter entries.
@@ -1647,8 +1651,8 @@ run up the port wall at `x = 7..9, z = 4..7` (`StrakePower` output).
 | S3 | `voidcraft:transporter_emitter` | (5, 7, 8) | DOWN | air | bound to S6 |
 | S4 | `voidcraft:transporter_emitter` | (5, 7, 10) | DOWN | air | bound to S6 |
 | S5 | `voidcraft:transporter_console` | (3, 2, 9) | WEST | air | console. **Holographic projector:** the console's integrated projector (5.6), volume over `(3, 3..4, 9)` in the tall hall |
-| S6 | `voidcraft:transporter_core` | (6, 2, 9) | WEST | air | `StrakePower` routes a hidden run (expected via deck `(6, 1, 9)`) |
-| S7 | `voidcraft:pattern_buffer` | (6, 2, 11) | WEST | air | `StrakePower` (expected via deck `(6, 1, 11)`) |
+| S6 | `voidcraft:transporter_core` | (6, 2, 9) | WEST | air | `StrakePower` routes a hidden run; the port-wall plating `(7, 2, 9)` (hidden, cost 1, two cells from the existing run at `(7, 2, 7)`) is the likely path. The deck cell `(6, 1, 9)` is keel-corner bottom skin and costs 6 |
+| S7 | `voidcraft:pattern_buffer` | (6, 2, 11) | WEST | air | `StrakePower` hidden run (the router's deterministic choice, recorded in T3) |
 
 - **Generator change:** in `StrakeHull.Builder`, a `transporter()` step after `equipment()` and before `power()`,
   placing S1–S7 with `place(...)` (so `StrakeVolume.attach` and `verify()` protect them), and adding S6 and S7 to
@@ -1720,9 +1724,14 @@ maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off t
 | B13 | `voidcraft:holo_projector_capital` | (4, 15, −23) | SOUTH | air | true |
 | B14 | `voidcraft:light_strip` ×12 | port wall `(6, 17, z)` for `z = −29..−25`; starboard wall `(−6, 17, z)` for `z = −29..−23` | — | `wall_panel` | — |
 
-- **Power:** `BastionPower.route` gives each `needsPower` fitting a shortest conduit path through armour and deck
-  plating (never the outer skin, never a walkway); the floor under every powered fitting is non-walkway plating, so
-  B9–B13 are reachable. The build fails loudly if any is left unreached (existing behaviour).
+- **Power:** `BastionPower.route` gives each `needsPower` fitting a cheapest conduit path. It may replace armour, deck,
+  ribs, bulkheads, wall panels and **light strips** (`ROUTABLE`, cost 1), lay conduit through open air not marked
+  `keepClear` (`AIR_COST = 3`), and take outer skin as a last resort (`SKIN_COST = 8`). So, after
+  `transporterFitOut()`, the generator marks **every remaining air cell of the room** and the room's six floor and
+  six deckhead light cells with `walk()`, and places the B14 accent strips with `fit(..., false)`, so no conduit can
+  enter the room's air or replace its lights; the floor under every powered fitting stays routable plating. An
+  unreached load is reported in `BastionPower.Report.unreached`, which `BastionHullTest` asserts is empty; nothing in
+  main code throws (the `BastionHull` Javadoc's "fails loudly" claim is corrected in T3), so that test is the gate.
 - **Standing cells marked `walk`:** pads `(3|5, 15..16, −28|−26)`, operator `(4, 15..16, −20)`, the maintenance aisle
   `x = −4..−3, y = 15..16, z = −29..−21`, and the lane.
 - **Preserved:** the through-corridor lane and both doorways (`BastionHullTest`'s walkability flood still reaches
@@ -1747,7 +1756,7 @@ maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off t
 | Exact block-by-block tables | 18.1, 18.2, 18.3 |
 | Console orientation | Facing column; operator cells listed |
 | Pad locations, core and emitter positions, pattern buffer, projector | Tables |
-| Power routing | Endeavour: two conduits into the existing life-support branch; Strake: `StrakePower` loads; Bastion: `BastionPower` with `needsPower` |
+| Power routing | Endeavour: two conduits into the existing life-support branch; Strake: `StrakePower` loads; Bastion: `BastionPower` with `needsPower`, the room's air and lights walled off from routing (18.3) |
 | Structural clearance | Only air and deck/floor plating replaced; ribs, bulkheads, lamps, skylights untouched |
 | Passenger clearance | Two clear cells over every pad; emitters hang in the top 6 px |
 | Walkability | Centreline walkways and corridors untouched; flood tests (24) |
@@ -1777,7 +1786,8 @@ maintenance aisle (`walk(...)`) so later fittings and conduit routing keep off t
   operator cells are air with a full floor under them; walkway floods still reach the bridge, engineering, the
   airlocks and (Bastion) both doorways and `(0, 15, −25)`.
 - Existing suites run unchanged and must stay green: `EndeavourLevelFlightTest`, `EndeavourAirlockAndLiftTest`,
-  `EndeavourCameraFramingTest`, `StrakeHullTest`, `BastionHullTest`, `ShipSpawnServiceTest`, the scenario cast
+  `EndeavourCameraFramingTest`, `StrakeHullTest`, `StrakeSystemsIntegrationTest` (the fit-out's port-side blocks
+  shift her centre of mass), `BastionHullTest`, `ShipSpawnServiceTest`, the scenario cast
   snapshots (whose fingerprints are updated deliberately in the same commit, with the reason).
 - `TransporterFitOutTransportTest` (in-process, fake adapter): pad-to-pad on the Strake and on the Bastion (the
   Endeavour has one pad), and Endeavour ↔ Strake ↔ Bastion pad-to-pad with both ships moving.
@@ -1832,7 +1842,8 @@ In P8, for each `ActorMove` of a `RelocationPlan`:
 2. Put the marker **before** calling the adapter.
 3. `TransportActorPort.relocate(move)` → `FabricTransportActor`: closes the player's open container, calls
    `ServerPlayer.teleportTo(level, x, y, z, yaw, pitch)` (cross-dimension when the level differs), resets fall
-   distance, applies the arrival velocity policy (X-06), and for a hull arrival calls `CrewGravityHook.placed`.
+   distance, applies the arrival velocity policy (X-06), and for a hull arrival reports through the `TransportArrivals` callback (installed by
+   `VoidcraftBootstrap`, which calls `CrewGravityHook.placed`; the turbolift precedent at line 1939).
 4. On an exception, the marker stays, the operation records `RELOCATION_FAILED` for that actor, and nothing retries:
    the player is wherever the adapter left them, which is one place.
 5. Enqueue `COMMITTED(opId, actor)` for the journal.
@@ -1848,7 +1859,7 @@ and reported, the others proceed, and the console shows the per-passenger result
   could duplicate a player.
 - **Files:** `<world>/voidcraft/transporter/journal/<epoch>-<segment>.log`, append-only, length-prefixed records
   with a CRC32 each; a torn tail record is ignored; an unreadable segment is renamed `.unreadable` and ignored (the
-  `MatchArenaLedger` and `FileCombatStatusStore` conventions); segments with every operation settled are deleted.
+  `MatchArenaLedger` convention); segments with every operation settled are deleted.
 - **Durability off the server thread:** a single daemon writer thread owns the files. The server thread hands it
   immutable records through a bounded queue and never blocks on I/O. For `INTENT`, the writer calls
   `FileChannel.force(true)` and posts an acknowledgement the server reads in P6. The operation commits only with that
@@ -2012,7 +2023,7 @@ flowchart LR
 
 ### T0 — Decisions, ADRs, tuning catalog, threat model
 
-1. **Delivers:** ADR-T1…T6 (Proposed → Accepted on owner approval), the owner's answers to section 26 (D-01 to D-23), the
+1. **Delivers:** ADR-T1…T6 (Proposed → Accepted on owner approval), the owner's answers to section 26 (D-01 to D-24), the
    `TransporterTuning`/`TransportTimingProfile`/`TransporterRules` schema (documented, not yet code), a threat model
    (spoofed packets, replay, wallhack via hologram or markers, abduction abuse, duplication, grief), an issue per
    phase with the issue contract.
@@ -2116,7 +2127,7 @@ flowchart LR
    pads).
 2. **Depends on:** T3.
 3. **Modifies:** `ShieldPowerSystem` (`setRegionEnabled`), `StationCommandKinds` (`shield.open_transport_window`),
-   Tactical console and MSD shield faces ("WINDOW"), `CrewGravityHook` use.
+   Tactical console and MSD shield faces ("WINDOW"), the `TransportArrivals` wiring in `VoidcraftBootstrap`.
 4. **New:** `TransportWindowLedger`, `ShieldPathEvaluator` (domain adapter of `TransportPath`), range and motion
    factors in `TransporterSystem`.
 5. **Contracts:** window command; cycle events carry per-passenger results.
@@ -2236,7 +2247,8 @@ flowchart LR
    `KnowledgeField`s and `DisclosureMatrix` rows), `CrewTruthContributor`, `InteriorLayoutContributor`, tracks with
    loss rules, identity rules, life-sign markers in the hologram, `TransportLock`.
 2. **Depends on:** T8, ADR-T4, D-08, D-10.
-3. **Modifies:** `PhysicalTruthAssembler.production(...)` contributor list, `ShipOccupancy` purpose (ADR-T4),
+3. **Modifies:** the contributor list `VoidcraftBootstrap` passes to `new PhysicalTruthAssembler(...)` (line 1364),
+   `ShipOccupancy` purpose (ADR-T4) and its `OccupancyPort` implementation,
    `DisclosureMatrix`, Science console readouts.
 4. **New:** `PersonnelSensing`, `TransportLock`, contributors.
 5. **Contracts:** per-observer track packets (rate-limited, quantized).
@@ -2587,9 +2599,10 @@ Each has a recommendation; T0 records the answers in the ADRs.
 | D-17 | Power/heat values and coolant coupling | as proposed; couple to reactor coolant or not | as proposed, no coupling in v1 |
 | D-18 | Transport from inside one's own cloak | refuse / controlled decloak / allow | refuse in v1 |
 | D-19 | Texture density for new blocks | 16×16 vs 32×32 | 32×32 (bridge-kit density) |
-| D-20 | Survival recipes for ship transporter blocks | creative-only (as every ship component today) / recipes | creative-only until survival progression defines component crafting |
+| D-20 | Survival recipes for ship transporter blocks | creative-only (as nearly every ship component today) / recipes | creative-only until survival progression defines component crafting |
 | D-21 | Off-ship (world) installations and beacons | allow / ships only | beacons yes, installations ships only in v1 |
 | D-22 | Scrambler slot | off-hand only / belt via a curios-like slot (none exists) | off-hand only (no new slot system) |
+| D-24 | Grant the new `TRANSPORTER` domain to the single-seat Conn role (`StationPermissions` lists Conn's domains by decision) | grant / do not grant | Grant, as ADR-0147 and ADR-0148 did for AUTOMATION and DEFENSE; no single-seat ship is fitted in this scope |
 | D-23 | Cross-dimension transport before planets | (a) none before T17; (b) communicator recall between the overworld and `voidcraft:space`, with range measured from the home ship to the holder's position mapped by the space dimension's existing arrival rule (`/voidcraftdev space go`) and a fixed cap | (a); revisit with #39's frames |
 
 The request asked for "exactly ONE" review agent; during this planning session the owner then instructed that no
@@ -2673,3 +2686,27 @@ Every block and item is registered only in the phase that gives it its function 
 ### 29.2 Review record
 
 See section 29.3.
+
+### 29.3 Review record (2026-11-05)
+
+Two independent review agents of the same model family ran at the end of the planning task, with deliberately
+different briefs (AGENTS.md's review bar), both read-only:
+
+- **Completeness and consistency** against the request and the report: 23 findings (3 blockers, 12 major,
+  8 minor). All were confirmed and fixed. Among them: voluntary transports now require each passenger's consent
+  (4.5a); the Endeavour, which has one pad, proves her transports ship-to-ship in T4; the smoke distances sit inside
+  the effective ranges; there is one canonical tick table, journal deadline and power rule; "side" is defined by
+  `TransportAffiliation` (2.4); every block and item is registered in its logic phase; contracts are added by their
+  consuming phase; a per-component attribute matrix (5.13); distant-ship load holds; D-23; a power headroom table
+  (18.3a); lifecycle tests; and ID and reference fixes.
+- **Factual accuracy** against the code, including a re-dump of all three hulls: 14 findings (1 blocker, 2 major,
+  11 minor). All were confirmed against the code and fixed. The blocker was three placements that the module rules
+  in `verification/issue-2-architecture/rules/module-rules.txt` forbid; it is resolved by the `TransportArrivals`
+  callback installed by bootstrap, a domain `OccupancyPort`, and declaring `TransportJournalPort` in domain. The
+  major findings were the Bastion router's real behaviour, now with the room's air and lights walled off from
+  routing, and the Captain's and Conn's real shield domains (D-24). The reviewer verified correct: every evidence
+  path, the hologram pipeline claims, every fit-out cell on all three ships, the facing convention, and the plants'
+  power figures.
+
+After the fixes, the document was rechecked: every class it presents as existing was found in the code, every path
+it cites resolves or is marked as a proposed new file, and `./gradlew checkFormat` reports no findings.
