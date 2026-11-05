@@ -58,6 +58,7 @@ public final class TransporterRegistrations {
         machine(TransporterIds.EMITTER, EMITTER_BLOCK);
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
+        TransporterNetworking.registerAll();
     }
 
     private static void machine(ResourceLocation id, Block block) {

@@ -21,9 +21,30 @@ final class DevTransporter {
     }
 
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
-        TransporterSystem system = ctx.transporters()
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
-        return lines(ship, system.installationsOf(ship));
+        List<String> lines = lines(ship, operations.installations().installationsOf(ship));
+        for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view
+                : operations.viewsOf(ship)) {
+            lines.add(operationLine(view));
+        }
+        return lines;
+    }
+
+    /**
+     * @param view one installation's operation
+     * @return its line: stage, pads, lock, capacitor, passengers, cooldown and last fault
+     */
+    static String operationLine(dev.voidcraft.domain.transporter.TransportOperations.OperationView view) {
+        return String.format(Locale.ROOT,
+                "  operation core %s: %s%s from=%s to=%s lock=%.2f %s capacitor=%d/%d passengers=%d cooldown=%dt"
+                        + " fault=%s transports=%d%s",
+                view.core().value(), view.stage().map(Enum::name).orElse("NONE"), view.standby() ? " STANDBY" : "",
+                view.sourcePad().map(key -> String.valueOf(key.value())).orElse("-"),
+                view.destinationPad().map(key -> String.valueOf(key.value())).orElse("-"), view.lockQuality(),
+                view.band(), view.capacitor(), view.requiredEnergy(), view.passengers().size(), view.cooldownTicks(),
+                view.lastFault().map(Enum::name).orElse("none"), view.transports(),
+                view.operation().map(id -> " op=" + id.id()).orElse(""));
     }
 
     /**

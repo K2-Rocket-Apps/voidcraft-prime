@@ -53,6 +53,9 @@ public final class BridgeIds {
     /** The Defense Console (ADR-0148): hull polarization, breach containment, camouflage and the cloak. */
     public static final ResourceLocation DEFENSE_CONSOLE = id("defense_console");
 
+    /** The Transporter Operations console (ADR-0152): the ship's transporters. */
+    public static final ResourceLocation TRANSPORTER_CONSOLE = id("transporter_console");
+
     private BridgeIds() {
     }
 

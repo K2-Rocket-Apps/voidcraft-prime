@@ -617,7 +617,7 @@ public final class TransportOperations {
             if (where.isEmpty()) {
                 control.passengers.remove(actor);
                 last = TransportFaultCode.ACTOR_DISCONNECTED;
-            } else if (!standing(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
+            } else if (!standingOn(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
                 control.passengers.remove(actor);
                 last = TransportFaultCode.ACTOR_INTERRUPTED;
             }
@@ -648,7 +648,7 @@ public final class TransportOperations {
         List<ActorMove> moves = new ArrayList<>();
         for (UUID actor : control.passengers) {
             Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(actor, ship);
-            if (where.isEmpty() || !standing(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
+            if (where.isEmpty() || !standingOn(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
                 control.lastFault = where.isEmpty() ? TransportFaultCode.ACTOR_DISCONNECTED
                         : TransportFaultCode.ACTOR_INTERRUPTED;
                 continue;
@@ -874,7 +874,7 @@ public final class TransportOperations {
     }
 
     /** Whether feet in the ship's model space are on a pad's top. */
-    static boolean standing(BlockCell pad, ModelPoint feet) {
+    public static boolean standingOn(BlockCell pad, ModelPoint feet) {
         double top = pad.y() + 1.0;
         return feet.x() >= pad.x() - STANDING_MARGIN && feet.x() <= pad.x() + 1.0 + STANDING_MARGIN
                 && feet.z() >= pad.z() - STANDING_MARGIN && feet.z() <= pad.z() + 1.0 + STANDING_MARGIN

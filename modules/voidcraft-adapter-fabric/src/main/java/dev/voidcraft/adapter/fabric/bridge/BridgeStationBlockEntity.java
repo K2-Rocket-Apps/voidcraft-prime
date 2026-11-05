@@ -1310,6 +1310,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (page.equals(StationRoles.DEFENSE)) {
             acknowledgement = handleDefenseButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (page.equals(StationRoles.TRANSPORTER)) {
+            acknowledgement = handleTransporterButton(gateway, session.get(), handle.get(), buttonId, now);
         } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
@@ -2093,6 +2095,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 now));
     }
 
+    /**
+     * ADR-0152: one Transporter Operations console key, as the station command the server's side says it is for the
+     * installation this console is bound to.
+     */
+    private Optional<CommandAcknowledgement> handleTransporterButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        if (!dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.isKey(buttonId)) {
+            return Optional.empty();
+        }
+        Optional<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Press> press =
+                dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source().flatMap(source -> source.press(
+                        handle.ship(), new dev.voidcraft.model.space.BlockCell(worldPosition.getX(),
+                                worldPosition.getY(), worldPosition.getZ()), buttonId));
+        if (press.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                press.orElseThrow().kind(), handle, host.station().orElseThrow(), CommandTarget.NONE,
+                press.orElseThrow().payload()), now));
+    }
+
     /** ADR-0148: one Defense Console key, as the station command it is. */
     private Optional<CommandAcknowledgement> handleDefenseButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
@@ -2214,6 +2237,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new AutomationConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.DEFENSE)) {
             return new DefenseConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.TRANSPORTER)) {
+            return new TransporterConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
     }

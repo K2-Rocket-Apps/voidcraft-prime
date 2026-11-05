@@ -467,11 +467,18 @@ tasks.register("checkTransporterBlocks", Exec) {
     commandLine "python3", "scripts/render-transporter-blocks.py", "--check"
 }
 
+tasks.register("checkTransporterConsole", Exec) {
+    group = "verification"
+    description = "Fails when the Transporter Operations console's assets differ from their script."
+    commandLine "python3", "scripts/render-transporter-console.py", "--check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
     dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
-            tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks")
+            tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
+            tasks.named("checkTransporterConsole")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

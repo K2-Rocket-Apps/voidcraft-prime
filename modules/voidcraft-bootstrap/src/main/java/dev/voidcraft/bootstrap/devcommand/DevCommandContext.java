@@ -110,7 +110,7 @@ public final class DevCommandContext {
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
-    private dev.voidcraft.domain.transporter.TransporterSystem transporters;
+    private dev.voidcraft.domain.transporter.TransportOperations transporters;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -325,16 +325,16 @@ public final class DevCommandContext {
     }
 
     /**
-     * Attaches ADR-0152's transporter installations for {@code inspect transporter}.
+     * Attaches ADR-0152's transporter installations and operations for {@code inspect transporter}.
      *
-     * @param system the transporter system
+     * @param operations the transport operations, which hold the installations
      */
-    public void attachTransporters(dev.voidcraft.domain.transporter.TransporterSystem system) {
-        this.transporters = Objects.requireNonNull(system, "system");
+    public void attachTransporters(dev.voidcraft.domain.transporter.TransportOperations operations) {
+        this.transporters = Objects.requireNonNull(operations, "operations");
     }
 
-    /** @return the attached transporter system, if the composition root attached it */
-    public java.util.Optional<dev.voidcraft.domain.transporter.TransporterSystem> transporters() {
+    /** @return the attached transport operations, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportOperations> transporters() {
         return java.util.Optional.ofNullable(transporters);
     }
 
