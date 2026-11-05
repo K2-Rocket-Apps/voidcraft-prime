@@ -34,6 +34,9 @@ public enum BankFamily {
             case PHASER_ARRAY -> PHASER;
             case BEAM -> BEAM;
             case SPINAL -> SPINAL;
+            // Task 1: share spinal banks until fire-control grows a Nullstar family (bank table
+            // is family x sector on the wire; appending a family today would shift every index).
+            case NULLSTAR -> SPINAL;
         };
     }
 

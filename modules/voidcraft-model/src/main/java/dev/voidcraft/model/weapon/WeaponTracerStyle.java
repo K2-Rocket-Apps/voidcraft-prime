@@ -255,6 +255,7 @@ public record WeaponTracerStyle(
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
             case PHASER_ARRAY -> PHASER;
+            case NULLSTAR -> nullstarDefaults();
         };
     }
 
@@ -329,6 +330,20 @@ public record WeaponTracerStyle(
         return new WeaponTracerStyle(
                 WeaponKind.PHASER_ARRAY, 0.06, 0.26, 0.5, 1.0, 16L, 6L,
                 0xFFFFF8E6, 0xFFFFC23A, 1.0, 0.55, 64.0, 10);
+    }
+
+    /**
+     * Placeholder Nullstar discharge style until Task 8 ships flash + expanding-ring FX: a violet
+     * glow clear of the turret red, spinal orange, phaser gold, and point-defense green, so
+     * existing colour-distance tests keep their floors. Live Nullstar presentation is the warhead
+     * flash and shockwave ring, not this beam ribbon.
+     *
+     * @return the Nullstar placeholder style
+     */
+    public static WeaponTracerStyle nullstarDefaults() {
+        return new WeaponTracerStyle(
+                WeaponKind.NULLSTAR, 0.08, 0.30, 0.7, 1.4, 12L, 5L,
+                0xFFF5ECFF, 0xFFB44DFF, 1.0, 0.55, 64.0, 12);
     }
 
     private static void requirePositive(double value, String name) {
