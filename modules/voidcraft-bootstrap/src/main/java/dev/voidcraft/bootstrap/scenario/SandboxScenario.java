@@ -146,6 +146,10 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /** Whether this run commands the USS Strake. */
+    static boolean endeavourTwo(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_2.id())).orElse(false);
+    }
+
     static boolean strake(ScenarioRun run) {
         return run.context().request().ship().map(id -> id.equals(CommandShips.STRAKE.id())).orElse(false);
     }
@@ -157,8 +161,8 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     @Override
     public List<ShipOption> ships() {
-        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.STRAKE,
-                CommandShips.BASTION);
+        return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
+                CommandShips.ENDEAVOUR_2, CommandShips.STRAKE, CommandShips.BASTION);
     }
 
     @Override
@@ -169,6 +173,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
         if (strake(run)) {
             return strakeScript(run);
+        }
+        if (endeavourTwo(run)) {
+            return endeavourTwoScript(run);
         }
         if (bastion(run)) {
             return bastionScript(run);
@@ -267,6 +274,51 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @param run the sandbox run
      * @return the setup and hold steps
      */
+    /**
+     * Endeavour 2: the Endeavour built to {@link EndeavourTwoHull#blueprint()} (everything with a capital
+     * twin CAPITAL), her airlock minded, her cores capped. No drone: she is the player's alone.
+     *
+     * @param run the sandbox run
+     * @return the setup and hold steps
+     */
+    private static List<ScenarioStep> endeavourTwoScript(ScenarioRun run) {
+        CrewedShip ship = new CrewedShip(EndeavourTwoHull.SHIP_NAME);
+        Keeper keeper = endeavourTwoKeeper();
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(endeavourTwo(ship));
+        steps.add(claimsShipOnly(EndeavourTwoHull.SHIP_NAME));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
+            r.beat(EndeavourTwoHull.SHIP_NAME + " is yours: the Endeavour with every weapon, engine, shield"
+                    + " and system refitted CAPITAL; her tube takes heavy torpedoes only. Board through the starboard airlock; every console is free.");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight Endeavour 2",
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> "Endeavour 2 is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /**
+     * Endeavour 2's setup steps at the arena origin, bow south, on a pad: the Endeavour's own build with
+     * the capital refit blueprint. Discovery counts are the Endeavour's (grade does not change a type).
+     *
+     * @param ship her crew record, named {@link EndeavourTwoHull#SHIP_NAME}
+     * @return the setup steps
+     */
+    static List<ScenarioStep> endeavourTwo(CrewedShip ship) {
+        return endeavour(ship, "e2-", 0, 0, BlockFacing.SOUTH, true, EndeavourTwoHull.blueprint(), fitted());
+    }
+
+    /** @return Endeavour 2's keeper: her one starboard airlock, where the Endeavour's is */
+    static Keeper endeavourTwoKeeper() {
+        return new Keeper(EndeavourTwoHull.SHIP_NAME,
+                List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
+    }
+
     private static List<ScenarioStep> strakeScript(ScenarioRun run) {
         CrewedShip strake = new CrewedShip(STRAKE);
         Keeper keeper = new Keeper(STRAKE,

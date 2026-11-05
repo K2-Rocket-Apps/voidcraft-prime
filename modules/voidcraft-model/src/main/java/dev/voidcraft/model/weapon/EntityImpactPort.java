@@ -47,6 +47,22 @@ public interface EntityImpactPort {
             Optional<UUID> shooter, Optional<DamageProvenance> provenance);
 
     /**
+     * Every living body within a sphere this attacker may affect (Nullstar radial crew sweep),
+     * nearest first. Same harm rules as {@link #bodiesOn}; {@code entry} is 0 for each.
+     *
+     * @param dimension the dimension
+     * @param centre sphere centre, world space
+     * @param radiusMetres sphere radius
+     * @param effect what the energy does, which sets capacity
+     * @param provenance who fired
+     * @return the bodies; empty by default
+     */
+    default List<BodyHit> bodiesWithin(DimensionKey dimension, WorldPoint centre, double radiusMetres,
+            PersonnelEffect effect, Optional<DamageProvenance> provenance) {
+        return List.of();
+    }
+
+    /**
      * Applies absorbed energy to one body found by {@link #bodiesOn} this tick, re-resolving it first.
      *
      * @param dimension its dimension

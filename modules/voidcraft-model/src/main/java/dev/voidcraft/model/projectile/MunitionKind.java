@@ -10,5 +10,11 @@ package dev.voidcraft.model.projectile;
  */
 public enum MunitionKind {
     TORPEDO,
-    MISSILE
+    MISSILE,
+    /**
+     * A Nullstar warhead (ADR-0151): fired by a {@code voidcraft:weapon/nullstar_mount} weapon
+     * mount rather than chambered from a magazine, so no launcher or magazine tuning exists for it.
+     * Appended after {@link #MISSILE}; never inserted earlier.
+     */
+    NULLSTAR
 }

@@ -12,6 +12,14 @@ public final class CommandShips {
                     + " beam turret, light phaser banks, light tractor, torpedo tube and point defense");
 
     /**
+     * Endeavour 2: the Endeavour's hull, consoles and layout block for block, with every block that has
+     * a capital twin refitted to CAPITAL. See {@link EndeavourTwoHull}.
+     */
+    public static final ShipOption ENDEAVOUR_2 = new ShipOption("endeavour2", "Endeavour 2",
+            "the Endeavour, full capital refit: same 43 m hull and bridge, every weapon, engine, shield, reactor"
+                    + " and system CAPITAL; heavy torpedo tube, capital phasers, beam, PD, tractor and hull plate");
+
+    /**
      * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
      * the capital hulls. See {@code docs/uss-strake.md}.
      */

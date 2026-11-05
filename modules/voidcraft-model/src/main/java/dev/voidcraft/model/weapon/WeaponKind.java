@@ -18,5 +18,11 @@ public enum WeaponKind {
      * (30, 45 or 60 degrees either side of the mount's facing), and every shot it fires is traced
      * against its own hull first: a phaser never fires into the ship carrying it.
      */
-    PHASER_ARRAY
+    PHASER_ARRAY,
+    /**
+     * A guided Nullstar warhead launcher: locks a grade's EU budget into a projectile that, on
+     * contact, spends that budget through shield, hull polarization, crew, armour and a tick-budgeted
+     * radial shockwave (ADR-0151). Appended after {@link #PHASER_ARRAY}; never inserted earlier.
+     */
+    NULLSTAR
 }

@@ -48,6 +48,8 @@ public final class FireControlMount {
                 }
                 return switch (mount.kind()) {
                     case BEAM, SPINAL, PHASER_ARRAY -> LeadSolution.HITSCAN;
+                    // A Nullstar homes on its own lock or flies to its aim point: no lead pip.
+                    case NULLSTAR -> Double.NaN;
                 };
             }
         }

@@ -89,7 +89,10 @@ class ComponentClassTuningTest {
     @Test
     @DisplayName("a light launcher is a 120 W missile rack, a capital one a 900 W heavy torpedo tube")
     void launcherClasses() {
-        for (MunitionKind kind : MunitionKind.values()) {
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            assertFalse(LauncherTuning.chambers(MunitionKind.NULLSTAR, grade), "a Nullstar is a weapon mount's");
+        }
+        for (MunitionKind kind : new MunitionKind[] {MunitionKind.TORPEDO, MunitionKind.MISSILE}) {
             assertTrue(LauncherTuning.chambers(kind, ComponentGrade.STANDARD));
             assertEquals(LauncherTuning.forKind(kind), LauncherTuning.forKind(kind, ComponentGrade.STANDARD));
         }
@@ -108,7 +111,8 @@ class ComponentClassTuningTest {
     @Test
     @DisplayName("magazines hold half or half again as many rounds, and a capital one racks faster")
     void magazineClasses() {
-        for (MunitionKind kind : MunitionKind.values()) {
+        assertThrows(IllegalArgumentException.class, () -> MagazineTuning.forKind(MunitionKind.NULLSTAR));
+        for (MunitionKind kind : new MunitionKind[] {MunitionKind.TORPEDO, MunitionKind.MISSILE}) {
             assertEquals(MagazineTuning.forKind(kind), MagazineTuning.forKind(kind, ComponentGrade.STANDARD));
         }
         assertEquals(new MagazineTuning(2, 200), MagazineTuning.forKind(MunitionKind.TORPEDO, ComponentGrade.LIGHT));

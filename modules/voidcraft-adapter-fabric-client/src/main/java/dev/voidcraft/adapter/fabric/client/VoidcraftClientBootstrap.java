@@ -168,6 +168,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
         // only the draw side, exactly like the trail renderer above it.
         ImpactRenderer.registerAll();
+        // ADR-0151: Nullstar flash, shockwave ring and sampled break particles.
+        dev.voidcraft.adapter.fabric.client.projectile.NullstarClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.projectile.NullstarRenderer.registerAll();
         // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
         // kill flash a committed interception leaves. Same rule as the channels above: the server
         // sends only to a client that has declared a receiver, so this is what makes a mount's fire

@@ -64,6 +64,11 @@ public final class ComponentClassStats {
                 stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
     }
 
+    /** A Nullstar launcher (ADR-0151): shot energy, reach, and charge draw. */
+    public static ComponentClassTooltip nullstarLauncher(ComponentGrade grade) {
+        return weapon(WeaponKind.NULLSTAR, grade);
+    }
+
     private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
         WeaponTuning tuning = WeaponTuning.forKind(kind, grade);
         return tooltip(grade,
