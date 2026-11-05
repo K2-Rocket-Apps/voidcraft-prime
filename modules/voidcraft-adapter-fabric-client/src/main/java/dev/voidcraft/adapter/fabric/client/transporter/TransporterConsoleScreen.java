@@ -78,12 +78,12 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         TransportStage stage = view.flatMap(TransporterConsoleView::stage).orElse(null);
         key(0, keyY, keyWidth, "screen.voidcraft.transporter.source_next", TransporterConsoles.BUTTON_SOURCE_NEXT,
                 false, TEAL);
-        key(1, keyY, keyWidth, "screen.voidcraft.transporter.destination_next",
+        key(1, keyY, keyWidth, "screen.voidcraft.transporter.ship_next", TransporterConsoles.BUTTON_SHIP_NEXT,
+                view.map(v -> v.target() != 0).orElse(false), TEAL);
+        key(2, keyY, keyWidth, "screen.voidcraft.transporter.destination_next",
                 TransporterConsoles.BUTTON_DESTINATION_NEXT, false, TEAL);
-        key(2, keyY, keyWidth, "screen.voidcraft.transporter.lock", TransporterConsoles.BUTTON_LOCK,
+        key(3, keyY, keyWidth, "screen.voidcraft.transporter.lock", TransporterConsoles.BUTTON_LOCK,
                 stage == TransportStage.LOCKED, TEAL);
-        key(3, keyY, keyWidth, "screen.voidcraft.transporter.standby", TransporterConsoles.BUTTON_STANDBY, standby,
-                GREY);
         int lower = keyY + KEY_HEIGHT + 4;
         key(0, lower, keyWidth, "screen.voidcraft.transporter.energize", TransporterConsoles.BUTTON_ENERGIZE,
                 stage != null && stage.isInSequence(), GREEN);
@@ -91,6 +91,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 TransporterConsoles.BUTTON_ENERGIZE_SELF,
                 view.map(v -> v.selfCountdownTicks() >= 0).orElse(false), GREEN);
         key(2, lower, keyWidth, "screen.voidcraft.transporter.abort", TransporterConsoles.BUTTON_ABORT, false, RED);
+        key(3, lower, keyWidth, "screen.voidcraft.transporter.standby", TransporterConsoles.BUTTON_STANDBY, standby,
+                GREY);
         drawnView = TransporterClient.received();
     }
 
@@ -187,6 +189,13 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         text.draw(graphics, tr("screen.voidcraft.transporter.core", view.grade().name(),
                 tr(view.online() ? "screen.voidcraft.transporter.online" : "screen.voidcraft.transporter.offline")),
                 x, y, w, view.online() ? HoloChrome.argb(0xFF, GREEN) : HoloChrome.argb(0xFF, AMBER));
+        y += 12;
+        String target = view.target() == 0
+                ? tr("screen.voidcraft.transporter.target_here", view.destination() + 1)
+                : tr("screen.voidcraft.transporter.target_ship", view.target(), view.targetPad() + 1,
+                        view.targetPads());
+        text.draw(graphics, target + "  " + tr("screen.voidcraft.transporter.distance", view.distanceMetres()), x, y,
+                w, TEXT);
         y += 12;
         y = meter(graphics, x, y, w, "screen.voidcraft.transporter.lock_quality", view.lockPermille(),
                 view.lockPermille() >= 750 ? GREEN : view.lockPermille() >= 600 ? AMBER : RED);

@@ -57,7 +57,9 @@ class CrewCodecTest {
             // (no old file names either), so only this pin moved.
             // ADR-0148 appends CommandDomain.DEFENSE and adds the four Defense payload variants: additive in the
             // same way (variants and constants are written by name, and no old file names them).
-            "86bcf0f7c5c349ffeda4ab86cd0434d19c9808a4981f9aedab36bb5332d3aa67";
+            // ADR-0152 appends CommandDomain.TRANSPORTER and adds the five transporter payload variants and the
+            // transport window payload: additive in the same way.
+            "63afc20e6b55b9e29b517e555eb504122befcc9b4e41550589f857aaa5f10883";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

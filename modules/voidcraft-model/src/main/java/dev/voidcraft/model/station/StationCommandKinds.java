@@ -368,6 +368,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_SET_STANDBY = new StationCommandKind(
             "voidcraft", "transporter.set_standby", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * Stand one shield region down for a friendly transport (ADR-0156, plan section 12.3): SHIELDS domain, so Tactical's
+     * (or a one-seat ship's Conn's); an action, because each window is its own.
+     */
+    public static final StationCommandKind SHIELD_OPEN_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.open_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -426,6 +433,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_LOCK,
                 TRANSPORTER_ENERGIZE,
                 TRANSPORTER_ABORT,
-                TRANSPORTER_SET_STANDBY);
+                TRANSPORTER_SET_STANDBY,
+                SHIELD_OPEN_TRANSPORT_WINDOW);
     }
 }

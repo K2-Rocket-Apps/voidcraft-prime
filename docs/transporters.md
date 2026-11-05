@@ -12,7 +12,7 @@ merged; each section says which phase that is. The design is the
 | T1 | #571 | Pure model and math | in review |
 | T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
 | T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
-| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups | not started |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4) | built; live smokes and Tactical window key outstanding |
 | T5 | #575 | Cinematic animation and sound (M1) | not started |
 | T6–T8 | #576–#578 | Holographic console, Physical mode, Cutaway and landing markers (M2) | not started |
 | T9–T13 | #579–#583 | Recall, sensing, boarding, involuntary transport, Lumen | not started |
@@ -52,6 +52,16 @@ crash never moves anyone again on reboot.
 The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
 her D4 transporter room) are built with one. A ship built earlier can be fitted with
 `/voidcraftdev transporter <ship> refit <class> <ox> <oy> <oz>` ([`dev-commands.md`](dev-commands.md)).
+
+## Beaming to another ship (T4)
+
+**TO SHIP** steps through your own ship and every friendly ship with a pad within your core's reach (256 m LIGHT,
+1,024 m STANDARD, 4,096 m CAPITAL; a pattern buffer adds reach). Both ships may be moving and turning: you arrive on
+the pad you chose, in that ship's own frame, moving with her deck. Everyone standing on one of your installation's pads
+goes together, one to a pad, landing on the target's pads in turn; a group, or a target beyond half your range, needs a
+pattern buffer. A raised shield face the beam would cross blocks it: yours on the way out, theirs on the way in, or a
+third ship's in between. Tactical can open a **transport window**, one face stood down for up to 10 seconds: a real
+hole for fire, but still closed to anyone's transport but a friend's.
 
 ## Decisions (plan section 26), as approved on 2026-11-05
 

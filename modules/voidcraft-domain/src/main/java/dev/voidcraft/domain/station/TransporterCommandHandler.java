@@ -77,7 +77,10 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         Optional<TransportFaultCode> refused;
         if (payload instanceof CommandPayload.TransporterTargetPayload target) {
             refused = operations.selectTarget(ship, new ComponentKey(target.core()),
-                    new ComponentKey(target.sourcePad()), new ComponentKey(target.destinationPad()));
+                    new ComponentKey(target.sourcePad()),
+                    target.destinationShip() == 0 ? ship.ship()
+                            : new dev.voidcraft.model.ship.ShipKey(target.destinationShip()),
+                    new ComponentKey(target.destinationPad()));
         } else if (payload instanceof CommandPayload.TransporterEnergizePayload energize) {
             refused = operations.energize(ship, new ComponentKey(energize.core()), energize.selfDelayTicks(),
                     Optional.of(command.session().actor()), tick);

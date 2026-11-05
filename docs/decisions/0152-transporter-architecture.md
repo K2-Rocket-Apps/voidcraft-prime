@@ -172,3 +172,40 @@ What T3 builds, and what it changes from the plan:
   `inspect inventory` command the crash judge would use. The in-process proofs are
   `TransporterSameShipIntegrationTest`, `TransportRecoveryTest` (a stop at every fault point), `FileTransportJournalTest`
   and `TransporterFitOutTest`. The live runs are recorded as outstanding in the guide.
+
+## Amendment 4 (2026-11-05, phase T4, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574))
+
+What T4 builds, and what it changes from the plan:
+
+- **Targets on another ship.** `transporter.select_target` carries a destination ship (0 for her own). A target ship
+  must be live, friendly (`TransportAffiliation`, implemented by `ClaimTransportAffiliation`: match side, else damage
+  claims, else the unclaimed-ship setting; `NOT_AUTHORIZED` otherwise) and carry the chosen pad; any pad on her may be
+  a destination, bound to a core or not.
+- **Moving ships.** Destinations stay ship-local anchors and are resolved through the destination ship's frame in P7
+  of the commit tick; the arrival velocity is the destination deck's `v + ω × r` (`r` from the frame's world anchor).
+  The lock's motion factor takes the faster spin of the two ships (`LockQualityMath.motionFactor`, acceleration not
+  yet measured, so 0). Out of reach, the console says `OUT_OF_RANGE` rather than sit at LOCKING.
+- **Range and the buffer rule.** Beyond `effectiveRange` the transport is `OUT_OF_RANGE`; beyond half the core's
+  range, or with more than one passenger, it needs a pattern buffer in service (`BUFFER_REQUIRED`).
+- **Groups.** One passenger from each of the installation's pads with exactly one standing on it (the chosen source pad
+  first, up to the core's pad count) lands on the chosen destination pad and the destination ship's next free pads
+  (`NO_PAD_FREE` when there are not enough). One intent names them all; each is validated and moved on their own.
+- **The shield path rule** (`ShieldPathEvaluator`, over `ShieldFieldLookup`, which weapons use): a holding region of the
+  source ship crossed on the way out (`SHIELD_BLOCKED_SOURCE`), of the destination on the way in
+  (`SHIELD_BLOCKED_DESTINATION`), or of a third ship whose bubble the beam passes (`SHIELD_BLOCKED_PATH`, appended)
+  blocks; checked at ENERGIZE and again in P7, where a newly blocked path ends the operation with nobody moved
+  (`SHIELD_RESTORED`, settled `CANCELLED`, cooldown spent).
+- **Transport windows** (`shield.open_transport_window`, SHIELDS domain; `TransportWindows`,
+  `ShieldPowerSystem.setRegionEnabled`, `TransportWindowLedger`): the region is really stood down, so fire passes it;
+  a transport across it is blocked unless the window's ship is friendly to both ends; it is raised again at its
+  closing tick unless the stealth field holds the raise. **Not yet:** the Tactical console's window key and the WINDOW
+  badge on Tactical and the MSD, and the D-07 request/auto-approve flow from the transporter console; until then a
+  window is opened by the command from a seat that holds SHIELDS, or by `/voidcraftdev transporter <ship> window`.
+  Windows do not yet close early when their transport completes.
+- **The console** gains TO SHIP: her own ship, then each friendly ship in her dimension with a pad within the core's
+  reach.
+- **Not yet done, and not claimed:** keeping a distant destination's chunks loaded (`TransportWorldPort.holdLoaded`;
+  an unloaded target is `TARGET_NOT_READY`), cross-dimension transport, the Engineering page readout, and the live runs
+  `scripts/transporter-ship-to-ship-smoke.sh` and `scripts/transporter-moving-ship-smoke.sh`. The in-process proof is
+  `TransporterShipToShipIntegrationTest` (100 m/s with a turning target, groups, every refusal, a shield raised into the
+  path, a window that is no hole for a hostile pair).

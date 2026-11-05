@@ -21,7 +21,7 @@ class TransporterConsoleViewTest {
                 new TransporterConsoleView.Pad(5, 5, 14, -26, false, 0, false));
         return new TransporterConsoleView(true, 3, ComponentGrade.CAPITAL, true, false,
                 Optional.of(TransportStage.DEMATERIALIZING), 21, 1000, 420, ThermalAlarmLevel.WARNING, 0, -1, 893, 0,
-                1, pads, Optional.of(TransportFaultCode.NO_PASSENGER), 12);
+                -1, pads, Optional.of(TransportFaultCode.NO_PASSENGER), 12, 7, 1, 2, 41);
     }
 
     @Test
@@ -55,9 +55,9 @@ class TransporterConsoleViewTest {
                 new TransporterConsoleView.Pad(1, 0, 0, 0, true, 0, false));
         assertThrows(IllegalArgumentException.class, () -> new TransporterConsoleView(true, 1, ComponentGrade.LIGHT,
                 true, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, -1, -1, many,
-                Optional.empty(), 0));
+                Optional.empty(), 0, 0, -1, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new TransporterConsoleView(true, 1, ComponentGrade.LIGHT,
                 true, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, 2, -1, List.of(),
-                Optional.empty(), 0));
+                Optional.empty(), 0, 0, -1, 0, 0));
     }
 }

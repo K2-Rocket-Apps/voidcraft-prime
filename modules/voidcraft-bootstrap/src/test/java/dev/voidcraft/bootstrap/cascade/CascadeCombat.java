@@ -379,6 +379,8 @@ final class CascadeCombat {
         dev.voidcraft.domain.station.TransporterCommandHandler.all(dev.voidcraft.bootstrap.transporter.HarnessTransporters
                 .of(harness.registry, harness.allocation, harness.world.state(), harness.world.blocks()))
                 .forEach(bus::register);
+        bus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(harness.shieldPower,
+                ship -> false, harness.world.directory()));
         dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
                 dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();

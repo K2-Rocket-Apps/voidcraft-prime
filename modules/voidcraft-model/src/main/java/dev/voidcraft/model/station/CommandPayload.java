@@ -261,16 +261,51 @@ public sealed interface CommandPayload {
      *
      * @param core the installation's core
      * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the destination pad is on, 0 for the envelope's own ship
      * @param destinationPad the pad they arrive on
      */
-    record TransporterTargetPayload(long core, long sourcePad, long destinationPad) implements CommandPayload {
+    record TransporterTargetPayload(long core, long sourcePad, long destinationShip, long destinationPad)
+            implements CommandPayload {
         public TransporterTargetPayload {
-            if (core <= 0 || sourcePad <= 0 || destinationPad <= 0) {
-                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad
-                        + ", " + destinationPad);
+            if (core <= 0 || sourcePad <= 0 || destinationPad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip + ", " + destinationPad);
             }
-            if (sourcePad == destinationPad) {
+            if (destinationShip == 0 && sourcePad == destinationPad) {
                 throw new IllegalArgumentException("a transport's source and destination differ, got " + sourcePad);
+            }
+        }
+
+        /**
+         * A choice of two pads on the envelope's own ship.
+         *
+         * @param core the installation's core
+         * @param sourcePad the pad passengers leave from
+         * @param destinationPad the pad they arrive on
+         */
+        public TransporterTargetPayload(long core, long sourcePad, long destinationPad) {
+            this(core, sourcePad, 0, destinationPad);
+        }
+    }
+
+    /**
+     * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
+     * raised again when the window closes.
+     *
+     * @param region the region
+     * @param durationTicks how long, 1 to 200 ticks
+     */
+    record TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks)
+            implements CommandPayload {
+
+        /** The longest window, in ticks. */
+        public static final int MAX_TICKS = 200;
+
+        public TransportWindowPayload {
+            Objects.requireNonNull(region, "region");
+            if (durationTicks < 1 || durationTicks > MAX_TICKS) {
+                throw new IllegalArgumentException("a transport window lasts 1.." + MAX_TICKS + " ticks, got "
+                        + durationTicks);
             }
         }
     }

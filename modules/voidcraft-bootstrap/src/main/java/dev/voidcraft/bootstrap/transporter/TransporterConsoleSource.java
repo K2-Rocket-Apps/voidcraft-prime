@@ -72,6 +72,19 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 destination = listed.size() - 1;
             }
         }
+        long target = operation.destinationShip().map(ShipKey::value).orElse(0L);
+        int targetPad = -1;
+        int targetPads = 0;
+        if (target != 0) {
+            List<ComponentRecord> remote = operations.installations().padsOf(new ShipKey(target));
+            targetPads = remote.size();
+            for (int i = 0; i < remote.size(); i++) {
+                if (operation.destinationPad().filter(remote.get(i).key()::equals).isPresent()) {
+                    targetPad = i;
+                }
+            }
+            destination = -1;
+        }
         int capacitor = operation.requiredEnergy() <= 0 ? 0
                 : (int) Math.min(1000L, 1000L * operation.capacitor() / operation.requiredEnergy());
         int heat = (int) Math.min(1000L, 1000L * installation.heat() / parts.tuning().heatCapacity());
@@ -81,7 +94,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.min(Integer.MAX_VALUE, operation.cooldownTicks()),
                 (int) Math.min(Integer.MAX_VALUE, operation.selfCountdownTicks()),
                 (int) Math.round(1000 * operation.lockQuality()), source, destination, listed, operation.lastFault(),
-                operation.transports());
+                operation.transports(), target, targetPad, targetPads,
+                (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())));
     }
 
     @Override
@@ -93,7 +107,12 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         TransporterInstallations.Installation parts = bound.orElseThrow().installation();
         long core = parts.core().key().value();
         TransportOperations.OperationView operation = operations.viewOf(ship, parts.core().key(), 0).orElseThrow();
+        if (operation.destinationShip().isPresent() && (button == TransporterConsoles.BUTTON_SOURCE_NEXT
+                || button == TransporterConsoles.BUTTON_DESTINATION_NEXT)) {
+            return chooseRemote(parts, operation, button == TransporterConsoles.BUTTON_SOURCE_NEXT);
+        }
         return switch (button) {
+            case TransporterConsoles.BUTTON_SHIP_NEXT -> nextShip(ship, bound.orElseThrow(), operation);
             case TransporterConsoles.BUTTON_SOURCE_NEXT, TransporterConsoles.BUTTON_DESTINATION_NEXT ->
                     choose(parts, operation, button == TransporterConsoles.BUTTON_SOURCE_NEXT);
             case TransporterConsoles.BUTTON_LOCK -> Optional.of(new TransporterConsoles.Press(
@@ -133,6 +152,94 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * The ships a console may target, in turn: her own, then every friendly ship in her dimension with a pad, within the
+     * core's reach of her, in key order.
+     *
+     * @param ship the console's ship
+     * @param installation the installation it is bound to
+     * @return the candidates, her own first
+     */
+    public List<ShipKey> targets(ShipKey ship, TransporterSystem.InstallationView installation) {
+        List<ShipKey> targets = new ArrayList<>();
+        targets.add(ship);
+        var ports = operations.ports();
+        ShipResult<ShipHandle> own = directory.resolve(ship);
+        if (!own.isAvailable() || !ports.state().frameOf(own.orElseThrow()).isAvailable()) {
+            return targets;
+        }
+        var here = ports.state().frameOf(own.orElseThrow()).orElseThrow();
+        double reach = dev.voidcraft.model.transporter.LockQualityMath.effectiveRange(
+                installation.installation().tuning().rangeMetres(), installation.installation().hasBuffer());
+        List<ShipHandle> others = new ArrayList<>(directory.activeShips());
+        others.sort(Comparator.comparingLong(other -> other.ship().value()));
+        for (ShipHandle other : others) {
+            if (other.ship().equals(ship) || operations.installations().padsOf(other.ship()).isEmpty()
+                    || !ports.affiliation().friendly(ship, other.ship())) {
+                continue;
+            }
+            var there = ports.state().frameOf(other);
+            if (!there.isAvailable() || !there.orElseThrow().dimension().equals(here.dimension())) {
+                continue;
+            }
+            double dx = there.orElseThrow().worldAnchor().x() - here.worldAnchor().x();
+            double dy = there.orElseThrow().worldAnchor().y() - here.worldAnchor().y();
+            double dz = there.orElseThrow().worldAnchor().z() - here.worldAnchor().z();
+            if (Math.sqrt(dx * dx + dy * dy + dz * dz) <= reach) {
+                targets.add(other.ship());
+            }
+        }
+        return targets;
+    }
+
+    private Optional<TransporterConsoles.Press> nextShip(ShipKey ship, TransporterSystem.InstallationView bound,
+            TransportOperations.OperationView operation) {
+        List<ShipKey> targets = targets(ship, bound);
+        ShipKey current = operation.destinationShip().orElse(ship);
+        int index = targets.indexOf(current);
+        ShipKey next = targets.get(Math.floorMod(index + 1, targets.size()));
+        TransporterInstallations.Installation parts = bound.installation();
+        List<ComponentRecord> sources = sortedPads(parts).stream().filter(TransporterInstallations::inService)
+                .toList();
+        if (sources.isEmpty()) {
+            return Optional.empty();
+        }
+        ComponentKey source = operation.sourcePad().orElse(sources.get(0).key());
+        if (next.equals(ship)) {
+            return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
+                    operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
+                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0), false);
+        }
+        Optional<ComponentRecord> landing = operations.installations().padsOf(next).stream()
+                .filter(TransporterInstallations::inService).findFirst();
+        return landing.map(pad -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET,
+                new CommandPayload.TransporterTargetPayload(parts.core().key().value(), source.value(), next.value(),
+                        pad.key().value())));
+    }
+
+    /** One end of a transport to another ship moves to the next pad in service on its own ship. */
+    private Optional<TransporterConsoles.Press> chooseRemote(TransporterInstallations.Installation parts,
+            TransportOperations.OperationView operation, boolean sourceEnd) {
+        ShipKey target = operation.destinationShip().orElseThrow();
+        List<ComponentRecord> sources = sortedPads(parts).stream().filter(TransporterInstallations::inService)
+                .toList();
+        List<ComponentRecord> landings = operations.installations().padsOf(target).stream()
+                .filter(TransporterInstallations::inService).toList();
+        if (sources.isEmpty() || landings.isEmpty()) {
+            return Optional.empty();
+        }
+        ComponentKey source = operation.sourcePad().orElse(sources.get(0).key());
+        ComponentKey destination = operation.destinationPad().orElse(landings.get(0).key());
+        if (sourceEnd) {
+            source = sources.get(Math.floorMod(indexOf(sources, source) + 1, sources.size())).key();
+        } else {
+            destination = landings.get(Math.floorMod(indexOf(landings, destination) + 1, landings.size())).key();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET,
+                new CommandPayload.TransporterTargetPayload(parts.core().key().value(), source.value(), target.value(),
+                        destination.value())));
     }
 
     /** The next in-service pad for one end of the transport, never the other end's. */

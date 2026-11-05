@@ -33,8 +33,11 @@ final class DevTransporter {
      * @return what was placed
      */
     static String run(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb, String arguments) {
+        if ("window".equalsIgnoreCase(verb)) {
+            return window(ctx, ship, arguments);
+        }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit' or 'window', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -77,6 +80,35 @@ final class DevTransporter {
                 + ship.ship() + " (" + plan.unchanged() + " already in place)";
     }
 
+    /**
+     * {@code transporter <ship> window <region> <ticks>} (ADR-0156): stands one shield region down for a transport, as
+     * Tactical's {@code shield.open_transport_window} does, with the suite's server grant in place of a seat.
+     */
+    private static String window(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String arguments) {
+        dev.voidcraft.domain.transporter.TransportWindows windows = ctx.transportWindows()
+                .orElseThrow(() -> new DevCommandException("transport windows are not composed on this server"));
+        String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
+        if (words.length != 2) {
+            throw new DevCommandException("expected 'window <forward|aft|port|starboard|dorsal|ventral> <1-200>'");
+        }
+        dev.voidcraft.model.shield.ShieldRegion region;
+        int ticks;
+        try {
+            region = dev.voidcraft.model.shield.ShieldRegion.valueOf(words[0].toUpperCase(Locale.ROOT));
+            ticks = Integer.parseInt(words[1]);
+        } catch (IllegalArgumentException malformed) {
+            throw new DevCommandException("expected 'window <region> <1-200>', got '" + arguments + "'");
+        }
+        if (ticks < 1 || ticks > 200) {
+            throw new DevCommandException("a window lasts 1 to 200 ticks, got " + ticks);
+        }
+        var result = windows.open(ship, region, ticks, ctx.tick().tick());
+        if (!result.isAvailable()) {
+            throw new DevCommandException("window refused: " + result.fault().orElseThrow());
+        }
+        return "transport window: " + ship.ship() + " " + region + " down for " + ticks + " ticks";
+    }
+
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
         dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
@@ -94,11 +126,12 @@ final class DevTransporter {
      */
     static String operationLine(dev.voidcraft.domain.transporter.TransportOperations.OperationView view) {
         return String.format(Locale.ROOT,
-                "  operation core %s: %s%s from=%s to=%s lock=%.2f %s capacitor=%d/%d passengers=%d cooldown=%dt"
-                        + " fault=%s transports=%d%s",
+                "  operation core %s: %s%s from=%s to=%s%s distance=%.0fm lock=%.2f %s capacitor=%d/%d passengers=%d"
+                        + " cooldown=%dt fault=%s transports=%d%s",
                 view.core().value(), view.stage().map(Enum::name).orElse("NONE"), view.standby() ? " STANDBY" : "",
                 view.sourcePad().map(key -> String.valueOf(key.value())).orElse("-"),
-                view.destinationPad().map(key -> String.valueOf(key.value())).orElse("-"), view.lockQuality(),
+                view.destinationPad().map(key -> String.valueOf(key.value())).orElse("-"),
+                view.destinationShip().map(other -> " on " + other).orElse(""), view.distance(), view.lockQuality(),
                 view.band(), view.capacitor(), view.requiredEnergy(), view.passengers().size(), view.cooldownTicks(),
                 view.lastFault().map(Enum::name).orElse("none"), view.transports(),
                 view.operation().map(id -> " op=" + id.id()).orElse(""));

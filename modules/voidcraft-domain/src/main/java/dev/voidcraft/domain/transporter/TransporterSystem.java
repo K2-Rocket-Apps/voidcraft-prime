@@ -337,6 +337,24 @@ public final class TransporterSystem {
     }
 
     /**
+     * Every pad on a ship, bound to a core or not, in key order: a transport may arrive on any of them.
+     *
+     * @param ship the ship
+     * @return her pads
+     */
+    public List<ComponentRecord> padsOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<ComponentRecord> pads = new ArrayList<>();
+        for (ComponentRecord part : components.byCapability(ship, TransporterTypes.BINDABLE)) {
+            if (part.typeId().equals(TransporterTypes.PAD)) {
+                pads.add(part);
+            }
+        }
+        pads.sort(java.util.Comparator.comparingLong(pad -> pad.key().value()));
+        return pads;
+    }
+
+    /**
      * Drops a retired ship.
      *
      * @param ship the ship

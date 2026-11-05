@@ -1,10 +1,12 @@
 package dev.voidcraft.domain.transporter;
 
 import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
-import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -14,6 +16,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
@@ -47,23 +50,35 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Every ship's transport operations (ADR-0152, Amendment 3): one operation an installation, run as a stage machine on
- * the server tick and nowhere else.
+ * Every ship's transport operations (ADR-0152, Amendments 3 and 4): one operation an installation, run as a stage
+ * machine on the server tick and nowhere else.
  *
  * <p><b>The tick.</b> A command (from a station handler in P3) chooses the pads, locks, energizes, aborts or stands
  * the installation by. {@link #declareDemand} (P3) asks the allocator for each core's watts by its operation's state.
  * {@link #step} (P6) reads what P5 served, fills the capacitor, advances the stage machine
- * ({@link TransportSequence#next}), and checks the passengers are still where they stood. {@link #resolve} (P7)
- * re-validates every passenger and the destination at the commit tick and builds the {@link RelocationPlan};
- * {@link #commit} (P8) moves each passenger at most once, setting its commit marker before it calls the adapter.
+ * ({@link TransportSequence#next}), and checks every passenger is still where they stood and the destination still
+ * exists. {@link #resolve} (P7) re-validates every passenger, landing, range and shield path against this tick's
+ * frames and builds the {@link RelocationPlan}; {@link #commit} (P8) moves each passenger at most once, setting its
+ * commit marker before it calls the adapter.
+ *
+ * <p><b>Targets.</b> A pad on the installation's own ship or on a friendly ship ({@link TransportAffiliation}), within
+ * the core's range ({@link LockQualityMath#effectiveRange}). Destinations are stored as ship-local anchors and resolved
+ * to world space only at the commit, through the destination ship's frame, so both ships may move and turn throughout;
+ * the arrival velocity is the destination deck's ({@code v + ω × r}).
+ *
+ * <p><b>Groups.</b> Energizing sends one passenger from each of the installation's pads that has exactly one standing
+ * on it (the chosen source pad first, up to the core's pad count), and lands them on the chosen destination pad and
+ * the destination ship's next free pads. More than one passenger, or a target beyond half the core's range, needs a
+ * pattern buffer in service ({@code BUFFER_REQUIRED}). Each passenger is validated and moved on their own: one who
+ * steps off is left behind and the others go.
+ *
+ * <p><b>Shields.</b> The beam path rule ({@link ShieldPathEvaluator}) is checked when the operation is energized and
+ * again in P7; a raised region turned into the path during the charge aborts it ({@code SHIELD_RESTORED}).
  *
  * <p><b>Journal.</b> An operation's {@code Intent} is appended when it is energized, and it may pass its commit only
  * once the journal says the intent is durable ({@code JOURNAL_NOT_DURABLE} otherwise). A move appends
  * {@code Committed}, and an ended operation appends {@code Settled}. Recovery never moves anyone
  * ({@link TransportRecovery}).
- *
- * <p><b>T3's scope.</b> Pad to pad on one ship, one passenger an operation. Ship-to-ship, groups and the shield path are
- * T4.
  */
 @CalledOn(ThreadRole.GAME)
 public final class TransportOperations {
@@ -77,16 +92,49 @@ public final class TransportOperations {
     /** How high above a pad's top a passenger's feet may be and still stand on it, in metres. */
     public static final double STANDING_HEIGHT = 0.6;
 
-    /** The pipeline's ports. */
-    public record Ports(ShipStatePort state, ShipBlockPort blocks, TransportPassengerPort passengers,
-            TransportActorPort actors, TransportJournalPort journal) {
+    /** The share of the core's range beyond which a transport needs a pattern buffer (plan section 5.5). */
+    public static final double BUFFER_RANGE_SHARE = 0.5;
+
+    /**
+     * The pipeline's ports.
+     *
+     * @param state ship frames and kinematics
+     * @param blocks ship blocks, for landing clearance
+     * @param directory the live ships, to resolve another ship's target; empty for a rig of one ship
+     * @param passengers where the server holds each player
+     * @param actors moves a player
+     * @param journal the transport journal
+     * @param shields the beam path rule; empty for a rig with no shields
+     * @param affiliation who is friendly to whom
+     */
+    public record Ports(ShipStatePort state, ShipBlockPort blocks, Optional<ShipDirectory> directory,
+            TransportPassengerPort passengers, TransportActorPort actors, TransportJournalPort journal,
+            Optional<ShieldPathEvaluator> shields, TransportAffiliation affiliation) {
 
         public Ports {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(blocks, "blocks");
+            Objects.requireNonNull(directory, "directory");
             Objects.requireNonNull(passengers, "passengers");
             Objects.requireNonNull(actors, "actors");
             Objects.requireNonNull(journal, "journal");
+            Objects.requireNonNull(shields, "shields");
+            Objects.requireNonNull(affiliation, "affiliation");
+        }
+
+        /**
+         * Ports for a rig of one ship with no shields: other ships cannot be targeted.
+         *
+         * @param state ship frames
+         * @param blocks ship blocks
+         * @param passengers where each player is
+         * @param actors moves a player
+         * @param journal the journal
+         */
+        public Ports(ShipStatePort state, ShipBlockPort blocks, TransportPassengerPort passengers,
+                TransportActorPort actors, TransportJournalPort journal) {
+            this(state, blocks, Optional.empty(), passengers, actors, journal, Optional.empty(),
+                    TransportAffiliation.EVERYONE);
         }
     }
 
@@ -97,11 +145,13 @@ public final class TransportOperations {
      * @param standby whether it stands by
      * @param stage its stage, empty while nothing is chosen
      * @param sourcePad the chosen source pad
+     * @param destinationShip the ship the destination pad is on, when it is another ship
      * @param destinationPad the chosen destination pad
      * @param sequenceTick ticks since ENERGIZE, or -1 outside a sequence
      * @param capacitor the energy stored for the next transport
      * @param requiredEnergy the energy the chosen transport needs
      * @param lockQuality the lock's quality, 0 when there is no target
+     * @param distance the beam's length at the last tick, metres
      * @param passengers the passengers of the operation in flight
      * @param cooldownTicks ticks until the installation may energize again
      * @param selfCountdownTicks ticks until a self-energize fires, or -1
@@ -110,15 +160,16 @@ public final class TransportOperations {
      * @param transports how many passengers this installation has moved since boot
      */
     public record OperationView(ComponentKey core, boolean standby, Optional<TransportStage> stage,
-            Optional<ComponentKey> sourcePad, Optional<ComponentKey> destinationPad, int sequenceTick, long capacitor,
-            long requiredEnergy, double lockQuality, List<UUID> passengers, long cooldownTicks,
-            long selfCountdownTicks, Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault,
-            long transports) {
+            Optional<ComponentKey> sourcePad, Optional<ShipKey> destinationShip, Optional<ComponentKey> destinationPad,
+            int sequenceTick, long capacitor, long requiredEnergy, double lockQuality, double distance,
+            List<UUID> passengers, long cooldownTicks, long selfCountdownTicks,
+            Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports) {
 
         public OperationView {
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(stage, "stage");
             Objects.requireNonNull(sourcePad, "sourcePad");
+            Objects.requireNonNull(destinationShip, "destinationShip");
             Objects.requireNonNull(destinationPad, "destinationPad");
             passengers = List.copyOf(passengers);
             Objects.requireNonNull(operation, "operation");
@@ -170,7 +221,7 @@ public final class TransportOperations {
     // ------------------------------------------------------------------------------------------------ commands
 
     /**
-     * Chooses an installation's source and destination pads; the operation goes to TARGETING.
+     * Chooses an installation's source pad and a destination pad on her own ship; the operation goes to TARGETING.
      *
      * @param ship the ship
      * @param core the installation's core
@@ -181,6 +232,24 @@ public final class TransportOperations {
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public Optional<TransportFaultCode> selectTarget(ShipHandle ship, ComponentKey core, ComponentKey sourcePad,
             ComponentKey destinationPad) {
+        return selectTarget(ship, core, sourcePad, ship.ship(), destinationPad);
+    }
+
+    /**
+     * Chooses an installation's source pad and a destination pad on any friendly ship; the operation goes to
+     * TARGETING.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the destination pad is on
+     * @param destinationPad the pad they arrive on
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> selectTarget(ShipHandle ship, ComponentKey core, ComponentKey sourcePad,
+            ShipKey destinationShip, ComponentKey destinationPad) {
+        Objects.requireNonNull(destinationShip, "destinationShip");
         Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
         if (view.isEmpty()) {
             return Optional.of(TransportFaultCode.CORE_OFFLINE);
@@ -190,11 +259,21 @@ public final class TransportOperations {
             return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
         }
         TransporterInstallations.Installation installation = view.orElseThrow().installation();
-        if (sourcePad.equals(destinationPad) || pad(installation, sourcePad).isEmpty()
-                || pad(installation, destinationPad).isEmpty()) {
+        boolean sameShip = destinationShip.equals(ship.ship());
+        if (pad(installation, sourcePad).isEmpty() || sameShip && sourcePad.equals(destinationPad)
+                || padOn(destinationShip, destinationPad).isEmpty()) {
             return refuse(control, TransportFaultCode.STALE_OPERATION);
         }
+        if (!sameShip) {
+            if (ports.directory().isEmpty() || !ports.directory().orElseThrow().resolve(destinationShip).isAvailable()) {
+                return refuse(control, TransportFaultCode.TARGET_NOT_READY);
+            }
+            if (!ports.affiliation().friendly(ship.ship(), destinationShip)) {
+                return refuse(control, TransportFaultCode.NOT_AUTHORIZED);
+            }
+        }
         control.sourcePad = sourcePad;
+        control.destinationShip = destinationShip;
         control.destinationPad = destinationPad;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -354,6 +433,8 @@ public final class TransportOperations {
                 // The core is gone: an operation before its commit is cancelled; after it, it has nothing left to do.
                 if (control.stage != null && control.stage.isBeforeCommit()) {
                     cancel(ship.ship(), core, control, TransportFaultCode.CORE_DAMAGED, tick);
+                } else if (control.operation != null) {
+                    settle(control, TransportJournalEntry.Outcome.COMPLETED, tick);
                 }
                 controls.remove(core);
                 continue;
@@ -366,8 +447,8 @@ public final class TransportOperations {
     }
 
     /**
-     * P7: for every operation at its commit tick, re-validates each passenger and the destination and holds the plan
-     * {@link #commit} carries out. Nothing is moved here.
+     * P7: for every operation at its commit tick, re-validates each passenger, the landings, the range and the shield
+     * path, and holds the plan {@link #commit} carries out. Nothing is moved here.
      *
      * @param ship the incarnation
      * @param tick the server tick now
@@ -419,7 +500,7 @@ public final class TransportOperations {
                     ports.actors().relocate(move);
                 } catch (RuntimeException failure) {
                     control.lastFault = TransportFaultCode.RELOCATION_FAILED;
-                    control.passengers.remove(move.actor());
+                    control.legs.remove(move.actor());
                     continue;
                 }
                 faultHook.accept(TransportFaultPoint.AFTER_RELOCATE_BEFORE_COMMITTED);
@@ -441,7 +522,7 @@ public final class TransportOperations {
         Map<ComponentKey, Control> controls = ships.getOrDefault(ship, Map.of());
         for (TransporterSystem.InstallationView installation : system.installationsOf(ship)) {
             ComponentKey core = installation.installation().core().key();
-            views.add(viewOf(core, controls.get(core), 0));
+            views.add(viewOf(ship, core, controls.get(core), 0));
         }
         return List.copyOf(views);
     }
@@ -456,12 +537,17 @@ public final class TransportOperations {
         if (system.installationOf(ship, core).isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(viewOf(core, ships.getOrDefault(ship, Map.of()).get(core), tick));
+        return Optional.of(viewOf(ship, core, ships.getOrDefault(ship, Map.of()).get(core), tick));
     }
 
     /** @return the installations, for the inspector and the console */
     public TransporterSystem installations() {
         return system;
+    }
+
+    /** @return the ports, for a console that lists target ships */
+    public Ports ports() {
+        return ports;
     }
 
     /**
@@ -474,8 +560,7 @@ public final class TransportOperations {
     public void forget(ShipKey ship, long tick) {
         Map<ComponentKey, Control> controls = ships.remove(ship);
         if (controls != null) {
-            for (Map.Entry<ComponentKey, Control> entry : controls.entrySet()) {
-                Control control = entry.getValue();
+            for (Control control : controls.values()) {
                 if (control.operation != null && control.stage != null && !control.stage.isTerminal()) {
                     settle(control, control.stage.isBeforeCommit() ? TransportJournalEntry.Outcome.CANCELLED
                             : TransportJournalEntry.Outcome.COMPLETED, tick);
@@ -494,11 +579,8 @@ public final class TransportOperations {
             return;
         }
         if (control.stage.isBeforeCommit() && !control.inSequence()) {
-            control.quality = quality(ship.ship(), installation, control);
-            if (control.stage == TransportStage.TARGETING || control.stage == TransportStage.LOCKING
-                    || control.stage == TransportStage.LOCKED) {
-                control.requiredEnergy = requiredEnergy(installation, control);
-            }
+            control.quality = quality(ship, installation, control);
+            control.requiredEnergy = requiredEnergy(ship, installation, control);
             if (control.stage == TransportStage.LOCKED && control.capacitor < control.requiredEnergy
                     && view.state() == TransporterSystem.InstallationState.IDLE) {
                 control.capacitor = Math.min(control.requiredEnergy,
@@ -543,6 +625,12 @@ public final class TransportOperations {
                 return;
             }
         }
+        if (next == TransportStage.MATERIALIZING && control.plan != null && control.plan.moves().isEmpty()) {
+            // P7 found the beam blocked, the target gone or out of range, or nobody left to send: nobody moved, and
+            // the operation ends as an abort at its commit, with its cooldown.
+            cancelAfterResolve(ship.ship(), installation, control, tick);
+            return;
+        }
         if (next == TransportStage.COMPLETED) {
             finish(ship.ship(), installation, control, tick);
             return;
@@ -550,7 +638,7 @@ public final class TransportOperations {
         control.stage = next;
     }
 
-    /** At ENERGIZE: the one passenger, a clear destination, the intent, the energy spent. */
+    /** At ENERGIZE: the passengers, their landings, range and path, the intent, the energy spent. */
     private Optional<TransportFaultCode> begin(ShipHandle ship, TransporterSystem.InstallationView view,
             Control control, long tick) {
         Optional<TransportFaultCode> ready = readiness(ship.ship(), control, tick);
@@ -558,28 +646,89 @@ public final class TransportOperations {
             return ready;
         }
         TransporterInstallations.Installation installation = view.installation();
+        Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
+        if (destinationShip.isEmpty()) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = pad(installation, control.destinationPad);
+        Optional<ComponentRecord> destination = padOn(control.destinationShip, control.destinationPad);
         if (source.isEmpty() || destination.isEmpty()) {
             return Optional.of(TransportFaultCode.STALE_OPERATION);
         }
-        List<TransportPassengerPort.Passenger> aboard = ports.passengers().standingOn(ship,
-                source.orElseThrow().placement().cell());
-        if (aboard.isEmpty()) {
+        // The group: the chosen source pad first, then every other pad of the installation with one passenger on it.
+        List<ComponentRecord> sourcePads = new ArrayList<>();
+        sourcePads.add(source.orElseThrow());
+        for (ComponentRecord other : installation.padsInService()) {
+            if (!other.key().equals(source.orElseThrow().key())) {
+                sourcePads.add(other);
+            }
+        }
+        Map<ComponentKey, TransportPassengerPort.Passenger> riders = new LinkedHashMap<>();
+        for (ComponentRecord pad : sourcePads) {
+            if (riders.size() >= installation.tuning().pads()) {
+                break;
+            }
+            if (control.destinationShip.equals(ship.ship()) && pad.key().equals(destination.orElseThrow().key())) {
+                continue;
+            }
+            List<TransportPassengerPort.Passenger> aboard = ports.passengers().standingOn(ship,
+                    pad.placement().cell());
+            if (aboard.size() > 1) {
+                return Optional.of(TransportFaultCode.PAD_OBSTRUCTED);
+            }
+            if (aboard.size() == 1) {
+                riders.put(pad.key(), aboard.get(0));
+            }
+        }
+        if (!riders.containsKey(source.orElseThrow().key())) {
             return Optional.of(TransportFaultCode.NO_PASSENGER);
         }
-        if (aboard.size() > 1) {
-            return Optional.of(TransportFaultCode.PAD_OBSTRUCTED);
+        if (riders.size() > 1 && !installation.hasBuffer()) {
+            return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
         }
-        Optional<TransportFaultCode> landing = landingFault(ship, destination.orElseThrow());
-        if (landing.isPresent()) {
-            return landing;
+        // The landings: the chosen destination pad first, then the destination ship's next free pads.
+        Optional<TransportFaultCode> first = landingFault(destinationShip.orElseThrow(), destination.orElseThrow());
+        if (first.isPresent()) {
+            return first;
         }
-        TransportPassengerPort.Passenger passenger = aboard.get(0);
+        List<ComponentRecord> landings = new ArrayList<>();
+        landings.add(destination.orElseThrow());
+        for (ComponentRecord pad : system.padsOf(control.destinationShip)) {
+            if (landings.size() >= riders.size()) {
+                break;
+            }
+            boolean used = landings.stream().anyMatch(chosen -> chosen.key().equals(pad.key()))
+                    || control.destinationShip.equals(ship.ship()) && riders.containsKey(pad.key());
+            if (!used && landingFault(destinationShip.orElseThrow(), pad).isEmpty()) {
+                landings.add(pad);
+            }
+        }
+        if (landings.size() < riders.size()) {
+            return Optional.of(TransportFaultCode.NO_PAD_FREE);
+        }
+        Map<ComponentKey, ComponentRecord> sourcesByKey = new LinkedHashMap<>();
+        for (ComponentRecord pad : sourcePads) {
+            sourcesByKey.put(pad.key(), pad);
+        }
+        List<Leg> legs = new ArrayList<>();
+        int index = 0;
+        for (Map.Entry<ComponentKey, TransportPassengerPort.Passenger> rider : riders.entrySet()) {
+            legs.add(new Leg(rider.getValue().actor(), sourcesByKey.get(rider.getKey()), landings.get(index++),
+                    rider.getValue().yawDegrees()));
+        }
+        Optional<TransportFaultCode> reach = reachFault(ship, destinationShip.orElseThrow(), installation, legs, tick);
+        if (reach.isPresent()) {
+            return reach;
+        }
         control.operation = new TransportOperationId(UUID.randomUUID(), ports.journal().serverEpoch());
-        control.passengers.clear();
-        control.passengers.add(passenger.actor());
-        control.yaw.put(passenger.actor(), passenger.yawDegrees());
+        control.legs.clear();
+        List<TransportJournalEntry.PlannedMove> planned = new ArrayList<>();
+        for (Leg leg : legs) {
+            control.legs.put(leg.actor(), leg);
+            planned.add(new TransportJournalEntry.PlannedMove(leg.actor(),
+                    new TransportAnchor.Ship(ship.ship(), slot(leg.source())),
+                    new TransportAnchor.Ship(control.destinationShip, slot(leg.destination()))));
+        }
         control.spentEnergy = control.capacitor;
         control.capacitor = 0;
         control.sequenceStart = tick;
@@ -589,10 +738,41 @@ public final class TransportOperations {
         control.selfDeadline = -1;
         control.lastFault = null;
         ports.journal().append(new TransportJournalEntry.Intent(control.operation, TransportOperationKind.VOLUNTARY,
-                installation.core().key(), List.of(new TransportJournalEntry.PlannedMove(passenger.actor(),
-                        new TransportAnchor.Ship(ship.ship(), slot(source.orElseThrow())),
-                        new TransportAnchor.Ship(ship.ship(), slot(destination.orElseThrow())))), tick));
+                installation.core().key(), planned, tick));
         faultHook.accept(TransportFaultPoint.BEFORE_INTENT_ACK);
+        return Optional.empty();
+    }
+
+    /** Range, the buffer rule and the shield path for every leg, at this tick's frames. */
+    private Optional<TransportFaultCode> reachFault(ShipHandle source, ShipHandle destination,
+            TransporterInstallations.Installation installation, List<Leg> legs, long tick) {
+        ShipResult<ShipFrame> from = ports.state().frameOf(source);
+        ShipResult<ShipFrame> to = ports.state().frameOf(destination);
+        if (!from.isAvailable() || !to.isAvailable()) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        if (!from.orElseThrow().dimension().equals(to.orElseThrow().dimension())) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        double range = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
+        for (Leg leg : legs) {
+            WorldPoint start = from.orElseThrow().toWorld(slot(leg.source()));
+            WorldPoint end = to.orElseThrow().toWorld(slot(leg.destination()));
+            double distance = distance(start, end);
+            if (distance > range) {
+                return Optional.of(TransportFaultCode.OUT_OF_RANGE);
+            }
+            if (distance > BUFFER_RANGE_SHARE * installation.tuning().rangeMetres() && !installation.hasBuffer()) {
+                return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
+            }
+            if (ports.shields().isPresent()) {
+                Optional<TransportFaultCode> blocked = ports.shields().orElseThrow().blocked(source, start,
+                        destination, end, tick);
+                if (blocked.isPresent()) {
+                    return blocked;
+                }
+            }
+        }
         return Optional.empty();
     }
 
@@ -605,60 +785,94 @@ public final class TransportOperations {
         if (view.state() != TransporterSystem.InstallationState.IDLE) {
             return Optional.of(TransportFaultCode.POWER_INTERRUPTED);
         }
-        Optional<ComponentRecord> source = pad(view.installation(), control.sourcePad);
-        Optional<ComponentRecord> destination = pad(view.installation(), control.destinationPad);
-        if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow())
-                || destination.isEmpty() || !TransporterInstallations.inService(destination.orElseThrow())) {
-            return Optional.of(TransportFaultCode.STALE_OPERATION);
+        if (destinationHandle(ship, control).isEmpty()) {
+            return Optional.of(TransportFaultCode.TARGET_DESTROYED);
         }
         TransportFaultCode last = null;
-        for (UUID actor : List.copyOf(control.passengers)) {
-            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(actor, ship);
+        for (Leg leg : List.copyOf(control.legs.values())) {
+            Optional<ComponentRecord> source = pad(view.installation(), leg.source().key());
+            Optional<ComponentRecord> landing = padOn(control.destinationShip, leg.destination().key());
+            if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow()) || landing.isEmpty()
+                    || !TransporterInstallations.inService(landing.orElseThrow())) {
+                control.legs.remove(leg.actor());
+                last = TransportFaultCode.STALE_OPERATION;
+                continue;
+            }
+            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(leg.actor(), ship);
             if (where.isEmpty()) {
-                control.passengers.remove(actor);
+                control.legs.remove(leg.actor());
                 last = TransportFaultCode.ACTOR_DISCONNECTED;
             } else if (!standingOn(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
-                control.passengers.remove(actor);
+                control.legs.remove(leg.actor());
                 last = TransportFaultCode.ACTOR_INTERRUPTED;
             }
         }
-        return control.passengers.isEmpty() ? Optional.ofNullable(last) : Optional.empty();
+        if (last != null) {
+            control.lastFault = last;
+        }
+        return control.legs.isEmpty() ? Optional.ofNullable(last) : Optional.empty();
     }
 
-    /** P7's re-validation and the plan. */
+    /** P7's re-validation and the plan; a shield turned into the path, or a target out of range, empties it. */
     private RelocationPlan plan(ShipHandle ship, TransporterInstallations.Installation installation,
             Control control, long tick) {
-        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = pad(installation, control.destinationPad);
-        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
-        if (source.isEmpty() || destination.isEmpty() || !frame.isAvailable()) {
+        Optional<ShipHandle> destination = destinationHandle(ship, control);
+        if (destination.isEmpty() || !ports.state().frameOf(destination.orElseThrow()).isAvailable()) {
             control.lastFault = TransportFaultCode.TARGET_NOT_READY;
             return new RelocationPlan(control.operation, List.of(), tick);
         }
-        Optional<TransportFaultCode> landing = landingFault(ship, destination.orElseThrow());
-        if (landing.isPresent()) {
-            control.lastFault = landing.orElseThrow();
+        ShipFrame live = ports.state().frameOf(destination.orElseThrow()).orElseThrow();
+        List<Leg> legs = List.copyOf(control.legs.values());
+        Optional<TransportFaultCode> reach = reachFault(ship, destination.orElseThrow(), installation, legs, tick);
+        if (reach.isPresent()) {
+            TransportFaultCode fault = reach.orElseThrow();
+            control.lastFault = fault == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_PATH ? TransportFaultCode.SHIELD_RESTORED : fault;
             return new RelocationPlan(control.operation, List.of(), tick);
         }
-        ShipFrame live = frame.orElseThrow();
-        ModelPoint to = slot(destination.orElseThrow());
-        WorldVector velocity = ports.state().kinematicsOf(ship).isAvailable()
-                ? ports.state().kinematicsOf(ship).orElseThrow().linearVelocityMetresPerSecond()
-                : new WorldVector(0, 0, 0);
+        var motion = ports.state().kinematicsOf(destination.orElseThrow());
         List<ActorMove> moves = new ArrayList<>();
-        for (UUID actor : control.passengers) {
-            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(actor, ship);
-            if (where.isEmpty() || !standingOn(source.orElseThrow().placement().cell(), where.orElseThrow().feet())) {
+        for (Leg leg : legs) {
+            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(leg.actor(), ship);
+            if (where.isEmpty() || !standingOn(leg.source().placement().cell(), where.orElseThrow().feet())) {
                 control.lastFault = where.isEmpty() ? TransportFaultCode.ACTOR_DISCONNECTED
                         : TransportFaultCode.ACTOR_INTERRUPTED;
+                control.legs.remove(leg.actor());
                 continue;
             }
-            moves.add(new ActorMove(actor, new TransportAnchor.Ship(ship.ship(), where.orElseThrow().feet()),
-                    new TransportAnchor.Ship(ship.ship(), to), live.toWorld(to), velocity, live.dimension(),
-                    control.yaw.getOrDefault(actor, where.orElseThrow().yawDegrees())));
+            Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), leg.destination());
+            if (landing.isPresent()) {
+                control.lastFault = landing.orElseThrow();
+                control.legs.remove(leg.actor());
+                continue;
+            }
+            ModelPoint to = slot(leg.destination());
+            WorldPoint feet = live.toWorld(to);
+            WorldVector velocity = motion.isAvailable() ? deckVelocity(motion.orElseThrow().linearVelocityMetresPerSecond(),
+                    motion.orElseThrow().angularVelocityRadiansPerSecond(), live, feet) : new WorldVector(0, 0, 0);
+            moves.add(new ActorMove(leg.actor(), new TransportAnchor.Ship(ship.ship(), where.orElseThrow().feet()),
+                    new TransportAnchor.Ship(control.destinationShip, to), feet, velocity, live.dimension(),
+                    leg.yaw()));
         }
-        control.passengers.retainAll(moves.stream().map(ActorMove::actor).toList());
         return new RelocationPlan(control.operation, moves, tick);
+    }
+
+    /**
+     * The destination deck's velocity at a point: {@code v + ω × r}, r from the body's origin.
+     *
+     * @param linear the ship's linear velocity
+     * @param angular her angular velocity
+     * @param frame her frame
+     * @param at the point
+     * @return the deck's velocity there
+     */
+    static WorldVector deckVelocity(WorldVector linear, WorldVector angular, ShipFrame frame, WorldPoint at) {
+        double rx = at.x() - frame.worldAnchor().x();
+        double ry = at.y() - frame.worldAnchor().y();
+        double rz = at.z() - frame.worldAnchor().z();
+        return new WorldVector(linear.x() + angular.y() * rz - angular.z() * ry,
+                linear.y() + angular.z() * rx - angular.x() * rz, linear.z() + angular.x() * ry - angular.y() * rx);
     }
 
     private void fireSelfEnergize(ShipHandle ship, TransporterInstallations.Installation installation,
@@ -682,6 +896,16 @@ public final class TransportOperations {
             long tick) {
         settle(control, TransportJournalEntry.Outcome.COMPLETED, tick);
         coolDown(ship, installation, control, tick);
+        control.legs.clear();
+        control.stage = TransportStage.TARGETING;
+    }
+
+    /** P7 left nobody to move: the operation ends as an abort, its energy spent. */
+    private void cancelAfterResolve(ShipKey ship, TransporterInstallations.Installation installation,
+            Control control, long tick) {
+        settle(control, TransportJournalEntry.Outcome.CANCELLED, tick);
+        coolDown(ship, installation, control, tick);
+        control.legs.clear();
         control.stage = TransportStage.TARGETING;
     }
 
@@ -699,7 +923,7 @@ public final class TransportOperations {
         control.selfDeadline = -1;
         control.capacitor = 0;
         control.plan = null;
-        control.passengers.clear();
+        control.legs.clear();
         if (fault != null) {
             control.lastFault = fault;
         }
@@ -717,7 +941,6 @@ public final class TransportOperations {
         control.committed = false;
         control.acknowledged = false;
         control.sequenceStart = -1;
-        control.yaw.clear();
     }
 
     private void coolDown(ShipKey ship, TransporterInstallations.Installation installation, Control control,
@@ -779,39 +1002,84 @@ public final class TransportOperations {
                 : LandingClearance.CellKind.PASSABLE;
     }
 
-    /** The lock's quality for the chosen pads (plan section 10.5): range, hardware, emitter, buffer. */
-    private double quality(ShipKey ship, TransporterInstallations.Installation installation, Control control) {
+    /**
+     * The lock's quality for the chosen pads (plan section 10.5): range, the two ships' motion, hardware, the source
+     * pad's emitter (required by STANDARD and CAPITAL cores), the destination pad's, and the buffer.
+     */
+    private double quality(ShipHandle ship, TransporterInstallations.Installation installation, Control control) {
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = pad(installation, control.destinationPad);
-        if (source.isEmpty() || destination.isEmpty() || !TransporterInstallations.inService(source.orElseThrow())
+        Optional<ComponentRecord> destination = padOn(control.destinationShip, control.destinationPad);
+        Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
+        if (source.isEmpty() || destination.isEmpty() || destinationShip.isEmpty()
+                || !TransporterInstallations.inService(source.orElseThrow())
                 || !TransporterInstallations.inService(destination.orElseThrow())) {
+            control.distance = 0;
             return 0.0;
         }
         TransporterTuning tuning = installation.tuning();
-        boolean emitter = installation.emitterOver().containsKey(destination.orElseThrow().key());
-        if (!emitter && tuning.grade() != dev.voidcraft.model.component.ComponentGrade.LIGHT) {
+        if (!installation.emitterOver().containsKey(source.orElseThrow().key())
+                && tuning.grade() != ComponentGrade.LIGHT) {
             control.lastFault = TransportFaultCode.EMITTER_DAMAGED;
             return 0.0;
         }
+        ShipResult<ShipFrame> from = ports.state().frameOf(ship);
+        ShipResult<ShipFrame> to = ports.state().frameOf(destinationShip.orElseThrow());
+        if (!from.isAvailable() || !to.isAvailable()
+                || !from.orElseThrow().dimension().equals(to.orElseThrow().dimension())) {
+            return 0.0;
+        }
+        control.distance = distance(from.orElseThrow().toWorld(slot(source.orElseThrow())),
+                to.orElseThrow().toWorld(slot(destination.orElseThrow())));
         double hardware = installation.core().operatingState() == ComponentOperatingState.DEGRADED ? 0.8 : 1.0;
         for (ComponentRecord pad : List.of(source.orElseThrow(), destination.orElseThrow())) {
             if (pad.operatingState() == ComponentOperatingState.DEGRADED) {
                 hardware *= 0.9;
             }
         }
-        double range = LockQualityMath.rangeFactor(distance(source.orElseThrow(), destination.orElseThrow()),
-                LockQualityMath.effectiveRange(tuning.rangeMetres(), installation.hasBuffer()));
-        return LockQualityMath.quality(1.0, range, 1.0, hardware, 1.0,
-                emitter ? 1.0 : LockQualityMath.NO_EMITTER_FACTOR,
+        double spin = Math.max(spinOf(ship), spinOf(destinationShip.orElseThrow()));
+        double reach = LockQualityMath.effectiveRange(tuning.rangeMetres(), installation.hasBuffer());
+        if (control.distance > reach) {
+            // The lock cannot hold beyond the core's reach: say so, rather than leave the console LOCKING.
+            control.lastFault = TransportFaultCode.OUT_OF_RANGE;
+        }
+        double range = LockQualityMath.rangeFactor(control.distance, reach);
+        boolean destinationEmitter = emitterOver(control.destinationShip, destination.orElseThrow().key());
+        return LockQualityMath.quality(1.0, range, LockQualityMath.motionFactor(spin, 0.0), hardware, 1.0,
+                destinationEmitter ? 1.0 : LockQualityMath.NO_EMITTER_FACTOR,
                 installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
     }
 
-    private long requiredEnergy(TransporterInstallations.Installation installation, Control control) {
-        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        Optional<ComponentRecord> destination = pad(installation, control.destinationPad);
-        double reach = source.isPresent() && destination.isPresent()
-                ? distance(source.orElseThrow(), destination.orElseThrow()) : 0.0;
-        return TransporterPowerHeatMath.operationEnergy(installation.tuning(), 1, reach, 0);
+    private double spinOf(ShipHandle ship) {
+        var motion = ports.state().kinematicsOf(ship);
+        if (!motion.isAvailable()) {
+            return 0.0;
+        }
+        WorldVector w = motion.orElseThrow().angularVelocityRadiansPerSecond();
+        return Math.sqrt(w.x() * w.x() + w.y() * w.y() + w.z() * w.z());
+    }
+
+    private boolean emitterOver(ShipKey ship, ComponentKey pad) {
+        for (TransporterSystem.InstallationView view : system.installationsOf(ship)) {
+            if (view.installation().emitterOver().containsKey(pad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private long requiredEnergy(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control) {
+        int passengers = 0;
+        for (ComponentRecord pad : installation.padsInService()) {
+            if (passengers >= installation.tuning().pads()) {
+                break;
+            }
+            if (ports.passengers().standingOn(ship, pad.placement().cell()).size() == 1) {
+                passengers++;
+            }
+        }
+        return TransporterPowerHeatMath.operationEnergy(installation.tuning(), Math.max(1, passengers),
+                control.distance, 0);
     }
 
     private DemandState demandState(Control control) {
@@ -834,17 +1102,37 @@ public final class TransportOperations {
         return DemandState.IDLE;
     }
 
-    private OperationView viewOf(ComponentKey core, Control control, long tick) {
+    private Optional<ShipHandle> destinationHandle(ShipHandle ship, Control control) {
+        if (control.destinationShip == null || control.destinationShip.equals(ship.ship())) {
+            return Optional.of(ship);
+        }
+        if (ports.directory().isEmpty()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipHandle> resolved = ports.directory().orElseThrow().resolve(control.destinationShip);
+        return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
+    }
+
+    private Optional<ComponentRecord> padOn(ShipKey ship, ComponentKey key) {
+        if (ship == null || key == null) {
+            return Optional.empty();
+        }
+        return system.padsOf(ship).stream().filter(pad -> pad.key().equals(key)).findFirst();
+    }
+
+    private OperationView viewOf(ShipKey ship, ComponentKey core, Control control, long tick) {
         if (control == null) {
-            return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(), -1, 0, 0, 0.0,
-                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0);
+            return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0);
         }
         return new OperationView(core, control.standby, Optional.ofNullable(control.stage),
-                Optional.ofNullable(control.sourcePad), Optional.ofNullable(control.destinationPad),
+                Optional.ofNullable(control.sourcePad),
+                Optional.ofNullable(control.destinationShip).filter(other -> !other.equals(ship)),
+                Optional.ofNullable(control.destinationPad),
                 control.inSequence() ? (int) Math.min(Integer.MAX_VALUE, tick - control.sequenceStart) : -1,
-                control.capacitor, control.requiredEnergy, control.quality, control.passengers,
-                Math.max(0, control.cooldownUntil - tick), control.selfDeadline < 0 ? -1
-                        : Math.max(0, control.selfDeadline - tick),
+                control.capacitor, control.requiredEnergy, control.quality, control.distance,
+                List.copyOf(control.legs.keySet()), Math.max(0, control.cooldownUntil - tick),
+                control.selfDeadline < 0 ? -1 : Math.max(0, control.selfDeadline - tick),
                 Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports);
     }
 
@@ -873,7 +1161,11 @@ public final class TransportOperations {
         return new ModelPoint(cell.x() + 0.5, cell.y() + 1.0, cell.z() + 0.5);
     }
 
-    /** Whether feet in the ship's model space are on a pad's top. */
+    /**
+     * @param pad a pad's cell
+     * @param feet feet in the same ship's model space
+     * @return whether the feet are on that pad's top
+     */
     public static boolean standingOn(BlockCell pad, ModelPoint feet) {
         double top = pad.y() + 1.0;
         return feet.x() >= pad.x() - STANDING_MARGIN && feet.x() <= pad.x() + 1.0 + STANDING_MARGIN
@@ -881,13 +1173,15 @@ public final class TransportOperations {
                 && feet.y() >= top - STANDING_MARGIN && feet.y() <= top + STANDING_HEIGHT;
     }
 
-    private static double distance(ComponentRecord a, ComponentRecord b) {
-        BlockCell p = a.placement().cell();
-        BlockCell q = b.placement().cell();
-        double dx = p.x() - q.x();
-        double dy = p.y() - q.y();
-        double dz = p.z() - q.z();
+    private static double distance(WorldPoint a, WorldPoint b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** One passenger's journey: from one pad to another. */
+    private record Leg(UUID actor, ComponentRecord source, ComponentRecord destination, double yaw) {
     }
 
     /** One installation's operation state. */
@@ -896,8 +1190,10 @@ public final class TransportOperations {
         private boolean standby;
         private TransportStage stage;
         private ComponentKey sourcePad;
+        private ShipKey destinationShip;
         private ComponentKey destinationPad;
         private double quality;
+        private double distance;
         private long requiredEnergy;
         private long capacitor;
         private long spentEnergy;
@@ -909,8 +1205,7 @@ public final class TransportOperations {
         private boolean acknowledged;
         private boolean committed;
         private RelocationPlan plan;
-        private final List<UUID> passengers = new ArrayList<>();
-        private final Map<UUID, Double> yaw = new HashMap<>();
+        private final Map<UUID, Leg> legs = new LinkedHashMap<>();
         private long cooldownUntil;
         private TransportFaultCode lastFault;
         private long transports;

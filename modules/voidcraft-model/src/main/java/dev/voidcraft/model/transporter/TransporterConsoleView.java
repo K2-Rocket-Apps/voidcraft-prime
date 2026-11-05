@@ -36,11 +36,17 @@ import java.util.Optional;
  * @param pads the installation's pads, in key order
  * @param lastFault what was last refused, or cancelled an operation
  * @param transports passengers moved since boot
+ * @param target the other ship chosen as the destination, 0 when it is this ship (then {@code destination} names the
+ *     pad)
+ * @param targetPad the chosen pad's index among the target ship's pads, or -1
+ * @param targetPads how many pads the target ship has
+ * @param distanceMetres the beam's length, whole metres
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
         ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
-        int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports) {
+        int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+        int targetPad, int targetPads, int distanceMetres) {
 
     /** The wire version. */
     public static final int VERSION = 1;
@@ -54,7 +60,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
     /** A console with no core in reach. */
     public static final TransporterConsoleView UNBOUND = new TransporterConsoleView(false, 0, ComponentGrade.STANDARD,
             false, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, -1, -1, List.of(),
-            Optional.empty(), 0);
+            Optional.empty(), 0, 0, -1, 0, 0);
 
     public TransporterConsoleView {
         Objects.requireNonNull(grade, "grade");
@@ -118,6 +124,10 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             }
             out.writeShort(lastFault.map(Enum::ordinal).orElse(-1));
             out.writeLong(transports);
+            out.writeLong(target);
+            out.writeShort(targetPad);
+            out.writeShort(targetPads);
+            out.writeInt(distanceMetres);
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -169,11 +179,16 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             Optional<TransportFaultCode> fault = faultOrdinal < 0 ? Optional.empty()
                     : Optional.of(pick(TransportFaultCode.values(), faultOrdinal));
             long transports = in.readLong();
+            long target = in.readLong();
+            int targetPad = in.readShort();
+            int targetPads = in.readShort();
+            int distance = in.readInt();
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
-                    heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports);
+                    heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
+                    targetPad, targetPads, distance);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

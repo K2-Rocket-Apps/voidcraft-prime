@@ -83,7 +83,9 @@ public enum TransportFaultCode {
     /** The installation already has an operation in its sequence (ADR-0152 Amendment 3). */
     OPERATION_IN_PROGRESS,
     /** The installation is in STANDBY (ADR-0152 Amendment 3). */
-    STANDBY;
+    STANDBY,
+    /** A raised shield region of a ship between the two ends blocks the beam (ADR-0152 Amendment 4). */
+    SHIELD_BLOCKED_PATH;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {

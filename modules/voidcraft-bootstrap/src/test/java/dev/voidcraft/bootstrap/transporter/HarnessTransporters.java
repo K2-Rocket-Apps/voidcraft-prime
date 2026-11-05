@@ -29,6 +29,22 @@ public final class HarnessTransporters {
     }
 
     /**
+     * The transport window command over a rig's own shields (ADR-0156).
+     *
+     * @param shields the rig's shield power system
+     * @param raiseGate its stealth field's hold on a raise
+     * @param directory its live ships
+     * @return the handler
+     */
+    public static dev.voidcraft.domain.station.TransportWindowHandler windowHandler(
+            dev.voidcraft.domain.shield.ShieldPowerSystem shields, dev.voidcraft.domain.shield.ShieldRaiseGate raiseGate,
+            dev.voidcraft.domain.ship.ShipDirectory directory) {
+        return new dev.voidcraft.domain.station.TransportWindowHandler(new dev.voidcraft.domain.transporter
+                .TransportWindows(shields, raiseGate, directory,
+                        new dev.voidcraft.domain.transporter.TransportWindowLedger()));
+    }
+
+    /**
      * @param registry the component registry
      * @param allocation the power allocator
      * @param state ship frames

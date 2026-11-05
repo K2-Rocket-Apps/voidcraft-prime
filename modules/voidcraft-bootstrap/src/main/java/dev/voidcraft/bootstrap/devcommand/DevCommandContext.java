@@ -111,6 +111,7 @@ public final class DevCommandContext {
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -331,6 +332,20 @@ public final class DevCommandContext {
      */
     public void attachTransporters(dev.voidcraft.domain.transporter.TransportOperations operations) {
         this.transporters = Objects.requireNonNull(operations, "operations");
+    }
+
+    /**
+     * Attaches ADR-0156's transport windows for {@code transporter <ship> window}.
+     *
+     * @param windows the transport windows
+     */
+    public void attachTransportWindows(dev.voidcraft.domain.transporter.TransportWindows windows) {
+        this.transportWindows = Objects.requireNonNull(windows, "windows");
+    }
+
+    /** @return the attached transport windows, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportWindows> transportWindows() {
+        return java.util.Optional.ofNullable(transportWindows);
     }
 
     /** @return the attached transport operations, if the composition root attached them */

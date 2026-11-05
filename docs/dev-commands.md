@@ -1032,6 +1032,13 @@ refit, naming up to eight cells, when any of them holds anything else. A ship th
 left alone. `inspect transporter` then shows the installation; the `operation core` line under it shows the stage, the
 chosen pads, the lock, the capacitor, the passengers, the cooldown and the last fault.
 
+```
+/voidcraftdev transporter <ship> window <forward|aft|port|starboard|dorsal|ventral> <1-200>
+```
+
+stands one of her shield regions down for a transport window (ADR-0156), as Tactical's
+`shield.open_transport_window` does; it is raised again when the window closes.
+
 `-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
 (with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches
 that point, so a crash-recovery run can kill the server there (plan section 19.6).

@@ -503,6 +503,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem armoryCharging;
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
+    private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private volatile dev.voidcraft.persistence.transporter.FileTransportJournal transportJournal;
     private volatile dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooks;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
@@ -1295,10 +1296,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 });
         dev.voidcraft.bootstrap.transporter.FabricTransportPassengers transportPassengers =
                 new dev.voidcraft.bootstrap.transporter.FabricTransportPassengers(server, ships.state());
+        // ADR-0152 D7 / ADR-0156: who is friendly to whom, the open transport windows, and the beam path rule.
+        dev.voidcraft.domain.transporter.TransportAffiliation affiliation =
+                new dev.voidcraft.application.transporter.ClaimTransportAffiliation(matchSides,
+                        protection::fileClaims, protection.unclaimed());
+        dev.voidcraft.domain.transporter.TransportWindowLedger windowLedger =
+                new dev.voidcraft.domain.transporter.TransportWindowLedger();
+        transportWindows = new dev.voidcraft.domain.transporter.TransportWindows(shieldPower, hullFieldSystem,
+                ships.directory(), windowLedger);
         dev.voidcraft.domain.transporter.TransportOperations operations =
                 new dev.voidcraft.domain.transporter.TransportOperations(transporterSystem,
                         new dev.voidcraft.domain.transporter.TransportOperations.Ports(ships.state(), ships.blocks(),
-                                transportPassengers, transportActor::relocate, journalPort));
+                                Optional.of(ships.directory()), transportPassengers, transportActor::relocate,
+                                journalPort, Optional.of(new dev.voidcraft.domain.transporter.ShieldPathEvaluator(
+                                        shields.fieldLookup(), ships.state(), windowLedger, affiliation)),
+                                affiliation));
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource(ships.directory(), operations,
                         transportPassengers));
@@ -1306,6 +1318,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
+                windowLedger.forget(transition.after().ship());
                 transporterLooksProjection.forget(transition.after().ship());
             }
         });
@@ -1670,6 +1683,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations).forEach(stationBus::register);
+        stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -2654,6 +2668,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (transportOperations != null) {
                 devContext.attachTransporters(transportOperations);
             }
+            if (transportWindows != null) {
+                devContext.attachTransportWindows(transportWindows);
+            }
             // ADR-0148: hull fields, for `defense` and `inspect defense`.
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);
@@ -2856,6 +2873,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 demandingArmory.declareDemand(ship, active.ships().tick());
             }
             dev.voidcraft.domain.transporter.TransportOperations demandingTransporters = transportOperations;
+            dev.voidcraft.domain.transporter.TransportWindows closingWindows = transportWindows;
+            if (closingWindows != null) {
+                // P3: every transport window that has run its time raises its region again (ADR-0156).
+                closingWindows.close(active.ships().tick().tick());
+            }
             if (demandingTransporters != null) {
                 // P3, before P5: transporter cores and pattern buffers reserve the watts their operation needs.
                 demandingTransporters.declareDemand(ship);
@@ -3251,6 +3273,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporters = null;
             transporterLooks = null;
             transportOperations = null;
+            transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
@@ -3468,6 +3491,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transporters = null;
             transporterLooks = null;
             transportOperations = null;
+            transportWindows = null;
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
