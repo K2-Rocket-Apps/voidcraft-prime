@@ -30,6 +30,7 @@ import dev.voidcraft.model.damage.PenetrationMath;
 import dev.voidcraft.model.damage.PersonnelEffect;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerFamily;
@@ -98,6 +99,7 @@ public final class WeaponSystem {
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private final List<WeaponShotObserver> shotObservers = new ArrayList<>();
     private long fireHookFailures;
+    private Optional<NullstarLaunch> nullstarLaunch = Optional.empty();
     private long shotObserverFailures;
 
     /**
@@ -191,6 +193,17 @@ public final class WeaponSystem {
      */
     public void useEntities(EntityImpactPort port) {
         this.entities = Objects.requireNonNull(port, "port");
+    }
+
+    /**
+     * Wires Nullstar mounts to the projectile registry (ADR-0151). Until called, a Nullstar mount
+     * refuses every fire with {@link WeaponFaultCode#WEAPON_UNKNOWN} rather than spending its
+     * capacitor on a round nothing can launch.
+     *
+     * @param launch the Nullstar launch wiring
+     */
+    public void useNullstarLaunch(NullstarLaunch launch) {
+        this.nullstarLaunch = Optional.of(Objects.requireNonNull(launch, "launch"));
     }
 
     /** Installs the authoritative ordinary-world collision adapter before the first tick. */
@@ -412,14 +425,32 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.OUT_OF_ARC, angleMilliDegrees + "/" + tuning.arcToleranceMilliDegrees()));
         }
+        boolean nullstar = extension.kind() == WeaponKind.NULLSTAR;
+        if (nullstar && nullstarLaunch.isEmpty()) {
+            return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "NULLSTAR_UNWIRED"));
+        }
         WeaponResult<WeaponState> fired = WeaponPowerHeatMath.fire(extension.state(), tuning);
         if (!fired.isAvailable()) {
             return WeaponResult.unavailable(fired.fault().orElseThrow());
         }
+        // ADR-0151: one Nullstar in flight per launcher, and never one locked onto its own hull.
+        Optional<TargetRef> lock = Optional.empty();
+        if (nullstar) {
+            NullstarLaunch launch = nullstarLaunch.orElseThrow();
+            if (launch.inFlight(ship.ship(), weapon)) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.ON_COOLDOWN, "NULLSTAR_IN_FLIGHT"));
+            }
+            lock = launch.lockFor(ship.ship());
+            if (lock.filter(target -> target.ship().equals(ship.ship())).isPresent()) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.OWN_HULL_IN_LINE, "SELF_LOCK"));
+            }
+        }
         // Issue #272: a phaser array is always interlocked, whatever the caller asked for; a turret
         // or spinal mount only when the caller asks (a bank fire). Traced last, after every cheaper
         // refusal, so a cooling mount is never traced at all.
-        OwnHullInterlock interlock = extension.kind() == WeaponKind.PHASER_ARRAY && requested == OwnHullInterlock.OFF
+        // A Nullstar is interlocked the same way: its round must leave through open space.
+        OwnHullInterlock interlock = (extension.kind() == WeaponKind.PHASER_ARRAY || nullstar)
+                && requested == OwnHullInterlock.OFF
                 ? OwnHullInterlock.ENFORCED
                 : requested;
         if (interlock == OwnHullInterlock.ENFORCED) {
@@ -434,7 +465,7 @@ public final class WeaponSystem {
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
-                        provenance, interlock.guarded()));
+                        provenance, interlock.guarded(), lock));
         fireGate.fired(ship.ship(), weapon);
         return WeaponResult.available(null);
     }
@@ -503,6 +534,15 @@ public final class WeaponSystem {
                 continue;
             }
             WeaponExtension extension = extensionOf(record);
+            if (extension.kind() == WeaponKind.NULLSTAR) {
+                // No instant ray: the shot EU paid at request time rides the round, and its
+                // contact hands it to the Nullstar detonation (ProjectileSystem's contact hook).
+                nullstarLaunch.ifPresent(launch -> launch.launch(
+                        ship.ship(), fire.weapon(), record.grade(), frame.dimension(),
+                        record.placement().toWorld(frame), frame.toWorld(fire.aimDirectionModel()),
+                        fire.lock(), fire.sequence(), fire.provenance(), tick));
+                continue;
+            }
             ModelPoint originModel = record.placement().cell().centreInModel();
             // The own-hull walk and the sweep of every other ship end at the same metre, so an
             // oblique shot cannot stop looking for its own hull before it stops looking for others.
@@ -802,6 +842,6 @@ public final class WeaponSystem {
     private record PendingFire(
             ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
             int frequencyDeciGhz, int shotEnergyCost, long sequence,
-            Optional<DamageProvenance> provenance, boolean interlocked) {
+            Optional<DamageProvenance> provenance, boolean interlocked, Optional<TargetRef> lock) {
     }
 }

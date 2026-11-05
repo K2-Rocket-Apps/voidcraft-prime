@@ -272,6 +272,8 @@ public final class ImpactEffectStyle {
         WarheadSpec spec = switch (kind) {
             case TORPEDO -> WarheadSpec.torpedoDefaults();
             case MISSILE -> WarheadSpec.missileDefaults();
+            // Placeholder until the Nullstar client effects task gives it its own impact style.
+            case NULLSTAR -> WarheadSpec.heavyTorpedoDefaults();
         };
         return spec.blastRadiusCells() / (double) WarheadSpec.missileDefaults().blastRadiusCells();
     }

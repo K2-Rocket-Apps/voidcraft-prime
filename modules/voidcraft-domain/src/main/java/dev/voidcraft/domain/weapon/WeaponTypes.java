@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * The weapon mount component types: Issue #25's beam and spinal mounts and Issue #272's phaser
- * array, sharing one capability.
+ * array, and the Nullstar warhead launcher (ADR-0151), sharing one capability.
  */
 public final class WeaponTypes {
 
@@ -30,6 +30,12 @@ public final class WeaponTypes {
      */
     public static final ComponentTypeId PHASER_ARRAY = new ComponentTypeId("voidcraft", "weapon/phaser_array");
 
+    /**
+     * A Nullstar warhead launcher (ADR-0151). A weapon mount, not a magazine launcher: it locks its
+     * capacitor's shot EU into one guided projectile instead of casting a ray.
+     */
+    public static final ComponentTypeId NULLSTAR_MOUNT = new ComponentTypeId("voidcraft", "weapon/nullstar_mount");
+
     /** Declared by every mount type; the power allocator's and station handler's capability query. */
     public static final CapabilityId WEAPON_MOUNT = new CapabilityId("voidcraft", "weapon/mount");
 
@@ -45,6 +51,12 @@ public final class WeaponTypes {
     /** The block a placed phaser array is; its classes are {@code phaser_array_light}/{@code _capital}. */
     public static final BlockTypeId PHASER_ARRAY_BLOCK = new BlockTypeId("voidcraft", "phaser_array");
 
+    /**
+     * The block a placed Nullstar launcher is; its classes are {@code nullstar_launcher_standard}
+     * and {@code nullstar_launcher_capital}.
+     */
+    public static final BlockTypeId NULLSTAR_LAUNCHER_BLOCK = new BlockTypeId("voidcraft", "nullstar_launcher");
+
     /** The classes a beam mount is built in (Issue #271): all three. */
     public static final Set<ComponentGrade> BEAM_GRADES = ComponentGrade.all();
 
@@ -53,6 +65,9 @@ public final class WeaponTypes {
 
     /** The classes a phaser array is built in (Issue #272): all three, 60, 75 and 90 degrees of arc. */
     public static final Set<ComponentGrade> PHASER_ARRAY_GRADES = ComponentGrade.all();
+
+    /** The classes a Nullstar launcher is built in: all three (20,000 / 60,000 / 250,000 EU). */
+    public static final Set<ComponentGrade> NULLSTAR_GRADES = ComponentGrade.all();
 
     private WeaponTypes() {
     }
@@ -75,6 +90,12 @@ public final class WeaponTypes {
                 .withSupportedGrades(PHASER_ARRAY_GRADES);
     }
 
+    public static ComponentTypeDescriptor nullstarDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                NULLSTAR_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(NULLSTAR_MOUNT))
+                .withSupportedGrades(NULLSTAR_GRADES);
+    }
+
     public static ComponentTypeCatalog catalog() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         registerInto(catalog);
@@ -85,6 +106,7 @@ public final class WeaponTypes {
         catalog.register(beamDescriptor());
         catalog.register(spinalDescriptor());
         catalog.register(phaserArrayDescriptor());
+        catalog.register(nullstarDescriptor());
     }
 
     /**
@@ -92,11 +114,12 @@ public final class WeaponTypes {
      * {@code WeaponExtension}.
      *
      * @param type the type
-     * @return true for a beam mount, a spinal mount or a phaser array
+     * @return true for a beam mount, a spinal mount, a phaser array or a Nullstar launcher
      */
     public static boolean isMountType(ComponentTypeId type) {
         Objects.requireNonNull(type, "type");
-        return type.equals(BEAM_MOUNT) || type.equals(SPINAL_MOUNT) || type.equals(PHASER_ARRAY);
+        return type.equals(BEAM_MOUNT) || type.equals(SPINAL_MOUNT) || type.equals(PHASER_ARRAY)
+                || type.equals(NULLSTAR_MOUNT);
     }
 
     /**
@@ -110,6 +133,7 @@ public final class WeaponTypes {
             case BEAM -> BEAM_MOUNT;
             case SPINAL -> SPINAL_MOUNT;
             case PHASER_ARRAY -> PHASER_ARRAY;
+            case NULLSTAR -> NULLSTAR_MOUNT;
         };
     }
 

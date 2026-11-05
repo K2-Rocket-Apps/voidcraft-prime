@@ -27,6 +27,9 @@ import dev.voidcraft.model.projectile.GuidanceMode;
 import dev.voidcraft.model.projectile.ProjectileMotionMath;
 import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.projectile.WarheadSpec;
+import dev.voidcraft.model.projectile.ProjectileTuning;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.weapon.NullstarTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -129,6 +132,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private final WorldBlockImpactPort worldBlocks;
     private Optional<ProjectileEffectHook> effectHook = Optional.empty();
     private long effectHookFailures;
+    private NullstarContactHook nullstarHook = NullstarContactHook.NONE;
+    private long nullstarHookFailures;
 
     /**
      * @param projectiles the live world-space projectile set
@@ -224,6 +229,22 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Registers where an armed Nullstar round hands its budget at contact (ADR-0151). Setter-style
+     * for the same reason as {@link #addEffectHook}; until called, {@link NullstarContactHook#NONE}
+     * consumes the round and drops its budget, and a Nullstar never falls back to a BLAST request.
+     *
+     * @param hook the detonation hand-off; replaces any previous one
+     */
+    public void useNullstarHook(NullstarContactHook hook) {
+        this.nullstarHook = Objects.requireNonNull(hook, "hook");
+    }
+
+    /** How many times the Nullstar contact hook threw and was swallowed. */
+    public long nullstarHookFailures() {
+        return nullstarHookFailures;
+    }
+
+    /**
      * How many times a registered hook threw and was swallowed. Mirrors
      * {@code ShieldPowerSystem.effectHookFailures}.
      */
@@ -312,6 +333,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
 
         if (ProjectileMotionMath.hasExceededRange(movedState)) {
+            if (tryNullstarExpiryFuse(dimension, tick, movedState)) {
+                return;
+            }
             projectiles.remove(movedState.key());
             notifyMiss(new ProjectileMissEvent(movedState.key(), dimension, movedState.position(), tick));
             return;
@@ -401,6 +425,12 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                         hit.point(), tick));
                 return true;
             }
+            Optional<ComponentGrade> nullstar = ProjectileTuning.nullstarGrade(movedState.tuning());
+            if (nullstar.isPresent()) {
+                handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), hit.point(), Optional.empty());
+                notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, hit.point(), tick, true));
+                return true;
+            }
             worldBlocks.explode(dimension, hit, warhead.blastRadiusCells(),
                     Math.min(warhead.energy(), MaterialProfile.MAX_ENERGY), movedState.provenance());
             projectiles.remove(movedState.key());
@@ -465,6 +495,15 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             handle = claimant.orElseThrow();
             impact = movedState.position();
         }
+        Optional<ComponentGrade> nullstar = ProjectileTuning.nullstarGrade(movedState.tuning());
+        if (nullstar.isPresent()) {
+            // ADR-0151: a Nullstar never submits its own BLAST request. The detonation system
+            // behind the hook spends the locked budget through shield, polarization, crew, armour
+            // and the radial wave, binding frames itself.
+            handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), impact, Optional.of(handle));
+            notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
+            return true;
+        }
         Optional<Long> frameVersion = damage.boundFrameVersion(handle);
         if (frameVersion.isEmpty()) {
             // Frame not yet bound for this ship this tick; mirrors WeaponSystem.resolveFire's
@@ -501,6 +540,56 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         projectiles.remove(movedState.key());
         notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
         return true;
+    }
+
+    /**
+     * A Nullstar that runs out of range still detonates when a solid stands within {@link
+     * NullstarTuning#EXPIRY_FUSE_CELLS} ahead of it along its heading (design spec section 6.5): the
+     * nearer of a foreign hull and a loaded world block. Otherwise the caller expires it as a miss.
+     *
+     * @return true when the round detonated and was removed
+     */
+    private boolean tryNullstarExpiryFuse(DimensionKey dimension, TickStamp tick, ProjectileState state) {
+        Optional<ComponentGrade> nullstar = ProjectileTuning.nullstarGrade(state.tuning());
+        double speed = state.velocity().length();
+        if (nullstar.isEmpty() || speed <= 0.0) {
+            return false;
+        }
+        WorldPoint from = state.position();
+        WorldPoint to = from.plus(state.velocity().scaled(NullstarTuning.EXPIRY_FUSE_CELLS / speed));
+        ShipKey owner = state.ownerShip();
+        Optional<SweptContact> hull = sweptContact(dimension, from, to, ship -> !ship.equals(owner));
+        Optional<WorldBlockImpactPort.Hit> world = worldBlocks.firstHit(dimension, from, to)
+                .filter(hit -> hit.blockType().isPresent());
+        double hullEntry = hull.map(SweptContact::entry).orElse(Double.POSITIVE_INFINITY);
+        if (world.isPresent() && world.orElseThrow().entry() < hullEntry) {
+            WorldPoint point = world.orElseThrow().point();
+            handNullstar(dimension, tick, state, nullstar.orElseThrow(), point, Optional.empty());
+            notifyImpact(new ProjectileImpactEvent(state.key(), dimension, point, tick, true));
+            return true;
+        }
+        if (hull.isPresent()) {
+            SweptContact met = hull.orElseThrow();
+            handNullstar(dimension, tick, state, nullstar.orElseThrow(), met.point(), Optional.of(met.ship()));
+            notifyImpact(new ProjectileImpactEvent(state.key(), dimension, met.point(), tick));
+            return true;
+        }
+        return false;
+    }
+
+    /** Removes a Nullstar round and hands its locked budget to the contact hook. */
+    private void handNullstar(
+            DimensionKey dimension, TickStamp tick, ProjectileState state, ComponentGrade grade,
+            WorldPoint impact, Optional<ShipHandle> struck) {
+        projectiles.remove(state.key());
+        try {
+            nullstarHook.onContact(state.key(), grade, state.tuning().warhead().energy(), dimension, impact,
+                    state.velocity(), struck, state.provenance(), tick);
+        } catch (RuntimeException failed) {
+            if (nullstarHookFailures < Long.MAX_VALUE) {
+                nullstarHookFailures++;
+            }
+        }
     }
 
     private static boolean armedAtContact(

@@ -45,6 +45,7 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
         return switch (kind) {
             case TORPEDO -> torpedoMagazineDefaults();
             case MISSILE -> missileMagazineDefaults();
+            case NULLSTAR -> throw new IllegalArgumentException("a Nullstar is never held in a magazine");
         };
     }
 

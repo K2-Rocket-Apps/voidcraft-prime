@@ -77,6 +77,7 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
             case BEAM -> 0;
             case SPINAL -> 1;
             case PHASER_ARRAY -> 2;
+            case NULLSTAR -> 3;
         };
     }
 
@@ -85,6 +86,7 @@ public final class WeaponExtensionCodec implements ComponentExtensionCodec {
             case 0 -> WeaponKind.BEAM;
             case 1 -> WeaponKind.SPINAL;
             case 2 -> WeaponKind.PHASER_ARRAY;
+            case 3 -> WeaponKind.NULLSTAR;
             default -> throw new IllegalArgumentException("unknown weapon kind code " + code);
         };
     }

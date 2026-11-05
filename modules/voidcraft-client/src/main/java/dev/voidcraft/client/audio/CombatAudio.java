@@ -70,6 +70,8 @@ public final class CombatAudio {
             case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
             case SPINAL -> play(CombatCue.BEAM_DISCHARGE, SPINAL_WEIGHT, SPINAL_PITCH, config);
             case PHASER_ARRAY -> play(CombatCue.PHASER_FIRE, PHASER_WEIGHT, NATURAL_PITCH, config);
+            // Placeholder until the Nullstar client effects task gives it its own launch cue.
+            case NULLSTAR -> play(CombatCue.TORPEDO_LAUNCH, SPINAL_WEIGHT, TORPEDO_PITCH, config);
         };
     }
 
@@ -127,6 +129,8 @@ public final class CombatAudio {
         float pitch = switch (kind) {
             case TORPEDO -> TORPEDO_PITCH;
             case MISSILE -> MISSILE_PITCH;
+            // Placeholder until the Nullstar client effects task gives it its own launch cue.
+            case NULLSTAR -> TORPEDO_PITCH;
         };
         return play(CombatCue.TORPEDO_LAUNCH, 1.0, pitch, config);
     }

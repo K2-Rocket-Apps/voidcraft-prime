@@ -85,6 +85,8 @@ public final class LauncherExtensionCodec implements ComponentExtensionCodec {
         return switch (kind) {
             case TORPEDO -> 0;
             case MISSILE -> 1;
+            case NULLSTAR -> throw new IllegalArgumentException(
+                    "a Nullstar is fired by a weapon mount and never encoded here");
         };
     }
 
