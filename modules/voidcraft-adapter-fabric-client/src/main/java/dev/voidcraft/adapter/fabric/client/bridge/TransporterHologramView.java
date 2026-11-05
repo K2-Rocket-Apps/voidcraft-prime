@@ -11,17 +11,19 @@ import dev.voidcraft.client.schematic.hologram.HullDecks;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.transporter.TransporterHoloMode;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import org.joml.Matrix4f;
 
 /**
  * The transporter console's focused view of a ship (ADR-0152 Amendment 6, plan section 6.1): the Master Systems
  * Display's own hologram (ADR-0084) of whichever ship the console shows, from {@link TransporterHologramCache}.
- * Technical mode is its shields emphasis; Cutaway cuts at the chosen deck; Physical draws the hull with every
- * family's colour until T7's textured pass lands. A ship's shield faces are drawn when this client holds her systems
- * report.
+ * Technical mode is its shields emphasis; Cutaway cuts at the chosen deck; Physical draws her blocks' own textures
+ * ({@link PhysicalHologram}), falling back to the schematic mesh until it is built or when she is over its caps. A
+ * ship's shield faces are drawn when this client holds her systems report.
  */
 public final class TransporterHologramView implements AutoCloseable {
 
@@ -62,6 +64,17 @@ public final class TransporterHologramView implements AutoCloseable {
         ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         int cut = mode == TransporterHoloMode.CUTAWAY ? Math.max(0, deck) : -1;
+        view.hullOverride(mode != TransporterHoloMode.PHYSICAL ? null : (level, camera) -> {
+            PhysicalHologram physical = PhysicalHologram.of(ship);
+            physical.update(level);
+            BlockRegion extent = physical.extent();
+            if (extent == null) {
+                return false;
+            }
+            Matrix4f modelView = new Matrix4f().set(camera.modelView(extent.min().x(), extent.min().y(),
+                    extent.min().z()));
+            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f);
+        });
         ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, List.of(), seconds,
                 transition, accessibility, List.of(), cut, area.bottom());
         return view.draw(graphics, minecraft, ship, area, area, scene);

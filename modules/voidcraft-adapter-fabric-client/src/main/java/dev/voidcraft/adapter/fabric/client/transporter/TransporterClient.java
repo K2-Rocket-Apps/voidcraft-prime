@@ -78,6 +78,7 @@ public final class TransporterClient {
             reset();
             PROJECTIONS.clear();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();
+            dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.releasePhysical();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.release();
         }));
         dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.registerAll();

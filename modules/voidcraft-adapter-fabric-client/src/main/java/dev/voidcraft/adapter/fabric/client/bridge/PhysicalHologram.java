@@ -1,0 +1,414 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.transporter.AppearanceGrid;
+import dev.voidcraft.client.transporter.HologramCachePolicy;
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.EmptyLevelChunk;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import org.joml.Matrix4f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * A ship as she looks, for the transporter's Physical mode (ADR-0152 Amendment 7, plan section 6.4): every exposed face
+ * of her blocks drawn with its block's own texture from the block atlas, lit by a fixed key light, light-emitting
+ * blocks at full brightness and see-through ones after the rest, half transparent.
+ *
+ * <p>This is the vanilla-shader path the plan names as the fallback: one quad per exposed cell face, with level of
+ * detail where a hull has more faces than {@link #MAX_FACES}, and no custom core shader (no sprite-wrapped greedy
+ * quads, no fresnel rim or scanline; see Amendment 7). It draws only ships whose blocks the client holds and the
+ * viewer is entitled to: their own and allied ships, which are the only ships a console can hold before boarding.
+ *
+ * <p><b>Bounded.</b> The client's blocks are read on the render thread, {@link #SECTIONS_PER_FRAME} sections a frame;
+ * the faces are found on a worker from a frozen copy; the vertices are written on the render thread at most
+ * {@link #FACES_PER_FRAME} a frame and uploaded once. A ship is read again every {@link #RESCAN_NANOS} while drawn.
+ */
+final class PhysicalHologram implements AutoCloseable {
+
+    /** The most faces a hull is drawn with at its level of detail. */
+    static final int MAX_FACES = 120_000;
+    /** Sections of blocks read in one frame. */
+    static final int SECTIONS_PER_FRAME = 24;
+    /** Faces written as vertices in one frame. */
+    static final int FACES_PER_FRAME = 12_000;
+    /** How often a drawn hull is read again. */
+    static final long RESCAN_NANOS = 5_000_000_000L;
+    /** The most GPU memory Physical meshes may hold between them. */
+    static final long MAX_BYTES = 64L << 20;
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/transporter");
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "Voidcraft transporter hologram");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+    private static final float[] SHADE = {1.0f, 0.5f, 0.8f, 0.8f, 0.62f, 0.62f};
+    private static final Direction[] DIRECTIONS = {Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH,
+        Direction.WEST, Direction.EAST};
+    private static final HologramCachePolicy<Long> POLICY = new HologramCachePolicy<>(4, MAX_BYTES);
+    private static final Map<Long, PhysicalHologram> KEPT = new HashMap<>();
+    /**
+     * One builder for every Physical mesh, one mesh at a time: 1.20.1's builder has no way to free its native memory,
+     * so it is kept and reused rather than made per mesh. It grows as a mesh needs and frees what it outgrows.
+     */
+    private static final BufferBuilder BUILDER = new BufferBuilder(1 << 20);
+    private static PhysicalHologram builderOwner;
+
+    private final long shipId;
+    private BlockRegion extent;
+    private AppearanceGrid grid;
+    private int nextSection;
+    private int sectionsX;
+    private int sectionsY;
+    private int sectionsZ;
+    private long scannedAt = Long.MIN_VALUE;
+    private CompletableFuture<Faces> meshing;
+    private Faces pending;
+    private int written;
+    private VertexBuffer buffer;
+    private BlockRegion bufferExtent;
+    private long bytes;
+    private int lod = -1;
+    private boolean tooLarge;
+    private boolean closed;
+
+    private record Faces(List<AppearanceGrid.Quad> quads, int lod, BlockRegion extent) {
+    }
+
+    private PhysicalHologram(long shipId) {
+        this.shipId = shipId;
+    }
+
+    /**
+     * @param ship a ship, by its Valkyrien Skies id
+     * @return her Physical hologram, kept from earlier frames when drawn recently
+     */
+    static PhysicalHologram of(long ship) {
+        PhysicalHologram hologram = KEPT.computeIfAbsent(ship, PhysicalHologram::new);
+        for (Long gone : POLICY.touch(ship, hologram.bytes, Set.of())) {
+            PhysicalHologram released = KEPT.remove(gone);
+            if (released != null) {
+                released.close();
+            }
+        }
+        return hologram;
+    }
+
+    /** Releases every Physical mesh: a disconnect or a level change. */
+    static void release() {
+        for (PhysicalHologram hologram : KEPT.values()) {
+            hologram.close();
+        }
+        KEPT.clear();
+        POLICY.clear();
+    }
+
+    /**
+     * Moves the hologram on by a frame: reads more blocks, takes a finished mesh, writes more vertices.
+     *
+     * @param level the client level
+     */
+    void update(ClientLevel level) {
+        if (closed) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (grid == null && meshing == null && pending == null
+                && (scannedAt == Long.MIN_VALUE || now - scannedAt > RESCAN_NANOS)) {
+            begin(level);
+        }
+        if (grid != null) {
+            scan(level);
+        }
+        if (meshing != null && meshing.isDone()) {
+            try {
+                pending = meshing.join();
+            } catch (RuntimeException failure) {
+                LOGGER.warn("the Physical hologram of ship {} could not be meshed: {}", shipId, failure.toString());
+                pending = null;
+            }
+            meshing = null;
+            written = 0;
+        }
+        if (pending != null) {
+            write();
+        }
+    }
+
+    private void begin(ClientLevel level) {
+        Optional<BlockRegion> box = VsClientShipTransforms.blockExtent(level, shipId);
+        if (box.isEmpty()) {
+            return;
+        }
+        BlockRegion region = box.get();
+        long cells = (long) (region.max().x() - region.min().x() + 1) * (region.max().y() - region.min().y() + 1)
+                * (region.max().z() - region.min().z() + 1);
+        if (cells > AppearanceGrid.MAX_CELLS) {
+            tooLarge = true;
+            scannedAt = System.nanoTime();
+            return;
+        }
+        extent = region;
+        grid = new AppearanceGrid(region.max().x() - region.min().x() + 1, region.max().y() - region.min().y() + 1,
+                region.max().z() - region.min().z() + 1);
+        sectionsX = Math.floorDiv(region.max().x(), 16) - Math.floorDiv(region.min().x(), 16) + 1;
+        sectionsY = Math.floorDiv(region.max().y(), 16) - Math.floorDiv(region.min().y(), 16) + 1;
+        sectionsZ = Math.floorDiv(region.max().z(), 16) - Math.floorDiv(region.min().z(), 16) + 1;
+        nextSection = 0;
+    }
+
+    private void scan(ClientLevel level) {
+        int total = sectionsX * sectionsY * sectionsZ;
+        int baseX = Math.floorDiv(extent.min().x(), 16);
+        int baseY = Math.floorDiv(extent.min().y(), 16);
+        int baseZ = Math.floorDiv(extent.min().z(), 16);
+        for (int read = 0; read < SECTIONS_PER_FRAME && nextSection < total; read++, nextSection++) {
+            int sx = baseX + nextSection / (sectionsY * sectionsZ);
+            int sy = baseY + nextSection / sectionsZ % sectionsY;
+            int sz = baseZ + nextSection % sectionsZ;
+            readSection(level, sx, sy, sz);
+        }
+        if (nextSection >= total) {
+            AppearanceGrid frozen = grid.copy();
+            BlockRegion region = extent;
+            grid = null;
+            scannedAt = System.nanoTime();
+            meshing = CompletableFuture.supplyAsync(() -> {
+                int chosen = frozen.finestWithin(MAX_FACES);
+                return chosen < 0 ? new Faces(List.of(), -1, region)
+                        : new Faces(frozen.faces(chosen, MAX_FACES), chosen, region);
+            }, WORKER);
+        }
+    }
+
+    private void readSection(ClientLevel level, int sx, int sy, int sz) {
+        LevelChunk chunk = level.getChunk(sx, sz);
+        if (chunk == null || chunk instanceof EmptyLevelChunk) {
+            return;
+        }
+        int index = chunk.getSectionIndexFromSectionY(sy);
+        if (index < 0 || index >= chunk.getSectionsCount()) {
+            return;
+        }
+        LevelChunkSection section = chunk.getSection(index);
+        if (section == null || section.hasOnlyAir()) {
+            return;
+        }
+        for (int y = 0; y < 16; y++) {
+            int gy = sy * 16 + y - extent.min().y();
+            if (gy < 0 || gy >= grid.sizeY()) {
+                continue;
+            }
+            for (int z = 0; z < 16; z++) {
+                int gz = sz * 16 + z - extent.min().z();
+                if (gz < 0 || gz >= grid.sizeZ()) {
+                    continue;
+                }
+                for (int x = 0; x < 16; x++) {
+                    int gx = sx * 16 + x - extent.min().x();
+                    if (gx < 0 || gx >= grid.sizeX()) {
+                        continue;
+                    }
+                    BlockState state = section.getBlockState(x, y, z);
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    int key = Block.BLOCK_STATE_REGISTRY.getId(state) + 1;
+                    grid.set(gx, gy, gz, key);
+                    if (ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent()) {
+                        grid.markSeeThrough(key);
+                    }
+                }
+            }
+        }
+    }
+
+    private void write() {
+        if (builderOwner != this) {
+            if (builderOwner != null) {
+                return;
+            }
+            builderOwner = this;
+            BUILDER.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
+        }
+        Minecraft client = Minecraft.getInstance();
+        RandomSource random = RandomSource.create(42L);
+        List<AppearanceGrid.Quad> quads = pending.quads();
+        int end = Math.min(quads.size(), written + FACES_PER_FRAME);
+        for (int i = written; i < end; i++) {
+            AppearanceGrid.Quad quad = quads.get(i);
+            BlockState state = Block.BLOCK_STATE_REGISTRY.byId(quad.key() - 1);
+            if (state == null) {
+                continue;
+            }
+            face(BUILDER, client, random, state, quad);
+        }
+        written = end;
+        if (written < quads.size()) {
+            return;
+        }
+        BufferBuilder.RenderedBuffer rendered = BUILDER.endOrDiscardIfEmpty();
+        builderOwner = null;
+        if (buffer != null) {
+            buffer.close();
+            buffer = null;
+        }
+        bytes = 0;
+        if (rendered != null) {
+            buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            buffer.bind();
+            buffer.upload(rendered);
+            VertexBuffer.unbind();
+            bytes = (long) quads.size() * 4 * DefaultVertexFormat.POSITION_COLOR_TEX.getVertexSize();
+        }
+        lod = pending.lod();
+        tooLarge = lod < 0;
+        bufferExtent = pending.extent();
+        pending = null;
+    }
+
+    private static void face(BufferBuilder out, Minecraft client, RandomSource random, BlockState state,
+            AppearanceGrid.Quad quad) {
+        Direction direction = DIRECTIONS[quad.face().ordinal()];
+        BakedModel model = client.getBlockRenderer().getBlockModel(state);
+        TextureAtlasSprite sprite;
+        List<BakedQuad> baked = model.getQuads(state, direction, random);
+        if (baked.isEmpty()) {
+            baked = model.getQuads(state, null, random);
+        }
+        sprite = baked.isEmpty() ? model.getParticleIcon() : baked.get(0).getSprite();
+        boolean glow = state.getLightEmission() > 0;
+        float shade = glow ? 1.0f : SHADE[quad.face().ordinal()];
+        int alpha = ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent() ? 115 : 255;
+        int tint = baked.isEmpty() || !baked.get(0).isTinted() ? 0xFFFFFF : client.getBlockColors().getColor(state,
+                null, null, baked.get(0).getTintIndex());
+        int r = (int) (((tint >> 16) & 0xFF) * shade * 0.97f);
+        int g = (int) (((tint >> 8) & 0xFF) * shade * 0.98f);
+        int b = (int) Math.min(255, ((tint & 0xFF) * shade) + 6);
+        float x0 = quad.x();
+        float y0 = quad.y();
+        float z0 = quad.z();
+        float s = quad.size();
+        float u0 = sprite.getU0();
+        float u1 = sprite.getU1();
+        float v0 = sprite.getV0();
+        float v1 = sprite.getV1();
+        float[][] corners = corners(quad.face(), x0, y0, z0, s);
+        float[][] uv = {{u0, v1}, {u1, v1}, {u1, v0}, {u0, v0}};
+        for (int i = 0; i < 4; i++) {
+            out.vertex(corners[i][0], corners[i][1], corners[i][2]).color(r, g, b, alpha).uv(uv[i][0], uv[i][1])
+                    .endVertex();
+        }
+    }
+
+    private static float[][] corners(AppearanceGrid.Face face, float x, float y, float z, float s) {
+        return switch (face) {
+            case UP -> new float[][] {{x, y + s, z + s}, {x + s, y + s, z + s}, {x + s, y + s, z}, {x, y + s, z}};
+            case DOWN -> new float[][] {{x, y, z}, {x + s, y, z}, {x + s, y, z + s}, {x, y, z + s}};
+            case NORTH -> new float[][] {{x + s, y, z}, {x, y, z}, {x, y + s, z}, {x + s, y + s, z}};
+            case SOUTH -> new float[][] {{x, y, z + s}, {x + s, y, z + s}, {x + s, y + s, z + s}, {x, y + s, z + s}};
+            case WEST -> new float[][] {{x, y, z}, {x, y, z + s}, {x, y + s, z + s}, {x, y + s, z}};
+            case EAST -> new float[][] {{x + s, y, z + s}, {x + s, y, z}, {x + s, y + s, z}, {x + s, y + s, z + s}};
+        };
+    }
+
+    /**
+     * Draws the mesh, if there is one, with depth tested and written: a solid model, not added light.
+     *
+     * @param modelView from the mesh's own cells (its extent's lowest corner at the origin) to the eye
+     * @param projection the projection
+     * @param alpha how opaque the whole is drawn
+     * @return whether anything was drawn
+     */
+    boolean draw(Matrix4f modelView, Matrix4f projection, float alpha) {
+        if (buffer == null || closed) {
+            return false;
+        }
+        ShaderInstance shader = GameRenderer.getPositionColorTexShader();
+        if (shader == null) {
+            return false;
+        }
+        RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
+        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        // Only exposed faces are drawn, so both sides of each may be: no winding to get wrong.
+        RenderSystem.disableCull();
+        try {
+            buffer.bind();
+            buffer.drawWithShader(modelView, projection, shader);
+            VertexBuffer.unbind();
+        } finally {
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            RenderSystem.disableBlend();
+        }
+        return true;
+    }
+
+    /** @return the extent the drawn mesh was built from, null before the first */
+    BlockRegion extent() {
+        return bufferExtent;
+    }
+
+    /** @return the level of detail drawn, -1 before the first or when the hull is over every cap */
+    int lod() {
+        return lod;
+    }
+
+    /** @return whether the hull is too large for Physical mode at any level of detail */
+    boolean tooLarge() {
+        return tooLarge;
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        if (meshing != null) {
+            meshing.cancel(false);
+            meshing = null;
+        }
+        if (builderOwner == this) {
+            BUILDER.discard();
+            builderOwner = null;
+        }
+        if (buffer != null) {
+            buffer.close();
+            buffer = null;
+        }
+        bytes = 0;
+        grid = null;
+        pending = null;
+    }
+}

@@ -49,6 +49,11 @@ public final class TransporterHologramCache {
         pinned = Set.of();
     }
 
+    /** Releases every Physical mesh (ADR-0152 Amendment 7): a disconnect or a level change. */
+    public static void releasePhysical() {
+        PhysicalHologram.release();
+    }
+
     /** @return how many models are kept */
     public static int kept() {
         return KEPT.size();

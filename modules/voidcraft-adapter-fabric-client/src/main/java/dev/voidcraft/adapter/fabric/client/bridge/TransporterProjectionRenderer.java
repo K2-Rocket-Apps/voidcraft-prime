@@ -132,6 +132,9 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
 
     private static void draw(ClientLevel level, long ship, Matrix4f consolePose, Matrix4f projection,
             HoloOrbitCamera camera, TransporterHoloMode mode) {
+        if (mode == TransporterHoloMode.PHYSICAL && drawPhysical(level, ship, consolePose, projection, camera)) {
+            return;
+        }
         ShipHologram hologram = TransporterHologramCache.of(ship);
         hologram.update(level);
         Optional<HologramBuffers> mesh = hologram.mesh();
@@ -190,6 +193,31 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
                 shader.MODEL_VIEW_MATRIX.set(IDENTITY);
             }
         }
+    }
+
+    /** Physical mode over the console: her blocks' own textures, a solid miniature (ADR-0152 Amendment 7). */
+    private static boolean drawPhysical(ClientLevel level, long ship, Matrix4f consolePose, Matrix4f projection,
+            HoloOrbitCamera camera) {
+        PhysicalHologram physical = PhysicalHologram.of(ship);
+        physical.update(level);
+        BlockRegion extent = physical.extent();
+        if (extent == null) {
+            return false;
+        }
+        double sizeX = extent.max().x() - extent.min().x() + 1.0;
+        double sizeY = extent.max().y() - extent.min().y() + 1.0;
+        double sizeZ = extent.max().z() - extent.min().z() + 1.0;
+        double zoom = Math.max(0.6, Math.min(1.6, camera.zoom()));
+        float scale = (float) (SIZE_METRES * zoom / Math.max(sizeX, Math.max(sizeY, sizeZ)));
+        Matrix4f modelView = new Matrix4f(consolePose)
+                .translate(0.5f, (float) (LIFT + sizeY * scale / 2.0), 0.5f)
+                .rotateY((float) camera.yaw())
+                .rotateX((float) (camera.pitch() * 0.5))
+                .scale(scale)
+                .translate((float) (-sizeX / 2.0), (float) (-sizeY / 2.0), (float) (-sizeZ / 2.0));
+        boolean drawn = physical.draw(modelView, projection, 0.92f);
+        RenderSystem.enableCull();
+        return drawn;
     }
 
     private record Pending(BlockPos pos, Matrix4f pose, double distanceSquared) {

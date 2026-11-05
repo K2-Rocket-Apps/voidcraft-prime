@@ -150,6 +150,23 @@ final class ShipSchematicView implements AutoCloseable {
     private final HologramRenderer renderer = new HologramRenderer();
     private ShipHologram hologram;
     private final java.util.function.LongFunction<ShipHologram> holograms;
+    private HullOverride hullOverride;
+
+    /** Draws the hull in place of the schematic mesh: the transporter's Physical mode (ADR-0152 Amendment 7). */
+    @FunctionalInterface
+    interface HullOverride {
+        /**
+         * @param level the client level
+         * @param camera the frame's camera
+         * @return whether it drew the hull; false falls back to the schematic mesh
+         */
+        boolean draw(ClientLevel level, HoloCamera camera);
+    }
+
+    /** @param override what draws the hull instead of the schematic mesh, or null for the mesh */
+    void hullOverride(HullOverride override) {
+        this.hullOverride = override;
+    }
 
     /** The Master Systems Display's view: its one kept ship ({@link ShipHologram#of}). */
     ShipSchematicView() {
@@ -299,8 +316,10 @@ final class ShipSchematicView implements AutoCloseable {
             renderer.begin(viewport);
             try {
                 int height = extent.max().y() - extent.min().y() + 1;
-                hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
-                        scene.accessibility(), scene.seconds(), height, cut));
+                if (hullOverride == null || !hullOverride.draw(level, camera)) {
+                    hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
+                            scene.accessibility(), scene.seconds(), height, cut));
+                }
                 BufferBuilder fields = HoloDraw.beginDepth();
                 drawProjector(frame, fields);
                 drawRing(frame, fields);
