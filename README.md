@@ -9,9 +9,12 @@ armour, removes hull blocks, opens a compartment to vacuum, severs a conduit, de
 thruster, changes the ship's real force and torque envelope, raises local alarms, and gives Damage Control a
 physical repair task. The bridge reports those real failures to the crew.
 
-> **Current status (snapshot of `develop`, 2026-10-20).** Phases 0–11 are complete in the live server tick, and
-> Phase 12 is composed and populated: `voidcraft:space` is a zero-gravity dimension with a per-player sky,
-> data-driven content, and hulls that fly under the Helm. Ships fly, power runs, shields absorb and collapse,
+> **Current status (snapshot of `develop`, 2026-11-05).** **Phases 0–12 are complete** in the
+> canonical [`VISION.md`](VISION.md) roadmap. Both Phase 12 issues ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37)
+> and [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38)) are checked complete: `voidcraft:space`
+> is a live zero-gravity dimension with a per-player sky, a celestial registry, data-driven content,
+> and hulls that fly under the Helm. Cross-sector ship relocation remains unsupported by the
+> qualified Valkyrien Skies adapter. Ships fly, power runs, shields absorb and collapse,
 > weapons fire and destroy blocks, airlocks cycle, sensors find contacts, and one real client can fight a whole
 > two-ship engagement. Crew sit in command chairs or fly the single-seat Halcyon, and an operator can run a
 > two-side match with `/vcmatch`. Every ship has her own computer, Lumen, which carries out her crew's orders through
@@ -71,7 +74,7 @@ Snapshot counts as of 2026-11-05, except the commit count (2026-11-04). They dri
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, seats, boarding, role kits, results | Implemented as the production match runtime. Each participant is put at their own console with their seat's kit and given everything back after (#316); NPC crew in unheld seats (#336) and the M1 exit gate (#320, a multi-client live match) are still open | ADR-0120 (accepted), ADR-0122 to ADR-0125, ADR-0142 (Lumen off in a match), ADR-0143; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh`, `scripts/match-block-guard-smoke.sh`, `scripts/match-crew-smoke.py` |
-| Space dimension, sector lattice, celestial registry, space content, vessels | **Live.** `voidcraft:space` is composed into the server as a zero-gravity dimension with a per-player sky. Content is realized when a player comes near, and vessels are built from templates. A hull cannot change sector yet, because the Valkyrien Skies `ShipRelocationPort` is `unsupported()` | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
+| Space dimension, sector lattice, celestial registry, space content, vessels | **Phase 12 complete** ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38); both checked in `VISION.md`). `voidcraft:space` is live with zero gravity and a per-player sky. Content is realized near players and vessels are built from templates. **Cross-sector ship relocation is still unsupported** (`ShipRelocationPort.unsupported()`); completing Phase 12 does not mean warp or playable planetary surfaces exist | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
 | Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
 
