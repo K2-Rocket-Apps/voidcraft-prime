@@ -246,7 +246,44 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
-                involuntaryOf(handle.orElseThrow(), parts, tick));
+                involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship));
+    }
+
+    /** The ship's transport inhibitors (plan section 5.8): their class, mode, whether each works and its rooms. */
+    private List<TransporterConsoleView.InhibitorRow> inhibitorsOf(ShipKey ship) {
+        dev.voidcraft.domain.transporter.InhibitorFields fields = operations.installations().inhibitors();
+        List<TransporterConsoleView.InhibitorRow> rows = new ArrayList<>();
+        for (ComponentRecord inhibitor : operations.installations().inhibitorsOf(ship)) {
+            if (rows.size() == TransporterConsoleView.MAX_INHIBITORS) {
+                break;
+            }
+            rows.add(new TransporterConsoleView.InhibitorRow(inhibitor.key().value(), inhibitor.grade(),
+                    dev.voidcraft.domain.transporter.InhibitorFields.modeOf(inhibitor),
+                    fields.working(ship, inhibitor), fields.roomsOf(ship, inhibitor.key()).size()));
+        }
+        return rows;
+    }
+
+    @Override
+    public Optional<TransporterConsoles.Press> inhibitor(ShipKey ship, int row,
+            dev.voidcraft.model.station.StationCommandKind kind) {
+        List<ComponentRecord> inhibitors = operations.installations().inhibitorsOf(ship);
+        if (row < 0 || row >= Math.min(inhibitors.size(), TransporterConsoleView.MAX_INHIBITORS)) {
+            return Optional.empty();
+        }
+        ComponentRecord inhibitor = inhibitors.get(row);
+        return Optional.of(new TransporterConsoles.Press(kind, new CommandPayload.TransporterInhibitorPayload(
+                inhibitor.key().value(), nextMode(dev.voidcraft.domain.transporter.InhibitorFields.modeOf(inhibitor)))));
+    }
+
+    /**
+     * @param mode an inhibitor's mode
+     * @return the mode its key steps to: OFF, HOSTILE ONLY, LOCKDOWN and round again
+     */
+    public static dev.voidcraft.model.transporter.InhibitorMode nextMode(
+            dev.voidcraft.model.transporter.InhibitorMode mode) {
+        dev.voidcraft.model.transporter.InhibitorMode[] modes = dev.voidcraft.model.transporter.InhibitorMode.values();
+        return modes[(mode.ordinal() + 1) % modes.length];
     }
 
     /** The involuntary panel (ADR-0156 D5): whether the rules allow it now, the authorization, the brig, immunity. */
@@ -323,47 +360,105 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (registry == null) {
             return List.of();
         }
-        ShipResult<ShipFrame> frame = projection.state().frameOf(ship);
-        double reach = dev.voidcraft.model.transporter.LockQualityMath.effectiveRange(
-                installation.tuning().rangeMetres(), installation.hasBuffer());
-        dev.voidcraft.domain.transporter.TransportRecallService service = recalls;
         List<TransporterConsoleView.CrewSignal> rows = new ArrayList<>();
         for (dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing pairing : registry.crewOf(ship.ship())) {
             if (rows.size() >= TransporterConsoleView.MAX_CREW || !pairing.active()) {
                 continue;
             }
-            Optional<TransportPassengerPort.Presence> where = passengers.locate(pairing.holder());
-            String name = where.isEmpty() ? "" : projection.names().apply(pairing.holder()).orElse("");
-            if (name.length() > TransporterConsoleView.MAX_NAME_CHARS) {
-                name = name.substring(0, TransporterConsoleView.MAX_NAME_CHARS);
-            }
-            int range = -1;
-            Optional<dev.voidcraft.model.transporter.TransportFaultCode> verdict = Optional.empty();
-            if (where.isEmpty()) {
-                verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.ACTOR_DISCONNECTED);
-            } else if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(where.get().dimension())) {
-                verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.TARGET_NOT_READY);
-            } else {
-                var anchor = frame.orElseThrow().worldAnchor();
-                double dx = where.get().feet().x() - anchor.x();
-                double dy = where.get().feet().y() - anchor.y();
-                double dz = where.get().feet().z() - anchor.z();
-                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                range = (int) Math.min(Integer.MAX_VALUE, Math.round(distance));
-                if (where.get().aboard().filter(ship.ship()::equals).isPresent()) {
-                    verdict = Optional.empty();
-                } else if (distance > reach) {
-                    verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.OUT_OF_RANGE);
-                } else {
-                    verdict = pathVerdict(ship, where.get(), anchor, tick);
-                }
-            }
-            boolean emergency = service != null && where.isPresent() && service.inEmergency(pairing.holder(), tick);
-            rows.add(new TransporterConsoleView.CrewSignal(pairing.id(), name.isEmpty() ? "CREW " + pairing.id()
-                    : name, where.isPresent(), range, pairing.standingConsent(), pairing.emergencyConsent(),
-                    emergency, verdict));
+            rows.add(signalOf(ship, installation, pairing, tick));
         }
         return rows;
+    }
+
+    /**
+     * What a communicator's overlay shows its holder (plan section 9.4): range to the home ship, her free pads on her
+     * first installation, why a recall would be refused now, the consents and whether a recall is under way.
+     *
+     * @param communicator the communicator's id
+     * @param charges recalls left in its cell
+     * @param tick the server tick now
+     * @return the status, empty when it is not an active pairing
+     */
+    public Optional<dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.Status> communicatorStatus(
+            long communicator, int charges, long tick) {
+        dev.voidcraft.domain.transporter.CommunicatorRegistry registry = crew.get();
+        if (registry == null) {
+            return Optional.empty();
+        }
+        Optional<dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing> found = registry.find(communicator)
+                .filter(dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing::active);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        var pairing = found.get();
+        ShipResult<ShipHandle> home = directory.resolve(pairing.home());
+        List<TransporterSystem.InstallationView> installations = home.isAvailable()
+                ? operations.installations().installationsOf(pairing.home()) : List.of();
+        if (!home.isAvailable() || installations.isEmpty()) {
+            return Optional.of(new dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.Status(
+                    pairing.home().value(), -1, 0, Optional.of(pairing.orphaned()
+                            ? dev.voidcraft.model.transporter.TransportFaultCode.TARGET_DESTROYED
+                            : dev.voidcraft.model.transporter.TransportFaultCode.CORE_OFFLINE),
+                    pairing.standingConsent(), pairing.emergencyConsent(), charges, false));
+        }
+        TransporterInstallations.Installation installation = installations.get(0).installation();
+        TransporterConsoleView.CrewSignal row = signalOf(home.orElseThrow(), installation, pairing, tick);
+        int free = 0;
+        for (ComponentRecord pad : installation.padsInService()) {
+            if (passengers.standingOn(home.orElseThrow(), pad.placement().cell()).isEmpty()) {
+                free++;
+            }
+        }
+        Optional<dev.voidcraft.model.transporter.TransportFaultCode> verdict = row.verdict();
+        if (verdict.isEmpty() && free == 0) {
+            verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.NO_PAD_FREE);
+        }
+        if (verdict.isEmpty() && charges <= 0) {
+            verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.COMMUNICATOR_DEPLETED);
+        }
+        return Optional.of(new dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.Status(
+                pairing.home().value(), row.rangeMetres(), free, verdict, pairing.standingConsent(),
+                pairing.emergencyConsent(), charges, operations.recalling(pairing.home(), pairing.holder())));
+    }
+
+    /** One crew member's row: their name, range, consents, emergency and why a beam-up would be refused now. */
+    private TransporterConsoleView.CrewSignal signalOf(ShipHandle ship,
+            TransporterInstallations.Installation installation,
+            dev.voidcraft.domain.transporter.CommunicatorRegistry.Pairing pairing, long tick) {
+        ShipResult<ShipFrame> frame = projection.state().frameOf(ship);
+        double reach = dev.voidcraft.model.transporter.LockQualityMath.effectiveRange(
+                installation.tuning().rangeMetres(), installation.hasBuffer());
+        dev.voidcraft.domain.transporter.TransportRecallService service = recalls;
+        Optional<TransportPassengerPort.Presence> where = passengers.locate(pairing.holder());
+        String name = where.isEmpty() ? "" : projection.names().apply(pairing.holder()).orElse("");
+        if (name.length() > TransporterConsoleView.MAX_NAME_CHARS) {
+            name = name.substring(0, TransporterConsoleView.MAX_NAME_CHARS);
+        }
+        int range = -1;
+        Optional<dev.voidcraft.model.transporter.TransportFaultCode> verdict = Optional.empty();
+        if (where.isEmpty()) {
+            verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.ACTOR_DISCONNECTED);
+        } else if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(where.get().dimension())) {
+            verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.TARGET_NOT_READY);
+        } else {
+            var anchor = frame.orElseThrow().worldAnchor();
+            double dx = where.get().feet().x() - anchor.x();
+            double dy = where.get().feet().y() - anchor.y();
+            double dz = where.get().feet().z() - anchor.z();
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            range = (int) Math.min(Integer.MAX_VALUE, Math.round(distance));
+            if (where.get().aboard().filter(ship.ship()::equals).isPresent()) {
+                verdict = Optional.empty();
+            } else if (distance > reach) {
+                verdict = Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.OUT_OF_RANGE);
+            } else {
+                verdict = pathVerdict(ship, where.get(), anchor, tick);
+            }
+        }
+        boolean emergency = service != null && where.isPresent() && service.inEmergency(pairing.holder(), tick);
+        return new TransporterConsoleView.CrewSignal(pairing.id(), name.isEmpty() ? "CREW " + pairing.id()
+                : name, where.isPresent(), range, pairing.standingConsent(), pairing.emergencyConsent(),
+                emergency, verdict);
     }
 
     /** Whether a raised shield region lies between a crew member and the ship (the recall's own path rule). */
@@ -506,8 +601,14 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (button >= TransporterConsoles.BUTTON_MARKER_BASE && button <= TransporterConsoles.BUTTON_MARKER_LAST) {
             return chooseMarker(ship, parts, operation, button - TransporterConsoles.BUTTON_MARKER_BASE);
         }
-        if (button >= TransporterConsoles.BUTTON_CREW_BEAM_BASE && button < TransporterConsoles.BUTTON_TRACK_BASE) {
+        if (button >= TransporterConsoles.BUTTON_CREW_BEAM_BASE && button < TransporterConsoles.BUTTON_TRACK_BASE
+                || button >= TransporterConsoles.BUTTON_CREW_REVOKE_BASE
+                && button < TransporterConsoles.BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW) {
             return crewKey(ship, button);
+        }
+        if (button >= TransporterConsoles.BUTTON_INHIBITOR_BASE && button <= TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+            return inhibitor(ship, button - TransporterConsoles.BUTTON_INHIBITOR_BASE,
+                    StationCommandKinds.TRANSPORTER_SET_INHIBITOR);
         }
         if (button >= TransporterConsoles.BUTTON_TRACK_BASE && button <= TransporterConsoles.BUTTON_TRACK_LAST) {
             return trackKey(ship, parts.core().key(), button - TransporterConsoles.BUTTON_TRACK_BASE);
@@ -610,9 +711,11 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
 
     /** A CREW SIGNALS row's BEAM UP or EMERGENCY EXTRACT: the recall command for that communicator. */
     private Optional<TransporterConsoles.Press> crewKey(ShipKey ship, int button) {
-        boolean emergency = button >= TransporterConsoles.BUTTON_CREW_EXTRACT_BASE;
-        int row = button - (emergency ? TransporterConsoles.BUTTON_CREW_EXTRACT_BASE
-                : TransporterConsoles.BUTTON_CREW_BEAM_BASE);
+        boolean revoke = button >= TransporterConsoles.BUTTON_CREW_REVOKE_BASE
+                && button < TransporterConsoles.BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
+        boolean emergency = !revoke && button >= TransporterConsoles.BUTTON_CREW_EXTRACT_BASE;
+        int row = button - (revoke ? TransporterConsoles.BUTTON_CREW_REVOKE_BASE
+                : emergency ? TransporterConsoles.BUTTON_CREW_EXTRACT_BASE : TransporterConsoles.BUTTON_CREW_BEAM_BASE);
         dev.voidcraft.domain.transporter.CommunicatorRegistry registry = crew.get();
         if (registry == null) {
             return Optional.empty();
@@ -623,7 +726,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (row < 0 || row >= active.size()) {
             return Optional.empty();
         }
-        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_RECALL_CREW,
+        return Optional.of(new TransporterConsoles.Press(revoke ? StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR
+                : StationCommandKinds.TRANSPORTER_RECALL_CREW,
                 new CommandPayload.TransporterRecallPayload(active.get(row).id(), emergency)));
     }
 

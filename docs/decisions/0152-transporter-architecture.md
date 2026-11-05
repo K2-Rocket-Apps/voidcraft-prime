@@ -562,7 +562,7 @@ level-4 pattern lock. Its decisions are implemented as approved; what is chosen 
   ship's deck or a place in open space.
 - **The warning.** The target's client is sent only the countdown on `voidcraft:transporter_warning` and draws "TRANSPORTER
   LOCK — YOU ARE BEING BEAMED" with it (`TransporterWarningHud`); the new synthesized `involuntary_warning` cue is
-  played at them once a second for them and everyone within 16 m (`InvoluntaryWarningsServer`); their ship's crew get
+  played at them once a second for them and everyone within 8 m (`InvoluntaryWarningsServer`; the cue's `attenuation_distance` is 8, plan section 15.1); their ship's crew get
   the new `HOSTILE_TRANSPORTER_LOCK` alert (CRITICAL, announced, naming no one); the shimmer on them is the cycle's own.
   **Chosen here:** the alert is raised on the target's ship whenever the warning begins, as her crew know her own
   interior (plan 11.5's rule for her own ship).
@@ -583,3 +583,63 @@ level-4 pattern lock. Its decisions are implemented as approved; what is chosen 
   `TransporterInvoluntaryIntegrationTest` (off by default and its gates, a whole brig run with the 64-tick warning and the
   cage, power loss, a raised region, a scrambler and jamming each aborting before the commit, a disconnect keeping the
   immunity, open space suited and refused unsuited, the rate) and `TransportTimingProfileTest`'s 47/48/64.
+
+## Amendment 15 (2026-11-05, phases T9 to T11, [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579) to [#581](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/581))
+
+What Amendments 8 and 9 left out of T9 to T11, and two defects found on the way. Decisions are implemented as
+approved; what is chosen here within them is named.
+
+- **Inhibitors as plan section 5.8 specifies.** Amendment 9's inhibitor covered an 8 m sphere and drew 25 W in one
+  class; the plan's is compartment-scoped. It is now LIGHT, STANDARD and CAPITAL (`transporter_inhibitor_light`,
+  `transporter_inhibitor`, `transporter_inhibitor_capital`), wall-mounted with a horizontal facing, modelled in
+  `scripts/transporter_design.py` (a lit grille and three field coils) with the condition looks. `InhibitorFields`
+  protects the room its front looks into (else the first room beside it) and every room within 0, 1 or 2 connections of
+  the published topology; a point in no compartment is covered by nothing. It draws 60, 150 or 400 W while not OFF.
+  The one predicate (`TransporterSystem.inhibited(ship, at, friendly)`) decides markers, ENERGIZE, the commit, a recall's
+  source and destination, an abduction's source and track loss. **Modes** (`InhibitorMode`, persisted as the component's
+  `InhibitorExtension`, an inhibitor with none is HOSTILE_ONLY): `transporter.set_inhibitor`, `defense.set_inhibitor`
+  and `damage_control.set_inhibitor` (`TransporterInhibitorPayload`, `InhibitorModeHandler`), asked in P3 and written in
+  P8. LOCKDOWN refuses the ship's own transports too, a source pad's room included. An inhibitor that was working and
+  stops (not OFF) raises `TRANSPORT_INHIBITOR_OFFLINE` (WARNING, naming it). Consoles: the Transporter console's
+  INHIBITORS tab (`transporter_view` version 4 carries the rows), the Defense console's strip (`HullFieldReport` gains
+  the rows; hull-field wire version 2) and Damage Control's strip, the defense report being sent to its seat too, each
+  key stepping OFF, HOSTILE ONLY, LOCKDOWN. **Chosen here:** a console's keys are its page's own ids except the main
+  viewer's 110 to 121, read on every console first, so the inhibitor rows are 88 to 95 and CREW SIGNALS' REVOKE 96 to
+  103. `/voidcraftdev transporter <ship> inhibitor <n> <mode>`; `inspect transporter` lists each inhibitor.
+- **The intruder alert names where** (plan section 11.5): `INTRUDER_ALERT` now carries the arrival cell when a working
+  inhibitor in that room or a working sensor array of hers saw it (**chosen here:** "own sensor arrays with a DEEP
+  self-scan" is any in-service sensor array), else `UNAUTHORIZED_TRANSPORT_SIGNATURE` (WARNING, announced, no place).
+- **Where a boarder may never land** (plan section 11.2): `TransportBoarding.forbidden`. A room holding a reactor core
+  (every generator node is one, ADR-0017 D1) is `NO_TRANSPORT_ROOM` while `boarding.no_transport_reactor_rooms` (new
+  rules key, default true, D-12) holds; during a LIVE match a landing within 2 cells of one of her stations, where a
+  match puts her crew back aboard when they respawn, is `PROTECTED_SPAWN`. Such a marker is RED `FORBIDDEN`. Seats and
+  console cells were already refused as obstructed.
+- **The communicator** (plan sections 5.10 and 9): its cell is its durability, 20 recalls; a holder's recall or distress
+  call spends one, an empty cell refuses `COMMUNICATOR_DEPLETED`. An operator's beam-up or extraction locks on its
+  signal, so the holder must carry it charged (`CommunicatorCells`, read from the server's inventory;
+  `COMMUNICATOR_NOT_CARRIED`). It recharges in an armory rack (a recall a second while the rack is served) or at once
+  with a sneak right-click on a Transporter console bound to a powered installation. Using it opens the **overlay**
+  (`CommunicatorScreen`): the home ship, the status line the CREW SIGNALS row is computed from, the cell, RECALL,
+  DISTRESS, CANCEL, the standing and emergency consents, UNPAIR, each a `/transporter communicator` request; the status
+  travels the new `voidcraft:communicator_status` channel to the holder only. A recall key (unbound by default) recalls
+  without the overlay. **Revocation:** CREW SIGNALS' REVOKE (`transporter.revoke_communicator`), the holder's UNPAIR,
+  and once a second every pairing whose holder is no longer the home ship's crew (a match side left, a claim lost).
+  A breached or burning room is now read as an emergency (the room the server counts the holder in, by the published
+  topology and the hazard view). A recipe (`communicator.json`).
+- **The EMERGENCY profile** (plan section 4.5, D-14): `TransportTimingProfile.EMERGENCY`, the same 60 ticks; an
+  emergency extraction now passes `emergency` to the sequence, so it may energize on an UNSTABLE lock, and so reaches the
+  core's nominal range rather than the stable lock's.
+- **Defect fixed:** a recall's range factor was taken against the stable lock's effective range instead of the core's
+  nominal range (plan section 10.5's `1 - 0.5 (d/R)²`), which halved a recall's usable reach.
+- **Cues:** `emergency_recall` (to its holder and those aboard their home ship), `intruder_alert` (to those aboard the
+  boarded ship) and `inhibitor_blocked` (to the operator, from the console view's refusal), synthesized by
+  `scripts/render-transporter-sounds.py`. **Defect fixed:** the `involuntary_warning` cue reached 16 m; the plan's 8 m is
+  now its `attenuation_distance`.
+- **Moved, not dropped:** the transport beacon (plan section 5.9) goes with T15's world destinations, since an off-ship
+  beacon is one. **Not yet, and not claimed:** the inhibitor's wall ripple (with T5/T7's visuals), the rules file's
+  `window_auto_approve` and per-mode rate limits, live smokes and real-client captures of all of this, and the owner's
+  listening of the three cues. The in-process proof is `InhibitorFieldsTest`, `TransportIntruderAlertsTest`,
+  `TransporterRecallIntegrationTest`'s four new cases (the signal, revoke and unpair and consent and cancel, leaving the
+  crew, an emergency on an unstable lock), `TransporterShipToShipIntegrationTest`'s inhibitor case over rooms,
+  `RulesTransportBoardingTest`, `TransporterRulesTest`, `TransportConsoleCuesTest`, `TransporterConsoleViewTest`,
+  `HullFieldWireTest` and `TransporterButtonWireTest`.

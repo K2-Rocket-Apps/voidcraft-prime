@@ -398,6 +398,27 @@ public final class StationCommandKinds {
     public static final StationCommandKind COMMAND_AUTHORIZE_INVOLUNTARY = new StationCommandKind(
             "voidcraft", "command.authorize_involuntary", CommandDomain.COMMAND, CommandDisposition.ACTION);
 
+    /**
+     * Sets a transport inhibitor's mode from the Transporter console (plan section 5.8): the inhibitor's desired state.
+     */
+    public static final StationCommandKind TRANSPORTER_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "transporter.set_inhibitor", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Revokes one of the ship's crew's communicators from the Transporter console (plan section 9.1): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REVOKE_COMMUNICATOR = new StationCommandKind(
+            "voidcraft", "transporter.revoke_communicator", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Sets a transport inhibitor's mode from the Defense console (plan section 5.8). */
+    public static final StationCommandKind DEFENSE_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "defense.set_inhibitor", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /** Sets a transport inhibitor's mode from Damage Control (plan section 5.8). */
+    public static final StationCommandKind DAMAGE_CONTROL_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "damage_control.set_inhibitor", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.DESIRED_STATE);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -487,6 +508,10 @@ public final class StationCommandKinds {
                 TRANSPORTER_PATTERN_LOCK,
                 TRANSPORTER_INVOLUNTARY_ENERGIZE,
                 TRANSPORTER_RELEASE_BRIG,
-                COMMAND_AUTHORIZE_INVOLUNTARY);
+                COMMAND_AUTHORIZE_INVOLUNTARY,
+                TRANSPORTER_SET_INHIBITOR,
+                DEFENSE_SET_INHIBITOR,
+                DAMAGE_CONTROL_SET_INHIBITOR,
+                TRANSPORTER_REVOKE_COMMUNICATOR);
     }
 }

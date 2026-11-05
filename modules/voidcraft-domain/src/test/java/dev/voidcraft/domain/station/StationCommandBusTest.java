@@ -153,6 +153,10 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE));
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RELEASE_BRIG));
         bus.register(new RecordingHandler(StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.DEFENSE_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
         // Issue #283's Helm throttle and NAVIGATION kinds; the pipeline tests here submit none.
@@ -452,6 +456,10 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RELEASE_BRIG));
             narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.DEFENSE_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_THROTTLE));

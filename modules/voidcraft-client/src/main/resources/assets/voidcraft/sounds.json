@@ -340,7 +340,34 @@
     "sounds": [
       {
         "name": "voidcraft:combat/transporter_involuntary_warning",
+        "attenuation_distance": 8
+      }
+    ]
+  },
+  "combat.transporter_emergency_recall": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_emergency_recall",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_emergency_recall",
         "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_intruder_alert": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_intruder_alert",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_intruder_alert",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_inhibitor_blocked": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_inhibitor_blocked",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_inhibitor_blocked",
+        "attenuation_distance": 8
       }
     ]
   }

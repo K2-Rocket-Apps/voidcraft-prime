@@ -32,7 +32,9 @@ public enum LandingMarkerReason {
     /** The installation cannot beam now: offline, cooling, busy. */
     UNAVAILABLE,
     /** A transporter inhibitor covers it (ADR-0152 Amendment 9). */
-    INHIBITED;
+    INHIBITED,
+    /** A room the rules mark {@code no_transport}, or a protected spawn (plan section 11.2): never a boarder's. */
+    FORBIDDEN;
 
     /** @return the translation key of its words */
     public String translationKey() {

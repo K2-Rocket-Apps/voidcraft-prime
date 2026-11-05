@@ -23,6 +23,12 @@ public record TransportTimingProfile(int energyFieldStart, int dematerializeStar
     public static final TransportTimingProfile STANDARD = new TransportTimingProfile(6, 16, 28, 32, 40, 50, 60);
 
     /**
+     * An emergency extraction's profile (plan section 4.5): the same 60 ticks as {@link #STANDARD}, never shorter. What
+     * makes it an emergency is not its timing but that it may energize on an unstable lock (D-14), at a power premium.
+     */
+    public static final TransportTimingProfile EMERGENCY = new TransportTimingProfile(6, 16, 28, 32, 40, 50, 60);
+
+    /**
      * The least warning an involuntary transport gives before its commit, ticks (plan section 11.4, ADR-0156 D4): fixed
      * in code, so neither a rules file nor a tuning can bring it lower.
      */

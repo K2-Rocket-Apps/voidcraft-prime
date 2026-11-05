@@ -48,16 +48,15 @@ public final class TransporterTypes {
     /** The standard buffer's block; the capital buffer is its graded variant. */
     public static final BlockTypeId BUFFER_BLOCK = new BlockTypeId("voidcraft", "pattern_buffer");
 
-    /** A transporter inhibitor (ADR-0152 Amendment 9): blocks hostile beams within its radius while powered. */
+    /**
+     * A transport inhibitor (plan section 5.8, ADR-0152 Amendments 9 and 15): while served and not OFF, it refuses
+     * transports into and out of the rooms it covers.
+     */
     public static final ComponentTypeId INHIBITOR = new ComponentTypeId("voidcraft", "transporter/inhibitor");
     /** What an inhibitor does. */
     public static final CapabilityId INHIBITION = new CapabilityId("voidcraft", "transporter/inhibition");
     /** The inhibitor's block. */
     public static final BlockTypeId INHIBITOR_BLOCK = new BlockTypeId("voidcraft", "transporter_inhibitor");
-    /** What an inhibitor draws while it works, watts (PROPOSED). */
-    public static final int INHIBITOR_WATTS = 25;
-    /** How far from its block an inhibitor reaches, metres (PROPOSED). */
-    public static final double INHIBITOR_RADIUS = 8.0;
 
     /**
      * A brig receiver (plan section 5.12): the only landing of an involuntary transport aboard a ship. It binds to the
@@ -87,6 +86,13 @@ public final class TransporterTypes {
     public static final BlockTypeId CORE_CAPITAL_BLOCK = GradedBlocks.variant(CORE_BLOCK, ComponentGrade.CAPITAL);
     /** The capital buffer's block. */
     public static final BlockTypeId BUFFER_CAPITAL_BLOCK = GradedBlocks.variant(BUFFER_BLOCK, ComponentGrade.CAPITAL);
+    /** The inhibitor's three classes (plan section 5.8). */
+    public static final Set<ComponentGrade> INHIBITOR_GRADES = ComponentGrade.all();
+    /** The LIGHT inhibitor's block. */
+    public static final BlockTypeId INHIBITOR_LIGHT_BLOCK = GradedBlocks.variant(INHIBITOR_BLOCK, ComponentGrade.LIGHT);
+    /** The CAPITAL inhibitor's block. */
+    public static final BlockTypeId INHIBITOR_CAPITAL_BLOCK =
+            GradedBlocks.variant(INHIBITOR_BLOCK, ComponentGrade.CAPITAL);
 
     private TransporterTypes() {
     }
@@ -106,8 +112,8 @@ public final class TransporterTypes {
                 .withSupportedGrades(OPTIC_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(PATTERN_BUFFER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(BUFFER_GRADES));
-        catalog.register(ComponentTypeDescriptor.withoutExtension(INHIBITOR, Set.of(POWERED, INHIBITION))
-                .withSupportedGrades(OPTIC_GRADES));
+        catalog.register(new ComponentTypeDescriptor(INHIBITOR, Set.of(POWERED, INHIBITION), false,
+                Optional.of(new InhibitorExtensionCodec())).withSupportedGrades(INHIBITOR_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(BRIG_RECEIVER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(OPTIC_GRADES));
     }
@@ -119,6 +125,35 @@ public final class TransporterTypes {
     public static boolean isPoweredType(ComponentTypeId type) {
         return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type)
                 || BRIG_RECEIVER.equals(type);
+    }
+
+    /**
+     * What an inhibitor draws while it is on (plan section 5.8, PROPOSED): 60, 150 or 400 W by class.
+     *
+     * @param grade its class
+     * @return its watts
+     */
+    public static int inhibitorWatts(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 60;
+            case STANDARD -> 150;
+            case CAPITAL -> 400;
+        };
+    }
+
+    /**
+     * How far beyond its own room an inhibitor reaches, in rooms by the topology's connections (plan section 5.8,
+     * PROPOSED): none, one or two by class.
+     *
+     * @param grade its class
+     * @return its reach in rooms
+     */
+    public static int inhibitorReach(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 0;
+            case STANDARD -> 1;
+            case CAPITAL -> 2;
+        };
     }
 
     /**

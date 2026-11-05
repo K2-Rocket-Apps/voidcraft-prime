@@ -93,8 +93,12 @@ public final class HullFieldNetworking {
     private static void publishViews(MinecraftServer server) {
         long tick = server.getTickCount();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            // The Defense console's report; Damage Control is sent it too, for the transport inhibitors it may set
+            // (plan section 5.8).
             Optional<BridgeStationBlockEntity> console = player.containerMenu instanceof DefenseConsoleMenu menu
-                    ? menu.console() : Optional.empty();
+                    ? menu.console()
+                    : player.containerMenu instanceof dev.voidcraft.adapter.fabric.bridge.DamageControlConsoleMenu menu
+                            ? menu.console() : Optional.empty();
             if (console.isEmpty()) {
                 SENT.remove(player.getUUID());
                 continue;

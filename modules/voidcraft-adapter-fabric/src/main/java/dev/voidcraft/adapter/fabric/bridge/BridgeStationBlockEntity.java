@@ -1318,6 +1318,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
+        } else if (page.equals(StationRoles.DAMAGE_CONTROL)
+                && buttonId >= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
+                && buttonId <= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+            // Plan section 5.8: Damage Control's one command, a transport inhibitor's mode.
+            int row = buttonId - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE;
+            acknowledgement = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .flatMap(source -> source.inhibitor(handle.get().ship(), row,
+                            StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR))
+                    .map(press -> gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                            press.kind(), handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
+                            press.payload()), now));
         } else if (page.equals(StationRoles.CAPTAIN) && buttonId == BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY) {
             // ADR-0156 D5: the Captain's one command, the authorization an involuntary transport needs. The pipeline
             // proves the COMMAND domain, so only a seat holding the Captain's role may give it.
@@ -1330,10 +1341,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         "message.voidcraft.console.involuntary_authorized"), true);
             }
         } else {
-            // Damage Control is a read-only console: its whole detail travels the voidcraft:bridge_readout channel,
-            // and its repair/hazard surface is a physical tool interaction, not a station command (see
-            // RepairInteractionBridge and DamageControlStationProjector's own javadoc). The Captain's console's only
-            // command is the authorization above. No new command is invented here.
+            // Damage Control's detail travels the voidcraft:bridge_readout channel, and its repair/hazard surface is a
+            // physical tool interaction, not a station command (see RepairInteractionBridge and
+            // DamageControlStationProjector's own javadoc); its only command is the inhibitor mode above. The Captain's
+            // console's only command is the authorization above. No new command is invented here.
             acknowledgement = Optional.empty();
         }
         // The pipeline's own answer, said out loud. Discarding it is what made a Forward press
@@ -2132,6 +2143,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** ADR-0148: one Defense Console key, as the station command it is. */
     private Optional<CommandAcknowledgement> handleDefenseButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        if (buttonId >= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
+                && buttonId <= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+            // Plan section 5.8: the Defense console steps a transport inhibitor's mode, as the Transporter console does.
+            Optional<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Press> press =
+                    dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source().flatMap(source ->
+                            source.inhibitor(handle.ship(), buttonId
+                                    - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE,
+                                    StationCommandKinds.DEFENSE_SET_INHIBITOR));
+            return press.map(chosen -> gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    chosen.kind(), handle, host.station().orElseThrow(), CommandTarget.NONE, chosen.payload()), now));
+        }
         dev.voidcraft.model.station.StationCommandKind kind;
         CommandPayload payload;
         if (buttonId == BUTTON_DEFENSE_POLARIZE_OFF || buttonId == BUTTON_DEFENSE_POLARIZE_ON) {

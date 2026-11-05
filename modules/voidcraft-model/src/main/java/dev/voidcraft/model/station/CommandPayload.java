@@ -11,6 +11,7 @@ import dev.voidcraft.model.power.PowerDistribution;
 import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.transporter.InhibitorMode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -351,6 +352,21 @@ public sealed interface CommandPayload {
             if (core <= 0) {
                 throw new IllegalArgumentException("a core key is positive, got " + core);
             }
+        }
+    }
+
+    /**
+     * A transport inhibitor's mode (plan section 5.8).
+     *
+     * @param inhibitor the inhibitor's component key
+     * @param mode the mode wanted
+     */
+    record TransporterInhibitorPayload(long inhibitor, InhibitorMode mode) implements CommandPayload {
+        public TransporterInhibitorPayload {
+            if (inhibitor <= 0) {
+                throw new IllegalArgumentException("an inhibitor key is positive, got " + inhibitor);
+            }
+            Objects.requireNonNull(mode, "mode");
         }
     }
 

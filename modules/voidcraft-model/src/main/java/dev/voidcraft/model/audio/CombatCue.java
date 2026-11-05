@@ -147,7 +147,16 @@ public enum CombatCue {
      * ADR-0156 D5: the pulsing tremolo of an involuntary transport's warning, played at its target every second of it
      * (plan section 15.1's involuntary_warning). Appended last.
      */
-    TRANSPORTER_INVOLUNTARY_WARNING("combat.transporter_involuntary_warning", false);
+    TRANSPORTER_INVOLUNTARY_WARNING("combat.transporter_involuntary_warning", false),
+
+    /** An emergency extraction energizing (plan section 15.1): for its holder and at the console. */
+    TRANSPORTER_EMERGENCY_RECALL("combat.transporter_emergency_recall", false),
+
+    /** A hostile transport committed aboard (plan section 11.5): for the defending crew, ship-scoped. */
+    TRANSPORTER_INTRUDER_ALERT("combat.transporter_intruder_alert", false),
+
+    /** A transport refused by an inhibitor (plan section 15.1): for the operator only. */
+    TRANSPORTER_INHIBITOR_BLOCKED("combat.transporter_inhibitor_blocked", false);
 
     private final String eventPath;
     private final boolean looping;

@@ -785,11 +785,13 @@ final class ScenarioHarness {
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFields));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFields).forEach(stationBus::register);
         dev.voidcraft.domain.station.TransporterCommandHandler.all(transporters).forEach(stationBus::register);
-        stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.recallHandler(transporters,
-                world.directory()));
+        dev.voidcraft.bootstrap.transporter.HarnessTransporters.recallHandlers(transporters,
+                world.directory()).forEach(stationBus::register);
         dev.voidcraft.bootstrap.transporter.HarnessTransporters.sensingHandlers(transporters, world.directory(),
                 world.state(), world.blocks()).forEach(stationBus::register);
         dev.voidcraft.bootstrap.transporter.HarnessTransporters.involuntaryHandlers(transporters, world.blocks())
+                .forEach(stationBus::register);
+        dev.voidcraft.domain.station.InhibitorModeHandler.all(transporters.installations().inhibitors())
                 .forEach(stationBus::register);
         stationBus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(shieldPower,
                 hullFields, world.directory()));

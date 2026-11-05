@@ -145,6 +145,15 @@ class TransporterShipToShipIntegrationTest {
                             moves.add(move);
                         }, new Journal(), Optional.of(new ShieldPathEvaluator(fields, world.state(), windows,
                                 affiliation)), affiliation));
+        // Plan section 5.8: an inhibitor protects rooms. B's deck around the boarding site is one room of the topology.
+        operations.installations().inhibitors().useTopology(ship -> Optional.of(
+                new dev.voidcraft.model.atmosphere.CompartmentPublishedView(ship, 1, true, false, java.util.Map.of(
+                        new dev.voidcraft.model.atmosphere.CompartmentId(1),
+                        new dev.voidcraft.model.atmosphere.CompartmentAggregates(150, 100, false,
+                                new BlockCell(10, 10, 10))), java.util.Map.of(),
+                        cell -> cell.x() >= 6 && cell.x() <= 11 && cell.y() >= 9 && cell.y() <= 12 && cell.z() >= 6
+                                && cell.z() <= 14 ? Optional.of(new dev.voidcraft.model.atmosphere.CompartmentId(1))
+                                : Optional.empty())));
         operations.useBoarding(new dev.voidcraft.domain.transporter.TransportBoarding() {
             @Override
             public boolean allows(ShipKey from, ShipKey to) {
@@ -404,7 +413,8 @@ class TransporterShipToShipIntegrationTest {
         friends = false;
         boardingAllowed = true;
         roomsDisclosed = true;
-        commit(shipB, new BlockMutation.SetBlock(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK));
+        commit(shipB, BlockMutation.SetBlock.oriented(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK,
+                dev.voidcraft.model.space.BlockFacing.WEST));
         drainDiscovery();
         tick();
         tick();
@@ -420,7 +430,8 @@ class TransporterShipToShipIntegrationTest {
         tick();
         operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
         runUntil(() -> view().stage().orElseThrow() == TransportStage.ENERGIZING, 600);
-        commit(shipB, new BlockMutation.SetBlock(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK));
+        commit(shipB, BlockMutation.SetBlock.oriented(B_INHIBITOR, TransporterTypes.INHIBITOR_BLOCK,
+                dev.voidcraft.model.space.BlockFacing.WEST));
         drainDiscovery();
         runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
         assertFalse(moved.containsKey(crew), "re-checked at the commit");

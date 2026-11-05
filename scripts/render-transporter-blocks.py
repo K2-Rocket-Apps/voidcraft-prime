@@ -55,6 +55,9 @@ BLOCKS = (
     ("pattern_buffer", design.pattern_buffer, design.BUFFER_BUDGET, HORIZONTAL),
     ("pattern_buffer_capital", design.pattern_buffer_capital, design.BUFFER_BUDGET, HORIZONTAL),
     ("brig_receiver", design.brig_receiver, design.BRIG_BUDGET, None),
+    ("transporter_inhibitor", design.transporter_inhibitor, design.INHIBITOR_BUDGET, HORIZONTAL),
+    ("transporter_inhibitor_light", design.transporter_inhibitor_light, design.INHIBITOR_BUDGET, HORIZONTAL),
+    ("transporter_inhibitor_capital", design.transporter_inhibitor_capital, design.INHIBITOR_BUDGET, HORIZONTAL),
 )
 
 

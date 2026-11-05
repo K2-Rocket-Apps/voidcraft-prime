@@ -53,6 +53,13 @@ public final class TransporterNetworking {
      */
     public static final ResourceLocation WARNING = new ResourceLocation("voidcraft", "transporter_warning");
 
+    /**
+     * The communicator overlay's status (plan section 9.4), server to the holder only: whether it is paired, the home
+     * ship's key, range, free pads, a refusal's fault, the consents, the charges, and whether a recall is under way.
+     */
+    public static final ResourceLocation COMMUNICATOR_STATUS = new ResourceLocation("voidcraft",
+            "communicator_status");
+
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
@@ -107,6 +114,73 @@ public final class TransporterNetworking {
         net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
         buf.writeVarInt(Math.max(0, Math.min(Short.MAX_VALUE, ticks)));
         ServerPlayNetworking.send(player, WARNING, buf);
+    }
+
+    /**
+     * Tells a holder what their communicator's overlay shows.
+     *
+     * @param player the holder
+     * @param status its status, empty when the communicator in hand is not paired to them
+     */
+    public static void sendCommunicatorStatus(ServerPlayer player,
+            java.util.Optional<TransporterCommunicators.Status> status) {
+        if (!ServerPlayNetworking.canSend(player, COMMUNICATOR_STATUS)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        writeStatus(buf, status);
+        ServerPlayNetworking.send(player, COMMUNICATOR_STATUS, buf);
+    }
+
+    /**
+     * @param buf the buffer
+     * @param status a status, or empty
+     */
+    public static void writeStatus(net.minecraft.network.FriendlyByteBuf buf,
+            java.util.Optional<TransporterCommunicators.Status> status) {
+        buf.writeBoolean(status.isPresent());
+        if (status.isEmpty()) {
+            return;
+        }
+        TransporterCommunicators.Status value = status.get();
+        buf.writeLong(value.home());
+        buf.writeVarInt(Math.max(-1, value.rangeMetres()) + 1);
+        buf.writeVarInt(Math.max(0, Math.min(255, value.padsFree())));
+        buf.writeVarInt(value.verdict().map(Enum::ordinal).orElse(-1) + 1);
+        buf.writeBoolean(value.standingConsent());
+        buf.writeBoolean(value.emergencyConsent());
+        buf.writeVarInt(Math.max(0, Math.min(CommunicatorItem.CELL, value.charges())));
+        buf.writeBoolean(value.recalling());
+    }
+
+    /**
+     * @param buf a buffer from {@link #writeStatus}
+     * @return the status, or empty
+     * @throws IllegalArgumentException when the bytes are not a status
+     */
+    public static java.util.Optional<TransporterCommunicators.Status> readStatus(
+            net.minecraft.network.FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return java.util.Optional.empty();
+        }
+        long home = buf.readLong();
+        int range = buf.readVarInt() - 1;
+        int pads = buf.readVarInt();
+        int verdict = buf.readVarInt() - 1;
+        dev.voidcraft.model.transporter.TransportFaultCode[] faults =
+                dev.voidcraft.model.transporter.TransportFaultCode.values();
+        if (verdict < -1 || verdict >= faults.length || range < -1 || pads > 255) {
+            throw new IllegalArgumentException("not a communicator status");
+        }
+        boolean standing = buf.readBoolean();
+        boolean emergency = buf.readBoolean();
+        int charges = buf.readVarInt();
+        if (charges > CommunicatorItem.CELL) {
+            throw new IllegalArgumentException("not a communicator status");
+        }
+        return java.util.Optional.of(new TransporterCommunicators.Status(home, range, pads,
+                verdict < 0 ? java.util.Optional.empty() : java.util.Optional.of(faults[verdict]), standing, emergency,
+                charges, buf.readBoolean()));
     }
 
     /**

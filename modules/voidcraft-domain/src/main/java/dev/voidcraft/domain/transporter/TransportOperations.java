@@ -273,7 +273,16 @@ public final class TransportOperations {
     /** The tick {@link #step} last ran, for the reads it makes outside a tick argument. */
     private long lastTick;
     private final Map<UUID, Long> immuneUntil = new HashMap<>();
+    private java.util.function.BiConsumer<UUID, ShipKey> emergencyCue = (holder, home) -> { };
     private final Map<ShipKey, java.util.ArrayDeque<Long>> involuntaryAttempts = new HashMap<>();
+
+    /**
+     * @param cue told when an emergency extraction energizes: its holder and their home ship, so the
+     *     {@code emergency_recall} cue is played for them and at her console (plan section 15.1)
+     */
+    public void useEmergencyCue(java.util.function.BiConsumer<UUID, ShipKey> cue) {
+        this.emergencyCue = Objects.requireNonNull(cue, "cue");
+    }
 
     /**
      * @param system the installations, their power and heat
@@ -474,7 +483,8 @@ public final class TransportOperations {
         if (distance(coreAt, feet) > INVOLUNTARY_RANGE_SHARE * installation.tuning().rangeMetres()) {
             return Optional.of(TransportFaultCode.OUT_OF_RANGE);
         }
-        if (system.inhibited(abduction.targetShip(), there.orElseThrow().toModel(feet))) {
+        if (system.inhibited(abduction.targetShip(), there.orElseThrow().toModel(feet),
+                !hostile(installation.core().ship(), abduction.targetShip()))) {
             return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
         }
         if (ports.shields().isPresent()) {
@@ -709,6 +719,12 @@ public final class TransportOperations {
                 // A hostile ship may be boarded only as the rules allow, and only into a room known to the boarders.
                 return refuse(control, TransportFaultCode.NOT_AUTHORIZED);
             }
+            if (!ports.affiliation().friendly(ship.ship(), destinationShip)) {
+                Optional<TransportFaultCode> forbidden = boarding.forbidden(ship.ship(), destinationShip, floor);
+                if (forbidden.isPresent()) {
+                    return refuse(control, forbidden.orElseThrow());
+                }
+            }
             destination = Optional.of(ports.directory().orElseThrow().resolve(destinationShip).orElseThrow());
         }
         Optional<TransportFaultCode> landing = landingFault(destination.orElseThrow(), Landing.site(floor),
@@ -806,7 +822,7 @@ public final class TransportOperations {
                 continue;
             }
             Optional<TransportFaultCode> reach = recallReach(home, installation, presence.orElseThrow(),
-                    free.orElseThrow(), tick);
+                    free.orElseThrow(), kind == TransportOperationKind.EMERGENCY_RECALL, tick);
             if (reach.isPresent()) {
                 return reach;
             }
@@ -829,23 +845,30 @@ public final class TransportOperations {
     /** A recall's range, dimension and shield path, from where the holder is to the home pad, at this tick. */
     private Optional<TransportFaultCode> recallReach(ShipHandle home,
             TransporterInstallations.Installation installation, TransportPassengerPort.Presence presence,
-            ComponentRecord pad, long tick) {
+            ComponentRecord pad, boolean emergency, long tick) {
         ShipResult<ShipFrame> frame = ports.state().frameOf(home);
         if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(presence.dimension())) {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
         }
         WorldPoint end = frame.orElseThrow().toWorld(slot(pad));
-        double reach = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
+        double reach = emergency ? installation.tuning().rangeMetres()
+                : LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
         if (distance(presence.feet(), end) > reach) {
             return Optional.of(TransportFaultCode.OUT_OF_RANGE);
         }
-        Optional<ShipKey> foreign = presence.aboard().filter(ship -> hostile(home.ship(), ship));
-        if (foreign.isPresent() && ports.directory().isPresent()) {
-            ShipResult<ShipHandle> aboard = ports.directory().orElseThrow().resolve(foreign.orElseThrow());
+        if (system.inhibited(home.ship(), slot(pad), true)) {
+            // The home pad's room is in LOCKDOWN (plan section 5.8).
+            return Optional.of(TransportFaultCode.INHIBITED_DESTINATION);
+        }
+        // An inhibitor over the holder refuses the recall at its source: a hostile ship's in HOSTILE_ONLY or LOCKDOWN,
+        // any ship's (her own included) in LOCKDOWN (plan section 5.8).
+        Optional<ShipKey> aboardShip = presence.aboard();
+        if (aboardShip.isPresent() && ports.directory().isPresent()) {
+            ShipResult<ShipHandle> aboard = ports.directory().orElseThrow().resolve(aboardShip.orElseThrow());
             if (aboard.isAvailable()) {
                 ShipResult<ShipFrame> there = ports.state().frameOf(aboard.orElseThrow());
-                if (there.isAvailable() && system.inhibited(foreign.orElseThrow(),
-                        there.orElseThrow().toModel(presence.feet()))) {
+                if (there.isAvailable() && system.inhibited(aboardShip.orElseThrow(),
+                        there.orElseThrow().toModel(presence.feet()), !hostile(home.ship(), aboardShip.get()))) {
                     return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
                 }
             }
@@ -954,6 +977,47 @@ public final class TransportOperations {
         cancel(ship.ship(), core, control, null, tick);
         control.stage = control.sourcePad == null ? null : TransportStage.TARGETING;
         return Optional.empty();
+    }
+
+    /**
+     * @param home the home ship
+     * @param holder a paired crew member
+     * @return whether a recall of theirs is under way on her, before its commit or in its sequence
+     */
+    public boolean recalling(ShipKey home, UUID holder) {
+        Map<ComponentKey, Control> controls = ships.get(Objects.requireNonNull(home, "home"));
+        return controls != null && controls.values().stream().anyMatch(control -> control.recall != null
+                && control.recall.holder().equals(holder) && control.stage != null);
+    }
+
+    /**
+     * The holder cancels their own recall on their home ship (plan section 9.4's CANCEL), while it has not yet passed
+     * its commit; a sequence already energized aborts as any other does, before anyone moves.
+     *
+     * @param home the home ship
+     * @param holder the holder
+     * @param tick the server tick now
+     * @return whether a recall of theirs was cancelled
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public boolean cancelRecall(ShipKey home, UUID holder, long tick) {
+        Map<ComponentKey, Control> controls = ships.get(Objects.requireNonNull(home, "home"));
+        if (controls == null) {
+            return false;
+        }
+        for (Map.Entry<ComponentKey, Control> entry : controls.entrySet()) {
+            Control control = entry.getValue();
+            if (control.recall == null || !control.recall.holder().equals(holder) || control.stage == null
+                    || !control.stage.isBeforeCommit()) {
+                continue;
+            }
+            if (control.inSequence()) {
+                cancel(home, entry.getKey(), control, TransportFaultCode.CONSENT_REVOKED, tick);
+            }
+            endRecall(control, TransportFaultCode.CONSENT_REVOKED);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -1226,7 +1290,7 @@ public final class TransportOperations {
                 : 0;
         TransportSequence.Inputs inputs = new TransportSequence.Inputs(LockQualityMath.band(control.quality),
                 control.capacitor >= control.requiredEnergy && control.requiredEnergy > 0,
-                control.energizeRequested, control.acknowledged, false);
+                control.energizeRequested, control.acknowledged, emergency(control));
         TransportSequence.Step step = TransportSequence.next(control.stage, sequenceTick,
                 control.profile != null ? control.profile : profile, inputs);
         if (step instanceof TransportSequence.Step.Abort abort) {
@@ -1290,6 +1354,13 @@ public final class TransportOperations {
             // A ship that turned hostile since she was chosen, or rules that changed: a pad is never a boarding
             // landing, and a site only while the rules and the room allow it.
             return Optional.of(TransportFaultCode.NOT_AUTHORIZED);
+        }
+        if (hostile(ship.ship(), control.destinationShip)) {
+            Optional<TransportFaultCode> forbidden = boarding.forbidden(ship.ship(), control.destinationShip,
+                    control.destinationSite);
+            if (forbidden.isPresent()) {
+                return forbidden;
+            }
         }
         // The group: the chosen source pad first, then every other pad of the installation with one passenger on it.
         List<ComponentRecord> sourcePads = new ArrayList<>();
@@ -1378,7 +1449,8 @@ public final class TransportOperations {
         Optional<TransportFaultCode> fault = pad.isEmpty() ? Optional.of(TransportFaultCode.NO_PAD_FREE)
                 : landingFault(home, pad.orElseThrow());
         if (fault.isEmpty()) {
-            fault = recallReach(home, installation, presence.orElseThrow(), pad.orElseThrow(), tick);
+            fault = recallReach(home, installation, presence.orElseThrow(), pad.orElseThrow(), emergency(control),
+                    tick);
         }
         if (fault.isPresent()) {
             endRecall(control, fault.orElseThrow());
@@ -1387,7 +1459,17 @@ public final class TransportOperations {
         TransportPassengerPort.Presence holder = presence.orElseThrow();
         Leg leg = new Leg(holder.actor(), null, Landing.of(pad.orElseThrow()), holder.yawDegrees(),
                 new TransportAnchor.World(holder.dimension(), holder.feet()));
+        if (emergency(control)) {
+            // Plan section 4.5: an emergency extraction runs the EMERGENCY profile, and is heard energizing.
+            control.profile = TransportTimingProfile.EMERGENCY;
+            emergencyCue.accept(holder.actor(), home.ship());
+        }
         return startSequence(home, installation, control, List.of(leg), control.recall.kind(), tick);
+    }
+
+    /** Whether an installation's recall is an emergency extraction, which may energize on an unstable lock (D-14). */
+    private static boolean emergency(Control control) {
+        return control.recall != null && control.recall.kind() == TransportOperationKind.EMERGENCY_RECALL;
     }
 
     /** An involuntary transport at ENERGIZE: every gate again, then the warning and the sequence. */
@@ -1491,8 +1573,12 @@ public final class TransportOperations {
             if (distance > BUFFER_RANGE_SHARE * installation.tuning().rangeMetres() && !installation.hasBuffer()) {
                 return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
             }
-            if (hostile(source.ship(), destination.ship())
-                    && system.inhibited(destination.ship(), slot(leg.destination()))) {
+            if (system.inhibited(source.ship(), slot(leg.source()), true)) {
+                // The source pad's own room is in LOCKDOWN (plan section 5.8): no departure, the crew's own included.
+                return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
+            }
+            if (system.inhibited(destination.ship(), slot(leg.destination()),
+                    !hostile(source.ship(), destination.ship()))) {
                 return Optional.of(TransportFaultCode.INHIBITED_DESTINATION);
             }
             if (ports.shields().isPresent()) {
@@ -1593,7 +1679,7 @@ public final class TransportOperations {
                 }
                 if (drifted.isEmpty()) {
                     drifted = recallReach(destination.orElseThrow(), installation, holder.orElseThrow(),
-                            pad.orElseThrow(), tick);
+                            pad.orElseThrow(), emergency(control), tick);
                 }
                 if (drifted.isPresent()) {
                     TransportFaultCode fault = drifted.orElseThrow();
@@ -1627,7 +1713,11 @@ public final class TransportOperations {
                     && (leg.destination().pad() != null || !boarding.allows(ship.ship(), control.destinationShip)
                             || !boarding.disclosed(ship.ship(), control.destinationShip, leg.destination().floor()))
                     ? Optional.of(TransportFaultCode.NOT_AUTHORIZED)
-                    : landingFault(destination.orElseThrow(), leg.destination(), control.destinationShip);
+                    : hostile(ship.ship(), control.destinationShip)
+                            ? boarding.forbidden(ship.ship(), control.destinationShip, leg.destination().floor())
+                                    .or(() -> landingFault(destination.orElseThrow(), leg.destination(),
+                                            control.destinationShip))
+                            : landingFault(destination.orElseThrow(), leg.destination(), control.destinationShip);
             if (landing.isPresent()) {
                 control.lastFault = landing.orElseThrow();
                 control.legs.remove(leg.actor());
@@ -1943,7 +2033,13 @@ public final class TransportOperations {
                         java.util.EnumSet.of(LandingMarkerReason.UNDISCLOSED)));
                 continue;
             }
-            if (boarding && system.inhibited(destinationShip, slot(Landing.site(floor)))) {
+            if (boarding && this.boarding.forbidden(ship.ship(), destinationShip, floor).isPresent()) {
+                // Plan section 11.2: a no_transport room or a protected spawn is never a boarder's landing.
+                verdicts.add(new SiteVerdict(LandingMarkerColour.RED,
+                        java.util.EnumSet.of(LandingMarkerReason.FORBIDDEN)));
+                continue;
+            }
+            if (system.inhibited(destinationShip, slot(Landing.site(floor)), !boarding)) {
                 reasons.add(LandingMarkerReason.INHIBITED);
             }
             if (!ports.passengers().standingOn(destination.orElseThrow(), floor).isEmpty()) {
@@ -2096,16 +2192,25 @@ public final class TransportOperations {
         }
         TransporterTuning tuning = installation.tuning();
         control.distance = distance(holder.orElseThrow().feet(), frame.orElseThrow().toWorld(slot(pad.orElseThrow())));
-        double reach = LockQualityMath.effectiveRange(tuning.rangeMetres(), installation.hasBuffer());
-        if (control.distance > reach) {
+        if (control.distance > recallReach(installation, control)) {
             control.lastFault = TransportFaultCode.OUT_OF_RANGE;
         }
         double hardware = installation.core().operatingState() == ComponentOperatingState.DEGRADED ? 0.8 : 1.0;
         boolean emitter = emitterOver(home.ship(), pad.orElseThrow().key());
-        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, reach),
+        // Plan section 10.5: the range factor is against the core's nominal range, 1 - 0.5 (d/R)^2.
+        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, tuning.rangeMetres()),
                 LockQualityMath.motionFactor(spinOf(home), 0.0), hardware, 1.0,
                 emitter ? 1.0 : LockQualityMath.NO_EMITTER_FACTOR,
                 installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
+    }
+
+    /**
+     * How far a recall reaches: the stable lock's effective range, or for an emergency extraction (which may energize
+     * on an unstable lock, D-14) the core's nominal range.
+     */
+    private static double recallReach(TransporterInstallations.Installation installation, Control control) {
+        return emergency(control) ? installation.tuning().rangeMetres()
+                : LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
     }
 
     /** Whether a recall's holder is still there and still where the sequence found them. */

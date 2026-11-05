@@ -231,6 +231,15 @@ public final class ComponentClassStats {
         return tooltip(grade, stat("tooltip.voidcraft.stat.watts_span", ratings.idleWatts(), ratings.activeWatts()));
     }
 
+    /** A transport inhibitor (plan section 5.8): the rooms it protects and its draw while on. */
+    public static ComponentClassTooltip transportInhibitor(ComponentGrade grade) {
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.inhibitor_reach",
+                        dev.voidcraft.domain.transporter.TransporterTypes.inhibitorReach(grade)),
+                stat("tooltip.voidcraft.stat.watts", dev.voidcraft.domain.transporter.TransporterTypes
+                        .inhibitorWatts(grade)));
+    }
+
     /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */
     public static ComponentClassTooltip cloakingDevice(ComponentGrade grade) {
         CloakTuning tuning = CloakTuning.forGrade(grade);

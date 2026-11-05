@@ -77,7 +77,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private enum LeftTab {
         PADS("screen.voidcraft.transporter.tab.pads"),
         CREW("screen.voidcraft.transporter.tab.crew"),
-        LIFE("screen.voidcraft.transporter.tab.life");
+        LIFE("screen.voidcraft.transporter.tab.life"),
+        INHIBITORS("screen.voidcraft.transporter.tab.inhibitors");
 
         private final String key;
 
@@ -238,6 +239,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 case PADS -> renderPads(graphics, view.orElseThrow());
                 case CREW -> renderCrew(graphics, view.orElseThrow());
                 case LIFE -> renderLifeSigns(graphics, view.orElseThrow());
+                case INHIBITORS -> renderInhibitors(graphics, view.orElseThrow());
             }
             renderSequence(graphics, view.orElseThrow());
         }
@@ -422,7 +424,43 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         hologram.close();
     }
 
-    /** The left card's three tabs, under its title; a click chooses one. */
+    /**
+     * INHIBITORS (plan section 5.8): each of the ship's transport inhibitors, its class, mode, whether it works now and
+     * how many rooms it protects. A click steps its mode: OFF, HOSTILE ONLY, LOCKDOWN and round again.
+     */
+    private void renderInhibitors(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        if (view.inhibitors().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.inhibitors_none"), x, y, w, DIM);
+            return;
+        }
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        for (int i = 0; i < view.inhibitors().size() && y + 20 < bottom; i++) {
+            TransporterConsoleView.InhibitorRow row = view.inhibitors().get(i);
+            String mode = tr("screen.voidcraft.transporter.inhibitor_mode."
+                    + row.mode().name().toLowerCase(java.util.Locale.ROOT));
+            int colour = row.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF ? DIM
+                    : !row.working() ? HoloChrome.argb(0xFF, RED)
+                    : row.mode() == dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN
+                            ? HoloChrome.argb(0xFF, AMBER) : HoloChrome.argb(0xFF, GREEN);
+            text.draw(graphics, tr("screen.voidcraft.transporter.inhibitor_row", i + 1,
+                    row.grade().name().charAt(0), mode), x, y, w, colour);
+            y += 10;
+            String state = row.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF
+                    ? tr("screen.voidcraft.transporter.inhibitor_off")
+                    : row.working() ? tr("screen.voidcraft.transporter.inhibitor_rooms", row.rooms())
+                    : tr("screen.voidcraft.transporter.inhibitor_unpowered");
+            text.draw(graphics, state + "  [" + tr("screen.voidcraft.transporter.inhibitor_step") + "]", x, y, w,
+                    DIM);
+            int key = TransporterConsoles.BUTTON_INHIBITOR_BASE + i;
+            clickables.add(new Clickable(x, y - 11, w, 21, () -> press(key).onPress(null)));
+            y += 13;
+        }
+    }
+
+    /** The left card's tabs, under its title; a click chooses one. */
     private void renderLeftTabs(GuiGraphics graphics) {
         int x = padsCard.x() + 8;
         int y = padsCard.y() + 16;
@@ -460,17 +498,21 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             y += 10;
             String verdict = row.verdict().map(fault -> tr(fault.translationKey()))
                     .orElse(tr("screen.voidcraft.transporter.crew_clear"));
-            int half = (w - 4) / 2;
             text.draw(graphics, verdict, x, y, w, row.verdict().isPresent() ? HoloChrome.argb(0xFF, AMBER) : DIM);
             y += 10;
             int beam = TransporterConsoles.BUTTON_CREW_BEAM_BASE + i;
             int extract = TransporterConsoles.BUTTON_CREW_EXTRACT_BASE + i;
-            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_beam") + "]", x, y, half,
+            int revoke = TransporterConsoles.BUTTON_CREW_REVOKE_BASE + i;
+            int third = (w - 8) / 3;
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_beam") + "]", x, y, third,
                     HoloChrome.argb(0xFF, GREEN));
-            clickables.add(new Clickable(x, y - 1, half, 10, () -> press(beam).onPress(null)));
-            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_extract") + "]", x + half + 4, y, half,
+            clickables.add(new Clickable(x, y - 1, third, 10, () -> press(beam).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_extract") + "]", x + third + 4, y, third,
                     HoloChrome.argb(0xFF, RED));
-            clickables.add(new Clickable(x + half + 4, y - 1, half, 10, () -> press(extract).onPress(null)));
+            clickables.add(new Clickable(x + third + 4, y - 1, third, 10, () -> press(extract).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_revoke") + "]", x + 2 * (third + 4), y,
+                    third, DIM);
+            clickables.add(new Clickable(x + 2 * (third + 4), y - 1, third, 10, () -> press(revoke).onPress(null)));
             y += 13;
         }
     }

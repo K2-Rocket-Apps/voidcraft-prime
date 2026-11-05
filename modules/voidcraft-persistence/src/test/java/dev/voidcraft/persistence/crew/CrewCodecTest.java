@@ -61,8 +61,9 @@ class CrewCodecTest {
             // transport window payload: additive in the same way. Its Amendment 7 adds the landing-site payload
             // variant, and Amendment 8 the crew-recall payload variant, each additive in the same way. ADR-0155 adds
             // the transporter scan and pattern-lock payload variants, additive in the same way. ADR-0156 D5 adds the
-            // involuntary-transport and Captain's-authorization payload variants, additive in the same way.
-            "e18280b1d58d1f07810bdae13a85294eca9417714d9fc661f551b7aec23cc31d";
+            // involuntary-transport and Captain's-authorization payload variants, additive in the same way. ADR-0152
+            // Amendment 15 adds the inhibitor-mode payload variant, additive in the same way.
+            "b34b2ee1e01a0043b37d4e0452b83b9399c0f02cbaec5097e0a8b9677291a3cd";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

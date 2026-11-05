@@ -43,9 +43,12 @@ final class DevTransporter {
         if ("window".equalsIgnoreCase(verb)) {
             return window(ctx, ship, arguments);
         }
+        if ("inhibitor".equalsIgnoreCase(verb)) {
+            return inhibitor(ctx, ship, arguments);
+        }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit', 'window', 'scan', 'pattern', 'authorize', 'involuntary' or"
-                    + " 'release', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit', 'window', 'scan', 'pattern', 'authorize', 'involuntary',"
+                    + " 'release' or 'inhibitor', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -197,10 +200,53 @@ final class DevTransporter {
                 + " to the " + where;
     }
 
+    /**
+     * {@code transporter <ship> inhibitor <n> <off|hostile_only|lockdown>} (plan section 5.8): sets the ship's n-th
+     * inhibitor (1-based, key order) as the Transporter, Defense and Damage Control consoles' keys do; written at this
+     * tick's P8 commit.
+     */
+    private static String inhibitor(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String arguments) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
+        if (words.length != 2) {
+            throw new DevCommandException("expected 'inhibitor <n> <off|hostile_only|lockdown>'");
+        }
+        List<dev.voidcraft.model.component.ComponentRecord> inhibitors =
+                operations.installations().inhibitorsOf(ship.ship());
+        int row;
+        dev.voidcraft.model.transporter.InhibitorMode mode;
+        try {
+            row = Integer.parseInt(words[0]) - 1;
+            mode = dev.voidcraft.model.transporter.InhibitorMode.valueOf(words[1].toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException malformed) {
+            throw new DevCommandException("expected 'inhibitor <n> <off|hostile_only|lockdown>'");
+        }
+        if (row < 0 || row >= inhibitors.size()) {
+            throw new DevCommandException(ship.ship() + " has " + inhibitors.size() + " inhibitor(s)");
+        }
+        dev.voidcraft.model.component.ComponentKey key = inhibitors.get(row).key();
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused =
+                operations.installations().inhibitors().request(ship.ship(), key, mode);
+        if (refused.isPresent()) {
+            throw new DevCommandException("inhibitor refused: " + refused.orElseThrow());
+        }
+        return "inhibitor: " + key + " set to " + mode + " at this tick's commit";
+    }
+
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
         dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
         List<String> lines = lines(ship, operations.installations().installationsOf(ship));
+        dev.voidcraft.domain.transporter.InhibitorFields fields = operations.installations().inhibitors();
+        int index = 1;
+        for (dev.voidcraft.model.component.ComponentRecord inhibitor : operations.installations().inhibitorsOf(ship)) {
+            // Plan section 5.8: each inhibitor's class, mode, whether it works and the rooms it protects.
+            lines.add("inhibitor " + index++ + " " + inhibitor.key() + " " + inhibitor.grade() + " at "
+                    + inhibitor.placement().cell() + " mode=" + dev.voidcraft.domain.transporter.InhibitorFields
+                    .modeOf(inhibitor) + " working=" + fields.working(ship, inhibitor) + " rooms="
+                    + fields.roomsOf(ship, inhibitor.key()));
+        }
         for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view
                 : operations.viewsOf(ship)) {
             lines.add(operationLine(view));

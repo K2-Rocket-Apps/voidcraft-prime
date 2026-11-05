@@ -185,9 +185,11 @@ public enum ShipAlertKind {
     /**
      * A hostile transport committed aboard this ship (ADR-0152 Amendment 9, plan section 11.5): her own crew know her
      * interior, so they are told someone was beamed aboard, announced to everyone aboard and routed to the Captain and
-     * Tactical, naming no one and no room. Declared last so no existing kind's wire number moves.
+     * Tactical, naming no one. It names the cell they arrived in (plan section 11.5's room) when her security sensing
+     * saw it: a working inhibitor in that room or a working sensor array of her own; otherwise she is raised
+     * {@link #UNAUTHORIZED_TRANSPORT_SIGNATURE} instead (ADR-0152 Amendment 15).
      */
-    INTRUDER_ALERT(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+    INTRUDER_ALERT(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
             CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
             CommandDomain.DEFENSE),
 
@@ -198,6 +200,21 @@ public enum ShipAlertKind {
      */
     HOSTILE_TRANSPORTER_LOCK(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 190, Visibility.ANNOUNCED,
             CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE),
+
+    /**
+     * A transport inhibitor that was on stopped working: unserved, inoperative or destroyed (plan section 5.8). It
+     * names the inhibitor, and its rooms are no longer protected.
+     */
+    TRANSPORT_INHIBITOR_OFFLINE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.COMPONENT, 200,
+            Visibility.SEATED, CommandDomain.TRANSPORTER, CommandDomain.DEFENSE, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * A hostile transport committed aboard, but nothing of hers saw where (plan section 11.5): no working inhibitor
+     * in the room and no working sensor array of her own. Names no room.
+     */
+    UNAUTHORIZED_TRANSPORT_SIGNATURE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
+            Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
             CommandDomain.DEFENSE);
 
     /** The translation key prefix every kind's display name is under. */

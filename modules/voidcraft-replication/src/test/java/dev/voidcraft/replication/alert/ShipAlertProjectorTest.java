@@ -138,8 +138,9 @@ class ShipAlertProjectorTest {
                 ShipAlertKind.SHIELDS_COLLAPSED, ShipAlertKind.ARENA_BOUNDARY, ShipAlertKind.INTRUDER_ALERT,
                 ShipAlertKind.HOSTILE_TRANSPORTER_LOCK, ShipAlertKind.TRACTOR_HELD),
                 projection.entries().stream().map(ShipAlertEntry::kind).toList(), "worst first, announced only");
-        assertEquals(2, projection.rolledUp(), "the two announced kinds past the cap are counted; seated-only kinds"
-                + " are not");
+        // The unlocated UNAUTHORIZED TRANSPORT SIGNATURE (ADR-0152 Amendment 15) is a third announced kind past it.
+        assertEquals(3, projection.rolledUp(), "the three announced kinds past the cap are counted; seated-only"
+                + " kinds are not");
         assertTrue(projection.entries().stream().allMatch(entry -> entry.subject().isEmpty()));
     }
 

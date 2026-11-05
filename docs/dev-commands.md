@@ -1063,6 +1063,14 @@ lock, and release her brig receivers' prisoners (ADR-0156 D5, ADR-0152 Amendment
 Transporter console's keys do. The server's rules still decide: with `involuntary` off in
 `config/voidcraft-transporter.properties` the transport is refused `INVOLUNTARY_DISABLED`, as it is live.
 
+```
+/voidcraftdev transporter <ship> inhibitor <n> <off|hostile_only|lockdown>
+```
+
+sets her n-th transport inhibitor (1-based, in key order) as the Transporter, Defense and Damage Control consoles' keys
+do; the mode is written at this tick's commit and kept on the component (plan section 5.8, ADR-0152 Amendment 15).
+`inspect transporter` lists each inhibitor: its class, cell, mode, whether it is working and the rooms it protects.
+
 `-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
 (with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches
 that point, so a crash-recovery run can kill the server there (plan section 19.6).

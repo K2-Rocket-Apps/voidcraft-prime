@@ -133,6 +133,7 @@ public final class TransporterSystem {
     private java.util.function.BiPredicate<ShipKey, ComponentKey> brigHolding = (ship, brig) -> false;
     private final Map<ShipKey, Map<ComponentKey, Integer>> brigAsked = new HashMap<>();
     private final PowerPort power;
+    private final InhibitorFields inhibitors;
     private final Map<ShipKey, ShipState> ships = new HashMap<>();
 
     /**
@@ -142,6 +143,23 @@ public final class TransporterSystem {
     public TransporterSystem(ComponentRegistry components, PowerPort power) {
         this.components = Objects.requireNonNull(components, "components");
         this.power = Objects.requireNonNull(power, "power");
+        this.inhibitors = new InhibitorFields(components, power);
+    }
+
+    /**
+     * @param ship the ship
+     * @return her transport inhibitors, in key order
+     */
+    public List<ComponentRecord> inhibitorsOf(ShipKey ship) {
+        List<ComponentRecord> inhibitors = new ArrayList<>(components.byCapability(
+                Objects.requireNonNull(ship, "ship"), TransporterTypes.INHIBITION));
+        inhibitors.sort(java.util.Comparator.comparingLong(record -> record.key().value()));
+        return inhibitors;
+    }
+
+    /** @return every ship's transport inhibitors: their modes and the rooms they protect */
+    public InhibitorFields inhibitors() {
+        return inhibitors;
     }
 
     /**
@@ -167,12 +185,8 @@ public final class TransporterSystem {
     public void declareDemand(ShipHandle ship, java.util.function.Function<ComponentKey, DemandState> stateOf) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(stateOf, "stateOf");
-        for (ComponentRecord inhibitor : components.byCapability(ship.ship(), TransporterTypes.INHIBITION)) {
-            // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendment 9).
-            if (TransporterInstallations.inService(inhibitor)) {
-                power.reserve(ship, inhibitor.key(), TransporterTypes.INHIBITOR_WATTS);
-            }
-        }
+        // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendments 9 and 15).
+        inhibitors.declareDemand(ship);
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -255,34 +269,27 @@ public final class TransporterSystem {
     }
 
     /**
-     * Whether a point of a ship is within reach of one of her inhibitors that is in service and was served its watts
-     * in the last solve (ADR-0152 Amendment 9).
+     * Whether a hostile transport into or out of a point of a ship is refused by one of her inhibitors (plan section
+     * 5.8): {@link InhibitorFields#covers} for a transport not friendly to her.
      *
      * @param ship the ship
      * @param at a point in her model space
-     * @return whether an inhibitor covers it
+     * @return whether an inhibitor refuses a hostile transport there
      */
     public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at) {
-        Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(at, "at");
-        double reach = TransporterTypes.INHIBITOR_RADIUS * TransporterTypes.INHIBITOR_RADIUS;
-        for (ComponentRecord inhibitor : components.byCapability(ship, TransporterTypes.INHIBITION)) {
-            if (!TransporterInstallations.inService(inhibitor)) {
-                continue;
-            }
-            OptionalDouble served = power.served(ship, inhibitor.key());
-            if (served.isEmpty() || served.getAsDouble() < TransporterTypes.INHIBITOR_WATTS - 0.5) {
-                continue;
-            }
-            var cell = inhibitor.placement().cell();
-            double dx = at.x() - (cell.x() + 0.5);
-            double dy = at.y() - (cell.y() + 0.5);
-            double dz = at.z() - (cell.z() + 0.5);
-            if (dx * dx + dy * dy + dz * dz <= reach) {
-                return true;
-            }
-        }
-        return false;
+        return inhibitors.covers(ship, at, false);
+    }
+
+    /**
+     * Whether a transport into or out of a point of a ship is refused by one of her inhibitors (plan section 5.8).
+     *
+     * @param ship the ship
+     * @param at a point in her model space
+     * @param friendly whether the installation doing the transport is hers or friendly to her
+     * @return whether an inhibitor refuses it: any in LOCKDOWN, or one in HOSTILE_ONLY when it is not friendly
+     */
+    public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at, boolean friendly) {
+        return inhibitors.covers(ship, at, friendly);
     }
 
     /**
@@ -293,6 +300,7 @@ public final class TransporterSystem {
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void step(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
+        inhibitors.step(ship);
         ShipState state = ships.get(ship);
         if (state == null || state.installations == null) {
             return;
@@ -367,6 +375,10 @@ public final class TransporterSystem {
                 // A brig receiver is lit by its own watts, not its core's (plan section 5.12).
                 looks.put(brig.placement().cell(), lookOf(brig, brigServed(ship, brig.key())));
             }
+        }
+        for (ComponentRecord inhibitor : components.byCapability(ship, TransporterTypes.INHIBITION)) {
+            // An inhibitor is lit while it is on and served (plan section 5.8).
+            looks.put(inhibitor.placement().cell(), lookOf(inhibitor, inhibitors.working(ship, inhibitor)));
         }
         looks.values().removeIf(Objects::isNull);
         return looks;
@@ -449,6 +461,7 @@ public final class TransporterSystem {
     public void forget(ShipKey ship) {
         ships.remove(Objects.requireNonNull(ship, "ship"));
         brigAsked.remove(ship);
+        inhibitors.forget(ship);
     }
 
     private static List<PartSignature> signature(List<ComponentRecord> cores, List<ComponentRecord> parts) {

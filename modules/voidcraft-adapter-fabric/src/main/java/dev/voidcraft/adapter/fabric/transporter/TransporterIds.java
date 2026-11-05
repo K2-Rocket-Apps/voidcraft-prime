@@ -32,6 +32,12 @@ public final class TransporterIds {
     /** The transporter inhibitor (ADR-0152 Amendment 9). */
     public static final ResourceLocation INHIBITOR = id("transporter_inhibitor");
 
+    /** The light transport inhibitor (plan section 5.8). */
+    public static final ResourceLocation INHIBITOR_LIGHT = id("transporter_inhibitor_light");
+
+    /** The capital transport inhibitor (plan section 5.8). */
+    public static final ResourceLocation INHIBITOR_CAPITAL = id("transporter_inhibitor_capital");
+
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");
 

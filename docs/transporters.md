@@ -17,8 +17,8 @@ merged; each section says which phase that is. The design is the
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
-| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13) | built; overlay, beacons and live smoke outstanding |
-| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13) | built; life-sign markers on a contact's hologram (with its appearance shell), inhibitor modes and live smokes outstanding |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; beacons (with T15's world destinations) and live smoke outstanding |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11) | measured in process only; reference server and GPU outstanding |
@@ -113,11 +113,24 @@ moment you energize and the moment you go, so something put there after it turne
 
 ## Getting back to your ship (T9)
 
-Take a **communicator** to a transporter core of your ship and right-click the core with it: it is paired. Anywhere in
-range, use it to be beamed home onto the first free pad; hold still for the three seconds the beam takes. Sneak and use
-it to call **distress**: for a minute your crew may extract you without asking. If an operator asks to beam you up, you
-are asked in chat; click ACCEPT or DENY within ten seconds. Shields in the way, a full ship, being out of range or
-moving off stop it, and you are told why.
+Craft a **communicator** (a copper ingot over three iron ingots round a redstone dust) and right-click a transporter
+core of your ship with it: it is paired. Use it and its **overlay** opens: the ship it is paired with, a status line
+(how far you are, how many of her pads are free and whether the path is clear, or what would refuse you), its cell, and
+RECALL, DISTRESS, CANCEL, your two consents and UNPAIR. RECALL beams you home onto the first free pad; hold still for the
+three seconds the beam takes. DISTRESS tells your crew that for a minute they may extract you without asking. The
+**Communicator: recall** key (unbound until you choose one in Controls) recalls without opening the overlay. If an
+operator asks to beam you up, you are asked in chat; click ACCEPT or DENY within ten seconds. Shields in the way, an
+inhibitor, a full ship, being out of range or moving off stop it, and you are told why.
+
+Its **cell** holds 20 recalls: each recall or distress call you send spends one, and an operator can beam you up only
+while you carry it with charge, because the beam locks on its signal. Put it in a ship's armory rack to recharge it, a
+recall a second while the ship powers the rack, or sneak and right-click a powered Transporter console with it to fill
+it at once. A **breached or burning room** you stand in counts as an emergency, as low health, low suit oxygen and a
+distress call do. An emergency extraction may energize on an **unstable** lock (D-14) and so reaches as far as the
+core's nominal range; an ordinary recall needs a stable lock.
+
+The Transporter console's CREW SIGNALS tab **revokes** a crew member's communicator (REVOKE), a holder can **unpair**
+their own, and leaving the ship's crew or match side revokes it within a second.
 
 ## Boarding, inhibitors and life signs (T10 and T11)
 
@@ -126,6 +139,33 @@ middle or aft, high or low). Whether you may beam onto a ship that is not friend
 (`config/voidcraft-transporter.properties`: `boarding` and `boarding.match`, each `OFF`, `OPPOSING_SIDES` or `ON`).
 Even then you may only land in a room your side knows: one open to space through a breach, one a crew member of your
 side has stood in while she was this ship, or one a held transporter scan has reached.
+
+### Inhibitors (plan section 5.8, ADR-0152 Amendment 15)
+
+A **transport inhibitor** is a wall-mounted box in three classes. It protects the room its front looks into and, by
+the ship's compartment topology, the rooms beyond it: none for a LIGHT one, one for a STANDARD, two for a CAPITAL. It
+never covers a sphere and never open deck: a point in no room is covered by nothing. It draws 60, 150 or 400 W while
+on. Its mode is set from the Transporter console's INHIBITORS tab, the Defense console's TRANSPORT INHIBITORS strip or
+Damage Control's, each press stepping OFF, HOSTILE ONLY and LOCKDOWN:
+
+- **HOSTILE ONLY** (the default): a transport by a ship that is not friendly cannot land in or leave the rooms it
+  covers.
+- **LOCKDOWN**: no transport in or out, the ship's own included.
+- **OFF**: it draws nothing and refuses nothing.
+
+The same check decides a landing marker's colour, ENERGIZE and the commit, so a marker is never green inside a
+protected room. An inhibitor that was on and stops working (unserved, inoperative, destroyed) raises TRANSPORT
+INHIBITOR OFFLINE for her crew. Its mode is kept on the component and survives a restart. A refusal plays the
+`inhibitor_blocked` cue to the operator.
+
+### Where a boarder may never land (plan section 11.2)
+
+Even in a room the boarders know: a room holding a reactor core is `no_transport`
+(`boarding.no_transport_reactor_rooms`, on by default, D-12), and during a LIVE match nobody beams within 2 cells of
+one of her stations, where her crew are put back aboard when they respawn. Such a marker shows red, "forbidden to
+boarders". When boarders arrive, her crew hear the `intruder_alert` and are told INTRUDER ALERT with the cell they
+arrived in, if a working inhibitor in that room or a working sensor array of hers saw it; otherwise UNAUTHORIZED
+TRANSPORT SIGNATURE, with no place.
 
 ### Life signs (ADR-0155)
 
@@ -246,11 +286,12 @@ The owner approved implementation with every decision at its recommended default
   figures are new in T1 (the plan gives only the thresholds). In full: pads, range, binding radius, watts, `E_base`,
   `E_passenger`, `E_range`, the interference surcharge (25% per band step), cooling, heat thresholds, cooldown (plan
   sections 5 and 13).
-- `TransportTimingProfile`: `STANDARD` (60 ticks, commit 32, control at 40), `EMERGENCY`, `INVOLUNTARY` (default 64,
-  floor 48).
-- `TransporterRules`, read from `<world>/voidcraft/transporter/rules.json`, versioned: `boarding`, `involuntary`, `involuntary_vacuum`,
-  `involuntary_warning_ticks` (≥ 48), `window_auto_approve`, `no_transport` compartment classes, rate limits. An
-  invalid file keeps the previous valid rules and logs why.
+- `TransportTimingProfile`: `STANDARD` (60 ticks, commit 32, control at 40), `EMERGENCY` (the same 60 ticks; what
+  differs is that an emergency extraction may energize on an unstable lock), `INVOLUNTARY` (default 64, floor 48).
+- `TransporterRules`, as built: `config/voidcraft-transporter.properties`, version 1: `boarding`, `boarding.match`,
+  `involuntary`, `involuntary.match`, `involuntary.vacuum`, `involuntary.warning_ticks` (≥ 48) and
+  `boarding.no_transport_reactor_rooms` (default true). An unknown key or a bad value is refused by name and the
+  defaults kept. The plan's `window_auto_approve` and per-mode rate limits are not keys of the file.
 
 ## Console wireframes (T3 to T8)
 

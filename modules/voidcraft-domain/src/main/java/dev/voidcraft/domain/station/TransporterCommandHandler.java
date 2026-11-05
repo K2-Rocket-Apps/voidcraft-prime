@@ -114,7 +114,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                     StationFaultCode.WRONG_CONTEXT;
             case RATE_LIMITED -> StationFaultCode.RATE_LIMITED;
             case POWER_INSUFFICIENT, POWER_INTERRUPTED, OVERHEATED, LOCK_TOO_WEAK, LOCK_LOST, OUT_OF_RANGE, JAMMED,
-                    SCRAMBLED ->
+                    SCRAMBLED, COMMUNICATOR_DEPLETED ->
                     StationFaultCode.INSUFFICIENT_RESOURCE;
             default -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };

@@ -20,6 +20,11 @@ Output: mono, 44.1 kHz Ogg Vorbis under assets/voidcraft/sounds/combat/, named t
   materialize       <= 1.00 s  descending crystalline chimes and a warm settle
   complete          <= 0.50 s  a soft two-tone completion
   abort             <= 0.70 s  a falling pitch with a soft stutter: a de-energize, never an alarm
+  interference      <= 0.60 s  narrow-band static pulses with a slight detune
+  involuntary_warning  1.00 s  a pulsing dissonant tremolo, replayed once a second
+  emergency_recall  <= 0.90 s  an urgent three-pulse beacon ping and a fast pre-charge
+  intruder_alert    <= 1.20 s  a two-tone warning on a perfect fourth, an interval no combat alarm uses
+  inhibitor_blocked <= 0.60 s  a low, gated three-note refusal
 """
 import importlib.util
 import shutil
@@ -47,6 +52,9 @@ CEILING = {
     "transporter_abort": 0.70,
     "transporter_interference": 0.60,
     "transporter_involuntary_warning": 1.00,
+    "transporter_emergency_recall": 0.90,
+    "transporter_intruder_alert": 1.20,
+    "transporter_inhibitor_blocked": 0.60,
 }
 PEAK = {
     "transporter_console_activate": -8.0,
@@ -60,6 +68,9 @@ PEAK = {
     "transporter_abort": -6.0,
     "transporter_interference": -10.0,
     "transporter_involuntary_warning": -5.0,
+    "transporter_emergency_recall": -5.0,
+    "transporter_intruder_alert": -4.0,
+    "transporter_inhibitor_blocked": -8.0,
 }
 QUALITY = 1
 
@@ -209,6 +220,39 @@ def involuntary_warning():
     return combat.finish(body * (0.35 + 0.65 * pulse) * fade, PEAK["transporter_involuntary_warning"], 2, 20)
 
 
+def emergency_recall():
+    """Three urgent beacon pings at 1760 Hz, 120 ms apart, then a fast pre-charge rising 200 Hz to 900 Hz (plan section
+    15.1): an emergency extraction energizing."""
+    t = t_of(0.90)
+    pings = sum(glass(t, 1760, 0.05, at) for at in (0.0, 0.12, 0.24))
+    charge = chirp(t, 200, 900, 0.5, 0.34) * np.where(t >= 0.34, np.minimum(1.0, (t - 0.34) / 0.3), 0.0)
+    return combat.finish(0.7 * pings + 0.6 * charge, PEAK["transporter_emergency_recall"], 1, 60)
+
+
+def intruder_alert():
+    """A two-tone warning, 740 Hz and 988 Hz (a perfect fourth) alternating four times (plan section 15.1)."""
+    t = t_of(1.20)
+    x = np.zeros_like(t)
+    for index in range(4):
+        at = index * 0.3
+        freq = 740 if index % 2 == 0 else 988
+        gate = np.where((t >= at) & (t < at + 0.26), 1.0, 0.0)
+        x += gate * (np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(2 * np.pi * 2 * freq * t))
+    return combat.finish(combat.lowpass(x, 4000), PEAK["transporter_intruder_alert"], 3, 40)
+
+
+def inhibitor_blocked():
+    """A low gated three-note refusal, 330, 277 and 220 Hz, each note gated at 24 Hz (plan section 15.1)."""
+    t = t_of(0.60)
+    x = np.zeros_like(t)
+    gate = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 24 * t))
+    for index, freq in enumerate((330, 277, 220)):
+        at = index * 0.18
+        x += np.where((t >= at) & (t < at + 0.16), 1.0, 0.0) * (np.sin(2 * np.pi * freq * t)
+                                                                 + 0.4 * np.sin(2 * np.pi * 2 * freq * t))
+    return combat.finish(x * (0.4 + 0.6 * gate), PEAK["transporter_inhibitor_blocked"], 2, 40)
+
+
 CUES = {
     "transporter_console_activate": console_activate,
     "transporter_target_select": target_select,
@@ -221,6 +265,9 @@ CUES = {
     "transporter_abort": abort,
     "transporter_interference": interference,
     "transporter_involuntary_warning": involuntary_warning,
+    "transporter_emergency_recall": emergency_recall,
+    "transporter_intruder_alert": intruder_alert,
+    "transporter_inhibitor_blocked": inhibitor_blocked,
 }
 
 

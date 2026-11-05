@@ -32,13 +32,14 @@ public final class TransporterRegistrations {
     /** The capital core. */
     public static final Block CORE_CAPITAL_BLOCK = core(ComponentGrade.CAPITAL, 4.5f);
 
-    /**
-     * The transporter inhibitor (ADR-0152 Amendment 9): a powered block that turns hostile beams away around it. It is
-     * a plain block with no {@code condition} state (its blockstate has one variant, and the condition writer skips
-     * it), so it takes the plain machine properties, never {@link #conditioned}'s light, which would read a property it
-     * does not have while its states are built.
-     */
-    public static final Block INHIBITOR_BLOCK = new Block(properties(3.0f, MapColor.COLOR_PURPLE));
+    /** The standard transport inhibitor (plan section 5.8): wall-mounted, lit while it is on and served. */
+    public static final Block INHIBITOR_BLOCK = inhibitor(ComponentGrade.STANDARD, 3.0f);
+
+    /** The light transport inhibitor: its own room only. */
+    public static final Block INHIBITOR_LIGHT_BLOCK = inhibitor(ComponentGrade.LIGHT, 2.0f);
+
+    /** The capital transport inhibitor: its room and two rooms beyond. */
+    public static final Block INHIBITOR_CAPITAL_BLOCK = inhibitor(ComponentGrade.CAPITAL, 4.5f);
 
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
@@ -94,6 +95,8 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
         machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
+        machine(TransporterIds.INHIBITOR_LIGHT, INHIBITOR_LIGHT_BLOCK);
+        machine(TransporterIds.INHIBITOR_CAPITAL, INHIBITOR_CAPITAL_BLOCK);
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
         // The field is never placed by hand: a block with no item.
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
@@ -111,6 +114,11 @@ public final class TransporterRegistrations {
     private static Block core(ComponentGrade grade, float strength) {
         return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE),
                 ComponentClassStats.transporterCore(grade));
+    }
+
+    private static Block inhibitor(ComponentGrade grade, float strength) {
+        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_PURPLE).noOcclusion(),
+                ComponentClassStats.transportInhibitor(grade));
     }
 
     private static Block buffer(ComponentGrade grade, float strength) {
