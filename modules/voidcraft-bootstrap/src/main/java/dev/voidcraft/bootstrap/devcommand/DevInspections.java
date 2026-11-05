@@ -10,6 +10,7 @@ import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
+import dev.voidcraft.diagnostics.shield.ShieldPowerInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -404,6 +405,11 @@ final class DevInspections {
             lines.add("field: " + inspection.field());
             lines.addAll(inspection.regionSummaries());
         }, () -> lines.add("shield: no bank installed for " + ship));
+        // What the last power step saw for each face: its nominal capacity from its operational emitters' classes,
+        // and the watts it asked for and was served. The lines above are the bank; these are why it holds what it
+        // holds, so a face that will not fill or will not grow with its emitters can be read off one screen.
+        new ShieldPowerInspector(ctx.shieldPower()).inspect(ship).ifPresent(power -> power.regionSummaries()
+                .forEach(summary -> lines.add("power " + summary)));
         return lines;
     }
 

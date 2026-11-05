@@ -23,6 +23,7 @@ import dev.voidcraft.model.shield.ShieldClassification;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldDebugFace;
 import dev.voidcraft.model.shield.ShieldDebugView;
+import dev.voidcraft.model.shield.ShieldEmitterMount;
 import dev.voidcraft.model.shield.ShieldFault;
 import dev.voidcraft.model.shield.ShieldFaultCode;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -36,6 +37,8 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.block.BlockSection;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -103,6 +106,12 @@ public final class ShieldSystem
     // containsKey/remove checks it already paid for geometry — reassociation is bounded to ships
     // an emitter event actually named, never a per-tick scan of every live emitter.
     private final Set<ShipKey> emittersDirty = new LinkedHashSet<>();
+    // ADR-0048 Amendment 1: the face of the hull each physically placed emitter is on, by its cell, read from the
+    // blocks around it when a player placed it; empty for one a player did not place (a generated hull's, an older
+    // world's), which serves the face its position implies. Read once per emitter and kept until a structure change
+    // within ShieldEmitterMount.RADIUS of it, so a reconcile a distant hull extension triggers reads no block again.
+    // Bounded by the ship's own emitter count.
+    private final Map<ShipKey, Map<BlockCell, Optional<ShieldRegion>>> emitterMounts = new LinkedHashMap<>();
     private final List<ShieldHitResult> committedThisTick = new ArrayList<>();
     private Optional<TickStamp> currentTick = Optional.empty();
     private long publicationFailures;
@@ -170,6 +179,7 @@ public final class ShieldSystem
         dirty.remove(ship);
         needsGeometryRefit.remove(ship);
         emittersDirty.remove(ship);
+        emitterMounts.remove(ship);
         retired.add(ship);
     }
 
@@ -1085,15 +1095,33 @@ public final class ShieldSystem
         Map<ComponentKey, ShieldRegion> desired = new LinkedHashMap<>();
         Set<ComponentKey> physical = new LinkedHashSet<>();
         Set<ComponentKey> liveKeys = new LinkedHashSet<>();
+        Map<BlockCell, Optional<ShieldRegion>> known = emitterMounts.getOrDefault(key, Map.of());
+        Map<BlockCell, Optional<ShieldRegion>> mounts = new LinkedHashMap<>();
+        Map<BlockCell, Optional<BlockSection>> sections = new LinkedHashMap<>();
         for (ComponentRecord record : live) {
             liveKeys.add(record.key());
             if (record.origin() != ComponentOrigin.PHYSICAL) {
                 continue;
             }
             physical.add(record.key());
-            ShieldClassifier.classifyLocalPoint(
-                            bank.geometry(), record.placement().cell().centreInModel())
+            BlockCell cell = record.placement().cell();
+            Optional<ShieldRegion> mount;
+            if (known.containsKey(cell)) {
+                mount = known.get(cell);
+                mounts.put(cell, mount);
+            } else {
+                mount = mountOf(ship, cell, sections, mounts);
+            }
+            // An emitter a player placed helps the face of the hull it is on, whichever way it is turned (ADR-0048
+            // Amendment 1). One a player did not place (every generated hull's, every emitter of a world saved before
+            // emitters remembered it) still serves the face its position implies against the fitted field box.
+            mount.or(() -> ShieldClassifier.classifyLocalPoint(bank.geometry(), cell.centreInModel()))
                     .ifPresent(region -> desired.put(record.key(), region));
+        }
+        if (mounts.isEmpty()) {
+            emitterMounts.remove(key);
+        } else {
+            emitterMounts.put(key, mounts);
         }
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(bank.regions());
         boolean changed = false;
@@ -1143,6 +1171,63 @@ public final class ShieldSystem
     }
 
     /**
+     * The face of the hull a player-placed emitter is on, read once from the block port's section reads.
+     *
+     * <p>The emitter's own block says whether a player placed it ({@link ShieldEmitterMount#PLACED_PROPERTY}); if so,
+     * the blocks within {@link ShieldEmitterMount#RADIUS} of it decide its face. An answer the port could not give (no
+     * port, no section reads, a section not resident) is not remembered, so the next reconcile asks again; until then
+     * the emitter serves the face its position implies, as it always did.
+     *
+     * @param ship the incarnation
+     * @param cell the emitter's ship-local cell
+     * @param sections sections already read in this reconcile, by their minimum cell
+     * @param remembered where an answer the port gave is recorded
+     * @return the face it is on, or empty for one a player did not place, or that could not be read
+     */
+    private Optional<ShieldRegion> mountOf(ShipHandle ship, BlockCell cell,
+            Map<BlockCell, Optional<BlockSection>> sections, Map<BlockCell, Optional<ShieldRegion>> remembered) {
+        if (blocks.isEmpty() || !blocks.get().supportsSectionReads()) {
+            return Optional.empty();
+        }
+        Optional<BlockSection.Entry> self = entryAt(ship, cell, sections);
+        if (self.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!"true".equals(self.orElseThrow().properties().values().get(ShieldEmitterMount.PLACED_PROPERTY))) {
+            remembered.put(cell, Optional.empty());
+            return Optional.empty();
+        }
+        int r = ShieldEmitterMount.RADIUS;
+        for (int dx = -r; dx <= r; dx += r) {
+            for (int dy = -r; dy <= r; dy += r) {
+                for (int dz = -r; dz <= r; dz += r) {
+                    // Every section the cube touches, read before the cube is, so an unreadable one leaves no answer.
+                    if (entryAt(ship, cell.offset(dx, dy, dz), sections).isEmpty()) {
+                        return Optional.empty();
+                    }
+                }
+            }
+        }
+        Optional<ShieldRegion> mount = ShieldEmitterMount.outwardFace(cell, near ->
+                entryAt(ship, near, sections).map(entry -> !entry.isAir()).orElse(false));
+        remembered.put(cell, mount);
+        return mount;
+    }
+
+    /** One cell's palette entry through the section that holds it, read at most once a reconcile. */
+    private Optional<BlockSection.Entry> entryAt(ShipHandle ship, BlockCell cell,
+            Map<BlockCell, Optional<BlockSection>> sections) {
+        BlockCell min = BlockSection.sectionMinOf(cell);
+        Optional<BlockSection> section = sections.computeIfAbsent(min, ignored -> {
+            ShipResult<BlockSection> read = blocks.orElseThrow().readSection(ship,
+                    Math.floorDiv(cell.x(), BlockSection.EDGE), Math.floorDiv(cell.y(), BlockSection.EDGE),
+                    Math.floorDiv(cell.z(), BlockSection.EDGE));
+            return read.isAvailable() ? Optional.of(read.orElseThrow()) : Optional.empty();
+        });
+        return section.map(read -> read.entry(cell.x() - min.x(), cell.y() - min.y(), cell.z() - min.z()));
+    }
+
+    /**
      * Fits a field box to {@code ship}'s current block extent, or empty when there is no block port
      * or the extent is not yet answerable — the same best-effort-by-design fallback {@code
      * DevFixtureRig}'s fitting used before this arithmetic moved to {@link
@@ -1172,6 +1257,22 @@ public final class ShieldSystem
         if (blocks.isPresent()) {
             needsGeometryRefit.add(change.ship().ship());
         }
+        // A change near a placed emitter can change which face of the hull it is on (a core set on top of it, the deck
+        // beneath it cut away, its own block replaced) and raises no component event for it, so a change within
+        // ShieldEmitterMount.RADIUS of a remembered emitter forgets it and reconciles the ship. Bounded by its
+        // emitter count.
+        Map<BlockCell, Optional<ShieldRegion>> mounts = emitterMounts.get(change.ship().ship());
+        if (mounts != null && mounts.keySet().removeIf(cell -> near(change.region(), cell))) {
+            emittersDirty.add(change.ship().ship());
+        }
+    }
+
+    /** Whether a cell is within the emitter-mount radius of a changed region, on every axis. */
+    private static boolean near(BlockRegion region, BlockCell cell) {
+        int r = ShieldEmitterMount.RADIUS;
+        return cell.x() >= region.min().x() - r && cell.x() <= region.max().x() + r
+                && cell.y() >= region.min().y() - r && cell.y() <= region.max().y() + r
+                && cell.z() >= region.min().z() - r && cell.z() <= region.max().z() + r;
     }
 
     private ShieldBankSnapshot sanitizeEmitters(ShieldBankSnapshot snapshot) {

@@ -287,7 +287,11 @@ final class DevMutations {
                 + " attacker=" + attackerFrequencyDeciGhz + "dGHz bypass="
                 + outcome.bypassPermille() + "\u2030 absorbed=" + outcome.absorbedEnergy()
                 + " overflow=" + outcome.overflowEnergy() + " severity=" + outcome.severity()
-                + (outcome.collapsedThisImpact() ? " COLLAPSED" : "");
+                + (outcome.collapsedThisImpact() ? " COLLAPSED" : "")
+                // The face as the hit left it, before the next tick's recharge: what an "inspect shield" a moment
+                // later can no longer show on a face whose emitters refill it within a few ticks.
+                + " charge=" + (long) Math.floor(outcome.next().charge()) + "/" + Math.round(outcome.next().capacity())
+                + " emitters=" + outcome.next().emitters().size();
     }
 
     /**

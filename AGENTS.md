@@ -814,6 +814,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/blender/build_phasers.py` models the phaser pistol and rifle in Blender (`bpy==5.2.3`, Python 3.13),
   bakes their textures and writes the `.vmesh` meshes `PhaserMeshRenderer` draws; see
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md).
+- `python3 scripts/shield-emitter-stacking-smoke.py` stacks light, standard and capital emitters (1 to 30, each with
+  its own capital core) on a spawned Endeavour's Dorsal face on a real dedicated server, hits it with 1,000 and judges
+  count, capacity, fill and absorption from `inspect shield`'s `power` lines and the `shield hit` reply. `--layout roof`
+  puts them on her roof as a player does, placed by hand (ADR-0048 Amendment 1); `--placed none --expect-dorsal
+  report` records where unplaced ones go. It needs `build/endeavour-roof.csv` from `EndeavourShieldStackingTest`. Run nothing else
+  under Gradle meanwhile.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

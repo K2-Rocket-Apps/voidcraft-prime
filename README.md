@@ -30,12 +30,12 @@ Snapshot counts as of 2026-11-04. They drift, so refresh them when work moves th
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
 | ADR files | 154, numbered through 0149. Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,704 production and 1,303 test-source |
-| Test classes (files containing `@Test`) | 1,183 |
+| Java files under `modules/` | 2,706 production and 1,305 test-source |
+| Test classes (files containing `@Test`) | 1,185 |
 | Block definitions with blockstates | 116. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 37 |
 | Directories under `verification/` | 125 |
-| Scripts under `scripts/` | 104 |
+| Scripts under `scripts/` | 105 |
 
 | System | State | Evidence |
 |---|---|---|
@@ -44,7 +44,7 @@ Snapshot counts as of 2026-11-04. They drift, so refresh them when work moves th
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored | ADR-0011/0014/0046; `scripts/block-built-flight-smoke.sh` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
-| Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; the full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 |
+| Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; a placed emitter helps the face of the hull it is on, and a face's capacity is the sum of its emitters' classes. The full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 (and its Amendment 1); `scripts/shield-emitter-stacking-smoke.py` |
 | Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
 | Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; PR #541 adds six more in `scenario halcyon-flight-2` and fixes computer handoff. Qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
