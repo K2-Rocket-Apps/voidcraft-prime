@@ -1479,6 +1479,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.addSubmitObserver(fireResultLedger);
         damage.addOutcomeObserver(fireResultLedger);
         projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
+        // ADR-0151: a Nullstar mount launches through the shared projectile registry, guided by the
+        // firing ship's own guiding lock (any of her seats; lowest observer id wins, never herself),
+        // and its contact hands the locked budget to the detonation system, which spends it only
+        // through DamageEngine requests and books every EU into a per-shot ledger.
+        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
+                projectileRegistry,
+                firer -> lockRegistry.all().stream()
+                        .filter(dev.voidcraft.domain.lock.LockRecord::guiding)
+                        .filter(lock -> !lock.target().equals(firer))
+                        .filter(lock -> knowledge.knowledgeOf(lock.observer())
+                                .map(seat -> seat.context().ship().equals(firer))
+                                .orElse(false))
+                        .min(java.util.Comparator.comparingLong(
+                                (dev.voidcraft.domain.lock.LockRecord lock) -> lock.observer().value()))
+                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target())),
+                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
+        dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
+                new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
+                        dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage),
+                        DamageConfig.defaults(DamageTier.S).maxBlastRadiusCells());
+        damage.addOutcomeObserver(nullstarDetonations);
+        projectiles.useNullstarHook(nullstarDetonations);
         pointDefense.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // Firing is announced apart from interception: a miss is fired all the same, and until this
         // hook existed a mount's fire had no client-visible event at all. It needs the ship adapter
@@ -2242,7 +2264,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 decompressionReplication,
                 bridgeReadouts, thrusterPlumes, hullImpactReplication,
                 atmospherePersister, hazardPersister, compartmentExecutor,
-                launchers, magazineAssociation, projectiles, pointDefense, repairs, repairDriver, repairGateway,
+                launchers, magazineAssociation, projectiles, nullstarDetonations, pointDefense, repairs, repairDriver, repairGateway,
                 repairInventory,
                 emergencyCables, emergencyCablePersister, repairTaskPersister,
                 sensorDriver, knowledge, scienceReplication, protection,
@@ -2892,6 +2914,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (ServerLevel level : server.getAllLevels()) {
             active.projectiles().tick(dimensionKeyOf(level), active.ships().tick());
         }
+        // ADR-0151: after every round has moved and before the damage drain, so this tick's Nullstar
+        // corridor and splash pulses resolve this tick.
+        active.nullstarDetonations().tick(active.ships().tick());
         // Point defense's own engage() javadoc requires this to run after the dimension-wide
         // projectile tick above, so a mount's target selection reads this tick's current projectile
         // positions rather than last tick's stale ones.
@@ -3411,6 +3436,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LauncherSystem launchers,
             LauncherMagazineAssociationSystem magazineAssociation,
             ProjectileSystem projectiles,
+            dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations,
             PointDefenseSystem pointDefense,
             RepairSystem repairs,
             RepairTickDriver repairDriver,

@@ -1,0 +1,270 @@
+package dev.voidcraft.domain.weapon;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.EnergyAccount;
+import dev.voidcraft.model.projectile.ProjectileKey;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.weapon.NullstarLedger;
+import dev.voidcraft.model.weapon.NullstarLedger.Bucket;
+import dev.voidcraft.model.weapon.NullstarTuning;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class NullstarDetonationSystemTest {
+
+    private static final ComponentGrade CAPITAL = ComponentGrade.CAPITAL;
+    private static final DimensionKey DIM = new DimensionKey("minecraft", "overworld");
+    private static final ShipHandle SHIP = new ShipHandle(new ShipKey(7L), ShipEpoch.INITIAL);
+    private static final WorldPoint IMPACT = new WorldPoint(10.5, 64.5, 10.5);
+    private static final WorldVector VEL = new WorldVector(3, 0, 0);
+    private static final ProjectileKey KEY = new ProjectileKey(42L);
+
+    /** Records requests; the "engine" answers each through a scripted account at submit. */
+    static final class FakeEngine implements NullstarDamagePort {
+        final List<DamageRequest> requests = new ArrayList<>();
+        final List<Long> ticks = new ArrayList<>();
+        long now;
+        long seq;
+        boolean gone;
+        boolean refuseSubmit;
+
+        @Override public Optional<Long> boundFrameVersion(ShipHandle ship) {
+            return gone ? Optional.empty() : Optional.of(1L);
+        }
+        @Override public long mintRequestSequence(ShipHandle ship) { return ++seq; }
+        @Override public DamageResult<?> submit(DamageRequest request) {
+            if (refuseSubmit) {
+                return DamageResult.unavailable(DamageFaultCode.INVALID_HIT);
+            }
+            requests.add(request);
+            ticks.add(now);
+            return DamageResult.of(request);
+        }
+        List<DamageRequest> requestsAtTick(long t) {
+            List<DamageRequest> out = new ArrayList<>();
+            for (int i = 0; i < requests.size(); i++) {
+                if (ticks.get(i) == t) out.add(requests.get(i));
+            }
+            return out;
+        }
+    }
+
+    private FakeEngine engine;
+    private NullstarDetonationSystem sys;
+    private final List<NullstarWaveRequest> waves = new ArrayList<>();
+    private int answered;
+
+    @BeforeEach void setUp() {
+        engine = new FakeEngine();
+        sys = new NullstarDetonationSystem(engine, 16);
+        sys.useWaves(waves::add);
+        answered = 0;
+    }
+
+    private static TickStamp t(long i) { return new TickStamp(100 + i); }
+
+    private static EnergyAccount acct(int in, int shield, int field, int armor, int tough, int leftover, int pers) {
+        int residual = in - shield - field;
+        return new EnergyAccount(in, shield, 0, residual, armor, tough, leftover, 0, field, pers);
+    }
+    private static EnergyAccount spentArmor(int in) { return acct(in, 0, 0, in, 0, 0, 0); }
+    private static EnergyAccount passThrough(int in) { return acct(in, 0, 0, 0, 0, in, 0); }
+
+    /** Ticks once, then answers every new request with {@code answer} (as the engine drain would). */
+    private void step(long i, Function<DamageRequest, Optional<EnergyAccount>> answer) {
+        engine.now = t(i).tick();
+        sys.tick(t(i));
+        while (answered < engine.requests.size()) {
+            DamageRequest r = engine.requests.get(answered++);
+            sys.onOutcome(r.causeRef(), r.sequence(), answer.apply(r));
+        }
+        sys.ledger(KEY).ifPresent(l -> assertTrue(l.balanced(), "unbalanced at tick " + i));
+    }
+
+    private void contact(ComponentGrade g, int budget, Optional<ShipHandle> struck) {
+        sys.onContact(KEY, g, budget, DIM, IMPACT, VEL, struck, Optional.empty(), t(-1));
+    }
+
+    @Test void capitalShipContactSubmitsTwentyFiveRayPulsesOnePerTick() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        for (int i = 0; i < 25; i++) {
+            step(i, r -> Optional.of(spentArmor(r.energy())));
+        }
+        List<DamageRequest> rays = engine.requests;
+        assertEquals(25, rays.size());
+        assertTrue(rays.stream().allMatch(r -> r.kind() == DamageKind.RAY && r.ingress() == DamageIngress.PRIMARY
+                && r.maxTravelCells() == 96 && r.energy() == 4_000 && r.causeRef().equals("nullstar:" + KEY)
+                && r.blastRadiusCells() == 0 && r.blastCentre().isEmpty() && r.incoming().isPresent()));
+        assertEquals(1, engine.requestsAtTick(t(3).tick()).size());
+        // centre pulse: impact half a cell before contact, origin two cells further back
+        assertEquals(10.0, rays.get(0).impact().x(), 1e-9);
+        assertEquals(8.0, rays.get(0).origin().x(), 1e-9);
+    }
+
+    @Test void shieldThenFieldThenHullIsTheEnginesOrderAndLedgerMirrorsIt() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        List<EnergyAccount> script = List.of(
+                acct(4000, 4000, 0, 0, 0, 0, 0),
+                acct(4000, 2000, 2000, 0, 0, 0, 0),
+                acct(4000, 0, 1000, 64, 2304, 632, 0));
+        for (int i = 0; i < 3; i++) {
+            EnergyAccount a = script.get(i);
+            step(i, r -> Optional.of(a));
+        }
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(6000, l.get(Bucket.SHIELD));
+        assertEquals(3000, l.get(Bucket.FIELD));
+        assertEquals(64, l.get(Bucket.ARMOR));
+        assertEquals(2304, l.get(Bucket.INTEGRITY));
+        assertEquals(250_000 - 12_000 + 632, l.pool());
+        assertEquals(0, l.inFlight());
+        assertTrue(l.balanced());
+    }
+
+    @Test void refusedPulseIsDissipatedRefusedAndCorridorContinues() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        step(0, r -> Optional.empty());
+        engine.refuseSubmit = true;
+        step(1, r -> Optional.empty());
+        engine.refuseSubmit = false;
+        step(2, r -> Optional.of(spentArmor(r.energy())));
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(8_000, l.get(Bucket.DISSIPATED_REFUSED));
+        assertEquals(4_000, l.get(Bucket.ARMOR));
+        assertEquals(2, engine.requests.size());
+        assertEquals(0, l.inFlight());
+    }
+
+    @Test void leftoverExitFeedsSplashWhichFeedsTerrainWave() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        int i = 0;
+        for (; i < 25; i++) {
+            step(i, r -> Optional.of(passThrough(r.energy())));
+        }
+        assertEquals(250_000, sys.ledger(KEY).orElseThrow().pool());
+        for (int j = 0; j < 15; j++, i++) {
+            step(i, r -> Optional.of(spentArmor(r.energy())));
+        }
+        List<DamageRequest> splash = engine.requests.subList(25, engine.requests.size());
+        assertEquals(15, splash.size());
+        assertTrue(splash.stream().allMatch(r -> r.kind() == DamageKind.BLAST && r.energy() == 10_000
+                && r.blastCentre().isPresent() && r.maxTravelCells() == 0));
+        assertEquals(List.of(8, 12, 16, 16), splash.subList(0, 4).stream().map(DamageRequest::blastRadiusCells).toList());
+        assertTrue(waves.isEmpty());
+        step(i, r -> Optional.empty());
+        assertEquals(1, waves.size());
+        assertEquals(100_000, waves.get(0).pool());
+        assertEquals(CAPITAL, waves.get(0).grade());
+    }
+
+    @Test void splashStallRuleStopsAfterTwoLowSpendPulses() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        int i = 0;
+        for (; i < 25; i++) {
+            step(i, r -> Optional.of(spentArmor(r.energy())));
+        }
+        // 4% spent: below SPLASH_STALL_PERMILLE (5%)
+        step(i++, r -> Optional.of(acct(r.energy(), 0, 0, 400, 0, r.energy() - 400, 0)));
+        step(i++, r -> Optional.of(acct(r.energy(), 0, 0, 400, 0, r.energy() - 400, 0)));
+        assertTrue(waves.isEmpty());
+        step(i, r -> Optional.empty());
+        assertEquals(27, engine.requests.size());
+        assertEquals(1, waves.size());
+        assertEquals(150_000 - 800, waves.get(0).pool());
+    }
+
+    @Test void groundContactSkipsPunchAndSplash() {
+        contact(CAPITAL, 250_000, Optional.empty());
+        assertEquals(1, waves.size());
+        assertEquals(250_000, waves.get(0).pool());
+        for (int i = 0; i < 10; i++) step(i, r -> Optional.empty());
+        assertTrue(engine.requests.isEmpty());
+    }
+
+    @Test void lightAndStandardUseTheirTables() {
+        contact(ComponentGrade.LIGHT, 20_000, Optional.of(SHIP));
+        for (int i = 0; i < 5; i++) step(i, r -> Optional.of(spentArmor(r.energy())));
+        assertEquals(5, engine.requests.size());
+        assertTrue(engine.requests.stream().allMatch(r -> r.energy() == 1600 && r.maxTravelCells() == 24));
+
+        setUp();
+        contact(ComponentGrade.STANDARD, 60_000, Optional.of(SHIP));
+        for (int i = 0; i < 9; i++) step(i, r -> Optional.of(spentArmor(r.energy())));
+        assertEquals(9, engine.requests.size());
+        assertEquals(2672, engine.requests.get(0).energy());
+        assertTrue(engine.requests.subList(1, 9).stream().allMatch(r -> r.energy() == 2666 && r.maxTravelCells() == 48));
+    }
+
+    @Test void ledgerBalancesAtEveryTickAndInFlightZeroAfterClose() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        // every other pulse never answered → late at close
+        int i = 0;
+        for (; i < 120; i++) {
+            step(i, r -> r.sequence() % 2 == 0 ? Optional.empty() : Optional.of(spentArmor(r.energy())));
+        }
+        assertEquals(0, sys.activeDetonations());
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(0, l.inFlight());
+        assertTrue(l.balanced());
+        assertEquals(0, sys.ledgerFaults());
+    }
+
+    @Test void unansweredPulsesAreBookedLateAtClose() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        for (int i = 0; i < 25; i++) {
+            engine.now = t(i).tick();
+            sys.tick(t(i)); // engine never answers
+        }
+        sys.tick(t(25)); // splash: pool 150k, no outcome → keep splashing up to cap
+        for (int i = 26; i < 120; i++) sys.tick(t(i));
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(0, l.inFlight());
+        assertEquals(100_000 + 150_000, l.get(Bucket.DISSIPATED_LATE));
+        assertTrue(l.balanced());
+    }
+
+    @Test void struckShipGoneMidCorridorMovesRemainingPulsesToRadialPool() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        for (int i = 0; i < 10; i++) step(i, r -> Optional.of(spentArmor(r.energy())));
+        engine.gone = true;
+        step(10, r -> Optional.empty());
+        assertEquals(10, engine.requests.size());
+        assertEquals(1, waves.size());
+        assertEquals(250_000 - 40_000, waves.get(0).pool());
+    }
+
+    @Test void withoutWaveSchedulerRemainderIsBookedUnloaded() {
+        sys = new NullstarDetonationSystem(engine, 16);
+        contact(CAPITAL, 250_000, Optional.empty());
+        NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(250_000, l.get(Bucket.DISSIPATED_UNLOADED));
+        assertTrue(l.balanced());
+    }
+
+    @Test void foreignCauseOutcomesAreIgnored() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+        sys.onOutcome("weapon:x", 1, Optional.of(spentArmor(4000)));
+        sys.onOutcome("nullstar:projectile#999", 1, Optional.of(spentArmor(4000)));
+        assertEquals(4_000, sys.ledger(KEY).orElseThrow().get(Bucket.ARMOR));
+        assertEquals(NullstarTuning.of(CAPITAL).punchPulses(), 25);
+    }
+}

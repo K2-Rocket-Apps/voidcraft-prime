@@ -577,6 +577,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         return false;
     }
 
+    // TODO(Task 9): detect a Nullstar from a munition kind carried on ProjectileState instead of
+    // probing ProjectileTuning.nullstarGrade(tuning); the probe matches on tuning equality.
     /** Removes a Nullstar round and hands its locked budget to the contact hook. */
     private void handNullstar(
             DimensionKey dimension, TickStamp tick, ProjectileState state, ComponentGrade grade,
