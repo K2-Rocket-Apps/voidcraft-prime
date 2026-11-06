@@ -7,9 +7,13 @@ import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Condition;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsCompartmentRow;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
+import dev.voidcraft.contract.systems.SystemsHullDefense;
 import dev.voidcraft.contract.systems.SystemsPowerSummary;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.hullfield.SectionState;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.hullfield.StealthPhase;
 import dev.voidcraft.model.power.ReactorMode;
 import java.util.List;
 import java.util.Objects;
@@ -67,7 +71,49 @@ public final class SystemsDisplayChips {
         Objects.requireNonNull(projection, "projection");
         Objects.requireNonNull(contacts, "contacts");
         return List.of(shields(projection, shownCharges), power(projection), weapons(projection), hull(projection),
-                air(projection), sensors(projection, contacts));
+                air(projection), sensors(projection, contacts), defense(projection));
+    }
+
+    /**
+     * ADR-0158: the stealth field while it does anything, else the plating's weakest section, with the emitters and
+     * breach fields under it.
+     */
+    private static Chip defense(ShipSystemsProjection projection) {
+        if (projection.defense().isEmpty()) {
+            return none(SystemsDisplayMode.DEFENSE, ConsoleText.of("voidcraft.systems.defense.none"));
+        }
+        SystemsHullDefense defense = projection.defense().get();
+        SystemsHullDefense.Stealth stealth = defense.stealth();
+        int emitters = defense.emitters().size() + defense.omittedEmitters();
+        int fields = defense.fieldsUp();
+        boolean tripped = false;
+        for (SystemsHullDefense.Emitter emitter : defense.emitters()) {
+            tripped |= emitter.tripped();
+        }
+        if (stealth.engaged() && stealth.mode() != StealthMode.OFF) {
+            boolean holding = stealth.phase() == StealthPhase.ACTIVE;
+            return new Chip(SystemsDisplayMode.DEFENSE,
+                    ConsoleText.of(stealth.mode() == StealthMode.CLOAK ? "voidcraft.systems.chip.cloak"
+                            : "voidcraft.systems.chip.camo"),
+                    HullDefensePresentation.phaseName(stealth.phase()),
+                    holding ? stealth.concealmentPermille() : stealth.progressPermille(),
+                    HullDefensePresentation.stealthState(stealth));
+        }
+        ConsoleText detail = ConsoleText.of("voidcraft.systems.chip.defense_detail", defense.emittersOnline(),
+                emitters, fields);
+        boolean depleted = false;
+        for (SystemsHullDefense.Section section : defense.sections()) {
+            depleted |= section.state() == SectionState.DEPLETED;
+        }
+        if (!defense.polarized()) {
+            ConsoleState state = tripped ? ConsoleState.WARNING : ConsoleState.DISABLED;
+            return new Chip(SystemsDisplayMode.DEFENSE, ConsoleText.of("voidcraft.systems.chip.off"), detail, 0,
+                    state);
+        }
+        int lowest = defense.lowestCharge().orElse(0);
+        ConsoleState state = depleted ? ConsoleState.CRITICAL
+                : tripped ? ConsoleState.WARNING : SystemsDisplayPresentation.chargeState(lowest);
+        return new Chip(SystemsDisplayMode.DEFENSE, percent(lowest), detail, lowest, state);
     }
 
     private static Chip shields(ShipSystemsProjection projection, int[] shownCharges) {

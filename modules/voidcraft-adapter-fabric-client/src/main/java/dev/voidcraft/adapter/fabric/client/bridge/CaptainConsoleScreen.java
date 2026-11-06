@@ -60,12 +60,13 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The Captain's console: the Master Systems Display. The ship herself, as a turning hologram over
  * a projector ring, fills the display; six status chips down its left read the whole ship at a
- * glance, a card on its right lists what the current mode is about, and seven tabs along the bottom
- * — Overview, Shields, Power, Weapons, Damage, Atmosphere, Sensors — each swing the hologram round to
- * that mode's own view and bring its overlays up: the field face by face, power running down the
- * conduits, each mount's bearing, hit blocks glowing, rooms filled to their pressure, contacts on a
- * plan bow-up. Alerts are pinned to the places on the hull they are about, and whatever gets worse
- * lights up where it happened.
+ * glance, a card on its right lists what the current mode is about, and eight tabs along the bottom
+ * — Overview, Shields, Power, Weapons, Damage, Atmosphere, Sensors, Defense — each swing the hologram
+ * round to that mode's own view and bring its overlays up: the field face by face, power running down
+ * the conduits, each mount's bearing, hit blocks glowing, rooms filled to their pressure, contacts on a
+ * plan bow-up, and the polarized plating, breach fields and stealth field (ADR-0158), the hologram
+ * itself veiled while she hides. Alerts are pinned to the places on the hull they are about, and
+ * whatever gets worse lights up where it happened.
  *
  * <p><b>Everything on it is the server's.</b> The chips, the card, the overlays and the alerts are
  * drawn from the Captain seat's own {@code ship_systems} projection (ADR-0061), which only a seat
@@ -74,9 +75,9 @@ import org.lwjgl.glfw.GLFW;
  * arrived, the display says so rather than drawing a healthy ship.
  *
  * <p>It issues no ship-system command. Drag the hologram to turn and tip it, scroll to zoom, click a
- * tab or a chip or press 1 to 7 to change mode, and the arrow keys step through the modes.
+ * tab or a chip or press 1 to 8 to change mode, and the arrow keys step through the modes.
  *
- * <p><b>The Viewer page</b> (the tab after the modes, or {@code 8}/{@code V}) is the main viewer's
+ * <p><b>The Viewer page</b> (the tab after the modes, or {@code 9}/{@code V}) is the main viewer's
  * controls (ADR-0078 D8): the same {@link ViewerControlPanel} the viewscreen console uses, so the Captain
  * can put the bow, the stern, a side, up, down or the chase view on every screen aboard in one click. Its
  * presses go to the server under the Captain seat's own lease, like any console's.
@@ -111,6 +112,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private static final int TRACK = 0xFF26303C;
     private static final int LINE = 10;
     private static final int BAR_ROW = 13;
+    private static final int COMPACT_BAR_ROW = 11;
 
     private static final String[] ALERT_KEYS = {
         "voidcraft.alert.nominal", "voidcraft.alert.caution", "voidcraft.alert.warning", "voidcraft.alert.critical",
@@ -550,7 +552,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             return;
         }
         ShipSystemsProjection projection = systems.get();
-        barRow = BAR_ROW;
+        // ADR-0158: the Defense card carries three sections; its bars go compact so the stealth field and the
+        // breach fields are not lost under the plating.
+        barRow = view.mode() == SystemsDisplayMode.DEFENSE ? COMPACT_BAR_ROW : BAR_ROW;
         if (view.mode() == SystemsDisplayMode.SHIELDS && !projection.shields().isEmpty()) {
             // Every face gets its row: the plan shrinks, then the rows go compact, before one is lost.
             ShieldCardLayout fit = ShieldCardLayout.plan(card.bottom() - 4 - y, width, projection.shields().size());
@@ -777,7 +781,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 viewerPage ? HoloDraw.fade(accent, 0.22) : hover ? 0x30FFFFFF : 0x2A7890A8);
         graphics.fill(tab.x(), tab.bottom() - (viewerPage ? 2 : 1), tab.right(), tab.bottom(),
                 viewerPage ? accent : HoloDraw.fade(accent, 0.35));
-        // Numbered after the modes, as its key is: 8 with seven modes.
+        // Numbered after the modes, as its key is: 9 with eight modes.
         Component number = Component.literal(String.valueOf(SystemsDisplayMode.values().length + 1));
         Component name = ShipSchematicView.fit(font, Component.translatable(ViewerKeys.CAPTAIN_TAB),
                 Math.max(0, tab.width() - font.width(number) - 8));

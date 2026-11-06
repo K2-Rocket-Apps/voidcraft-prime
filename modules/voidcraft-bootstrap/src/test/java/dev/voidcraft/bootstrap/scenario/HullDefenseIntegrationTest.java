@@ -192,6 +192,60 @@ class HullDefenseIntegrationTest {
                 + " fields " + rig.report().fields() + " warnings " + rig.report().warnings());
     }
 
+    /**
+     * ADR-0158: the Captain's systems feed carries the Strake's defenses as her systems hold them, through the same
+     * wiring the server composes: polarized, a field holding a breach, then cloaked, and the codec carries it.
+     */
+    @Test
+    void theCaptainsFeedCarriesHerDefenses() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        ScenarioHarness h = rig.harness;
+        dev.voidcraft.replication.systems.ShipSystemsSources sources =
+                dev.voidcraft.bootstrap.bridge.ShipSystemsWiring.sources(h.registry, h.shields, h.power, h.allocation,
+                        h.reactors, h.gas, h.atmosphere, h.world.directory(), h.world.blocks(), h.damageState,
+                        ship -> 0, dev.voidcraft.bootstrap.bridge.ShipSystemsWiring.defense(() -> h.hullFields));
+        dev.voidcraft.replication.systems.ShipSystemsProjector projector =
+                new dev.voidcraft.replication.systems.ShipSystemsProjector();
+        java.util.function.Supplier<dev.voidcraft.contract.systems.SystemsHullDefense> feed = () -> projector
+                .project(sources, rig.ship, h.tick().tick()).defense().orElseThrow();
+
+        dev.voidcraft.contract.systems.SystemsHullDefense standing = feed.get();
+        assertFalse(standing.polarized());
+        assertEquals(3, standing.emitters().size(), "her three emitters");
+        assertEquals(2, standing.devices().size(), "her two cloaking devices");
+        assertTrue(standing.emitters().stream().allMatch(e -> e.reach() > 0), "each with its reach");
+
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, h.tick()).applied());
+        rig.run(400, () -> rig.report().sections().values().stream()
+                .allMatch(s -> s.state() == SectionState.ACTIVE && s.charge() >= s.capacity()));
+        rig.lowerShields();
+        rig.blast(rig.faceCell(ShieldRegion.STARBOARD), ShieldRegion.STARBOARD, 20_000, 2);
+        rig.run(80, () -> rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        dev.voidcraft.contract.systems.SystemsHullDefense fighting = feed.get();
+        assertTrue(fighting.polarized());
+        assertEquals(rig.report().powerLevel(), fighting.powerLevel());
+        assertTrue(fighting.fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE
+                && f.bounds().isPresent() && f.cells() > 0), "the field holding her breach, with its box: "
+                + fighting.fields());
+        assertTrue(fighting.lowestCharge().orElseThrow() < 1_000, "the blast drained a section");
+
+        assertTrue(rig.fields().setStealth(rig.handle(), StealthMode.CLOAK, h.tick()).applied());
+        rig.run(200, () -> rig.report().stealth().phase() == StealthPhase.ACTIVE);
+        dev.voidcraft.contract.systems.SystemsHullDefense cloaked = feed.get();
+        assertEquals(StealthMode.CLOAK, cloaked.stealth().mode());
+        assertEquals(StealthPhase.ACTIVE, cloaked.stealth().phase());
+        assertTrue(cloaked.stealth().weaponsLocked());
+        assertTrue(cloaked.stealth().concealmentPermille() > 0);
+
+        dev.voidcraft.contract.systems.ShipSystemsProjection whole =
+                projector.project(sources, rig.ship, h.tick().tick());
+        dev.voidcraft.contract.systems.ShipSystemsCodec codec = new dev.voidcraft.contract.systems.ShipSystemsCodec();
+        byte[] encoded = codec.encode(whole);
+        assertEquals(whole, codec.decode(encoded));
+        assertTrue(encoded.length < 8 * 1024, "the Strake's whole feed is " + encoded.length + " bytes");
+    }
+
     @Test
     void theStrakeIsPolarizedAndAHitIsTakenByShieldThenPolarizationThenPlating() {
         Rig rig = new Rig("strake");

@@ -8,6 +8,8 @@ import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.hullfield.HullFieldPresentation;
+import dev.voidcraft.model.hullfield.HullFieldReport;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -37,6 +39,7 @@ import java.util.function.ToIntFunction;
  *     has not yet invalidated is not shown for a block that is no longer there
  * @param damage the authoritative per-block integrity
  * @param destroyedBlocks each hull's destroyed blocks still owed a rebuild (ADR-0068)
+ * @param defense each hull's hull fields and stealth field (ADR-0158)
  */
 public record ShipSystemsSources(
         ComponentRegistry components,
@@ -49,9 +52,11 @@ public record ShipSystemsSources(
         BreachSource breaches,
         BlockSource blocks,
         DamageState damage,
-        ToIntFunction<ShipKey> destroyedBlocks) {
+        ToIntFunction<ShipKey> destroyedBlocks,
+        DefenseSource defense) {
 
     public ShipSystemsSources {
+        Objects.requireNonNull(defense, "defense");
         Objects.requireNonNull(components, "components");
         Objects.requireNonNull(shields, "shields");
         Objects.requireNonNull(power, "power");
@@ -63,6 +68,23 @@ public record ShipSystemsSources(
         Objects.requireNonNull(blocks, "blocks");
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
+    }
+
+    /** The sources before ADR-0158, with no hull defense. */
+    public ShipSystemsSources(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerNetworkSystem power,
+            Function<ShipKey, Optional<PowerAllocationView>> allocation,
+            ReactorThermalSystem reactors,
+            CompartmentAtmosphereSystem atmosphere,
+            Function<ShipKey, Optional<CompartmentPublishedView>> topology,
+            BreachSource breaches,
+            BlockSource blocks,
+            DamageState damage,
+            ToIntFunction<ShipKey> destroyedBlocks) {
+        this(components, shields, power, allocation, reactors, atmosphere, topology, breaches, blocks, damage,
+                destroyedBlocks, DefenseSource.NONE);
     }
 
     /** The sources before ADR-0068, with no destroyed-block count. */
@@ -96,6 +118,39 @@ public record ShipSystemsSources(
          * @return how many breach cells it holds
          */
         int count(ShipKey ship);
+    }
+
+    /**
+     * A hull's defenses (ADR-0158): the Defense console's own report, and the presentation the hull-field
+     * replication draws from, for each emitter's reach and each breach field's cells. Both are built by the hull
+     * field system from committed state; nothing here is computed for the display.
+     */
+    public interface DefenseSource {
+
+        /** A server with no hull field system: no hull carries defenses. */
+        DefenseSource NONE = new DefenseSource() {
+            @Override
+            public Optional<HullFieldReport> report(ShipKey ship) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<HullFieldPresentation> presentation(ShipKey ship) {
+                return Optional.empty();
+            }
+        };
+
+        /**
+         * @param ship the hull
+         * @return the crew's report of its hull fields, empty when it has no hull field state
+         */
+        Optional<HullFieldReport> report(ShipKey ship);
+
+        /**
+         * @param ship the hull
+         * @return what a client draws its hull fields from, empty when it has none
+         */
+        Optional<HullFieldPresentation> presentation(ShipKey ship);
     }
 
     /** The block standing in one of a hull's cells now. */
