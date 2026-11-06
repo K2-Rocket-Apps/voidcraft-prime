@@ -93,8 +93,8 @@ public final class TransportWindows {
     }
 
     /**
-     * Closes, before their time, the windows whose transport has ended (plan section 12.3: "Windows close early when the
-     * operation completes or aborts"): its installation has nothing chosen, or its sequence was energized and is over.
+     * Closes, before their time, the windows whose transport has ended (plan section 12.3: "Windows close early when
+     * the operation completes or aborts"), as {@link TransportWindowLedger#closeEnded} decides, and raises them.
      *
      * @param stageOf the stage of an installation's operation, empty when it has nothing chosen
      * @param tick the tick now

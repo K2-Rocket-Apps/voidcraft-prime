@@ -54,9 +54,9 @@ public final class TransporterNetworking {
     public static final ResourceLocation WARNING = new ResourceLocation("voidcraft", "transporter_warning");
 
     /**
-     * A ship's transporter status for her bridge seats at Tactical, the Captain's console and Engineering (plan sections
-     * 12.3 and 13.5): her open windows, the window requests waiting on Tactical, her policy and her installations'
-     * loads. Server to those seats only.
+     * A ship's transporter status for her bridge seats at Tactical, the Captain's console and Engineering (plan
+     * sections 12.3 and 13.5): her open windows, the window requests waiting on Tactical, her policy and her
+     * installations' loads. Server to those seats only.
      */
     public static final ResourceLocation STATUS = new ResourceLocation("voidcraft", "transporter_status");
 

@@ -815,7 +815,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     (window.ticksLeft() + 19) / 20))
                     .orElse(Component.translatable("voidcraft.tactical.window.closed"));
             graphics.drawString(font, name, x0, rowY, ConsolePalette.TEXT_PRIMARY, false);
-            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? warning : ConsolePalette.TEXT_UNIT, false);
+            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? warning : ConsolePalette.TEXT_UNIT,
+                    false);
         }
         int textY = topPos + region.y() + 24 + ShieldRegion.values().length * 14 + 26;
         boolean auto = status.map(dev.voidcraft.model.transporter.TransporterShipStatus::autoApprove).orElse(false);
@@ -829,7 +830,8 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         : "voidcraft.tactical.window.request_friend",
                         Component.translatable(keyOf("voidcraft.shields.region", requests.get(0).region().name())),
                         (requests.get(0).ticksLeft() + 19) / 20, requests.size());
-        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? ConsolePalette.TEXT_UNIT : warning, false);
+        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? ConsolePalette.TEXT_UNIT : warning,
+                false);
     }
 
     private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {

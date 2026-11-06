@@ -32,7 +32,7 @@ class TransportWindowLedgerTest {
     }
 
     @Test
-    @DisplayName("a window opened for a transport closes early when it completes, aborts or is left; a Tactical one stays")
+    @DisplayName("a window for a transport closes early when it completes, aborts or is left; a Tactical one stays")
     void boundWindowsCloseWhenTheirTransportEnds() {
         TransportWindowLedger ledger = new TransportWindowLedger();
         ShipKey requester = new ShipKey(9);
