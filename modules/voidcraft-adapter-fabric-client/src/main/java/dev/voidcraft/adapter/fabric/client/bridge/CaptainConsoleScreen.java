@@ -610,8 +610,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             if (y + LINE > bottom) {
                 return y;
             }
-            Component region = Component.translatable(
-                    "voidcraft.shields.region." + window.region().name().toLowerCase(java.util.Locale.ROOT));
+            Component region = Component.translatable(regionKey(window.region()));
             Component badge = Component.translatable("voidcraft.systems.shields.window", region,
                     (window.ticksLeft() + 19) / 20);
             graphics.fill(x, y + 1, x + 3, y + 8, colour);
@@ -620,6 +619,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             y += LINE;
         }
         return windows.isEmpty() ? y : y + 3;
+    }
+
+    private static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
+        return "voidcraft.shields.region" + "." + region.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     /**

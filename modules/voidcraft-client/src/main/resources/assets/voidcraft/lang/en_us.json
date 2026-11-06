@@ -383,6 +383,7 @@
   "voidcraft.viewport.shields": "Shields",
   "voidcraft.viewport.shields.quiet": "no impacts",
   "voidcraft.viewport.speed": "%s m/s",
+  "voidcraft.shields.region": "Region",
   "voidcraft.shields.region.forward": "Forward",
   "voidcraft.shields.region.aft": "Aft",
   "voidcraft.shields.region.port": "Port",

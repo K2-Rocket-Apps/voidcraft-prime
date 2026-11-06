@@ -801,6 +801,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         int x0 = leftPos + region.x() + 10;
         int y = topPos + region.y() + 8;
         int heading = ConsoleAccent.TACTICAL.headingArgb();
+        int warning = ConsolePalette.stateArgb(ConsoleState.WARNING, AccessibilityHolder.get());
         graphics.drawString(font, Component.translatable("voidcraft.tactical.window.title"), x0, y, heading, false);
         java.util.Optional<dev.voidcraft.model.transporter.TransporterShipStatus> status =
                 dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient.status();
@@ -813,13 +814,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     ? "voidcraft.tactical.window.open_for_transport" : "voidcraft.tactical.window.open_for",
                     (window.ticksLeft() + 19) / 20))
                     .orElse(Component.translatable("voidcraft.tactical.window.closed"));
-            graphics.drawString(font, name, x0, rowY, 0xFFD8F4FF, false);
-            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? 0xFFFFB347 : 0xFF8FB4C4, false);
+            graphics.drawString(font, name, x0, rowY, ConsolePalette.TEXT_PRIMARY, false);
+            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? warning : ConsolePalette.TEXT_UNIT, false);
         }
         int textY = topPos + region.y() + 24 + ShieldRegion.values().length * 14 + 26;
         boolean auto = status.map(dev.voidcraft.model.transporter.TransporterShipStatus::autoApprove).orElse(false);
         graphics.drawString(font, Component.translatable(auto ? "voidcraft.tactical.window.policy_auto"
-                : "voidcraft.tactical.window.policy_ask"), x0, textY, 0xFF8FB4C4, false);
+                : "voidcraft.tactical.window.policy_ask"), x0, textY, ConsolePalette.TEXT_UNIT, false);
         java.util.List<dev.voidcraft.model.transporter.TransporterShipStatus.Request> requests =
                 status.map(dev.voidcraft.model.transporter.TransporterShipStatus::requests)
                         .orElse(java.util.List.of());
@@ -828,7 +829,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         : "voidcraft.tactical.window.request_friend",
                         Component.translatable(keyOf("voidcraft.shields.region", requests.get(0).region().name())),
                         (requests.get(0).ticksLeft() + 19) / 20, requests.size());
-        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? 0xFF8FB4C4 : 0xFFFFB347, false);
+        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? ConsolePalette.TEXT_UNIT : warning, false);
     }
 
     private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {

@@ -365,14 +365,11 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         for (int i = 0; i < loads.size(); i++) {
             TransporterShipStatus.Load load = loads.get(i);
             lines.add(Component.translatable("voidcraft.engineering.transporters.load", i + 1,
-                    Component.translatable("voidcraft.engineering.transporters.grade."
-                            + load.grade().name().toLowerCase(Locale.ROOT)),
-                    Component.translatable("voidcraft.engineering.transporters.state."
-                            + load.state().name().toLowerCase(Locale.ROOT)),
+                    Component.translatable(keyOf("voidcraft.engineering.transporters.grade", load.grade().name())),
+                    Component.translatable(keyOf("voidcraft.engineering.transporters.state", load.state().name())),
                     load.servedWatts(), load.demandWatts(), load.heatPermille() / 10,
                     Component.translatable(load.tripped() ? "voidcraft.engineering.transporters.tripped"
-                            : "voidcraft.engineering.transporters.alarm."
-                                    + load.alarm().name().toLowerCase(Locale.ROOT))));
+                            : keyOf("voidcraft.engineering.transporters.alarm", load.alarm().name()))));
         }
         graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
     }
