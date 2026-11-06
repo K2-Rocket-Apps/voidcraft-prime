@@ -1,6 +1,12 @@
 package dev.voidcraft.contract.systems;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.HullFieldFaultCode;
+import dev.voidcraft.model.hullfield.SectionState;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.hullfield.StealthPhase;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
@@ -37,7 +43,7 @@ import java.util.Optional;
 public final class ShipSystemsCodec {
 
     /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** The largest offset from the origin one cell may sit at, on any axis. */
     public static final int MAXIMUM_SPAN = 65_535;
@@ -46,6 +52,9 @@ public final class ShipSystemsCodec {
     private static final int FLAG_COLLAPSED = 2;
     private static final int FLAG_BREACHED = 1;
     private static final int FLAG_STARVED = 2;
+    private static final int FLAG_POLARIZED = 1;
+    private static final int FLAG_ONLINE = 1;
+    private static final int FLAG_TRIPPED = 2;
 
     /**
      * Encodes one projection.
@@ -141,6 +150,10 @@ public final class ShipSystemsCodec {
                 out.writeShort(row.integrityPermille());
             }
             out.writeShort(projection.destroyedBlocks());
+            out.writeByte(projection.defense().isPresent() ? 1 : 0);
+            if (projection.defense().isPresent()) {
+                writeDefense(out, origin, projection.defense().get());
+            }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -265,13 +278,15 @@ public final class ShipSystemsCodec {
                 damage.add(new SystemsHullDamage(readCell(in, origin), in.readUnsignedShort()));
             }
             int destroyedBlocks = in.readUnsignedShort();
+            Optional<SystemsHullDefense> defense = readFlag(in) ? Optional.of(readDefense(in, origin))
+                    : Optional.empty();
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
             return new ShipSystemsProjection(
                     types, components, omittedComponents, shields, power, reactors, omittedReactors,
                     compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
-                    shieldColour, destroyedBlocks);
+                    shieldColour, destroyedBlocks, defense);
         } catch (IOException | IllegalArgumentException | ArithmeticException failure) {
             throw new MalformedShipSystemsException("ship systems projection is not decodable", failure);
         }
@@ -290,6 +305,16 @@ public final class ShipSystemsCodec {
         }
         cells.addAll(projection.breaches());
         projection.damage().forEach(row -> cells.add(row.cell()));
+        projection.defense().ifPresent(defense -> {
+            defense.emitters().forEach(row -> cells.add(row.cell()));
+            defense.devices().forEach(row -> cells.add(row.cell()));
+            for (SystemsHullDefense.Field field : defense.fields()) {
+                field.bounds().ifPresent(bounds -> {
+                    cells.add(bounds.min());
+                    cells.add(bounds.max());
+                });
+            }
+        });
         if (cells.isEmpty()) {
             return new BlockCell(0, 0, 0);
         }
@@ -302,6 +327,134 @@ public final class ShipSystemsCodec {
             z = Math.min(z, cell.z());
         }
         return new BlockCell(x, y, z);
+    }
+
+    /** ADR-0158: the hull's defenses, after everything ADR-0061 and ADR-0068 carry. */
+    private static void writeDefense(DataOutputStream out, BlockCell origin, SystemsHullDefense defense)
+            throws IOException {
+        out.writeByte((defense.polarized() ? FLAG_POLARIZED : 0));
+        out.writeByte(defense.powerLevel());
+        for (SystemsHullDefense.Section section : defense.sections()) {
+            out.writeByte(section.state().ordinal());
+            out.writeShort(section.chargePermille());
+            out.writeShort(section.coveragePermille());
+            out.writeByte(section.paused() ? 1 : 0);
+        }
+        out.writeByte(defense.emitters().size());
+        out.writeShort(defense.omittedEmitters());
+        for (SystemsHullDefense.Emitter emitter : defense.emitters()) {
+            writeCell(out, origin, emitter.cell());
+            out.writeByte(emitter.grade().ordinal());
+            out.writeByte((emitter.online() ? FLAG_ONLINE : 0) | (emitter.tripped() ? FLAG_TRIPPED : 0));
+            out.writeShort(emitter.heatPermille());
+            out.writeByte(emitter.reach());
+            out.writeByte(emitter.fields());
+        }
+        out.writeByte(defense.devices().size());
+        out.writeShort(defense.omittedDevices());
+        for (SystemsHullDefense.Device device : defense.devices()) {
+            writeCell(out, origin, device.cell());
+            out.writeByte(device.grade().ordinal());
+            out.writeByte((device.online() ? FLAG_ONLINE : 0) | (device.tripped() ? FLAG_TRIPPED : 0));
+            out.writeShort(device.heatPermille());
+        }
+        out.writeByte(defense.fields().size());
+        out.writeShort(defense.omittedFields());
+        for (SystemsHullDefense.Field field : defense.fields()) {
+            out.writeShort(field.id());
+            out.writeByte(field.phase().ordinal());
+            out.writeByte(field.cells());
+            out.writeShort(field.integrityPermille());
+            out.writeByte(field.recoverSeconds());
+            out.writeByte(field.bounds().isPresent() ? 1 : 0);
+            if (field.bounds().isPresent()) {
+                writeCell(out, origin, field.bounds().get().min());
+                writeCell(out, origin, field.bounds().get().max());
+            }
+        }
+        SystemsHullDefense.Stealth stealth = defense.stealth();
+        out.writeByte(stealth.mode().ordinal());
+        out.writeByte(stealth.phase().ordinal());
+        out.writeShort(stealth.progressPermille());
+        out.writeShort(stealth.loadPermille());
+        out.writeShort(stealth.stabilityPermille());
+        out.writeShort(stealth.concealmentPermille());
+        out.writeShort(stealth.ratingKilonewtons());
+        out.writeByte(stealth.weaponsLocked() ? 1 : 0);
+        // 0 for none, else the fault code's ordinal plus one.
+        out.writeByte(stealth.lastFault().map(code -> code.ordinal() + 1).orElse(0));
+        out.writeInt(defense.demandWatts());
+        out.writeInt(defense.servedWatts());
+    }
+
+    private static SystemsHullDefense readDefense(DataInputStream in, BlockCell origin) throws IOException {
+        boolean polarized = readFlags(in, FLAG_POLARIZED) != 0;
+        int level = in.readUnsignedByte();
+        List<SystemsHullDefense.Section> sections = new ArrayList<>(ShieldRegion.values().length);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            SectionState state = constant(SectionState.values(), in.readUnsignedByte());
+            int charge = in.readUnsignedShort();
+            int coverage = in.readUnsignedShort();
+            sections.add(new SystemsHullDefense.Section(region, state, charge, readFlag(in), coverage));
+        }
+        int emitterCount = requireCount(in.readUnsignedByte(), SystemsHullDefense.MAXIMUM_EMITTERS);
+        int omittedEmitters = in.readUnsignedShort();
+        List<SystemsHullDefense.Emitter> emitters = new ArrayList<>(emitterCount);
+        for (int index = 0; index < emitterCount; index++) {
+            BlockCell cell = readCell(in, origin);
+            ComponentGrade grade = constant(ComponentGrade.values(), in.readUnsignedByte());
+            int flags = readFlags(in, FLAG_ONLINE | FLAG_TRIPPED);
+            emitters.add(new SystemsHullDefense.Emitter(cell, grade, (flags & FLAG_ONLINE) != 0,
+                    (flags & FLAG_TRIPPED) != 0, in.readUnsignedShort(), in.readUnsignedByte(),
+                    in.readUnsignedByte()));
+        }
+        int deviceCount = requireCount(in.readUnsignedByte(), SystemsHullDefense.MAXIMUM_DEVICES);
+        int omittedDevices = in.readUnsignedShort();
+        List<SystemsHullDefense.Device> devices = new ArrayList<>(deviceCount);
+        for (int index = 0; index < deviceCount; index++) {
+            BlockCell cell = readCell(in, origin);
+            ComponentGrade grade = constant(ComponentGrade.values(), in.readUnsignedByte());
+            int flags = readFlags(in, FLAG_ONLINE | FLAG_TRIPPED);
+            devices.add(new SystemsHullDefense.Device(cell, grade, (flags & FLAG_ONLINE) != 0,
+                    (flags & FLAG_TRIPPED) != 0, in.readUnsignedShort()));
+        }
+        int fieldCount = requireCount(in.readUnsignedByte(), SystemsHullDefense.MAXIMUM_FIELDS);
+        int omittedFields = in.readUnsignedShort();
+        List<SystemsHullDefense.Field> fields = new ArrayList<>(fieldCount);
+        for (int index = 0; index < fieldCount; index++) {
+            int id = in.readUnsignedShort();
+            BreachFieldPhase phase = constant(BreachFieldPhase.values(), in.readUnsignedByte());
+            int cells = in.readUnsignedByte();
+            int integrity = in.readUnsignedShort();
+            int recover = in.readUnsignedByte();
+            Optional<BlockRegion> bounds = Optional.empty();
+            if (readFlag(in)) {
+                BlockCell min = readCell(in, origin);
+                BlockCell max = readCell(in, origin);
+                if (min.x() > max.x() || min.y() > max.y() || min.z() > max.z()) {
+                    throw new IllegalArgumentException("field bounds are inverted");
+                }
+                bounds = Optional.of(BlockRegion.between(min, max));
+            }
+            fields.add(new SystemsHullDefense.Field(id, phase, cells, integrity, recover, bounds));
+        }
+        StealthMode mode = constant(StealthMode.values(), in.readUnsignedByte());
+        StealthPhase phase = constant(StealthPhase.values(), in.readUnsignedByte());
+        int progress = in.readUnsignedShort();
+        int load = in.readUnsignedShort();
+        int stability = in.readUnsignedShort();
+        int concealment = in.readUnsignedShort();
+        int rating = in.readUnsignedShort();
+        boolean locked = readFlag(in);
+        int fault = in.readUnsignedByte();
+        Optional<HullFieldFaultCode> lastFault = fault == 0 ? Optional.empty()
+                : Optional.of(constant(HullFieldFaultCode.values(), fault - 1));
+        SystemsHullDefense.Stealth stealth = new SystemsHullDefense.Stealth(mode, phase, progress, load, stability,
+                concealment, rating, locked, lastFault);
+        int demand = in.readInt();
+        int served = in.readInt();
+        return new SystemsHullDefense(polarized, level, sections, emitters, omittedEmitters, devices, omittedDevices,
+                fields, omittedFields, stealth, demand, served);
     }
 
     private static void writeCell(DataOutputStream out, BlockCell origin, BlockCell cell) throws IOException {

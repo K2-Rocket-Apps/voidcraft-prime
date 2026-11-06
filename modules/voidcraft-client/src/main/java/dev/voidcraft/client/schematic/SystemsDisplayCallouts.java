@@ -8,8 +8,11 @@ import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsCompartmentRow;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
 import dev.voidcraft.contract.systems.SystemsHullDamage;
+import dev.voidcraft.contract.systems.SystemsHullDefense;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.SectionState;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
@@ -58,7 +61,32 @@ public final class SystemsDisplayCallouts {
         ROOM,
         FACE_LOW,
         FACE_OFF,
-        HULL_FAILING
+        HULL_FAILING,
+        /** A section of polarized plating with nothing left (ADR-0158); anchored by its region. */
+        PLATING_DEPLETED,
+        /** A section of plating failing; anchored by its region. */
+        PLATING_FAILING,
+        /** A hull field emitter shut off to cool. */
+        EMITTER_TRIPPED,
+        /** A hull field emitter not working. */
+        EMITTER_OFFLINE,
+        /** A breach field shot down: the hole behind it is open. */
+        FIELD_DOWN,
+        /** A breach field about to fail. */
+        FIELD_UNSTABLE,
+        /** The stealth field losing its stability. */
+        STEALTH_UNSTABLE
+    }
+
+    /**
+     * Whether a kind is about one section of the plating rather than a shield face, though both are anchored by a
+     * region.
+     *
+     * @param kind the kind
+     * @return true for the plating's kinds
+     */
+    public static boolean isPlating(Kind kind) {
+        return kind == Kind.PLATING_DEPLETED || kind == Kind.PLATING_FAILING;
     }
 
     /**
@@ -120,6 +148,7 @@ public final class SystemsDisplayCallouts {
             }
         }
         faces(projection, mode, candidates);
+        defense(projection, mode, candidates);
         components(projection, mode, candidates);
         rooms(projection, mode, candidates);
         if (shows(mode, Kind.HULL_FAILING)) {
@@ -170,14 +199,20 @@ public final class SystemsDisplayCallouts {
     public static boolean shows(SystemsDisplayMode mode, Kind kind) {
         return switch (mode) {
             case OVERVIEW -> kind == Kind.BREACH || kind == Kind.REACTOR_SCRAM || kind == Kind.FACE_DOWN
-                    || kind == Kind.FACE_LOW || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT || kind == Kind.ROOM;
+                    || kind == Kind.FACE_LOW || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT || kind == Kind.ROOM
+                    || kind == Kind.PLATING_DEPLETED || kind == Kind.FIELD_DOWN || kind == Kind.STEALTH_UNSTABLE;
             case SHIELDS -> kind == Kind.FACE_DOWN || kind == Kind.FACE_LOW || kind == Kind.FACE_OFF
                     || kind == Kind.COMPONENT;
             case POWER -> kind == Kind.REACTOR_SCRAM || kind == Kind.REACTOR_HOT || kind == Kind.COMPONENT;
             case WEAPONS, SENSORS -> kind == Kind.COMPONENT;
             case DAMAGE -> kind == Kind.BREACH || kind == Kind.REACTOR_SCRAM || kind == Kind.COMPONENT
-                    || kind == Kind.HULL_FAILING || kind == Kind.ROOM;
+                    || kind == Kind.HULL_FAILING || kind == Kind.ROOM || kind == Kind.FIELD_DOWN
+                    || kind == Kind.FIELD_UNSTABLE;
             case ATMOSPHERE -> kind == Kind.BREACH || kind == Kind.ROOM || kind == Kind.COMPONENT;
+            case DEFENSE -> kind == Kind.PLATING_DEPLETED || kind == Kind.PLATING_FAILING
+                    || kind == Kind.EMITTER_TRIPPED || kind == Kind.EMITTER_OFFLINE || kind == Kind.FIELD_DOWN
+                    || kind == Kind.FIELD_UNSTABLE || kind == Kind.STEALTH_UNSTABLE || kind == Kind.BREACH
+                    || kind == Kind.COMPONENT;
         };
     }
 
@@ -203,7 +238,60 @@ public final class SystemsDisplayCallouts {
             case WEAPONS -> family == SchematicPalette.Family.WEAPONS;
             case SENSORS -> family == SchematicPalette.Family.SENSORS;
             case ATMOSPHERE -> family == SchematicPalette.Family.LIFE_SUPPORT;
+            // Sifted to the defense equipment itself by type in components(); the family alone is the shields'.
+            case DEFENSE -> family == SchematicPalette.Family.SHIELDS;
         };
+    }
+
+    /** ADR-0158: the plating's sections, the emitters, the breach fields and the stealth field. */
+    private static void defense(ShipSystemsProjection projection, SystemsDisplayMode mode, List<Candidate> out) {
+        if (projection.defense().isEmpty()) {
+            return;
+        }
+        SystemsHullDefense defense = projection.defense().get();
+        for (SystemsHullDefense.Section section : defense.sections()) {
+            Optional<ShieldRegion> region = Optional.of(section.region());
+            if (section.state() == SectionState.DEPLETED && shows(mode, Kind.PLATING_DEPLETED)) {
+                out.add(new Candidate(Kind.PLATING_DEPLETED, Double.NaN, Double.NaN, Double.NaN, region,
+                        ConsoleState.CRITICAL, 76, "", null));
+            } else if (section.state() == SectionState.FAILING && shows(mode, Kind.PLATING_FAILING)) {
+                out.add(new Candidate(Kind.PLATING_FAILING, Double.NaN, Double.NaN, Double.NaN, region,
+                        ConsoleState.WARNING, 44, "", null));
+            }
+        }
+        for (SystemsHullDefense.Emitter emitter : defense.emitters()) {
+            if (emitter.tripped() && shows(mode, Kind.EMITTER_TRIPPED)) {
+                out.add(at(Kind.EMITTER_TRIPPED, emitter.cell(), ConsoleState.CRITICAL, 62, "",
+                        Math.min(999, emitter.heatPermille() / 10)));
+            } else if (!emitter.online() && !emitter.tripped() && shows(mode, Kind.EMITTER_OFFLINE)) {
+                out.add(at(Kind.EMITTER_OFFLINE, emitter.cell(), ConsoleState.WARNING, 46, "", null));
+            }
+        }
+        for (SystemsHullDefense.Field field : defense.fields()) {
+            if (field.bounds().isEmpty()) {
+                continue;
+            }
+            BlockRegion box = field.bounds().get();
+            double x = (box.min().x() + box.max().x() + 1) / 2.0;
+            double y = (box.min().y() + box.max().y() + 1) / 2.0;
+            double z = (box.min().z() + box.max().z() + 1) / 2.0;
+            if (field.phase() == BreachFieldPhase.COLLAPSED && shows(mode, Kind.FIELD_DOWN)) {
+                out.add(new Candidate(Kind.FIELD_DOWN, x, y, z, Optional.empty(), ConsoleState.CRITICAL, 88, "",
+                        field.recoverSeconds()));
+            } else if (field.phase() == BreachFieldPhase.UNSTABLE && shows(mode, Kind.FIELD_UNSTABLE)) {
+                out.add(new Candidate(Kind.FIELD_UNSTABLE, x, y, z, Optional.empty(), ConsoleState.WARNING, 58, "",
+                        field.integrityPermille() / 10));
+            }
+        }
+        SystemsHullDefense.Stealth stealth = defense.stealth();
+        if (stealth.engaged() && stealth.stabilityPermille() < HullDefensePresentation.STRAINED_PERMILLE
+                && !defense.devices().isEmpty() && shows(mode, Kind.STEALTH_UNSTABLE)) {
+            ConsoleState state = HullDefensePresentation.stabilityState(stealth.stabilityPermille());
+            if (state == ConsoleState.CRITICAL || mode != SystemsDisplayMode.OVERVIEW) {
+                out.add(at(Kind.STEALTH_UNSTABLE, defense.devices().get(0).cell(), state,
+                        state == ConsoleState.CRITICAL ? 84 : 50, "", stealth.stabilityPermille() / 10));
+            }
+        }
     }
 
     private static void faces(ShipSystemsProjection projection, SystemsDisplayMode mode, List<Candidate> out) {
@@ -236,6 +324,9 @@ public final class SystemsDisplayCallouts {
         }
         for (SystemsComponentRow row : projection.components()) {
             String type = projection.typeOf(row);
+            if (mode == SystemsDisplayMode.DEFENSE && !SystemsDisplayPresentation.isDefense(type)) {
+                continue;
+            }
             Condition condition = SystemsDisplayPresentation.conditionOf(row);
             if (!showsComponent(mode, SystemsDisplayPresentation.familyOfType(type), condition)) {
                 continue;
@@ -316,6 +407,20 @@ public final class SystemsDisplayCallouts {
             }
             case HULL_FAILING -> count == 1 ? ConsoleText.of("voidcraft.systems.callout.failing", head.detail())
                     : ConsoleText.of("voidcraft.systems.callout.failing_many", count);
+            case PLATING_DEPLETED -> ConsoleText.of("voidcraft.systems.callout.plating_depleted",
+                    HullDefensePresentation.sectionName(head.face().orElseThrow()));
+            case PLATING_FAILING -> ConsoleText.of("voidcraft.systems.callout.plating_failing",
+                    HullDefensePresentation.sectionName(head.face().orElseThrow()));
+            case EMITTER_TRIPPED -> count == 1
+                    ? ConsoleText.of("voidcraft.systems.callout.emitter_tripped", head.detail())
+                    : ConsoleText.of("voidcraft.systems.callout.emitters_tripped", count);
+            case EMITTER_OFFLINE -> count == 1 ? ConsoleText.of("voidcraft.systems.callout.emitter_offline")
+                    : ConsoleText.of("voidcraft.systems.callout.emitters_offline", count);
+            case FIELD_DOWN -> ((Integer) head.detail()) > 0
+                    ? ConsoleText.of("voidcraft.systems.callout.field_down_back", head.detail())
+                    : ConsoleText.of("voidcraft.systems.callout.field_down");
+            case FIELD_UNSTABLE -> ConsoleText.of("voidcraft.systems.callout.field_unstable", head.detail());
+            case STEALTH_UNSTABLE -> ConsoleText.of("voidcraft.systems.callout.stealth_unstable", head.detail());
         };
     }
 

@@ -97,10 +97,13 @@ final class SystemsFixtures {
             rooms.add(room(2, new BlockCell(-3, 0, -3), new BlockCell(3, 2, 3), 100_000, 210, false));
         }
 
+        /** ADR-0158: the hull's defenses, none by default. */
+        Optional<dev.voidcraft.contract.systems.SystemsHullDefense> defense = Optional.empty();
+
         ShipSystemsProjection build() {
             return new ShipSystemsProjection(TYPES, components, 0, faces, power, reactors, 0, rooms, 0, breaches,
                     omittedBreaches, damage, Math.max(damagedBlocks, damage.size()), ShieldColour.BLUE,
-                            destroyedBlocks);
+                            destroyedBlocks, defense);
         }
     }
 
