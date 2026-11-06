@@ -59,7 +59,7 @@ public record CombatCueProfile(
      * and have not been judged by ear.
      *
      * @param cue any cue, the engine loop included
-     * @return the reach in blocks, at least 16
+     * @return the reach in blocks: at least 16, but for the two transporter cues plan section 15.1 keeps within 8 m
      */
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
@@ -76,9 +76,11 @@ public record CombatCueProfile(
             case PHASER_OVERHEAT, ARMORY_DOCK -> 16;
             // ADR-0152: a console's cues are for the room it stands in; a beam's for the decks around the pad.
             case TRANSPORTER_CONSOLE_ACTIVATE, TRANSPORTER_TARGET_SELECT, TRANSPORTER_LOCK_ACQUIRED,
-                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT, TRANSPORTER_INTERFERENCE,
-                    TRANSPORTER_INVOLUNTARY_WARNING, TRANSPORTER_EMERGENCY_RECALL, TRANSPORTER_INTRUDER_ALERT,
-                    TRANSPORTER_INHIBITOR_BLOCKED -> 16;
+                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT, TRANSPORTER_INTERFERENCE, TRANSPORTER_EMERGENCY_RECALL,
+                    TRANSPORTER_INTRUDER_ALERT -> 16;
+            // Plan section 15.1: the involuntary warning is for its target and those within 8 m, and an inhibitor's
+            // refusal for the operator at the console; neither carries past the room.
+            case TRANSPORTER_INVOLUNTARY_WARNING, TRANSPORTER_INHIBITOR_BLOCKED -> 8;
             case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };

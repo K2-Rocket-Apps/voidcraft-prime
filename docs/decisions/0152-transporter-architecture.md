@@ -634,7 +634,10 @@ approved; what is chosen here within them is named.
 - **Cues:** `emergency_recall` (to its holder and those aboard their home ship), `intruder_alert` (to those aboard the
   boarded ship) and `inhibitor_blocked` (to the operator, from the console view's refusal), synthesized by
   `scripts/render-transporter-sounds.py`. **Defect fixed:** the `involuntary_warning` cue reached 16 m; the plan's 8 m is
-  now its `attenuation_distance`.
+  now its `attenuation_distance`, as `inhibitor_blocked`'s is (`CombatCueProfile.audibleBlocks` 8 for the two; every
+  other cue keeps the 16-block floor). The jar's audio budget (`ClientAssetCompletenessTest`) rises from 320 to 384
+  KiB for these cues and the loops still to come: re-encoding the transporter set at Vorbis quality 0 saved 6 KB, not
+  enough, and would have degraded every cue.
 - **Moved, not dropped:** the transport beacon (plan section 5.9) goes with T15's world destinations, since an off-ship
   beacon is one. **Not yet, and not claimed:** the inhibitor's wall ripple (with T5/T7's visuals), the rules file's
   `window_auto_approve` and per-mode rate limits, live smokes and real-client captures of all of this, and the owner's

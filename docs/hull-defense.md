@@ -40,6 +40,10 @@ Right-click it to sit. Three columns:
 - **Stealth field**: its mode and phase with a progress bar, engine load, stability and concealment, the devices'
   rating, and WEAPONS LOCKED while the cloak holds them. **OFF**, **CAMO**, **CLOAK**.
 
+Below the columns, the **TRANSPORT INHIBITORS** strip has a key for each of her transport inhibitors, stepping its mode
+OFF, HOSTILE ONLY, LOCKDOWN; red while one that is on is not working ([`transporters.md`](transporters.md),
+"Inhibitors"). Damage Control's console has the same strip.
+
 Power drawn against power served and the latest warnings run along the foot.
 
 ## What each does in a fight
