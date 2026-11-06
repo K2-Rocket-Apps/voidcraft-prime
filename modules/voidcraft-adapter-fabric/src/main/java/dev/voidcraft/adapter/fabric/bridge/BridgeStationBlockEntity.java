@@ -314,6 +314,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
     /**
+     * Engineering's TRANSPORTERS key (plan section 13.5): every transporter of hers to STANDBY when any is not, else
+     * every one back ON ({@code voidcraft:engineering.set_transporters}, POWER domain).
+     */
+    public static final int BUTTON_ENGINEERING_TRANSPORTERS = 8;
+    /**
      * The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). Below the main viewer's ids, as
      * every role's id is, and within a signed byte, which is all vanilla's button packet carries.
      */
@@ -427,6 +432,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * closes the console.
      */
     public static final int BUTTON_TACTICAL_PURSUE = 39;
+    /**
+     * Tactical's transport window keys (plan section 12.3, D-07): {@code BUTTON_TACTICAL_WINDOW_BASE + region} opens a
+     * window on that region, in {@link dev.voidcraft.model.shield.ShieldRegion} order.
+     */
+    public static final int BUTTON_TACTICAL_WINDOW_BASE = 41;
+    /** Tactical: auto-approve friendly window requests, or not. */
+    public static final int BUTTON_TACTICAL_WINDOW_AUTO = 47;
+    /** Tactical: approve the oldest window request. */
+    public static final int BUTTON_TACTICAL_WINDOW_APPROVE = 48;
+    /** Tactical: deny the oldest window request. */
+    public static final int BUTTON_TACTICAL_WINDOW_DENY = 49;
 
     /**
      * Defense (ADR-0148): the first of the Defense Console's nine keys, ids 60 to 70. 60 and 61 switch hull
@@ -1373,6 +1389,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (allocation.isPresent()) {
             return allocation;
         }
+        if (buttonId == BUTTON_ENGINEERING_TRANSPORTERS) {
+            // Any installation not in standby: stand them all by; all in standby: bring them all back.
+            boolean anyOn = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .map(source -> source.shipStatus(handle.ship(), now.tick()).loads().stream()
+                            .anyMatch(load -> load.state()
+                                    != dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.STANDBY))
+                    .orElse(false);
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.ENGINEERING_SET_TRANSPORTERS,
+                    new CommandPayload.TransportersEnabledPayload(!anyOn)));
+        }
         java.util.List<Long> reactors = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().map(source::reactorComponentKeys))
                 .orElse(java.util.List.of());
@@ -1777,6 +1803,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        Optional<CommandAcknowledgement> window = handleTacticalWindowButton(gateway, session, handle, buttonId, now);
+        if (window.isPresent()) {
+            return window;
+        }
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
             return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
         }
@@ -2141,6 +2171,41 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
                 press.orElseThrow().kind(), handle, host.station().orElseThrow(), CommandTarget.NONE,
                 press.orElseThrow().payload()), now));
+    }
+
+    /**
+     * Plan section 12.3, D-07: Tactical's transport window keys. A region key opens a window on it for 200 ticks; AUTO
+     * toggles the ship's policy; APPROVE and DENY answer the oldest request waiting on her.
+     */
+    private Optional<CommandAcknowledgement> handleTacticalWindowButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        dev.voidcraft.model.station.StationCommandKind kind;
+        CommandPayload payload;
+        dev.voidcraft.model.shield.ShieldRegion[] regions = dev.voidcraft.model.shield.ShieldRegion.values();
+        if (buttonId >= BUTTON_TACTICAL_WINDOW_BASE && buttonId < BUTTON_TACTICAL_WINDOW_BASE + regions.length) {
+            kind = StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW;
+            payload = new CommandPayload.TransportWindowPayload(regions[buttonId - BUTTON_TACTICAL_WINDOW_BASE],
+                    CommandPayload.TransportWindowPayload.MAX_TICKS);
+        } else if (buttonId == BUTTON_TACTICAL_WINDOW_AUTO) {
+            kind = StationCommandKinds.SHIELD_SET_WINDOW_POLICY;
+            boolean auto = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .map(source -> source.shipStatus(handle.ship(), now.tick()).autoApprove()).orElse(false);
+            payload = new CommandPayload.TransportWindowPolicyPayload(!auto);
+        } else if (buttonId == BUTTON_TACTICAL_WINDOW_APPROVE || buttonId == BUTTON_TACTICAL_WINDOW_DENY) {
+            Optional<Long> oldest = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .flatMap(source -> source.shipStatus(handle.ship(), now.tick()).requests().stream().findFirst())
+                    .map(dev.voidcraft.model.transporter.TransporterShipStatus.Request::id);
+            if (oldest.isEmpty()) {
+                return Optional.empty();
+            }
+            kind = StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW;
+            payload = new CommandPayload.TransportWindowAnswerPayload(oldest.get(),
+                    buttonId == BUTTON_TACTICAL_WINDOW_APPROVE);
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                host.station().orElseThrow(), CommandTarget.NONE, payload), now));
     }
 
     /** ADR-0148: one Defense Console key, as the station command it is. */

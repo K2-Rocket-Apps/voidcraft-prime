@@ -12,6 +12,9 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.client.bridge.EngineeringConsoleLayout;
 import dev.voidcraft.client.bridge.EngineeringReactorReadout;
 import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
+import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.transporter.TransporterShipStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -129,9 +132,11 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private Button selectPrevious;
     private Button selectNext;
     private Button applyAll;
+    private Button transportersKey;
+    private long drawnStatus = -1;
 
     private EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(
-            List.of(), 0, 0, ShieldRegion.values().length);
+            List.of(), 0, 0, ShieldRegion.values().length, 0);
 
     /**
      * @param menu the synced menu
@@ -157,7 +162,9 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         layout = EngineeringConsoleLayout.of(reactorWidths,
                 font.width(Component.translatable("voidcraft.engineering.shield_allocation.low")),
                 font.width(Component.translatable("voidcraft.engineering.shield_allocation.high")),
-                ShieldRegion.values().length);
+                ShieldRegion.values().length,
+                Math.max(font.width(Component.translatable("voidcraft.engineering.transporters.standby")),
+                        font.width(Component.translatable("voidcraft.engineering.transporters.on"))));
         this.imageWidth = layout.width();
         this.imageHeight = layout.height();
         super.init();
@@ -180,6 +187,26 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         applyAll = addRenderableWidget(button(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
                 BridgeStationBlockEntity.BUTTON_APPLY_ALL));
         applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.apply_all.tooltip")));
+        // Plan section 13.5: every transporter of hers to STANDBY, or back ON when every one stands by.
+        boolean allStandby = TransporterStatusClient.status().map(status -> !status.loads().isEmpty()
+                && status.loads().stream().allMatch(load -> load.state() == TransporterShipStatus.LoadState.STANDBY))
+                .orElse(false);
+        transportersKey = addRenderableWidget(button(layout.transportersKey(), allStandby
+                ? "voidcraft.engineering.transporters.on" : "voidcraft.engineering.transporters.standby",
+                BridgeStationBlockEntity.BUTTON_ENGINEERING_TRANSPORTERS));
+        transportersKey.setTooltip(
+                Tooltip.create(Component.translatable("voidcraft.engineering.transporters.tooltip")));
+        transportersKey.visible = TransporterStatusClient.status().map(status -> !status.loads().isEmpty())
+                .orElse(false);
+        drawnStatus = TransporterStatusClient.received();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (TransporterStatusClient.received() != drawnStatus) {
+            rebuildWidgets();
+        }
     }
 
     private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
@@ -282,11 +309,72 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                     leftPos + row.labelX(), textY);
         }
         // Under the shield card, the ship-wide readings that are not this reactor's own.
-        int sidePillY = topPos + lastRow.top() + EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT + 8;
+        int sidePillY = topPos + layout.sidePillsY();
         HoloChrome.pill(graphics, font, right, sidePillY, EngineeringConsoleLayout.RIGHT_WIDTH,
                 networkLine(overloaded, trips), stateColor(overloaded ? ConsoleState.CRITICAL : ConsoleState.NORMAL));
         HoloChrome.pill(graphics, font, right, sidePillY + PILL_PITCH, EngineeringConsoleLayout.RIGHT_WIDTH,
                 shipConditionLine(shipAlert), AlertPalette.levelArgb(shipAlert, accessibility));
+        List<TransporterShipStatus.Load> loads = TransporterStatusClient.status().map(TransporterShipStatus::loads)
+                .orElse(List.of());
+        if (!loads.isEmpty()) {
+            int pillWidth = layout.transportersKey().x() - EngineeringConsoleLayout.RIGHT_X - 4;
+            HoloChrome.pill(graphics, font, right, topPos + layout.transportersKey().y(), pillWidth,
+                    transportersLine(loads), stateColor(transportersState(loads)));
+        }
+    }
+
+    /** The transporters pill: how many are online of how many, and what they ask and are served (plan 13.5). */
+    private static Component transportersLine(List<TransporterShipStatus.Load> loads) {
+        int online = 0;
+        int demand = 0;
+        int served = 0;
+        for (TransporterShipStatus.Load load : loads) {
+            online += load.state() == TransporterShipStatus.LoadState.ONLINE ? 1 : 0;
+            demand += load.demandWatts();
+            served += load.servedWatts();
+        }
+        return Component.translatable("voidcraft.engineering.transporters", online, loads.size(), served, demand);
+    }
+
+    private static ConsoleState transportersState(List<TransporterShipStatus.Load> loads) {
+        ConsoleState state = ConsoleState.NORMAL;
+        for (TransporterShipStatus.Load load : loads) {
+            if (load.tripped() || load.alarm() == ThermalAlarmLevel.CRITICAL
+                    || load.alarm() == ThermalAlarmLevel.DAMAGING) {
+                return ConsoleState.CRITICAL;
+            }
+            if (load.state() == TransporterShipStatus.LoadState.OFFLINE || load.alarm() != ThermalAlarmLevel.NOMINAL) {
+                state = ConsoleState.WARNING;
+            }
+        }
+        return state;
+    }
+
+    /** Every load, one line each, when the transporters pill is hovered: Engineering lists every load (13.5). */
+    private void drawTransporterTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        List<TransporterShipStatus.Load> loads = TransporterStatusClient.status().map(TransporterShipStatus::loads)
+                .orElse(List.of());
+        int x = leftPos + EngineeringConsoleLayout.RIGHT_X;
+        int y = topPos + layout.transportersKey().y();
+        if (loads.isEmpty() || mouseX < x || mouseX >= leftPos + layout.transportersKey().x() || mouseY < y
+                || mouseY >= y + EngineeringConsoleLayout.PILL_HEIGHT) {
+            return;
+        }
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("voidcraft.engineering.transporters.heading"));
+        for (int i = 0; i < loads.size(); i++) {
+            TransporterShipStatus.Load load = loads.get(i);
+            lines.add(Component.translatable("voidcraft.engineering.transporters.load", i + 1,
+                    Component.translatable("voidcraft.engineering.transporters.grade."
+                            + load.grade().name().toLowerCase(Locale.ROOT)),
+                    Component.translatable("voidcraft.engineering.transporters.state."
+                            + load.state().name().toLowerCase(Locale.ROOT)),
+                    load.servedWatts(), load.demandWatts(), load.heatPermille() / 10,
+                    Component.translatable(load.tripped() ? "voidcraft.engineering.transporters.tripped"
+                            : "voidcraft.engineering.transporters.alarm."
+                                    + load.alarm().name().toLowerCase(Locale.ROOT))));
+        }
+        graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
     }
 
     /** One power row: its name at the left, its value at the right, a faint rule under it. */
@@ -427,6 +515,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawReactorTooltip(graphics, mouseX, mouseY);
+        drawTransporterTooltip(graphics, mouseX, mouseY);
     }
 
     /**

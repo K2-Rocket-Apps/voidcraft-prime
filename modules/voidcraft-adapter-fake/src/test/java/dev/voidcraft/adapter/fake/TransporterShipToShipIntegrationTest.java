@@ -343,6 +343,100 @@ class TransporterShipToShipIntegrationTest {
                 hostile.blocked(handle(shipA), from, handle(shipB), to, now()), "a window is not a hole for them");
     }
 
+    /**
+     * Plan section 12.3, D-07: a window request. Opening one stands the region down, as {@code TransportWindows} has
+     * the shield system do, and enters a window bound to the transport in the ledger the beam's path reads.
+     */
+    private dev.voidcraft.domain.transporter.TransportWindowRequests requests(boolean[] matchLive) {
+        return new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
+                (owner, region, ticks, tick, requester, core) -> {
+                    Set<ShieldRegion> raised = EnumSet.noneOf(ShieldRegion.class);
+                    raised.addAll(holding.getOrDefault(owner.ship(), Set.of()));
+                    raised.remove(region);
+                    holding.put(owner.ship(), raised);
+                    windows.open(new TransportWindowLedger.Window(owner.ship(), region, tick, tick + ticks,
+                            Optional.of(new TransportWindowLedger.Binding(requester, core))));
+                    return true;
+                }, world.directory(), (a, b) -> friends, () -> matchLive[0]);
+    }
+
+    @Test
+    @DisplayName("REQUEST WINDOW: auto-approved outside a match, the beam goes through, the window closes when it ends")
+    void requestedWindowAutoApproved() {
+        UUID crew = stand(shipA, PAD_A1);
+        holding.put(shipB, EnumSet.allOf(ShieldRegion.class));
+        start(PAD_A1, shipB, PAD_B1);
+        runUntil(() -> view().lastFault().isPresent(), 60);
+        assertEquals(Optional.of(TransportFaultCode.SHIELD_BLOCKED_DESTINATION), view().lastFault());
+        var requests = requests(new boolean[] {false});
+        assertTrue(requests.autoApproves(shipB), "on by default outside a match");
+        assertEquals(Optional.empty(), requests.request(handle(shipA), core(), now()));
+        assertEquals(1, windows.windowsOf(shipB).size(), "one region stood down, the one in the beam's way");
+        TransportWindowLedger.Window window = windows.windowsOf(shipB).get(0);
+        assertEquals(Optional.of(new TransportWindowLedger.Binding(shipA, core())), window.boundTo());
+        assertTrue(window.closesTick() - window.opensTick()
+                <= dev.voidcraft.domain.transporter.TransportWindowRequests.WINDOW_TICKS, "never over 200 ticks");
+        assertTrue(requests.pendingFor(shipB).isEmpty(), "nothing waits on her Tactical");
+
+        operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
+        // P3 asks, every tick, whether each bound window's transport has ended, as the composition root does.
+        java.util.function.BooleanSupplier closing = () -> {
+            windows.closeEnded((ship, key) -> operations.viewOf(ship, key, now()).flatMap(
+                    TransportOperations.OperationView::stage));
+            return true;
+        };
+        runUntil(() -> closing.getAsBoolean() && moved.containsKey(crew), 120);
+        assertEquals(new Where(shipB, slot(PAD_B1)), where.get(crew));
+        assertEquals(1, windows.windowsOf(shipB).size(), "open while the beam is in its sequence");
+        runUntil(() -> closing.getAsBoolean() && view().stage().orElseThrow() == TransportStage.TARGETING, 60);
+        closing.getAsBoolean();
+        assertTrue(windows.windowsOf(shipB).isEmpty(), "closed early: its transport is over");
+    }
+
+    @Test
+    @DisplayName("REQUEST WINDOW in a match waits on her Tactical: one a core, approve opens, deny and lapse do not")
+    void requestedWindowWaitsOnTactical() {
+        stand(shipA, PAD_A1);
+        holding.put(shipB, EnumSet.allOf(ShieldRegion.class));
+        start(PAD_A1, shipB, PAD_B1);
+        runUntil(() -> view().lastFault().isPresent(), 60);
+        boolean[] live = {true};
+        var requests = requests(live);
+        assertFalse(requests.autoApproves(shipB), "off during a match");
+        assertEquals(Optional.empty(), requests.request(handle(shipA), core(), now()));
+        assertEquals(Optional.empty(), requests.request(handle(shipA), core(), now()), "asked again: still waiting");
+        assertEquals(1, requests.pendingFor(shipB).size(), "one request a core");
+        assertTrue(windows.windowsOf(shipB).isEmpty(), "nothing opens until she answers");
+        long id = requests.pendingFor(shipB).get(0).id();
+        assertEquals(Optional.of(TransportFaultCode.STALE_OPERATION), requests.answer(handle(shipA), id, true, now()),
+                "only the ship whose region it is answers");
+        assertEquals(Optional.empty(), requests.answer(handle(shipB), id, false, now()));
+        assertTrue(windows.windowsOf(shipB).isEmpty(), "denied");
+        assertTrue(requests.pendingFor(shipB).isEmpty());
+
+        requests.request(handle(shipA), core(), now());
+        long lapsing = requests.pendingFor(shipB).get(0).id();
+        requests.tick(now() + dev.voidcraft.domain.transporter.TransportWindowRequests.REQUEST_TICKS + 1);
+        assertTrue(requests.pendingFor(shipB).isEmpty(), "lapsed after 200 ticks");
+        assertEquals(Optional.of(TransportFaultCode.STALE_OPERATION),
+                requests.answer(handle(shipB), lapsing, true, now()));
+
+        requests.request(handle(shipA), core(), now());
+        assertEquals(Optional.empty(),
+                requests.answer(handle(shipB), requests.pendingFor(shipB).get(0).id(), true, now()));
+        assertEquals(1, windows.windowsOf(shipB).size(), "approved: open");
+
+        holding.put(shipB, EnumSet.allOf(ShieldRegion.class));
+        requests.setPolicy(shipB, true);
+        assertTrue(requests.autoApproves(shipB), "her own AUTO beats the match default");
+        friends = false;
+        assertEquals(Optional.of(TransportFaultCode.NOT_AUTHORIZED), requests.request(handle(shipA), core(), now()),
+                "a ship that is not friendly cannot ask");
+        friends = true;
+        requests.forget(shipB);
+        assertFalse(requests.autoApproves(shipB), "forgotten with the ship");
+    }
+
     @Test
     @DisplayName("review: a beam from open space into a ship is held by her raised face")
     void openSpaceIntoARaisedFace() {

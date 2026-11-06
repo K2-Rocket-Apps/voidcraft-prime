@@ -980,6 +980,43 @@ public final class TransportOperations {
     }
 
     /**
+     * The raised shield region an installation's chosen beam would cross, which a transport window could open (plan
+     * section 12.3, D-07): from its source pad to its chosen pad or landing site, at this tick's frames.
+     *
+     * @param ship the installation's ship
+     * @param core its core
+     * @return the region in the way, empty when nothing is chosen, no evaluator is wired, or the path is clear
+     */
+    public Optional<ShieldPathEvaluator.Blocking> windowNeeded(ShipHandle ship, ComponentKey core) {
+        Control control = control(ship.ship(), core);
+        if (ports.shields().isEmpty() || control.destinationShip == null) {
+            return Optional.empty();
+        }
+        Optional<ComponentRecord> source = padOn(ship.ship(), control.sourcePad);
+        Optional<ShipHandle> destination = destinationHandle(ship, control);
+        if (source.isEmpty() || destination.isEmpty()) {
+            return Optional.empty();
+        }
+        ModelPoint end;
+        if (control.destinationSite != null) {
+            end = slot(Landing.site(control.destinationSite));
+        } else {
+            Optional<ComponentRecord> pad = padOn(control.destinationShip, control.destinationPad);
+            if (pad.isEmpty()) {
+                return Optional.empty();
+            }
+            end = slot(pad.orElseThrow());
+        }
+        ShipResult<ShipFrame> from = ports.state().frameOf(ship);
+        ShipResult<ShipFrame> to = ports.state().frameOf(destination.orElseThrow());
+        if (!from.isAvailable() || !to.isAvailable()) {
+            return Optional.empty();
+        }
+        return ports.shields().orElseThrow().blockingRegion(ship, from.orElseThrow().toWorld(slot(source.get())),
+                destination.orElseThrow(), to.orElseThrow().toWorld(end));
+    }
+
+    /**
      * @param home the home ship
      * @param holder a paired crew member
      * @return whether a recall of theirs is under way on her, before its commit or in its sequence

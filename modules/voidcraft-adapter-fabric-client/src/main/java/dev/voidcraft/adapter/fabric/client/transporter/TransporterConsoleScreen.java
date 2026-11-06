@@ -19,6 +19,7 @@ import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.transporter.LandingMarkerColour;
 import dev.voidcraft.model.transporter.LandingMarkerReason;
+import dev.voidcraft.model.transporter.TransportFaultCode;
 import dev.voidcraft.model.transporter.TransportStage;
 import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
@@ -704,6 +705,20 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         text.draw(graphics, tr("screen.voidcraft.transporter.transports", view.transports()), x, y, w, DIM);
         view.lastFault().ifPresent(fault -> text.draw(graphics, tr(fault.translationKey()), x,
                 sequenceCard.y() + sequenceCard.height() - 14, w, HoloChrome.argb(0xFF, AMBER)));
+        if (view.lastFault().filter(TransporterConsoleScreen::shieldBlocked).isPresent()) {
+            // A shield in the beam's way: ask the ship whose region it is for a window (plan section 12.3).
+            int row = sequenceCard.y() + sequenceCard.height() - 26;
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.request_window") + "]", x, row, w,
+                    HoloChrome.argb(0xFF, TEAL));
+            clickables.add(new Clickable(x, row - 1, w, 10,
+                    () -> press(TransporterConsoles.BUTTON_REQUEST_WINDOW).onPress(null)));
+        }
+    }
+
+    private static boolean shieldBlocked(TransportFaultCode fault) {
+        return fault == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                || fault == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                || fault == TransportFaultCode.SHIELD_BLOCKED_PATH;
     }
 
     private int meter(GuiGraphics graphics, int x, int y, int w, String key, int permille, int colour) {

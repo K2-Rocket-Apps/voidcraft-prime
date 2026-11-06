@@ -46,6 +46,28 @@ public final class HarnessTransporters {
     }
 
     /**
+     * The window request, answer, policy and Engineering transporter commands over a rig's own operations (plan
+     * section 12.3, D-07, 13.5): every ship of a rig is friendly, and no match is LIVE.
+     *
+     * @param operations the rig's transport operations
+     * @param shields its shields
+     * @param raiseGate the stealth hold on a raise
+     * @param directory its live ships
+     * @return the handlers
+     */
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> windowRequestHandlers(
+            TransportOperations operations, dev.voidcraft.domain.shield.ShieldPowerSystem shields,
+            dev.voidcraft.domain.shield.ShieldRaiseGate raiseGate, dev.voidcraft.domain.ship.ShipDirectory directory) {
+        dev.voidcraft.domain.transporter.TransportWindows windows = new dev.voidcraft.domain.transporter
+                .TransportWindows(shields, raiseGate, directory, new dev.voidcraft.domain.transporter
+                        .TransportWindowLedger());
+        return dev.voidcraft.domain.station.TransportWindowRequestHandler.all(
+                new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
+                        dev.voidcraft.domain.transporter.TransportWindowRequests.WindowOpener.of(windows), directory,
+                        dev.voidcraft.domain.transporter.TransportAffiliation.EVERYONE, () -> false), operations);
+    }
+
+    /**
      * The scan and pattern-lock commands over a rig's own operations (ADR-0155): a rig holds no deep contact and
      * nobody aboard, so every scan is refused as it would be live without one.
      *

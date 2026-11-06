@@ -26,7 +26,13 @@ public enum TacticalPage {
      * The designated target as a turning hologram (plan Phase 4b, Tactical v3): its disclosed exterior shell once one
      * was sent (ADR-0134), its class shape until then, beside the target's read-out and lock.
      */
-    TARGET("voidcraft.tactical.page.target");
+    TARGET("voidcraft.tactical.page.target"),
+
+    /**
+     * Transport windows (plan section 12.3, D-07): each shield region's window, a key to open one, the policy that
+     * auto-approves a friendly request, and APPROVE and DENY for the oldest request waiting.
+     */
+    WINDOWS("voidcraft.tactical.page.windows");
 
     /** A page tab's tooltip (ADR-0119): the page's name ({@code %1$s}) and the number key that chooses it. */
     public static final String TAB_TOOLTIP_KEY = "voidcraft.tactical.page.tab.tooltip";

@@ -111,6 +111,84 @@ public final class ShieldPathEvaluator {
         return between(source, from, source, to, tick);
     }
 
+    /**
+     * A raised shield region in a beam's way, which a transport window could open (plan section 12.3, D-07).
+     *
+     * @param ship the ship whose region it is
+     * @param region the region
+     */
+    public record Blocking(ShipKey ship, ShieldRegion region) {
+
+        public Blocking {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(region, "region");
+        }
+    }
+
+    /**
+     * The first raised region a beam between two ships crosses: the source's exit face, the destination's entry face,
+     * then any ship between. Windows are not consulted: this names what a window would have to open.
+     *
+     * @param source the ship the beam leaves
+     * @param from the source slot, world space
+     * @param destination the ship it arrives on
+     * @param to the destination slot, world space
+     * @return the region in the way, empty when none is raised or both ends are one ship
+     */
+    public Optional<Blocking> blockingRegion(ShipHandle source, WorldPoint from, ShipHandle destination,
+            WorldPoint to) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(destination, "destination");
+        if (source.ship().equals(destination.ship())) {
+            return Optional.empty();
+        }
+        Optional<ShieldRegion> exit = heldRegion(source, from, to, Crossing.EXIT);
+        if (exit.isPresent()) {
+            return Optional.of(new Blocking(source.ship(), exit.get()));
+        }
+        Optional<ShieldRegion> entry = heldRegion(destination, from, to, Crossing.ENTRY);
+        if (entry.isPresent()) {
+            return Optional.of(new Blocking(destination.ship(), entry.get()));
+        }
+        ShipResult<ShipFrame> sourceFrame = state.frameOf(source);
+        if (!sourceFrame.isAvailable()) {
+            return Optional.empty();
+        }
+        WorldAabb box = new WorldAabb(sourceFrame.orElseThrow().dimension(),
+                new WorldPoint(Math.min(from.x(), to.x()), Math.min(from.y(), to.y()), Math.min(from.z(), to.z())),
+                new WorldPoint(Math.max(from.x(), to.x()), Math.max(from.y(), to.y()), Math.max(from.z(), to.z())));
+        for (ShipHandle other : fields.candidates(box).orElse(List.of())) {
+            if (other.ship().equals(source.ship()) || other.ship().equals(destination.ship())) {
+                continue;
+            }
+            Optional<ShieldRegion> through = heldRegion(other, from, to, Crossing.THROUGH);
+            if (through.isPresent()) {
+                return Optional.of(new Blocking(other.ship(), through.get()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ShieldRegion> heldRegion(ShipHandle ship, WorldPoint from, WorldPoint to, Crossing kind) {
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
+        if (field.isEmpty()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = state.frameOf(ship);
+        if (!frame.isAvailable()) {
+            return Optional.empty();
+        }
+        ShieldResult<Optional<ShieldRegion>> crossed = switch (kind) {
+            case EXIT -> TransportPath.exit(field.orElseThrow().geometry(), frame.orElseThrow(), from, to);
+            case ENTRY -> TransportPath.entry(field.orElseThrow().geometry(), frame.orElseThrow(), from, to);
+            case THROUGH -> TransportPath.passThrough(field.orElseThrow().geometry(), frame.orElseThrow(), from, to);
+        };
+        if (!crossed.isAvailable()) {
+            return Optional.empty();
+        }
+        return crossed.orElseThrow().filter(field.orElseThrow().holding()::contains);
+    }
+
     /** Every other ship whose bubble the beam passes through. */
     private Optional<TransportFaultCode> between(ShipHandle source, WorldPoint from, ShipHandle destination,
             WorldPoint to, long tick) {

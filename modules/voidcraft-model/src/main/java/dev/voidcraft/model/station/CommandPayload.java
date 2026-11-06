@@ -356,6 +356,36 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * Tactical's answer to a transport window request (plan section 12.3, D-07).
+     *
+     * @param request the request's id
+     * @param approve whether to open the window
+     */
+    record TransportWindowAnswerPayload(long request, boolean approve) implements CommandPayload {
+        public TransportWindowAnswerPayload {
+            if (request <= 0) {
+                throw new IllegalArgumentException("a request id is positive, got " + request);
+            }
+        }
+    }
+
+    /**
+     * Whether a ship auto-approves friendly transport window requests (D-07).
+     *
+     * @param autoApprove whether a friendly request opens at once
+     */
+    record TransportWindowPolicyPayload(boolean autoApprove) implements CommandPayload {
+    }
+
+    /**
+     * Engineering's transporter switch (plan section 13.5).
+     *
+     * @param enabled false to stand every installation by, true to bring them back
+     */
+    record TransportersEnabledPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
      * A transport inhibitor's mode (plan section 5.8).
      *
      * @param inhibitor the inhibitor's component key

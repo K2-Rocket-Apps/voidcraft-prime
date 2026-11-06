@@ -504,6 +504,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    private volatile dev.voidcraft.domain.transporter.TransportWindowRequests transportWindowRequests;
     /** ADR-0152 Amendment 9: the server's transporter rules, read at start. */
     private volatile dev.voidcraft.model.transporter.TransporterRules transporterRules =
             dev.voidcraft.model.transporter.TransporterRules.DEFAULTS;
@@ -1394,6 +1395,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .filter(record -> dev.voidcraft.domain.power.PowerTypes.GENERATOR.equals(record.typeId()))
                 .map(record -> record.placement().cell()).toList());
         operations.useBoarding(boardingPolicy);
+        // Plan section 12.3, D-07: a Transporter console asks for a window, the blocking ship's Tactical (or her
+        // policy, on by default outside a match) opens it, bound to that transport.
+        transportWindowRequests = new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
+                dev.voidcraft.domain.transporter.TransportWindowRequests.WindowOpener.of(transportWindows),
+                ships.directory(), affiliation, () -> {
+                    dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+                    return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
+                });
         // Plan section 15.1: the cues the server plays from its own outcomes, to those aboard.
         dev.voidcraft.bootstrap.transporter.TransporterCuesServer transporterCues =
                 new dev.voidcraft.bootstrap.transporter.TransporterCuesServer(server, player -> {
@@ -1435,6 +1444,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                                 server.getPlayerList().getPlayer(player))
                                                 .map(found -> found.getGameProfile().getName())));
         transporterConsoleSource = consoleSource;
+        consoleSource.useWindows(transportWindowRequests, windowLedger);
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(consoleSource);
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
         // ADR-0152 Amendment 8: communicators, their pairings on disk, and who may be beamed home with what consent.
@@ -1932,6 +1942,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .forEach(stationBus::register);
         dev.voidcraft.domain.station.TransportRecallHandler.all(transportRecalls).forEach(stationBus::register);
         stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
+        dev.voidcraft.domain.station.TransportWindowRequestHandler.all(transportWindowRequests, transportOperations)
+                .forEach(stationBus::register);
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -3132,6 +3144,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (closingWindows != null) {
                 // P3: every transport window that has run its time raises its region again (ADR-0156).
                 closingWindows.close(active.ships().tick().tick());
+                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                if (ops != null) {
+                    // P3: a window opened for a transport closes when that transport ends (plan section 12.3).
+                    long now = active.ships().tick().tick();
+                    closingWindows.closeEnded((owner, core) -> {
+                        Optional<dev.voidcraft.domain.transporter.TransportOperations.OperationView> view =
+                                ops.viewOf(owner, core, now);
+                        return view.isPresent() ? view.get().stage() : Optional.empty();
+                    }, now);
+                }
+                dev.voidcraft.domain.transporter.TransportWindowRequests requests = transportWindowRequests;
+                if (requests != null) {
+                    requests.tick(active.ships().tick().tick());
+                }
             }
             if (demandingTransporters != null) {
                 // P3, before P5: transporter cores and pattern buffers reserve the watts their operation needs.
@@ -3574,6 +3600,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
+            transportWindowRequests = null;
             personnelSensing = null;
             personnelSensingPorts = null;
             interiorDisclosure = null;
@@ -3809,6 +3836,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
+            transportWindowRequests = null;
             personnelSensing = null;
             personnelSensingPorts = null;
             interiorDisclosure = null;

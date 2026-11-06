@@ -585,11 +585,41 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 y = rosette(graphics, projection, shown, x, width, y, fit.rosetteRadius(), bubbleRgb, accessibility);
             }
         }
+        if (view.mode() == SystemsDisplayMode.SHIELDS) {
+            y = windowBadges(graphics, x, y, card.bottom() - 4, width, accessibility);
+        }
         List<Section> sections = sectionsOf(projection, shown, contacts);
         y = drawSections(graphics, sections, x, y, card.bottom() - 4, width, bubbleRgb, accessibility);
         if (view.mode() == SystemsDisplayMode.SENSORS) {
             drawContactRows(graphics, x, y, card.bottom() - 4, width, accessibility);
         }
+    }
+
+    /**
+     * A WINDOW badge for each shield region stood down for a transport (plan section 12.3), from the transporter status
+     * the server sends this seat; nothing when none is open.
+     */
+    private int windowBadges(GuiGraphics graphics, int x, int top, int bottom, int width,
+            AccessibilityConfig accessibility) {
+        int y = top;
+        List<dev.voidcraft.model.transporter.TransporterShipStatus.Window> windows =
+                dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient.status()
+                        .map(dev.voidcraft.model.transporter.TransporterShipStatus::windows).orElse(List.of());
+        int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
+        for (var window : windows) {
+            if (y + LINE > bottom) {
+                return y;
+            }
+            Component region = Component.translatable(
+                    "voidcraft.shields.region." + window.region().name().toLowerCase(java.util.Locale.ROOT));
+            Component badge = Component.translatable("voidcraft.systems.shields.window", region,
+                    (window.ticksLeft() + 19) / 20);
+            graphics.fill(x, y + 1, x + 3, y + 8, colour);
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ShipSchematicView.fit(font, badge, width - 6),
+                    x + 6, y, colour);
+            y += LINE;
+        }
+        return windows.isEmpty() ? y : y + 3;
     }
 
     /**

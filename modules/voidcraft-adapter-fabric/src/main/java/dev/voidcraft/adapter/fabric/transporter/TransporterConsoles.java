@@ -53,6 +53,8 @@ public final class TransporterConsoles {
     public static final int BUTTON_INVOLUNTARY_EXTERIOR = 151;
     /** RELEASE: every prisoner the installation's brig receivers hold (plan section 5.12). */
     public static final int BUTTON_RELEASE_BRIG = 152;
+    /** REQUEST WINDOW: ask the ship whose shield region is in the beam's way to open it (plan section 12.3). */
+    public static final int BUTTON_REQUEST_WINDOW = 153;
     /**
      * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
      * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
@@ -95,6 +97,17 @@ public final class TransporterConsoles {
          */
         default Optional<Press> inhibitor(ShipKey ship, int row, StationCommandKind kind) {
             return Optional.empty();
+        }
+
+        /**
+         * What a ship's bridge seats are told of her transporters (plan sections 12.3 and 13.5).
+         *
+         * @param ship the ship
+         * @param tick the server tick now
+         * @return her status
+         */
+        default dev.voidcraft.model.transporter.TransporterShipStatus shipStatus(ShipKey ship, long tick) {
+            return dev.voidcraft.model.transporter.TransporterShipStatus.NONE;
         }
 
         /**
@@ -212,7 +225,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_RELEASE_BRIG
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_REQUEST_WINDOW
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE

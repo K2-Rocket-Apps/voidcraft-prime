@@ -410,6 +410,28 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_REVOKE_COMMUNICATOR = new StationCommandKind(
             "voidcraft", "transporter.revoke_communicator", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
 
+    /**
+     * Asks for a transport window on the shield region an installation's chosen beam would cross (plan section 12.3,
+     * D-07): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REQUEST_WINDOW = new StationCommandKind(
+            "voidcraft", "transporter.request_window", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Tactical approves or denies a transport window request (plan section 12.3, D-07): an action. */
+    public static final StationCommandKind SHIELD_ANSWER_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.answer_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
+    /** Whether a ship auto-approves friendly transport window requests (D-07): her desired state. */
+    public static final StationCommandKind SHIELD_SET_WINDOW_POLICY = new StationCommandKind(
+            "voidcraft", "shield.set_window_policy", CommandDomain.SHIELDS, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Engineering's transporter switch (plan section 13.5): every installation of the ship to STANDBY, its demand to
+     * zero, or back.
+     */
+    public static final StationCommandKind ENGINEERING_SET_TRANSPORTERS = new StationCommandKind(
+            "voidcraft", "engineering.set_transporters", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
     /** Sets a transport inhibitor's mode from the Defense console (plan section 5.8). */
     public static final StationCommandKind DEFENSE_SET_INHIBITOR = new StationCommandKind(
             "voidcraft", "defense.set_inhibitor", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
@@ -512,6 +534,10 @@ public final class StationCommandKinds {
                 TRANSPORTER_SET_INHIBITOR,
                 DEFENSE_SET_INHIBITOR,
                 DAMAGE_CONTROL_SET_INHIBITOR,
-                TRANSPORTER_REVOKE_COMMUNICATOR);
+                TRANSPORTER_REVOKE_COMMUNICATOR,
+                TRANSPORTER_REQUEST_WINDOW,
+                SHIELD_ANSWER_TRANSPORT_WINDOW,
+                SHIELD_SET_WINDOW_POLICY,
+                ENGINEERING_SET_TRANSPORTERS);
     }
 }

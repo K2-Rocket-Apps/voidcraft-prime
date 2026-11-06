@@ -83,6 +83,7 @@ public final class TransporterClient {
             client.execute(() -> TransporterWarningHud.warn(ticks));
         });
         TransporterWarningHud.registerAll();
+        TransporterStatusClient.registerAll();
         // Plan section 9.4: the communicator's overlay, its status line from the server, and its recall key (unbound
         // until the player chooses a key, so it takes none from anything else).
         ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.COMMUNICATOR_STATUS,

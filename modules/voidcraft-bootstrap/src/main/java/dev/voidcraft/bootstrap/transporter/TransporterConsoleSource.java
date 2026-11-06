@@ -48,6 +48,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private volatile java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew =
             () -> null;
     private volatile dev.voidcraft.domain.transporter.TransportRecallService recalls;
+    private volatile dev.voidcraft.domain.transporter.TransportWindowRequests windowRequests;
+    private volatile dev.voidcraft.domain.transporter.TransportWindowLedger windowLedger;
     private volatile dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations;
     private volatile dev.voidcraft.domain.transporter.BrigFields brigs;
     private volatile java.util.function.Supplier<dev.voidcraft.model.transporter.TransporterRules> rules;
@@ -262,6 +264,60 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                     fields.working(ship, inhibitor), fields.roomsOf(ship, inhibitor.key()).size()));
         }
         return rows;
+    }
+
+    /**
+     * Wires the transport windows and their requests, for the bridge seats' status (plan section 12.3).
+     *
+     * @param requests the window requests and policies
+     * @param ledger the open windows
+     */
+    public void useWindows(dev.voidcraft.domain.transporter.TransportWindowRequests requests,
+            dev.voidcraft.domain.transporter.TransportWindowLedger ledger) {
+        this.windowRequests = Objects.requireNonNull(requests, "requests");
+        this.windowLedger = Objects.requireNonNull(ledger, "ledger");
+    }
+
+    @Override
+    public dev.voidcraft.model.transporter.TransporterShipStatus shipStatus(ShipKey ship, long tick) {
+        List<dev.voidcraft.model.transporter.TransporterShipStatus.Window> windows = new ArrayList<>();
+        List<dev.voidcraft.model.transporter.TransporterShipStatus.Request> requests = new ArrayList<>();
+        boolean auto = false;
+        dev.voidcraft.domain.transporter.TransportWindowRequests asked = windowRequests;
+        dev.voidcraft.domain.transporter.TransportWindowLedger ledger = windowLedger;
+        if (asked != null && ledger != null) {
+            for (dev.voidcraft.domain.transporter.TransportWindowLedger.Window window : ledger.windowsOf(ship)) {
+                windows.add(new dev.voidcraft.model.transporter.TransporterShipStatus.Window(window.region(),
+                        (int) Math.max(0, Math.min(Integer.MAX_VALUE, window.closesTick() - tick)),
+                        window.boundTo().isPresent()));
+            }
+            for (dev.voidcraft.domain.transporter.TransportWindowRequests.Request request : asked.pendingFor(ship)) {
+                if (requests.size() == dev.voidcraft.model.transporter.TransporterShipStatus.MAX_REQUESTS) {
+                    break;
+                }
+                requests.add(new dev.voidcraft.model.transporter.TransporterShipStatus.Request(request.id(),
+                        request.region(), request.requester().equals(ship),
+                        (int) Math.max(0, Math.min(Integer.MAX_VALUE, request.expires() - tick))));
+            }
+            auto = asked.autoApproves(ship);
+        }
+        List<dev.voidcraft.model.transporter.TransporterShipStatus.Load> loads = new ArrayList<>();
+        for (TransporterSystem.InstallationView view : operations.installations().installationsOf(ship)) {
+            if (loads.size() == dev.voidcraft.model.transporter.TransporterShipStatus.MAX_LOADS) {
+                break;
+            }
+            boolean standby = operations.viewOf(ship, view.installation().core().key(), tick)
+                    .map(TransportOperations.OperationView::standby).orElse(false);
+            var state = standby ? dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.STANDBY
+                    : view.state() == TransporterSystem.InstallationState.IDLE && !view.tripped()
+                            ? dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.ONLINE
+                            : dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.OFFLINE;
+            loads.add(new dev.voidcraft.model.transporter.TransporterShipStatus.Load(
+                    view.installation().core().grade(), state, view.coreDemand(), (int) Math.round(view.coreServed()),
+                    (int) Math.min(1000L, 1000L * view.heat() / view.installation().tuning().heatCapacity()),
+                    view.alarm(), view.tripped()));
+        }
+        return new dev.voidcraft.model.transporter.TransporterShipStatus(windows, requests, auto, loads);
     }
 
     @Override
@@ -652,6 +708,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             case TransporterConsoles.BUTTON_STANDBY -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_SET_STANDBY,
                     new CommandPayload.TransporterStandbyPayload(core, !operation.standby())));
+            case TransporterConsoles.BUTTON_REQUEST_WINDOW -> Optional.of(new TransporterConsoles.Press(
+                    StationCommandKinds.TRANSPORTER_REQUEST_WINDOW, new CommandPayload.TransporterCorePayload(core)));
             default -> Optional.empty();
         };
     }

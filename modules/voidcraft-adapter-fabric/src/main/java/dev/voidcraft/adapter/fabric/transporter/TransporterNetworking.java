@@ -54,6 +54,18 @@ public final class TransporterNetworking {
     public static final ResourceLocation WARNING = new ResourceLocation("voidcraft", "transporter_warning");
 
     /**
+     * A ship's transporter status for her bridge seats at Tactical, the Captain's console and Engineering (plan sections
+     * 12.3 and 13.5): her open windows, the window requests waiting on Tactical, her policy and her installations'
+     * loads. Server to those seats only.
+     */
+    public static final ResourceLocation STATUS = new ResourceLocation("voidcraft", "transporter_status");
+
+    /** How often the bridge seats' status is sent, ticks. */
+    public static final int STATUS_EVERY_TICKS = 10;
+
+    private static final Map<UUID, Long> STATUS_SENT = new ConcurrentHashMap<>();
+
+    /**
      * The communicator overlay's status (plan section 9.4), server to the holder only: whether it is paired, the home
      * ship's key, range, free pads, a refusal's fault, the consents, the charges, and whether a recall is under way.
      */
@@ -79,10 +91,12 @@ public final class TransporterNetworking {
     /** Registers the publisher; once. */
     public static void registerAll() {
         ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishViews);
+        ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishStatus);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             SENT.remove(handler.getPlayer().getUUID());
             CAMERAS.remove(handler.getPlayer().getUUID());
             PROJECTED.remove(handler.getPlayer().getUUID());
+            STATUS_SENT.remove(handler.getPlayer().getUUID());
         });
         ServerPlayNetworking.registerGlobalReceiver(CAMERA, (server, player, handler, buf, sender) -> {
             TransporterCameraReport report;
@@ -217,6 +231,47 @@ public final class TransporterNetworking {
                 buf.writeByteArray(seen.get().encode());
                 ServerPlayNetworking.send(player, CYCLE, buf);
             }
+        }
+    }
+
+    /** Tactical, the Captain's console and Engineering are told their ship's transporter status. */
+    private static void publishStatus(MinecraftServer server) {
+        long tick = server.getTickCount();
+        Optional<TransporterConsoles.Source> source = TransporterConsoles.source();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            Optional<BridgeStationBlockEntity> console =
+                    player.containerMenu instanceof dev.voidcraft.adapter.fabric.bridge.ConsoleMenu menu
+                            ? menu.console() : Optional.empty();
+            boolean seat = console.map(found -> {
+                var role = found.role();
+                return role.equals(dev.voidcraft.model.station.StationRoles.TACTICAL)
+                        || role.equals(dev.voidcraft.model.station.StationRoles.CAPTAIN)
+                        || role.equals(dev.voidcraft.model.station.StationRoles.ENGINEERING);
+            }).orElse(false);
+            if (!seat || source.isEmpty()) {
+                STATUS_SENT.remove(player.getUUID());
+                continue;
+            }
+            Long sent = STATUS_SENT.get(player.getUUID());
+            if (sent != null && tick - sent < STATUS_EVERY_TICKS) {
+                continue;
+            }
+            STATUS_SENT.put(player.getUUID(), tick);
+            Optional<ShipKey> ship = console.orElseThrow().boundShip();
+            if (ship.isEmpty() || !ServerPlayNetworking.canSend(player, STATUS)) {
+                continue;
+            }
+            byte[] bytes;
+            try {
+                bytes = source.orElseThrow().shipStatus(ship.orElseThrow(), tick).encode();
+            } catch (RuntimeException failure) {
+                LOG.warn("the transporter status for {} could not be built: {}", player.getGameProfile().getName(),
+                        failure.toString());
+                continue;
+            }
+            FriendlyByteBuf buf = PacketByteBufs.create();
+            buf.writeByteArray(bytes);
+            ServerPlayNetworking.send(player, STATUS, buf);
         }
     }
 
