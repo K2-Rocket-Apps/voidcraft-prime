@@ -262,7 +262,7 @@ public final class ProductionMaterialCatalog {
         for (String path : List.of(
                 "transporter_core", "transporter_core_light", "transporter_core_capital",
                 "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital",
-                "transporter_inhibitor")) {
+                "transporter_inhibitor", "transporter_inhibitor_light", "transporter_inhibitor_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity

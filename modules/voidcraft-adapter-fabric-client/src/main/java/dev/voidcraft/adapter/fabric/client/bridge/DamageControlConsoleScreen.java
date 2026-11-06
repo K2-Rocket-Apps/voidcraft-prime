@@ -106,8 +106,7 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
             dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor inhibitor = inhibitors.get(index);
             int button = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE + index;
             String mode = net.minecraft.client.resources.language.I18n.get(
-                    "screen.voidcraft.transporter.inhibitor_mode."
-                    + inhibitor.mode().name().toLowerCase(java.util.Locale.ROOT));
+                    inhibitorModeKey(inhibitor.mode().name()));
             addRenderableWidget(dev.voidcraft.adapter.fabric.client.bridge.HoloButton.holo(
                             Component.literal((index + 1) + " " + mode), ignored -> {
                                 if (minecraft != null && minecraft.gameMode != null) {
@@ -281,5 +280,9 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+    }
+
+    private static String inhibitorModeKey(String mode) {
+        return "screen.voidcraft.transporter.inhibitor_mode" + "." + mode.toLowerCase(java.util.Locale.ROOT);
     }
 }

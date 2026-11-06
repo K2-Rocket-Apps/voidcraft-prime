@@ -2825,6 +2825,7 @@
   "screen.voidcraft.defense.inhibitors": "TRANSPORT INHIBITORS",
   "screen.voidcraft.transporter.inhibitors_none": "No transport inhibitor aboard",
   "screen.voidcraft.transporter.inhibitor_row": "INHIBITOR %s (%s)  %s",
+  "screen.voidcraft.transporter.inhibitor_mode": "Inhibitor mode",
   "screen.voidcraft.transporter.inhibitor_mode.off": "OFF",
   "screen.voidcraft.transporter.inhibitor_mode.hostile_only": "HOSTILE ONLY",
   "screen.voidcraft.transporter.inhibitor_mode.lockdown": "LOCKDOWN",
