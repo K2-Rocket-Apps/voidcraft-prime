@@ -57,7 +57,8 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     /**
      * @param status what a communicator's overlay shows, from its id and its charges
      */
-    public void useStatus(java.util.function.BiFunction<Long, Integer, Optional<TransporterCommunicators.Status>> status) {
+    public void useStatus(
+            java.util.function.BiFunction<Long, Integer, Optional<TransporterCommunicators.Status>> status) {
         this.statusOf = Objects.requireNonNull(status, "status");
     }
 

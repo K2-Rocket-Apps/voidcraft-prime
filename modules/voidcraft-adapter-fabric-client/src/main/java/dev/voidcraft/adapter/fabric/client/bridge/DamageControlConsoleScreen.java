@@ -105,7 +105,8 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         for (int index = 0; index < inhibitors.size(); index++) {
             dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor inhibitor = inhibitors.get(index);
             int button = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE + index;
-            String mode = net.minecraft.client.resources.language.I18n.get("screen.voidcraft.transporter.inhibitor_mode."
+            String mode = net.minecraft.client.resources.language.I18n.get(
+                    "screen.voidcraft.transporter.inhibitor_mode."
                     + inhibitor.mode().name().toLowerCase(java.util.Locale.ROOT));
             addRenderableWidget(dev.voidcraft.adapter.fabric.client.bridge.HoloButton.holo(
                             Component.literal((index + 1) + " " + mode), ignored -> {

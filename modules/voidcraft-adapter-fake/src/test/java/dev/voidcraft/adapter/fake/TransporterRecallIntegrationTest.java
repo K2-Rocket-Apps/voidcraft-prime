@@ -307,7 +307,8 @@ class TransporterRecallIntegrationTest {
     }
 
     @Test
-    @DisplayName("Amendment 15: a beam-up locks on the communicator's signal: left behind, or its cell empty, it is refused")
+    @DisplayName("Amendment 15: a beam-up locks on the communicator's signal: left behind, or its cell empty,"
+            + " it is refused")
     void theCommunicatorsSignal() {
         UUID crew = spacewalker(30);
         TransportRecallService.ItemCopy item = pair(crew);

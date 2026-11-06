@@ -39,8 +39,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Plan section 5.8's transport inhibitor (ADR-0152 Amendment 15): rooms by the published topology, never a sphere; reach
- * by class; the three modes; its watts; its mode written in P8 and kept; and its crew told when it fails.
+ * Plan section 5.8's transport inhibitor (ADR-0152 Amendment 15): rooms by the published topology, never a sphere;
+ * reach by class; the three modes; its watts; its mode written in P8 and kept; and its crew told when it fails.
  */
 class InhibitorFieldsTest {
 
@@ -114,7 +114,8 @@ class InhibitorFieldsTest {
     }
 
     @Test
-    @DisplayName("a LIGHT inhibitor protects its room, a STANDARD one room beyond, a CAPITAL two: rooms, never a sphere")
+    @DisplayName("a LIGHT inhibitor protects its room, a STANDARD one room beyond, a CAPITAL two:"
+            + " rooms, never a sphere")
     void reachByClass() {
         inhibitor(ComponentGrade.LIGHT, 2);
         powerAll();

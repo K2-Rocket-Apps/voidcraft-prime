@@ -21,13 +21,13 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The communicator (ADR-0152 Amendments 8 and 15, plan sections 5.10 and 9): right-click a transporter core of your ship
- * to pair it. Used, it opens its overlay (plan section 9.4): the paired ship, a status line, RECALL, DISTRESS, CANCEL,
- * the consent toggles and UNPAIR, each a {@code /transporter communicator} request the server decides. Its cell is its
- * durability, {@value #CELL} recalls' worth: the holder's own recall and a distress call spend one, and an operator's
- * beam-up or extraction needs it carried and charged. It recharges in a ship's armory rack, or at once with a sneak
- * right-click on a powered Transporter console. What the item carries is only a sealed copy of its pairing, for its
- * tooltip; the server's registry decides every request.
+ * The communicator (ADR-0152 Amendments 8 and 15, plan sections 5.10 and 9): right-click a transporter core of your
+ * ship to pair it. Used, it opens its overlay (plan section 9.4): the paired ship, a status line, RECALL, DISTRESS,
+ * CANCEL, the consent toggles and UNPAIR, each a {@code /transporter communicator} request the server decides. Its cell
+ * is its durability, {@value #CELL} recalls' worth: the holder's own recall and a distress call spend one, and an
+ * operator's beam-up or extraction needs it carried and charged. It recharges in a ship's armory rack, or at once with
+ * a sneak right-click on a powered Transporter console. What the item carries is only a sealed copy of its pairing, for
+ * its tooltip; the server's registry decides every request.
  */
 public final class CommunicatorItem extends Item {
 

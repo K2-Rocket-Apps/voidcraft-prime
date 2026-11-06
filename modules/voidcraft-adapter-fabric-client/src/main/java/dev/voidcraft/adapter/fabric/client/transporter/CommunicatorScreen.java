@@ -14,8 +14,8 @@ import net.minecraft.network.chat.Component;
 /**
  * The communicator's overlay (plan section 9.4, ADR-0152 Amendment 15): the paired ship, a status line ("IN RANGE · PAD
  * 2 FREE · PATH CLEAR" or the named fault), the cell, RECALL, DISTRESS, CANCEL, the two consent toggles and UNPAIR. It
- * decides nothing: every key is a {@code /transporter communicator} request for the communicator in hand, and the status
- * line is the server's, asked for when the overlay opens and once a second while it stays open.
+ * decides nothing: every key is a {@code /transporter communicator} request for the communicator in hand, and the
+ * status line is the server's, asked for when the overlay opens and once a second while it stays open.
  */
 public final class CommunicatorScreen extends Screen {
 

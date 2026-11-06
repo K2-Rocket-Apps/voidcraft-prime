@@ -25,9 +25,9 @@ import java.util.function.Supplier;
  * it for their side: a crew member of that side stood in it, a deep transporter scan reached it, or a recon beacon of
  * that side stands in it (rules 1 and 3, ADR-0155 D3). Every other room of a hostile ship stays unknown.
  *
- * <p>Even a known room is no boarder's landing when it is a reactor room the rules mark {@code no_transport}, or, during
- * a LIVE match, within 2 cells of one of her stations, where her crew are put back aboard when they respawn (plan section
- * 11.2, D-12, ADR-0152 Amendment 15).
+ * <p>Even a known room is no boarder's landing when it is a reactor room the rules mark {@code no_transport}, or,
+ * during a LIVE match, within 2 cells of one of her stations, where her crew are put back aboard when they respawn
+ * (plan section 11.2, D-12, ADR-0152 Amendment 15).
  */
 public final class RulesTransportBoarding implements TransportBoarding {
 

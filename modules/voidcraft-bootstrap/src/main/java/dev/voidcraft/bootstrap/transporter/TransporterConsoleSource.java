@@ -272,8 +272,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             return Optional.empty();
         }
         ComponentRecord inhibitor = inhibitors.get(row);
+        dev.voidcraft.model.transporter.InhibitorMode next =
+                nextMode(dev.voidcraft.domain.transporter.InhibitorFields.modeOf(inhibitor));
         return Optional.of(new TransporterConsoles.Press(kind, new CommandPayload.TransporterInhibitorPayload(
-                inhibitor.key().value(), nextMode(dev.voidcraft.domain.transporter.InhibitorFields.modeOf(inhibitor)))));
+                inhibitor.key().value(), next)));
     }
 
     /**
@@ -606,7 +608,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 && button < TransporterConsoles.BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW) {
             return crewKey(ship, button);
         }
-        if (button >= TransporterConsoles.BUTTON_INHIBITOR_BASE && button <= TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+        if (button >= TransporterConsoles.BUTTON_INHIBITOR_BASE
+                && button <= TransporterConsoles.BUTTON_INHIBITOR_LAST) {
             return inhibitor(ship, button - TransporterConsoles.BUTTON_INHIBITOR_BASE,
                     StationCommandKinds.TRANSPORTER_SET_INHIBITOR);
         }

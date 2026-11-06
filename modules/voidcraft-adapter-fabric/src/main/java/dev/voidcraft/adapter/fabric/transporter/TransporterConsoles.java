@@ -215,6 +215,7 @@ public final class TransporterConsoles {
         return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_RELEASE_BRIG
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
-                || button >= BUTTON_CREW_REVOKE_BASE && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
+                || button >= BUTTON_CREW_REVOKE_BASE
+                && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
     }
 }

@@ -131,7 +131,8 @@ public final class HarnessTransporters {
      * @param directory its live ships
      * @return the handler
      */
-    public static List<dev.voidcraft.domain.station.StationCommandHandler> recallHandlers(TransportOperations operations,
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> recallHandlers(
+            TransportOperations operations,
             dev.voidcraft.domain.ship.ShipDirectory directory) {
         return dev.voidcraft.domain.station.TransportRecallHandler.all(
                 new dev.voidcraft.domain.transporter.TransportRecallService(

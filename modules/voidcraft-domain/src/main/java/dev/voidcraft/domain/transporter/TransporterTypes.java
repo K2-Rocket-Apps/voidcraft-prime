@@ -134,11 +134,7 @@ public final class TransporterTypes {
      * @return its watts
      */
     public static int inhibitorWatts(ComponentGrade grade) {
-        return switch (Objects.requireNonNull(grade, "grade")) {
-            case LIGHT -> 60;
-            case STANDARD -> 150;
-            case CAPITAL -> 400;
-        };
+        return dev.voidcraft.model.transporter.InhibitorRatings.watts(grade);
     }
 
     /**
@@ -149,11 +145,7 @@ public final class TransporterTypes {
      * @return its reach in rooms
      */
     public static int inhibitorReach(ComponentGrade grade) {
-        return switch (Objects.requireNonNull(grade, "grade")) {
-            case LIGHT -> 0;
-            case STANDARD -> 1;
-            case CAPITAL -> 2;
-        };
+        return dev.voidcraft.model.transporter.InhibitorRatings.reach(grade);
     }
 
     /**

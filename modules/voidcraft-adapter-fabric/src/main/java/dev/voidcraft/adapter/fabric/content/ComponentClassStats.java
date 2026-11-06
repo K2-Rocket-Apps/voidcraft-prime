@@ -235,9 +235,8 @@ public final class ComponentClassStats {
     public static ComponentClassTooltip transportInhibitor(ComponentGrade grade) {
         return tooltip(grade,
                 stat("tooltip.voidcraft.stat.inhibitor_reach",
-                        dev.voidcraft.domain.transporter.TransporterTypes.inhibitorReach(grade)),
-                stat("tooltip.voidcraft.stat.watts", dev.voidcraft.domain.transporter.TransporterTypes
-                        .inhibitorWatts(grade)));
+                        dev.voidcraft.model.transporter.InhibitorRatings.reach(grade)),
+                stat("tooltip.voidcraft.stat.watts", dev.voidcraft.model.transporter.InhibitorRatings.watts(grade)));
     }
 
     /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */

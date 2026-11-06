@@ -1,7 +1,6 @@
 package dev.voidcraft.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -188,8 +187,8 @@ class ModInitializerRegistrationTest {
         }
         Block inhibitor = BuiltInRegistries.BLOCK.get(TransporterIds.INHIBITOR);
         assertNotEquals(Blocks.AIR, inhibitor, "the inhibitor is registered");
-        assertFalse(inhibitor.defaultBlockState().hasProperty(TransporterCondition.PROPERTY),
-                "the inhibitor is a plain block with no condition, as its blockstate file draws it");
+        assertTrue(inhibitor.defaultBlockState().hasProperty(TransporterCondition.PROPERTY),
+                "the inhibitor is lit while it is on and served (ADR-0152 Amendment 15), so it has a condition");
         assertEquals(TransporterCondition.OFFLINE, BuiltInRegistries.BLOCK.get(TransporterIds.CORE).defaultBlockState()
                 .getValue(TransporterCondition.PROPERTY), "a placed core starts dark");
     }

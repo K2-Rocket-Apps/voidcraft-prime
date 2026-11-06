@@ -31,7 +31,8 @@ public final class TransporterCuesServer {
     }
 
     /**
-     * Plays the intruder alert to everyone aboard the boarded ship (plan section 11.5: ship-scoped, her defending crew).
+     * Plays the intruder alert to everyone aboard the boarded ship (plan section 11.5: ship-scoped, her defending
+     * crew).
      *
      * @param ship the boarded ship
      */

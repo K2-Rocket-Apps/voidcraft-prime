@@ -2148,12 +2148,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         if (buttonId >= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
                 && buttonId <= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_LAST) {
-            // Plan section 5.8: the Defense console steps a transport inhibitor's mode, as the Transporter console does.
+            // Plan section 5.8: the Defense console steps a transport inhibitor's mode, as the Transporter console
+            // does.
+            int row = buttonId - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE;
             Optional<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Press> press =
                     dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source().flatMap(source ->
-                            source.inhibitor(handle.ship(), buttonId
-                                    - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE,
-                                    StationCommandKinds.DEFENSE_SET_INHIBITOR));
+                            source.inhibitor(handle.ship(), row, StationCommandKinds.DEFENSE_SET_INHIBITOR));
             return press.map(chosen -> gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
                     chosen.kind(), handle, host.station().orElseThrow(), CommandTarget.NONE, chosen.payload()), now));
         }
