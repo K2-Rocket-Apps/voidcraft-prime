@@ -248,7 +248,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 (int) Math.min(Integer.MAX_VALUE, Math.round(operation.distance())), hologramShip(ship, operation),
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
-                involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship));
+                involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship),
+                operations.vacuumAcknowledged(ship, core));
     }
 
     /** The ship's transport inhibitors (plan section 5.8): their class, mode, whether each works and its rooms. */
@@ -708,6 +709,9 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             case TransporterConsoles.BUTTON_STANDBY -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_SET_STANDBY,
                     new CommandPayload.TransporterStandbyPayload(core, !operation.standby())));
+            case TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM -> Optional.of(new TransporterConsoles.Press(
+                    StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, new CommandPayload.TransporterVacuumPayload(
+                            core, !operations.vacuumAcknowledged(ship, new ComponentKey(core)))));
             case TransporterConsoles.BUTTON_REQUEST_WINDOW -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_REQUEST_WINDOW, new CommandPayload.TransporterCorePayload(core)));
             default -> Optional.empty();

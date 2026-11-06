@@ -127,7 +127,11 @@ public enum TransportFaultCode {
     /** The destination is in a room the server's rules mark {@code no_transport} (plan section 11.2, D-12). */
     NO_TRANSPORT_ROOM,
     /** The destination is a protected spawn or within 2 cells of a match side's respawn point (plan section 11.2). */
-    PROTECTED_SPAWN;
+    PROTECTED_SPAWN,
+    /** The landing is in vacuum and the operator has not acknowledged the hazard (plan section 7.2). */
+    VACUUM_NOT_ACKNOWLEDGED,
+    /** The landing turned to vacuum, or is in it, and a passenger wears no sealed suit (plan section 7.4). */
+    VACUUM_UNSUITED;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {

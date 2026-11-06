@@ -55,6 +55,8 @@ public final class TransporterConsoles {
     public static final int BUTTON_RELEASE_BRIG = 152;
     /** REQUEST WINDOW: ask the ship whose shield region is in the beam's way to open it (plan section 12.3). */
     public static final int BUTTON_REQUEST_WINDOW = 153;
+    /** ACK VACUUM: acknowledge, or withdraw, the hazard of a landing in vacuum (plan section 7.2). */
+    public static final int BUTTON_ACKNOWLEDGE_VACUUM = 154;
     /**
      * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
      * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
@@ -225,7 +227,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_REQUEST_WINDOW
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_ACKNOWLEDGE_VACUUM
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE

@@ -497,6 +497,20 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The operator's vacuum-hazard acknowledgement for one installation (plan section 7.2).
+     *
+     * @param core the installation's core key
+     * @param acknowledged whether the hazard is acknowledged
+     */
+    record TransporterVacuumPayload(long core, boolean acknowledged) implements CommandPayload {
+        public TransporterVacuumPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3). The ship is the envelope's own and the
      * target is {@link CommandTarget#NONE}: a ship has one main viewer. Every constant is a legal
      * request, so the shape check is only that one is named.

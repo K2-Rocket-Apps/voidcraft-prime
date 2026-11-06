@@ -267,6 +267,9 @@ public final class TransportOperations {
     private final Map<ShipKey, Map<ComponentKey, Control>> ships = new HashMap<>();
     private TransportBoarding boarding = TransportBoarding.NONE;
     private TransportLoadHold loadHold = TransportLoadHold.NONE;
+    /** Which landing floors are in a room open to vacuum, and who wears a sealed suit (plan sections 7.2 and 7.4). */
+    private java.util.function.BiPredicate<ShipKey, BlockCell> vacuumAt = (ship, floor) -> false;
+    private java.util.function.Predicate<UUID> sealedSuit = actor -> false;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -321,6 +324,70 @@ public final class TransportOperations {
      */
     public void useCycleListener(TransportCycleListener listener) {
         this.cycle = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
+     * Tells the operations which landings are in vacuum and who is suited (plan sections 7.2 and 7.4): a vacuum site is
+     * AMBER, offered only once the operator acknowledged the hazard, and a transport lands in vacuum only then and
+     * only with every passenger in a sealed suit, checked at ENERGIZE and again at the commit.
+     *
+     * @param vacuum whether a floor of a ship is in a room open to vacuum
+     * @param suited whether a person wears a sealed suit and helmet
+     */
+    public void useVacuum(java.util.function.BiPredicate<ShipKey, BlockCell> vacuum,
+            java.util.function.Predicate<UUID> suited) {
+        this.vacuumAt = Objects.requireNonNull(vacuum, "vacuum");
+        this.sealedSuit = Objects.requireNonNull(suited, "suited");
+    }
+
+    /**
+     * The operator acknowledges, or withdraws, the hazard of a landing in vacuum (plan section 7.2). It holds until
+     * the operation in flight ends.
+     *
+     * @param ship the installation's ship
+     * @param core its core
+     * @param acknowledged whether the hazard is acknowledged
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> acknowledgeVacuum(ShipHandle ship, ComponentKey core, boolean acknowledged) {
+        if (system.installationOf(ship.ship(), core).isEmpty()) {
+            return Optional.of(TransportFaultCode.CORE_OFFLINE);
+        }
+        control(ship.ship(), core).vacuumAcknowledged = acknowledged;
+        return Optional.empty();
+    }
+
+    /**
+     * @param ship an installation's ship
+     * @param core its core
+     * @return whether its operator has acknowledged a landing in vacuum
+     */
+    public boolean vacuumAcknowledged(ShipKey ship, ComponentKey core) {
+        Control control = ships.getOrDefault(ship, Map.of()).get(core);
+        return control != null && control.vacuumAcknowledged;
+    }
+
+    /** A landing in vacuum: refused unless acknowledged and, with passengers named, unless every one is suited. */
+    private Optional<TransportFaultCode> vacuumFault(Control control, ShipKey destinationShip, BlockCell floor,
+            java.util.Collection<UUID> passengers) {
+        if (!vacuumAt.test(destinationShip, floor)) {
+            return Optional.empty();
+        }
+        if (!control.vacuumAcknowledged) {
+            return Optional.of(TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED);
+        }
+        return passengers.stream().allMatch(sealedSuit) ? Optional.empty()
+                : Optional.of(TransportFaultCode.VACUUM_UNSUITED);
+    }
+
+    /** The floor a landing puts its passenger on: a site's, or a pad's own cell. */
+    private BlockCell floorOf(Landing landing, ShipKey destinationShip) {
+        if (landing.pad() == null) {
+            return landing.floor();
+        }
+        return padOn(destinationShip, landing.pad()).map(record -> record.placement().cell())
+                .orElse(landing.floor());
     }
 
     /**
@@ -741,6 +808,11 @@ public final class TransportOperations {
                 destinationShip);
         if (landing.isPresent()) {
             return refuse(control, landing.orElseThrow());
+        }
+        // Plan section 7.2: a vacuum site is offered only once the operator acknowledged the hazard.
+        Optional<TransportFaultCode> vacuum = vacuumFault(control, destinationShip, floor, List.of());
+        if (vacuum.isPresent()) {
+            return refuse(control, vacuum.orElseThrow());
         }
         control.sourcePad = sourcePad;
         control.destinationShip = destinationShip;
@@ -1529,6 +1601,13 @@ public final class TransportOperations {
             legs.add(new Leg(rider.getValue().actor(), sourcesByKey.get(rider.getKey()), landings.get(index++),
                     rider.getValue().yawDegrees(), null));
         }
+        for (Leg leg : legs) {
+            Optional<TransportFaultCode> vacuum = vacuumFault(control, control.destinationShip,
+                    floorOf(leg.destination(), control.destinationShip), List.of(leg.actor()));
+            if (vacuum.isPresent()) {
+                return vacuum;
+            }
+        }
         Optional<TransportFaultCode> reach = reachFault(ship, destinationShip.orElseThrow(), installation, legs, tick);
         if (reach.isPresent()) {
             return reach;
@@ -1763,6 +1842,16 @@ public final class TransportOperations {
                     || fault == TransportFaultCode.SHIELD_BLOCKED_PATH ? TransportFaultCode.SHIELD_RESTORED : fault;
             return new RelocationPlan(control.operation, List.of(), tick);
         }
+        for (Leg leg : legs) {
+            // Plan section 7.4: a landing that turned to vacuum since ENERGIZE aborts unless the operator acknowledged
+            // vacuum and every passenger wears a sealed suit.
+            Optional<TransportFaultCode> vacuum = vacuumFault(control, control.destinationShip,
+                    floorOf(leg.destination(), control.destinationShip), List.of(leg.actor()));
+            if (vacuum.isPresent()) {
+                control.lastFault = vacuum.orElseThrow();
+                return new RelocationPlan(control.operation, List.of(), tick);
+            }
+        }
         var motion = ports.state().kinematicsOf(destination.orElseThrow());
         List<ActorMove> moves = new ArrayList<>();
         for (Leg leg : legs) {
@@ -1973,6 +2062,8 @@ public final class TransportOperations {
         control.plan = null;
         control.committed = false;
         control.acknowledged = false;
+        // Plan section 7.2: the vacuum acknowledgement is for one transport.
+        control.vacuumAcknowledged = false;
         control.sequenceStart = -1;
         control.recall = null;
     }
@@ -2151,9 +2242,8 @@ public final class TransportOperations {
             } else if (clearance != LandingClearance.Verdict.CLEAR) {
                 reasons.add(LandingMarkerReason.OBSTRUCTED);
             }
-            if (vacuum.test(floor)) {
-                reasons.add(LandingMarkerReason.VACUUM);
-            }
+            // Plan section 7.2: vacuum is AMBER, a hazard the operator may acknowledge, never RED by itself.
+            boolean inVacuum = vacuum.test(floor);
             WorldPoint end = to.orElseThrow().toWorld(slot(Landing.site(floor)));
             double distance = distance(start, end);
             boolean outOfRange = distance > reach;
@@ -2178,6 +2268,9 @@ public final class TransportOperations {
                 }
                 if (cooling) {
                     reasons.add(LandingMarkerReason.UNAVAILABLE);
+                }
+                if (inVacuum) {
+                    reasons.add(LandingMarkerReason.VACUUM);
                 }
                 colour = reasons.isEmpty() ? LandingMarkerColour.GREEN : LandingMarkerColour.AMBER;
             }
@@ -2601,6 +2694,8 @@ public final class TransportOperations {
         private dev.voidcraft.model.space.WorldPoint holdAnchor;
         private dev.voidcraft.model.space.DimensionKey holdDimension;
         private boolean held;
+        /** Whether the operator acknowledged a landing in vacuum (plan section 7.2), until the operation ends. */
+        private boolean vacuumAcknowledged;
 
         private Control(ComponentKey core) {
             this.core = core;

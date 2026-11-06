@@ -1735,6 +1735,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
                             .isSealed(online);
                 }, (dimension, at) -> openSpace(server, ships, dimension, at), warningsServer));
+        // Plan sections 7.2 and 7.4: a landing in a breached room is in vacuum, as the site catalog reads it; it is
+        // AMBER, offered only once acknowledged, and taken only with every passenger in a sealed suit.
+        operations.useVacuum((vacuumShip, floor) -> atmosphere.published(vacuumShip)
+                .flatMap(view -> view.lookup().compartmentAt(
+                        new dev.voidcraft.model.space.BlockCell(floor.x(), floor.y() + 1, floor.z()))
+                        .map(id -> view.compartments().get(id)))
+                .map(dev.voidcraft.model.atmosphere.CompartmentAggregates::breached).orElse(false), player -> {
+                    net.minecraft.server.level.ServerPlayer online = server.getPlayerList().getPlayer(player);
+                    return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
+                            .isSealed(online);
+                });
         captainAuthorizations = authorizations;
         brigFields = brigFieldSystem;
         involuntaryWarnings = warningsServer;

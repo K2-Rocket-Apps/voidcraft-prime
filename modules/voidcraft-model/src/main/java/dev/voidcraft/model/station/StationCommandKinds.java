@@ -453,6 +453,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_ABORT = new StationCommandKind(
             "voidcraft", "transporter.abort", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
 
+    /**
+     * The operator's acknowledgement of a landing in vacuum (plan section 7.2): without it a vacuum site is not
+     * offered and no transport lands in vacuum; desired state, held until the operation ends.
+     */
+    public static final StationCommandKind TRANSPORTER_ACKNOWLEDGE_VACUUM = new StationCommandKind(
+            "voidcraft", "transporter.acknowledge_vacuum", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
     /** Put an installation in or out of STANDBY (ADR-0152): desired state. */
     public static final StationCommandKind TRANSPORTER_SET_STANDBY = new StationCommandKind(
             "voidcraft", "transporter.set_standby", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
@@ -538,6 +545,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_REQUEST_WINDOW,
                 SHIELD_ANSWER_TRANSPORT_WINDOW,
                 SHIELD_SET_WINDOW_POLICY,
-                TRANSPORTER_SET_ENABLED);
+                TRANSPORTER_SET_ENABLED,
+                TRANSPORTER_ACKNOWLEDGE_VACUUM);
     }
 }

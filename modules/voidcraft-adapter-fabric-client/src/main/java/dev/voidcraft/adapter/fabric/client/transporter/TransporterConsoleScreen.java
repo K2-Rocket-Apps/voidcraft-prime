@@ -705,6 +705,19 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         text.draw(graphics, tr("screen.voidcraft.transporter.transports", view.transports()), x, y, w, DIM);
         view.lastFault().ifPresent(fault -> text.draw(graphics, tr(fault.translationKey()), x,
                 sequenceCard.y() + sequenceCard.height() - 14, w, HoloChrome.argb(0xFF, AMBER)));
+        boolean vacuumNear = view.lastFault().filter(fault -> fault == TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED
+                || fault == TransportFaultCode.VACUUM_UNSUITED).isPresent() || view.markers().stream()
+                        .anyMatch(marker -> LandingMarkerReason.of(marker.reasons())
+                                .contains(LandingMarkerReason.VACUUM));
+        if (vacuumNear || view.vacuumAcknowledged()) {
+            // Plan section 7.2: a vacuum site is offered only with the operator's explicit hazard acknowledgement.
+            int row = sequenceCard.y() + sequenceCard.height() - 38;
+            String label = view.vacuumAcknowledged() ? tr("screen.voidcraft.transporter.vacuum_acknowledged")
+                    : "[" + tr("screen.voidcraft.transporter.acknowledge_vacuum") + "]";
+            text.draw(graphics, label, x, row, w, HoloChrome.argb(0xFF, view.vacuumAcknowledged() ? RED : AMBER));
+            clickables.add(new Clickable(x, row - 1, w, 10,
+                    () -> press(TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM).onPress(null)));
+        }
         if (view.lastFault().filter(TransporterConsoleScreen::shieldBlocked).isPresent()) {
             // A shield in the beam's way: ask the ship whose region it is for a window (plan section 12.3).
             int row = sequenceCard.y() + sequenceCard.height() - 26;
