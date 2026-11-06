@@ -15,6 +15,7 @@ import dev.voidcraft.model.transporter.TransporterHoloMode;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import org.joml.Matrix4f;
@@ -32,8 +33,20 @@ public final class TransporterHologramView implements AutoCloseable {
 
     private final ShipSchematicView view = new ShipSchematicView(TransporterHologramCache::of);
     private final DisplayTransition transition = new DisplayTransition(SystemsDisplayMode.SHIELDS, 0.75);
-    private double zoom = 1.0;
+    /** Plan section 6.8: the focused view's own camera, tilt 85 degrees either side of level, zoom 0.4 to 12, pan. */
+    private final dev.voidcraft.client.transporter.HoloOrbitCamera camera =
+            new dev.voidcraft.client.transporter.HoloOrbitCamera();
+    private List<ShipSchematicView.ContactMark> contacts = List.of();
     private long lastNanos;
+
+    /**
+     * Gives the hologram the seat's contacts, drawn as a ring round the ship (plan section 7.1, step 1).
+     *
+     * @param marks the contacts, in the ship's frame
+     */
+    public void contacts(List<ShipSchematicView.ContactMark> marks) {
+        this.contacts = List.copyOf(marks);
+    }
 
     /**
      * @param graphics the screen's graphics
@@ -57,6 +70,9 @@ public final class TransporterHologramView implements AutoCloseable {
             transition.select(wanted);
         }
         transition.advance(elapsed, accessibility.motionReduced());
+        camera.advance(accessibility.motionReduced() ? 1.0 : elapsed);
+        view.pose(new ShipSchematicView.Pose(camera.yaw(), camera.pitch(), camera.zoom(), camera.panX(),
+                camera.panY()));
         Optional<ShipSystemsClientState.Received> received = ShipSystemsClientState.received(ship);
         Optional<ShipSystemsProjection> systems = received.map(ShipSystemsClientState.Received::projection);
         int[] shown = received.map(r -> SystemsDisplayPresentation.shownCharges(r.projection(), r.previous(),
@@ -76,49 +92,115 @@ public final class TransporterHologramView implements AutoCloseable {
                     extent.min().z()));
             return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f);
         });
-        ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, List.of(), seconds,
+        ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds,
                 transition, accessibility, List.of(), cut, area.bottom());
         return view.draw(graphics, minecraft, ship, area, area, scene);
     }
 
     /**
-     * Turns the view by a drag.
+     * Turns the view by a drag; the tilt stays within 85 degrees of level (plan section 6.8).
      *
      * @param yawRadians about the vertical
      * @param pitchRadians the tilt
      */
     public void orbit(double yawRadians, double pitchRadians) {
-        transition.drag(yawRadians, pitchRadians);
+        camera.orbit(yawRadians, pitchRadians);
     }
 
-    /** @param factor how much nearer, above 1 closer */
-    public void zoom(double factor) {
-        if (factor > 0.0) {
-            transition.zoom(factor);
-            zoom = Math.max(DisplayTransition.MIN_ZOOM, Math.min(DisplayTransition.MAX_ZOOM, zoom * factor));
-        }
+    /**
+     * Pans in the view plane, within 1.5 of the ship's radii.
+     *
+     * @param across in the ship's radii
+     * @param up in the same
+     */
+    public void pan(double across, double up) {
+        camera.pan(across, up);
     }
 
-    /** Back to the default framing: R. */
+    /** @param notches wheel notches, positive to come closer; the zoom eases there within 0.4 to 12 */
+    public void wheel(double notches) {
+        camera.wheel(notches);
+    }
+
+    /** Back to the whole ship, framed: R, Home, or a double click on empty space. */
     public void reset() {
-        transition.zoom(1.0 / zoom);
-        transition.drag(0.75 - transition.yaw(), -10.0);
-        zoom = 1.0;
+        camera.reset();
+    }
+
+    /**
+     * A double click (plan section 6.8): on the hull, centre on the point under the cursor and come in on it; on empty
+     * space, back to the whole ship.
+     *
+     * @param guiX the click's GUI x
+     * @param guiY its GUI y
+     * @return whether it landed on the hull
+     */
+    public boolean focusAt(double guiX, double guiY) {
+        HoloCamera last = view.lastCamera();
+        BlockRegion extent = view.lastExtent();
+        double reach = view.lastReach();
+        if (last == null || extent == null || !(reach > 0)) {
+            camera.reset();
+            return false;
+        }
+        double[] ray = last.ray(guiX, guiY);
+        OptionalDouble along = entry(ray, extent);
+        if (along.isEmpty()) {
+            camera.reset();
+            return false;
+        }
+        double t = along.getAsDouble();
+        double[] centre = last.centre();
+        double[] right = last.right();
+        double[] up = last.up();
+        double dx = ray[0] + t * ray[3] - centre[0];
+        double dy = ray[1] + t * ray[4] - centre[1];
+        double dz = ray[2] + t * ray[5] - centre[2];
+        double across = (dx * right[0] + dy * right[1] + dz * right[2]) / reach - camera.panX();
+        double rise = (dx * up[0] + dy * up[1] + dz * up[2]) / reach - camera.panY();
+        camera.focus(across, rise, Math.max(2.5, camera.zoomTarget() * 2.0));
+        return true;
+    }
+
+    /** Where a ray first meets a block region's box (the slab method), as its parameter; empty when it misses. */
+    static OptionalDouble entry(double[] ray, BlockRegion box) {
+        double near = 0.0;
+        double far = Double.POSITIVE_INFINITY;
+        double[] low = {box.min().x(), box.min().y(), box.min().z()};
+        double[] high = {box.max().x() + 1.0, box.max().y() + 1.0, box.max().z() + 1.0};
+        for (int axis = 0; axis < 3; axis++) {
+            double origin = ray[axis];
+            double direction = ray[3 + axis];
+            if (Math.abs(direction) < 1.0e-12) {
+                if (origin < low[axis] || origin > high[axis]) {
+                    return OptionalDouble.empty();
+                }
+                continue;
+            }
+            double a = (low[axis] - origin) / direction;
+            double b = (high[axis] - origin) / direction;
+            near = Math.max(near, Math.min(a, b));
+            far = Math.min(far, Math.max(a, b));
+            if (near > far) {
+                return OptionalDouble.empty();
+            }
+        }
+        return OptionalDouble.of(near);
     }
 
     /** @return the yaw drawn, radians */
     public double yaw() {
-        return transition.yaw();
+        return camera.yaw();
     }
 
     /** @return the pitch drawn, radians */
     public double pitch() {
-        return transition.pitch();
+        return camera.pitch();
     }
 
     /** @return the zoom drawn */
     public double zoom() {
-        return zoom;
+        return camera.zoom();
     }
 
     /**

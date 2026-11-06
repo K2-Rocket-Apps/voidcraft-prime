@@ -51,10 +51,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
-import org.joml.Matrix4d;
-import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
-import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -941,33 +938,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     /** The seat's contacts, turned from world bearings into the ship's own frame for the ring. */
     private List<ShipSchematicView.ContactMark> contactMarks(long shipId, AccessibilityConfig accessibility) {
-        if (plot.contacts().isEmpty() || minecraft == null || minecraft.level == null) {
-            return List.of();
-        }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
-        if (toWorld.isEmpty()) {
-            return List.of();
-        }
-        Matrix4d toLocal = new Matrix4d(toWorld.get()).invert();
-        List<ShipSchematicView.ContactMark> marks = new ArrayList<>();
-        for (ContactPlot.Contact contact : plot.contacts()) {
-            if (!drawn(contact)) {
-                continue;
-            }
-            double bearing = Math.toRadians((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
-            // Clockwise from north: north is -Z in the world, east is +X.
-            Vector3d local = toLocal.transformDirection(new Vector3d(Math.sin(bearing), 0.0, -Math.cos(bearing)));
-            double span = Math.toRadians(contact.bearingToDegrees() - contact.bearingFromDegrees());
-            double range = contact.placement() == ContactPlot.Placement.PLOTTED
-                    ? (contact.rangeFrom() + contact.rangeTo()) / 2.0 : 1.0;
-            int colour = ContactPlotLayout.colourOf(contact, accessibility);
-            int alpha = (int) Math.round(((colour >>> 24) & 0xFF) * Math.max(0.3, contact.fade()));
-            long degrees = Math.round((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
-            marks.add(new ShipSchematicView.ContactMark(local.x(), local.z(), span, range,
-                    (alpha << 24) | (colour & 0xFFFFFF),
-                    Component.translatable("voidcraft.systems.tooltip.contact", degrees), degrees));
-        }
-        return marks;
+        return ShipContactMarks.of(minecraft, shipId, plot, accessibility);
     }
 
     /** Whether a contact has a bearing to draw it at: plotted, or bearing-only. */

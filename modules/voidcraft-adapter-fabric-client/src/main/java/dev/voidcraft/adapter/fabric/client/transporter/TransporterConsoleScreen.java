@@ -74,6 +74,15 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private LeftTab leftTab = LeftTab.PADS;
     /** The left card's clickable regions this frame: tabs and rows, each with what a click on it does. */
     private final List<Clickable> clickables = new ArrayList<>();
+    /** Plan section 6.8: the room a click on the hull highlighted, by its index in the view's rooms, or -1. */
+    private int highlightedRoom = -1;
+    /** The no-hologram list view (plan section 6.8's accessibility): every target, deck, room and marker as rows. */
+    private static boolean listView;
+    private long lastClickNanos;
+    private double lastClickX;
+    private double lastClickY;
+    private dev.voidcraft.client.sensor.ContactPlot contactPlot = dev.voidcraft.client.sensor.ContactPlot.EMPTY;
+    private dev.voidcraft.contract.sensor.ScienceProjection plottedReport;
 
     private enum LeftTab {
         PADS("screen.voidcraft.transporter.tab.pads"),
@@ -262,9 +271,30 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 holoCard.width() - 130, HoloChrome.argb(0xFF, GREY));
         Rect area = hologramArea();
         long ship = view.map(TransporterConsoleView::hologramShip).orElse(0L);
+        int listX = holoCard.x() + holoCard.width() - 40;
+        text.draw(graphics, "[" + tr(listView ? "screen.voidcraft.transporter.view_hologram"
+                : "screen.voidcraft.transporter.view_list") + "]", listX, tabY, 36, HoloChrome.argb(0xFF, TEAL));
+        clickables.add(new Clickable(listX, tabY - 1, 36, 10, () -> listView = !listView));
+        if (listView) {
+            view.ifPresent(present -> renderList(graphics, present, area));
+            drawnMarkers.clear();
+            drawnMarkerIndex.clear();
+            return;
+        }
         if (view.isPresent() && view.get().target() == 0 && ship != 0) {
             TransporterHologramCache.pin(ship);
         }
+        // Plan section 7.1, step 1: the seat's disclosed contacts as a ring round its own ship.
+        var report = dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().orElse(null);
+        if (report != plottedReport) {
+            plottedReport = report;
+            contactPlot = report == null ? dev.voidcraft.client.sensor.ContactPlot.EMPTY
+                    : dev.voidcraft.client.sensor.ScienceHudPresentation.plotOf(report);
+        }
+        hologram.contacts(view.isPresent() && view.get().target() == 0 && minecraft != null
+                ? dev.voidcraft.adapter.fabric.client.bridge.ShipContactMarks.of(minecraft, ship, contactPlot,
+                        AccessibilityHolder.get())
+                : List.of());
         boolean drawn = ship != 0 && minecraft != null && hologram.draw(graphics, minecraft, ship, area,
                 (System.nanoTime() - opened) / 1.0e9, AccessibilityHolder.get(), mode, deck);
         if (!drawn) {
@@ -304,6 +334,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 continue;
             }
             int colour = markerColour(marker.colour());
+            if (highlightedRoom >= 0 && marker.room() != highlightedRoom) {
+                // Plan section 6.8: a highlighted room's markers stand out; the rest dim.
+                colour = (colour & 0x00FFFFFF) | 0x50000000;
+            }
             String glyph = marker.colour().glyph();
             int x = (int) Math.round(p[0]);
             int y = (int) Math.round(p[1]);
@@ -314,6 +348,75 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             drawnMarkers.add(new HoloPicking.Projected(p[0], p[1], p[2]));
             drawnMarkerIndex.add(i);
         }
+        if (highlightedRoom >= 0 && highlightedRoom < view.rooms().size()) {
+            renderRoom(graphics, view, area);
+        }
+    }
+
+    /** The highlighted room's name and its markers, as rows in the hologram's corner (plan section 6.8). */
+    private void renderRoom(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        int x = area.x() + 4;
+        int y = area.y() + 2;
+        int w = Math.min(area.width() - 8, 180);
+        text.draw(graphics, tr("screen.voidcraft.transporter.room", view.rooms().get(highlightedRoom)), x, y, w,
+                HoloChrome.argb(0xFF, TEAL));
+        int shown = 0;
+        for (int i = 0; i < view.markers().size() && shown < 6; i++) {
+            TransporterConsoleView.Marker marker = view.markers().get(i);
+            if (marker.room() != highlightedRoom) {
+                continue;
+            }
+            y += 10;
+            shown++;
+            int key = TransporterConsoles.BUTTON_MARKER_BASE + i;
+            text.draw(graphics, markerRow(marker), x, y, w, markerColour(marker.colour()));
+            clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+        }
+    }
+
+    /** One marker as text: its shape, colour and first reason, so its state never rests on colour alone. */
+    private String markerRow(TransporterConsoleView.Marker marker) {
+        String reason = LandingMarkerReason.of(marker.reasons()).stream().findFirst()
+                .map(first -> " \u2014 " + tr(first.translationKey())).orElse("");
+        return marker.colour().glyph() + " " + tr(colourKey(marker.colour())) + reason;
+    }
+
+    /**
+     * The no-hologram list view (plan section 6.8): the target, the decks, and every room with its markers as rows,
+     * each marker clickable as it is on the hologram.
+     */
+    private void renderList(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        int x = area.x() + 4;
+        int w = area.width() - 8;
+        int y = area.y() + 2;
+        int bottom = area.bottom() - 10;
+        text.draw(graphics, tr("screen.voidcraft.transporter.list_target", view.target() == 0
+                ? tr("screen.voidcraft.transporter.own_ship") : String.valueOf(view.target()),
+                Math.max(0, hologram.decks())), x, y, w, HoloChrome.argb(0xFF, TEAL));
+        for (int room = -1; room < view.rooms().size() && y < bottom; room++) {
+            boolean any = false;
+            for (int i = 0; i < view.markers().size() && y < bottom; i++) {
+                TransporterConsoleView.Marker marker = view.markers().get(i);
+                if (marker.room() != room) {
+                    continue;
+                }
+                if (!any) {
+                    y += 11;
+                    any = true;
+                    text.draw(graphics, room < 0 ? tr("screen.voidcraft.transporter.room_unknown")
+                            : view.rooms().get(room), x, y, w, DIM);
+                }
+                y += 10;
+                int key = TransporterConsoles.BUTTON_MARKER_BASE + i;
+                String row = (marker.id() == view.selectedMarker() ? "> " : "  ") + markerRow(marker);
+                text.draw(graphics, row, x + 6, y, w - 6, markerColour(marker.colour()));
+                clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            }
+        }
+    }
+
+    private static String colourKey(LandingMarkerColour colour) {
+        return "screen.voidcraft.transporter.marker_colour" + "." + colour.name().toLowerCase(Locale.ROOT);
     }
 
     private static int markerColour(LandingMarkerColour colour) {
@@ -335,14 +438,53 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 }
             }
         }
-        if (button == 0 && overHologram(mouseX, mouseY)) {
-            OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
-            if (picked.isPresent()) {
-                press(TransporterConsoles.BUTTON_MARKER_BASE + drawnMarkerIndex.get(picked.getAsInt())).onPress(null);
+        if (button == 0 && overHologram(mouseX, mouseY) && !listView) {
+            long now = System.nanoTime();
+            boolean twice = now - lastClickNanos < DOUBLE_CLICK_NANOS && Math.abs(mouseX - lastClickX) < 5
+                    && Math.abs(mouseY - lastClickY) < 5;
+            lastClickNanos = twice ? 0L : now;
+            lastClickX = mouseX;
+            lastClickY = mouseY;
+            if (twice) {
+                // Plan section 6.8: on the hull, centre and come in on the point; on empty space, the whole ship.
+                hologram.focusAt(mouseX, mouseY);
                 return true;
             }
+            OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
+            if (picked.isPresent()) {
+                int index = drawnMarkerIndex.get(picked.getAsInt());
+                TransporterClient.view().filter(present -> index < present.markers().size())
+                        .ifPresent(present -> highlightedRoom = present.markers().get(index).room());
+                press(TransporterConsoles.BUTTON_MARKER_BASE + index).onPress(null);
+                return true;
+            }
+            highlightedRoom = nearestRoom(mouseX, mouseY);
+            return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** A double click is two left clicks this close together, in nanoseconds. */
+    private static final long DOUBLE_CLICK_NANOS = 300_000_000L;
+
+    /** The room of the drawn marker nearest a click on the hull, within 24 GUI pixels; -1 for none (clears it). */
+    private int nearestRoom(double x, double y) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty()) {
+            return -1;
+        }
+        int best = -1;
+        double bestDistance = 24.0 * 24.0;
+        for (int i = 0; i < drawnMarkers.size(); i++) {
+            HoloPicking.Projected at = drawnMarkers.get(i);
+            double d = (at.x() - x) * (at.x() - x) + (at.y() - y) * (at.y() - y);
+            int index = drawnMarkerIndex.get(i);
+            if (d < bestDistance && index < view.get().markers().size()) {
+                bestDistance = d;
+                best = view.get().markers().get(index).room();
+            }
+        }
+        return best;
     }
 
     /** Tab: the next marker after the chosen one, in the view's order (plan section 6.8's keyboard focus). */
@@ -377,13 +519,20 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             hologram.orbit(dragX * 0.012, dragY * 0.012);
             return true;
         }
+        if ((button == 1 || button == 2) && overHologram(mouseX, mouseY)) {
+            // Plan section 6.8: right or middle drag pans in the view plane, in the ship's radii.
+            Rect area = hologramArea();
+            double scale = 2.0 / Math.max(0.4, hologram.zoom());
+            hologram.pan(dragX * scale / Math.max(1, area.width()), -dragY * scale / Math.max(1, area.height()));
+            return true;
+        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (overHologram(mouseX, mouseY)) {
-            hologram.zoom(Math.pow(1.15, delta));
+            hologram.wheel(delta);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -405,7 +554,24 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 case PHYSICAL -> mode = TransporterHoloMode.PHYSICAL;
                 case TECHNICAL -> mode = TransporterHoloMode.TECHNICAL;
                 case CUTAWAY -> mode = TransporterHoloMode.CUTAWAY;
-                case RESET -> hologram.reset();
+                case RESET -> {
+                    hologram.reset();
+                    highlightedRoom = -1;
+                }
+                case ORBIT_LEFT -> hologram.orbit(-0.12, 0.0);
+                case ORBIT_RIGHT -> hologram.orbit(0.12, 0.0);
+                case ORBIT_UP -> hologram.orbit(0.0, 0.08);
+                case ORBIT_DOWN -> hologram.orbit(0.0, -0.08);
+                case ZOOM_IN -> hologram.wheel(1.0);
+                case ZOOM_OUT -> hologram.wheel(-1.0);
+                case LIST -> listView = !listView;
+                case ACTIVATE -> TransporterClient.view().ifPresent(present -> {
+                    for (int i = 0; i < present.markers().size(); i++) {
+                        if (present.markers().get(i).id() == present.selectedMarker()) {
+                            press(TransporterConsoles.BUTTON_MARKER_BASE + i).onPress(null);
+                        }
+                    }
+                });
                 case DECK_DOWN -> deck = Math.max(0, deck - 1);
                 case DECK_UP -> deck = Math.min(Math.max(0, hologram.decks() - 1), deck + 1);
                 case LOCK -> press(TransporterConsoles.BUTTON_LOCK).onPress(null);
