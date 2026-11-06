@@ -433,6 +433,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     /** How many emitter rows one {@code inspect tractor} read returns. */
     private static final int TRACTOR_INSPECTION_EMITTERS_PER_READ = 16;
+    /** The most transporter installations one {@code inspect transporter} read lists (plan section 13.5). */
+    private static final int TRANSPORTER_INSPECTION_OPERATIONS_PER_READ = 16;
 
     /** How many principals may hold lock-inspection rate state at once. */
     private static final int LOCK_INSPECTION_MAX_PRINCIPALS = 8;
@@ -504,6 +506,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    private volatile dev.voidcraft.bootstrap.transporter.FabricTransportLoadHold transportLoadHold;
+    /** Plan section 13.5: transporter commands and stage changes on {@code voidcraft/transporter}. */
+    private final dev.voidcraft.bootstrap.transporter.TransporterDiagnostics transporterDiagnostics =
+            new dev.voidcraft.bootstrap.transporter.TransporterDiagnostics();
     private volatile dev.voidcraft.domain.transporter.TransportWindowRequests transportWindowRequests;
     /** ADR-0152 Amendment 9: the server's transporter rules, read at start. */
     private volatile dev.voidcraft.model.transporter.TransporterRules transporterRules =
@@ -1395,6 +1401,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .filter(record -> dev.voidcraft.domain.power.PowerTypes.GENERATOR.equals(record.typeId()))
                 .map(record -> record.placement().cell()).toList());
         operations.useBoarding(boardingPolicy);
+        // Plan section 7: from LOCKED to the operation's end, a distant destination is held loaded by a bounded,
+        // timed chunk ticket at the destination slot (9 chunks an operation, 64 a server).
+        transportLoadHold = new dev.voidcraft.bootstrap.transporter.FabricTransportLoadHold(() -> server);
+        operations.useLoadHold(transportLoadHold);
         // Plan section 12.3, D-07: a Transporter console asks for a window, the blocking ship's Tactical (or her
         // policy, on by default outside a match) opens it, bound to that transport.
         transportWindowRequests = new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
@@ -2928,6 +2938,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0152: transporter installations, for `inspect transporter`.
             if (transportOperations != null) {
                 devContext.attachTransporters(transportOperations);
+                // Permissioned, like the lock and tractor inspectors: an operation names its target (plan 13.5).
+                devContext.attachTransporterInspector(
+                        new dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector(transportOperations,
+                                principal -> true, TRANSPORTER_INSPECTION_OPERATIONS_PER_READ,
+                                LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS,
+                                LOCK_INSPECTION_AUDIT_CAPACITY));
             }
             if (transportWindows != null) {
                 devContext.attachTransportWindows(transportWindows);
@@ -3040,6 +3056,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // acknowledgement, so this list is the only place those refusals exist at all.
         var drained = active.stationDriver().ingest(active.ships().tick());
         active.stationCommandDiagnostics().report(drained);
+        transporterDiagnostics.commands(drained);
         // ADR-0067: a fire or launch the pipeline refused at stages 5 to 9 is answered to its seat.
         active.fireResults().ledger().observeDrain(drained, active.ships().tick());
         DevCommandContext dev = devContext;
@@ -3399,6 +3416,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // P8: each inhibitor mode a console asked for this tick is written onto its component (plan 5.8).
                 committingTransports.installations().inhibitors().commit(ship.ship(), active.ships().tick());
             }
+            transporterDiagnostics.stages(committingTransports, active.ships().directory().activeShips(),
+                    active.ships().tick().tick());
             dev.voidcraft.domain.transporter.TransportRecallService recalling = transportRecalls;
             if (recalling != null) {
                 recalling.tick(active.ships().tick().tick());

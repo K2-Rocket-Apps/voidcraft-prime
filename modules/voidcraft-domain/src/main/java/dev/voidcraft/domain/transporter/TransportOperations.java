@@ -266,6 +266,7 @@ public final class TransportOperations {
     private final TransportTimingProfile profile;
     private final Map<ShipKey, Map<ComponentKey, Control>> ships = new HashMap<>();
     private TransportBoarding boarding = TransportBoarding.NONE;
+    private TransportLoadHold loadHold = TransportLoadHold.NONE;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -320,6 +321,15 @@ public final class TransportOperations {
      */
     public void useCycleListener(TransportCycleListener listener) {
         this.cycle = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
+     * Keeps distant destinations loaded while an operation is between LOCKED and its end (plan section 7).
+     *
+     * @param hold the adapter's bounded chunk hold
+     */
+    public void useLoadHold(TransportLoadHold hold) {
+        this.loadHold = Objects.requireNonNull(hold, "hold");
     }
 
     /**
@@ -1209,6 +1219,55 @@ public final class TransportOperations {
                 cycle.committed(plan.operation(), moved, tick);
             }
         }
+        for (Control control : controls.values()) {
+            holdDestination(ship, control, tick);
+        }
+    }
+
+    /**
+     * Renews, or lets go, an installation's hold on its destination (plan section 7): held from LOCKED until the
+     * operation's end while the destination is another ship. The anchor is the destination slot where it was last
+     * seen, so a hold outlives the moment the ship would have unloaded.
+     */
+    private void holdDestination(ShipHandle ship, Control control, long tick) {
+        TransportLoadHold.Key key = new TransportLoadHold.Key(ship.ship(), control.core);
+        boolean wanted = control.stage != null && control.stage.ordinal() >= TransportStage.LOCKED.ordinal()
+                && control.stage.ordinal() <= TransportStage.COMPLETING.ordinal() && control.destinationShip != null
+                && !control.destinationShip.equals(ship.ship());
+        if (!wanted) {
+            if (control.holdAnchor != null) {
+                loadHold.release(key);
+                control.holdAnchor = null;
+                control.holdDimension = null;
+                control.held = false;
+            }
+            return;
+        }
+        Optional<ShipHandle> destination = destinationHandle(ship, control);
+        if (destination.isPresent()) {
+            ShipResult<ShipFrame> frame = ports.state().frameOf(destination.get());
+            Optional<ModelPoint> slot = control.destinationSite != null
+                    ? Optional.of(slot(Landing.site(control.destinationSite)))
+                    : padOn(control.destinationShip, control.destinationPad).map(TransportOperations::slot);
+            if (frame.isAvailable() && slot.isPresent()) {
+                control.holdDimension = frame.orElseThrow().dimension();
+                control.holdAnchor = frame.orElseThrow().toWorld(slot.get());
+            }
+        }
+        if (control.holdAnchor != null) {
+            control.held = loadHold.holdLoaded(key, control.holdDimension, control.holdAnchor,
+                    tick + TransportLoadHold.RENEW_TICKS);
+        }
+    }
+
+    /**
+     * @param ship an installation's ship
+     * @param core its core
+     * @return whether its destination is held loaded now (plan section 7), for the inspector
+     */
+    public boolean destinationHeld(ShipKey ship, ComponentKey core) {
+        Control control = ships.getOrDefault(ship, Map.of()).get(core);
+        return control != null && control.held;
     }
 
     // --------------------------------------------------------------------------------------------- read views
@@ -1261,6 +1320,9 @@ public final class TransportOperations {
         Map<ComponentKey, Control> controls = ships.remove(ship);
         if (controls != null) {
             for (Control control : controls.values()) {
+                if (control.holdAnchor != null) {
+                    loadHold.release(new TransportLoadHold.Key(ship, control.core));
+                }
                 if (control.operation != null && control.stage != null && !control.stage.isTerminal()) {
                     settle(control, control.stage.isBeforeCommit() ? TransportJournalEntry.Outcome.CANCELLED
                             : TransportJournalEntry.Outcome.COMPLETED, tick);
@@ -2535,6 +2597,10 @@ public final class TransportOperations {
         private long cooldownUntil;
         private TransportFaultCode lastFault;
         private long transports;
+        /** Where the destination was last seen, for the load hold (plan section 7), or null when none is held. */
+        private dev.voidcraft.model.space.WorldPoint holdAnchor;
+        private dev.voidcraft.model.space.DimensionKey holdDimension;
+        private boolean held;
 
         private Control(ComponentKey core) {
             this.core = core;

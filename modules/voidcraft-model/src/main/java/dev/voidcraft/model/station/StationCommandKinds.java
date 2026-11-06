@@ -429,8 +429,8 @@ public final class StationCommandKinds {
      * Engineering's transporter switch (plan section 13.5): every installation of the ship to STANDBY, its demand to
      * zero, or back.
      */
-    public static final StationCommandKind ENGINEERING_SET_TRANSPORTERS = new StationCommandKind(
-            "voidcraft", "engineering.set_transporters", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+    public static final StationCommandKind TRANSPORTER_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "transporter.set_enabled", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
 
     /** Sets a transport inhibitor's mode from the Defense console (plan section 5.8). */
     public static final StationCommandKind DEFENSE_SET_INHIBITOR = new StationCommandKind(
@@ -538,6 +538,6 @@ public final class StationCommandKinds {
                 TRANSPORTER_REQUEST_WINDOW,
                 SHIELD_ANSWER_TRANSPORT_WINDOW,
                 SHIELD_SET_WINDOW_POLICY,
-                ENGINEERING_SET_TRANSPORTERS);
+                TRANSPORTER_SET_ENABLED);
     }
 }

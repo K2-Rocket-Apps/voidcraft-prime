@@ -46,9 +46,12 @@ final class DevTransporter {
         if ("inhibitor".equalsIgnoreCase(verb)) {
             return inhibitor(ctx, ship, arguments);
         }
+        if ("lock".equalsIgnoreCase(verb) || "energize".equalsIgnoreCase(verb) || "abort".equalsIgnoreCase(verb)) {
+            return sequence(ctx, ship, verb.toLowerCase(Locale.ROOT));
+        }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit', 'window', 'scan', 'pattern', 'authorize', 'involuntary',"
-                    + " 'release' or 'inhibitor', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit', 'lock', 'energize', 'abort', 'window', 'scan', 'pattern',"
+                    + " 'authorize', 'involuntary', 'release' or 'inhibitor', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -201,6 +204,33 @@ final class DevTransporter {
     }
 
     /**
+     * {@code transporter <ship> lock|energize|abort} (plan section 13.5): her first installation's LOCK, ENERGIZE and
+     * ABORT, as the Transporter console's keys send them, with the suite's server grant in place of a seat. Its source,
+     * destination ship and pad are whatever the console last chose; the transport is decided exactly as it is live.
+     */
+    private static String sequence(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        dev.voidcraft.model.component.ComponentKey core = views.get(0).installation().core().key();
+        long tick = ctx.tick().tick();
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = switch (verb) {
+            case "lock" -> operations.lock(ship, core);
+            case "energize" -> operations.energize(ship, core, 0, java.util.Optional.empty(), tick);
+            default -> operations.abort(ship, core, tick);
+        };
+        if (refused.isPresent()) {
+            throw new DevCommandException(verb + " refused: " + refused.orElseThrow());
+        }
+        return verb + ": core " + core.value() + " on " + ship.ship();
+    }
+
+    /**
      * {@code transporter <ship> inhibitor <n> <off|hostile_only|lockdown>} (plan section 5.8): sets the ship's n-th
      * inhibitor (1-based, key order) as the Transporter, Defense and Damage Control consoles' keys do; written at this
      * tick's P8 commit.
@@ -247,9 +277,20 @@ final class DevTransporter {
                     .modeOf(inhibitor) + " working=" + fields.working(ship, inhibitor) + " rooms="
                     + fields.roomsOf(ship, inhibitor.key()));
         }
-        for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view
-                : operations.viewsOf(ship)) {
-            lines.add(operationLine(view));
+        // Plan section 13.5: an operation names its target, so it is read through the permissioned, rate-limited and
+        // audited inspector, under the suite's fixed principal (DevInspections#lock has the same note).
+        dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector = ctx.transporterInspector()
+                .orElseThrow(() -> new DevCommandException("the transporter inspector is not composed on this server"));
+        var response = inspector.inspect("server-console", ship, ctx.tick());
+        if (response.refusal().isPresent()) {
+            lines.add("operations: refused=" + response.refusal().orElseThrow());
+            return lines;
+        }
+        var inspection = response.value().orElseThrow();
+        lines.add("operations: " + inspection.count() + " shown=" + inspection.operations().size() + " cap="
+                + inspection.cap() + " truncated=" + inspection.truncated());
+        for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view : inspection.operations()) {
+            lines.add(operationLine(view) + " destinationHeld=" + operations.destinationHeld(ship, view.core()));
             ctx.personnelSensing().ifPresent(sensing -> lines.addAll(sensingLines(sensing, ship, view.core(),
                     ctx.tick().tick())));
         }

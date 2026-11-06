@@ -111,6 +111,7 @@ public final class DevCommandContext {
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector transporterInspector;
     private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
     private dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
@@ -335,6 +336,23 @@ public final class DevCommandContext {
      */
     public void attachTransporters(dev.voidcraft.domain.transporter.TransportOperations operations) {
         this.transporters = Objects.requireNonNull(operations, "operations");
+    }
+
+    /**
+     * Attaches the permissioned transporter inspector (plan section 13.5) for {@code inspect transporter}'s
+     * operation rows, which name their targets.
+     *
+     * @param inspector the inspector
+     */
+    public void attachTransporterInspector(
+            dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector) {
+        this.transporterInspector = Objects.requireNonNull(inspector, "inspector");
+    }
+
+    /** @return the permissioned transporter inspector, when transporters are composed */
+    public java.util.Optional<dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector>
+            transporterInspector() {
+        return java.util.Optional.ofNullable(transporterInspector);
     }
 
     /**

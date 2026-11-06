@@ -315,7 +315,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
     /**
      * Engineering's TRANSPORTERS key (plan section 13.5): every transporter of hers to STANDBY when any is not, else
-     * every one back ON ({@code voidcraft:engineering.set_transporters}, POWER domain).
+     * every one back ON ({@code voidcraft:transporter.set_enabled}, POWER domain).
      */
     public static final int BUTTON_ENGINEERING_TRANSPORTERS = 8;
     /**
@@ -1396,7 +1396,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             .anyMatch(load -> load.state()
                                     != dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.STANDBY))
                     .orElse(false);
-            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.ENGINEERING_SET_TRANSPORTERS,
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.TRANSPORTER_SET_ENABLED,
                     new CommandPayload.TransportersEnabledPayload(!anyOn)));
         }
         java.util.List<Long> reactors = BridgeStationBridge.statusSource()

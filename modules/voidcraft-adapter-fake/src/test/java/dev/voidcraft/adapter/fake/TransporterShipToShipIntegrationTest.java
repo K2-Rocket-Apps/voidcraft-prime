@@ -343,6 +343,57 @@ class TransporterShipToShipIntegrationTest {
                 hostile.blocked(handle(shipA), from, handle(shipB), to, now()), "a window is not a hole for them");
     }
 
+    @Test
+    @DisplayName("TransportWorldHold: B is held from LOCKED to the end, renewed, and let go at completion and abort")
+    void destinationHeldLoaded() {
+        List<String> events = new ArrayList<>();
+        java.util.Set<dev.voidcraft.domain.transporter.TransportLoadHold.Key> held = new HashSet<>();
+        operations.useLoadHold(new dev.voidcraft.domain.transporter.TransportLoadHold() {
+            @Override
+            public boolean holdLoaded(Key key, dev.voidcraft.model.space.DimensionKey dimension, WorldPoint anchor,
+                    long untilTick) {
+                assertEquals(new Key(shipA, core()), key);
+                WorldPoint expected = world.frameOf(shipB).toWorld(slot(PAD_B1));
+                assertEquals(expected.x(), anchor.x(), 1e-6, "anchored at B's destination slot");
+                assertEquals(now() + RENEW_TICKS, untilTick);
+                if (held.add(key)) {
+                    events.add("hold");
+                }
+                return true;
+            }
+
+            @Override
+            public void release(Key key) {
+                assertTrue(held.remove(key), "released only what was held");
+                events.add("release");
+            }
+        });
+        UUID crew = stand(shipA, PAD_A1);
+        select(PAD_A1, shipB, PAD_B1);
+        tick();
+        assertTrue(held.isEmpty(), "not held while only targeting");
+        operations.lock(handle(shipA), core());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.LOCKED, 60);
+        tick();
+        assertEquals(List.of("hold"), events, "held once LOCKED");
+        assertTrue(operations.destinationHeld(shipA, core()));
+        operations.energize(handle(shipA), core(), 0, Optional.empty(), now());
+        runUntil(() -> moved.containsKey(crew), 120);
+        assertEquals(1, held.size(), "held through the sequence");
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 60);
+        tick();
+        assertEquals(List.of("hold", "release"), events, "let go at completion");
+        assertFalse(operations.destinationHeld(shipA, core()));
+
+        operations.lock(handle(shipA), core());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.LOCKED, 60);
+        tick();
+        assertEquals(1, held.size());
+        operations.abort(handle(shipA), core(), now());
+        runUntil(() -> held.isEmpty(), 10);
+        assertEquals(List.of("hold", "release", "hold", "release"), events, "let go at abort");
+    }
+
     /**
      * Plan section 12.3, D-07: a window request. Opening one stands the region down, as {@code TransportWindows} has
      * the shield system do, and enters a window bound to the transport in the ledger the beam's path reads.

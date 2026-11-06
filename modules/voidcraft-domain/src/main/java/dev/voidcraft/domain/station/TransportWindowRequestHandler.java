@@ -18,7 +18,7 @@ import java.util.Optional;
 /**
  * Plan section 12.3 and D-07's commands: the Transporter console's {@code transporter.request_window}, Tactical's
  * {@code shield.answer_transport_window} and {@code shield.set_window_policy}, and Engineering's
- * {@code engineering.set_transporters} (plan section 13.5), which stands every installation of the ship by or brings it
+ * {@code transporter.set_enabled} (plan section 13.5), which stands every installation of the ship by or brings it
  * back. The pipeline has proved role, lease, rate and context.
  */
 @CalledOn(ThreadRole.GAME)
@@ -46,7 +46,7 @@ public final class TransportWindowRequestHandler implements StationCommandHandle
                 new TransportWindowRequestHandler(StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW, requests,
                         operations),
                 new TransportWindowRequestHandler(StationCommandKinds.SHIELD_SET_WINDOW_POLICY, requests, operations),
-                new TransportWindowRequestHandler(StationCommandKinds.ENGINEERING_SET_TRANSPORTERS, requests,
+                new TransportWindowRequestHandler(StationCommandKinds.TRANSPORTER_SET_ENABLED, requests,
                         operations));
     }
 
