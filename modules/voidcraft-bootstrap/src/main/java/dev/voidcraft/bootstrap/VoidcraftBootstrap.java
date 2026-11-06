@@ -519,6 +519,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.CommunicatorRegistry communicatorRegistry;
     private volatile dev.voidcraft.persistence.transporter.FileCommunicatorStore communicatorStore;
     private long communicatorsSaved = -1;
+    /** Plan section 7.3, step 4: the rooms the generators named, and their file. */
+    private volatile dev.voidcraft.domain.transporter.ShipRoomNames shipRoomNames =
+            new dev.voidcraft.domain.transporter.ShipRoomNames();
+    private volatile dev.voidcraft.persistence.transporter.FileRoomNameStore roomNameStore;
+    private long roomNamesSaved = -1;
     /** ADR-0152 Amendment 7: each ship's landing sites. */
     private volatile dev.voidcraft.domain.transporter.TransportSiteCatalog transportSites;
     /** ADR-0155: personnel sensing (levels 3 and 4), its server-side reads, and which rooms each side knows. */
@@ -1378,6 +1383,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.directory(), ship -> transporterSystem.padsOf(ship).stream()
                                 .map(pad -> pad.placement().cell()).toList());
         transportSites = siteCatalog;
+        // Plan section 7.3, step 4: the rooms the generators named, restored from the transporter's directory.
+        dev.voidcraft.domain.transporter.ShipRoomNames roomNames = new dev.voidcraft.domain.transporter.ShipRoomNames();
+        dev.voidcraft.persistence.transporter.FileRoomNameStore roomStore =
+                new dev.voidcraft.persistence.transporter.FileRoomNameStore(server.getWorldPath(LevelResource.ROOT)
+                        .resolve("voidcraft").resolve("transporter"));
+        boolean roomsReadable = true;
+        try {
+            roomNames.restore(roomStore.load());
+        } catch (java.io.IOException failure) {
+            LOGGER.error("The named rooms could not be read; rooms named this run are not saved", failure);
+            roomsReadable = false;
+        }
+        shipRoomNames = roomNames;
+        roomNameStore = roomsReadable ? roomStore : null;
+        roomNamesSaved = roomNames.revision();
+        siteCatalog.useNames(roomNames);
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
                         (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
@@ -1503,6 +1524,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
                 siteCatalog.forget(transition.after().ship());
+                roomNames.forget(transition.after().ship());
                 disclosure.forget(transition.after().ship());
                 dev.voidcraft.domain.transporter.BrigFields retiringCages = brigFields;
                 if (retiringCages != null) {
@@ -2699,7 +2721,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                 scenarioDamage, airlocks, ships::tick,
                 new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus,
-                matchSides);
+                matchSides, shipRoomNames);
         FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
             @Override
             public ScenarioStage.PlateTicket spawnPlate(
@@ -3445,6 +3467,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 warning.tick(active.ships().tick().tick());
             }
             saveCommunicators(active.ships().tick().tick(), false);
+            saveRoomNames(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {
                 // After P8: this tick's share of the landing-site walks (ADR-0152 Amendment 7, plan section 7.3).
@@ -3622,6 +3645,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transportOperations = null;
             transportCycles = null;
             saveCommunicators(0, true);
+            saveRoomNames(0, true);
+            roomNameStore = null;
             transportRecalls = null;
             communicatorRegistry = null;
             communicatorStore = null;
@@ -3858,6 +3883,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transportOperations = null;
             transportCycles = null;
             saveCommunicators(0, true);
+            saveRoomNames(0, true);
+            roomNameStore = null;
             transportRecalls = null;
             communicatorRegistry = null;
             communicatorStore = null;
@@ -3968,6 +3995,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     /** Saves the communicator registry when it changed, at most once a second unless forced (a shutdown). */
+    private void saveRoomNames(long tick, boolean force) {
+        dev.voidcraft.domain.transporter.ShipRoomNames names = shipRoomNames;
+        dev.voidcraft.persistence.transporter.FileRoomNameStore store = roomNameStore;
+        if (store == null || names.revision() == roomNamesSaved || !force && tick % 20 != 0) {
+            return;
+        }
+        try {
+            store.save(names.entries());
+            roomNamesSaved = names.revision();
+        } catch (java.io.IOException failure) {
+            LOGGER.warn("The named rooms could not be saved: {}", failure.toString());
+        }
+    }
+
     private void saveCommunicators(long tick, boolean force) {
         dev.voidcraft.domain.transporter.CommunicatorRegistry registry = communicatorRegistry;
         dev.voidcraft.persistence.transporter.FileCommunicatorStore store = communicatorStore;

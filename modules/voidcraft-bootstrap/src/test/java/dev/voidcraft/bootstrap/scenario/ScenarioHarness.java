@@ -395,6 +395,9 @@ final class ScenarioHarness {
     final ShipAlertConditions alertConditions;
     final ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
     final ScenarioSystems systems;
+    /** Plan section 7.3, step 4: the rooms each hull's generator named, as a build registers them. */
+    final dev.voidcraft.domain.transporter.ShipRoomNames roomNames =
+            new dev.voidcraft.domain.transporter.ShipRoomNames();
     /** ADR-0067: what became of each seat's presses, wired exactly as VoidcraftBootstrap wires it. */
     final dev.voidcraft.domain.firecontrol.FireResultLedger fireResults;
     final dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks;
@@ -939,7 +942,8 @@ final class ScenarioHarness {
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors, shields, propulsion,
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
-                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus, sides);
+                new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus, sides,
+                roomNames);
     }
 
     TickStamp tick() {

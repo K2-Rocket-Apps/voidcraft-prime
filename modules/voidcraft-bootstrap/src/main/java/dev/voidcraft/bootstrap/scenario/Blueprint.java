@@ -34,6 +34,36 @@ public final class Blueprint {
     }
 
     private final Map<BlockCell, Placement> blocks = new LinkedHashMap<>();
+    /** The rooms this hull's generator named, by a cell of each room's air (plan section 7.3, step 4). */
+    private final Map<BlockCell, String> rooms = new LinkedHashMap<>();
+
+    /**
+     * Names the room whose air holds a cell, for the transporter's landing markers.
+     *
+     * @param cell a cell of the room's air, relative to the origin
+     * @param name the room's name
+     * @return this blueprint
+     */
+    public Blueprint name(BlockCell cell, String name) {
+        rooms.put(Objects.requireNonNull(cell, "cell"), Objects.requireNonNull(name, "name"));
+        return this;
+    }
+
+    /** @return the named rooms, by a cell of each, in the order named */
+    public Map<BlockCell, String> rooms() {
+        return Collections.unmodifiableMap(rooms);
+    }
+
+    /**
+     * @param origin where the origin lands in ship-local space
+     * @return the named rooms at that origin
+     */
+    public Map<BlockCell, String> roomsAt(BlockCell origin) {
+        Map<BlockCell, String> placed = new LinkedHashMap<>();
+        rooms.forEach((cell, name) -> placed.put(new BlockCell(origin.x() + cell.x(), origin.y() + cell.y(),
+                origin.z() + cell.z()), name));
+        return placed;
+    }
 
     /**
      * Places a block.
@@ -105,6 +135,7 @@ public final class Blueprint {
             mirror.blocks.put(new BlockCell(-cell.x(), cell.y(), cell.z()),
                     new Placement(placement.type(), placement.facing().map(Blueprint::mirrorX)));
         }
+        rooms.forEach((cell, name) -> mirror.rooms.put(new BlockCell(-cell.x(), cell.y(), cell.z()), name));
         return mirror;
     }
 
@@ -129,6 +160,7 @@ public final class Blueprint {
             turned.blocks.put(turn(cell, forward), new Placement(placement.type(),
                     placement.facing().map(facing -> turn(facing, forward))));
         }
+        rooms.forEach((cell, name) -> turned.rooms.put(turn(cell, forward), name));
         return turned;
     }
 
@@ -201,10 +233,16 @@ public final class Blueprint {
                 : BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ));
         List<HullSource.SectionKey> sections = List.copyOf(bySection.keySet());
         long count = blocks.size();
+        Map<BlockCell, String> named = Map.copyOf(rooms);
         return new HullSource() {
             @Override
             public BlockRegion bounds() {
                 return bounds;
+            }
+
+            @Override
+            public Map<BlockCell, String> rooms() {
+                return named;
             }
 
             @Override
