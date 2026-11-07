@@ -495,7 +495,9 @@ PY
 }
 
 echo "==> compiling the temporary client observer before the live run" >&2
-./gradlew classes --no-daemon --console=plain -q
+# The observer is client code: compile the client source set here too, so the 180 s the run gives the client to join
+# times its launch, not a compile of the whole client source set on a cold CI workspace.
+./gradlew classes clientClasses --no-daemon --console=plain -q
 
 echo "==> booting the live two-ship shield-boundary TNT run on ${server_port}" >&2
 set +e

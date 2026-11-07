@@ -48,4 +48,11 @@ public final class ClaimTransportCrew implements TransportCrew {
         Optional<DamageClaim> claim = claims.get().claimOf(ship);
         return claim.isPresent() ? claim.get().entitles(actor) : unclaimed == UnclaimedShips.OPEN;
     }
+
+    @Override
+    public boolean namedCrew(UUID player, ShipKey ship) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(ship, "ship");
+        return (sides.sideOf(ship).isPresent() || claims.get().claimOf(ship).isPresent()) && crew(player, ship);
+    }
 }

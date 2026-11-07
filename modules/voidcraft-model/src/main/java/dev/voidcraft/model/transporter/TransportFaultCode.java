@@ -131,7 +131,9 @@ public enum TransportFaultCode {
     /** The landing is in vacuum and the operator has not acknowledged the hazard (plan section 7.2). */
     VACUUM_NOT_ACKNOWLEDGED,
     /** The landing turned to vacuum, or is in it, and a passenger wears no sealed suit (plan section 7.4). */
-    VACUUM_UNSUITED;
+    VACUUM_UNSUITED,
+    /** A space deployment from a ship that is not in space, where open space beside her would be a fall (T15). */
+    NOT_IN_SPACE;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {

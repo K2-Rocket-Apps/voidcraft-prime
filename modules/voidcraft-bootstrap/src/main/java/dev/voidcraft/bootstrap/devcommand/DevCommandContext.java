@@ -111,6 +111,7 @@ public final class DevCommandContext {
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.bootstrap.transporter.TransporterTickTimer transporterTickTimer;
     private dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector transporterInspector;
     private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
@@ -339,6 +340,15 @@ public final class DevCommandContext {
     }
 
     /**
+     * Attaches the live measure of the transporter's own tick cost (plan section 20.1) for {@code transporter stats}.
+     *
+     * @param timer the timer the composition root adds each transporter phase to
+     */
+    public void attachTransporterTickTimer(dev.voidcraft.bootstrap.transporter.TransporterTickTimer timer) {
+        this.transporterTickTimer = Objects.requireNonNull(timer, "timer");
+    }
+
+    /**
      * Attaches the permissioned transporter inspector (plan section 13.5) for {@code inspect transporter}'s
      * operation rows, which name their targets.
      *
@@ -404,6 +414,11 @@ public final class DevCommandContext {
     /** @return the attached transport windows, if the composition root attached them */
     public java.util.Optional<dev.voidcraft.domain.transporter.TransportWindows> transportWindows() {
         return java.util.Optional.ofNullable(transportWindows);
+    }
+
+    /** @return the transporter's live tick-cost measure, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.bootstrap.transporter.TransporterTickTimer> transporterTickTimer() {
+        return java.util.Optional.ofNullable(transporterTickTimer);
     }
 
     /** @return the attached transport operations, if the composition root attached them */

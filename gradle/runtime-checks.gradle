@@ -29,6 +29,13 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // Plan section 19.6: the transporter's developer fault pause (TransportFaultPause), forwarded by name on the
+        // same terms, so scripts/transporter-crash-recovery-smoke.sh can stop a server at each journal fault point. It
+        // does nothing without voidcraft.devCommands, and nothing at all unless a point is named.
+        String faultPause = System.getProperty("voidcraft.transporter.faultPause", "").trim()
+        if (!faultPause.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.transporter.faultPause=" + faultPause)
+        }
         // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
         // player, skin build times), forwarded by name on the same terms.
         if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {

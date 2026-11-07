@@ -1,0 +1,61 @@
+{
+  "namespace": "voidcraft",
+  "name": "transport_beacon",
+  "model": "transport_beacon.bbmodel",
+  "textures": [
+    "transport_beacon.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 160,
+  "variants": {
+    "transmitting": {
+      "model": "transport_beacon_transmitting.bbmodel",
+      "textures": [
+        "transport_beacon_transmitting.png"
+      ]
+    },
+    "low": {
+      "model": "transport_beacon_low.bbmodel",
+      "textures": [
+        "transport_beacon_low.png"
+      ]
+    },
+    "damaged": {
+      "model": "transport_beacon_damaged.bbmodel",
+      "textures": [
+        "transport_beacon_damaged.png"
+      ]
+    }
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    }
+  },
+  "blockstates": {
+    "facing=north,signal=offline": "default",
+    "facing=east,signal=offline": "default",
+    "facing=south,signal=offline": "default",
+    "facing=west,signal=offline": "default",
+    "facing=north,signal=transmitting": "transmitting",
+    "facing=east,signal=transmitting": "transmitting",
+    "facing=south,signal=transmitting": "transmitting",
+    "facing=west,signal=transmitting": "transmitting",
+    "facing=north,signal=low": "low",
+    "facing=east,signal=low": "low",
+    "facing=south,signal=low": "low",
+    "facing=west,signal=low": "low",
+    "facing=north,signal=damaged": "damaged",
+    "facing=east,signal=damaged": "damaged",
+    "facing=south,signal=damaged": "damaged",
+    "facing=west,signal=damaged": "damaged"
+  },
+  "item_variant": "transmitting"
+}

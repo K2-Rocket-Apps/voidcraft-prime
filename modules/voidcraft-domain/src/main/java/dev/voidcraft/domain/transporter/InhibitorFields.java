@@ -176,6 +176,40 @@ public final class InhibitorFields {
     }
 
     /**
+     * The mode of the field over one of a ship's rooms (plan section 5.8's wall ripple, ADR-0152 Amendment 18): the
+     * strongest of the working inhibitors protecting it, LOCKDOWN over HOSTILE ONLY.
+     *
+     * @param ship the ship
+     * @param room one of her rooms
+     * @return the mode, empty when no working inhibitor holds the room or her topology is not published
+     */
+    public Optional<InhibitorMode> activeIn(ShipKey ship, CompartmentId room) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(room, "room");
+        List<ComponentRecord> inhibitors = components.byCapability(ship, TransporterTypes.INHIBITION);
+        if (inhibitors.isEmpty()) {
+            return Optional.empty();
+        }
+        Coverage covered = coverageOf(ship, inhibitors);
+        if (covered == null) {
+            return Optional.empty();
+        }
+        Optional<InhibitorMode> strongest = Optional.empty();
+        for (ComponentRecord inhibitor : inhibitors) {
+            Set<CompartmentId> rooms = covered.rooms.get(inhibitor.key());
+            InhibitorMode mode = modeOf(inhibitor);
+            if (rooms == null || !rooms.contains(room) || mode == InhibitorMode.OFF || !working(ship, inhibitor)) {
+                continue;
+            }
+            if (mode == InhibitorMode.LOCKDOWN) {
+                return Optional.of(mode);
+            }
+            strongest = Optional.of(mode);
+        }
+        return strongest;
+    }
+
+    /**
      * @param ship the ship
      * @param inhibitor one of her inhibitors
      * @return the rooms it protects, empty when its room is not found or her topology is not published

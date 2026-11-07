@@ -161,9 +161,13 @@ class InhibitorFieldsTest {
         assertFalse(system.inhibited(SHIP, in(2), true), "the ship's own transports pass HOSTILE_ONLY");
         assertEquals(Optional.empty(), system.inhibitors().request(SHIP, inhibitor.key(), InhibitorMode.LOCKDOWN));
         assertFalse(system.inhibited(SHIP, in(2), true), "asked in P3, not yet written");
+        assertEquals(Optional.of(InhibitorMode.HOSTILE_ONLY), system.inhibitors().activeIn(SHIP, new CompartmentId(2)),
+                "Amendment 18: the ripple's mode over its room");
+        assertEquals(Optional.empty(), system.inhibitors().activeIn(SHIP, new CompartmentId(9)), "not its room");
         system.inhibitors().commit(SHIP, TICK);
         ComponentRecord locked = registry.get(inhibitor.key(), SHIP).orElseThrow();
         assertEquals(InhibitorMode.LOCKDOWN, InhibitorFields.modeOf(locked));
+        assertEquals(Optional.of(InhibitorMode.LOCKDOWN), system.inhibitors().activeIn(SHIP, new CompartmentId(2)));
         assertTrue(system.inhibited(SHIP, in(2), true), "LOCKDOWN refuses her own crew too");
         system.inhibitors().request(SHIP, inhibitor.key(), InhibitorMode.OFF);
         system.inhibitors().commit(SHIP, TICK);
@@ -171,6 +175,7 @@ class InhibitorFieldsTest {
         system.declareDemand(HANDLE);
         assertFalse(reserved.containsKey(inhibitor.key()), "OFF draws nothing");
         assertFalse(system.inhibited(SHIP, in(2), false), "OFF refuses nobody");
+        assertEquals(Optional.empty(), system.inhibitors().activeIn(SHIP, new CompartmentId(2)), "OFF: no ripple");
         assertEquals(Optional.of(TransportFaultCode.NO_INHIBITOR),
                 system.inhibitors().request(SHIP, new ComponentKey(999), InhibitorMode.OFF));
     }

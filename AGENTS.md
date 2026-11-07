@@ -835,7 +835,54 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The passenger's shader dissolve, the beam's looks, ribbons and particles, the client's Transporter settings page,
   the parts' animations (`motion`/`charge` block states) and the charge, hum and scan loops are Amendment 17;
   `python3 scripts/render-transporter-noise.py` and `render-transporter-particles.py` make the dissolve noise and the
-  mote and spark sprites (`checkTransporterEffects` checks both).
+  mote and spark sprites (`checkTransporterEffects` checks both). The hologram's shield-path line, scan sweep, scale
+  bar and systems markers for Transporter seats, and the inhibitor's wall ripple (`voidcraft:inhibitor_field`), are
+  Amendment 18. A hostile contact's appearance shell (`AppearanceShellService`, `voidcraft:hull_appearance`), her
+  attitude at DEEP with a lock, and the life signs drawn on her are Amendment 19.
+  Physical mode's primary technique (greedy textured quads through `transporter_hologram_physical`, baked ambient
+  occlusion, model blocks, glass and glow passes; the per-cell path under a shader pack or a failure) is Amendment 20.
+  Space deployment of suited passengers into open space beside the hull (the console's SPACE row,
+  `transporter.select_deployment`, `SpaceDeployment`) is Amendment 21.
+  Stations and derelicts as destinations (the STATIONS tab, `transporter.select_station`, `TransportStations`,
+  `StationSiteCatalog`, the activation cause `TRANSPORT_DESTINATION`) are Amendment 22.
+  The transport beacon (`voidcraft:transport_beacon`, on a ship or in the world; the BEACONS tab and EXTRACT,
+  `transporter.select_beacon`/`extract_beacon`, `TransportBeacons`, `<world>/voidcraft/transporter/beacons.dat`) is
+  Amendment 23.
+  The console's SHIPS tab, which offers only the ships her crew's sensors hold (`CrewSensorPicture`,
+  `TransportDestinationShips`) and lands on a friendly ship with no pad at a landing site, is Amendment 24.
+  Lumen's `transporter_targets` and `transporter_choose`, which read the console's own rows as tokens and press their
+  keys (`TransporterTargetTokens`, `TransporterConsoles.Source.computerView`/`computerPress`), are Amendment 25.
+  A lock counts range once, and the console says why one under 75% waits (Amendment 26).
+  The console's workflow guide (`TransporterWorkflow`: the step and the next key, a shut shield face named before
+  ENERGIZE) is Amendment 27.
+  The final reviews' fixes (SHIPS reasons from disclosure only, decoys listed, row keys resolved against the rows last
+  shown, a world beacon's owner, appearance shells dropped with the entitlement) are Amendment 28.
+  `verification/transporter-tour/capture.sh` is the real-client tour, ship to ship from the SHIPS tab to the Strake's pad
+  through both ships' shield windows. Run nothing else under Gradle meanwhile.
+  `scripts/transporter-ship-to-ship-smoke.sh` is plan 18.8's dedicated-server run with two real clients (an operator
+  beamed onto the moving Strake, a bystander whose client must draw it), judged by
+  `scripts/transporter-ship-to-ship-judge.py`; see `verification/transporter-ship-to-ship/README.md`. Same Gradle rule.
+  `scripts/transporter-same-ship-smoke.sh` is plan T3's live same-ship transport: one real client on a dedicated
+  server beams from the Bastion's pad 1 to pad 4 with the console's keys, judged by
+  `scripts/transporter-same-ship-judge.py`; see `verification/transporter-same-ship/README.md`. Same Gradle rule.
+  `scripts/transporter-recall-smoke.sh` is plan T9's live recall with two real clients: from open space onto the flying
+  Endeavour, refused aboard the shielded Strake, then home once her faces are down, judged by
+  `scripts/transporter-recall-judge.py` from the server's own stage lines; see `verification/transporter-recall/`.
+  `scripts/transporter-involuntary-smoke.sh` is plan T12's two-client involuntary transport (the rules turned on for the
+  run only, in `run/config/voidcraft-transporter.properties`, and put back): the target's own client must show the
+  warning banner and tone at least 2.4 s before it is moved, and a scrambler switched on at the warning must abort it,
+  judged by `scripts/transporter-involuntary-judge.py`. Same Gradle rule.
+  `/voidcraftdev transporter <ship> stats [reset]` prints the transporter's own share of the server tick over the last
+  minute (`TransporterTickTimer`); `scripts/transporter-load-measure.sh [ships] [hull]` reads it on a headless server
+  with that many idle installations (plan section 20.1; the busy row needs clients and is not measured there).
+  `scripts/transporter-crash-recovery-smoke.sh` is plan 19.6's live crash recovery: at each of the journal's five fault
+  points (`-Dvoidcraft.transporter.faultPause=<point>`) the dedicated server is killed with `kill -KILL` mid-transport
+  and booted again, judged by `scripts/transporter-crash-recovery-judge.py` (journal settled, one player, at the source
+  or the destination, inventory unchanged); see `verification/transporter-crash-recovery/README.md`. Same Gradle rule.
+  `scripts/gate-failure-experiments.sh` seeds a commit that relocates twice (in process, and live with
+  `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` against the ship-to-ship smoke).
+  `verification/transporter-hologram/capture.sh` is plan 6.11's real-client hologram captures (Physical from four
+  angles, Technical with a collapsed face, a shield-path line, Cutaway deck by deck, 1920x1080). Same Gradle rule.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

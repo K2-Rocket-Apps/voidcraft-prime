@@ -112,6 +112,12 @@ public final class ActivationManager implements RealizationView {
     private record Proximity(boolean inRange, boolean holding, ActivationCause source, double nearest) {
     }
 
+    /** An object a transporter has chosen as its destination, held until a tick (ADR-0152 Amendment 22). */
+    private record Destination(SpaceObject object, long until) {
+    }
+
+    private final Map<CelestialKey, Destination> destinations = new LinkedHashMap<>();
+
     /** An object that is wanted: something is within its activation range and it is not held. */
     private record Demand(SpaceObject object, ContentType type, Proximity proximity, Entry deferred) {
     }
@@ -294,7 +300,11 @@ public final class ActivationManager implements RealizationView {
         ContentLimits limits = catalog.limits();
         boolean bandHeld = world.holdsBand(catalog.band());
 
+        destinations.values().removeIf(destination -> destination.until() < tick);
         Map<CelestialKey, SpaceObject> candidates = new LinkedHashMap<>();
+        for (Destination destination : destinations.values()) {
+            candidates.putIfAbsent(destination.object().key(), destination.object());
+        }
         for (List<WorldPoint> group : List.of(players, hulls)) {
             for (WorldPoint observer : group) {
                 for (SpaceObject object : index.near(observer, MAX_REACH)) {
@@ -566,9 +576,41 @@ public final class ActivationManager implements RealizationView {
             hullIn |= edge <= hullRange;
             hullHold |= edge <= hullRelease;
         }
+        Destination destination = destinations.get(object.key());
+        boolean destined = destination != null && destination.until() >= lastTick;
+        if (destined) {
+            // A transporter's destination is wanted as if something stood at its edge.
+            nearest = Math.min(nearest, 0.0);
+        }
         ActivationCause source = playerIn ? ActivationCause.PLAYER_RANGE
-                : hullIn ? ActivationCause.HULL_RANGE : null;
-        return new Proximity(playerIn || hullIn, playerHold || hullHold, source, nearest);
+                : hullIn ? ActivationCause.HULL_RANGE : destined ? ActivationCause.TRANSPORT_DESTINATION : null;
+        return new Proximity(playerIn || hullIn || destined, playerHold || hullHold || destined, source, nearest);
+    }
+
+    /**
+     * Holds an object realized because a transporter has chosen it as its destination (ADR-0152 Amendment 22): from
+     * the next activation pass until {@code untilTick}, it is in range as a hull in range would make it, its cause
+     * {@link ActivationCause#TRANSPORT_DESTINATION}. Asked again each tick while chosen, it never lapses; let go, it
+     * passes into the grace as any object nothing is near.
+     *
+     * @param object the object, as the planner or the record table gives it
+     * @param untilTick the last tick it is wanted for
+     */
+    public void demandDestination(SpaceObject object, long untilTick) {
+        Objects.requireNonNull(object, "object");
+        destinations.put(object.key(), new Destination(object, untilTick));
+    }
+
+    /**
+     * @param key an object
+     * @return whether it is built and held now: ACTIVE or in its grace, no placer job, its record realized and every
+     *     chunk of it resident when its tickets were last renewed; what a transport into it needs (T15)
+     */
+    public boolean ready(CelestialKey key) {
+        Entry entry = entries.get(Objects.requireNonNull(key, "key"));
+        return entry != null && (entry.state == ActivationState.ACTIVE || entry.state == ActivationState.RELEASING)
+                && !entry.working && entry.chunks > 0 && entry.residentChunks >= entry.chunks
+                && table.get(key).map(ObjectState::realized).orElse(false);
     }
 
     /** Move one tracked entry according to who is near it now. */
