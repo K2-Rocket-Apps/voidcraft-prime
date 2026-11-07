@@ -1048,7 +1048,6 @@ public final class TransportOperations {
             control.deployment = false;
             control.station = null;
             control.beacon = null;
-        control.beacon = null;
             control.recall = new Recall(holder, kind, tick);
             control.stage = TransportStage.LOCKING;
             control.capacitor = 0;
@@ -1515,14 +1514,15 @@ public final class TransportOperations {
 
     /**
      * @param ship the ship
-     * @return every installation's operation view, in core key order
+     * @return every installation's operation view, in core key order, its countdowns (cooldown, the sequence's
+     *     tick, the self-energize countdown) counted from the last tick this ran
      */
     public List<OperationView> viewsOf(ShipKey ship) {
         List<OperationView> views = new ArrayList<>();
         Map<ComponentKey, Control> controls = ships.getOrDefault(ship, Map.of());
         for (TransporterSystem.InstallationView installation : system.installationsOf(ship)) {
             ComponentKey core = installation.installation().core().key();
-            views.add(viewOf(ship, core, controls.get(core), 0));
+            views.add(viewOf(ship, core, controls.get(core), lastTick));
         }
         return List.copyOf(views);
     }
@@ -2664,8 +2664,9 @@ public final class TransportOperations {
                     ? Math.round(energy * EMERGENCY_ENERGY_FACTOR) : energy;
         }
         int passengers = 0;
-        // A landing site takes one passenger (Amendment 7); pads take one from each pad.
-        int most = control.destinationSite != null ? 1 : installation.tuning().pads();
+        // A landing site takes one passenger (Amendment 7), and so does a station or a world beacon (beginStation moves
+        // the passenger on the chosen pad alone); pads take one from each pad.
+        int most = control.destinationSite != null || control.station != null ? 1 : installation.tuning().pads();
         for (ComponentRecord pad : installation.padsInService()) {
             if (passengers >= most) {
                 break;

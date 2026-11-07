@@ -74,6 +74,12 @@ public final class TransporterTour {
     private static int shots;
     private static long endeavourId;
     private static long strakeId = -1;
+    /** Frame times since the last window was logged, milliseconds, from the world render's end. */
+    private static final List<Double> frames = new ArrayList<>();
+    /** An audit that read an empty record, taken again on the next tick, and how many more tries it has. */
+    private static String pendingAudit;
+    private static int auditRetries = 20;
+    private static long lastFrame;
     private static Optional<double[]> sourcePad = Optional.empty();
     private static int originX;
     private static int originY;
@@ -93,6 +99,13 @@ public final class TransporterTour {
     public static void register() {
         LOGGER.info("{} harness installed", TAG);
         ClientTickEvents.END_CLIENT_TICK.register(TransporterTour::tick);
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(context -> {
+            long now = System.nanoTime();
+            if (lastFrame != 0L && frames.size() < 100_000) {
+                frames.add((now - lastFrame) / 1.0e6);
+            }
+            lastFrame = now;
+        });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (listening && !overlay) {
                 for (String line : message.getString().split("\n")) {
@@ -111,6 +124,9 @@ public final class TransporterTour {
     }
 
     private static void tick(Minecraft client) {
+        if (pendingAudit != null) {
+            audit(client, pendingAudit);
+        }
         if (until != null) {
             if (until.getAsBoolean()) {
                 LOGGER.info("{} reached {}", TAG, untilLabel);
@@ -296,7 +312,10 @@ public final class TransporterTour {
         add("01-strake-off-the-bow", 40, () -> stand(client, new double[] {0.5, 8.0, 22.0},
                 new double[] {0.5, 4.0, 120.0}));
         add("01-strake-off-the-bow", 2, () -> grab(client, "01-strake-off-the-bow"));
-        add("10-console", 40, () -> stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5}));
+        add("10-console", 40, () -> {
+            frameWindow("before-console");
+            stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
+        });
         add("10-console", 30, () -> use(client, CONSOLE, Direction.SOUTH));
         add("10-console", 2, () -> {
             LOGGER.info("{} console opened {}", TAG, client.screen == null ? "NOTHING"
@@ -309,9 +328,31 @@ public final class TransporterTour {
             logView("ships");
             grab(client, "11-ships-tab");
         });
-        add("12-choose-strake", 40, () -> friendlyRow().ifPresentOrElse(
-                row -> press(client, TransporterConsoles.BUTTON_SHIP_BASE + row),
-                () -> LOGGER.info("{} no choosable friendly row", TAG)));
+        // First as a player pointing at the hologram: click her contact on the ring round the ship (plan section
+        // 7.1, step 1); the SHIPS row is the fallback, so the rest of the tour runs either way.
+        // A step's delay is the wait after it: sample at once, every two ticks, through the 0.6 s arrival and the
+        // server's answer before it.
+        add("12-ring-click", 1, () -> clickRing(client));
+        for (int i = 0; i < 16; i++) {
+            int sample = i;
+            add("12-arrival", 2, () -> {
+                logZoom(client, sample);
+                if (sample % 4 == 0) {
+                    grab(client, "12-arrival-" + sample);
+                }
+            });
+        }
+        add("12-ring-click", 2, () -> {
+            logView("ring");
+            grab(client, "12-ring-click");
+        });
+        add("12-choose-strake", 40, () -> {
+            if (TransporterClient.view().map(TransporterConsoleView::target).orElse(0L) != 0L) {
+                return;
+            }
+            friendlyRow().ifPresentOrElse(row -> press(client, TransporterConsoles.BUTTON_SHIP_BASE + row),
+                    () -> LOGGER.info("{} no choosable friendly row", TAG));
+        });
         add("12-choose-strake", 2, () -> {
             logView("chosen");
             grab(client, "12-strake-chosen");
@@ -340,6 +381,7 @@ public final class TransporterTour {
             grab(client, "13-locked");
         });
         add("14-energize-self", 4, () -> {
+            frameWindow("console-open");
             sourcePad = sourcePadFeet();
             press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
         });
@@ -414,8 +456,11 @@ public final class TransporterTour {
             add("19-beam-" + frame, 10, () -> grab(client, "19-beam-" + frame));
         }
         waitUntil("aboard the Strake", 1_200, () -> onStrake(client));
-        add("20-arrived", 40, () -> LOGGER.info("{} player aboard {} at {}", TAG,
-                aboard(client).map(String::valueOf).orElse("none"), client.player.position()));
+        add("20-arrived", 40, () -> {
+            frameWindow("energize-to-arrival");
+            LOGGER.info("{} player aboard {} at {}", TAG, aboard(client).map(String::valueOf).orElse("none"),
+                    client.player.position());
+        });
         add("20-arrived", 2, () -> grab(client, "20-arrived"));
         add("21-console-after", 40, () -> {
             if (!onStrake(client)) {
@@ -461,6 +506,64 @@ public final class TransporterTour {
 
     private static Optional<TransportStage> stage() {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    /** Logs the frame times since the last window as percentiles, then starts the next window. */
+    private static void frameWindow(String label) {
+        List<Double> sorted = new ArrayList<>(frames);
+        frames.clear();
+        if (sorted.isEmpty()) {
+            LOGGER.info("{} frames {} n=0", TAG, label);
+            return;
+        }
+        sorted.sort(Double::compare);
+        java.util.function.DoubleUnaryOperator at = share -> sorted.get(
+                Math.min(sorted.size() - 1, (int) Math.floor(share * (sorted.size() - 1))));
+        LOGGER.info("{} frames {} n={} p50={} p95={} p99={} max={} ms", TAG, label, sorted.size(),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.50)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.95)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.99)),
+                String.format(Locale.ROOT, "%.1f", sorted.get(sorted.size() - 1)));
+    }
+
+    /** The console hologram's camera zoom this frame, read where the screen keeps it. */
+    private static void logZoom(Minecraft client, int sample) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            double zoom = (double) hologram.getClass().getMethod("zoom").invoke(hologram);
+            LOGGER.info("{} arrival {} zoom {}", TAG, sample, String.format(Locale.ROOT, "%.3f", zoom));
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} arrival {} unreadable {}", TAG, sample, broken.toString());
+        }
+    }
+
+    /** Clicks the first contact the console's hologram drew on its ring, where the screen itself put it. */
+    private static void clickRing(Minecraft client) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            java.lang.reflect.Field schematic = hologram.getClass().getDeclaredField("view");
+            schematic.setAccessible(true);
+            Object view = schematic.get(hologram);
+            java.lang.reflect.Field points = view.getClass().getDeclaredField("contactPoints");
+            points.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<double[]> drawn = new ArrayList<>((List<double[]>) points.get(view));
+            LOGGER.info("{} ring contacts drawn {}", TAG, drawn.size());
+            if (drawn.isEmpty()) {
+                return;
+            }
+            double[] at = drawn.get(0);
+            boolean taken = ((net.minecraft.client.gui.screens.Screen) screen).mouseClicked(at[0], at[1], 0);
+            LOGGER.info("{} ring click at ({}, {}) taken={}", TAG, Math.round(at[0]), Math.round(at[1]), taken);
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} ring click failed {}", TAG, broken.toString());
+        }
     }
 
     private static boolean onStrake(Minecraft client) {
@@ -534,6 +637,10 @@ public final class TransporterTour {
             return;
         }
         TransporterConsoleView seen = view.get();
+        dev.voidcraft.client.transporter.TransporterWorkflow.Guide guide =
+                dev.voidcraft.client.transporter.TransporterWorkflow.of(seen);
+        LOGGER.info("{} guide {} step={} hint={}", TAG, when, guide.step().map(Enum::name).orElse("none"),
+                guide.hint().substring(guide.hint().lastIndexOf('.') + 1));
         LOGGER.info("{} view {} stage={} target={} pad={}/{} distance={} lock={} fault={} countdown={} source={}"
                 + " transports={} ships={}", TAG, when, seen.stage().map(Enum::name).orElse("idle"), seen.target(),
                 seen.targetPad() + 1, seen.targetPads(), seen.distanceMetres(), seen.lockPermille(),
@@ -605,5 +712,41 @@ public final class TransporterTour {
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
         shots++;
         LOGGER.info("{} shot {}", TAG, name);
+        audit(client, name);
+    }
+
+    /**
+     * The console's own record of the text it drew last frame (AuditedScreen): lines drawn over each other, and
+     * lines cut short, with what they would have said.
+     */
+    private static void audit(Minecraft client, String name) {
+        if (!(client.screen instanceof dev.voidcraft.adapter.fabric.client.menu.AuditedScreen audited)) {
+            return;
+        }
+        List<dev.voidcraft.adapter.fabric.client.menu.UiText.Run> runs = audited.drawnText();
+        if (runs.isEmpty() && auditRetries > 0) {
+            // Read between a clear and the next draw: read it again on a following tick rather than audit nothing.
+            pendingAudit = name;
+            auditRetries--;
+            return;
+        }
+        pendingAudit = null;
+        auditRetries = 20;
+        List<String> overlaps = new ArrayList<>();
+        for (int i = 0; i < runs.size(); i++) {
+            var a = runs.get(i);
+            for (int j = i + 1; j < runs.size(); j++) {
+                var b = runs.get(j);
+                if (a.x() < b.x() + b.width() && b.x() < a.x() + a.width() && a.y() < b.y() + b.height()
+                        && b.y() < a.y() + a.height()) {
+                    overlaps.add("'" + a.text() + "' x '" + b.text() + "'");
+                }
+            }
+        }
+        List<String> cut = runs.stream().filter(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::cut)
+                .map(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::full).toList();
+        LOGGER.info("{} audit {} lines={} overlaps={} cut={}", TAG, name, runs.size(), overlaps.size(), cut.size());
+        overlaps.forEach(pair -> LOGGER.info("{} audit {} overlap {}", TAG, name, pair));
+        cut.forEach(full -> LOGGER.info("{} audit {} cut {}", TAG, name, full));
     }
 }

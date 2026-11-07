@@ -48,8 +48,14 @@ public final class TransportBeaconBlock extends ComponentClassBlock
 
     private static final VoxelShape SHAPE = Block.box(2, 0, 2, 14, 12, 14);
 
-    /** What a removed world beacon's cell held, until the player who broke it is handed its item. */
-    private static final Map<BlockPos, Long> LAST_REMOVED = new HashMap<>();
+    /**
+     * What a removed world beacon's cell held, by its dimension and position, until the player who broke it is handed
+     * its item. Bounded: cleared when it passes 64.
+     */
+    private static final Map<Removed, Long> LAST_REMOVED = new HashMap<>();
+
+    private record Removed(net.minecraft.resources.ResourceKey<Level> dimension, BlockPos pos) {
+    }
 
     /**
      * @param properties the block's properties
@@ -105,7 +111,7 @@ public final class TransportBeaconBlock extends ComponentClassBlock
                 if (LAST_REMOVED.size() > 64) {
                     LAST_REMOVED.clear();
                 }
-                LAST_REMOVED.put(pos.immutable(), left.getAsLong());
+                LAST_REMOVED.put(new Removed(level.dimension(), pos.immutable()), left.getAsLong());
             }
         }
         super.onRemove(state, level, pos, newState, moved);
@@ -115,7 +121,7 @@ public final class TransportBeaconBlock extends ComponentClassBlock
     public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, BlockEntity entity,
             ItemStack tool) {
         // Survival only: a creative break never calls this. The item carries the cell as it was.
-        Long left = LAST_REMOVED.remove(pos);
+        Long left = LAST_REMOVED.remove(new Removed(level.dimension(), pos.immutable()));
         ItemStack drop = new ItemStack(this);
         TransportBeaconItem.setCell(drop, left == null ? BeaconRatings.CELL_MILLI : left);
         Block.popResource(level, pos, drop);

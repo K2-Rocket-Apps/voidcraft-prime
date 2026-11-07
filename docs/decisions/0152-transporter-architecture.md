@@ -1252,9 +1252,81 @@ chosen 180 m out, on the Endeavour's LIGHT core, and the lock sat at 0.53.
   (`NO_EMITTER_FACTOR`, 0.85), so their locks are stable only nearer in: about 124 m for LIGHT, 500 m for STANDARD and
   1,990 m for CAPITAL, or 145, 580 and 2,315 m with a pattern buffer. Between that and the reach the lock is unstable,
   and ENERGIZE waits, as section 10.5 intends.
-- **The console says why.** When no fault is shown and the lock is under 75% while LOCKING or LOCKED, the console now
-  says so where the fault would be: "Lock under 75%: close the range, or land on a pad". It is amber when unstable and
-  red when refused.
+- **The console says why.** While a lock under 75% holds at LOCKING, the console's next-step line says so: "the lock is
+  under 75%: close the range, or land on a pad" (Amendment 27's workflow guide).
 - **Proof.** `TransporterSensedShipsIntegrationTest.aSiteWellInsideReachLocksStable` lands on a bare ship's site 130 m
   out with a LIGHT core and buffer. That lock reaches LOCKED at 0.77, where before this fix it held at about 0.69. The
   tour now spawns the Strake nearer and clicks the nearest green landing marker.
+
+## Amendment 27 (2026-11-07, the owner's playtest: the destination workflow, [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+The owner asked for a clear workflow: detect, select, inspect, choose, give the reason, lock, energize.
+
+- **The steps.** The console's title bar shows the step the operator is on, `STEP n/5`:
+  1. WHERE TO
+  2. LANDING
+  3. LOCK
+  4. ENERGIZE
+  5. BEAMING
+- **The next key.** The sequence card adds a line naming the next key that moves the transport on.
+- **The guide (`TransporterWorkflow`).** It reads only the view the server sent and decides nothing. These are its
+  hints:
+
+  | Situation | Hint |
+  |---|---|
+  | Nothing held yet | her sensors must find a ship |
+  | Ships held, none choosable | the SHIPS tab says why |
+  | A ship can be chosen | click it on the SHIPS tab or on the ring |
+  | A padless ship with no site chosen | choose a green landing marker |
+  | A landing place is chosen | LOCK |
+  | Locking on a lock under 75% | close the range, or land on a pad |
+  | Locked | ENERGIZE, or ENERGIZE SELF and step onto the pad |
+  | ENERGIZE SELF pressed | the countdown in seconds |
+  | Under way | stay on the pad |
+  | Offline or on standby | why, with no step shown |
+
+- **A shield face in the way is named before ENERGIZE.** When the view's shield path crosses a face that is shut, the
+  guide names it at LOCK and at ENERGIZE. The REQUEST WINDOW key is offered as soon as the path shows that, rather than
+  only after ENERGIZE was refused by it. Pressing the key was always allowed; only when it is shown changed.
+- **Amendment 26's line moved.** Its separate "Lock under 75%" line is folded into the guide.
+- **Proof.**
+  - `TransporterWorkflowTest` covers every step and hint. With the shut face's hint removed (seeded), it fails.
+  - The real-client tour logs the guide at each beat, and its judge checks the order and the named shut face.
+
+## Amendment 28 (2026-11-07, the final reviews' findings, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579), [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Two independent reviews of the whole transporter stack found these. Each is fixed here and re-run by its tests.
+
+- **The SHIPS tab tells no more than the sensors do (Amendment 24).**
+  - Every reason is decided from what the crew are told. OUT OF RANGE comes from the contact's disclosed position or,
+    without one, the near edge of its disclosed range band. It never comes from the true distance, which told whether a
+    contact known only by its band was inside reach.
+  - A decoy is listed. Before, a contact whose key nothing resolves (`DecoyIdentity`) was dropped for want of a true
+    distance, so a decoy was the one contact Tactical showed and the transporter did not.
+  - A decoy is listed as a hostile contact, and boards under the rules of the real hostiles the crew hold.
+  - **What remains.** The relation on a row (OWN, FRIENDLY, HOSTILE) is the crew's own affiliation, not a sensor field:
+    the crew know their side.
+  - **Proof.** `TransportDestinationShipsTest.reasonsFromDisclosureNotTruth` and `decoysAreListedLikeShips`.
+- **A row key presses the row the operator saw.** The SHIPS, STATIONS and BEACONS keys used to name an index into a list
+  rebuilt at the press. A contact closing or a beacon placed between the view and the press could reorder that list, so
+  EXTRACT could beam up someone the operator had not chosen.
+  - The console source now keeps, for each core, the keys of the rows its last view showed, and resolves a press
+    against those.
+  - The key a row names is then checked against what is offered now; one no longer offered is refused.
+  - What is left is the one view in flight between the server and the screen.
+- **A world beacon belongs to its placer's crew ship.** That is a ship they crew by her claim or their match side, before
+  one open to everyone only because she is unclaimed (`TransportCrew.namedCrew`). Of those, it is the nearest to them.
+  Before, it was the lowest-numbered ship the placer was crew of, which could be any open unclaimed ship.
+- **A station or world beacon costs one landing's energy.** It used to cost one landing for each of the source's pads.
+- **Clocks.** The beacons' saves and the views' and statuses' stamps use the simulation tick, which windows and countdowns
+  keep (ADR-0059). Before, slow motion skewed them.
+- **Appearance shells stop with the entitlement.** When the operator is no longer entitled to a shell, the chunks still
+  queued are not sent. The client is told by an empty `voidcraft:hull_appearance` message to drop every shell it holds.
+- **Smaller fixes.**
+  - A seat left pending at a console that unloads before its next tick is left at the unload (`setRemoved`).
+  - A broken ship beacon's cell is forgotten.
+  - A broken world beacon's cell is remembered by dimension and position.
+  - The inhibitor ripple's first walk no longer overflows.
+  - Another ship's beacon is named "ANOTHER SHIP", never by her key.
+- **The tick timer's scope is written down.** `TransporterTickTimer` counts the P3, P6, P7 and P8 calls only. The console
+  views, the command ingest and the work after P8 are not in it.

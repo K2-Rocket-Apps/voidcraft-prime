@@ -10,6 +10,12 @@ verification/transporter-tour/capture.sh [out-dir]      # needs JDK 17, Xvfb and
 TRANSPORTER_TOUR_TIMEOUT=2400 TRANSPORTER_TOUR_DISPLAY=:89
 ```
 
+`TRANSPORTER_TOUR_REAL_DISPLAY=1` uses this machine's own `$DISPLAY` (a real GPU) instead of starting Xvfb, and
+`TRANSPORTER_TOUR_MODS=<dir>` puts that directory's mod jars (Sodium, Iris) in `run/mods` for the run and takes them
+out again. Each run prints frame-time percentiles (`info` lines) for three windows: before the console, with the console
+open, and from the second ENERGIZE to arrival. They are recorded, not judged: under Xvfb they measure software
+rendering.
+
 It copies `TransporterTour.java.txt` into the client source tree for one run, and takes it out again on exit, as the
 other tours do. Run nothing else under Gradle meanwhile: it shares the build outputs.
 
@@ -22,7 +28,8 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
    10.5).
 3. Stands at the Endeavour's Transporter Operations console and right-clicks it.
 4. Waits for the Strake to appear on the SHIPS tab as a choosable FRIENDLY row. Her sensors must hold her first.
-5. Clicks that row. The Strake's factory fit-out gives her pads, so the console chooses one; a ship without pads gets
+5. Clicks her contact on the hologram's ring round the ship (the SHIPS row is the fallback), then the row if she is
+   not chosen yet. The Strake's factory fit-out gives her pads, so the console chooses one; a ship without pads gets
    the green landing marker nearest our pad clicked instead. Presses LOCK and waits for LOCKED.
 6. Presses ENERGIZE SELF, closes the console and steps onto the source pad the console names, as a lone crew member
    does.
@@ -40,12 +47,17 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | An Endeavour and a Strake were spawned and reached the client | the find lines |
 | Right-clicking the console opened `TransporterConsoleScreen` | the open line |
 | Her sensors put the Strake on the SHIPS tab, choosable | `reached the Strake on the SHIPS tab` |
+| Clicking her contact on the hologram's ring chose her | the `view ring` line's target |
+| She arrived in the hologram over 0.6 s rather than cutting to her: its zoom came in to framed | the `arrival` lines |
 | Clicking her row chose her | the `view chosen` line's target |
 | A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
+| The console's guide (Amendment 27) showed where to, then lock, then energize | the `guide` lines |
+| Before the first ENERGIZE the guide named the shut shield face | the `guide locked` line |
 | A first ENERGIZE that did not beam named its reason | the `view refused` line's fault |
 | After a shield refusal, REQUEST WINDOW opened every face the beam crosses | the last `path` line |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
+| No line of the console's text drawn over another; every tab label whole | the `audit` lines (the screen's own record of its text) |
 | Every frame was taken, and the run was filmed | the PNGs and the MP4 |
 
 ## What it does not prove
@@ -56,9 +68,30 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
 
-## Last run (2026-11-07, 14/14)
+## Last run (2026-11-07, 20/20)
 
-The fifth run passed every check. The first four runs found three bugs and two gaps in the harness:
+The twelfth run passed every check, including Amendment 27's workflow guide:
+
+- **The guide's steps.** It walked WHERE TO (`select`), then LOCK, then ENERGIZE.
+- **The shut shield face.** At LOCK (`lock_window`) and again before the first ENERGIZE (`window`), it named the shut
+  shield face that later refused the beam.
+
+The tenth run (18/18) passed every check then in place:
+
+- **The hologram's ring.** Clicking the Strake's contact on the ring chose her (`target=2`) before her SHIPS row was
+  touched.
+- **Her arrival in the view.** The hologram's zoom came in from farther out to framed instead of cutting to her:
+  1.00 → 0.66 → 0.82 → 0.95 → 1.00, sampled every two ticks under software rendering.
+- **The earlier checks.** Everything below still held.
+
+The ninth run sampled the zoom too late (after a 20-tick wait) and saw only 1.00: that was the tour's timing, not the
+camera's.
+
+The seventh run (16/16) passed every check then in place, the console's text audit included. The sixth, before the hover tooltip, passed
+16/16 as well. A seeded run against the console screen as it was before the layout fix failed both audit checks: the
+PLANETS label overlapped `[LIST]` in four frames, and all seven tab labels were cut.
+
+The fifth run (14/14, before the audit existed) was the first to pass. The first four runs found three bugs and two gaps in the harness:
 
 1. **Judge false passes (fixed).** The first judge matched substrings, so "not reached LOCKED" passed as "reached LOCKED".
    Judged by whole lines, that run was 9/11.
@@ -82,11 +115,15 @@ Kept in `captures/`:
 - `17-refused`: the shield refusal and REQUEST WINDOW;
 - `20-arrived`: standing on the Strake's pad.
 
-What the frames show is still wrong, and is not fixed by this run:
+The fifth run's frames showed console layout defects at 1280x720, fixed since:
 
-- at 1280x720 the left panel's tab labels are cut to their first letters ("S… P… C… L…"), and its hint is truncated;
-- the hologram's header row overlaps itself ("PLANETS — SURFACE U…DEST1");
-- with nothing chosen the sequence card reads "To this ship, pad 0 0 m".
+- the left panel's tab labels were cut to their first letters ("S… P… C… L…"), and its hint was truncated: the tabs
+  now take their labels' widths and wrap, and the hint wraps;
+- the hologram's header row drew the PLANETS label under the LIST key: the label now ends before the key;
+- with nothing chosen the sequence card read "To this ship, pad 0 0 m": it now reads "No destination chosen".
+
+Two lines are still cut to fit at that size, the hologram's keys and the PLANETS label. They are shown whole under the
+pointer.
 
 A lone crew member learns that their own shields block the beam only after the five-second countdown. Before then,
 the only sign is the hologram's shield-path line.

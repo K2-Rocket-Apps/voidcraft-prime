@@ -80,6 +80,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/multiplayer-ship-columns-smoke.sh` | [ADR-0146](docs/decisions/0146-every-player-sent-the-same-ship-data-delta.md)'s live acceptance with **two real clients** under Xvfb (`:91`, `:90`), with client A hosting its own world opened to LAN (default) or on a dedicated server (`SHIP_COLUMNS_HOST=dedicated`), judged by `scripts/multiplayer-ship-columns-judge.py` with PASS/FAIL per assertion. B spawns an Endeavour, A a Strake and B a second Strake beside both players; at the check each client's census of every ship (active chunk columns, blocks and their digest, solid columns not drawn, shipyard box) must equal the server's, each client's first create of a ship must predate her growth (so a run cannot pass without exercising the defect), and a witness on VS's network pass (`Et.i()`) must show players diffed for the same ships sent the same bytes (length and CRC32). Each ship is checked and photographed beside both players. `SHIP_COLUMNS_WITHOUT_FIX=1` takes the fix's mixin out for the before half ([`verification/multiplayer-ship-columns/`](verification/multiplayer-ship-columns/README.md)) |
   | `scripts/automation-console-smoke.sh` | ADR-0147's live check of the Automation Console on a dedicated server over two boots: Return Fire switched off per ship, a starter rule added, switched on and RUN, its ALL STOP pressed from a server seat at the cascade hull's own Helm and applied, and the rules and switches back from `<world>/voidcraft/automation/` after a restart, the file deleted once the ship is back to every switch on and no rules. Waiting for a pilot, a hit-triggered rule and match suspension are `ShipAutomationIntegrationTest` |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
+  | `scripts/bug-recorder-smoke.sh` | Issue #607's live acceptance for the Bug Recorder ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md)), on a dedicated server with one real client under Xvfb (`:89`) driven by `verification/bug-recorder/RecorderDriver.java.txt`, judged by `scripts/bug-recorder-judge.py` with PASS/FAIL per assertion: the Endeavour's Tactical and Helm presses and a fixture plate's Tactical presses recorded through the recorder screen's own buttons, each press joined to the console it reached, its submit and its drain; a marked incident; the exported ZIP's files and no chat; the recording replayed and compared; the Detailed scope's menu data; a deopped player refused the server trace; frame and tick percentiles off, Normal and Detailed. `BUG_REPLAY=<recording.json>` replays a given file instead. Shares Gradle's build outputs: run nothing else meanwhile |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
@@ -750,6 +751,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   interim pass; it is not the approved art direction and does not bind the #424–#427 3D kits. Reactor
   heat and conduit load are written onto block light from the committed thermal view, at most 32 block
   updates a tick.
+- **Bug Recorder** ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md),
+  [`docs/bug-recorder.md`](docs/bug-recorder.md), Issue #607): Insert opens it, End marks an incident from any screen.
+  It records a player's Voidcraft actions where they leave the client (`ClientPacketListenerBugRecorderMixin`) and,
+  for the integrated owner or a level-4 operator, the server's trace (`ServerBugTrace`: submits, drains, console
+  presses, fire results, Voidcraft log lines, tick samples), joined by action id and `(session, sequence)`. It writes
+  numbered steps, `recording.json` (`voidcraft.bugrecording` v1), a summary and a ZIP under
+  `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
+  through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
+  reports a hard-to-reproduce bug, ask for that ZIP first.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
@@ -843,8 +853,36 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Lumen's `transporter_targets` and `transporter_choose`, which read the console's own rows as tokens and press their
   keys (`TransporterTargetTokens`, `TransporterConsoles.Source.computerView`/`computerPress`), are Amendment 25.
   A lock counts range once, and the console says why one under 75% waits (Amendment 26).
+  The console's workflow guide (`TransporterWorkflow`: the step and the next key, a shut shield face named before
+  ENERGIZE) is Amendment 27.
+  The final reviews' fixes (SHIPS reasons from disclosure only, decoys listed, row keys resolved against the rows last
+  shown, a world beacon's owner, appearance shells dropped with the entitlement) are Amendment 28.
   `verification/transporter-tour/capture.sh` is the real-client tour, ship to ship from the SHIPS tab to the Strake's pad
   through both ships' shield windows. Run nothing else under Gradle meanwhile.
+  `scripts/transporter-ship-to-ship-smoke.sh` is plan 18.8's dedicated-server run with two real clients (an operator
+  beamed onto the moving Strake, a bystander whose client must draw it), judged by
+  `scripts/transporter-ship-to-ship-judge.py`; see `verification/transporter-ship-to-ship/README.md`. Same Gradle rule.
+  `scripts/transporter-same-ship-smoke.sh` is plan T3's live same-ship transport: one real client on a dedicated
+  server beams from the Bastion's pad 1 to pad 4 with the console's keys, judged by
+  `scripts/transporter-same-ship-judge.py`; see `verification/transporter-same-ship/README.md`. Same Gradle rule.
+  `scripts/transporter-recall-smoke.sh` is plan T9's live recall with two real clients: from open space onto the flying
+  Endeavour, refused aboard the shielded Strake, then home once her faces are down, judged by
+  `scripts/transporter-recall-judge.py` from the server's own stage lines; see `verification/transporter-recall/`.
+  `scripts/transporter-involuntary-smoke.sh` is plan T12's two-client involuntary transport (the rules turned on for the
+  run only, in `run/config/voidcraft-transporter.properties`, and put back): the target's own client must show the
+  warning banner and tone at least 2.4 s before it is moved, and a scrambler switched on at the warning must abort it,
+  judged by `scripts/transporter-involuntary-judge.py`. Same Gradle rule.
+  `/voidcraftdev transporter <ship> stats [reset]` prints the transporter's own share of the server tick over the last
+  minute (`TransporterTickTimer`); `scripts/transporter-load-measure.sh [ships] [hull]` reads it on a headless server
+  with that many idle installations (plan section 20.1; the busy row needs clients and is not measured there).
+  `scripts/transporter-crash-recovery-smoke.sh` is plan 19.6's live crash recovery: at each of the journal's five fault
+  points (`-Dvoidcraft.transporter.faultPause=<point>`) the dedicated server is killed with `kill -KILL` mid-transport
+  and booted again, judged by `scripts/transporter-crash-recovery-judge.py` (journal settled, one player, at the source
+  or the destination, inventory unchanged); see `verification/transporter-crash-recovery/README.md`. Same Gradle rule.
+  `scripts/gate-failure-experiments.sh` seeds a commit that relocates twice (in process, and live with
+  `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` against the ship-to-ship smoke).
+  `verification/transporter-hologram/capture.sh` is plan 6.11's real-client hologram captures (Physical from four
+  angles, Technical with a collapsed face, a shield-path line, Cutaway deck by deck, 1920x1080). Same Gradle rule.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or
