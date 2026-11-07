@@ -856,6 +856,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/transporter-recall-smoke.sh` is plan T9's live recall with two real clients: from open space onto the flying
   Endeavour, refused aboard the shielded Strake, then home once her faces are down, judged by
   `scripts/transporter-recall-judge.py` from the server's own stage lines; see `verification/transporter-recall/`.
+  `scripts/transporter-involuntary-smoke.sh` is plan T12's two-client involuntary transport (the rules turned on for the
+  run only, in `run/config/voidcraft-transporter.properties`, and put back): the target's own client must show the
+  warning banner and tone at least 2.4 s before it is moved, and a scrambler switched on at the warning must abort it,
+  judged by `scripts/transporter-involuntary-judge.py`. Same Gradle rule.
+  `/voidcraftdev transporter <ship> stats [reset]` prints the transporter's own share of the server tick over the last
+  minute (`TransporterTickTimer`); `scripts/transporter-load-measure.sh [ships] [hull]` reads it on a headless server
+  with that many idle installations (plan section 20.1; the busy row needs clients and is not measured there).
   `scripts/transporter-crash-recovery-smoke.sh` is plan 19.6's live crash recovery: at each of the journal's five fault
   points (`-Dvoidcraft.transporter.faultPause=<point>`) the dedicated server is killed with `kill -KILL` mid-transport
   and booted again, judged by `scripts/transporter-crash-recovery-judge.py` (journal settled, one player, at the source
