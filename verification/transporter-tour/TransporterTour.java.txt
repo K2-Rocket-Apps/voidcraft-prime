@@ -380,8 +380,19 @@ public final class TransporterTour {
                 press(client, TransporterConsoles.BUTTON_REQUEST_WINDOW);
             }
         });
+        // The beam may cross two faces (hers on the way out, the Strake's on the way in): each press opens the next
+        // face the hologram's shield-path line shows shut, so press again while one still is.
+        for (int i = 0; i < 2; i++) {
+            add("18-request-window", 6, () -> {
+                logPath();
+                if (!onStrake(client) && pathShut()) {
+                    press(client, TransporterConsoles.BUTTON_REQUEST_WINDOW);
+                }
+            });
+        }
         add("18-request-window", 4, () -> {
             if (!onStrake(client)) {
+                logPath();
                 logView("window");
                 grab(client, "18-window");
                 press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
@@ -454,6 +465,18 @@ public final class TransporterTour {
 
     private static boolean onStrake(Minecraft client) {
         return aboard(client).filter(id -> id == strakeId).isPresent();
+    }
+
+    private static boolean pathShut() {
+        return TransporterClient.view().map(TransporterConsoleView::path)
+                .filter(path -> path.exit() >= 0 && !path.exitOpen() || path.entry() >= 0 && !path.entryOpen())
+                .isPresent();
+    }
+
+    private static void logPath() {
+        TransporterClient.view().map(TransporterConsoleView::path).ifPresent(path -> LOGGER.info(
+                "{} path exit={} open={} entry={} open={}", TAG, path.exit(), path.exitOpen(), path.entry(),
+                path.entryOpen()));
     }
 
     private static boolean shieldBlocked() {

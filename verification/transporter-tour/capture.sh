@@ -161,6 +161,12 @@ refused = re.search(r"^TRANSPORTERTOUR view refused .* fault=(\S+) ", tour, re.M
 check("a first ENERGIZE that did not beam named its reason on the console",
       refused is None or refused.group(1) != "none",
       "beamed on the first ENERGIZE" if refused is None else "fault=" + refused.group(1))
+paths = re.findall(r"^TRANSPORTERTOUR path exit=(-?\d+) open=(\w+) entry=(-?\d+) open=(\w+)$", tour, re.M)
+if refused is not None and refused.group(1).startswith("SHIELD_BLOCKED"):
+    last = paths[-1] if paths else None
+    check("REQUEST WINDOW opened every shield face the beam crosses",
+          bool(last) and (last[0] == "-1" or last[1] == "true") and (last[2] == "-1" or last[3] == "true"),
+          "path " + " ".join(last) if last else "no path line")
 where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)
 check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the Strake"),
       where[0] if where else "no arrival line")
