@@ -22,9 +22,10 @@ import java.util.OptionalDouble;
  * sensors hold, nearest first, each with why it cannot be chosen when it cannot. A ship her sensors do not hold is
  * never offered, whatever the engine knows of it: the console sees what Tactical sees. Being offered and being
  * choosable are kept apart, so a contact out of reach, hostile without the boarding rules, or not yet surveyed for a
- * landing is still listed, with its reason. Every reason is decided from what the crew are told (a disclosed position or
- * range band), never from where the ship truly is, and a decoy is listed as a hostile contact. A destination needs no transporter equipment of its own: a friendly ship
- * without pads is landed on at one of her landing sites. Pure: the platform supplies the picture and the rules.
+ * landing is still listed, with its reason. Every reason is decided from what the crew are told (a disclosed position
+ * or range band), never from where the ship truly is, and a decoy is listed as a hostile contact. A destination needs
+ * no transporter equipment of its own: a friendly ship without pads is landed on at one of her landing sites. Pure:
+ * the platform supplies the picture and the rules.
  */
 public final class TransportDestinationShips {
 
