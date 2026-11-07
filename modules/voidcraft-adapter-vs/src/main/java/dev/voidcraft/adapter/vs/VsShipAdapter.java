@@ -35,6 +35,7 @@ import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipApiContractViolation;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.FlightProbeSample;
@@ -124,6 +125,7 @@ import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
+import org.valkyrienskies.core.api.ships.DragController;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -302,7 +304,9 @@ public final class VsShipAdapter {
              * and the physics thread must not ask for, so it is carried here.
              */
             TickStamp reconciledAt,
-            long reconciledFrameVersion) {
+            long reconciledFrameVersion,
+            /** The ship's aerodynamics, read only by Issue #599's flight recorder; may be null. */
+            DragController aerodynamics) {
     }
 
     private record DiagnosticForceAt(ModelVector force, ModelPoint at) {
@@ -361,6 +365,11 @@ public final class VsShipAdapter {
      */
     private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
 
+    /** Issue #599's physics-step recorder; {@code null} unless {@code -Dvoidcraft.flightTrace=true}. */
+    private final VsFlightRecorder flightRecorder =
+            VsFlightRecorder.ENABLED ? VsFlightRecorder.fromSystemProperties() : null;
+    private static final Logger FLIGHT_TRACE_LOGGER = LoggerFactory.getLogger("voidcraft/flight-trace");
+
     private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
@@ -385,6 +394,10 @@ public final class VsShipAdapter {
         ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
 
         VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
+        if (adapter.flightRecorder != null) {
+            FLIGHT_TRACE_LOGGER.info("FLIGHTTRACE ON: Issue #599 physics-step recorder enabled"
+                    + " (-Dvoidcraft.flightTrace=true)");
+        }
         ACTIVE_BY_SERVER.put(server, adapter);
         // The registration is kept, because the engine's emitter holds a strong reference to every
         // listener until it is unregistered. An integrated client starts a second world in the same
@@ -922,6 +935,9 @@ public final class VsShipAdapter {
         }
 
         republishPhysicsViews(shipWorld);
+        if (flightRecorder != null) {
+            flightRecorder.drain(lines -> lines.forEach(FLIGHT_TRACE_LOGGER::info));
+        }
     }
 
     /**
@@ -1341,7 +1357,8 @@ public final class VsShipAdapter {
                     mass.orElseThrow().centreOfMassInModel(),
                     record.bridge(),
                     tick,
-                    Math.max(1L, publishedFrameVersions)));
+                    Math.max(1L, publishedFrameVersions),
+                    flightRecorder == null ? null : ship.getDragController()));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
         // reference once per callback and never sees a half-built working set.
@@ -1396,6 +1413,9 @@ public final class VsShipAdapter {
             // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
             // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
+            if (flightRecorder != null) {
+                recordFlightStep(physShip, view, pending.orElse(null), delta);
+            }
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
             if (FLIGHT_PROBE_ENABLED) {
                 captureFlightProbe(
@@ -1403,6 +1423,56 @@ public final class VsShipAdapter {
             }
             publishResult(physShip, view, incarnation, pending.orElse(null));
         }
+    }
+
+    /**
+     * Issue #599: one step into the flight recorder, on the physics thread. Reads only the ship it
+     * was handed; the wrench is rotated to world axes with the step's own transform so the recorder
+     * can subtract what Voidcraft commanded from what the body did.
+     */
+    private void recordFlightStep(PhysShip physShip, PhysicsShipView view, ActuatorFrame frame, double delta) {
+        double mass = physShip.getMass();
+        Vector3dc velocity = physShip.getVelocity();
+        Vector3dc omega = physShip.getAngularVelocity();
+        Vector3dc position = physShip.getTransform().getPosition();
+        if (!Double.isFinite(mass) || mass <= 0.0 || !Double.isFinite(delta)
+                || !VsConversions.finite(velocity) || !VsConversions.finite(omega)
+                || !VsConversions.finite(position)) {
+            return;
+        }
+        Vector3d force = new Vector3d();
+        Vector3d torque = new Vector3d();
+        if (frame != null && !physShip.isStatic()) {
+            force.set(frame.wrench().forceNewtons().x(), frame.wrench().forceNewtons().y(),
+                    frame.wrench().forceNewtons().z());
+            torque.set(frame.wrench().torqueNewtonMetres().x(), frame.wrench().torqueNewtonMetres().y(),
+                    frame.wrench().torqueNewtonMetres().z());
+            physShip.getTransform().getRotation().transform(force);
+            physShip.getTransform().getRotation().transform(torque);
+        }
+        double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
+        double[] drag = new double[3];
+        double[] lift = new double[3];
+        if (view.aerodynamics() != null) {
+            Vector3dc dragForce = view.aerodynamics().getDragForce();
+            Vector3dc liftForce = view.aerodynamics().getLiftForce();
+            if (dragForce != null && VsConversions.finite(dragForce)) {
+                drag = new double[] {dragForce.x(), dragForce.y(), dragForce.z()};
+            }
+            if (liftForce != null && VsConversions.finite(liftForce)) {
+                lift = new double[] {liftForce.x(), liftForce.y(), liftForce.z()};
+            }
+        }
+        flightRecorder.record(view.engineId(), physicsFirings.get(), System.nanoTime(), delta,
+                new double[] {position.x(), position.y(), position.z()},
+                new double[] {velocity.x(), velocity.y(), velocity.z()},
+                new double[] {omega.x(), omega.y(), omega.z()},
+                mass, physShip.isStatic() ? 0.0 : gravity,
+                new double[] {force.x, force.y, force.z},
+                new double[] {torque.x, torque.y, torque.z},
+                frame == null ? 0L : frame.frameVersion(),
+                frame == null ? -1L : frame.sourceTick().tick(),
+                physShip.isStatic(), drag, lift);
     }
 
     /**

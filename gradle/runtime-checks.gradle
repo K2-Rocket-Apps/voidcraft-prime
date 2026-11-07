@@ -97,6 +97,17 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (runGcLog != null && runGcLog.matches("[A-Za-z0-9_./-]{1,200}\\.log")) {
             it.jvmArgs("-Xlog:gc*:file=" + runGcLog + ":time,uptime")
         }
+        // Issue #599: the physics-step flight recorder (VsFlightRecorder) and its two thresholds, forwarded by name so
+        // scripts/ship-launch-repro.sh can trace a hull flown into the ground. Off unless asked for.
+        if (Boolean.getBoolean("voidcraft.flightTrace")) {
+            it.jvmArgs("-Dvoidcraft.flightTrace=true")
+            for (String threshold : ["residual", "speed"]) {
+                String value = System.getProperty("voidcraft.flightTrace." + threshold)
+                if (value != null && value.matches("[0-9]{1,5}(\\.[0-9]{1,4})?")) {
+                    it.jvmArgs("-Dvoidcraft.flightTrace." + threshold + "=" + value)
+                }
+            }
+        }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {
             it.jvmArgs("-Xmx" + runHeap)
