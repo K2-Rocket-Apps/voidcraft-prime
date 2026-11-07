@@ -9,8 +9,8 @@
 # communicator's overlay and its recall key send). Her own dorsal face stands between A and home, so the crew opens a
 # transport window in it first, as Tactical's REQUEST WINDOW does. A then stands inside the Strake and RECALLs again:
 # the Strake's shields stand between A and home, so it must be refused and A must stay. Shield hits then collapse each
-# of the Strake's faces, the Endeavour opens a window in her forward face (the Strake is off her bow), and A's third
-# RECALL must bring A home. Player B (TSBystander) watches from the Endeavour.
+# of the Strake's faces, the Endeavour opens windows in her forward and port faces (the Strake is off both), and A's
+# third RECALL must bring A home. Player B (TSBystander) watches from the Endeavour.
 #
 # scripts/transporter-recall-judge.py decides each assertion, PASS or FAIL, from both clients' logs (A's communicator
 # status as the server last told it, where each client stands) and the server's own lines.
@@ -334,7 +334,15 @@ for axis, reach in ((0, 150), (1, 60), (2, 150)):
     sleep 1
     ask a commstatus collapsed
     ask a sample 300 "${name_b}"
+    # Her faces recharge within seconds (run 4's recall found them up again), so they are hit again at once before
+    # the windows and the recall.
+    while read -r hit; do
+        [ -n "${hit}" ] && echo "voidcraftdev shield hit ${strake} ${hit} 100000"
+    done <<< "$(grep -E '^HIT=' "${summary_file}" | cut -d= -f2-)"
+    # The Strake lies off her bow and, once she has flown 60 m west, off her port side as well, by about as much
+    # either way against her box: the beam home may enter through either face, so both are windowed.
     echo "voidcraftdev transporter ${endeavour} window forward 200"
+    echo "voidcraftdev transporter ${endeavour} window port 200"
     mark "RECALL collapsed"
     ask a cmd transporter communicator recall
     sleep 12
