@@ -71,7 +71,8 @@ public record ReplayComparison(List<Row> rows, List<String> gaps) {
     public String markdown(String originalId, String replayId) {
         StringBuilder out = new StringBuilder();
         out.append("# Replay comparison\n\n");
-        out.append("Original: ").append(originalId).append("  \nReplay: ").append(replayId).append("\n\n");
+        out.append("- Original: ").append(originalId).append('\n');
+        out.append("- Replay: ").append(replayId).append("\n\n");
         out.append("Observed outcome chains matched on ").append(matched()).append(" of ").append(rows.size())
                 .append(" actions on this run.\n\n");
         out.append("**Determinism: not claimed.** A match on one run is evidence that the steps reproduce the")

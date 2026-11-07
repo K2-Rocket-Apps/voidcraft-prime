@@ -1,7 +1,7 @@
 # Replay comparison
 
-Original: 2026-11-07_083903  
-Replay: 2026-11-07_084054
+- Original: 2026-11-07_083903
+- Replay: 2026-11-07_084054
 
 Observed outcome chains matched on 13 of 13 actions on this run.
 
