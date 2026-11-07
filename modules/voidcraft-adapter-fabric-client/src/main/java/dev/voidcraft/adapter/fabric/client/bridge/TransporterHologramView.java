@@ -189,6 +189,11 @@ public final class TransporterHologramView implements AutoCloseable {
     }
 
     /** @return the yaw drawn, radians */
+    /** @return the drawn ship's block extent, model space, as last drawn; empty before the first draw */
+    public Optional<BlockRegion> extent() {
+        return Optional.ofNullable(view.lastExtent());
+    }
+
     public double yaw() {
         return camera.yaw();
     }

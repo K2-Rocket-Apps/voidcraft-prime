@@ -15,6 +15,7 @@ import dev.voidcraft.client.menu.Box;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.transporter.HoloPicking;
 import dev.voidcraft.client.transporter.TransportConsoleCues;
+import dev.voidcraft.client.transporter.TransporterHoloOverlays;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.transporter.LandingMarkerColour;
@@ -304,6 +305,9 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         drawnMarkers.clear();
         drawnMarkerIndex.clear();
         if (drawn && view.isPresent()) {
+            if (mode != TransporterHoloMode.PHYSICAL) {
+                renderOverlays(graphics, view.get(), area);
+            }
             renderMarkers(graphics, view.get(), area);
         }
         int decks = hologram.decks();
@@ -315,6 +319,127 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         TransporterClient.reportCamera(new TransporterCameraReport(mode, (float) hologram.yaw(),
                 (float) hologram.pitch(), (float) Math.max(0.4, hologram.zoom()),
                 mode == TransporterHoloMode.CUTAWAY ? Math.min(deck, TransporterCameraReport.MAX_DECK) : -1));
+    }
+
+    /**
+     * Technical and Cutaway mode's overlays (plan section 6.5, ADR-0152 Amendment 18): the shield-path line from the
+     * source pad to the face it leaves through, or from the destination's entry face to the chosen marker, green and
+     * whole where the server says it is open, red, dashed and pulsing where it blocks; the scan sweep while a scan or
+     * lock runs; and the scale bar.
+     */
+    private void renderOverlays(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        Optional<dev.voidcraft.model.space.BlockRegion> extent = hologram.extent();
+        if (extent.isEmpty()) {
+            return;
+        }
+        dev.voidcraft.model.space.BlockRegion box = extent.get();
+        double[] min = {box.min().x(), box.min().y(), box.min().z()};
+        double[] max = {box.max().x() + 1.0, box.max().y() + 1.0, box.max().z() + 1.0};
+        double seconds = (System.nanoTime() - opened) / 1.0e9;
+        boolean reduced = AccessibilityHolder.get().motionReduced();
+        TransporterConsoleView.ShieldPath path = view.path();
+        if (!path.onTarget() && path.exit() >= 0 && view.source() >= 0) {
+            TransporterConsoleView.Pad pad = view.pads().get(view.source());
+            double[] from = {pad.x() + 0.5, pad.y() + 1.0, pad.z() + 0.5};
+            pathLine(graphics, area, from, TransporterHoloOverlays.facePoint(min, max, path.exit(), from),
+                    path.exitOpen(), seconds, reduced);
+        } else if (path.onTarget() && path.entry() >= 0) {
+            for (TransporterConsoleView.Marker marker : view.markers()) {
+                if (marker.id() == view.selectedMarker()) {
+                    double[] to = {marker.x(), marker.y() + 0.2, marker.z()};
+                    pathLine(graphics, area, TransporterHoloOverlays.facePoint(min, max, path.entry(), to), to,
+                            path.entryOpen(), seconds, reduced);
+                }
+            }
+        }
+        boolean scanning = view.stage().filter(stage -> stage == TransportStage.LOCKING).isPresent()
+                || view.scan().ship() != 0 && !view.scan().tracking();
+        TransporterHoloOverlays.sweep(seconds, scanning, reduced).ifPresent(share -> sweepPlane(graphics, area, min,
+                max, share));
+        scaleBar(graphics, area, min, max);
+    }
+
+    private void pathLine(GuiGraphics graphics, Rect area, double[] from, double[] to, boolean open, double seconds,
+            boolean reduced) {
+        int alpha = (int) Math.round(255 * TransporterHoloOverlays.pulse(open, seconds, reduced));
+        line(graphics, area, from, to, HoloChrome.argb(alpha, open ? GREEN : RED), !open);
+        Optional<double[]> face = hologram.project(to[0], to[1], to[2]);
+        face.filter(p -> p[2] <= 1.0).ifPresent(p -> graphics.drawCenteredString(font, open ? "○" : "✕",
+                (int) Math.round(p[0]), (int) Math.round(p[1]) - 4, HoloChrome.argb(alpha, open ? GREEN : RED)));
+    }
+
+    /** The scan sweep: the box's cross-section at that share along its longest axis, outlined. */
+    private void sweepPlane(GuiGraphics graphics, Rect area, double[] min, double[] max, double share) {
+        int axis = TransporterHoloOverlays.longestAxis(min, max);
+        int a = (axis + 1) % 3;
+        int b = (axis + 2) % 3;
+        double at = min[axis] + share * (max[axis] - min[axis]);
+        double[][] corners = new double[4][3];
+        for (int i = 0; i < 4; i++) {
+            corners[i][axis] = at;
+            corners[i][a] = (i == 1 || i == 2) ? max[a] : min[a];
+            corners[i][b] = i >= 2 ? max[b] : min[b];
+        }
+        int colour = HoloChrome.argb(0xB0, TEAL);
+        for (int i = 0; i < 4; i++) {
+            line(graphics, area, corners[i], corners[(i + 1) % 4], colour, false);
+        }
+    }
+
+    /** A bar a round number of metres long, measured at the hull's centre, in the hologram's lower left. */
+    private void scaleBar(GuiGraphics graphics, Rect area, double[] min, double[] max) {
+        double cx = (min[0] + max[0]) / 2.0;
+        double cy = (min[1] + max[1]) / 2.0;
+        double cz = (min[2] + max[2]) / 2.0;
+        Optional<double[]> centre = hologram.project(cx, cy, cz);
+        Optional<double[]> across = hologram.project(cx + 1.0, cy, cz);
+        Optional<double[]> along = hologram.project(cx, cy, cz + 1.0);
+        if (centre.isEmpty() || across.isEmpty() || along.isEmpty()) {
+            return;
+        }
+        double perMetre = Math.max(distance(centre.get(), across.get()), distance(centre.get(), along.get()));
+        int metres = TransporterHoloOverlays.scaleMetres(perMetre, Math.min(80, area.width() / 3));
+        if (metres == 0) {
+            return;
+        }
+        int width = (int) Math.round(metres * perMetre);
+        int x = area.x() + 6;
+        int y = area.bottom() - 22;
+        int colour = HoloChrome.argb(0xE0, TEAL);
+        graphics.fill(x, y, x + width, y + 1, colour);
+        graphics.fill(x, y - 3, x + 1, y + 1, colour);
+        graphics.fill(x + width - 1, y - 3, x + width, y + 1, colour);
+        graphics.drawString(font, tr("screen.voidcraft.transporter.scale", metres), x + width + 4, y - 4, colour,
+                false);
+    }
+
+    private static double distance(double[] a, double[] b) {
+        return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }
+
+    /** A screen line between two model points, dashed if asked, clipped to the hologram's area. */
+    private void line(GuiGraphics graphics, Rect area, double[] from, double[] to, int argb, boolean dashed) {
+        Optional<double[]> a = hologram.project(from[0], from[1], from[2]);
+        Optional<double[]> b = hologram.project(to[0], to[1], to[2]);
+        if (a.isEmpty() || b.isEmpty() || a.get()[2] > 1.0 || b.get()[2] > 1.0) {
+            return;
+        }
+        double x0 = a.get()[0];
+        double y0 = a.get()[1];
+        double dx = b.get()[0] - x0;
+        double dy = b.get()[1] - y0;
+        int steps = (int) Math.min(800, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+        for (int i = 0; i <= steps; i++) {
+            if (dashed && (i / 4) % 2 == 1) {
+                continue;
+            }
+            double t = steps == 0 ? 0.0 : (double) i / steps;
+            int x = (int) Math.round(x0 + dx * t);
+            int y = (int) Math.round(y0 + dy * t);
+            if (x >= area.x() && x < area.right() && y >= area.y() && y < area.bottom()) {
+                graphics.fill(x, y, x + 1, y + 1, argb);
+            }
+        }
     }
 
     /** The landing markers the server sent, on the hull, by colour and by shape (plan section 7.2). */

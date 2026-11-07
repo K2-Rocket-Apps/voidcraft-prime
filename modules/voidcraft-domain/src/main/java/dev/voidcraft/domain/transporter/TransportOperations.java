@@ -1077,6 +1077,31 @@ public final class TransportOperations {
      * @return the region in the way, empty when nothing is chosen, no evaluator is wired, or the path is clear
      */
     public Optional<ShieldPathEvaluator.Blocking> windowNeeded(ShipHandle ship, ComponentKey core) {
+        Optional<ChosenLeg> leg = chosenLeg(ship, core);
+        return leg.flatMap(chosen -> ports.shields().orElseThrow().blockingRegion(ship, chosen.from(),
+                chosen.destination(), chosen.to()));
+    }
+
+    /**
+     * The shield faces an installation's chosen beam crosses and whether each is open, for the hologram's shield-path
+     * line (plan section 6.5): the server's verdict at this tick's frames and windows.
+     *
+     * @param ship the installation's ship
+     * @param core its core
+     * @param tick the tick now
+     * @return the faces; {@link ShieldPathEvaluator.Verdict#NONE} when nothing is chosen, no evaluator is wired, or
+     *     the beam stays within one ship
+     */
+    public ShieldPathEvaluator.Verdict pathOf(ShipHandle ship, ComponentKey core, long tick) {
+        return chosenLeg(ship, core).map(chosen -> ports.shields().orElseThrow().verdict(ship, chosen.from(),
+                chosen.destination(), chosen.to(), tick)).orElse(ShieldPathEvaluator.Verdict.NONE);
+    }
+
+    private record ChosenLeg(WorldPoint from, ShipHandle destination, WorldPoint to) {
+    }
+
+    /** The chosen source pad's slot and the chosen pad's or site's, world space, at this tick's frames. */
+    private Optional<ChosenLeg> chosenLeg(ShipHandle ship, ComponentKey core) {
         Control control = control(ship.ship(), core);
         if (ports.shields().isEmpty() || control.destinationShip == null) {
             return Optional.empty();
@@ -1101,8 +1126,8 @@ public final class TransportOperations {
         if (!from.isAvailable() || !to.isAvailable()) {
             return Optional.empty();
         }
-        return ports.shields().orElseThrow().blockingRegion(ship, from.orElseThrow().toWorld(slot(source.get())),
-                destination.orElseThrow(), to.orElseThrow().toWorld(end));
+        return Optional.of(new ChosenLeg(from.orElseThrow().toWorld(slot(source.get())), destination.orElseThrow(),
+                to.orElseThrow().toWorld(end)));
     }
 
     /**

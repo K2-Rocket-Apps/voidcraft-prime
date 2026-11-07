@@ -134,4 +134,23 @@ class TransporterConsoleViewTest {
                 () -> new TransporterConsoleView.InhibitorRow(0, dev.voidcraft.model.component.ComponentGrade
                         .STANDARD, InhibitorMode.OFF, false, 0));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("version 6 carries the shield path's two faces and where the line is drawn")
+    void shieldPath() {
+        TransporterConsoleView base = TransporterConsoleView.UNBOUND;
+        TransporterConsoleView.ShieldPath path = new TransporterConsoleView.ShieldPath(0, true, 3, false, true);
+        TransporterConsoleView view = new TransporterConsoleView(base.bound(), base.core(), base.grade(),
+                base.online(), base.standby(), base.stage(), base.sequenceTick(), base.capacitorPermille(),
+                base.heatPermille(), base.alarm(), base.cooldownTicks(), base.selfCountdownTicks(),
+                base.lockPermille(), base.source(), base.destination(), base.pads(), base.lastFault(),
+                base.transports(), base.target(), base.targetPad(), base.targetPads(), base.distanceMetres(),
+                base.hologramShip(), base.rooms(), base.markers(), base.selectedMarker(), base.scan(), base.tracks(),
+                base.crew(), base.involuntary(), base.inhibitors(), base.vacuumAcknowledged(), path);
+        org.junit.jupiter.api.Assertions.assertEquals(path, TransporterConsoleView.decode(view.encode()).path());
+        org.junit.jupiter.api.Assertions.assertEquals(TransporterConsoleView.ShieldPath.NONE, base.path());
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterConsoleView.ShieldPath.NONE.crosses());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.ShieldPath(6, true, -1, true, false));
+    }
 }

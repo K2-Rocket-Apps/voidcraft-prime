@@ -2872,6 +2872,7 @@
   "screen.voidcraft.transporter.marker_colour.grey": "GREY",
   "screen.voidcraft.transporter.acknowledge_vacuum": "ACK VACUUM: landing needs a sealed suit",
   "screen.voidcraft.transporter.vacuum_acknowledged": "VACUUM ACKNOWLEDGED (click to withdraw)",
+  "screen.voidcraft.transporter.scale": "%s m",
   "screen.voidcraft.transporter.hologram_waiting": "No hull in view yet",
   "screen.voidcraft.transporter.hologram_keys": "1 2 3 MODE \u00b7 DRAG TURN \u00b7 RIGHT-DRAG PAN \u00b7 WHEEL ZOOM \u00b7 DOUBLE-CLICK FOCUS \u00b7 R RESET \u00b7 V LIST",
   "screen.voidcraft.transporter.deck": "DECK %s OF %s  \u00b7  PG UP/DN STEP",

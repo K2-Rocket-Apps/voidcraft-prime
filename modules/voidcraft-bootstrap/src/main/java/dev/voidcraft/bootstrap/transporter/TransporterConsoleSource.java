@@ -268,7 +268,25 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
                 involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship),
-                operations.vacuumAcknowledged(ship, core));
+                operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick));
+    }
+
+    /**
+     * Plan section 6.5: the faces the chosen beam crosses and whether each is open, as the server's path rule decides.
+     * What it tells of a hostile destination's entry face is what energizing would tell the operator anyway.
+     */
+    private TransporterConsoleView.ShieldPath pathOf(ShipHandle ship, ComponentKey core,
+            TransportOperations.OperationView operation, long tick) {
+        dev.voidcraft.domain.transporter.ShieldPathEvaluator.Verdict verdict = operations.pathOf(ship, core, tick);
+        // The hologram draws the destination only when she is friendly (hologramShip): then the line is on her.
+        boolean onTarget = operation.destinationShip()
+                .filter(other -> !other.equals(ship.ship()) && !operations.hostile(ship.ship(), other)).isPresent();
+        return new TransporterConsoleView.ShieldPath(
+                verdict.exit().map(face -> face.region().ordinal()).orElse(-1),
+                verdict.exit().map(dev.voidcraft.domain.transporter.ShieldPathEvaluator.Face::open).orElse(true),
+                verdict.entry().map(face -> face.region().ordinal()).orElse(-1),
+                verdict.entry().map(dev.voidcraft.domain.transporter.ShieldPathEvaluator.Face::open).orElse(true),
+                onTarget);
     }
 
     /** The ship's transport inhibitors (plan section 5.8): their class, mode, whether each works and its rooms. */

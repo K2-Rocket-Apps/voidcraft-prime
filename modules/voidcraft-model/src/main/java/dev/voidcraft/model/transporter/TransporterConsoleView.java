@@ -52,6 +52,8 @@ import java.util.Optional;
  * @param involuntary whether involuntary transport may be used and the brig's state (ADR-0156 D4)
  * @param inhibitors the ship's transport inhibitors, at most {@link #MAX_INHIBITORS} (plan section 5.8)
  * @param vacuumAcknowledged whether the operator acknowledged the hazard of a landing in vacuum (plan section 7.2)
+ * @param path the shield faces the chosen beam crosses and whether each is open, the server's verdict for the
+ *     hologram's shield-path line (plan section 6.5)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -59,13 +61,90 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
-        Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged) {
+        Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path) {
 
     /**
      * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
-     * inhibitors; 5 the vacuum acknowledgement.
+     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
+
+    /**
+     * The shield faces a chosen beam crosses (plan section 6.5): the source's exit and the destination's entry, each a
+     * {@code ShieldRegion} ordinal or -1 for none, and whether it is open now.
+     *
+     * @param exit the source's face, or -1
+     * @param exitOpen whether the beam may leave through it
+     * @param entry the destination's face, or -1
+     * @param entryOpen whether the beam may arrive through it
+     * @param onTarget whether the hologram draws the destination ship, so the line runs from her entry face to the
+     *     chosen marker; otherwise it runs from the source pad to her own exit face
+     */
+    public record ShieldPath(int exit, boolean exitOpen, int entry, boolean entryOpen, boolean onTarget) {
+
+        /** Nothing crossed: a beam within one ship, or nothing chosen. */
+        public static final ShieldPath NONE = new ShieldPath(-1, true, -1, true, false);
+
+        public ShieldPath {
+            if (exit < -1 || exit > 5 || entry < -1 || entry > 5) {
+                throw new IllegalArgumentException("a shield face is a region ordinal or -1: " + exit + ", " + entry);
+            }
+        }
+
+        /** @return whether the beam crosses any face */
+        public boolean crosses() {
+            return exit >= 0 || entry >= 0;
+        }
+    }
+
+    /**
+     * A view with no shield path: the version 5 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the target ship
+     * @param targetPad the target's pad
+     * @param targetPads the target's pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms the room labels
+     * @param markers the markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     * @param vacuumAcknowledged the vacuum acknowledgement
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, ShieldPath.NONE);
+    }
 
     /** The most inhibitor rows a view carries. */
     public static final int MAX_INHIBITORS = 8;
@@ -238,6 +317,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
     }
 
     public TransporterConsoleView {
+        Objects.requireNonNull(path, "path");
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(alarm, "alarm");
@@ -537,6 +617,11 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 out.writeShort(Math.min(Short.MAX_VALUE, row.rooms()));
             }
             out.writeBoolean(vacuumAcknowledged);
+            out.writeByte(path.exit());
+            out.writeBoolean(path.exitOpen());
+            out.writeByte(path.entry());
+            out.writeBoolean(path.entryOpen());
+            out.writeBoolean(path.onTarget());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -651,13 +736,15 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                         pick(InhibitorMode.values(), in.readByte()), in.readBoolean(), in.readShort()));
             }
             boolean vacuumAcknowledged = in.readBoolean();
+            ShieldPath path = new ShieldPath(in.readByte(), in.readBoolean(), in.readByte(), in.readBoolean(),
+                    in.readBoolean());
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary, inhibitors, vacuumAcknowledged);
+                    involuntary, inhibitors, vacuumAcknowledged, path);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }
