@@ -32,7 +32,7 @@ class HullAppearanceShellTest {
                 new HullAppearanceShell.Material(AppearanceMaterial.HULL, Optional.of("voidcraft:hull_plate")),
                 new HullAppearanceShell.Material(AppearanceMaterial.GLASS, Optional.empty()),
                 new HullAppearanceShell.Material(AppearanceMaterial.WEAPON, Optional.empty()));
-        return new HullAppearanceShell(7, 3, true, size, 40, 60, 1.0f, palette, cells);
+        return new HullAppearanceShell(7, 3, true, -8, 64, 12, size, 40, 60, 1.0f, palette, cells);
     }
 
     @Test
@@ -50,6 +50,7 @@ class HullAppearanceShellTest {
         assertArrayEquals(shell.cells(), joined.cells());
         assertEquals(shell.palette(), joined.palette());
         assertEquals(shell.filled(), joined.filled());
+        assertEquals(64, joined.originY(), "the origin crosses too");
         assertThrows(IllegalArgumentException.class, () -> HullAppearanceShell.join(wire.subList(0,
                 wire.size() - 1)), "a chunk missing");
     }
@@ -58,11 +59,11 @@ class HullAppearanceShellTest {
     @DisplayName("a BETTER shell names no block, a weapon's id is never named, and BETTER stops at 64 cells")
     void disclosureRules() {
         byte[] cells = new byte[8];
-        assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell(1, 1, false, 2, 2, 2, 1f,
+        assertThrows(IllegalArgumentException.class, () -> HullAppearanceShell.atOrigin(1, 1, false, 2, 2, 2, 1f,
                 List.of(new HullAppearanceShell.Material(AppearanceMaterial.HULL, Optional.of("a:b"))), cells));
         assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell.Material(
                 AppearanceMaterial.WEAPON, Optional.of("voidcraft:phaser_array")));
-        assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell(1, 1, false, 65, 1, 1, 1f,
+        assertThrows(IllegalArgumentException.class, () -> HullAppearanceShell.atOrigin(1, 1, false, 65, 1, 1, 1f,
                 List.of(), new byte[65]), "past BETTER's 64 cells");
     }
 

@@ -89,6 +89,21 @@ public final class TransporterConsoles {
         TransporterConsoleView view(ShipKey ship, BlockCell console, long tick);
 
         /**
+         * The appearance shell of the hostile ship the console's installation has chosen or scans, at the tier the
+         * operator's ship knows her at (ADR-0154 D3): BETTER or DEEP, empty below BETTER, for a friendly ship (drawn
+         * from the client's own blocks) or when nothing is chosen.
+         *
+         * @param ship the console's ship
+         * @param console the console's cell
+         * @param tick the server tick now
+         * @return the shell to send, if any
+         */
+        default Optional<dev.voidcraft.model.transporter.HullAppearanceShell> appearance(ShipKey ship,
+                BlockCell console, long tick) {
+            return Optional.empty();
+        }
+
+        /**
          * The press that steps one of a ship's transport inhibitors to its next mode (plan section 5.8), from whichever
          * console lists them: the Transporter console, the Defense console or Damage Control.
          *

@@ -296,14 +296,32 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 ? dev.voidcraft.adapter.fabric.client.bridge.ShipContactMarks.of(minecraft, ship, contactPlot,
                         AccessibilityHolder.get())
                 : List.of());
+        // ADR-0154 D3: a hostile contact the server sent a shell of is drawn from it, never from client blocks.
+        long contact = view.map(seen -> seen.target() != 0 ? seen.target() : seen.scan().ship()).orElse(0L);
+        Optional<dev.voidcraft.model.transporter.HullAppearanceShell> shell = contact == 0 ? Optional.empty()
+                : HullAppearanceClient.shellOf(contact);
+        drawnMarkers.clear();
+        drawnMarkerIndex.clear();
+        if (shell.isPresent() && minecraft != null) {
+            boolean shown = hologram.drawShell(graphics, minecraft, shell.get(), view.get().attitude(), area,
+                    AccessibilityHolder.get());
+            if (!shown) {
+                text.draw(graphics, tr("screen.voidcraft.transporter.hologram_waiting"), area.x() + 4,
+                        area.y() + area.height() / 2, area.width() - 8, DIM);
+            } else if (view.get().scan().ship() == shell.get().target()) {
+                renderLifeSigns(graphics, view.get(), area);
+            }
+            text.draw(graphics, tr(shell.get().deep() ? "screen.voidcraft.transporter.shell_deep"
+                    : "screen.voidcraft.transporter.shell_better"), holoCard.x() + 8,
+                    holoCard.y() + holoCard.height() - 12, holoCard.width() - 16, DIM);
+            return;
+        }
         boolean drawn = ship != 0 && minecraft != null && hologram.draw(graphics, minecraft, ship, area,
                 (System.nanoTime() - opened) / 1.0e9, AccessibilityHolder.get(), mode, deck);
         if (!drawn) {
             text.draw(graphics, tr("screen.voidcraft.transporter.hologram_waiting"), area.x() + 4,
                     area.y() + area.height() / 2, area.width() - 8, DIM);
         }
-        drawnMarkers.clear();
-        drawnMarkerIndex.clear();
         if (drawn && view.isPresent()) {
             if (mode != TransporterHoloMode.PHYSICAL) {
                 renderOverlays(graphics, view.get(), area);
@@ -319,6 +337,32 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         TransporterClient.reportCamera(new TransporterCameraReport(mode, (float) hologram.yaw(),
                 (float) hologram.pitch(), (float) Math.max(0.4, hologram.zoom()),
                 mode == TransporterHoloMode.CUTAWAY ? Math.min(deck, TransporterCameraReport.MAX_DECK) : -1));
+    }
+
+    /**
+     * The scan's life signs on the contact's shell (ADR-0155, plan section 10): each track where it was last measured,
+     * a ring, dimmer the older it is and a cross once lost, a held pattern lock ringed twice. Only tracks the server
+     * sent, in rooms it disclosed.
+     */
+    private void renderLifeSigns(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        for (TransporterConsoleView.Track track : view.tracks()) {
+            Optional<double[]> at = hologram.projectOnShell(track.x(), track.y() + 1.0, track.z());
+            if (at.isEmpty()) {
+                continue;
+            }
+            double[] p = at.get();
+            if (p[2] > 1.0 || p[0] < area.x() || p[0] >= area.right() || p[1] < area.y() || p[1] >= area.bottom()) {
+                continue;
+            }
+            int alpha = track.lost() ? 0x80 : Math.max(0x60, 0xFF - Math.min(0x9F, track.ageTicks() / 4));
+            int colour = HoloChrome.argb(alpha, track.lost() ? GREY : AMBER);
+            int x = (int) Math.round(p[0]);
+            int y = (int) Math.round(p[1]);
+            graphics.drawCenteredString(font, track.lost() ? "\u2715" : "\u25CF", x, y - 4, colour);
+            if (track.patternHeld()) {
+                graphics.drawCenteredString(font, "\u25CE", x, y - 4, HoloChrome.argb(0xFF, TEAL));
+            }
+        }
     }
 
     /**

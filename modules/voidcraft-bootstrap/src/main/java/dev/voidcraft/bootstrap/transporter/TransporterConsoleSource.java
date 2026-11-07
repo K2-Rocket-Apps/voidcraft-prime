@@ -46,6 +46,35 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private final TransportPassengerPort passengers;
     private final Projection projection;
     private volatile dev.voidcraft.domain.transporter.PersonnelSensing sensing;
+    private volatile Appearance appearance;
+
+    /**
+     * What the console needs to show a hostile target's exterior (ADR-0154 D3): her shells, how well the operator's
+     * ship knows her, and whether one of the ship's fire-control seats holds a lock on her.
+     *
+     * @param shells the appearance shells, built on demand
+     * @param deepest the tier a ship knows another at
+     * @param fireLocked whether a fire-control seat of the first ship holds a lock on the second
+     */
+    public record Appearance(dev.voidcraft.domain.sensor.silhouette.AppearanceShellService shells,
+            java.util.function.BiFunction<ShipKey, ShipKey, dev.voidcraft.model.sensor.ScanTier> deepest,
+            java.util.function.BiPredicate<ShipKey, ShipKey> fireLocked) {
+
+        public Appearance {
+            Objects.requireNonNull(shells, "shells");
+            Objects.requireNonNull(deepest, "deepest");
+            Objects.requireNonNull(fireLocked, "fireLocked");
+        }
+    }
+
+    /**
+     * Gives the console a hostile target's appearance shell and attitude (ADR-0154 D3, decision D-04).
+     *
+     * @param given the shells, the tier and the fire-control lock
+     */
+    public void useAppearance(Appearance given) {
+        this.appearance = Objects.requireNonNull(given, "given");
+    }
     private volatile java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew =
             () -> null;
     private volatile dev.voidcraft.domain.transporter.TransportRecallService recalls;
@@ -268,7 +297,68 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
                 involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship),
-                operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick));
+                operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick),
+                attitudeOf(ship, operation));
+    }
+
+    /** The hostile ship the shell and attitude are of: the chosen destination, else the scanned ship. */
+    private Optional<ShipKey> hostileTarget(ShipKey ship, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        Optional<ShipKey> chosen = operation.destinationShip().filter(other -> !other.equals(ship));
+        if (chosen.isEmpty()) {
+            dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+            chosen = held == null ? Optional.empty() : held.scanOf(ship, core).map(
+                    dev.voidcraft.domain.transporter.PersonnelSensing.ScanView::target);
+        }
+        return chosen.filter(other -> operations.hostile(ship, other));
+    }
+
+    /**
+     * Decision D-04: a hostile target's attitude, only at DEEP while this installation's lock on her or a fire-control
+     * lock of the ship's is held.
+     */
+    private Optional<TransporterConsoleView.Attitude> attitudeOf(ShipKey ship,
+            TransportOperations.OperationView operation) {
+        Appearance given = appearance;
+        Optional<ShipKey> target = operation.destinationShip().filter(other -> !other.equals(ship)
+                && operations.hostile(ship, other));
+        if (given == null || target.isEmpty() || !dev.voidcraft.domain.transporter.ContactAppearance.attitudeDisclosed(
+                given.deepest().apply(ship, target.get()), operation.stage(),
+                given.fireLocked().test(ship, target.get()))) {
+            return Optional.empty();
+        }
+        ShipResult<ShipHandle> handle = directory.resolve(target.get());
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = projection.state().frameOf(handle.orElseThrow());
+        if (!frame.isAvailable()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.space.Rotation rotation = frame.orElseThrow().rotation();
+        return Optional.of(new TransporterConsoleView.Attitude((float) rotation.x(), (float) rotation.y(),
+                (float) rotation.z(), (float) rotation.w()));
+    }
+
+    @Override
+    public Optional<dev.voidcraft.model.transporter.HullAppearanceShell> appearance(ShipKey ship, BlockCell console,
+            long tick) {
+        Appearance given = appearance;
+        Optional<TransporterSystem.InstallationView> bound = boundTo(ship, console);
+        if (given == null || bound.isEmpty()) {
+            return Optional.empty();
+        }
+        ComponentKey core = bound.orElseThrow().installation().core().key();
+        Optional<ShipKey> target = hostileTarget(ship, core, operations.viewOf(ship, core, tick).orElseThrow());
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.sensor.ScanTier tier = given.deepest().apply(ship, target.get());
+        if (!tier.atLeast(dev.voidcraft.model.sensor.ScanTier.BETTER)) {
+            return Optional.empty();
+        }
+        given.shells().demand(target.get(), new dev.voidcraft.model.time.TickStamp(tick));
+        return dev.voidcraft.domain.transporter.ContactAppearance.shellFor(tier, given.shells().shells(target.get()));
     }
 
     /**

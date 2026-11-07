@@ -15,7 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** ADR-0154 D3: a contact's appearance shell holds her exterior and its materials, never her interior. */
-class AppearanceGridTest {
+class AppearanceShellGridTest {
 
     private static final BlockTypeId PLATE = new BlockTypeId("voidcraft", "hull_plate");
     private static final BlockTypeId WINDOW = new BlockTypeId("minecraft", "glass");
@@ -51,7 +51,7 @@ class AppearanceGridTest {
     @Test
     @DisplayName("DEEP: one block a cell, the walls only, the window and plate by id, the phaser as its class")
     void deep() {
-        AppearanceGrid grid = new AppearanceGrid(EXTENT, true);
+        AppearanceShellGrid grid = new AppearanceShellGrid(EXTENT, true);
         grid.accept(hull());
         HullAppearanceShell shell = grid.shell(42, 1);
         assertEquals(10, shell.sizeX());
@@ -70,7 +70,7 @@ class AppearanceGridTest {
     @DisplayName("BETTER: classes only, and a coarse cell shows its most prominent material")
     void better() {
         BlockRegion wide = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(127, 9, 9));
-        AppearanceGrid grid = new AppearanceGrid(wide, false);
+        AppearanceShellGrid grid = new AppearanceShellGrid(wide, false);
         grid.accept(hull());
         HullAppearanceShell shell = grid.shell(42, 1);
         assertEquals(HullAppearanceShell.MAX_BETTER, shell.sizeX(), "128 blocks fold into 64 cells");
@@ -83,10 +83,11 @@ class AppearanceGridTest {
     @Test
     @DisplayName("a hull too large is folded coarser, never past the cell budget")
     void cellBudget() {
-        AppearanceGrid grid = new AppearanceGrid(BlockRegion.between(new BlockCell(0, 0, 0),
+        AppearanceShellGrid grid = new AppearanceShellGrid(BlockRegion.between(new BlockCell(0, 0, 0),
                 new BlockCell(255, 255, 255)), true);
         int[] size = grid.size();
-        assertTrue((long) size[0] * size[1] * size[2] <= AppearanceGrid.MAX_CELLS, java.util.Arrays.toString(size));
+        assertTrue((long) size[0] * size[1] * size[2] <= AppearanceShellGrid.MAX_CELLS,
+                java.util.Arrays.toString(size));
         assertTrue(grid.cellSize() > 1.0);
     }
 }

@@ -25,10 +25,11 @@ import java.util.Optional;
 /**
  * Every contact's appearance shell, built only for hulls an operator is asking about (ADR-0154 D3, plan section 6.6),
  * as {@link HullSilhouetteService} builds ADR-0134's silhouettes: on demand, a few sections a tick, read on the server
- * thread through {@link ShipBlockPort#readSection}, folded into a BETTER and a DEEP {@link AppearanceGrid} as they are
- * read, so a scan never holds a copy of the hull. A hull nobody asks about for {@link #FORGET_TICKS} is forgotten, at
- * most {@link #MAX_SHIPS} are held, and a hull is scanned again after a structure change, no sooner than
- * {@link #REFRESH_TICKS} after the last scan. A hull replaced by a new incarnation starts again. Game thread only.
+ * thread through {@link ShipBlockPort#readSection}, folded into a BETTER and a DEEP {@link AppearanceShellGrid} as
+ * they are read, so a scan never holds a copy of the hull. A hull nobody asks about for {@link #FORGET_TICKS} is
+ * forgotten, at most {@link #MAX_SHIPS} are held, and a hull is scanned again after a structure change, no sooner
+ * than {@link #REFRESH_TICKS} after the last scan. A hull replaced by a new incarnation starts again. Game thread
+ * only.
  */
 @CalledOn(ThreadRole.GAME)
 public final class AppearanceShellService implements ShipStructureListener {
@@ -222,8 +223,8 @@ public final class AppearanceShellService implements ShipStructureListener {
 
     private static final class Scan {
         final ShipHandle handle;
-        final AppearanceGrid better;
-        final AppearanceGrid deep;
+        final AppearanceShellGrid better;
+        final AppearanceShellGrid deep;
         final int minY;
         final int minZ;
         final int maxX;
@@ -237,8 +238,8 @@ public final class AppearanceShellService implements ShipStructureListener {
 
         Scan(ShipHandle handle, BlockRegion extent) {
             this.handle = handle;
-            this.better = new AppearanceGrid(extent, false);
-            this.deep = new AppearanceGrid(extent, true);
+            this.better = new AppearanceShellGrid(extent, false);
+            this.deep = new AppearanceShellGrid(extent, true);
             this.minX = Math.floorDiv(extent.min().x(), BlockSection.EDGE);
             this.minY = Math.floorDiv(extent.min().y(), BlockSection.EDGE);
             this.minZ = Math.floorDiv(extent.min().z(), BlockSection.EDGE);

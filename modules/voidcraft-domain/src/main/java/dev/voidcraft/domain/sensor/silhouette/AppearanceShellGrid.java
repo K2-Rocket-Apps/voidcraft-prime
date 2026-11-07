@@ -21,7 +21,7 @@ import java.util.Optional;
  * class; at BETTER every cell is a class. Nothing a flood from outside cannot reach is in the shell, so no interior is.
  * Not thread-safe: one scan owns one.
  */
-public final class AppearanceGrid {
+public final class AppearanceShellGrid {
 
     /** The most cells one grid holds; a hull larger than this is folded coarser. */
     public static final int MAX_CELLS = 4_000_000;
@@ -41,7 +41,7 @@ public final class AppearanceGrid {
      * @param deep whether it is the DEEP grid (up to {@link HullAppearanceShell#MAX_DEEP} cells a side, block ids)
      *     rather than the BETTER one (up to {@link HullAppearanceShell#MAX_BETTER}, classes)
      */
-    public AppearanceGrid(BlockRegion extent, boolean deep) {
+    public AppearanceShellGrid(BlockRegion extent, boolean deep) {
         this.extent = Objects.requireNonNull(extent, "extent");
         this.deep = deep;
         int lengthX = extent.max().x() - extent.min().x() + 1;
@@ -223,7 +223,7 @@ public final class AppearanceGrid {
                 size++;
             }
         }
-        return new HullAppearanceShell(target, revision, deep, sizeX, sizeY, sizeZ, (float) cellSize, palette,
-                shell);
+        return new HullAppearanceShell(target, revision, deep, extent.min().x(), extent.min().y(), extent.min().z(),
+                sizeX, sizeY, sizeZ, (float) cellSize, palette, shell);
     }
 }

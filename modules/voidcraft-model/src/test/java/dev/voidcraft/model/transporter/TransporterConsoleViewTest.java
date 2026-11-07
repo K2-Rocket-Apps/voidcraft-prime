@@ -136,7 +136,7 @@ class TransporterConsoleViewTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("version 6 carries the shield path's two faces and where the line is drawn")
+    @org.junit.jupiter.api.DisplayName("versions 6 and 7 carry the shield path and a contact's attitude")
     void shieldPath() {
         TransporterConsoleView base = TransporterConsoleView.UNBOUND;
         TransporterConsoleView.ShieldPath path = new TransporterConsoleView.ShieldPath(0, true, 3, false, true);
@@ -146,8 +146,14 @@ class TransporterConsoleViewTest {
                 base.lockPermille(), base.source(), base.destination(), base.pads(), base.lastFault(),
                 base.transports(), base.target(), base.targetPad(), base.targetPads(), base.distanceMetres(),
                 base.hologramShip(), base.rooms(), base.markers(), base.selectedMarker(), base.scan(), base.tracks(),
-                base.crew(), base.involuntary(), base.inhibitors(), base.vacuumAcknowledged(), path);
-        org.junit.jupiter.api.Assertions.assertEquals(path, TransporterConsoleView.decode(view.encode()).path());
+                base.crew(), base.involuntary(), base.inhibitors(), base.vacuumAcknowledged(), path,
+                java.util.Optional.of(new TransporterConsoleView.Attitude(0f, 0.6f, 0f, 0.8f)));
+        TransporterConsoleView decoded = TransporterConsoleView.decode(view.encode());
+        org.junit.jupiter.api.Assertions.assertEquals(path, decoded.path());
+        org.junit.jupiter.api.Assertions.assertEquals(view.attitude(), decoded.attitude(), "version 7's attitude");
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Optional.empty(), base.attitude());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.Attitude(0f, 2f, 0f, 0f), "a unit quaternion only");
         org.junit.jupiter.api.Assertions.assertEquals(TransporterConsoleView.ShieldPath.NONE, base.path());
         org.junit.jupiter.api.Assertions.assertFalse(TransporterConsoleView.ShieldPath.NONE.crosses());
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,

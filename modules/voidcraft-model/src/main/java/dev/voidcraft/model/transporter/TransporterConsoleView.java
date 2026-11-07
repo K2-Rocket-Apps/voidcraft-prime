@@ -54,6 +54,8 @@ import java.util.Optional;
  * @param vacuumAcknowledged whether the operator acknowledged the hazard of a landing in vacuum (plan section 7.2)
  * @param path the shield faces the chosen beam crosses and whether each is open, the server's verdict for the
  *     hologram's shield-path line (plan section 6.5)
+ * @param attitude a hostile target's rotation in world space, disclosed only at DEEP while this installation's lock on
+ *     her is held (ADR-0154 D3, decision D-04), so her appearance shell is drawn the way she lies
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -61,13 +63,82 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
-        Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path) {
+        Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
+        Optional<Attitude> attitude) {
 
     /**
      * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
-     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path.
+     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
+
+    /**
+     * A ship's rotation in world space, a unit quaternion.
+     *
+     * @param x its x
+     * @param y its y
+     * @param z its z
+     * @param w its w
+     */
+    public record Attitude(float x, float y, float z, float w) {
+
+        public Attitude {
+            double norm = Math.sqrt((double) x * x + (double) y * y + (double) z * z + (double) w * w);
+            if (!(Math.abs(norm - 1.0) < 1e-3)) {
+                throw new IllegalArgumentException("an attitude is a unit quaternion, its norm was " + norm);
+            }
+        }
+    }
+
+    /**
+     * A view with no attitude: the version 6 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the target ship
+     * @param targetPad the target's pad
+     * @param targetPads the target's pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms the room labels
+     * @param markers the markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     * @param vacuumAcknowledged the vacuum acknowledgement
+     * @param path the shield path
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, Optional.empty());
+    }
 
     /**
      * The shield faces a chosen beam crosses (plan section 6.5): the source's exit and the destination's entry, each a
@@ -143,7 +214,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
                 cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
                 target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
-                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, ShieldPath.NONE);
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, ShieldPath.NONE, Optional.empty());
     }
 
     /** The most inhibitor rows a view carries. */
@@ -318,6 +389,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
 
     public TransporterConsoleView {
         Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(alarm, "alarm");
@@ -622,6 +694,13 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             out.writeByte(path.entry());
             out.writeBoolean(path.entryOpen());
             out.writeBoolean(path.onTarget());
+            out.writeBoolean(attitude.isPresent());
+            if (attitude.isPresent()) {
+                out.writeFloat(attitude.get().x());
+                out.writeFloat(attitude.get().y());
+                out.writeFloat(attitude.get().z());
+                out.writeFloat(attitude.get().w());
+            }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -738,13 +817,16 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             boolean vacuumAcknowledged = in.readBoolean();
             ShieldPath path = new ShieldPath(in.readByte(), in.readBoolean(), in.readByte(), in.readBoolean(),
                     in.readBoolean());
+            Optional<Attitude> attitude = in.readBoolean()
+                    ? Optional.of(new Attitude(in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat()))
+                    : Optional.empty();
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary, inhibitors, vacuumAcknowledged, path);
+                    involuntary, inhibitors, vacuumAcknowledged, path, attitude);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

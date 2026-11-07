@@ -543,6 +543,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     /** ADR-0152 Amendment 18: who stands in a room an inhibitor holds, for its wall ripple. */
     private volatile dev.voidcraft.bootstrap.transporter.InhibitorFieldNotices inhibitorFieldNotices;
+    /** ADR-0154 D3: hostile contacts' appearance shells, built on an operator's demand. */
+    private volatile dev.voidcraft.domain.sensor.silhouette.AppearanceShellService appearanceShells;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
@@ -1798,6 +1800,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         transporterConsoleSource.useInvoluntary(authorizations, brigFieldSystem, () -> transporterRules,
                 matchLiveNow);
         transporterConsoleSource.useSensing(sensing, () -> communicatorRegistry, transportRecalls);
+        // ADR-0154 D3 and decision D-04: a hostile target's appearance shell at the tier her ship knows her at, and her
+        // attitude at DEEP while this ship holds a transporter or fire-control lock on her.
+        dev.voidcraft.domain.sensor.silhouette.AppearanceShellService shells =
+                new dev.voidcraft.domain.sensor.silhouette.AppearanceShellService(ships.directory(), ships.blocks());
+        ships.blocks().addStructureListener(shells);
+        appearanceShells = shells;
+        transporterConsoleSource.useAppearance(new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource
+                .Appearance(shells, sensingPorts::deepest, (ship, target) -> lockRegistry.onTarget(target).stream()
+                        .anyMatch(held -> held.cycle().state() == dev.voidcraft.model.lock.LockState.LOCKED
+                                && knowledge.knowledgeOf(held.observer())
+                                        .filter(seat -> seat.context().ship().equals(ship)).isPresent())));
         locks.useInterference(interference);
         // The server's side of the causal record. A crew already sees why their own lock moved,
         // through the cause on their projection; this is the only place the target's identity
@@ -3293,6 +3306,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // Plan section 5.8: the room a player stands in, told when its field changes; presentation only.
             inhibitorNotices.tick(server.getTickCount());
         }
+        dev.voidcraft.domain.sensor.silhouette.AppearanceShellService shellService = appearanceShells;
+        if (shellService != null) {
+            // ADR-0154 D3: a few sections a tick of the hulls an operator asked about, on the server thread.
+            shellService.tick(new dev.voidcraft.model.time.TickStamp(server.getTickCount()));
+        }
         // Every server tick, ahead of the slow-motion gate: players move at full speed under
         // ADR-0059, and the field that holds them has to follow them at the same speed.
         dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
@@ -3666,6 +3684,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
+            appearanceShells = null;
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;
@@ -3905,6 +3924,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
+            appearanceShells = null;
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;

@@ -93,6 +93,8 @@ final class PhysicalHologram implements AutoCloseable {
     private static long builderWritten;
 
     private final long shipId;
+    /** A contact's appearance shell this hologram is drawn from instead of client blocks (ADR-0154 D3). */
+    private final dev.voidcraft.model.transporter.HullAppearanceShell shell;
     private BlockRegion extent;
     private AppearanceGrid grid;
     private int nextSection;
@@ -116,6 +118,47 @@ final class PhysicalHologram implements AutoCloseable {
 
     private PhysicalHologram(long shipId) {
         this.shipId = shipId;
+        this.shell = null;
+    }
+
+    private PhysicalHologram(dev.voidcraft.model.transporter.HullAppearanceShell shell) {
+        this.shipId = Long.MIN_VALUE;
+        this.shell = shell;
+    }
+
+    private static final Map<Long, PhysicalHologram> SHELLS = new HashMap<>();
+
+    /**
+     * A contact's appearance shell as a Physical hologram (ADR-0154 D3): the same faces, textures and light as an own
+     * ship's, from the shell's cells, one cell drawn as one block. Kept per contact until its revision or tier changes.
+     *
+     * @param shell the shell the server sent
+     * @return its hologram
+     */
+    static PhysicalHologram ofShell(dev.voidcraft.model.transporter.HullAppearanceShell shell) {
+        PhysicalHologram kept = SHELLS.get(shell.target());
+        if (kept != null && (kept.shell.revision() != shell.revision() || kept.shell.deep() != shell.deep())) {
+            kept.close();
+            kept = null;
+        }
+        if (kept == null) {
+            if (SHELLS.size() >= 4) {
+                SHELLS.values().forEach(PhysicalHologram::close);
+                SHELLS.clear();
+            }
+            kept = new PhysicalHologram(shell);
+            SHELLS.put(shell.target(), kept);
+        }
+        return kept;
+    }
+
+    /**
+     * @return the shell's cells as the extent the mesh is drawn from: its lowest corner at the origin, so a model point
+     *     maps to a cell by {@code (point - origin) / cellSize}
+     */
+    BlockRegion shellExtent() {
+        return shell == null ? null : BlockRegion.between(new dev.voidcraft.model.space.BlockCell(0, 0, 0),
+                new dev.voidcraft.model.space.BlockCell(shell.sizeX() - 1, shell.sizeY() - 1, shell.sizeZ() - 1));
     }
 
     /**
@@ -140,6 +183,8 @@ final class PhysicalHologram implements AutoCloseable {
         }
         KEPT.clear();
         POLICY.clear();
+        SHELLS.values().forEach(PhysicalHologram::close);
+        SHELLS.clear();
     }
 
     /**
@@ -157,7 +202,11 @@ final class PhysicalHologram implements AutoCloseable {
             return;
         }
         lastUpdate = now;
-        if (grid == null && meshing == null && pending == null
+        if (shell != null) {
+            if (grid == null && meshing == null && pending == null && scannedAt == Long.MIN_VALUE) {
+                beginShell();
+            }
+        } else if (grid == null && meshing == null && pending == null
                 && (scannedAt == Long.MIN_VALUE || now - scannedAt > RESCAN_NANOS)) {
             begin(level);
         }
@@ -177,6 +226,62 @@ final class PhysicalHologram implements AutoCloseable {
         if (pending != null) {
             write();
         }
+    }
+
+    /**
+     * Fills the grid from the shell: each material drawn as a block, the block itself when a DEEP shell names one and
+     * this client knows it, else its class's stand-in (plan section 6.6); glass marked see-through.
+     */
+    private void beginShell() {
+        extent = shellExtent();
+        grid = new AppearanceGrid(shell.sizeX(), shell.sizeY(), shell.sizeZ());
+        int[] keys = new int[shell.palette().size() + 1];
+        for (int i = 0; i < shell.palette().size(); i++) {
+            BlockState state = standIn(shell.palette().get(i));
+            keys[i + 1] = Block.BLOCK_STATE_REGISTRY.getId(state) + 1;
+            if (ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent()) {
+                grid.markSeeThrough(keys[i + 1]);
+            }
+        }
+        byte[] cells = shell.cells();
+        for (int x = 0; x < shell.sizeX(); x++) {
+            for (int y = 0; y < shell.sizeY(); y++) {
+                for (int z = 0; z < shell.sizeZ(); z++) {
+                    int value = cells[(x * shell.sizeY() + y) * shell.sizeZ() + z] & 0xFF;
+                    if (value != 0) {
+                        grid.set(x, y, z, keys[value]);
+                    }
+                }
+            }
+        }
+        sectionsX = 0;
+        sectionsY = 0;
+        sectionsZ = 0;
+        nextSection = 0;
+    }
+
+    /** The block a shell material is drawn as. */
+    static BlockState standIn(dev.voidcraft.model.transporter.HullAppearanceShell.Material material) {
+        if (material.block().isPresent()) {
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(
+                    material.block().get());
+            if (id != null && net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(id)) {
+                BlockState state = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id).defaultBlockState();
+                if (!state.isAir()) {
+                    return state;
+                }
+            }
+        }
+        return switch (material.material()) {
+            case HULL -> net.minecraft.world.level.block.Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState();
+            case ARMOUR -> net.minecraft.world.level.block.Blocks.GRAY_CONCRETE.defaultBlockState();
+            case GLASS -> net.minecraft.world.level.block.Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
+            case LIGHT -> net.minecraft.world.level.block.Blocks.SEA_LANTERN.defaultBlockState();
+            case ENGINE -> net.minecraft.world.level.block.Blocks.ORANGE_CONCRETE.defaultBlockState();
+            case WEAPON -> net.minecraft.world.level.block.Blocks.RED_CONCRETE.defaultBlockState();
+            case SENSOR -> net.minecraft.world.level.block.Blocks.WHITE_CONCRETE.defaultBlockState();
+            case OTHER -> net.minecraft.world.level.block.Blocks.CYAN_TERRACOTTA.defaultBlockState();
+        };
     }
 
     private void begin(ClientLevel level) {

@@ -46,6 +46,8 @@ public final class TransporterClient {
         TransporterEquipmentRenderer.registerAll();
         // Amendment 18: the inhibitor's ripple on the walls of the room the server says holds this player.
         InhibitorRippleClient.registerAll();
+        // ADR-0154 D3: hostile contacts' appearance shells for the console's hologram.
+        HullAppearanceClient.registerAll();
         // The brig field's honeycomb is translucent: the prisoner shows through the cage (plan section 5.12).
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.BRIG_FIELD_BLOCK,
@@ -124,6 +126,7 @@ public final class TransporterClient {
             PROJECTIONS.clear();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.releasePhysical();
+            HullAppearanceClient.reset();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.release();
         }));
         dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.registerAll();

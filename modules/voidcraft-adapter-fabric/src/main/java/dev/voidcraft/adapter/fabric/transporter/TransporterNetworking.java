@@ -79,6 +79,26 @@ public final class TransporterNetworking {
      */
     public static final ResourceLocation INHIBITOR_FIELD = new ResourceLocation("voidcraft", "inhibitor_field");
 
+    /**
+     * A hostile contact's appearance shell for the operator at a Transporter console (ADR-0154 D3), server to that
+     * operator only: its encoded form in chunks of at most 16 KiB, one a tick to a player and at most
+     * {@value #APPEARANCE_CHUNKS_PER_TICK} a tick across the server (ADR-0003's uplink budget), sent once per (ship,
+     * revision, tier) and again only when one of those changes.
+     */
+    public static final ResourceLocation HULL_APPEARANCE = new ResourceLocation("voidcraft", "hull_appearance");
+
+    /** The most appearance chunks the server sends in one tick. */
+    public static final int APPEARANCE_CHUNKS_PER_TICK = 8;
+
+    private static final Map<UUID, Appearance> APPEARANCE = new ConcurrentHashMap<>();
+    private static int appearanceTick;
+    private static int appearanceSent;
+
+    /** One operator's shell: which one, and the chunks of it still to send. */
+    private record Appearance(long target, long revision, boolean deep,
+            java.util.ArrayDeque<dev.voidcraft.model.transporter.HullAppearanceShell.Chunk> pending) {
+    }
+
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
@@ -101,6 +121,7 @@ public final class TransporterNetworking {
         ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishStatus);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             SENT.remove(handler.getPlayer().getUUID());
+            APPEARANCE.remove(handler.getPlayer().getUUID());
             CAMERAS.remove(handler.getPlayer().getUUID());
             PROJECTED.remove(handler.getPlayer().getUUID());
             STATUS_SENT.remove(handler.getPlayer().getUUID());
@@ -135,6 +156,53 @@ public final class TransporterNetworking {
         net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
         buf.writeVarInt(Math.max(0, Math.min(Short.MAX_VALUE, ticks)));
         ServerPlayNetworking.send(player, WARNING, buf);
+    }
+
+    /** Queues the operator's shell when it is new to them: another ship, a rescan or another tier. */
+    private static void queueAppearance(ServerPlayer player, TransporterConsoles.Source source, ShipKey ship,
+            BlockCell console, long tick) {
+        Optional<dev.voidcraft.model.transporter.HullAppearanceShell> shell;
+        try {
+            shell = source.appearance(ship, console, tick);
+        } catch (RuntimeException failure) {
+            LOG.warn("the appearance shell for {} could not be built: {}", player.getGameProfile().getName(),
+                    failure.toString());
+            return;
+        }
+        if (shell.isEmpty()) {
+            return;
+        }
+        dev.voidcraft.model.transporter.HullAppearanceShell built = shell.get();
+        Appearance held = APPEARANCE.get(player.getUUID());
+        if (held != null && held.target() == built.target() && held.revision() == built.revision()
+                && held.deep() == built.deep()) {
+            return;
+        }
+        try {
+            APPEARANCE.put(player.getUUID(), new Appearance(built.target(), built.revision(), built.deep(),
+                    new java.util.ArrayDeque<>(built.chunks())));
+        } catch (IllegalArgumentException tooLarge) {
+            LOG.warn("an appearance shell too large for the wire was not sent: {}", tooLarge.getMessage());
+        }
+    }
+
+    /** Sends the operator one chunk of their shell, within the server's budget for the tick. */
+    private static void pumpAppearance(ServerPlayer player, int tick) {
+        Appearance held = APPEARANCE.get(player.getUUID());
+        if (held == null || held.pending().isEmpty()) {
+            return;
+        }
+        if (tick != appearanceTick) {
+            appearanceTick = tick;
+            appearanceSent = 0;
+        }
+        if (appearanceSent >= APPEARANCE_CHUNKS_PER_TICK || !ServerPlayNetworking.canSend(player, HULL_APPEARANCE)) {
+            return;
+        }
+        FriendlyByteBuf buf = PacketByteBufs.create();
+        buf.writeByteArray(held.pending().poll().encode());
+        ServerPlayNetworking.send(player, HULL_APPEARANCE, buf);
+        appearanceSent++;
     }
 
     /**
@@ -305,8 +373,10 @@ public final class TransporterNetworking {
             if (console.isEmpty()) {
                 SENT.remove(player.getUUID());
                 PROJECTED.remove(player.getUUID());
+                APPEARANCE.remove(player.getUUID());
                 continue;
             }
+            pumpAppearance(player, (int) tick);
             Sent sent = SENT.get(player.getUUID());
             if (sent != null && tick - sent.tick() < VIEW_EVERY_TICKS) {
                 continue;
@@ -327,6 +397,8 @@ public final class TransporterNetworking {
                 SENT.put(player.getUUID(), new Sent(0, tick));
                 continue;
             }
+            queueAppearance(player, source.orElseThrow(), ship.orElseThrow(),
+                    new BlockCell(pos.getX(), pos.getY(), pos.getZ()), tick);
             Long projected = PROJECTED.get(player.getUUID());
             if (projected == null || tick - projected >= VIEW_EVERY_TICKS) {
                 PROJECTED.put(player.getUUID(), tick);

@@ -23,6 +23,10 @@ import java.util.Optional;
  * @param revision which scan of her this is, from 1
  * @param deep whether it is the DEEP shell (allow-listed block ids, up to {@link #MAX_DEEP} cells a side) rather than
  *     the BETTER one (classes only, up to {@link #MAX_BETTER})
+ * @param originX her block extent's lowest x in her model space, where cell 0 starts, so the console's life-sign
+ *     tracks (in her model space) land on the cells drawn
+ * @param originY its y
+ * @param originZ its z
  * @param sizeX cells along her x
  * @param sizeY cells along her y
  * @param sizeZ cells along her z
@@ -30,11 +34,29 @@ import java.util.Optional;
  * @param palette what each material index names, at most {@link #MAX_PALETTE}
  * @param cells one byte a cell, x-major then y then z: 0 empty, else a palette index plus one
  */
-public record HullAppearanceShell(long target, long revision, boolean deep, int sizeX, int sizeY, int sizeZ,
-        float cellSize, List<Material> palette, byte[] cells) {
+public record HullAppearanceShell(long target, long revision, boolean deep, int originX, int originY, int originZ,
+        int sizeX, int sizeY, int sizeZ, float cellSize, List<Material> palette, byte[] cells) {
 
     /** The wire version. */
     public static final int VERSION = 1;
+
+    /**
+     * @param target the contact's ship
+     * @param revision which scan
+     * @param deep whether it is the DEEP shell
+     * @param sizeX cells along x
+     * @param sizeY cells along y
+     * @param sizeZ cells along z
+     * @param cellSize blocks a cell
+     * @param palette the materials
+     * @param cells the cells
+     * @return a shell whose cell 0 is at her model origin
+     */
+    public static HullAppearanceShell atOrigin(long target, long revision, boolean deep, int sizeX, int sizeY,
+            int sizeZ, float cellSize, List<Material> palette, byte[] cells) {
+        return new HullAppearanceShell(target, revision, deep, 0, 0, 0, sizeX, sizeY, sizeZ, cellSize, palette,
+                cells);
+    }
     /** A BETTER shell's longest side, cells. */
     public static final int MAX_BETTER = 64;
     /** A DEEP shell's longest side, cells. */
@@ -198,6 +220,9 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
             data.writeLong(target);
             data.writeLong(revision);
             data.writeBoolean(deep);
+            data.writeInt(originX);
+            data.writeInt(originY);
+            data.writeInt(originZ);
             data.writeShort(sizeX);
             data.writeShort(sizeY);
             data.writeShort(sizeZ);
@@ -244,6 +269,9 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
             long target = in.readLong();
             long revision = in.readLong();
             boolean deep = in.readBoolean();
+            int originX = in.readInt();
+            int originY = in.readInt();
+            int originZ = in.readInt();
             int sizeX = in.readUnsignedShort();
             int sizeY = in.readUnsignedShort();
             int sizeZ = in.readUnsignedShort();
@@ -277,7 +305,8 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after an appearance shell");
             }
-            return new HullAppearanceShell(target, revision, deep, sizeX, sizeY, sizeZ, cellSize, palette, cells);
+            return new HullAppearanceShell(target, revision, deep, originX, originY, originZ, sizeX, sizeY, sizeZ,
+                    cellSize, palette, cells);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated appearance shell", truncated);
         }
