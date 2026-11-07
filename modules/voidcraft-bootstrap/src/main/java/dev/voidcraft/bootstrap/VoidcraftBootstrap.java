@@ -457,6 +457,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
+    /** ADR-0159: the Bug Recorder's server half, for this runtime. */
+    private volatile dev.voidcraft.bootstrap.bugreport.BugRecorderService bugRecorder;
     /** Issue #313: the server's one match; composed in production, with or without the dev flag. */
     /**
      * Every per-ship store directory under {@code <world>/voidcraft/}, each of which writes one {@code ship-<key>.dat}
@@ -575,6 +577,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
         // ADR-0147: the Automation Console's edit and view channels.
         dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.bugreport.BugRecorderNetworking.registerAll();
         // ADR-0148: hull field emitters, cloaking devices and the emergency breach field block.
         dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.defense.HullFieldNetworking.registerAll();
@@ -635,6 +638,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0129: a seated player stands up before anything below closes their station, so they come back on
             // the deck, and the seat (never saved) cannot outlive them.
             dev.voidcraft.adapter.fabric.seat.SeatService.disconnect(handler.getPlayer());
+            dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
+            if (recorder != null) {
+                recorder.disconnect(handler.getPlayer().getUUID());
+            }
             dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
             if (computer != null) {
                 computer.disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
@@ -2357,6 +2364,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
+        // ADR-0159: the Bug Recorder watches the gateway, the drain and the fire-result sink; it decides nothing.
+        bugRecorder = new dev.voidcraft.bootstrap.bugreport.BugRecorderService(server, stationGateway, fireResults,
+                () -> {
+                    dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns = spawnService;
+                    return spawns == null ? java.util.List.of("no ship spawn service") : spawns.spawned();
+                });
         BridgeStationBridge.installCourseKeeping(courseKeeper);
         // Issue #127: the breaker is the one placed power block whose presentation is not fixed
         // at placement, so its block entity needs the same kind of bootstrap-supplied read
@@ -3111,6 +3124,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // acknowledgement, so this list is the only place those refusals exist at all.
         var drained = active.stationDriver().ingest(active.ships().tick());
         active.stationCommandDiagnostics().report(drained);
+        dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
+        if (recorder != null) {
+            recorder.drained(drained);
+        }
         transporterDiagnostics.commands(drained);
         // ADR-0067: a fire or launch the pipeline refused at stages 5 to 9 is answered to its seat.
         active.fireResults().ledger().observeDrain(drained, active.ships().tick());
@@ -3276,6 +3293,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (matchTicks != null && wholeTick >= 0L) {
                 // Issue #313: every staging tick of the whole server is measured against its 1,000 ms budget.
                 matchTicks.recordWholeTick(wholeTick);
+            }
+            dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
+            if (recorder != null) {
+                recorder.endTick();
             }
         }
     }
@@ -3621,6 +3642,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void stopRuntime(MinecraftServer server) {
+        dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;
+        bugRecorder = null;
+        if (stoppingRecorder != null) {
+            stoppingRecorder.shutdown();
+        }
         dev.voidcraft.bootstrap.computer.LumenRuntime stoppingComputer = lumen;
         lumen = null;
         if (stoppingComputer != null) {

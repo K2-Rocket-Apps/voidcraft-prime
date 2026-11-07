@@ -1259,6 +1259,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private Optional<CommandAcknowledgement> handleButton(
             Player player, int buttonId, StationRole page, int tractorSlotOffset) {
+        // ADR-0159: the Bug Recorder sees the press reach this console, and every submit it makes is attributed
+        // to it. The tap only observes; with nobody recording it is one read.
+        boolean traced = player instanceof ServerPlayer server
+                && dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.pressed(server, this, buttonId, page);
+        try {
+            return handleButtonUntraced(player, buttonId, page, tractorSlotOffset);
+        } finally {
+            if (traced) {
+                dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.released();
+            }
+        }
+    }
+
+    private Optional<CommandAcknowledgement> handleButtonUntraced(
+            Player player, int buttonId, StationRole page, int tractorSlotOffset) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return Optional.empty();
         }
