@@ -12,13 +12,13 @@ merged; each section says which phase that is. The design is the
 | T1 | #571 | Pure model and math | in review |
 | T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3; ADR-0152 amendment 2); the holographic projector table (Amendment 16) | built; a degraded table's LOD floor outstanding |
 | T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
-| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live smokes outstanding |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live: the real-client tour and `scripts/transporter-ship-to-ship-smoke.sh` (dedicated server, two clients, a moving Strake) pass |
 | T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5); the shader dissolve, ribbons, rings, anchor disc, looks, pooled particles, settings page, equipment animations and four more cues (Amendment 17) | built; real-client capture outstanding |
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the primary technique: greedy textured quads through the `transporter_hologram_physical` shader, baked ambient occlusion, model blocks, see-through and glow passes, rim, scanline and projector cone (Amendment 20) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; the transport beacon (Amendment 23, with T15) built; live smoke outstanding |
-| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built, with life-sign markers on a contact's hologram and the inhibitor's wall ripple (Amendments 18 and 19); live smokes outstanding |
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10); `transporter_targets` and `transporter_choose`, the console's own rows and keys (Amendment 25) | built; live eval order and lumen-live beat outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
@@ -106,9 +106,10 @@ the move. In first person the passenger sees a shimmer close in at the edges and
 | `transporter_complete` | the column settles (tick 50) |
 | `transporter_abort` | a cancel before the move |
 
-Not yet: the shader dissolve over the passenger's body, animated pads, emitters and cores, the charge, core-hum and
-sensor-scan loops, the interference and equipment-failure cues, and a settings page of their own (ADR-0152
-Amendment 5).
+Since Amendment 17 the passenger dissolves through a shader, pads, emitters and cores animate, the charge, core-hum and
+sensor-scan loops and the equipment-failure cue play. The client's Transporter settings page, in the Voidcraft menu, sets
+their intensity (Full, Reduced or Minimal), reduced flashes and motion, particle density, the first-person effect and
+colour-safe colours.
 
 ## The hologram and landing markers (T6 to T8)
 
