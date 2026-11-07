@@ -311,21 +311,22 @@ public final class TransporterTour {
         });
         // First as a player pointing at the hologram: click her contact on the ring round the ship (plan section
         // 7.1, step 1); the SHIPS row is the fallback, so the rest of the tour runs either way.
-        add("12-ring-click", 20, () -> clickRing(client));
-        add("12-ring-click", 2, () -> {
-            logView("ring");
-            grab(client, "12-ring-click");
-        });
-        // The new ship arrives in the view over 0.6 s: the hologram camera's zoom, sampled every two ticks.
-        for (int i = 0; i < 10; i++) {
+        // A step's delay is the wait after it: sample at once, every two ticks, through the 0.6 s arrival and the
+        // server's answer before it.
+        add("12-ring-click", 1, () -> clickRing(client));
+        for (int i = 0; i < 16; i++) {
             int sample = i;
             add("12-arrival", 2, () -> {
                 logZoom(client, sample);
-                if (sample % 3 == 0) {
+                if (sample % 4 == 0) {
                     grab(client, "12-arrival-" + sample);
                 }
             });
         }
+        add("12-ring-click", 2, () -> {
+            logView("ring");
+            grab(client, "12-ring-click");
+        });
         add("12-choose-strake", 40, () -> {
             if (TransporterClient.view().map(TransporterConsoleView::target).orElse(0L) != 0L) {
                 return;
