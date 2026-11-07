@@ -42,6 +42,8 @@ public final class TransporterHologramView implements AutoCloseable {
     private HoloCamera shellCamera;
     private dev.voidcraft.model.transporter.HullAppearanceShell drawnShell;
     private long lastNanos;
+    /** The ship drawn last, so another ship chosen arrives in the view rather than cutting to it. */
+    private long drawnShip;
 
     /**
      * Gives the hologram the seat's contacts, drawn as a ring round the ship (plan section 7.1, step 1).
@@ -50,6 +52,20 @@ public final class TransporterHologramView implements AutoCloseable {
      */
     public void contacts(List<ShipSchematicView.ContactMark> marks) {
         this.contacts = List.copyOf(marks);
+    }
+
+    /**
+     * @param guiX GUI x
+     * @param guiY GUI y
+     * @return the ring contact drawn under the point, as its bearing and its sector's width, degrees
+     */
+    public Optional<double[]> contactAt(double guiX, double guiY) {
+        java.util.OptionalInt index = view.contactAt(guiX, guiY, 6.0);
+        if (index.isEmpty() || index.getAsInt() >= contacts.size()) {
+            return Optional.empty();
+        }
+        ShipSchematicView.ContactMark mark = contacts.get(index.getAsInt());
+        return Optional.of(new double[] {mark.bearingDegrees(), Math.toDegrees(mark.spanRadians())});
     }
 
     /**
@@ -74,6 +90,12 @@ public final class TransporterHologramView implements AutoCloseable {
             transition.select(wanted);
         }
         transition.advance(elapsed, accessibility.motionReduced());
+        if (ship != drawnShip) {
+            if (drawnShip != 0L) {
+                camera.arrive();
+            }
+            drawnShip = ship;
+        }
         camera.advance(accessibility.motionReduced() ? 1.0 : elapsed);
         view.pose(new ShipSchematicView.Pose(camera.yaw(), camera.pitch(), camera.zoom(), camera.panX(),
                 camera.panY()));
@@ -94,7 +116,7 @@ public final class TransporterHologramView implements AutoCloseable {
             }
             Matrix4f modelView = new Matrix4f().set(camera.modelView(extent.min().x(), extent.min().y(),
                     extent.min().z()));
-            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f);
+            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f, true);
         });
         ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds,
                 transition, accessibility, List.of(), cut, area.bottom());
@@ -147,7 +169,7 @@ public final class TransporterHologramView implements AutoCloseable {
         boolean drawn;
         try {
             drawn = hologram.draw(new Matrix4f().set(shellView.modelView(0, 0, 0)),
-                    new Matrix4f().set(shellView.projection()), 1.0f);
+                    new Matrix4f().set(shellView.projection()), 1.0f, true);
         } finally {
             shellRenderer.end();
             graphics.disableScissor();

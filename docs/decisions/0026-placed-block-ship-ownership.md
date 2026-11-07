@@ -225,3 +225,21 @@ is why this survived the first pass.
   **disjoint** blockers — one the permanent registry orphan on break-while-refused,
   the other the `ActorKey`-as-entity-id refusal — and neither would have been
   found by the other's brief. Both were fixed and re-verified by execution.
+
+## Amendment 1 (2026-11-07): a closed screen's seat is left on the console's next tick
+
+The station pipeline decides commands at the start of a server tick (`StationCommandBus.drain` in P3, in
+`START_SERVER_TICK`), after the packets received since the last tick have been handled.
+
+- **The problem.** A console button press and the menu close that follows it can arrive in the same packet window.
+  The close used to leave the seat at once. The drain then found no session and rejected the press
+  `LIFECYCLE_INVALIDATED`, and nothing was said to the player.
+- **How it was found.** A lone transporter operator's ENERGIZE SELF then Esc lost the beam this way on a lagging
+  dedicated server (`scripts/transporter-ship-to-ship-smoke.sh` runs 1 and 4).
+- **The change.** `BridgeStationBlockEntity.onMenuClosed` now records the leave, and the console's own server tick
+  performs it on the next level time, after that tick's drain has decided the press. The leave is still made through
+  `PhysicalStationHost.leave`, and the Helm still hands its course to the keeper first (ADR-0091).
+- **Two exceptions.** Opening the console again before then keeps the seat, and breaking the console leaves every
+  pending seat at once. With no gateway, or with the server stopping, the leave is immediate, as before.
+- **Proof.** It applies to every console role. Ship-to-ship smoke run 5 closes the console in the same tick as the
+  press, and the press is applied (19/19).

@@ -2,7 +2,7 @@
 """The transporter's machinery (ADR-0152) as box models: the one source of truth for the shipped block models of
 `voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`,
 `voidcraft:pattern_buffer` (and `_capital`), `voidcraft:brig_receiver`, `voidcraft:transporter_inhibitor` (and
-`_light`, `_capital`) and `voidcraft:holo_projector` (and `_capital`).
+`_light`, `_capital`), `voidcraft:holo_projector` (and `_capital`) and `voidcraft:transport_beacon`.
 
 `scripts/render-transporter-blocks.py` builds the Blockbench sources under art/blockbench/<block>/ from these boxes,
 painting them with the computer blocks' materials and decals (`scripts/computer_design.py` documents both, and the
@@ -238,3 +238,26 @@ def holo_projector():
 def holo_projector_capital():
     """The CAPITAL table: the full 16 px top and heavier posts, its hologram 3 by 3 by 3 cells at a finer LOD."""
     return _projector(8, 2)
+
+
+# ------------------------------------------------------------------------------------------ the transport beacon
+
+BEACON_BUDGET = 160
+
+
+def transport_beacon():
+    """Plan section 5.9: a knee-high tripod of three splayed legs braced to a hub, a mast, and the status light on
+    top. The antenna head that turns over it while it transmits is drawn by its renderer, not baked here. Its light is
+    the look: grey offline, green transmitting, amber on a low cell, red damaged."""
+    parts = [
+        box(5, 0, 5, 11, 1, 11, FRAME, decals={"up": [decal("screws", 0.5, 0.5, 5.5, 5.5)]}),
+        box(6, 5, 6, 10, 8, 10, PANEL, decals={"north": [decal("stripe", 0.5, 1, 3.5, 2)]}),
+        box(7.5, 8, 7.5, 8.5, 11, 8.5, TRIM),
+        box(7, 11, 7, 9, 12, 9, GLOW),
+    ]
+    for x0, z0 in ((2, 2), (13, 2), (7.5, 13)):
+        parts.append(box(x0, 0, z0, x0 + 1, 6, z0 + 1, RUBBER if x0 == 7.5 else FRAME))
+    parts.append(box(3, 5, 2, 13, 5.5, 3, TRIM))
+    parts.append(box(2, 5, 3, 3, 5.5, 13, TRIM))
+    parts.append(box(13, 5, 3, 14, 5.5, 13, TRIM))
+    return parts

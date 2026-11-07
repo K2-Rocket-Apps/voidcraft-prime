@@ -13,8 +13,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 /**
  * The hostile contacts' appearance shells the server sent this operator (ADR-0154 D3), assembled from their chunks on
  * {@code voidcraft:hull_appearance}. A shell is drawn only once every chunk of it has arrived; one whose chunks stop
- * arriving is dropped when another begins. At most {@value #MOST_SHELLS} are kept, and none past a disconnect. Client
- * thread only.
+ * arriving is dropped when another begins, and every shell is dropped when the server sends an empty message. At
+ * most {@value #MOST_SHELLS} are kept, and none past a disconnect. Client thread only.
  */
 public final class HullAppearanceClient {
 
@@ -37,8 +37,13 @@ public final class HullAppearanceClient {
                 (client, handler, buf, sender) -> {
                     HullAppearanceShell.Chunk chunk;
                     try {
-                        chunk = HullAppearanceShell.Chunk.decode(buf.readByteArray(
-                                HullAppearanceShell.CHUNK_BYTES + 32));
+                        byte[] bytes = buf.readByteArray(HullAppearanceShell.CHUNK_BYTES + 32);
+                        if (bytes.length == 0) {
+                            // The operator is no longer entitled to a shell: drop every one held.
+                            client.execute(HullAppearanceClient::reset);
+                            return;
+                        }
+                        chunk = HullAppearanceShell.Chunk.decode(bytes);
                     } catch (RuntimeException malformed) {
                         return;
                     }

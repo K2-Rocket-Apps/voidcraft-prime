@@ -28,6 +28,17 @@ class TransporterButtonWireTest {
     }
 
     @Test
+    void everyNamedKeyIsAcceptedByTheConsole() throws IllegalAccessException {
+        // A key the console does not accept is dropped before its press reaches the server's source (the SPACE key,
+        // 155, once fell outside the first range).
+        for (Field field : TransporterConsoles.class.getFields()) {
+            if (field.getName().startsWith("BUTTON_") && Modifier.isStatic(field.getModifiers())) {
+                assertTrue(TransporterConsoles.isKey(field.getInt(null)), field.getName() + " is a key");
+            }
+        }
+    }
+
+    @Test
     void noKeyIsOneOfTheMainViewersWhichEveryConsoleReadsFirst() {
         // ADR-0078 D3: the viewer's ids are read on every console before its page is; a transporter, Defense or Damage
         // Control key among them would ask the viewscreen instead (ADR-0152 Amendment 15).
