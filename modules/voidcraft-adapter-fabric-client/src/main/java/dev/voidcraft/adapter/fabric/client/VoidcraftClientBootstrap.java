@@ -79,6 +79,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
         BridgeClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderClient.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
         // The appearance tool: its panel, corners, outline, and the chunk mesher's restyled cells.
         dev.voidcraft.adapter.fabric.client.appearance.AppearanceClientRegistrations.registerAll();
