@@ -563,6 +563,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, false);
         BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
             StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
@@ -877,6 +878,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
         }
+        // Opened again before the closed screen's seat was left: keep that seat.
+        leavesPending.remove(ActorKeys.fromUuid(player.getUUID()));
         if (!seatOperator(serverPlayer).isSeated()) {
             return false;
         }
@@ -1186,6 +1189,35 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public void onMenuClosed(Player player) {
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        if (BridgeStationBridge.gateway().isPresent() && level instanceof ServerLevel serverLevel
+                && !serverLevel.getServer().isStopped()) {
+            // A press and the close that follows it can arrive between the same two ticks, and the pipeline decides
+            // the press at the next tick's start: leaving now would close the session first and drop the press as
+            // LIFECYCLE_INVALIDATED (a lone operator's ENERGIZE SELF, then Esc). So the seat is left on this
+            // console's next tick, after that drain; opening the console again before then keeps the seat.
+            leavesPending.put(actor, serverLevel.getGameTime());
+            return;
+        }
+        leave(actor);
+    }
+
+    /** The seats whose screens closed, by the level time they closed at, left on this console's next tick. */
+    private final java.util.Map<ActorKey, Long> leavesPending = new java.util.HashMap<>();
+
+    private void leavePendingSeats(ServerLevel serverLevel, boolean all) {
+        if (leavesPending.isEmpty()) {
+            return;
+        }
+        long now = serverLevel.getGameTime();
+        for (ActorKey actor : java.util.List.copyOf(leavesPending.keySet())) {
+            if (all || now > leavesPending.get(actor)) {
+                leavesPending.remove(actor);
+                leave(actor);
+            }
+        }
+    }
+
+    private void leave(ActorKey actor) {
         host.sessionOf(actor).ifPresent(session -> {
             selection.forget(session);
             scienceSelection.forget(session);
@@ -2385,6 +2417,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, true);
         BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
                 gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
     }

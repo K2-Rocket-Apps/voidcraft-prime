@@ -102,8 +102,11 @@ public final class TransporterMpWitness {
                 logView(client, "window");
                 sourcePad = sourcePadFeet();
                 press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
-                toClose = 6;
-                toPad = 12;
+                // Esc at once, in the same tick as the press: a lone operator's habit, and the race the console's
+                // deferred leave closes (run 1 and run 4 lost the press to LIFECYCLE_INVALIDATED without it).
+                logView(client, "energized");
+                client.player.closeContainer();
+                toPad = 8;
                 goStep = 0;
             }
         }
