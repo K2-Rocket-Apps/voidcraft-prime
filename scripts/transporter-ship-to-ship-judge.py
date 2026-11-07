@@ -135,6 +135,22 @@ def main():
                   speed is not None and speed >= float(wanted.group(1)),
                   f"{speed:.1f} m/s" if speed is not None else "no arrival")
 
+    # Plan T4's turn during the charge: the server's own pose lines either side of the yaw.
+    if re.search(r"^YAW=1$", summary, re.M):
+        def pose_after(marker):
+            at = server.find("TSTS-YAW " + marker)
+            hit = re.search(r"9 pose: .* heading (-?[\d.]+) .* yaw ([-+][\d.]+), roll", server[at:]) if at >= 0 else None
+            return (float(hit.group(1)), float(hit.group(2))) if hit else None
+        before, turning = pose_after("before"), pose_after("turning")
+        if before and turning:
+            turned = abs((turning[0] - before[0] + 180) % 360 - 180)
+            check("the Strake turned during the charge (the server's pose either side of the yaw)",
+                  turned >= 2.0 and abs(turning[1]) >= 0.02,
+                  f"heading {before[0]:.1f} to {turning[0]:.1f} deg ({turned:.1f} deg), yaw rate {turning[1]:+.4f} rad/s")
+        else:
+            check("the Strake turned during the charge (the server's pose either side of the yaw)", False,
+                  "no pose line either side of the yaw")
+
     # Plan T4's acceptance: landed within 0.5 m of the slot, in the destination's own frame. The slot is the top of
     # the pad the server's operation line names; the operator's last sample is in the Strake's shipyard cells.
     target = re.findall(r"operation core .* to=(\d+) on ship#\d+ ", server)

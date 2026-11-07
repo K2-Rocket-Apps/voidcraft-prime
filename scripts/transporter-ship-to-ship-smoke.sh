@@ -295,9 +295,14 @@ drive() {
     if [ "${strake_moves}" = "1" ] && [ "${yaw}" = "1" ]; then
         # A turn during the charge: the countdown is five seconds and the sequence about three more.
         sleep 3
+        # Her pose either side of the turn, for the judge to measure the turn by the server's own numbers.
+        echo "say TSTS-YAW before"
+        echo "voidcraftdev inspect flight ${strake}"
         echo "voidcraftdev helm ${strake} yawright"
         echo "YAW_AT=$(date +%s)" >> "${summary_file}"
         sleep 3
+        echo "say TSTS-YAW turning"
+        echo "voidcraftdev inspect flight ${strake}"
         echo "voidcraftdev helm ${strake} idle"
     else
         sleep 6
