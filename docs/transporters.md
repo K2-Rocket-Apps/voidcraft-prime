@@ -11,18 +11,18 @@ merged; each section says which phase that is. The design is the
 | T0 | #570 | ADRs, decisions, threat model, this guide | this change |
 | T1 | #571 | Pure model and math | in review |
 | T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3; ADR-0152 amendment 2); the holographic projector table (Amendment 16) | built; a degraded table's LOD floor outstanding |
-| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
-| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live smokes outstanding |
+| T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live: `scripts/transporter-same-ship-smoke.sh` (one client, the Bastion's pad 1 to pad 4) and `scripts/transporter-crash-recovery-smoke.sh` (killed at all five journal fault points) pass |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live: the real-client tour and `scripts/transporter-ship-to-ship-smoke.sh` (dedicated server, two clients, a moving Strake) pass |
 | T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5); the shader dissolve, ribbons, rings, anchor disc, looks, pooled particles, settings page, equipment animations and four more cues (Amendment 17) | built; real-client capture outstanding |
-| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; captures and budgets outstanding |
-| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the primary technique: greedy textured quads through the `transporter_hologram_physical` shader, baked ambient occlusion, model blocks, see-through and glow passes, rim, scanline and projector cone (Amendment 20) | built; captures outstanding |
+| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; real-client captures (`verification/transporter-hologram/`) and the bystander's projection (the ship-to-ship smoke) pass; GPU budgets outstanding (#616) |
+| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the primary technique: greedy textured quads through the `transporter_hologram_physical` shader, baked ambient occlusion, model blocks, see-through and glow passes, rim, scanline and projector cone (Amendment 20) | built; friendly ships captured in a real client (`verification/transporter-hologram/`); hostile contacts at BETTER and DEEP outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
-| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; beacons (with T15's world destinations) and live smoke outstanding |
-| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; the transport beacon (Amendment 23, with T15) built; live: `scripts/transporter-recall-smoke.sh` (two clients: from open space onto a flying Endeavour, refused through the Strake's shields, home once they are down) passes |
+| T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built, with life-sign markers on a contact's hologram and the inhibitor's wall ripple (Amendments 18 and 19); live smokes outstanding |
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
-| T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
+| T13 | #583 | Lumen's transporter tools (Amendment 10); `transporter_targets` and `transporter_choose`, the console's own rows and keys (Amendment 25) | built; live eval order and lumen-live beat outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
-| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and the transport beacon follow | deployment built; stations, beacon and captures outstanding |
+| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and derelicts as destinations, held realized while chosen, their landing sites read from their blocks (Amendment 22); the transport beacon, on a ship or in the world (Amendment 23) | built; captures outstanding |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -54,7 +54,8 @@ Every refusal is named on the console: nobody on the pad (`NO_PASSENGER`), two o
 something on the destination (`DESTINATION_OCCUPIED`, `DESTINATION_UNSAFE`), power cut mid-sequence
 (`POWER_INTERRUPTED`), the passenger stepping off (`ACTOR_INTERRUPTED`), the core still cooling (`COOLING_DOWN`), and
 so on. Every transport is written to a journal under `<world>/voidcraft/transporter/journal/` before it may happen; a
-crash never moves anyone again on reboot.
+crash never moves anyone again on reboot. `scripts/transporter-crash-recovery-smoke.sh` proves it on a dedicated
+server, killed at each of the journal's five fault points (`verification/transporter-crash-recovery/`).
 
 The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
 her D4 transporter room) are built with one. A ship built earlier can be fitted with
@@ -62,9 +63,17 @@ her D4 transporter room) are built with one. A ship built earlier can be fitted 
 
 ## Beaming to another ship (T4)
 
-**TO SHIP** steps through your own ship and every friendly ship with a pad within your core's reach (256 m LIGHT,
-1,024 m STANDARD, 4,096 m CAPITAL; a pattern buffer adds reach). Both ships may be moving and turning: you arrive on
-the pad you chose, in that ship's own frame, moving with her deck. Everyone standing on one of your installation's pads
+The console's **SHIPS** tab lists your own ship and then every ship your ship's sensors hold, nearest first, by
+bearing and distance as Tactical shows them: a ship your sensors have not found is not listed, whatever is out there.
+At a plain detection only a bearing sector and a range band are known, so that is what the row shows. Click a ship to
+choose her; **TO SHIP** steps through the ones you can choose. A ship you cannot choose is listed greyed with the reason
+underneath: out of reach (the farthest a lock is stable: about 180 m LIGHT, 725 m STANDARD, 2,900 m CAPITAL, a little
+more with a pattern buffer), hostile without the boarding rules, only a stale memory, or not yet surveyed for a landing.
+A friendly ship needs no transporter of her own: with no pad you land at one of her landing sites, and you can pick
+another on the hologram. A site has no emitter over it, so its lock is stable only closer in: about 124 m LIGHT, 500 m
+STANDARD and 1,990 m CAPITAL (145, 580 and 2,315 m with a pattern buffer). Further out the lock stays short of 75%, and
+the console says so under the meter: close the range, or land on a pad. Both ships may be
+moving and turning: you arrive on the pad or site you chose, in that ship's own frame, moving with her deck. Everyone standing on one of your installation's pads
 goes together, one to a pad, landing on the target's pads in turn; a group, or a target beyond half your range, needs a
 pattern buffer. A raised shield face the beam would cross blocks it: yours on the way out, theirs on the way in, or a
 third ship's in between. Tactical can open a **transport window**, one face stood down for up to 10 seconds: a real
@@ -98,9 +107,10 @@ the move. In first person the passenger sees a shimmer close in at the edges and
 | `transporter_complete` | the column settles (tick 50) |
 | `transporter_abort` | a cancel before the move |
 
-Not yet: the shader dissolve over the passenger's body, animated pads, emitters and cores, the charge, core-hum and
-sensor-scan loops, the interference and equipment-failure cues, and a settings page of their own (ADR-0152
-Amendment 5).
+Since Amendment 17 the passenger dissolves through a shader, pads, emitters and cores animate, the charge, core-hum and
+sensor-scan loops and the equipment-failure cue play. The client's Transporter settings page, in the Voidcraft menu, sets
+their intensity (Full, Reduced or Minimal), reduced flashes and motion, particle density, the first-person effect and
+colour-safe colours.
 
 ## The hologram and landing markers (T6 to T8)
 
@@ -151,6 +161,36 @@ first, then the others, then above and below her. They arrive moving with her, s
 them behind. The suits, the open space, and her own shields are checked again at the moment of transport, so someone
 who takes off their helmet while the beam charges stays aboard. The row is not shown outside space, where open space
 beside her would be a fall. Come back with your communicator's recall, or ask the console for a remote beam-up.
+
+## Beaming to a station (T15)
+
+In space, the console's **STATIONS** tab lists the stations and derelicts within your transporter's reach, with how far
+each is and whether it is **READY** (built and loaded). Click one to choose it. A station far from anyone may not be
+built yet: choosing it builds it (REALIZING), and its landing sites appear once it stands. Each site is a place to stand,
+shown with its offset from the station's centre and coloured as on a ship. Red is blocked or occupied. Amber is vacuum,
+which a station in space always is: press **ACK VACUUM** and wear a sealed suit and helmet. Choose a site, then LOCK
+and ENERGIZE. One person goes, from the chosen pad. Come back with your communicator's recall, or ask the console for
+a remote beam-up.
+
+## Transport beacons (T9 and T15)
+
+Craft a **transport beacon** (a lightning rod over copper, redstone and copper, on two iron ingots) and place it where
+someone should be beamed to or from. It needs the two cells over it free: that is where its person stands.
+
+- **On a ship** it is one of her components and one of her landing sites. It charges its own cell from her power,
+  20 W while it is below full, so wire it to a conduit.
+- **Anywhere else** it is a world beacon. It belongs to the ship its placer crews and is offered to her and her
+  friends' consoles, never to a hostile's. Placed by someone who crews no ship, it is offered to whichever ship its
+  placer crews. A world beacon runs on its cell for about ten minutes: it shows LOW CELL (amber) in its last two minutes, then
+  OFFLINE (grey), and nothing recharges it. Pick it up and the item keeps what is left of its cell; a ship's beacon is
+  where it fills again.
+
+On the Transporter console, the **BEACONS** tab lists the beacons offered to you, nearest first, with their cell and
+state. Click one to choose it as the destination, then LOCK and ENERGIZE: one person goes, from the chosen pad, to the
+cell over it. A beacon on a ship is landed on under her rules, and a world beacon under a station's (clear cells, ACK
+VACUUM and a sealed suit in space). **EXTRACT** beams up the one person standing on the beacon onto a free pad, if they
+crew this ship or the beacon's owner; nobody is asked. A stranger or a hostile standing on it is never taken. Both need
+a **pattern buffer** in the installation. A beacon that has run dry or been broken is refused as BEACON OFFLINE.
 
 ## Getting back to your ship (T9)
 

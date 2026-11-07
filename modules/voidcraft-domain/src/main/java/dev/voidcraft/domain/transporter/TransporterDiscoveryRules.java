@@ -60,6 +60,10 @@ public final class TransporterDiscoveryRules {
         GradedBlocks.register(catalog, TransporterTypes.PROJECTOR_BLOCK, TransporterTypes.PROJECTOR_GRADES,
                 TransporterTypes.PROJECTOR, TOPICS,
                 (sample, grade) -> horizontal(sample, TransporterTypes.PROJECTOR, grade));
+        // Plan section 5.9: a tripod set on any floor, turned any horizontal way.
+        GradedBlocks.register(catalog, TransporterTypes.BEACON_BLOCK, TransporterTypes.OPTIC_GRADES,
+                TransporterTypes.BEACON, TOPICS,
+                (sample, grade) -> horizontal(sample, TransporterTypes.BEACON, grade));
         GradedBlocks.register(catalog, TransporterTypes.BRIG_RECEIVER_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.BRIG_RECEIVER, TOPICS, (sample, grade) -> Optional.of(component(
                         TransporterTypes.BRIG_RECEIVER, new ComponentPlacement(sample.cell(), UP), grade)));

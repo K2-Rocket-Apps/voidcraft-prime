@@ -184,10 +184,26 @@ public final class HarnessTransporters {
      */
     public static TransportOperations of(ComponentRegistry registry, PowerAllocationSystem allocation,
             ShipStatePort state, ShipBlockPort blocks) {
+        return of(registry, allocation, state, blocks, Optional.empty());
+    }
+
+    /**
+     * As {@link #of(ComponentRegistry, PowerAllocationSystem, ShipStatePort, ShipBlockPort)}, with the rig's live
+     * ships, as production's operations have them, so another ship may be chosen as a destination (Amendment 24).
+     *
+     * @param registry the rig's components
+     * @param allocation its power allocation
+     * @param state its ships' frames
+     * @param blocks its ships' blocks
+     * @param directory its live ships, empty for a rig that never targets another ship
+     * @return the operations
+     */
+    public static TransportOperations of(ComponentRegistry registry, PowerAllocationSystem allocation,
+            ShipStatePort state, ShipBlockPort blocks, Optional<dev.voidcraft.domain.ship.ShipDirectory> directory) {
         Set<TransportOperationId> durable = new HashSet<>();
         return new TransportOperations(
                 new TransporterSystem(registry, TransporterSystem.PowerPort.ofAllocation(allocation)),
-                new TransportOperations.Ports(state, blocks, new TransportPassengerPort() {
+                new TransportOperations.Ports(state, blocks, directory, new TransportPassengerPort() {
                     @Override
                     public List<Passenger> standingOn(ShipHandle ship, BlockCell pad) {
                         return List.of();
@@ -216,6 +232,6 @@ public final class HarnessTransporters {
                     public long serverEpoch() {
                         return 1;
                     }
-                }));
+                }, Optional.empty(), dev.voidcraft.domain.transporter.TransportAffiliation.EVERYONE));
     }
 }

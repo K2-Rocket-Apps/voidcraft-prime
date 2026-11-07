@@ -45,6 +45,9 @@ def _hot(colour, amount=0.45):
 
 computer.hot = _hot
 
+# The transport beacon's looks (plan section 5.9) and the block-state property that names them.
+BEACON_LOOKS = {"offline": OFFLINE, "transmitting": (64, 236, 120), "low": (255, 176, 46), "damaged": (255, 77, 94)}
+
 # (block, design, quad budget, facings): facings None is a block with no facing property.
 BLOCKS = (
     ("transporter_core", design.transporter_core, design.CORE_BUDGET, HORIZONTAL),
@@ -60,7 +63,16 @@ BLOCKS = (
     ("transporter_inhibitor_capital", design.transporter_inhibitor_capital, design.INHIBITOR_BUDGET, HORIZONTAL),
     ("holo_projector", design.holo_projector, design.PROJECTOR_BUDGET, HORIZONTAL),
     ("holo_projector_capital", design.holo_projector_capital, design.PROJECTOR_BUDGET, HORIZONTAL),
+    ("transport_beacon", design.transport_beacon, design.BEACON_BUDGET, HORIZONTAL),
 )
+
+# The blocks whose looks are not the transporter's condition: (property, looks, the inventory's look).
+OWN_LOOKS = {"transport_beacon": ("signal", BEACON_LOOKS, "transmitting")}
+
+
+def looks_of(name):
+    """@return the block's state property, its looks and the look its item shows."""
+    return OWN_LOOKS.get(name, ("condition", LOOKS, "active"))
 
 
 def suffix(look):
@@ -68,18 +80,20 @@ def suffix(look):
 
 
 def manifest(name, budget, facings):
+    prop, looks, item = looks_of(name)
     data = {"namespace": "voidcraft", "name": name, "model": f"{name}.bbmodel", "textures": [f"{name}.png"],
             "resolution": computer.RESOLUTION, "quad_budget": budget,
             "variants": {look: {"model": f"{name}_{look}.bbmodel", "textures": [f"{name}_{look}.png"]}
-                         for look in LOOKS if look != DEFAULT_LOOK}}
+                         for look in looks if look != DEFAULT_LOOK}}
     if facings:
         data["facings"] = {facing: ALL_FACINGS[facing] for facing in facings}
-        data["blockstates"] = {f"condition={look},facing={facing}": "default" if look == DEFAULT_LOOK else look
-                               for look in LOOKS for facing in facings}
+        data["blockstates"] = {f"facing={facing},{prop}={look}" if prop > "facing"
+                               else f"{prop}={look},facing={facing}": "default" if look == DEFAULT_LOOK else look
+                               for look in looks for facing in facings}
     else:
-        data["blockstates"] = {f"condition={look}": "default" if look == DEFAULT_LOOK else look for look in LOOKS}
+        data["blockstates"] = {f"{prop}={look}": "default" if look == DEFAULT_LOOK else look for look in looks}
     # The inventory shows the block lit, as a player picks it out of the creative tab.
-    data["item_variant"] = "active"
+    data["item_variant"] = item
     return data
 
 
@@ -93,7 +107,7 @@ def write_asset(root, name, parts, budget, facings, textures=True):
     placed, swatches, used = computer.pack(parts, elements)
     folder = os.path.join(root, name)
     os.makedirs(folder, exist_ok=True)
-    for look, glow in LOOKS.items():
+    for look, glow in looks_of(name)[1].items():
         texture_name = f"{name}{suffix(look)}.png"
         if textures:
             computer.texture(name, parts, elements, placed, swatches, glow).save(

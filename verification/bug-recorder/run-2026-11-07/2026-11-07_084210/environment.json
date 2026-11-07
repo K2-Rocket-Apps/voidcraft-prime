@@ -1,0 +1,14 @@
+{
+  "minecraft": "1.20.1",
+  "voidcraft": "0.1.0",
+  "loader": "0.17.2",
+  "mods": "62",
+  "development": "true",
+  "java": "17.0.20.1",
+  "os": "Linux 6.18.44-fc-v310",
+  "server": "remote",
+  "render_distance": "12",
+  "window": "1280x720",
+  "player_start": "minecraft:overworld 66.501 -56.972 -240.915 -0.01 37.39",
+  "system_properties": "voidcraft.devCommands\u003d voidcraft.bridgeDiagnostics\u003d"
+}

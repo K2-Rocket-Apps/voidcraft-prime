@@ -563,6 +563,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, false);
         BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
             StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
@@ -877,6 +878,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
         }
+        // Opened again before the closed screen's seat was left: keep that seat.
+        leavesPending.remove(ActorKeys.fromUuid(player.getUUID()));
         if (!seatOperator(serverPlayer).isSeated()) {
             return false;
         }
@@ -1186,6 +1189,35 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public void onMenuClosed(Player player) {
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        if (BridgeStationBridge.gateway().isPresent() && level instanceof ServerLevel serverLevel
+                && !serverLevel.getServer().isStopped()) {
+            // A press and the close that follows it can arrive between the same two ticks, and the pipeline decides
+            // the press at the next tick's start: leaving now would close the session first and drop the press as
+            // LIFECYCLE_INVALIDATED (a lone operator's ENERGIZE SELF, then Esc). So the seat is left on this
+            // console's next tick, after that drain; opening the console again before then keeps the seat.
+            leavesPending.put(actor, serverLevel.getGameTime());
+            return;
+        }
+        leave(actor);
+    }
+
+    /** The seats whose screens closed, by the level time they closed at, left on this console's next tick. */
+    private final java.util.Map<ActorKey, Long> leavesPending = new java.util.HashMap<>();
+
+    private void leavePendingSeats(ServerLevel serverLevel, boolean all) {
+        if (leavesPending.isEmpty()) {
+            return;
+        }
+        long now = serverLevel.getGameTime();
+        for (ActorKey actor : java.util.List.copyOf(leavesPending.keySet())) {
+            if (all || now > leavesPending.get(actor)) {
+                leavesPending.remove(actor);
+                leave(actor);
+            }
+        }
+    }
+
+    private void leave(ActorKey actor) {
         host.sessionOf(actor).ifPresent(session -> {
             selection.forget(session);
             scienceSelection.forget(session);
@@ -1258,6 +1290,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     private Optional<CommandAcknowledgement> handleButton(
+            Player player, int buttonId, StationRole page, int tractorSlotOffset) {
+        // ADR-0159: the Bug Recorder sees the press reach this console, and every submit it makes is attributed
+        // to it. The tap only observes; with nobody recording it is one read.
+        boolean traced = player instanceof ServerPlayer server
+                && dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.pressed(server, this, buttonId, page);
+        try {
+            return handleButtonUntraced(player, buttonId, page, tractorSlotOffset);
+        } finally {
+            if (traced) {
+                dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.released();
+            }
+        }
+    }
+
+    private Optional<CommandAcknowledgement> handleButtonUntraced(
             Player player, int buttonId, StationRole page, int tractorSlotOffset) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return Optional.empty();
@@ -2379,12 +2426,25 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
+     * A seat whose screen closed is left now when the console is unloaded before its next tick (its chunk unloading,
+     * the server stopping), so no lease or session outlives the console that held it.
+     */
+    @Override
+    public void setRemoved() {
+        if (!leavesPending.isEmpty() && level instanceof ServerLevel serverLevel) {
+            leavePendingSeats(serverLevel, true);
+        }
+        super.setRemoved();
+    }
+
+    /**
      * Unbinds this console's station when the block is broken.
      */
     public void onBlockBroken() {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, true);
         BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
                 gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
     }
