@@ -335,12 +335,17 @@ public final class TransporterMpWitness {
                 }
             }
         }
-        LOGGER.info("TSTS-SAMPLE player={} tick={} aboard={} at={} endeavour={} strake={} effects={} other={}",
-                name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
+        // Where this client stands in the Strake's own frame (her shipyard cells), so the judge can measure a landing
+        // against her pad's cell however she has moved or turned.
+        String strakeLocal = VsClientShipTransforms.renderShipToWorld(client.level, strakeId)
+                .map(matrix -> new org.joml.Matrix4d(matrix).invert().transformPosition(new Vector3d(at.x, at.y, at.z)))
+                .map(TransporterMpWitness::format).orElse("none");
+        LOGGER.info("TSTS-SAMPLE player={} tick={} aboard={} at={} endeavour={} strake={} effects={} other={}"
+                + " strakeLocal={}", name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
                 format(new Vector3d(at.x, at.y, at.z)),
                 worldOf(client, endeavourId).map(TransporterMpWitness::format).orElse("none"),
                 worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"), TransportEffects.active(),
-                other);
+                other, strakeLocal);
     }
 
     private static String format(Vector3d v) {

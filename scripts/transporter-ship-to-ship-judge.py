@@ -24,7 +24,7 @@ def read(path):
 def samples(log, player):
     pattern = re.compile(
         r"TSTS-SAMPLE player=" + re.escape(player) + r" tick=(\d+) aboard=(\S+) at=(\S+) endeavour=(\S+)"
-        r" strake=(\S+) effects=(\d+) other=(\S+)$", re.M)
+        r" strake=(\S+) effects=(\d+) other=(\S+)(?: strakeLocal=(\S+))?$", re.M)
     out = []
     for match in pattern.finditer(log):
         out.append({
@@ -35,6 +35,7 @@ def samples(log, player):
             "strake": match.group(5),
             "effects": int(match.group(6)),
             "other": match.group(7),
+            "strakeLocal": match.group(8) or "none",
         })
     return out
 
@@ -116,13 +117,37 @@ def main():
         travelled = math.dist(positions[0], positions[-1]) if len(positions) >= 2 else 0.0
         check("the Strake was moving while the beam landed on her", travelled > 3.0,
               f"{travelled:.1f} m over the sampled window")
+        speed = None
         if positions and path:
             arrival = next((i for i, s in enumerate(a) if s["aboard"] == strake_id), None)
             if arrival is not None and 0 < arrival < len(a):
-                before = point(a[arrival - 1]["strake"])
-                after = point(a[min(len(a) - 1, arrival + 1)]["strake"])
+                lo, hi = a[arrival - 1], a[min(len(a) - 1, arrival + 1)]
+                before, after = point(lo["strake"]), point(hi["strake"])
                 step = math.dist(before, after) if before and after else 0.0
-                print(f"info the Strake moved {step:.2f} m across the operator's arrival samples")
+                ticks = max(1, hi["tick"] - lo["tick"])
+                speed = step / ticks * 20.0
+                print(f"info the Strake moved {step:.2f} m in {ticks} client ticks across the operator's arrival"
+                      f" ({speed:.1f} m/s by the client's clock)")
+        wanted = re.search(r"^MIN_SPEED=([\d.]+)$", summary, re.M)
+        if wanted:
+            check(f"the Strake was making at least {wanted.group(1)} m/s as the operator arrived",
+                  speed is not None and speed >= float(wanted.group(1)),
+                  f"{speed:.1f} m/s" if speed is not None else "no arrival")
+
+    # Plan T4's acceptance: landed within 0.5 m of the slot, in the destination's own frame. The slot is the top of
+    # the pad the server's operation line names; the operator's last sample is in the Strake's shipyard cells.
+    target = re.findall(r"operation core .* to=(\d+) on ship#\d+ ", server)
+    pad = re.search(r"pad " + (target[0] if target else "-") + r" at cell\((-?\d+), (-?\d+), (-?\d+)\)", server)
+    landed = point(a[-1]["strakeLocal"]) if a else None
+    if pad and landed:
+        slot = (int(pad.group(1)) + 0.5, int(pad.group(2)) + 1.0, int(pad.group(3)) + 0.5)
+        across = math.hypot(landed[0] - slot[0], landed[2] - slot[2])
+        check("the operator landed within 0.5 m of the Strake's pad, in her own frame",
+              across <= 0.5 and abs(landed[1] - slot[1]) <= 0.6,
+              f"{across:.2f} m across, {landed[1] - slot[1]:+.2f} m up, from pad {target[0]}")
+    else:
+        check("the operator landed within 0.5 m of the Strake's pad, in her own frame", False,
+              f"pad {'found' if pad else 'not found'}, last sample {'has' if landed else 'has no'} Strake frame")
 
     # The bystander's own client: it drew the transport and hid the operator's body during the dissolve, then drew
     # the operator again on the Strake.

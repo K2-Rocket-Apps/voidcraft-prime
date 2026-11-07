@@ -16,7 +16,11 @@
 # Usage: scripts/transporter-ship-to-ship-smoke.sh
 #   TSTS_TAG               a name for this run's reports (default "run")
 #   TSTS_DISPLAY_A / _B    X displays (default :87 and :86)
-#   TSTS_STRAKE_MOVES=0    leave the Strake at rest (default: flown 60 m on her autopilot during the beam)
+#   TSTS_STRAKE_MOVES=0    leave the Strake at rest (default: flown on her autopilot during the beam)
+#   TSTS_THROTTLE          her throttle while she flies (default 25)
+#   TSTS_GOTO_X            how far along world x her autopilot waypoint lies (default 60 m)
+#   TSTS_YAW=1             3 s into the countdown, yaw her to starboard for 3 s, then let her coast (plan T4)
+#   TSTS_MIN_SPEED         the judge also requires at least this speed, in m/s, as the operator arrives
 # Reports go to build/reports/runtime/transporter-ship-to-ship-<tag>/, frames to its screenshots/ directory.
 # Run nothing else under Gradle meanwhile: the witness is compiled into the shared build outputs.
 # Exit: 0 only when the judge passes every assertion.
@@ -33,6 +37,10 @@ world="voidcraft-transporter-ship-to-ship"
 display_a="${TSTS_DISPLAY_A:-:87}"
 display_b="${TSTS_DISPLAY_B:-:86}"
 strake_moves="${TSTS_STRAKE_MOVES:-1}"
+throttle="${TSTS_THROTTLE:-25}"
+goto_x="${TSTS_GOTO_X:-60}"
+yaw="${TSTS_YAW:-0}"
+min_speed="${TSTS_MIN_SPEED:-}"
 witness_src="verification/transporter-ship-to-ship/TransporterMpWitness.java.txt"
 witness_dst="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/transporter/TransporterMpWitness.java"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
@@ -53,6 +61,8 @@ client_log_a="${report_dir}/client-a.log"
 client_log_b="${report_dir}/client-b.log"
 : > "${summary_file}"; : > "${server_log}"; : > "${client_log_a}"; : > "${client_log_b}"
 echo "STRAKE_MOVES=${strake_moves}" >> "${summary_file}"
+printf 'THROTTLE=%s\nGOTO_X=%s\nYAW=%s\n' "${throttle}" "${goto_x}" "${yaw}" >> "${summary_file}"
+[ -n "${min_speed}" ] && echo "MIN_SPEED=${min_speed}" >> "${summary_file}"
 cp "${client_bootstrap}" "${report_dir}/VoidcraftClientBootstrap.java.before"
 
 # The wrapper's process group holds only the wrapper: Gradle runs the game in a session of its own. So each client is
@@ -252,6 +262,8 @@ drive() {
         ask a view locked
     done
     echo "voidcraftdev inspect transporter ${endeavour}"
+    # Her pads' cells, for the judge's landing check in her own frame.
+    echo "voidcraftdev inspect transporter ${strake}"
     sleep 2
 
     # Plan 6.11 item 2: a bystander 2 m from the console sees its projection while the operator works it.
@@ -271,16 +283,25 @@ drive() {
             "${client_log_a}" | tail -1 | sed 's/.*strakeAt=//')"
         IFS=, read -r x y z <<< "${at}"
         if [ -n "${x}" ]; then
-            echo "voidcraftdev helm ${strake} throttle 25"
-            echo "voidcraftdev helm ${strake} autopilot goto $(python3 -c "print(round(${x} + 60))") $(python3 -c "print(round(${y}))") $(python3 -c "print(round(${z}))")"
-            echo "STRAKE_GOTO=${x},${y},${z}+60x" >> "${summary_file}"
+            echo "voidcraftdev helm ${strake} throttle ${throttle}"
+            echo "voidcraftdev helm ${strake} autopilot goto $(python3 -c "print(round(${x} + ${goto_x}))") $(python3 -c "print(round(${y}))") $(python3 -c "print(round(${z}))")"
+            echo "STRAKE_GOTO=${x},${y},${z}+${goto_x}x" >> "${summary_file}"
         fi
     fi
     ask b sample 400 "${name_a}"
     ask a sample 400 "${name_b}"
     # Open both shield faces and press ENERGIZE SELF in one go, as a player does (the windows last 10 s).
     ask a go
-    sleep 6
+    if [ "${strake_moves}" = "1" ] && [ "${yaw}" = "1" ]; then
+        # A turn during the charge: the countdown is five seconds and the sequence about three more.
+        sleep 3
+        echo "voidcraftdev helm ${strake} yawright"
+        echo "YAW_AT=$(date +%s)" >> "${summary_file}"
+        sleep 3
+        echo "voidcraftdev helm ${strake} idle"
+    else
+        sleep 6
+    fi
     ask b shot beam-1
     sleep 2
     ask b shot beam-2
