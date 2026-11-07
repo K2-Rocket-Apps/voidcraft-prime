@@ -1,0 +1,674 @@
+package dev.voidcraft.adapter.fabric.client.transporter;
+
+import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.transporter.TransportStage;
+import dev.voidcraft.model.transporter.TransporterConsoleView;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBdc;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the transporter's ship-to-ship transport from a real client (ADR-0152 Amendments 4,
+ * 17 and 24). It must never be committed into the mod source tree; it lives in {@code verification/transporter-tour/}
+ * as a {@code .java.txt} and {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>Everything it does is something a player types or clicks: it creates a world, types {@code /voidcraftdev space
+ * go}, spawns an Endeavour and then a Strake off her bow, stands at the Endeavour's Transporter Operations console and
+ * right-clicks it, waits for the Strake to appear on the SHIPS tab (her sensors must find her first), clicks that row,
+ * presses LOCK, then ENERGIZE SELF and walks onto the pad, as a lone crew member does. Each step is photographed from
+ * Minecraft's own framebuffer and logged as a {@code TRANSPORTERTOUR} line, which {@code capture.sh} judges.
+ */
+public final class TransporterHologramTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/transporter-hologram");
+    private static final String TAG = "HOLOTOUR";
+
+    // EndeavourHull's blueprint reaches x -10..10 and z -16..26 from the plate centre; the shipyard box is wider.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    // EndeavourHull.TRANSPORTER_PAD (4, 1, 6) and TRANSPORTER_CONSOLE (4, 2, 7), facing south to her operator's cell.
+    private static final double[] PAD_FEET = {4.5, 2.0, 6.5};
+    private static final int[] CONSOLE = {4, 2, 7};
+    private static final double[] OPERATOR_FEET = {4.5, 2.0, 8.5};
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static long strakeId = -1;
+    /** Frame times since the last window was logged, milliseconds, from the world render's end. */
+    private static final List<Double> frames = new ArrayList<>();
+    private static long lastFrame;
+    private static Optional<double[]> sourcePad = Optional.empty();
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean listening;
+    private static volatile int spawned;
+    private static int awaited;
+    private static final Set<Long> before = new HashSet<>();
+    private static BooleanSupplier until;
+    private static int untilTicks;
+    private static String untilLabel;
+
+    private TransporterHologramTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(TransporterHologramTour::tick);
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(context -> {
+            long now = System.nanoTime();
+            if (lastFrame != 0L && frames.size() < 100_000) {
+                frames.add((now - lastFrame) / 1.0e6);
+            }
+            lastFrame = now;
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening && !overlay) {
+                for (String line : message.getString().split("\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    if (line.contains("[SPAWN] ") && line.contains(" spawned as ship#")) {
+                        spawned++;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, SPACE, START, AWAIT, FIND, STRAKE, AWAIT_STRAKE, FIND_STRAKE, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (until != null) {
+            if (until.getAsBoolean()) {
+                LOGGER.info("{} reached {}", TAG, untilLabel);
+                until = null;
+            } else if (--untilTicks <= 0) {
+                LOGGER.info("{} not reached {}", TAG, untilLabel);
+                until = null;
+            } else {
+                return;
+            }
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case SPACE -> {
+                LOGGER.info("{} command /voidcraftdev space go", TAG);
+                listening = true;
+                command(client, "voidcraftdev space go");
+                phase = Phase.START;
+                waitTicks = 100;
+            }
+            case START -> {
+                LOGGER.info("{} in {} at {}", TAG, client.level.dimension().location(), client.player.position());
+                command(client, "voidcraftdev ship spawn endeavour");
+                phase = Phase.AWAIT;
+                awaited = 0;
+            }
+            case AWAIT -> {
+                if (spawned >= 1) {
+                    phase = Phase.FIND;
+                    waitTicks = 60;
+                } else if (++awaited > 3_000) {
+                    LOGGER.error("{} FAILED the Endeavour was never spawned", TAG);
+                    phase = Phase.DONE;
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND -> find(client);
+            case STRAKE -> spawnStrake(client);
+            case AWAIT_STRAKE -> {
+                if (spawned >= 2) {
+                    phase = Phase.FIND_STRAKE;
+                    waitTicks = 100;
+                } else if (++awaited > 3_000) {
+                    LOGGER.error("{} FAILED the Bastion was never spawned", TAG);
+                    phase = Phase.DONE;
+                } else {
+                    waitTicks = 2;
+                }
+            }
+            case FIND_STRAKE -> findStrake(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1920, 1080);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("transporter-hologram",
+                new LevelSettings("transporter-hologram", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(152L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        phase = Phase.SPACE;
+        waitTicks = 60;
+    }
+
+    private static List<Ship> near(Minecraft client) {
+        Vec3 at = client.player.position();
+        List<Ship> found = new ArrayList<>();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 96, at.z - 300, at.x + 300, at.y + 96, at.z + 300))) {
+            found.add(ship);
+        }
+        return found;
+    }
+
+    private static void find(Minecraft client) {
+        for (Ship ship : near(client)) {
+            AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = ship.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                for (Ship each : near(client)) {
+                    before.add(each.getId());
+                }
+                phase = Phase.STRAKE;
+                waitTicks = 40;
+                return;
+            }
+        }
+        if (++findAttempts > 120) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void spawnStrake(Minecraft client) {
+        // Off her bow, in front of her search arrays: the survey sets the Bastion's near edge 24 blocks past this point.
+        Optional<Vector3d> at = shipWorld(client, 0, 4, 40);
+        if (at.isEmpty()) {
+            LOGGER.error("{} FAILED no transform for the Endeavour", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        String line = String.format(Locale.ROOT, "voidcraftdev ship spawn bastion %d %d %d", Math.round(at.get().x),
+                Math.round(at.get().y), Math.round(at.get().z));
+        LOGGER.info("{} command /{}", TAG, line);
+        command(client, line);
+        awaited = 0;
+        phase = Phase.AWAIT_STRAKE;
+    }
+
+    private static void findStrake(Minecraft client) {
+        for (Ship ship : near(client)) {
+            if (!before.contains(ship.getId()) && ship.getId() != endeavourId) {
+                strakeId = ship.getId();
+                LOGGER.info("{} found Bastion ship {}", TAG, strakeId);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 400;
+                return;
+            }
+        }
+        if (++findAttempts > 240) {
+            LOGGER.error("{} FAILED the Bastion never reached the client", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        // Plan section 6.11 at 1920x1080 and GUI scale 3: the Endeavour in Physical mode from four angles, Technical
+        // with her six shield regions and one collapsed, the Bastion chosen with a shield-path line, and Cutaway at
+        // each of her decks. Every view is driven by the console's own keys, as a player presses them.
+        add("10-console", 40, () -> {
+            frameWindow("before-console");
+            stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
+        });
+        add("10-console", 30, () -> use(client, CONSOLE, Direction.SOUTH));
+        add("10-console", 2, () -> LOGGER.info("{} console opened {}", TAG, client.screen == null ? "NOTHING"
+                : client.screen.getClass().getSimpleName()));
+        // Her own ship first: Physical (key 1), framed (R), from four angles.
+        view(client, "physical-bow-port", GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_R);
+        view(client, "physical-stern-starboard", repeat(GLFW.GLFW_KEY_LEFT, 26));
+        view(client, "physical-top", concat(new int[] {GLFW.GLFW_KEY_R}, repeat(GLFW.GLFW_KEY_UP, 10)));
+        view(client, "physical-below", concat(new int[] {GLFW.GLFW_KEY_R}, repeat(GLFW.GLFW_KEY_DOWN, 16)));
+        // Technical (key 2) with all six regions, then her forward face collapsed by a hit off her bow.
+        view(client, "technical-six-regions", GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_R);
+        add("13-collapse", 60, () -> {
+            Optional<Vector3d> bow = shipWorld(client, 0, 4, 34);
+            bow.ifPresent(at -> command(client, String.format(Locale.ROOT, "voidcraftdev shield hit here %.1f %.1f %.1f"
+                    + " 100000", at.x, at.y, at.z)));
+        });
+        view(client, "technical-forward-collapsed");
+        // The Bastion, chosen as her sensors offer her: her hologram arrives, with the shield-path line between them.
+        waitUntil("the Bastion on the SHIPS tab", 1_200, () -> friendlyRow().isPresent());
+        add("14-choose-bastion", 40, () -> friendlyRow().ifPresent(
+                row -> press(client, TransporterConsoles.BUTTON_SHIP_BASE + row)));
+        view(client, "technical-bastion-path", GLFW.GLFW_KEY_R);
+        view(client, "physical-bastion", GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_R);
+        // Cutaway (key 3) at each of her decks, lowest first.
+        add("15-cutaway", 50, () -> keys(client, concat(new int[] {GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_R},
+                repeat(GLFW.GLFW_KEY_PAGE_DOWN, 12))));
+        add("15-cutaway", 2, () -> LOGGER.info("{} decks {}", TAG, decks(client)));
+        for (int deck = 0; deck < 8; deck++) {
+            int shown = deck;
+            // A step's delay is the wait after it: press, wait for the screen to redraw, then take the frame.
+            if (shown > 0) {
+                add("15-deck-" + shown, 40, () -> keys(client, new int[] {GLFW.GLFW_KEY_PAGE_UP}));
+            }
+            add("15-deck-" + shown, 2, () -> {
+                if (shown < decks(client)) {
+                    frameWindow("cutaway-deck-" + (shown + 1));
+                    grab(client, "15-cutaway-deck-" + (shown + 1));
+                }
+            });
+        }
+    }
+
+    /** One view: the keys pressed, the camera settled, then its frame time window and its frame. */
+    private static void view(Minecraft client, String name, int... pressed) {
+        add("view " + name, 50, () -> {
+            frameWindow("before-" + name);
+            keys(client, pressed);
+        });
+        add("view " + name, 2, () -> {
+            frameWindow(name);
+            logView(name);
+            grab(client, name);
+        });
+    }
+
+    private static void keys(Minecraft client, int[] pressed) {
+        if (client.screen == null) {
+            LOGGER.info("{} no screen for keys", TAG);
+            return;
+        }
+        for (int key : pressed) {
+            client.screen.keyPressed(key, 0, 0);
+        }
+    }
+
+    private static int[] repeat(int key, int times) {
+        int[] out = new int[times];
+        java.util.Arrays.fill(out, key);
+        return out;
+    }
+
+    private static int[] concat(int[] a, int[] b) {
+        int[] out = java.util.Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, out, a.length, b.length);
+        return out;
+    }
+
+    /** The decks the console's hologram reports for the ship it draws, read where the screen keeps it. */
+    private static int decks(Minecraft client) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            return (int) hologram.getClass().getMethod("decks").invoke(hologram);
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} decks unreadable {}", TAG, broken.toString());
+            return 0;
+        }
+    }
+
+    private static void waitUntil(String label, int ticks, BooleanSupplier condition) {
+        add("wait " + label, 1, () -> {
+            until = condition;
+            untilTicks = ticks;
+            untilLabel = label;
+        });
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ what the console shows
+
+    private static Optional<Integer> friendlyRow() {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty()) {
+            return Optional.empty();
+        }
+        List<TransporterConsoleView.ShipRow> rows = view.get().ships();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).relation() == TransporterConsoleView.Relation.FRIENDLY
+                    && rows.get(i).unavailable().isEmpty()) {
+                return Optional.of(i);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<TransportStage> stage() {
+        return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    /** Logs the frame times since the last window as percentiles, then starts the next window. */
+    private static void frameWindow(String label) {
+        List<Double> sorted = new ArrayList<>(frames);
+        frames.clear();
+        if (sorted.isEmpty()) {
+            LOGGER.info("{} frames {} n=0", TAG, label);
+            return;
+        }
+        sorted.sort(Double::compare);
+        java.util.function.DoubleUnaryOperator at = share -> sorted.get(
+                Math.min(sorted.size() - 1, (int) Math.floor(share * (sorted.size() - 1))));
+        LOGGER.info("{} frames {} n={} p50={} p95={} p99={} max={} ms", TAG, label, sorted.size(),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.50)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.95)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.99)),
+                String.format(Locale.ROOT, "%.1f", sorted.get(sorted.size() - 1)));
+    }
+
+    /** The console hologram's camera zoom this frame, read where the screen keeps it. */
+    private static void logZoom(Minecraft client, int sample) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            double zoom = (double) hologram.getClass().getMethod("zoom").invoke(hologram);
+            LOGGER.info("{} arrival {} zoom {}", TAG, sample, String.format(Locale.ROOT, "%.3f", zoom));
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} arrival {} unreadable {}", TAG, sample, broken.toString());
+        }
+    }
+
+    /** Clicks the first contact the console's hologram drew on its ring, where the screen itself put it. */
+    private static void clickRing(Minecraft client) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            java.lang.reflect.Field schematic = hologram.getClass().getDeclaredField("view");
+            schematic.setAccessible(true);
+            Object view = schematic.get(hologram);
+            java.lang.reflect.Field points = view.getClass().getDeclaredField("contactPoints");
+            points.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<double[]> drawn = new ArrayList<>((List<double[]>) points.get(view));
+            LOGGER.info("{} ring contacts drawn {}", TAG, drawn.size());
+            if (drawn.isEmpty()) {
+                return;
+            }
+            double[] at = drawn.get(0);
+            boolean taken = ((net.minecraft.client.gui.screens.Screen) screen).mouseClicked(at[0], at[1], 0);
+            LOGGER.info("{} ring click at ({}, {}) taken={}", TAG, Math.round(at[0]), Math.round(at[1]), taken);
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} ring click failed {}", TAG, broken.toString());
+        }
+    }
+
+    private static boolean onStrake(Minecraft client) {
+        return aboard(client).filter(id -> id == strakeId).isPresent();
+    }
+
+    private static boolean pathShut() {
+        return TransporterClient.view().map(TransporterConsoleView::path)
+                .filter(path -> path.exit() >= 0 && !path.exitOpen() || path.entry() >= 0 && !path.entryOpen())
+                .isPresent();
+    }
+
+    private static void logPath() {
+        TransporterClient.view().map(TransporterConsoleView::path).ifPresent(path -> LOGGER.info(
+                "{} path exit={} open={} entry={} open={}", TAG, path.exit(), path.exitOpen(), path.entry(),
+                path.entryOpen()));
+    }
+
+    private static boolean shieldBlocked() {
+        return TransporterClient.view().flatMap(TransporterConsoleView::lastFault).map(Enum::name)
+                .filter(name -> name.startsWith("SHIELD_BLOCKED")).isPresent();
+    }
+
+    /** The source pad's standing place, in the Endeavour's coordinates from her origin, as the console lists it. */
+    private static Optional<double[]> sourcePadFeet() {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty() || view.get().source() < 0 || view.get().source() >= view.get().pads().size()) {
+            LOGGER.info("{} no source pad in the view", TAG);
+            return Optional.empty();
+        }
+        TransporterConsoleView.Pad pad = view.get().pads().get(view.get().source());
+        double[] feet = {pad.x() - originX + 0.5, pad.y() - originY + 1.0, pad.z() - originZ + 0.5};
+        LOGGER.info("{} source pad {} of {} at ({}, {}, {}) from her origin", TAG, view.get().source() + 1,
+                view.get().pads().size(), feet[0], feet[1], feet[2]);
+        return Optional.of(feet);
+    }
+
+    /** The index in the view of the green landing marker nearest the Endeavour's pad, by the client's transforms. */
+    private static Optional<Integer> nearestGreenMarker(Minecraft client) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        Optional<Matrix4dc> strake = VsClientShipTransforms.renderShipToWorld(client.level, strakeId);
+        Optional<Vector3d> pad = shipWorld(client, PAD_FEET[0], PAD_FEET[1], PAD_FEET[2]);
+        if (view.isEmpty() || strake.isEmpty() || pad.isEmpty()) {
+            return Optional.empty();
+        }
+        List<TransporterConsoleView.Marker> markers = view.get().markers();
+        int best = -1;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < markers.size(); i++) {
+            TransporterConsoleView.Marker marker = markers.get(i);
+            LOGGER.info("{} marker {} {} reasons {}", TAG, i, marker.colour(), marker.reasons());
+            if (!"GREEN".equals(marker.colour().name())) {
+                continue;
+            }
+            Vector3d at = strake.get().transformPosition(new Vector3d(marker.x(), marker.y(), marker.z()));
+            double distance = at.distance(pad.get());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        LOGGER.info("{} markers {} nearest green {} at {} m", TAG, markers.size(), best,
+                Math.round(bestDistance));
+        return best < 0 ? Optional.empty() : Optional.of(best);
+    }
+
+    private static void logView(String when) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty()) {
+            LOGGER.info("{} view {} none", TAG, when);
+            return;
+        }
+        TransporterConsoleView seen = view.get();
+        dev.voidcraft.client.transporter.TransporterWorkflow.Guide guide =
+                dev.voidcraft.client.transporter.TransporterWorkflow.of(seen);
+        LOGGER.info("{} guide {} step={} hint={}", TAG, when, guide.step().map(Enum::name).orElse("none"),
+                guide.hint().substring(guide.hint().lastIndexOf('.') + 1));
+        LOGGER.info("{} view {} stage={} target={} pad={}/{} distance={} lock={} fault={} countdown={} source={}"
+                + " transports={} ships={}", TAG, when, seen.stage().map(Enum::name).orElse("idle"), seen.target(),
+                seen.targetPad() + 1, seen.targetPads(), seen.distanceMetres(), seen.lockPermille(),
+                seen.lastFault().map(Enum::name).orElse("none"), seen.selfCountdownTicks(), seen.source(),
+                seen.transports(), seen.ships());
+    }
+
+    /** The ship whose world box holds the player's feet, by its Valkyrien Skies id. */
+    private static Optional<Long> aboard(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : near(client)) {
+            AABBdc box = ship.getWorldAABB();
+            if (box != null && box.containsPoint(at.x, at.y - 0.5, at.z)) {
+                return Optional.of(ship.getId());
+            }
+        }
+        return Optional.empty();
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        double dx = to.get().x - from.get().x;
+        double dy = to.get().y - (from.get().y + 1.62);
+        double dz = to.get().z - from.get().z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", from.get().x, from.get().y,
+                from.get().z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, pos, result);
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("{} press {} on {}", TAG, id, client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+        audit(client, name);
+    }
+
+    /**
+     * The console's own record of the text it drew last frame (AuditedScreen): lines drawn over each other, and
+     * lines cut short, with what they would have said.
+     */
+    private static void audit(Minecraft client, String name) {
+        if (!(client.screen instanceof dev.voidcraft.adapter.fabric.client.menu.AuditedScreen audited)) {
+            return;
+        }
+        List<dev.voidcraft.adapter.fabric.client.menu.UiText.Run> runs = audited.drawnText();
+        List<String> overlaps = new ArrayList<>();
+        for (int i = 0; i < runs.size(); i++) {
+            var a = runs.get(i);
+            for (int j = i + 1; j < runs.size(); j++) {
+                var b = runs.get(j);
+                if (a.x() < b.x() + b.width() && b.x() < a.x() + a.width() && a.y() < b.y() + b.height()
+                        && b.y() < a.y() + a.height()) {
+                    overlaps.add("'" + a.text() + "' x '" + b.text() + "'");
+                }
+            }
+        }
+        List<String> cut = runs.stream().filter(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::cut)
+                .map(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::full).toList();
+        String waiting = net.minecraft.client.resources.language.I18n.get(
+                "screen.voidcraft.transporter.hologram_waiting");
+        boolean waited = runs.stream().anyMatch(run -> run.full().equals(waiting));
+        LOGGER.info("{} audit {} lines={} overlaps={} cut={} waiting={}", TAG, name, runs.size(), overlaps.size(),
+                cut.size(), waited);
+        overlaps.forEach(pair -> LOGGER.info("{} audit {} overlap {}", TAG, name, pair));
+        runs.stream().map(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::full)
+                .filter(text -> text.startsWith("DECK ")).forEach(text -> LOGGER.info("{} label {} {}", TAG, name,
+                        text));
+        cut.forEach(full -> LOGGER.info("{} audit {} cut {}", TAG, name, full));
+    }
+}
