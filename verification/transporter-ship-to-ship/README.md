@@ -59,6 +59,17 @@ dropped a press made just before its screen closed.
 - **The window check.** It now reads the server (both requests applied, no shield refusal) instead of the client's
   view, which is logged before it refreshes. Run 5 re-judged is 19/19; run 4 is still 12/19, and run 2 still fails it.
 
+## The seeded double relocation (2026-11-07, 18/19, failing as it must)
+
+`scripts/gate-failure-experiments.sh` seeds a commit that takes out P8's two at-most-once guards: the plan's committed
+flag and the per-actor commit marker. The seeded server then relocates the passenger on every tick it still holds the
+plan. Run by hand against a seeded copy, the smoke failed on exactly one check: `FAIL the server counted exactly one
+transport: transports=28`.
+
+The client's check that A moved exactly once still passed. Every repeat put A on the same pad of the same moving
+Strake, so the ship A stood in changed only once. The server's count is what catches a repeat. In process, the same
+seed fails `TransporterSameShipIntegrationTest` four times with `exactly once ==> expected: <1> but was: <28>`.
+
 ## Earlier pass (2026-11-07, run 3, 18/18)
 
 - **The lock.** It held at 93% over 122 m, on the Strake's pad 1 of 2, and both windows opened.
