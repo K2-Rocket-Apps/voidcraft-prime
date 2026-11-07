@@ -68,6 +68,9 @@ public final class TransporterMpWitness {
     private static int toPad = -1;
     private static int toClose = -1;
     private static int goStep;
+    // Ticks this client has hidden the watched player's body, counted every tick: the hide lasts only a tick or two,
+    // so a sample every other tick can miss it.
+    private static int hiddenTicks;
 
     private TransporterMpWitness() {
     }
@@ -86,6 +89,13 @@ public final class TransporterMpWitness {
             return;
         }
         ticks++;
+        if (watched != null) {
+            for (Player player : client.level.players()) {
+                if (player.getGameProfile().getName().equals(watched) && TransportEffects.hides(player.getUUID())) {
+                    hiddenTicks++;
+                }
+            }
+        }
         if (sampling > 0) {
             if (sampling % 2 == 0) {
                 sample(client);
@@ -341,11 +351,11 @@ public final class TransporterMpWitness {
                 .map(matrix -> new org.joml.Matrix4d(matrix).invert().transformPosition(new Vector3d(at.x, at.y, at.z)))
                 .map(TransporterMpWitness::format).orElse("none");
         LOGGER.info("TSTS-SAMPLE player={} tick={} aboard={} at={} endeavour={} strake={} effects={} other={}"
-                + " strakeLocal={}", name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
+                + " strakeLocal={} hiddenTicks={}", name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
                 format(new Vector3d(at.x, at.y, at.z)),
                 worldOf(client, endeavourId).map(TransporterMpWitness::format).orElse("none"),
                 worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"), TransportEffects.active(),
-                other, strakeLocal);
+                other, strakeLocal, hiddenTicks);
     }
 
     private static String format(Vector3d v) {

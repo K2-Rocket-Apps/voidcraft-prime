@@ -24,7 +24,7 @@ def read(path):
 def samples(log, player):
     pattern = re.compile(
         r"TSTS-SAMPLE player=" + re.escape(player) + r" tick=(\d+) aboard=(\S+) at=(\S+) endeavour=(\S+)"
-        r" strake=(\S+) effects=(\d+) other=(\S+)(?: strakeLocal=(\S+))?$", re.M)
+        r" strake=(\S+) effects=(\d+) other=(\S+)(?: strakeLocal=(\S+))?(?: hiddenTicks=(\d+))?$", re.M)
     out = []
     for match in pattern.finditer(log):
         out.append({
@@ -36,6 +36,7 @@ def samples(log, player):
             "effects": int(match.group(6)),
             "other": match.group(7),
             "strakeLocal": match.group(8) or "none",
+            "hiddenTicks": int(match.group(9) or 0),
         })
     return out
 
@@ -154,8 +155,9 @@ def main():
     drew = [s for s in b if s["effects"] > 0]
     check("the bystander's client drew the transport", drew, f"{len(drew)} samples with an effect")
     hidden = [s for s in b if s["other"].startswith(operator + ":hidden")]
-    check("the bystander's client hid the operator's body during the dissolve", hidden,
-          f"{len(hidden)} samples hidden")
+    ticks_hidden = max((s["hiddenTicks"] for s in b), default=0)
+    check("the bystander's client hid the operator's body during the dissolve", hidden or ticks_hidden > 0,
+          f"{len(hidden)} samples hidden; hidden for {ticks_hidden} client ticks, counted every tick")
     last_other = b[-1]["other"].split(":") if b else []
     check("the bystander's client drew the operator again, aboard the Strake",
           len(last_other) >= 3 and last_other[1] == "drawn" and last_other[2] == strake_id,
