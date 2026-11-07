@@ -170,6 +170,14 @@ if refused is not None and refused.group(1).startswith("SHIELD_BLOCKED"):
 where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)
 check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the Strake"),
       where[0] if where else "no arrival line")
+audits = re.findall(r"^TRANSPORTERTOUR audit (\S+) lines=(\d+) overlaps=(\d+) cut=(\d+)$", tour, re.M)
+overlapping = [a for a in audits if a[2] != "0"]
+check("no line of the console's text was drawn over another", bool(audits) and not overlapping,
+      f"{len(audits)} frames audited" if not overlapping else
+      "; ".join(re.findall(r"^TRANSPORTERTOUR audit \S+ overlap (.*)$", tour, re.M)[:4]))
+tab_labels = {"SHIPS", "PADS", "CREW SIGNALS", "LIFE SIGNS", "INHIBITORS", "STATIONS", "BEACONS"}
+cut_tabs = [c for c in re.findall(r"^TRANSPORTERTOUR audit \S+ cut (.*)$", tour, re.M) if c in tab_labels]
+check("every tab label was drawn whole", bool(audits) and not cut_tabs, ", ".join(sorted(set(cut_tabs))))
 shots = re.findall(r"^TRANSPORTERTOUR shot (\S+)", tour, re.M)
 present = [s for s in shots if os.path.exists(os.path.join(out, s + ".png")) and os.path.getsize(os.path.join(out, s + ".png")) > 0]
 check("every frame was taken and copied", len(shots) > 0 and len(present) == len(shots), f"{len(present)}/{len(shots)}")

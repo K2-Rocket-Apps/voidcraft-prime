@@ -46,6 +46,7 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | A first ENERGIZE that did not beam named its reason | the `view refused` line's fault |
 | After a shield refusal, REQUEST WINDOW opened every face the beam crosses | the last `path` line |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
+| No line of the console's text drawn over another; every tab label whole | the `audit` lines (the screen's own record of its text) |
 | Every frame was taken, and the run was filmed | the PNGs and the MP4 |
 
 ## What it does not prove

@@ -1758,6 +1758,7 @@
   "screen.voidcraft.transporter.destination_next": "TO PAD",
   "screen.voidcraft.transporter.ship_next": "TO SHIP",
   "screen.voidcraft.transporter.target_here": "To this ship, pad %s",
+  "screen.voidcraft.transporter.target_none": "No destination chosen",
   "screen.voidcraft.transporter.target_ship": "To ship %s, pad %s of %s",
   "screen.voidcraft.transporter.distance": "%s m",
   "screen.voidcraft.transporter.lock": "LOCK",

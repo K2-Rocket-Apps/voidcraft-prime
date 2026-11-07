@@ -605,5 +605,33 @@ public final class TransporterTour {
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
         shots++;
         LOGGER.info("{} shot {}", TAG, name);
+        audit(client, name);
+    }
+
+    /**
+     * The console's own record of the text it drew last frame (AuditedScreen): lines drawn over each other, and
+     * lines cut short, with what they would have said.
+     */
+    private static void audit(Minecraft client, String name) {
+        if (!(client.screen instanceof dev.voidcraft.adapter.fabric.client.menu.AuditedScreen audited)) {
+            return;
+        }
+        List<dev.voidcraft.adapter.fabric.client.menu.UiText.Run> runs = audited.drawnText();
+        List<String> overlaps = new ArrayList<>();
+        for (int i = 0; i < runs.size(); i++) {
+            var a = runs.get(i);
+            for (int j = i + 1; j < runs.size(); j++) {
+                var b = runs.get(j);
+                if (a.x() < b.x() + b.width() && b.x() < a.x() + a.width() && a.y() < b.y() + b.height()
+                        && b.y() < a.y() + a.height()) {
+                    overlaps.add("'" + a.text() + "' x '" + b.text() + "'");
+                }
+            }
+        }
+        List<String> cut = runs.stream().filter(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::cut)
+                .map(dev.voidcraft.adapter.fabric.client.menu.UiText.Run::full).toList();
+        LOGGER.info("{} audit {} lines={} overlaps={} cut={}", TAG, name, runs.size(), overlaps.size(), cut.size());
+        overlaps.forEach(pair -> LOGGER.info("{} audit {} overlap {}", TAG, name, pair));
+        cut.forEach(full -> LOGGER.info("{} audit {} cut {}", TAG, name, full));
     }
 }
