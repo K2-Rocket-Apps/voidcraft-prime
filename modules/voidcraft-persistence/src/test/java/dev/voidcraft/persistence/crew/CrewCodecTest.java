@@ -64,8 +64,9 @@ class CrewCodecTest {
             // involuntary-transport and Captain's-authorization payload variants, additive in the same way. ADR-0152
             // Amendment 15 adds the inhibitor-mode payload variant, and Amendment 16 the window-answer,
             // window-policy, transporters-enabled and vacuum-acknowledgement payload variants, each additive in the
-            // same way.
-            "85b39f9a60564e01c966ea9d72129a5e9abcf385056ac4f7c2d6da46c8179518";
+            // same way. Amendment 21 adds the space-deployment payload variant, and Amendment 22 the station
+            // payload variant, each additive in the same way.
+            "94f0e1cca0e1901fee595df3ead09920d9381b467d9dbff8e455f48d7f298ad0";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
