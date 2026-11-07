@@ -68,9 +68,15 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
 
-## Last run (2026-11-07, 18/18)
+## Last run (2026-11-07, 20/20)
 
-The tenth run passed every check:
+The twelfth run passed every check, including Amendment 27's workflow guide:
+
+- **The guide's steps.** It walked WHERE TO (`select`), then LOCK, then ENERGIZE.
+- **The shut shield face.** At LOCK (`lock_window`) and again before the first ENERGIZE (`window`), it named the shut
+  shield face that later refused the beam.
+
+The tenth run (18/18) passed every check then in place:
 
 - **The hologram's ring.** Clicking the Strake's contact on the ring chose her (`target=2`) before her SHIPS row was
   touched.
