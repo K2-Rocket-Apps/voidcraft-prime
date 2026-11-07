@@ -157,6 +157,10 @@ check("a landing place on the Strake was chosen: her pad, or the nearest green l
       own_pad.group(0) if own_pad else site.group(0) if site else "no pad or marker line")
 locked = re.findall(r"^TRANSPORTERTOUR view locked .*$", tour, re.M)
 check("LOCK reached LOCKED", reached("LOCKED"), locked[0][:160] if locked else "no view line")
+refused = re.search(r"^TRANSPORTERTOUR view refused .* fault=(\S+) ", tour, re.M)
+check("a first ENERGIZE that did not beam named its reason on the console",
+      refused is None or refused.group(1) != "none",
+      "beamed on the first ENERGIZE" if refused is None else "fault=" + refused.group(1))
 where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)
 check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the Strake"),
       where[0] if where else "no arrival line")

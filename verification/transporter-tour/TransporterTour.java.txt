@@ -354,22 +354,69 @@ public final class TransporterTour {
             int frame = i;
             add("16-beam-" + frame, 10, () -> grab(client, "16-beam-" + frame));
         }
-        waitUntil("aboard the Strake", 1_200, () -> aboard(client).filter(id -> id == strakeId).isPresent());
-        add("17-arrived", 40, () -> LOGGER.info("{} player aboard {} at {}", TAG,
-                aboard(client).map(String::valueOf).orElse("none"), client.player.position()));
-        add("17-arrived", 2, () -> grab(client, "17-arrived"));
-        // Not aboard her: open the console again and log what it says happened.
-        add("18-console-after", 40, () -> {
-            if (aboard(client).filter(id -> id == strakeId).isEmpty()) {
+        waitUntil("aboard the Strake on the first ENERGIZE", 300,
+                () -> aboard(client).filter(id -> id == strakeId).isPresent());
+        // Not aboard her: back to the console, as a player would, to read why.
+        add("17-console-again", 40, () -> {
+            if (!onStrake(client)) {
                 stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
             }
         });
-        add("18-console-after", 30, () -> {
-            if (aboard(client).filter(id -> id == strakeId).isEmpty()) {
+        add("17-console-again", 30, () -> {
+            if (!onStrake(client)) {
                 use(client, CONSOLE, Direction.SOUTH);
             }
         });
-        add("18-console-after", 2, () -> logView("after"));
+        add("17-console-again", 2, () -> {
+            if (!onStrake(client)) {
+                logView("refused");
+                grab(client, "17-refused");
+            }
+        });
+        // Her own raised shield face blocks the beam on the way out (plan section 12.3): the console offers REQUEST
+        // WINDOW, which on her own ship opens a 10 s window at once; ENERGIZE SELF again and onto the pad within it.
+        add("18-request-window", 10, () -> {
+            if (!onStrake(client) && shieldBlocked()) {
+                press(client, TransporterConsoles.BUTTON_REQUEST_WINDOW);
+            }
+        });
+        add("18-request-window", 4, () -> {
+            if (!onStrake(client)) {
+                logView("window");
+                grab(client, "18-window");
+                press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
+            }
+        });
+        add("18-walk-to-pad", 6, () -> {
+            if (!onStrake(client)) {
+                logView("energized again");
+                client.player.closeContainer();
+            }
+        });
+        add("18-walk-to-pad", 40, () -> {
+            if (!onStrake(client)) {
+                stand(client, sourcePad.orElse(PAD_FEET), new double[] {4.5, 2.5, 9.5});
+            }
+        });
+        for (int i = 0; i < 4; i++) {
+            int frame = i;
+            add("19-beam-" + frame, 10, () -> grab(client, "19-beam-" + frame));
+        }
+        waitUntil("aboard the Strake", 1_200, () -> onStrake(client));
+        add("20-arrived", 40, () -> LOGGER.info("{} player aboard {} at {}", TAG,
+                aboard(client).map(String::valueOf).orElse("none"), client.player.position()));
+        add("20-arrived", 2, () -> grab(client, "20-arrived"));
+        add("21-console-after", 40, () -> {
+            if (!onStrake(client)) {
+                stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
+            }
+        });
+        add("21-console-after", 30, () -> {
+            if (!onStrake(client)) {
+                use(client, CONSOLE, Direction.SOUTH);
+            }
+        });
+        add("21-console-after", 2, () -> logView("after"));
     }
 
     private static void waitUntil(String label, int ticks, BooleanSupplier condition) {
@@ -403,6 +450,15 @@ public final class TransporterTour {
 
     private static Optional<TransportStage> stage() {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    private static boolean onStrake(Minecraft client) {
+        return aboard(client).filter(id -> id == strakeId).isPresent();
+    }
+
+    private static boolean shieldBlocked() {
+        return TransporterClient.view().flatMap(TransporterConsoleView::lastFault).map(Enum::name)
+                .filter(name -> name.startsWith("SHIELD_BLOCKED")).isPresent();
     }
 
     /** The source pad's standing place, in the Endeavour's coordinates from her origin, as the console lists it. */

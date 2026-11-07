@@ -26,7 +26,10 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
    the green landing marker nearest our pad clicked instead. Presses LOCK and waits for LOCKED.
 6. Presses ENERGIZE SELF, closes the console and steps onto the source pad the console names, as a lone crew member
    does.
-7. Waits until the client sees the player inside the Strake's world box.
+7. If she did not beam, goes back to the console and reads why. Her own raised shield face blocks the beam on the way
+   out (plan section 12.3, `SHIELD_BLOCKED_SOURCE`); she clicks REQUEST WINDOW, which on her own ship opens a 10 s
+   window at once, presses ENERGIZE SELF again and steps onto the pad within it.
+8. Waits until the client sees the player inside the Strake's world box.
 
 ## What it checks
 
@@ -39,6 +42,7 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Clicking her row chose her | the `view chosen` line's target |
 | A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
+| A first ENERGIZE that did not beam named its reason | the `view refused` line's fault |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
 | Every frame was taken, and the run was filmed | the PNGs and the MP4 |
 
