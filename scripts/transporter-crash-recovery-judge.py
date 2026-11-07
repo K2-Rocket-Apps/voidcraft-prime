@@ -62,7 +62,7 @@ def main():
         check(f"{point}: the server reached the point and was killed there",
               f"TRANSPORTER_FAULT_POINT {point}" in crash and re.search(rf"^KILLED {point} ", summary, re.M),
               "reached" if f"TRANSPORTER_FAULT_POINT {point}" in crash else "never reached")
-        settled = re.findall(r"Transport journal: settled (\S+) as (\S+) on boot; nobody was moved", reboot)
+        settled = re.findall(r"Transport journal: settled (.+?) as (\S+) on boot; nobody was moved", reboot)
         if point == "BEFORE_INTENT_ACK":
             check(f"{point}: the reboot settled anything it found and moved nobody",
                   "Transport journal" not in reboot or bool(settled), f"settled {settled}" if settled else "nothing to settle")
