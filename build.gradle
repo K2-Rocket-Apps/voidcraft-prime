@@ -294,6 +294,12 @@ def registryTest = tasks.register("registryTest", Test) {
     // of the same id is refused, so each runs in a JVM of its own (ModInitializerRegistrationTest runs the whole mod
     // initializer; ConsoleBlockEntityRegistrationTest the bridge consoles alone).
     forkEvery = 1
+    // forkEvery counts every class sent to a worker, and the tag (and any name filter) is read only inside it: each of
+    // the root source set's ~600 test classes cost a JVM start to be found untagged (24 minutes of a 47-minute CI
+    // build, and past the job's 90 minutes on the slower runner). Only class files this pattern includes are scanned,
+    // so only the registry tests' own classes start a JVM; RegistryTestSelectionTest fails on a registry test this name
+    // would leave out.
+    include "**/*RegistrationTest.class"
     shouldRunAfter(tasks.named("test"))
 }
 tasks.named("check") {
