@@ -207,6 +207,12 @@ def main():
               f"{first['dematerialize'] - first['energize']} ms (server {charge} ms), dematerialize to materialize "
               f"{first['materialize'] - first['dematerialize']} ms (server {dissolve} ms)")
 
+    # Plan 18.8's ADR-0145 check: neither client was ever sent a ship it already held.
+    duplicate = [line for log in (client_a, client_b) for line in log.splitlines()
+                 if "Received ship create packet for already loaded ship" in line]
+    check("neither client logged a duplicate ship create (ADR-0145)", not duplicate,
+          duplicate[0][:160] if duplicate else "none in either log")
+
     inspects = re.findall(r"operation core .* transports=(\d+)", server)
     check("the server counted exactly one transport", inspects and inspects[-1] == "1",
           f"transports={inspects[-1] if inspects else '-'}")
