@@ -54,7 +54,8 @@ Every refusal is named on the console: nobody on the pad (`NO_PASSENGER`), two o
 something on the destination (`DESTINATION_OCCUPIED`, `DESTINATION_UNSAFE`), power cut mid-sequence
 (`POWER_INTERRUPTED`), the passenger stepping off (`ACTOR_INTERRUPTED`), the core still cooling (`COOLING_DOWN`), and
 so on. Every transport is written to a journal under `<world>/voidcraft/transporter/journal/` before it may happen; a
-crash never moves anyone again on reboot.
+crash never moves anyone again on reboot. `scripts/transporter-crash-recovery-smoke.sh` proves it on a dedicated
+server, killed at each of the journal's five fault points (`verification/transporter-crash-recovery/`).
 
 The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
 her D4 transporter room) are built with one. A ship built earlier can be fitted with
