@@ -90,7 +90,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         CREW("screen.voidcraft.transporter.tab.crew"),
         LIFE("screen.voidcraft.transporter.tab.life"),
         INHIBITORS("screen.voidcraft.transporter.tab.inhibitors"),
-        STATIONS("screen.voidcraft.transporter.tab.stations");
+        STATIONS("screen.voidcraft.transporter.tab.stations"),
+        BEACONS("screen.voidcraft.transporter.tab.beacons");
 
         private final String key;
 
@@ -253,6 +254,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 case LIFE -> renderLifeSigns(graphics, view.orElseThrow());
                 case INHIBITORS -> renderInhibitors(graphics, view.orElseThrow());
                 case STATIONS -> renderStations(graphics, view.orElseThrow());
+                case BEACONS -> renderBeacons(graphics, view.orElseThrow());
             }
             renderSequence(graphics, view.orElseThrow());
         }
@@ -855,6 +857,48 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         }
     }
 
+    /**
+     * The BEACONS tab (plan section 5.9; ADR-0152 Amendment 23): the beacons of this ship's side within reach, each
+     * with BEAM TO (the chosen pad's passenger to the cell over it) and BEAM UP (whoever of the crew stands on it).
+     */
+    private void renderBeacons(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        if (view.beacons().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.beacons_none"), x, y, w, DIM);
+            return;
+        }
+        for (int i = 0; i < view.beacons().size() && y + 20 < bottom; i++) {
+            TransporterConsoleView.BeaconRow row = view.beacons().get(i);
+            int colour = switch (row.state()) {
+                case TRANSMITTING -> row.chosen() ? HoloChrome.argb(0xFF, TEAL) : HoloChrome.argb(0xFF, GREEN);
+                case LOW_CELL -> HoloChrome.argb(0xFF, AMBER);
+                case DAMAGED -> HoloChrome.argb(0xFF, RED);
+                case OFFLINE -> HoloChrome.argb(0xFF, GREY);
+            };
+            text.draw(graphics, (row.chosen() ? "\u25b6 " : "") + row.label() + "  "
+                    + tr("screen.voidcraft.transporter.metres", row.distanceMetres()) + "  "
+                    + tr(row.state().translationKey()) + "  " + (row.cellPermille() / 10) + "%", x, y, w, colour);
+            y += 10;
+            if (row.state().usable()) {
+                int half = (w - 4) / 2;
+                int to = TransporterConsoles.BUTTON_BEACON_BASE + i;
+                int up = TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE + i;
+                text.draw(graphics, "[" + tr("screen.voidcraft.transporter.beacon_to") + "]", x, y, half,
+                        HoloChrome.argb(0xFF, TEAL));
+                clickables.add(new Clickable(x, y - 1, half, 10, () -> press(to).onPress(null)));
+                text.draw(graphics, "[" + tr("screen.voidcraft.transporter.beacon_up") + "]", x + half + 4, y, half,
+                        HoloChrome.argb(0xFF, GREEN));
+                clickables.add(new Clickable(x + half + 4, y - 1, half, 10, () -> press(up).onPress(null)));
+            } else {
+                text.draw(graphics, tr("voidcraft.transporter.fault.beacon_offline"), x, y, w, DIM);
+            }
+            y += 13;
+        }
+    }
+
     private void renderLeftTabs(GuiGraphics graphics) {
         int x = padsCard.x() + 8;
         int y = padsCard.y() + 16;
@@ -1106,7 +1150,11 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 .filter(marker -> marker.id() == view.selectedMarker()).findFirst() : Optional.empty();
         Optional<TransporterConsoleView.StationRow> station = view.stations().rows().stream()
                 .filter(TransporterConsoleView.StationRow::chosen).findFirst();
-        String target = view.deployment().chosen() ? tr("screen.voidcraft.transporter.target_space")
+        Optional<TransporterConsoleView.BeaconRow> beaconRow = view.beacons().stream()
+                .filter(TransporterConsoleView.BeaconRow::chosen).findFirst();
+        String target = beaconRow.isPresent()
+                ? tr("screen.voidcraft.transporter.target_beacon", beaconRow.get().label())
+                : view.deployment().chosen() ? tr("screen.voidcraft.transporter.target_space")
                 : station.isPresent() ? (view.stations().selectedSite() >= 0
                         ? tr("screen.voidcraft.transporter.target_station_site", station.get().name(),
                                 view.stations().selectedSite() + 1)

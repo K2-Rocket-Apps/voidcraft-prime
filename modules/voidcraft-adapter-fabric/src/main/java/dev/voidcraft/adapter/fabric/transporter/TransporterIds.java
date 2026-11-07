@@ -48,6 +48,9 @@ public final class TransporterIds {
     /** The brig receiver (plan section 5.12): an involuntary transport's landing aboard a ship. */
     public static final ResourceLocation BRIG_RECEIVER = id("brig_receiver");
 
+    /** The transport beacon (plan section 5.9): a destination and extraction point, on a ship or off one. */
+    public static final ResourceLocation BEACON = id("transport_beacon");
+
     /** The brig field (plan section 5.12): the cage a brig receiver raises; a block with no item. */
     public static final ResourceLocation BRIG_FIELD = id("brig_field");
 

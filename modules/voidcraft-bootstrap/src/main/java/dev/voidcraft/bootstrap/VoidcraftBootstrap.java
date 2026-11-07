@@ -518,6 +518,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransportRecallService transportRecalls;
     private volatile dev.voidcraft.domain.transporter.CommunicatorRegistry communicatorRegistry;
     private volatile dev.voidcraft.persistence.transporter.FileCommunicatorStore communicatorStore;
+    /** Plan section 5.9 (Amendment 23): every transport beacon, where they are saved, and their looks. */
+    private volatile dev.voidcraft.domain.transporter.TransportBeacons transportBeacons;
+    private volatile dev.voidcraft.persistence.transporter.FileBeaconStore beaconStore;
+    private volatile dev.voidcraft.bootstrap.presentation.BeaconSignalProjection beaconSignals;
+    private long beaconsSaved = Long.MIN_VALUE;
     private long communicatorsSaved = -1;
     /** Plan section 7.3, step 4: the rooms the generators named, and their file. */
     private volatile dev.voidcraft.domain.transporter.ShipRoomNames shipRoomNames =
@@ -1788,6 +1793,62 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.transporter.FabricTransportStations stationWorld =
                 new dev.voidcraft.bootstrap.transporter.FabricTransportStations(server, () -> space);
         operations.useStations(stationWorld, new dev.voidcraft.domain.transporter.StationSiteCatalog(stationWorld));
+        // Plan section 5.9 (Amendment 23, the owner's decisions): a beacon on a ship is her component and charges from
+        // her; one off a ship belongs to the ship its placer crews, transmits about ten minutes and is not recharged.
+        dev.voidcraft.domain.transporter.TransportBeacons beaconRegistry =
+                new dev.voidcraft.domain.transporter.TransportBeacons(registry);
+        dev.voidcraft.persistence.transporter.FileBeaconStore beaconFile =
+                new dev.voidcraft.persistence.transporter.FileBeaconStore(server.getWorldPath(LevelResource.ROOT)
+                        .resolve("voidcraft").resolve("transporter"));
+        try {
+            dev.voidcraft.persistence.transporter.FileBeaconStore.Saved savedBeacons = beaconFile.load();
+            beaconRegistry.restore(savedBeacons.world(), savedBeacons.shipCells());
+            beaconStore = beaconFile;
+        } catch (java.io.IOException failure) {
+            // Not saved this run either, so the file that could not be read is never overwritten.
+            LOGGER.error("The transport beacons could not be read; beacons placed this run are not saved", failure);
+            beaconStore = null;
+        }
+        operations.useBeacons(beaconRegistry, transportCrew);
+        transportBeacons = beaconRegistry;
+        beaconSignals = new dev.voidcraft.bootstrap.presentation.BeaconSignalProjection(server, ships);
+        dev.voidcraft.adapter.fabric.transporter.TransportBeaconAuthority.install(
+                new dev.voidcraft.adapter.fabric.transporter.TransportBeaconAuthority.Sink() {
+                    @Override
+                    public void placed(ServerLevel level, net.minecraft.core.BlockPos pos,
+                            Optional<net.minecraft.server.level.ServerPlayer> placer, long milli) {
+                        DimensionKey dimension = dimensionKeyOf(level);
+                        dev.voidcraft.model.space.BlockCell cell =
+                                new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ());
+                        Optional<dev.voidcraft.model.space.ShipBlockSite> site =
+                                ships.locator().shipOwningPlacedBlock(dimension, cell);
+                        if (site.isPresent()) {
+                            beaconRegistry.placedOnShip(site.get().ship().ship(), site.get().cell(), milli);
+                            return;
+                        }
+                        java.util.UUID who = placer.map(net.minecraft.server.level.ServerPlayer::getUUID)
+                                .orElse(new java.util.UUID(0L, 0L));
+                        Optional<ShipKey> owner = ships.directory().activeShips().stream()
+                                .map(dev.voidcraft.model.ship.ShipHandle::ship)
+                                .sorted(java.util.Comparator.comparingLong(ShipKey::value))
+                                .filter(ship -> transportCrew.crew(who, ship)).findFirst();
+                        if (beaconRegistry.placeWorld(dimension, cell, who, owner, milli).isEmpty()) {
+                            LOGGER.warn("A transport beacon at {} was not registered: the server already keeps {}",
+                                    cell, dev.voidcraft.domain.transporter.TransportBeacons.MAX_WORLD_BEACONS);
+                        }
+                    }
+
+                    @Override
+                    public java.util.OptionalLong removed(ServerLevel level, net.minecraft.core.BlockPos pos) {
+                        DimensionKey dimension = dimensionKeyOf(level);
+                        dev.voidcraft.model.space.BlockCell cell =
+                                new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ());
+                        Optional<dev.voidcraft.model.space.ShipBlockSite> site =
+                                ships.locator().shipOwningPlacedBlock(dimension, cell);
+                        return site.isPresent() ? beaconRegistry.shipCellAt(site.get().ship().ship(), site.get().cell())
+                                : beaconRegistry.removeWorld(dimension, cell);
+                    }
+                });
         captainAuthorizations = authorizations;
         brigFields = brigFieldSystem;
         involuntaryWarnings = warningsServer;
@@ -3316,6 +3377,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // Plan section 5.8: the room a player stands in, told when its field changes; presentation only.
             inhibitorNotices.tick(server.getTickCount());
         }
+        dev.voidcraft.domain.transporter.TransportBeacons beaconsNow = transportBeacons;
+        if (beaconsNow != null) {
+            // Plan section 5.9: a world beacon runs down in real time; every beacon's look follows its cell.
+            beaconsNow.tickWorld();
+            dev.voidcraft.bootstrap.presentation.BeaconSignalProjection signals = beaconSignals;
+            if (signals != null) {
+                signals.tick(beaconsNow, server.getTickCount());
+            }
+        }
         dev.voidcraft.domain.sensor.silhouette.AppearanceShellService shellService = appearanceShells;
         if (shellService != null) {
             // ADR-0154 D3: a few sections a tick of the hulls an operator asked about, on the server thread.
@@ -3522,6 +3592,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 warning.tick(active.ships().tick().tick());
             }
             saveCommunicators(active.ships().tick().tick(), false);
+            saveBeacons(server.getTickCount(), false);
             saveRoomNames(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {
@@ -3695,6 +3766,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
             appearanceShells = null;
+            saveBeacons(0, true);
+            transportBeacons = null;
+            beaconStore = null;
+            beaconSignals = null;
+            beaconsSaved = Long.MIN_VALUE;
+            dev.voidcraft.adapter.fabric.transporter.TransportBeaconAuthority.install(null);
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;
@@ -3935,6 +4012,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
             appearanceShells = null;
+            saveBeacons(0, true);
+            transportBeacons = null;
+            beaconStore = null;
+            beaconSignals = null;
+            beaconsSaved = Long.MIN_VALUE;
+            dev.voidcraft.adapter.fabric.transporter.TransportBeaconAuthority.install(null);
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;
@@ -4065,6 +4148,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
             roomNamesSaved = names.revision();
         } catch (java.io.IOException failure) {
             LOGGER.warn("The named rooms could not be saved: {}", failure.toString());
+        }
+    }
+
+    /**
+     * Saves the transport beacons: within a second of a world beacon being placed, removed or running dry, and every
+     * thirty seconds for the ship beacons' cells, which move every tick.
+     */
+    private void saveBeacons(long tick, boolean force) {
+        dev.voidcraft.domain.transporter.TransportBeacons beacons = transportBeacons;
+        dev.voidcraft.persistence.transporter.FileBeaconStore store = beaconStore;
+        if (beacons == null || store == null) {
+            return;
+        }
+        boolean changed = beacons.version() != beaconsSaved;
+        if (!force && !(changed && tick % 20 == 0) && tick % 600 != 0) {
+            return;
+        }
+        try {
+            store.save(beacons.worldSnapshot(), beacons.shipCellSnapshot());
+            beaconsSaved = beacons.version();
+        } catch (java.io.IOException failure) {
+            LOGGER.warn("The transport beacons could not be saved: {}", failure.toString());
         }
     }
 

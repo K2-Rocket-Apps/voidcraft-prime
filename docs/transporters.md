@@ -17,12 +17,12 @@ merged; each section says which phase that is. The design is the
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the primary technique: greedy textured quads through the `transporter_hologram_physical` shader, baked ambient occlusion, model blocks, see-through and glow passes, rim, scanline and projector cone (Amendment 20) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
-| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; beacons (with T15's world destinations) and live smoke outstanding |
+| T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; the transport beacon (Amendment 23, with T15) built; live smoke outstanding |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
-| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and derelicts as destinations, held realized while chosen, their landing sites read from their blocks (Amendment 22); the transport beacon follows | deployment and stations built; beacon and captures outstanding |
+| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and derelicts as destinations, held realized while chosen, their landing sites read from their blocks (Amendment 22); the transport beacon, on a ship or in the world (Amendment 23) | built; captures outstanding |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -161,6 +161,26 @@ shown with its offset from the station's centre and coloured as on a ship. Red i
 which a station in space always is: press **ACK VACUUM** and wear a sealed suit and helmet. Choose a site, then LOCK
 and ENERGIZE. One person goes, from the chosen pad. Come back with your communicator's recall, or ask the console for
 a remote beam-up.
+
+## Transport beacons (T9 and T15)
+
+Craft a **transport beacon** (a lightning rod over copper, redstone and copper, on two iron ingots) and place it where
+someone should be beamed to or from. It needs the two cells over it free: that is where its person stands.
+
+- **On a ship** it is one of her components and one of her landing sites. It charges its own cell from her power,
+  20 W while it is below full, so wire it to a conduit.
+- **Anywhere else** it is a world beacon. It belongs to the ship its placer crews and is offered to her and her
+  friends' consoles, never to a hostile's. Placed by someone who crews no ship, it is offered to whichever ship its
+  placer crews. A world beacon runs on its cell for about ten minutes: it shows LOW CELL (amber) in its last two minutes, then
+  OFFLINE (grey), and nothing recharges it. Pick it up and the item keeps what is left of its cell; a ship's beacon is
+  where it fills again.
+
+On the Transporter console, the **BEACONS** tab lists the beacons offered to you, nearest first, with their cell and
+state. Click one to choose it as the destination, then LOCK and ENERGIZE: one person goes, from the chosen pad, to the
+cell over it. A beacon on a ship is landed on under her rules, and a world beacon under a station's (clear cells, ACK
+VACUUM and a sealed suit in space). **EXTRACT** beams up the one person standing on the beacon onto a free pad, if they
+crew this ship or the beacon's owner; nobody is asked. A stranger or a hostile standing on it is never taken. Both need
+a **pattern buffer** in the installation. A beacon that has run dry or been broken is refused as BEACON OFFLINE.
 
 ## Getting back to your ship (T9)
 
