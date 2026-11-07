@@ -1515,14 +1515,15 @@ public final class TransportOperations {
 
     /**
      * @param ship the ship
-     * @return every installation's operation view, in core key order
+     * @return every installation's operation view, in core key order, its countdowns (cooldown, the sequence's
+     *     tick, the self-energize countdown) counted from the last tick this ran
      */
     public List<OperationView> viewsOf(ShipKey ship) {
         List<OperationView> views = new ArrayList<>();
         Map<ComponentKey, Control> controls = ships.getOrDefault(ship, Map.of());
         for (TransporterSystem.InstallationView installation : system.installationsOf(ship)) {
             ComponentKey core = installation.installation().core().key();
-            views.add(viewOf(ship, core, controls.get(core), 0));
+            views.add(viewOf(ship, core, controls.get(core), lastTick));
         }
         return List.copyOf(views);
     }
