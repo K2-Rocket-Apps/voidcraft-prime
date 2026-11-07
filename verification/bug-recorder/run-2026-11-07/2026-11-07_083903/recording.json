@@ -1,0 +1,4231 @@
+{
+  "format": "voidcraft.bugrecording",
+  "version": 1,
+  "id": "2026-11-07_083903",
+  "scope": "NORMAL",
+  "started_epoch_millis": 1794040743096,
+  "dropped": 0,
+  "replay_of": "",
+  "environment": {
+    "minecraft": "1.20.1",
+    "voidcraft": "0.1.0",
+    "loader": "0.17.2",
+    "mods": "62",
+    "development": "true",
+    "java": "17.0.20.1",
+    "os": "Linux 6.18.44-fc-v310",
+    "server": "remote",
+    "render_distance": "12",
+    "window": "1280x720",
+    "player_start": "minecraft:overworld 66.500 -57.000 -240.900 0.00 37.39",
+    "system_properties": "voidcraft.devCommands= voidcraft.bridgeDiagnostics="
+  },
+  "events": [
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1,
+      "millis": 4,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:03 [INFO] voidcraft/bug-recorder: bug recorder: Recording started (NORMAL)"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1,
+      "millis": 4,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:03 [INFO] voidcraft/bug-recorder: bug recorder: recording 2026-11-07_083903 started (NORMAL)"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1,
+      "millis": 4,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:03 [INFO] voidcraft/recorder-driver: DRIVER 14 OK button clicked 'Start Recording' on BugRecorderScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.started",
+      "client_tick": 2,
+      "millis": 77,
+      "server_tick": 3099,
+      "action": 0,
+      "fields": {
+        "scope": "NORMAL"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.snapshot",
+      "client_tick": 2,
+      "millis": 77,
+      "server_tick": 3099,
+      "action": 0,
+      "fields": {
+        "why": "start",
+        "player": "Pilot",
+        "dimension": "minecraft:overworld",
+        "pos": "66.50 -57.00 -240.90",
+        "rot": "0.0 37.4",
+        "gamemode": "creative",
+        "vehicle": "none",
+        "server_build": "fabric 1.20.1",
+        "dedicated": "true",
+        "players": "1",
+        "sessions": "none",
+        "stations": "none",
+        "spawned": "no spawned ships; /voidcraftdev ship spawn <endeavour|endeavour2|drone|strake|halcyon|tempest|bastion>"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 2,
+      "millis": 77,
+      "server_tick": 3100,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.54",
+        "max_ms": "23.16",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 20,
+      "millis": 950,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "52.34",
+        "p95_ms": "76.41",
+        "max_ms": "76.41",
+        "recorder_ms": "1.153",
+        "events": "6"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 23,
+      "millis": 1136,
+      "server_tick": 3120,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.39",
+        "max_ms": "19.84",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 28,
+      "millis": 1326,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:04 [INFO] voidcraft/recorder-driver: DRIVER 15 OK wait waited 5"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 40,
+      "millis": 2025,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:05 [INFO] voidcraft/recorder-driver: DRIVER 16 OK close closed"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 40,
+      "millis": 2025,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "21",
+        "p50_ms": "51.98",
+        "p95_ms": "69.78",
+        "max_ms": "90.50",
+        "recorder_ms": "4.151",
+        "events": "10"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 42,
+      "millis": 2082,
+      "server_tick": 3140,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.89",
+        "max_ms": "16.15",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 60,
+      "millis": 2919,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "55.43",
+        "p95_ms": "90.18",
+        "max_ms": "90.18",
+        "recorder_ms": "4.535",
+        "events": "12"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 63,
+      "millis": 3095,
+      "server_tick": 3160,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.54",
+        "max_ms": "28.65",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 80,
+      "millis": 3921,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "43.61",
+        "p95_ms": "58.54",
+        "max_ms": "63.33",
+        "recorder_ms": "5.069",
+        "events": "14"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 82,
+      "millis": 4073,
+      "server_tick": 3180,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.15",
+        "max_ms": "20.51",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 100,
+      "millis": 4933,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "46.70",
+        "p95_ms": "51.68",
+        "max_ms": "61.49",
+        "recorder_ms": "5.564",
+        "events": "16"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 103,
+      "millis": 5091,
+      "server_tick": 3200,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.70",
+        "max_ms": "16.87",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 120,
+      "millis": 5936,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "42.40",
+        "p95_ms": "53.93",
+        "max_ms": "61.48",
+        "recorder_ms": "5.976",
+        "events": "18"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 122,
+      "millis": 6090,
+      "server_tick": 3220,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.22",
+        "max_ms": "15.58",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 140,
+      "millis": 7023,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "46.04",
+        "p95_ms": "63.09",
+        "max_ms": "94.22",
+        "recorder_ms": "6.491",
+        "events": "20"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 142,
+      "millis": 7086,
+      "server_tick": 3240,
+      "action": 0,
+      "fields": {
+        "mean_ms": "15.25",
+        "max_ms": "19.30",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 160,
+      "millis": 7898,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "19",
+        "p50_ms": "50.11",
+        "p95_ms": "70.10",
+        "max_ms": "70.10",
+        "recorder_ms": "6.922",
+        "events": "22"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 163,
+      "millis": 8118,
+      "server_tick": 3260,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.51",
+        "max_ms": "28.37",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 180,
+      "millis": 8920,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "44.13",
+        "p95_ms": "50.00",
+        "max_ms": "53.22",
+        "recorder_ms": "7.409",
+        "events": "24"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 183,
+      "millis": 9093,
+      "server_tick": 3280,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.86",
+        "max_ms": "16.65",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 200,
+      "millis": 9980,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "42.97",
+        "p95_ms": "59.92",
+        "max_ms": "75.26",
+        "recorder_ms": "7.996",
+        "events": "26"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 202,
+      "millis": 10066,
+      "server_tick": 3300,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.71",
+        "max_ms": "19.99",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 220,
+      "millis": 10937,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "23",
+        "p50_ms": "41.39",
+        "p95_ms": "59.01",
+        "max_ms": "59.55",
+        "recorder_ms": "8.316",
+        "events": "28"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 222,
+      "millis": 11076,
+      "server_tick": 3320,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.90",
+        "max_ms": "14.81",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 240,
+      "millis": 12004,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "43.11",
+        "p95_ms": "57.50",
+        "max_ms": "73.69",
+        "recorder_ms": "8.729",
+        "events": "30"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 243,
+      "millis": 12101,
+      "server_tick": 3340,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.47",
+        "max_ms": "24.93",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 260,
+      "millis": 12925,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "21",
+        "p50_ms": "45.28",
+        "p95_ms": "55.67",
+        "max_ms": "64.21",
+        "recorder_ms": "9.102",
+        "events": "32"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 262,
+      "millis": 13074,
+      "server_tick": 3360,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.30",
+        "max_ms": "22.93",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 280,
+      "millis": 13908,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "23",
+        "p50_ms": "44.58",
+        "p95_ms": "56.90",
+        "max_ms": "59.84",
+        "recorder_ms": "9.395",
+        "events": "34"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 283,
+      "millis": 14128,
+      "server_tick": 3380,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.86",
+        "max_ms": "18.36",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 300,
+      "millis": 14943,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "23",
+        "p50_ms": "47.03",
+        "p95_ms": "62.29",
+        "max_ms": "66.45",
+        "recorder_ms": "9.667",
+        "events": "36"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 303,
+      "millis": 15106,
+      "server_tick": 3400,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.15",
+        "max_ms": "19.13",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 320,
+      "millis": 15899,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "26",
+        "p50_ms": "35.91",
+        "p95_ms": "50.93",
+        "max_ms": "57.04",
+        "recorder_ms": "9.922",
+        "events": "38"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 322,
+      "millis": 16092,
+      "server_tick": 3420,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.34",
+        "max_ms": "18.88",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 340,
+      "millis": 16937,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "42.49",
+        "p95_ms": "62.24",
+        "max_ms": "74.59",
+        "recorder_ms": "10.234",
+        "events": "40"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 343,
+      "millis": 17126,
+      "server_tick": 3440,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.39",
+        "max_ms": "16.70",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 360,
+      "millis": 17935,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "42.45",
+        "p95_ms": "51.63",
+        "max_ms": "52.09",
+        "recorder_ms": "10.528",
+        "events": "42"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 363,
+      "millis": 18089,
+      "server_tick": 3460,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.42",
+        "max_ms": "17.95",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 380,
+      "millis": 18939,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "41.00",
+        "p95_ms": "55.90",
+        "max_ms": "57.84",
+        "recorder_ms": "10.812",
+        "events": "44"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 383,
+      "millis": 19114,
+      "server_tick": 3480,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.22",
+        "max_ms": "17.77",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 400,
+      "millis": 19928,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "42.18",
+        "p95_ms": "64.10",
+        "max_ms": "67.07",
+        "recorder_ms": "11.080",
+        "events": "46"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 402,
+      "millis": 20074,
+      "server_tick": 3500,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.73",
+        "max_ms": "20.17",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 420,
+      "millis": 20952,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "26",
+        "p50_ms": "40.17",
+        "p95_ms": "53.43",
+        "max_ms": "57.97",
+        "recorder_ms": "11.420",
+        "events": "48"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 422,
+      "millis": 21082,
+      "server_tick": 3520,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.61",
+        "max_ms": "24.69",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 440,
+      "millis": 21933,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "26",
+        "p50_ms": "39.18",
+        "p95_ms": "52.46",
+        "max_ms": "56.57",
+        "recorder_ms": "11.779",
+        "events": "50"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 442,
+      "millis": 22113,
+      "server_tick": 3540,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.75",
+        "max_ms": "27.70",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 460,
+      "millis": 22902,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "25",
+        "p50_ms": "39.62",
+        "p95_ms": "55.08",
+        "max_ms": "58.60",
+        "recorder_ms": "12.034",
+        "events": "52"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 463,
+      "millis": 23049,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:26 [INFO] voidcraft/recorder-driver: FRAMES normal n=481 p50=42.40 p95=58.55 p99=70.10 max=94.22"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 463,
+      "millis": 23049,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:26 [INFO] voidcraft/recorder-driver: DRIVER 17 OK frames FRAMES normal n=481 p50=42.40 p95=58.55 p99=70.10 max=94.22"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 463,
+      "millis": 23088,
+      "server_tick": 3560,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.24",
+        "max_ms": "21.89",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 480,
+      "millis": 23897,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "43.05",
+        "p95_ms": "54.52",
+        "max_ms": "60.24",
+        "recorder_ms": "12.323",
+        "events": "56"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 482,
+      "millis": 24072,
+      "server_tick": 3580,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.18",
+        "max_ms": "18.38",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 500,
+      "millis": 24949,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "43.12",
+        "p95_ms": "62.53",
+        "max_ms": "93.47",
+        "recorder_ms": "12.556",
+        "events": "58"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 502,
+      "millis": 25072,
+      "server_tick": 3600,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.21",
+        "max_ms": "15.40",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 520,
+      "millis": 25923,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "23",
+        "p50_ms": "41.47",
+        "p95_ms": "59.57",
+        "max_ms": "62.60",
+        "recorder_ms": "12.778",
+        "events": "60"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 522,
+      "millis": 26082,
+      "server_tick": 3620,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.60",
+        "max_ms": "16.84",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "use.block",
+      "client_tick": 524,
+      "millis": 26174,
+      "server_tick": -1,
+      "action": 1,
+      "fields": {
+        "block": "voidcraft:tactical_console",
+        "block_pos": "-28665854 130 12290063",
+        "face": "north",
+        "hit": "-28665853.5000 130.5000 12290063.0000",
+        "inside": "false",
+        "hand": "MAIN_HAND",
+        "player_pos": "66.500 -57.000 -240.900",
+        "player_rot": "0.00 37.39",
+        "dimension": "minecraft:overworld"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.open",
+      "client_tick": 525,
+      "millis": 26274,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "menu": "TacticalConsoleMenu",
+        "screen": "TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 525,
+      "millis": 26279,
+      "server_tick": 3623,
+      "action": 0,
+      "fields": {
+        "line": "08:39:29 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28665854, y=130, z=12290063} in minecraft:overworld seated an operator and holds its control lease"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 526,
+      "millis": 26281,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:29 [INFO] voidcraft/recorder-driver: DRIVER 18 OK use SUCCESS screen TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 540,
+      "millis": 26922,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "50.65",
+        "p95_ms": "102.36",
+        "max_ms": "102.36",
+        "recorder_ms": "13.952",
+        "events": "66"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 543,
+      "millis": 27150,
+      "server_tick": 3640,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.87",
+        "max_ms": "27.45",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 560,
+      "millis": 27926,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "64.52",
+        "p95_ms": "89.41",
+        "max_ms": "89.41",
+        "recorder_ms": "14.228",
+        "events": "68"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 561,
+      "millis": 28099,
+      "server_tick": 3660,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.38",
+        "max_ms": "20.11",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 564,
+      "millis": 28104,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:31 [INFO] voidcraft/recorder-driver: DRIVER 19 OK wait waited 20"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 564,
+      "millis": 28165,
+      "server_tick": -1,
+      "action": 2,
+      "fields": {
+        "screen": "TacticalConsoleScreen",
+        "menu": "TacticalConsoleMenu",
+        "container": "1",
+        "button": "37"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 565,
+      "millis": 28166,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:31 [INFO] voidcraft/recorder-driver: DRIVER 20 OK press pressed 37 on TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 566,
+      "millis": 28309,
+      "server_tick": 3662,
+      "action": 2,
+      "fields": {
+        "button": "37",
+        "page": "voidcraft:tactical",
+        "console": "voidcraft:tactical",
+        "station": "station#3",
+        "ship": "ship#2",
+        "block": "-28665854, 130, 12290063"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 566,
+      "millis": 28309,
+      "server_tick": 3662,
+      "action": 2,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "1",
+        "kind": "voidcraft:targeting.select_target",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#3",
+        "role": "voidcraft:tactical",
+        "ship": "ship#2@3",
+        "target": "None[]",
+        "payload": "TargetSelectionPayload[contactToken=1, subsystemIndex=OptionalInt.empty]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 566,
+      "millis": 28309,
+      "server_tick": 3663,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "1",
+        "kind": "voidcraft:targeting.select_target",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 566,
+      "millis": 28309,
+      "server_tick": 3663,
+      "action": 0,
+      "fields": {
+        "line": "08:39:31 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28665854, y=130, z=12290063} in minecraft:overworld submitted voidcraft:targeting.select_target (sequence 1); it is queued and will be validated and applied at the next tick's P3 drain"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 566,
+      "millis": 28309,
+      "server_tick": 3663,
+      "action": 0,
+      "fields": {
+        "line": "08:39:31 [INFO] dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics: lock seat=3575738825714186769 target=3 contact=1 UNLOCKED->ACQUIRING cause=DESIGNATED quality=0 jam=NONE tick=3663"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 580,
+      "millis": 28944,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "65.02",
+        "p95_ms": "140.14",
+        "max_ms": "140.14",
+        "recorder_ms": "14.698",
+        "events": "78"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 582,
+      "millis": 29086,
+      "server_tick": 3680,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.49",
+        "max_ms": "19.54",
+        "players": "1"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 596,
+      "millis": 29825,
+      "server_tick": 3693,
+      "action": 0,
+      "fields": {
+        "line": "08:39:32 [INFO] dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics: lock seat=3575738825714186769 target=3 contact=1 ACQUIRING->LOCKED cause=ACQUIRED quality=952 jam=NONE tick=3693"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 600,
+      "millis": 29963,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "71.21",
+        "p95_ms": "100.29",
+        "max_ms": "100.29",
+        "recorder_ms": "14.900",
+        "events": "81"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 603,
+      "millis": 30115,
+      "server_tick": 3700,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.79",
+        "max_ms": "21.99",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 620,
+      "millis": 30995,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "64.61",
+        "p95_ms": "86.54",
+        "max_ms": "86.54",
+        "recorder_ms": "15.098",
+        "events": "83"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 621,
+      "millis": 31071,
+      "server_tick": 3720,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.71",
+        "max_ms": "21.10",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 640,
+      "millis": 31965,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "65.83",
+        "p95_ms": "84.55",
+        "max_ms": "84.55",
+        "recorder_ms": "15.328",
+        "events": "85"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 642,
+      "millis": 32116,
+      "server_tick": 3740,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.85",
+        "max_ms": "25.83",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 660,
+      "millis": 32944,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "61.61",
+        "p95_ms": "73.95",
+        "max_ms": "73.95",
+        "recorder_ms": "15.582",
+        "events": "87"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 662,
+      "millis": 33069,
+      "server_tick": 3760,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.53",
+        "max_ms": "19.83",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 680,
+      "millis": 33901,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "59.67",
+        "p95_ms": "105.60",
+        "max_ms": "105.60",
+        "recorder_ms": "15.781",
+        "events": "89"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 682,
+      "millis": 34086,
+      "server_tick": 3780,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.32",
+        "max_ms": "20.26",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 700,
+      "millis": 34966,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "23",
+        "p50_ms": "50.16",
+        "p95_ms": "62.39",
+        "max_ms": "64.49",
+        "recorder_ms": "16.002",
+        "events": "91"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 702,
+      "millis": 35076,
+      "server_tick": 3800,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.37",
+        "max_ms": "14.42",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 720,
+      "millis": 35950,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "56.21",
+        "p95_ms": "100.02",
+        "max_ms": "100.02",
+        "recorder_ms": "16.225",
+        "events": "93"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 723,
+      "millis": 36176,
+      "server_tick": 3820,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.15",
+        "max_ms": "30.46",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 740,
+      "millis": 36939,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "19",
+        "p50_ms": "52.28",
+        "p95_ms": "106.87",
+        "max_ms": "106.87",
+        "recorder_ms": "16.407",
+        "events": "95"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 742,
+      "millis": 37103,
+      "server_tick": 3840,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.53",
+        "max_ms": "17.47",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 760,
+      "millis": 37925,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "20",
+        "p50_ms": "53.98",
+        "p95_ms": "71.36",
+        "max_ms": "71.36",
+        "recorder_ms": "16.620",
+        "events": "97"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 762,
+      "millis": 38102,
+      "server_tick": 3860,
+      "action": 0,
+      "fields": {
+        "mean_ms": "9.58",
+        "max_ms": "16.20",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 780,
+      "millis": 38932,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "22",
+        "p50_ms": "52.40",
+        "p95_ms": "59.58",
+        "max_ms": "61.82",
+        "recorder_ms": "16.918",
+        "events": "99"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 782,
+      "millis": 39089,
+      "server_tick": 3880,
+      "action": 0,
+      "fields": {
+        "mean_ms": "8.49",
+        "max_ms": "12.85",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 785,
+      "millis": 39223,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:42 [INFO] voidcraft/recorder-driver: DRIVER 21 OK wait waited 200"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 800,
+      "millis": 39947,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "22",
+        "p50_ms": "53.49",
+        "p95_ms": "63.59",
+        "max_ms": "66.34",
+        "recorder_ms": "17.122",
+        "events": "102"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 802,
+      "millis": 40083,
+      "server_tick": 3900,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.08",
+        "max_ms": "22.93",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 805,
+      "millis": 40234,
+      "server_tick": -1,
+      "action": 3,
+      "fields": {
+        "screen": "TacticalConsoleScreen",
+        "menu": "TacticalConsoleMenu",
+        "container": "1",
+        "button": "32"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 806,
+      "millis": 40234,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:43 [INFO] voidcraft/recorder-driver: DRIVER 22 OK press pressed 32 on TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3903,
+      "action": 3,
+      "fields": {
+        "button": "32",
+        "page": "voidcraft:tactical",
+        "console": "voidcraft:tactical",
+        "station": "station#3",
+        "ship": "ship#2",
+        "block": "-28665854, 130, 12290063"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3903,
+      "action": 3,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "2",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#3",
+        "role": "voidcraft:tactical",
+        "ship": "ship#2@3",
+        "target": "OnComponent[component=component#16]",
+        "payload": "WeaponFireRequestPayload[aimDirectionModel=ModelVector[x=-1.0, y=0.0, z=0.0]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3904,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "2",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "REJECTED",
+        "reason": "COMPONENT_UNAVAILABLE"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.fire_result",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3904,
+      "action": 0,
+      "fields": {
+        "kind": "fire",
+        "ship": "ship#2",
+        "result": "FireResult[sequence=2, mount=WEAPON, slot=1, outcome=REFUSED, refusal=Optional[OUT_OF_ARC], cooldownSeconds=0, relation=NONE, contact=Optional.empty, face=Optional.empty, absorbed=0, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3904,
+      "action": 0,
+      "fields": {
+        "line": "08:39:43 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28665854, y=130, z=12290063} in minecraft:overworld submitted voidcraft:weapon.request_fire (sequence 2); it is queued and will be validated and applied at the next tick's P3 drain"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3904,
+      "action": 0,
+      "fields": {
+        "line": "08:39:43 [INFO] dev.voidcraft.bootstrap.bridge.StationCommandDiagnostics: station command voidcraft:weapon.request_fire (sequence 2) from session 3575738825714186769 was REJECTED by the command pipeline: COMPONENT_UNAVAILABLE. Nothing was applied. This is stage 5 to 10 — identity, lease, context, and the subsystem's own refusal — which a console cannot see from its own submit acknowledgement."
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 806,
+      "millis": 40307,
+      "server_tick": 3904,
+      "action": 0,
+      "fields": {
+        "line": "08:39:43 [INFO] voidcraft/fire-result: fire result for Pilot on ship 2: FireResult[sequence=2, mount=WEAPON, slot=1, outcome=REFUSED, refusal=Optional[OUT_OF_ARC], cooldownSeconds=0, relation=NONE, contact=Optional.empty, face=Optional.empty, absorbed=0, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 820,
+      "millis": 40942,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "19",
+        "p50_ms": "58.63",
+        "p95_ms": "79.40",
+        "max_ms": "79.40",
+        "recorder_ms": "17.488",
+        "events": "113"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 822,
+      "millis": 41113,
+      "server_tick": 3920,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.09",
+        "max_ms": "31.88",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 840,
+      "millis": 41923,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "19",
+        "p50_ms": "56.39",
+        "p95_ms": "80.88",
+        "max_ms": "80.88",
+        "recorder_ms": "17.716",
+        "events": "115"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 842,
+      "millis": 42120,
+      "server_tick": 3940,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.39",
+        "max_ms": "20.45",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 860,
+      "millis": 42943,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "20",
+        "p50_ms": "55.28",
+        "p95_ms": "77.00",
+        "max_ms": "77.00",
+        "recorder_ms": "17.922",
+        "events": "117"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 863,
+      "millis": 43170,
+      "server_tick": 3960,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.69",
+        "max_ms": "18.36",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 880,
+      "millis": 44015,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "66.99",
+        "p95_ms": "134.33",
+        "max_ms": "134.33",
+        "recorder_ms": "18.179",
+        "events": "119"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 883,
+      "millis": 44130,
+      "server_tick": 3980,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.98",
+        "max_ms": "49.33",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 886,
+      "millis": 44257,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:47 [INFO] voidcraft/recorder-driver: DRIVER 23 OK wait waited 60"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 900,
+      "millis": 44954,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "74.90",
+        "p95_ms": "95.80",
+        "max_ms": "95.80",
+        "recorder_ms": "18.515",
+        "events": "122"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 902,
+      "millis": 45070,
+      "server_tick": 4000,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.42",
+        "max_ms": "18.30",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 907,
+      "millis": 45301,
+      "server_tick": -1,
+      "action": 4,
+      "fields": {
+        "screen": "TacticalConsoleScreen",
+        "menu": "TacticalConsoleMenu",
+        "container": "1",
+        "button": "33"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 908,
+      "millis": 45301,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:48 [INFO] voidcraft/recorder-driver: DRIVER 24 OK press pressed 33 on TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4004,
+      "action": 4,
+      "fields": {
+        "button": "33",
+        "page": "voidcraft:tactical",
+        "console": "voidcraft:tactical",
+        "station": "station#3",
+        "ship": "ship#2",
+        "block": "-28665854, 130, 12290063"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4004,
+      "action": 4,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "3",
+        "kind": "voidcraft:launcher.request_launch",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#3",
+        "role": "voidcraft:tactical",
+        "ship": "ship#2@3",
+        "target": "OnComponent[component=component#111]",
+        "payload": "LauncherFireRequestPayload[target=Optional[TargetRef[ship=ship#3]], aimDirectionModel=ModelVector[x=0.0, y=0.0, z=1.0]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4005,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "3",
+        "kind": "voidcraft:launcher.request_launch",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.fire_result",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4005,
+      "action": 0,
+      "fields": {
+        "kind": "fire",
+        "ship": "ship#2",
+        "result": "FireResult[sequence=3, mount=LAUNCHER, slot=1, outcome=LAUNCHED, refusal=Optional.empty, cooldownSeconds=0, relation=DESIGNATED, contact=Optional[contact#1], face=Optional.empty, absorbed=0, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4005,
+      "action": 0,
+      "fields": {
+        "line": "08:39:48 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28665854, y=130, z=12290063} in minecraft:overworld submitted voidcraft:launcher.request_launch (sequence 3); it is queued and will be validated and applied at the next tick's P3 drain"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 910,
+      "millis": 45465,
+      "server_tick": 4005,
+      "action": 0,
+      "fields": {
+        "line": "08:39:48 [INFO] voidcraft/fire-result: fire result for Pilot on ship 2: FireResult[sequence=3, mount=LAUNCHER, slot=1, outcome=LAUNCHED, refusal=Optional.empty, cooldownSeconds=0, relation=DESIGNATED, contact=Optional[contact#1], face=Optional.empty, absorbed=0, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 920,
+      "millis": 45950,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "56.78",
+        "p95_ms": "85.35",
+        "max_ms": "85.35",
+        "recorder_ms": "18.836",
+        "events": "132"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.fire_result",
+      "client_tick": 920,
+      "millis": 46031,
+      "server_tick": 4017,
+      "action": 0,
+      "fields": {
+        "kind": "fire",
+        "ship": "ship#2",
+        "result": "FireResult[sequence=3, mount=LAUNCHER, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=DESIGNATED, contact=Optional[contact#1], face=Optional[AFT], absorbed=1000, faceCollapsed=true, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 920,
+      "millis": 46031,
+      "server_tick": 4017,
+      "action": 0,
+      "fields": {
+        "line": "08:39:49 [INFO] voidcraft/fire-result: fire result for Pilot on ship 2: FireResult[sequence=3, mount=LAUNCHER, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=DESIGNATED, contact=Optional[contact#1], face=Optional[AFT], absorbed=1000, faceCollapsed=true, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=0]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 922,
+      "millis": 46226,
+      "server_tick": 4020,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.85",
+        "max_ms": "36.52",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 940,
+      "millis": 46934,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "62.18",
+        "p95_ms": "151.60",
+        "max_ms": "151.60",
+        "recorder_ms": "19.041",
+        "events": "136"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 942,
+      "millis": 47123,
+      "server_tick": 4040,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.75",
+        "max_ms": "27.62",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 960,
+      "millis": 47988,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "78.06",
+        "p95_ms": "105.85",
+        "max_ms": "105.85",
+        "recorder_ms": "19.295",
+        "events": "138"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 963,
+      "millis": 48124,
+      "server_tick": 4060,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.89",
+        "max_ms": "39.97",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 980,
+      "millis": 48953,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "69.10",
+        "p95_ms": "82.17",
+        "max_ms": "82.17",
+        "recorder_ms": "19.568",
+        "events": "140"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 983,
+      "millis": 49148,
+      "server_tick": 4080,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.66",
+        "max_ms": "20.13",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 987,
+      "millis": 49292,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:52 [INFO] voidcraft/recorder-driver: DRIVER 25 OK wait waited 60"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1000,
+      "millis": 49968,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "64.72",
+        "p95_ms": "89.49",
+        "max_ms": "89.49",
+        "recorder_ms": "19.804",
+        "events": "143"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1003,
+      "millis": 50143,
+      "server_tick": 4100,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.54",
+        "max_ms": "25.13",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.close",
+      "client_tick": 1007,
+      "millis": 50349,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "screen": "TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1008,
+      "millis": 50350,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:53 [INFO] voidcraft/recorder-driver: DRIVER 26 OK close closed"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1009,
+      "millis": 50407,
+      "server_tick": 4106,
+      "action": 0,
+      "fields": {
+        "line": "08:39:53 [INFO] dev.voidcraft.bootstrap.ewar.LockChangeDiagnostics: lock seat=3575738825714186769 target=3 contact=1 LOCKED->RELEASED cause=OBSERVER_RETIRED quality=0 jam=NONE tick=4106"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1020,
+      "millis": 50931,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "20",
+        "p50_ms": "51.50",
+        "p95_ms": "100.22",
+        "max_ms": "100.22",
+        "recorder_ms": "20.258",
+        "events": "148"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1021,
+      "millis": 51076,
+      "server_tick": 4120,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.23",
+        "max_ms": "26.03",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1028,
+      "millis": 51340,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:54 [INFO] voidcraft/recorder-driver: DRIVER 27 OK tpship setup teleport to blueprint (-1.5, 2.05, 15.1)"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1029,
+      "millis": 51394,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:54 [INFO] voidcraft/recorder-driver: DRIVER MESSAGE overlay=false Teleported Pilot to 62.500000, -56.950000, -240.900000"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1040,
+      "millis": 51902,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "58.63",
+        "p95_ms": "92.25",
+        "max_ms": "92.25",
+        "recorder_ms": "20.599",
+        "events": "152"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1042,
+      "millis": 52081,
+      "server_tick": 4140,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.24",
+        "max_ms": "24.89",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1060,
+      "millis": 52912,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "21",
+        "p50_ms": "53.59",
+        "p95_ms": "64.59",
+        "max_ms": "89.98",
+        "recorder_ms": "20.884",
+        "events": "154"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1062,
+      "millis": 53082,
+      "server_tick": 4160,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.79",
+        "max_ms": "17.51",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1079,
+      "millis": 53880,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:56 [INFO] voidcraft/recorder-driver: DRIVER 28 OK wait waited 30"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1080,
+      "millis": 53924,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "24",
+        "p50_ms": "45.09",
+        "p95_ms": "60.33",
+        "max_ms": "68.01",
+        "recorder_ms": "21.141",
+        "events": "157"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1082,
+      "millis": 54080,
+      "server_tick": 4180,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.72",
+        "max_ms": "19.12",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "use.block",
+      "client_tick": 1089,
+      "millis": 54403,
+      "server_tick": -1,
+      "action": 5,
+      "fields": {
+        "block": "voidcraft:helm_console",
+        "block_pos": "-28665858 130 12290063",
+        "face": "north",
+        "hit": "-28665857.5000 130.5000 12290063.0000",
+        "inside": "false",
+        "hand": "MAIN_HAND",
+        "player_pos": "62.500 -57.000 -240.900",
+        "player_rot": "0.00 37.39",
+        "dimension": "minecraft:overworld"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.open",
+      "client_tick": 1090,
+      "millis": 54455,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "menu": "HelmConsoleMenu",
+        "screen": "HelmConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1091,
+      "millis": 54457,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:57 [INFO] voidcraft/recorder-driver: DRIVER 29 OK use SUCCESS screen HelmConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1091,
+      "millis": 54569,
+      "server_tick": 4188,
+      "action": 0,
+      "fields": {
+        "line": "08:39:57 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:helm console at BlockPos{x=-28665858, y=130, z=12290063} in minecraft:overworld seated an operator and holds its control lease"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1100,
+      "millis": 54970,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "20",
+        "p50_ms": "48.77",
+        "p95_ms": "98.02",
+        "max_ms": "98.02",
+        "recorder_ms": "21.645",
+        "events": "163"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1101,
+      "millis": 55074,
+      "server_tick": 4200,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.51",
+        "max_ms": "22.73",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1120,
+      "millis": 55976,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "62.07",
+        "p95_ms": "77.61",
+        "max_ms": "77.61",
+        "recorder_ms": "21.862",
+        "events": "165"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1121,
+      "millis": 56098,
+      "server_tick": 4220,
+      "action": 0,
+      "fields": {
+        "mean_ms": "16.80",
+        "max_ms": "23.96",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1130,
+      "millis": 56474,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:39:59 [INFO] voidcraft/recorder-driver: DRIVER 30 OK wait waited 20"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1140,
+      "millis": 56940,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "72.62",
+        "p95_ms": "107.43",
+        "max_ms": "107.43",
+        "recorder_ms": "22.169",
+        "events": "168"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1142,
+      "millis": 57147,
+      "server_tick": 4240,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.02",
+        "max_ms": "17.90",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 1148,
+      "millis": 57417,
+      "server_tick": -1,
+      "action": 6,
+      "fields": {
+        "screen": "HelmConsoleScreen",
+        "menu": "HelmConsoleMenu",
+        "container": "2",
+        "button": "18"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1149,
+      "millis": 57417,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:00 [INFO] voidcraft/recorder-driver: DRIVER 31 OK press pressed 18 on HelmConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 1151,
+      "millis": 57571,
+      "server_tick": 4247,
+      "action": 6,
+      "fields": {
+        "button": "18",
+        "page": "voidcraft:helm",
+        "console": "voidcraft:helm",
+        "station": "station#2",
+        "ship": "ship#2",
+        "block": "-28665858, 130, 12290063"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 1151,
+      "millis": 57571,
+      "server_tick": 4247,
+      "action": 6,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "4",
+        "kind": "voidcraft:helm.set_intent",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#2",
+        "role": "voidcraft:helm",
+        "ship": "ship#2@3",
+        "target": "None[]",
+        "payload": "HelmIntentPayload[intent=HelmIntent[translation=ModelVector[x=0.0, y=0.0, z=0.0], rotation=ModelVector[x=0.0, y=0.0, z=0.0], headingTarget=Optional.empty, velocityTarget=Optional.empty, throttle=0.0, assists=AssistFlags[damping=false, headingHold=false, velocityMatch=false, hover=true, angularDamping=false, linearDamping=false, weightSupport=false], emergencyStop=false, handling=LEGACY]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 1151,
+      "millis": 57571,
+      "server_tick": 4248,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "4",
+        "kind": "voidcraft:helm.set_intent",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1151,
+      "millis": 57571,
+      "server_tick": 4248,
+      "action": 0,
+      "fields": {
+        "line": "08:40:00 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:helm console at BlockPos{x=-28665858, y=130, z=12290063} in minecraft:overworld submitted voidcraft:helm.set_intent (sequence 4); it is queued and will be validated and applied at the next tick's P3 drain"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1160,
+      "millis": 57906,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "80.38",
+        "p95_ms": "131.51",
+        "max_ms": "131.51",
+        "recorder_ms": "23.543",
+        "events": "176"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1163,
+      "millis": 58118,
+      "server_tick": 4260,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.61",
+        "max_ms": "24.13",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1180,
+      "millis": 58963,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "12",
+        "p50_ms": "73.80",
+        "p95_ms": "161.86",
+        "max_ms": "161.86",
+        "recorder_ms": "23.756",
+        "events": "178"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1184,
+      "millis": 59190,
+      "server_tick": 4280,
+      "action": 0,
+      "fields": {
+        "mean_ms": "22.00",
+        "max_ms": "55.95",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1200,
+      "millis": 59926,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "67.65",
+        "p95_ms": "127.61",
+        "max_ms": "127.61",
+        "recorder_ms": "23.998",
+        "events": "180"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1202,
+      "millis": 60099,
+      "server_tick": 4300,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.94",
+        "max_ms": "36.11",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1208,
+      "millis": 60348,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:03 [INFO] voidcraft/recorder-driver: DRIVER 32 OK wait waited 40"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1220,
+      "millis": 60926,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "18",
+        "p50_ms": "57.51",
+        "p95_ms": "78.86",
+        "max_ms": "78.86",
+        "recorder_ms": "24.230",
+        "events": "183"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1222,
+      "millis": 61107,
+      "server_tick": 4320,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.24",
+        "max_ms": "26.04",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 1229,
+      "millis": 61477,
+      "server_tick": -1,
+      "action": 7,
+      "fields": {
+        "screen": "HelmConsoleScreen",
+        "menu": "HelmConsoleMenu",
+        "container": "2",
+        "button": "19"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1230,
+      "millis": 61477,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:04 [INFO] voidcraft/recorder-driver: DRIVER 33 OK press pressed 19 on HelmConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 1231,
+      "millis": 61572,
+      "server_tick": 4328,
+      "action": 7,
+      "fields": {
+        "button": "19",
+        "page": "voidcraft:helm",
+        "console": "voidcraft:helm",
+        "station": "station#2",
+        "ship": "ship#2",
+        "block": "-28665858, 130, 12290063"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 1231,
+      "millis": 61572,
+      "server_tick": 4328,
+      "action": 7,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "5",
+        "kind": "voidcraft:helm.set_intent",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#2",
+        "role": "voidcraft:helm",
+        "ship": "ship#2@3",
+        "target": "None[]",
+        "payload": "HelmIntentPayload[intent=HelmIntent[translation=ModelVector[x=0.0, y=0.0, z=0.0], rotation=ModelVector[x=0.0, y=0.0, z=0.0], headingTarget=Optional.empty, velocityTarget=Optional.empty, throttle=0.0, assists=AssistFlags[damping=false, headingHold=false, velocityMatch=false, hover=true, angularDamping=false, linearDamping=false, weightSupport=false], emergencyStop=true, handling=LEGACY]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 1231,
+      "millis": 61572,
+      "server_tick": 4329,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "5",
+        "kind": "voidcraft:helm.set_intent",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1240,
+      "millis": 61915,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "66.12",
+        "p95_ms": "95.70",
+        "max_ms": "95.70",
+        "recorder_ms": "24.654",
+        "events": "190"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1242,
+      "millis": 62091,
+      "server_tick": 4340,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.06",
+        "max_ms": "20.84",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1260,
+      "millis": 62944,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "68.30",
+        "p95_ms": "98.67",
+        "max_ms": "98.67",
+        "recorder_ms": "24.860",
+        "events": "192"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1262,
+      "millis": 63099,
+      "server_tick": 4360,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.91",
+        "max_ms": "24.52",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1280,
+      "millis": 63939,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "16",
+        "p50_ms": "71.79",
+        "p95_ms": "90.04",
+        "max_ms": "90.04",
+        "recorder_ms": "25.099",
+        "events": "194"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1282,
+      "millis": 64078,
+      "server_tick": 4380,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.37",
+        "max_ms": "19.79",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1292,
+      "millis": 64546,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:07 [INFO] voidcraft/recorder-driver: DRIVER 34 OK wait waited 40"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1300,
+      "millis": 64952,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "66.49",
+        "p95_ms": "92.09",
+        "max_ms": "92.09",
+        "recorder_ms": "25.399",
+        "events": "197"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1302,
+      "millis": 65133,
+      "server_tick": 4400,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.88",
+        "max_ms": "21.33",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.close",
+      "client_tick": 1310,
+      "millis": 65512,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "screen": "HelmConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1311,
+      "millis": 65513,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:08 [INFO] voidcraft/recorder-driver: DRIVER 35 OK close closed"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1320,
+      "millis": 65902,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "17",
+        "p50_ms": "57.08",
+        "p95_ms": "94.56",
+        "max_ms": "94.56",
+        "recorder_ms": "25.637",
+        "events": "201"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1322,
+      "millis": 66071,
+      "server_tick": 4420,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.08",
+        "max_ms": "46.89",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1332,
+      "millis": 66549,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:09 [INFO] voidcraft/recorder-driver: DRIVER 36 OK origin ship 4 origin -28669952 128 12290047"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1340,
+      "millis": 66932,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "21",
+        "p50_ms": "50.10",
+        "p95_ms": "67.92",
+        "max_ms": "86.73",
+        "recorder_ms": "25.889",
+        "events": "204"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1343,
+      "millis": 67100,
+      "server_tick": 4440,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.11",
+        "max_ms": "20.01",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1353,
+      "millis": 67583,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:10 [INFO] voidcraft/recorder-driver: DRIVER 37 OK tpship setup teleport to blueprint (0.5, 1.05, -3.5)"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1354,
+      "millis": 67669,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:10 [INFO] voidcraft/recorder-driver: DRIVER MESSAGE overlay=false Teleported Pilot to 60.500000, -58.950000, -303.501000"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1356,
+      "millis": 67769,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:10 [INFO] voidcraft/recorder-driver: DRIVER MESSAGE overlay=true Artificial gravity lost: you are under the world's gravity"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1360,
+      "millis": 67939,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "20",
+        "p50_ms": "48.57",
+        "p95_ms": "93.37",
+        "max_ms": "93.37",
+        "recorder_ms": "26.290",
+        "events": "209"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "payload",
+      "client_tick": 1360,
+      "millis": 67939,
+      "server_tick": -1,
+      "action": 8,
+      "fields": {
+        "channel": "voidcraft:lumen_request",
+        "bytes": "7",
+        "withheld": "true",
+        "screen": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1363,
+      "millis": 68153,
+      "server_tick": 4460,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.11",
+        "max_ms": "19.98",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1380,
+      "millis": 68909,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "67.84",
+        "p95_ms": "84.55",
+        "max_ms": "84.55",
+        "recorder_ms": "26.713",
+        "events": "212"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1382,
+      "millis": 69089,
+      "server_tick": 4480,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.92",
+        "max_ms": "21.78",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1400,
+      "millis": 69976,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "83.45",
+        "p95_ms": "116.33",
+        "max_ms": "116.33",
+        "recorder_ms": "26.880",
+        "events": "214"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1402,
+      "millis": 70042,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:13 [INFO] voidcraft/recorder-driver: DRIVER 38 OK wait waited 30"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1402,
+      "millis": 70099,
+      "server_tick": 4500,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.62",
+        "max_ms": "23.95",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "use.block",
+      "client_tick": 1412,
+      "millis": 70600,
+      "server_tick": -1,
+      "action": 9,
+      "fields": {
+        "block": "voidcraft:tactical_console",
+        "block_pos": "-28669952 129 12290045",
+        "face": "north",
+        "hit": "-28669951.5000 129.5000 12290045.0000",
+        "inside": "false",
+        "hand": "MAIN_HAND",
+        "player_pos": "60.500 -60.000 -303.501",
+        "player_rot": "-0.00 28.15",
+        "dimension": "minecraft:overworld"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1414,
+      "millis": 70602,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:13 [INFO] voidcraft/recorder-driver: DRIVER 39 OK use SUCCESS screen none"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.open",
+      "client_tick": 1414,
+      "millis": 70664,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "menu": "TacticalConsoleMenu",
+        "screen": "TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1414,
+      "millis": 70665,
+      "server_tick": 4511,
+      "action": 0,
+      "fields": {
+        "line": "08:40:13 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28669952, y=129, z=12290045} in minecraft:overworld seated an operator and holds its control lease"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "payload",
+      "client_tick": 1419,
+      "millis": 70903,
+      "server_tick": -1,
+      "action": 10,
+      "fields": {
+        "channel": "voidcraft:lumen_request",
+        "bytes": "7",
+        "withheld": "true",
+        "screen": "TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1420,
+      "millis": 70906,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "63.29",
+        "p95_ms": "84.50",
+        "max_ms": "84.50",
+        "recorder_ms": "27.628",
+        "events": "222"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1422,
+      "millis": 71121,
+      "server_tick": 4520,
+      "action": 0,
+      "fields": {
+        "mean_ms": "15.57",
+        "max_ms": "20.69",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1440,
+      "millis": 71898,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "11",
+        "p50_ms": "83.77",
+        "p95_ms": "135.17",
+        "max_ms": "135.17",
+        "recorder_ms": "27.800",
+        "events": "224"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1443,
+      "millis": 72116,
+      "server_tick": 4540,
+      "action": 0,
+      "fields": {
+        "mean_ms": "15.40",
+        "max_ms": "23.61",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1453,
+      "millis": 72583,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:15 [INFO] voidcraft/recorder-driver: DRIVER 40 OK wait waited 20"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1460,
+      "millis": 72900,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "78.04",
+        "p95_ms": "102.96",
+        "max_ms": "102.96",
+        "recorder_ms": "27.990",
+        "events": "227"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1463,
+      "millis": 73138,
+      "server_tick": 4560,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.55",
+        "max_ms": "20.75",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 1473,
+      "millis": 73664,
+      "server_tick": -1,
+      "action": 11,
+      "fields": {
+        "screen": "TacticalConsoleScreen",
+        "menu": "TacticalConsoleMenu",
+        "container": "3",
+        "button": "32"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1474,
+      "millis": 73664,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:16 [INFO] voidcraft/recorder-driver: DRIVER 41 OK press pressed 32 on TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4572,
+      "action": 11,
+      "fields": {
+        "button": "32",
+        "page": "voidcraft:tactical",
+        "console": "voidcraft:tactical",
+        "station": "station#1",
+        "ship": "ship#1",
+        "block": "-28669952, 129, 12290045"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4572,
+      "action": 11,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "6",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#1",
+        "role": "voidcraft:tactical",
+        "ship": "ship#1@3",
+        "target": "OnComponent[component=component#6]",
+        "payload": "WeaponFireRequestPayload[aimDirectionModel=ModelVector[x=0.0, y=0.0, z=1.0]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4573,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "6",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.fire_result",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4573,
+      "action": 0,
+      "fields": {
+        "kind": "fire",
+        "ship": "ship#1",
+        "result": "FireResult[sequence=6, mount=WEAPON, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=UNIDENTIFIED, contact=Optional.empty, face=Optional[AFT], absorbed=250, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=128]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4573,
+      "action": 0,
+      "fields": {
+        "line": "08:40:16 [INFO] dev.voidcraft.adapter.fabric.bridge.BridgeStationDiagnostics: voidcraft:tactical console at BlockPos{x=-28669952, y=129, z=12290045} in minecraft:overworld submitted voidcraft:weapon.request_fire (sequence 6); it is queued and will be validated and applied at the next tick's P3 drain"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1476,
+      "millis": 73809,
+      "server_tick": 4573,
+      "action": 0,
+      "fields": {
+        "line": "08:40:16 [INFO] voidcraft/fire-result: fire result for Pilot on ship 1: FireResult[sequence=6, mount=WEAPON, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=UNIDENTIFIED, contact=Optional.empty, face=Optional[AFT], absorbed=250, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=128]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1476,
+      "millis": 73810,
+      "server_tick": 4574,
+      "action": 0,
+      "fields": {
+        "line": "08:40:16 [INFO] voidcraft-scenario: [SANDBOX] Endeavour alert: SHIELDS_HIT"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1480,
+      "millis": 73916,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "12",
+        "p50_ms": "82.40",
+        "p95_ms": "105.03",
+        "max_ms": "105.03",
+        "recorder_ms": "28.338",
+        "events": "238"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1482,
+      "millis": 74134,
+      "server_tick": 4580,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.03",
+        "max_ms": "18.03",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1500,
+      "millis": 74963,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "11",
+        "p50_ms": "83.96",
+        "p95_ms": "154.06",
+        "max_ms": "154.06",
+        "recorder_ms": "28.502",
+        "events": "240"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1503,
+      "millis": 75139,
+      "server_tick": 4600,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.00",
+        "max_ms": "21.04",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1520,
+      "millis": 75904,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "11",
+        "p50_ms": "85.05",
+        "p95_ms": "122.09",
+        "max_ms": "122.09",
+        "recorder_ms": "28.800",
+        "events": "242"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1522,
+      "millis": 76111,
+      "server_tick": 4620,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.10",
+        "max_ms": "39.87",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1540,
+      "millis": 76915,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "72.38",
+        "p95_ms": "97.35",
+        "max_ms": "97.35",
+        "recorder_ms": "28.963",
+        "events": "244"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1543,
+      "millis": 77137,
+      "server_tick": 4640,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.83",
+        "max_ms": "21.68",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1560,
+      "millis": 77935,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "71.08",
+        "p95_ms": "100.91",
+        "max_ms": "100.91",
+        "recorder_ms": "29.136",
+        "events": "246"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1562,
+      "millis": 78099,
+      "server_tick": 4660,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.51",
+        "max_ms": "18.03",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1575,
+      "millis": 78655,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:21 [INFO] voidcraft/recorder-driver: DRIVER 42 OK wait waited 80"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1580,
+      "millis": 78951,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "77.12",
+        "p95_ms": "96.77",
+        "max_ms": "96.77",
+        "recorder_ms": "29.365",
+        "events": "249"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1582,
+      "millis": 79101,
+      "server_tick": 4680,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.17",
+        "max_ms": "19.74",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "button",
+      "client_tick": 1594,
+      "millis": 79725,
+      "server_tick": -1,
+      "action": 12,
+      "fields": {
+        "screen": "TacticalConsoleScreen",
+        "menu": "TacticalConsoleMenu",
+        "container": "3",
+        "button": "32"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1595,
+      "millis": 79726,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:22 [INFO] voidcraft/recorder-driver: DRIVER 43 OK press pressed 32 on TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.button",
+      "client_tick": 1596,
+      "millis": 79801,
+      "server_tick": 4693,
+      "action": 12,
+      "fields": {
+        "button": "32",
+        "page": "voidcraft:tactical",
+        "console": "voidcraft:tactical",
+        "station": "station#1",
+        "ship": "ship#1",
+        "block": "-28669952, 129, 12290045"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.submit",
+      "client_tick": 1596,
+      "millis": 79801,
+      "server_tick": 4693,
+      "action": 12,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "7",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "ACCEPTED",
+        "reason": "",
+        "station": "station#1",
+        "role": "voidcraft:tactical",
+        "ship": "ship#1@3",
+        "target": "OnComponent[component=component#6]",
+        "payload": "WeaponFireRequestPayload[aimDirectionModel=ModelVector[x=0.0, y=0.0, z=1.0]]",
+        "attributed": "press"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.drain",
+      "client_tick": 1596,
+      "millis": 79801,
+      "server_tick": 4694,
+      "action": 0,
+      "fields": {
+        "session": "3575738825714186769",
+        "sequence": "7",
+        "kind": "voidcraft:weapon.request_fire",
+        "status": "APPLIED",
+        "reason": ""
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.fire_result",
+      "client_tick": 1596,
+      "millis": 79801,
+      "server_tick": 4694,
+      "action": 0,
+      "fields": {
+        "kind": "fire",
+        "ship": "ship#1",
+        "result": "FireResult[sequence=7, mount=WEAPON, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=UNIDENTIFIED, contact=Optional.empty, face=Optional[AFT], absorbed=250, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=128]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1596,
+      "millis": 79801,
+      "server_tick": 4694,
+      "action": 0,
+      "fields": {
+        "line": "08:40:22 [INFO] voidcraft/fire-result: fire result for Pilot on ship 1: FireResult[sequence=7, mount=WEAPON, slot=1, outcome=HIT_SHIELD, refusal=Optional.empty, cooldownSeconds=0, relation=UNIDENTIFIED, contact=Optional.empty, face=Optional[AFT], absorbed=250, faceCollapsed=false, blocksDamaged=0, blocksDestroyed=0, componentsHit=0, mountFacing=Optional.empty, offAxisDegrees=-1, rangeMetres=-1, maxRangeMetres=128]"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1598,
+      "millis": 79867,
+      "server_tick": 4695,
+      "action": 0,
+      "fields": {
+        "line": "08:40:22 [INFO] voidcraft-scenario: [SANDBOX] Endeavour alert: SHIELDS_HIT"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1600,
+      "millis": 79943,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "79.77",
+        "p95_ms": "99.41",
+        "max_ms": "99.41",
+        "recorder_ms": "29.757",
+        "events": "259"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1602,
+      "millis": 80086,
+      "server_tick": 4700,
+      "action": 0,
+      "fields": {
+        "mean_ms": "11.15",
+        "max_ms": "17.56",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1620,
+      "millis": 80925,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "72.11",
+        "p95_ms": "100.12",
+        "max_ms": "100.12",
+        "recorder_ms": "29.938",
+        "events": "261"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1622,
+      "millis": 81095,
+      "server_tick": 4720,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.95",
+        "max_ms": "30.56",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1640,
+      "millis": 81963,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "71.72",
+        "p95_ms": "87.21",
+        "max_ms": "87.21",
+        "recorder_ms": "30.093",
+        "events": "263"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1643,
+      "millis": 82123,
+      "server_tick": 4740,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.04",
+        "max_ms": "21.14",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1660,
+      "millis": 82947,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "75.39",
+        "p95_ms": "102.92",
+        "max_ms": "102.92",
+        "recorder_ms": "30.361",
+        "events": "265"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1662,
+      "millis": 83087,
+      "server_tick": 4760,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.64",
+        "max_ms": "19.88",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1680,
+      "millis": 83922,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "68.51",
+        "p95_ms": "96.64",
+        "max_ms": "96.64",
+        "recorder_ms": "30.527",
+        "events": "267"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1682,
+      "millis": 84081,
+      "server_tick": 4780,
+      "action": 0,
+      "fields": {
+        "mean_ms": "12.99",
+        "max_ms": "18.91",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1695,
+      "millis": 84664,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:27 [INFO] voidcraft/recorder-driver: DRIVER 44 OK wait waited 80"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1700,
+      "millis": 84926,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "12",
+        "p50_ms": "86.41",
+        "p95_ms": "91.91",
+        "max_ms": "91.91",
+        "recorder_ms": "30.746",
+        "events": "270"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1702,
+      "millis": 85092,
+      "server_tick": 4800,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.96",
+        "max_ms": "27.66",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "screen.close",
+      "client_tick": 1715,
+      "millis": 85753,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "screen": "TacticalConsoleScreen"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1716,
+      "millis": 85755,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:28 [INFO] voidcraft/recorder-driver: DRIVER 45 OK close closed"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "payload",
+      "client_tick": 1719,
+      "millis": 85881,
+      "server_tick": -1,
+      "action": 13,
+      "fields": {
+        "channel": "voidcraft:lumen_request",
+        "bytes": "7",
+        "withheld": "true",
+        "screen": ""
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1720,
+      "millis": 85948,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "13",
+        "p50_ms": "85.18",
+        "p95_ms": "103.98",
+        "max_ms": "103.98",
+        "recorder_ms": "30.988",
+        "events": "275"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1723,
+      "millis": 86131,
+      "server_tick": 4820,
+      "action": 0,
+      "fields": {
+        "mean_ms": "13.31",
+        "max_ms": "23.29",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1736,
+      "millis": 86747,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:29 [INFO] voidcraft/recorder-driver: DRIVER 46 OK rec recorder open"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1740,
+      "millis": 86901,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "60.65",
+        "p95_ms": "105.63",
+        "max_ms": "105.63",
+        "recorder_ms": "31.390",
+        "events": "278"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1742,
+      "millis": 87096,
+      "server_tick": 4840,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.46",
+        "max_ms": "17.75",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1760,
+      "millis": 87929,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "15",
+        "p50_ms": "68.84",
+        "p95_ms": "89.68",
+        "max_ms": "89.68",
+        "recorder_ms": "31.694",
+        "events": "280"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1761,
+      "millis": 87992,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:31 [INFO] voidcraft/recorder-driver: DRIVER 47 OK wait waited 5"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1763,
+      "millis": 88126,
+      "server_tick": 4860,
+      "action": 0,
+      "fields": {
+        "mean_ms": "10.33",
+        "max_ms": "20.27",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1776,
+      "millis": 88765,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:31 [INFO] voidcraft/recorder-driver: DRIVER 48 OK rec typed expected"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1780,
+      "millis": 88917,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "68.96",
+        "p95_ms": "88.01",
+        "max_ms": "88.01",
+        "recorder_ms": "31.955",
+        "events": "284"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1783,
+      "millis": 89136,
+      "server_tick": 4880,
+      "action": 0,
+      "fields": {
+        "mean_ms": "15.63",
+        "max_ms": "38.93",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1796,
+      "millis": 89756,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:32 [INFO] voidcraft/recorder-driver: DRIVER 49 OK rec typed observed"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1800,
+      "millis": 89914,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "68.27",
+        "p95_ms": "85.35",
+        "max_ms": "85.35",
+        "recorder_ms": "32.156",
+        "events": "287"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1803,
+      "millis": 90137,
+      "server_tick": 4900,
+      "action": 0,
+      "fields": {
+        "mean_ms": "15.11",
+        "max_ms": "23.55",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "mark",
+      "client_tick": 1816,
+      "millis": 90791,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "observed": "nothing obvious happened at the plate console",
+        "expected": "the beam fires and the console says HIT",
+        "after_action": "13",
+        "incident": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1817,
+      "millis": 90794,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:33 [INFO] voidcraft/bug-recorder: bug recorder: Incident 1 marked"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1817,
+      "millis": 90794,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:33 [INFO] voidcraft/recorder-driver: DRIVER 50 OK button clicked 'Mark Bug / Capture Incident' on BugRecorderScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.snapshot",
+      "client_tick": 1817,
+      "millis": 90875,
+      "server_tick": 4914,
+      "action": 0,
+      "fields": {
+        "why": "mark 1",
+        "player": "Pilot",
+        "dimension": "minecraft:overworld",
+        "pos": "60.50 -60.00 -303.50",
+        "rot": "-0.0 28.1",
+        "gamemode": "creative",
+        "vehicle": "none",
+        "server_build": "fabric 1.20.1",
+        "dedicated": "true",
+        "players": "1",
+        "sessions": "none",
+        "stations": "none",
+        "spawned": "no spawned ships; /voidcraftdev ship spawn <endeavour|endeavour2|drone|strake|halcyon|tempest|bastion>"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.log",
+      "client_tick": 1817,
+      "millis": 90875,
+      "server_tick": 4915,
+      "action": 0,
+      "fields": {
+        "line": "08:40:33 [INFO] voidcraft/bug-recorder: bug recorder: Pilot marked incident 1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1820,
+      "millis": 90974,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "14",
+        "p50_ms": "78.41",
+        "p95_ms": "92.98",
+        "max_ms": "92.98",
+        "recorder_ms": "32.382",
+        "events": "294"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1823,
+      "millis": 91131,
+      "server_tick": 4920,
+      "action": 0,
+      "fields": {
+        "mean_ms": "16.46",
+        "max_ms": "24.01",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "perf.client",
+      "client_tick": 1840,
+      "millis": 91922,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "frames": "10",
+        "p50_ms": "87.84",
+        "p95_ms": "138.59",
+        "max_ms": "138.59",
+        "recorder_ms": "32.680",
+        "events": "296"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.tick",
+      "client_tick": 1842,
+      "millis": 92084,
+      "server_tick": 4940,
+      "action": 0,
+      "fields": {
+        "mean_ms": "14.68",
+        "max_ms": "52.52",
+        "players": "1"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1843,
+      "millis": 92088,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:35 [INFO] voidcraft/recorder-driver: DRIVER 51 OK wait waited 5"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1857,
+      "millis": 92824,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:35 [INFO] voidcraft/bug-recorder: bug recorder: Recording stopped: 299 events"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1857,
+      "millis": 92824,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:35 [INFO] voidcraft/bug-recorder: bug recorder: recording 2026-11-07_083903 stopped with 299 events"
+      }
+    },
+    {
+      "source": "client",
+      "kind": "client.log",
+      "client_tick": 1857,
+      "millis": 92824,
+      "server_tick": -1,
+      "action": 0,
+      "fields": {
+        "line": "08:40:35 [INFO] voidcraft/recorder-driver: DRIVER 52 OK button clicked 'Stop Recording' on BugRecorderScreen"
+      }
+    },
+    {
+      "source": "server",
+      "kind": "server.stopped",
+      "client_tick": 1858,
+      "millis": 92897,
+      "server_tick": 4955,
+      "action": 0,
+      "fields": {
+        "dropped": "0"
+      }
+    }
+  ]
+}

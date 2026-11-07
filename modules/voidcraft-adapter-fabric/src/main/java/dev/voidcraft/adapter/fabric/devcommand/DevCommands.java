@@ -572,11 +572,20 @@ public final class DevCommands {
                                     StringArgumentType.getString(ctx, "verb"),
                                     StringArgumentType.getString(ctx, "arguments"));
                         }));
+        // A verb may stand alone: authorize, release, lock, energize, abort and stats take no arguments (or only
+        // optional ones), and before this they answered "Unknown or incomplete command".
         RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
                 Commands.argument("verb", StringArgumentType.word())
                         .suggests((ctx, builder) -> builder.suggest("refit").suggest("window").suggest("scan")
                                 .suggest("pattern").suggest("authorize").suggest("involuntary").suggest("inhibitor")
-                                .suggest("release").buildFuture())
+                                .suggest("release").suggest("lock").suggest("energize").suggest("abort")
+                                .suggest("stats").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.transporter(handle, actorFor(ctx),
+                                    StringArgumentType.getString(ctx, "verb"), "");
+                        }))
                         .then(argumentsArg);
         return Commands.literal("transporter").then(shipArgument("ship", verbArg));
     }

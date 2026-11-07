@@ -76,6 +76,9 @@ public final class TransporterTour {
     private static long strakeId = -1;
     /** Frame times since the last window was logged, milliseconds, from the world render's end. */
     private static final List<Double> frames = new ArrayList<>();
+    /** An audit that read an empty record, taken again on the next tick, and how many more tries it has. */
+    private static String pendingAudit;
+    private static int auditRetries = 20;
     private static long lastFrame;
     private static Optional<double[]> sourcePad = Optional.empty();
     private static int originX;
@@ -121,6 +124,9 @@ public final class TransporterTour {
     }
 
     private static void tick(Minecraft client) {
+        if (pendingAudit != null) {
+            audit(client, pendingAudit);
+        }
         if (until != null) {
             if (until.getAsBoolean()) {
                 LOGGER.info("{} reached {}", TAG, untilLabel);
@@ -631,6 +637,10 @@ public final class TransporterTour {
             return;
         }
         TransporterConsoleView seen = view.get();
+        dev.voidcraft.client.transporter.TransporterWorkflow.Guide guide =
+                dev.voidcraft.client.transporter.TransporterWorkflow.of(seen);
+        LOGGER.info("{} guide {} step={} hint={}", TAG, when, guide.step().map(Enum::name).orElse("none"),
+                guide.hint().substring(guide.hint().lastIndexOf('.') + 1));
         LOGGER.info("{} view {} stage={} target={} pad={}/{} distance={} lock={} fault={} countdown={} source={}"
                 + " transports={} ships={}", TAG, when, seen.stage().map(Enum::name).orElse("idle"), seen.target(),
                 seen.targetPad() + 1, seen.targetPads(), seen.distanceMetres(), seen.lockPermille(),
@@ -714,6 +724,14 @@ public final class TransporterTour {
             return;
         }
         List<dev.voidcraft.adapter.fabric.client.menu.UiText.Run> runs = audited.drawnText();
+        if (runs.isEmpty() && auditRetries > 0) {
+            // Read between a clear and the next draw: read it again on a following tick rather than audit nothing.
+            pendingAudit = name;
+            auditRetries--;
+            return;
+        }
+        pendingAudit = null;
+        auditRetries = 20;
         List<String> overlaps = new ArrayList<>();
         for (int i = 0; i < runs.size(); i++) {
             var a = runs.get(i);

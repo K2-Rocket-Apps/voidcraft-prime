@@ -681,6 +681,29 @@ PYTHON
 run_gate "tractor-external-dropped" fail "${copy}" "published = achieved + external when both are fresh FAILED" \
     :voidcraft-adapter-fake:test --tests "dev.voidcraft.adapter.fake.TractorPublishedWrenchTest"
 
+# Plan section 19.6: a transporter that moves a passenger more than once. The seed takes out both of the commit's
+# at-most-once guards (the plan's committed flag and the per-actor commit marker), so P8 carries the same plan out on
+# every tick it is still held. The same-ship integration test's "exactly once" must fail on it in process.
+seed_relocate_twice() {
+    python3 - "$1/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/transporter/TransportOperations.java" <<'PYTHON'
+import sys
+
+path = sys.argv[1]
+source = open(path, encoding="utf-8").read()
+guard = "            if (plan == null || control.committed) {\n"
+marker = "                if (!commitMarkers.add(marker)) {\n                    continue;\n                }\n"
+if guard not in source or marker not in source:
+    raise SystemExit("seed site not found in TransportOperations")
+source = source.replace(guard, "            if (plan == null) {\n", 1)
+source = source.replace(marker, "                commitMarkers.add(marker);\n", 1)
+open(path, "w", encoding="utf-8").write(source)
+PYTHON
+}
+copy="${workspace}/transporter-relocate-twice"; fresh_copy "${copy}"
+seed_relocate_twice "${copy}"
+run_gate "transporter-relocate-twice" fail "${copy}" "exactly once" \
+    :voidcraft-adapter-fake:test --tests "dev.voidcraft.adapter.fake.TransporterSameShipIntegrationTest"
+
 # Issue #107: the live torpedo cascade smoke fails when the cascade is broken, rather than passing
 # on any output. The seeded defect makes LauncherFireHandler report every launch as applied
 # without asking the launcher for one: the station pipeline then says APPLIED, the developer
@@ -748,6 +771,27 @@ PYTHON
         failures=$((failures + 1))
     else
         record "ok   live-torpedo-cascade-reload: exited ${live_status} citing the breach the reload lost"
+    fi
+
+    # Plan section 19.6, live: the same seeded double relocation against the dedicated-server ship-to-ship run with
+    # two real clients. Its judge must catch the passenger moved more than once from the server's own count.
+    echo "==> live: transporter ship-to-ship smoke against a commit that relocates twice"
+    copy="${workspace}/live-transporter-relocate-twice"; fresh_copy "${copy}"
+    seed_relocate_twice "${copy}"
+    live_log="${report_dir}/live-transporter-relocate-twice.log"
+    set +e
+    ( cd "${copy}" && JAVA_HOME="${JAVA_HOME}" TSTS_TAG=seeded scripts/transporter-ship-to-ship-smoke.sh ) \
+        > "${live_log}" 2>&1
+    live_status=$?
+    set -e
+    if [ "${live_status}" -eq 0 ]; then
+        record "FAIL live-transporter-relocate-twice: the smoke passed against a commit that relocates twice"
+        failures=$((failures + 1))
+    elif ! grep -qF "FAIL the server counted exactly one transport" "${live_log}"; then
+        record "FAIL live-transporter-relocate-twice: the smoke failed, but not on the count of transports"
+        failures=$((failures + 1))
+    else
+        record "ok   live-transporter-relocate-twice: exited ${live_status} citing the server's count of transports"
     fi
 else
     record "skip live-torpedo-cascade: set VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1 to boot the dedicated servers"

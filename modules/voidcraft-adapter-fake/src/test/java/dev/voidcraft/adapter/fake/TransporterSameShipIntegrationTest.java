@@ -162,6 +162,11 @@ class TransporterSameShipIntegrationTest {
         assertEquals(TransportJournalEntry.Outcome.COMPLETED, ((TransportJournalEntry.Settled) journal.get(2))
                 .outcome());
         assertTrue(view().cooldownTicks() > 0, "the installation cools down");
+        // inspect transporter reads every view, counted from the last tick the operations ran (one before now here),
+        // so the cooldown left is the same within that tick, never the tick it ends at.
+        assertTrue(Math.abs(view().cooldownTicks() - operations.viewsOf(ship).get(0).cooldownTicks()) <= 1,
+                "every view counts the cooldown that is left, not its end tick: " + view().cooldownTicks() + " and "
+                        + operations.viewsOf(ship).get(0).cooldownTicks());
         assertTrue(operations.installations().installationOf(ship, core()).orElseThrow().heat() > 0, "and heats");
         assertEquals(1, view().transports());
         assertEquals(List.of("started 1", "committed 1", "ended true"), cycle,

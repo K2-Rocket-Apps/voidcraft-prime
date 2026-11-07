@@ -68,6 +68,15 @@ public final class TransporterMpWitness {
     private static int toPad = -1;
     private static int toClose = -1;
     private static int goStep;
+    // Ticks this client has hidden the watched player's body, counted every tick: the hide lasts only a tick or two,
+    // so a sample every other tick can miss it.
+    private static int hiddenTicks;
+    // The involuntary-warning witness (plan T12): when this client's banner started, the tone it heard, the ship it
+    // stood in last tick, and whether to switch the scrambler in hand on when a warning arrives.
+    private static long warnedAt;
+    private static boolean listening;
+    private static String lastAboard;
+    private static boolean scramblerOnWarning;
 
     private TransporterMpWitness() {
     }
@@ -86,6 +95,14 @@ public final class TransporterMpWitness {
             return;
         }
         ticks++;
+        involuntaryWitness(client);
+        if (watched != null) {
+            for (Player player : client.level.players()) {
+                if (player.getGameProfile().getName().equals(watched) && TransportEffects.hides(player.getUUID())) {
+                    hiddenTicks++;
+                }
+            }
+        }
         if (sampling > 0) {
             if (sampling % 2 == 0) {
                 sample(client);
@@ -102,8 +119,11 @@ public final class TransporterMpWitness {
                 logView(client, "window");
                 sourcePad = sourcePadFeet();
                 press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
-                toClose = 6;
-                toPad = 12;
+                // Esc at once, in the same tick as the press: a lone operator's habit, and the race the console's
+                // deferred leave closes (run 1 and run 4 lost the press to LIFECYCLE_INVALIDATED without it).
+                logView(client, "energized");
+                client.player.closeContainer();
+                toPad = 8;
                 goStep = 0;
             }
         }
@@ -170,6 +190,25 @@ public final class TransporterMpWitness {
                 busy = 20;
             }
             case "strakecam" -> strakeCamera(client, numbers(parts, 2, 5));
+            case "endeavourlocal" -> {
+                // A bystander's eye on the Endeavour, in her own frame: where to stand and what to look at.
+                double[] v = numbers(parts, 2, 8);
+                Optional<Vector3d> from = shipWorld(client, v[0], v[1], v[2]);
+                Optional<Vector3d> to = shipWorld(client, v[3], v[4], v[5]);
+                if (from.isPresent() && to.isPresent()) {
+                    command(client, look(from.get(), to.get(), 1.62));
+                }
+                busy = 20;
+            }
+            case "projection" -> {
+                BlockPos console = new BlockPos(originX + CONSOLE[0], originY + CONSOLE[1], originZ + CONSOLE[2]);
+                Optional<dev.voidcraft.model.transporter.TransporterProjectionView> seen =
+                        TransporterClient.projectionAt(endeavourId, console);
+                LOGGER.info("TSTS-PROJECTION player={} held={} drawnShip={} target={} stage={}", name(client),
+                        seen.isPresent(), seen.map(view -> view.drawnShip()).orElse(0L),
+                        seen.map(view -> view.target()).orElse(false),
+                        seen.flatMap(view -> view.stage()).map(Enum::name).orElse("none"));
+            }
             case "console" -> {
                 use(client);
                 busy = 20;
@@ -215,6 +254,69 @@ public final class TransporterMpWitness {
                 command(client, "gamemode " + parts[2]);
                 busy = 10;
             }
+            case "pair" -> {
+                // Right-click the Endeavour's transporter core with the communicator in hand (EndeavourHull's
+                // TRANSPORTER_CORE (6, 2, 6), from its west side): that pairs it (plan section 9.4).
+                BlockPos core = new BlockPos(originX + 6, originY + 2, originZ + 6);
+                Vec3 hit = Vec3.atCenterOf(core).add(-0.5, 0, 0);
+                InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, Direction.WEST, core, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                LOGGER.info("TSTS-PAIR player={} core={} result={}", name(client), core, result);
+                busy = 20;
+            }
+            case "eva" -> {
+                // Out of the hull into open space, at an offset in metres from the Endeavour's centre, facing her.
+                // One block of glass is set under the feet first, so the crew member stands still there: a player
+                // falling or drifting during the charge is ACTOR_INTERRUPTED (recall run 5).
+                double[] v = numbers(parts, 2, 5);
+                Optional<Vector3d> centre = worldOf(client, endeavourId);
+                if (centre.isPresent()) {
+                    Vector3d at = new Vector3d(centre.get()).add(v[0], v[1], v[2]);
+                    at.set(Math.floor(at.x) + 0.5, Math.floor(at.y), Math.floor(at.z) + 0.5);
+                    command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:glass",
+                            (int) Math.floor(at.x), (int) at.y - 1, (int) Math.floor(at.z)));
+                    command(client, look(at, centre.get(), 1.62));
+                }
+                busy = 20;
+            }
+            case "strakecell" -> {
+                // Stand on a shipyard cell of the Strake (a block's top), as the server's inspect lines print it.
+                double[] v = numbers(parts, 2, 5);
+                Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, strakeId);
+                if (transform.isPresent()) {
+                    Vector3d feet = transform.get().transformPosition(new Vector3d(v[0] + 0.5, v[1] + 1.0, v[2] + 0.5));
+                    Vector3d ahead = transform.get().transformPosition(new Vector3d(v[0] + 0.5, v[1] + 1.5, v[2] + 4.5));
+                    command(client, look(feet, ahead, 1.62));
+                }
+                busy = 20;
+            }
+            case "usecell" -> {
+                // Right-click the block at a shipyard cell (a console of either ship, as the server's binding lines
+                // print it), on the face named (south unless given): the side its operator stands on.
+                double[] v = numbers(parts, 2, 5);
+                BlockPos pos = new BlockPos((int) v[0], (int) v[1], (int) v[2]);
+                Direction face = parts.length > 5 ? Direction.byName(parts[5].toLowerCase(Locale.ROOT)) : null;
+                face = face == null ? Direction.SOUTH : face;
+                Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5,
+                        face.getStepZ() * 0.5);
+                InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, face, pos, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                LOGGER.info("TSTS-USE player={} pos={} result={} screen={}", name(client), pos, result,
+                        client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+                busy = 20;
+            }
+            case "cmd" -> {
+                command(client, String.join(" ", java.util.Arrays.copyOfRange(parts, 2, parts.length)));
+                busy = 10;
+            }
+            case "commstatus" -> logCommunicator(client, parts.length > 2 ? parts[2] : "now");
+            case "scrambleronwarn" -> {
+                // Arm: the moment a warning reaches this client, switch on the scrambler in the off hand (plan T12).
+                scramblerOnWarning = true;
+                busy = 4;
+            }
             case "shot" -> {
                 client.options.hideGui = true;
                 pendingShot = parts[2];
@@ -237,6 +339,9 @@ public final class TransporterMpWitness {
     }
 
     private static void find(Minecraft client) {
+        // With more than one Endeavour about (a match's two sides), the one nearest this player is hers.
+        double nearestEndeavour = Double.MAX_VALUE;
+        Vec3 me = client.player.position();
         for (Ship ship : near(client)) {
             AABBic box = ship.getShipAABB();
             if (box == null) {
@@ -247,14 +352,23 @@ public final class TransporterMpWitness {
             if (longest >= 90) {
                 strakeId = ship.getId();
             } else if (wide >= 26 && longest >= 47) {
+                AABBdc world = ship.getWorldAABB();
+                double distance = world == null ? Double.MAX_VALUE : me.distanceToSqr(
+                        (world.minX() + world.maxX()) / 2, (world.minY() + world.maxY()) / 2,
+                        (world.minZ() + world.maxZ()) / 2);
+                if (distance >= nearestEndeavour) {
+                    continue;
+                }
+                nearestEndeavour = distance;
                 endeavourId = ship.getId();
                 originX = box.minX() - BLUEPRINT_MIN_X;
                 originY = box.minY();
                 originZ = box.minZ() - BLUEPRINT_MIN_Z;
             }
         }
-        LOGGER.info("TSTS-FIND player={} endeavour={} strake={} strakeAt={}", name(client), endeavourId, strakeId,
-                worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"));
+        LOGGER.info("TSTS-FIND player={} endeavour={} strake={} strakeAt={} endeavourAt={}", name(client),
+                endeavourId, strakeId, worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"),
+                worldOf(client, endeavourId).map(TransporterMpWitness::format).orElse("none"));
     }
 
     private static void spawnStrake(Minecraft client) {
@@ -313,12 +427,85 @@ public final class TransporterMpWitness {
                 }
             }
         }
-        LOGGER.info("TSTS-SAMPLE player={} tick={} aboard={} at={} endeavour={} strake={} effects={} other={}",
-                name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
+        // Where this client stands in the Strake's own frame (her shipyard cells), so the judge can measure a landing
+        // against her pad's cell however she has moved or turned.
+        String strakeLocal = VsClientShipTransforms.renderShipToWorld(client.level, strakeId)
+                .map(matrix -> new org.joml.Matrix4d(matrix).invert().transformPosition(new Vector3d(at.x, at.y, at.z)))
+                .map(TransporterMpWitness::format).orElse("none");
+        LOGGER.info("TSTS-SAMPLE player={} tick={} aboard={} at={} endeavour={} strake={} effects={} other={}"
+                + " strakeLocal={} hiddenTicks={}", name(client), ticks, aboard(client, at).map(String::valueOf).orElse("none"),
                 format(new Vector3d(at.x, at.y, at.z)),
                 worldOf(client, endeavourId).map(TransporterMpWitness::format).orElse("none"),
                 worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"), TransportEffects.active(),
-                other);
+                other, strakeLocal, hiddenTicks);
+    }
+
+    /**
+     * Plan T12's warning, as this client has it: the banner's start (TransporterWarningHud's commit time going from
+     * none to set), the involuntary-warning tone the sound manager played, and each change of the ship it stands in,
+     * all on this client's own clock (milliseconds of System.nanoTime).
+     */
+    private static void involuntaryWitness(Minecraft client) {
+        if (!listening) {
+            listening = true;
+            // Every transporter cue this client plays, with when (plan section 15.1's audio timing): the
+            // involuntary warning's tone among them.
+            client.getSoundManager().addListener((sound, accessor) -> {
+                if (sound.getLocation().getPath().contains("transporter")) {
+                    LOGGER.info("TSTS-SOUND player={} id={} ms={}", name(client), sound.getLocation(),
+                            System.nanoTime() / 1_000_000L);
+                }
+            });
+        }
+        long commit;
+        try {
+            java.lang.reflect.Field field = TransporterWarningHud.class.getDeclaredField("commitAtNanos");
+            field.setAccessible(true);
+            commit = field.getLong(null);
+        } catch (ReflectiveOperationException failed) {
+            commit = 0L;
+        }
+        if (commit != 0L && warnedAt == 0L) {
+            warnedAt = System.nanoTime();
+            LOGGER.info("TSTS-WARN player={} ms={} leftMs={}", name(client), warnedAt / 1_000_000L,
+                    (commit - warnedAt) / 1_000_000L);
+            if (scramblerOnWarning) {
+                scramblerOnWarning = false;
+                // ScramblerItem.active reads the off hand alone: a scrambler counts there, switched on and charged.
+                InteractionResult used = client.gameMode.useItem(client.player, InteractionHand.OFF_HAND);
+                LOGGER.info("TSTS-SCRAMBLER player={} ms={} result={}", name(client), System.nanoTime() / 1_000_000L,
+                        used);
+            }
+        } else if (commit == 0L) {
+            warnedAt = 0L;
+        }
+        String now = aboard(client, client.player.position()).map(String::valueOf).orElse("none");
+        if (lastAboard != null && !lastAboard.equals(now)) {
+            LOGGER.info("TSTS-ABOARD player={} from={} to={} ms={}", name(client), lastAboard, now,
+                    System.nanoTime() / 1_000_000L);
+        }
+        lastAboard = now;
+    }
+
+    /** What the server last told this client about the communicator in hand (CommunicatorScreen's own copy). */
+    @SuppressWarnings("unchecked")
+    private static void logCommunicator(Minecraft client, String when) {
+        Object told;
+        try {
+            java.lang.reflect.Field field = CommunicatorScreen.class.getDeclaredField("status");
+            field.setAccessible(true);
+            told = ((Optional<Object>) field.get(null)).orElse(null);
+        } catch (ReflectiveOperationException failed) {
+            LOGGER.info("TSTS-COMM player={} when={} unreadable {}", name(client), when, failed);
+            return;
+        }
+        if (!(told instanceof dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.Status status)) {
+            LOGGER.info("TSTS-COMM player={} when={} none", name(client), when);
+            return;
+        }
+        LOGGER.info("TSTS-COMM player={} when={} home={} range={} padsFree={} verdict={} charges={} recalling={}",
+                name(client), when, status.home(), status.rangeMetres(), status.padsFree(),
+                status.verdict().map(Enum::name).orElse("none"), status.charges(), status.recalling());
     }
 
     private static String format(Vector3d v) {

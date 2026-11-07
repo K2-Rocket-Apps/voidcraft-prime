@@ -186,6 +186,13 @@ check("a landing place on the Strake was chosen: her pad, or the nearest green l
       own_pad.group(0) if own_pad else site.group(0) if site else "no pad or marker line")
 locked = re.findall(r"^TRANSPORTERTOUR view locked .*$", tour, re.M)
 check("LOCK reached LOCKED", reached("LOCKED"), locked[0][:160] if locked else "no view line")
+guides = dict(re.findall(r"^TRANSPORTERTOUR guide (\S+) step=(\S+ hint=\S+)$", tour, re.M))
+check("the console's guide walked the steps: where to, then lock, then energize",
+      guides.get("ships", "").startswith("SELECT") and guides.get("chosen", "").startswith("LOCK")
+      and guides.get("locked", "").startswith("ENERGIZE"),
+      "; ".join(f"{k}: {v}" for k, v in guides.items() if k in ("ships", "chosen", "locked")))
+check("before the first ENERGIZE the guide named the shut shield face (REQUEST WINDOW)",
+      guides.get("locked", "").endswith("hint=window"), guides.get("locked", "no locked guide line"))
 refused = re.search(r"^TRANSPORTERTOUR view refused .* fault=(\S+) ", tour, re.M)
 check("a first ENERGIZE that did not beam named its reason on the console",
       refused is None or refused.group(1) != "none",
@@ -201,8 +208,10 @@ check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the S
       where[0] if where else "no arrival line")
 audits = re.findall(r"^TRANSPORTERTOUR audit (\S+) lines=(\d+) overlaps=(\d+) cut=(\d+)$", tour, re.M)
 overlapping = [a for a in audits if a[2] != "0"]
-check("no line of the console's text was drawn over another", bool(audits) and not overlapping,
-      f"{len(audits)} frames audited" if not overlapping else
+empty = [a for a in audits if a[1] == "0"]
+check("no line of the console's text was drawn over another, in frames whose text was read",
+      bool(audits) and not overlapping and not empty,
+      f"{len(audits)} frames audited, {len(empty)} read empty" if not overlapping else
       "; ".join(re.findall(r"^TRANSPORTERTOUR audit \S+ overlap (.*)$", tour, re.M)[:4]))
 tab_labels = {"SHIPS", "PADS", "CREW SIGNALS", "LIFE SIGNS", "INHIBITORS", "STATIONS", "BEACONS"}
 cut_tabs = [c for c in re.findall(r"^TRANSPORTERTOUR audit \S+ cut (.*)$", tour, re.M) if c in tab_labels]

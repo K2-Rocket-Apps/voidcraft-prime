@@ -1,0 +1,23 @@
+PASS both players joined the dedicated server
+PASS an Endeavour and a Strake were spawned: endeavour=1 strake=2
+PASS the operator's client holds both ships: ids 4, 5
+PASS right-clicking the console opened the Transporter console: TSTS-PRESS player=TSOperator button=41 menu=TransporterConsoleMenu
+PASS her sensors put the Strake on the SHIPS tab, and the operator chose her: TSTS-PICK player=TSOperator row=1
+PASS LOCK reached LOCKED on a dedicated server: TSTS-VIEW player=TSOperator when=locked stage=LOCKED target=2 pad=1/2 distance=122 lock=931 fault=none countdown=-1 transports=0 friendlyRows=1 path=0,false,1,false
+PASS REQUEST WINDOW opened the shield faces the beam crosses (applied, and no shield refusal): 2 applied; refusals []
+PASS a bystander 2 m from the console was sent its projection (plan 6.11 item 2): TSTS-PROJECTION player=TSBystander held=true drawnShip=5 target=true stage=LOCKED
+PASS both clients sampled the beam: 200 and 200 samples
+PASS ENERGIZE SELF put the operator aboard the Strake: last aboard=5, Strake=5
+PASS the operator was relocated exactly once (never duplicated, never sent back): changes [('4', '5')]
+PASS the Strake was moving while the beam landed on her: 10.5 m over the sampled window
+info the Strake moved 0.07 m in 4 client ticks across the operator's arrival (0.4 m/s by the client's clock)
+PASS the Strake turned during the charge (the server's pose either side of the yaw): heading -6.4 to -11.1 deg (4.7 deg), yaw rate +0.0199 rad/s
+PASS the operator landed within 0.5 m of the Strake's pad, in her own frame: 0.15 m across, +0.00 m up, from pad 911
+PASS the bystander's client drew the transport: 34 samples with an effect
+PASS the bystander's client hid the operator's body during the dissolve: 1 samples hidden; hidden for 2 client ticks, counted every tick
+PASS the bystander's client drew the operator again, aboard the Strake: TSOperator:drawn:5
+PASS the server counted exactly one transport: transports=1
+PASS no transporter command was rejected
+PASS no Voidcraft exception or error on the server
+PASS the bystander's frames were taken: tsts-after-TSBystander.png, tsts-beam-1-TSBystander.png, tsts-beam-2-TSBystander.png, tsts-projection-TSBystander.png
+21/21 checks passed

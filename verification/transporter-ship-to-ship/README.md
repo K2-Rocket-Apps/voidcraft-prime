@@ -44,7 +44,61 @@ never part of the mod.
 | The server counted exactly one transport | `inspect transporter`'s operation line |
 | No transporter command was rejected, and no Voidcraft error was logged on the server | the server log |
 
-## Last run (2026-11-07, run 3, 18/18)
+## Last run (2026-11-07, run 5, 19/19 as judged now)
+
+Run 5 added the bystander projection phase (plan 6.11 item 2). It found and proved a fix for a real bug: the console
+dropped a press made just before its screen closed.
+
+- **The bystander.** Client B, standing 2 m from the console, held the projection the server sent for it, drawing the
+  Strake while LOCKED.
+- **The bug.** Run 4 lost ENERGIZE SELF to `LIFECYCLE_INVALIDATED` under server lag. The pipeline decides presses at
+  the next tick's start, after the close had already ended the session.
+- **The fix.** Consoles now leave a closed screen's seat on their own next tick, after that drain.
+- **Run 5.** The witness closes the console in the same tick as the press, which run 1 showed fails deterministically
+  without the fix. The beam was applied once, onto the moving Strake, and the bystander's client drew it.
+- **The window check.** It now reads the server (both requests applied, no shield refusal) instead of the client's
+  view, which is logged before it refreshes. Run 5 re-judged is 19/19; run 4 is still 12/19, and run 2 still fails it.
+
+## Moving and turning (plan T4, 2026-11-07, moving4, 21/21)
+
+Plan T4 asks for a landing within 0.5 m of the slot, in the destination's own frame, while she moves and turns.
+`TSTS_YAW=1` yaws the Strake to starboard for 3 s during the countdown, then lets her coast. The judge then checks
+three more things:
+
+- **The turn.** It reads her heading from the server's `inspect flight` either side of the yaw, and requires at
+  least 2 degrees.
+- **The landing.** It measures the operator's last sample in her shipyard cells against the top of the pad the
+  server's operation line names.
+- **The speed.** It reports her speed across the arrival, and fails below `TSTS_MIN_SPEED` when that is set.
+
+| Run | Flight | Result |
+|---|---|---|
+| moving1 | throttle 100, waypoint 400 m, yaw | 19/20 before the turn was measured. She landed 0.20 m from the pad. No sample caught the bystander's hide: it lasts a tick or two, and samples are two ticks apart. The witness now counts hidden ticks on every tick. |
+| moving2 | throttle 25, yaw | 20/20 before the turn was measured. She landed 0.06 m from the pad, and the bystander hid her body for 2 ticks. |
+| moving3 | throttle 25, yaw | No transport. The server thread waited 60 s in `ServerChunkCache.getChunk` while Valkyrien Skies assembled the Strake, and the watchdog stopped the server (`moving3-watchdog-crash.txt`). The same spawn passed in the seven runs before it. This intermittent stall is open. |
+| moving4 | throttle 25, yaw | **21/21** (`moving4-judge.txt`). She turned 4.7 degrees during the charge, and the operator landed 0.15 m from the pad in her own frame. |
+
+**What these hulls reach, against the plan.** Plan T4 asks for 30 and 100 m/s, and yaw rates of 0.5 and 2 rad/s. The
+Strake made about 1 m/s across the window at throttle 25 (10.5 m in 20 s), and 0.4 m/s at the arrival in moving4.
+At full throttle toward a waypoint 400 m out, she made less than 0.7 m/s by the arrival. Her yaw rate was 0.02
+rad/s.
+
+She cannot be brought to the plan's speeds inside the lock's stable range: about 145 m, with her start 122 m out.
+At 30 m/s she would leave it within a second. Those speeds are covered only in process (`TransporterMovingShipTest`),
+not live. Whether the live acceptance should name the speeds these hulls reach instead is for the owner to decide.
+
+## The seeded double relocation (2026-11-07, 18/19, failing as it must)
+
+`scripts/gate-failure-experiments.sh` seeds a commit that takes out P8's two at-most-once guards: the plan's committed
+flag and the per-actor commit marker. The seeded server then relocates the passenger on every tick it still holds the
+plan. Run by hand against a seeded copy, the smoke failed on exactly one check: `FAIL the server counted exactly one
+transport: transports=28`.
+
+The client's check that A moved exactly once still passed. Every repeat put A on the same pad of the same moving
+Strake, so the ship A stood in changed only once. The server's count is what catches a repeat. In process, the same
+seed fails `TransporterSameShipIntegrationTest` four times with `exactly once ==> expected: <1> but was: <28>`.
+
+## Earlier pass (2026-11-07, run 3, 18/18)
 
 - **The lock.** It held at 93% over 122 m, on the Strake's pad 1 of 2, and both windows opened.
 - **The transport.** The server's stages ran LOCKED → ENERGIZING → DEMATERIALIZING → COMMIT → MATERIALIZING →

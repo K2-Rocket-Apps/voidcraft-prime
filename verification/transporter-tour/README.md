@@ -52,6 +52,8 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Clicking her row chose her | the `view chosen` line's target |
 | A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
+| The console's guide (Amendment 27) showed where to, then lock, then energize | the `guide` lines |
+| Before the first ENERGIZE the guide named the shut shield face | the `guide locked` line |
 | A first ENERGIZE that did not beam named its reason | the `view refused` line's fault |
 | After a shield refusal, REQUEST WINDOW opened every face the beam crosses | the last `path` line |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
@@ -66,9 +68,15 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
 
-## Last run (2026-11-07, 18/18)
+## Last run (2026-11-07, 20/20)
 
-The tenth run passed every check:
+The twelfth run passed every check, including Amendment 27's workflow guide:
+
+- **The guide's steps.** It walked WHERE TO (`select`), then LOCK, then ENERGIZE.
+- **The shut shield face.** At LOCK (`lock_window`) and again before the first ENERGIZE (`window`), it named the shut
+  shield face that later refused the beam.
+
+The tenth run (18/18) passed every check then in place:
 
 - **The hologram's ring.** Clicking the Strake's contact on the ring chose her (`target=2`) before her SHIPS row was
   touched.

@@ -83,7 +83,8 @@ public final class TransporterNetworking {
      * A hostile contact's appearance shell for the operator at a Transporter console (ADR-0154 D3), server to that
      * operator only: its encoded form in chunks of at most 16 KiB, one a tick to a player and at most
      * {@value #APPEARANCE_CHUNKS_PER_TICK} a tick across the server (ADR-0003's uplink budget), sent once per (ship,
-     * revision, tier) and again only when one of those changes.
+     * revision, tier) and again only when one of those changes. An empty message tells the client to drop every shell
+     * it holds: the operator is no longer entitled to one.
      */
     public static final ResourceLocation HULL_APPEARANCE = new ResourceLocation("voidcraft", "hull_appearance");
 
@@ -169,11 +170,19 @@ public final class TransporterNetworking {
                     failure.toString());
             return;
         }
+        Appearance held = APPEARANCE.get(player.getUUID());
         if (shell.isEmpty()) {
+            // Nothing the operator is entitled to now (the contact lost, the tier fallen, another target): what was
+            // still queued is not sent, and the client is told once, by an empty message, to drop what it holds.
+            if ((held == null || held.target() != 0) && ServerPlayNetworking.canSend(player, HULL_APPEARANCE)) {
+                APPEARANCE.put(player.getUUID(), new Appearance(0, -1, false, new java.util.ArrayDeque<>()));
+                FriendlyByteBuf buf = PacketByteBufs.create();
+                buf.writeByteArray(new byte[0]);
+                ServerPlayNetworking.send(player, HULL_APPEARANCE, buf);
+            }
             return;
         }
         dev.voidcraft.model.transporter.HullAppearanceShell built = shell.get();
-        Appearance held = APPEARANCE.get(player.getUUID());
         if (held != null && held.target() == built.target() && held.revision() == built.revision()
                 && held.deep() == built.deep()) {
             return;
@@ -353,7 +362,8 @@ public final class TransporterNetworking {
             }
             byte[] bytes;
             try {
-                bytes = source.orElseThrow().shipStatus(ship.orElseThrow(), tick).encode();
+                bytes = source.orElseThrow().shipStatus(ship.orElseThrow(),
+                        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.simulationTick(tick).tick()).encode();
             } catch (RuntimeException failure) {
                 LOG.warn("the transporter status for {} could not be built: {}", player.getGameProfile().getName(),
                         failure.toString());
@@ -389,8 +399,11 @@ public final class TransporterNetworking {
             var pos = console.orElseThrow().getBlockPos();
             byte[] bytes;
             try {
+                // The view is stamped in Voidcraft's simulation tick, the clock its windows and countdowns keep
+                // (ADR-0059), not the server's, which runs ahead of it in slow motion.
                 bytes = source.orElseThrow().view(ship.orElseThrow(), new BlockCell(pos.getX(), pos.getY(),
-                        pos.getZ()), tick).encode();
+                        pos.getZ()), dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.simulationTick(tick)
+                                .tick()).encode();
             } catch (RuntimeException failure) {
                 LOG.warn("the transporter view for {} could not be built: {}", player.getGameProfile().getName(),
                         failure.toString());
