@@ -1,0 +1,116 @@
+MARK PHASE setup
+MARK LAYER 1
+MARK PLATE 1 at -28669952 129 12290047
+DRIVER 1 OK cmd sent /voidcraftdev scenario sandbox ship endeavour
+DRIVER 2 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+MARK PHASE setup done
+MARK PHASE off
+DRIVER 3 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+DRIVER 4 OK tpship setup teleport to blueprint (2.5, 2.05, 15.1)
+DRIVER 5 OK wait waited 30
+DRIVER 6 OK slot slot 8
+DRIVER 7 OK frames FRAMES off n=396 p50=49.46 p95=75.66 p99=101.37 max=178.31
+MARK PHASE normal
+DRIVER 8 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+DRIVER 9 OK tpship setup teleport to blueprint (2.5, 2.05, 15.1)
+DRIVER 10 OK wait waited 30
+DRIVER 11 OK slot slot 8
+DRIVER 12 OK rec recorder open
+DRIVER 13 OK wait waited 5
+DRIVER 14 OK button clicked 'Start Recording' on BugRecorderScreen
+DRIVER 15 OK wait waited 5
+DRIVER 16 OK close closed
+DRIVER 17 OK frames FRAMES normal n=481 p50=42.40 p95=58.55 p99=70.10 max=94.22
+DRIVER 18 OK use SUCCESS screen TacticalConsoleScreen
+DRIVER 19 OK wait waited 20
+DRIVER 20 OK press pressed 37 on TacticalConsoleScreen
+DRIVER 21 OK wait waited 200
+DRIVER 22 OK press pressed 32 on TacticalConsoleScreen
+DRIVER 23 OK wait waited 60
+DRIVER 24 OK press pressed 33 on TacticalConsoleScreen
+DRIVER 25 OK wait waited 60
+DRIVER 26 OK close closed
+DRIVER 27 OK tpship setup teleport to blueprint (-1.5, 2.05, 15.1)
+DRIVER 28 OK wait waited 30
+DRIVER 29 OK use SUCCESS screen HelmConsoleScreen
+DRIVER 30 OK wait waited 20
+DRIVER 31 OK press pressed 18 on HelmConsoleScreen
+DRIVER 32 OK wait waited 40
+DRIVER 33 OK press pressed 19 on HelmConsoleScreen
+DRIVER 34 OK wait waited 40
+DRIVER 35 OK close closed
+DRIVER 36 OK origin ship 4 origin -28669952 128 12290047
+DRIVER 37 OK tpship setup teleport to blueprint (0.5, 1.05, -3.5)
+DRIVER 38 OK wait waited 30
+DRIVER 39 OK use SUCCESS screen none
+DRIVER 40 OK wait waited 20
+DRIVER 41 OK press pressed 32 on TacticalConsoleScreen
+DRIVER 42 OK wait waited 80
+DRIVER 43 OK press pressed 32 on TacticalConsoleScreen
+DRIVER 44 OK wait waited 80
+DRIVER 45 OK close closed
+DRIVER 46 OK rec recorder open
+DRIVER 47 OK wait waited 5
+DRIVER 48 OK rec typed expected
+DRIVER 49 OK rec typed observed
+DRIVER 50 OK button clicked 'Mark Bug / Capture Incident' on BugRecorderScreen
+DRIVER 51 OK wait waited 5
+DRIVER 52 OK button clicked 'Stop Recording' on BugRecorderScreen
+DRIVER 53 OK wait waited 60
+DRIVER 54 OK button clicked 'Copy Reproduction Steps' on BugRecorderScreen
+DRIVER 55 OK button clicked 'Export Full Bug Report ZIP' on BugRecorderScreen
+DRIVER 56 OK rec recording=false status=[Recording started (NORMAL), Incident 1 marked, Recording stopped: 299 events, Steps copied to the clipboard, Writing..., Bug report written: /home/user/voidcraft-prime/run/bug-recorder-client/voidcraft/bug-reports/2026-11-07_083903]
+DRIVER 57 OK close closed
+MARK PHASE normal done
+MARK PHASE replay
+DRIVER 58 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+DRIVER 59 OK tpship setup teleport to blueprint (2.5, 2.05, 15.1)
+DRIVER 60 OK wait waited 30
+DRIVER 61 OK slot slot 8
+DRIVER 62 OK rec recorder open
+DRIVER 63 OK wait waited 5
+DRIVER 64 OK button clicked 'Replay Latest' on BugRecorderScreen
+MARK PHASE replay done
+MARK PHASE detailed
+DRIVER 65 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+DRIVER 66 OK tpship setup teleport to blueprint (2.5, 2.05, 15.1)
+DRIVER 67 OK wait waited 30
+DRIVER 68 OK slot slot 8
+DRIVER 69 OK rec recorder open
+DRIVER 70 OK wait waited 5
+DRIVER 71 OK button clicked 'Recording Scope: Normal' on BugRecorderScreen
+DRIVER 72 OK button clicked 'Start Recording' on BugRecorderScreen
+DRIVER 73 OK close closed
+DRIVER 74 OK frames FRAMES detailed n=469 p50=44.38 p95=59.55 p99=69.44 max=78.00
+DRIVER 75 OK find ship 5 origin -28665856 128 12290047 aabb (-28665869 128 12290026) < (-28665842 138 12290074)
+DRIVER 76 OK tpship setup teleport to blueprint (2.5, 2.05, 15.1)
+DRIVER 77 OK wait waited 30
+DRIVER 78 OK slot slot 8
+DRIVER 79 OK use SUCCESS screen TacticalConsoleScreen
+DRIVER 80 OK wait waited 20
+DRIVER 81 OK press pressed 37 on TacticalConsoleScreen
+DRIVER 82 OK wait waited 200
+DRIVER 83 OK press pressed 32 on TacticalConsoleScreen
+DRIVER 84 OK wait waited 60
+DRIVER 85 OK press pressed 33 on TacticalConsoleScreen
+DRIVER 86 OK wait waited 60
+DRIVER 87 OK close closed
+DRIVER 88 OK rec recorder open
+DRIVER 89 OK wait waited 5
+DRIVER 90 OK button clicked 'Stop Recording' on BugRecorderScreen
+DRIVER 91 OK wait waited 60
+DRIVER 92 OK button clicked 'Export Full Bug Report ZIP' on BugRecorderScreen
+DRIVER 93 OK close closed
+MARK PHASE detailed done
+MARK PHASE refused
+DRIVER 94 OK rec recorder open
+DRIVER 95 OK wait waited 5
+DRIVER 96 OK button clicked 'Start Recording' on BugRecorderScreen
+DRIVER 97 OK wait waited 5
+DRIVER 98 OK close closed
+DRIVER 99 OK rec recorder open
+DRIVER 100 OK wait waited 5
+DRIVER 101 OK button clicked 'Stop Recording' on BugRecorderScreen
+DRIVER 102 OK wait waited 5
+DRIVER 103 OK close closed
+MARK PHASE refused done
