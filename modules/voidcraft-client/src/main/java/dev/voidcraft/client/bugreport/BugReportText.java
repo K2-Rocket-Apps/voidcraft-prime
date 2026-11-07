@@ -71,7 +71,7 @@ public final class BugReportText {
             for (OutcomeChains.Outcome outcome : chain.outcomes()) {
                 out.append("   - server: ").append(outcome.text()).append('\n');
             }
-            if (chain.outcomes().isEmpty() && !event.kind().equals(RecordedEvent.Kinds.SCREEN_CLOSE)
+            if (chain.outcomes().isEmpty() && event.kind().equals(RecordedEvent.Kinds.BUTTON)
                     && recording.hasServerTrace()) {
                 out.append("   - server: no station command was submitted for this action\n");
             }
@@ -190,8 +190,9 @@ public final class BugReportText {
         if (recording.events().stream().anyMatch(event -> event.kind().equals(RecordedEvent.Kinds.SERVER_OVERFLOW))) {
             gaps.add("The server dropped some of its trace (server.overflow).");
         }
-        if (recording.events().stream().anyMatch(event -> "true".equals(event.field("withheld")))) {
-            gaps.add("Withheld payloads (Lumen) are not replayed.");
+        long withheld = recording.events().stream().filter(event -> "true".equals(event.field("withheld"))).count();
+        if (withheld > 0) {
+            gaps.add(withheld + " withheld payloads (Lumen) were sent and are not replayed or counted as steps.");
         }
         return gaps;
     }

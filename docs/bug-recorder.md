@@ -42,7 +42,8 @@ Client events (always available):
   replay. `voidcraft:lumen_request` is recorded as "content withheld" with no bytes.
 - `command`: a command the client sent whose root is `voidcraftdev`, `helm` or `vcmatch`. Nothing else typed is
   recorded: no chat, no other commands.
-- `menu.data` (detailed scope only): a synced console status slot that changed, with its before and after value.
+- `menu.data` (detailed scope only): every synced console status slot as the console opens, then each one that
+  changes, with its before and after value.
 - `mark`: a manual incident marker, with the expected and observed text the player typed.
 - `perf.client`: per second, frame time p50/p95/max and the recorder's own time.
 

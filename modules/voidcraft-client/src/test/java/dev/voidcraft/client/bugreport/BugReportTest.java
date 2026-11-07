@@ -87,6 +87,20 @@ class BugReportTest {
     }
 
     @Test
+    void aWithheldPayloadIsNeitherAStepNorReplayed() {
+        BugRecording recording = fight("APPLIED", "");
+        recording.add(client("payload", 90, 9, Map.of("channel", "voidcraft:lumen_request", "bytes", "7",
+                "withheld", "true")));
+        recording.add(client("payload", 95, 10, Map.of("channel", "voidcraft:seat_command", "bytes", "3",
+                "withheld", "false", "data", "AQID")));
+        List<OutcomeChains.Chain> chains = OutcomeChains.of(recording);
+        assertEquals(4, chains.size());
+        assertEquals("voidcraft:seat_command", chains.get(3).action().field("channel"));
+        assertFalse(BugReportText.steps(recording).contains("lumen_request"));
+        assertTrue(BugReportText.gaps(recording).stream().anyMatch(gap -> gap.startsWith("1 withheld payloads")));
+    }
+
+    @Test
     void aFullRecordingCountsWhatItDrops() {
         BugRecording recording = new BugRecording("r", "NORMAL", 0);
         for (int index = 0; index < BugRecording.MAX_EVENTS + 5; index++) {

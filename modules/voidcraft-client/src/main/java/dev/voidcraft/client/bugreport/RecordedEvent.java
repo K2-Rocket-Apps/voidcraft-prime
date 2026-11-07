@@ -35,10 +35,21 @@ public record RecordedEvent(String source, String kind, long clientTick, long mi
         return fields.getOrDefault(key, "");
     }
 
-    /** Whether this is the client sending an action the replay runner can perform again. */
+    /**
+     * Whether this is the client sending an action the replay runner can perform again.
+     *
+     * <p>A withheld payload is not: its contents were never recorded, and Lumen's client sends its own requests
+     * on its own timing (on joining, on opening a console), so counting them as steps would only misalign a replay.
+     */
     public boolean replayable() {
-        return source.equals(CLIENT) && (kind.equals(Kinds.USE_BLOCK) || kind.equals(Kinds.BUTTON)
-                || kind.equals(Kinds.PAYLOAD) || kind.equals(Kinds.COMMAND) || kind.equals(Kinds.SCREEN_CLOSE));
+        if (!source.equals(CLIENT)) {
+            return false;
+        }
+        if (kind.equals(Kinds.PAYLOAD)) {
+            return !"true".equals(field("withheld"));
+        }
+        return kind.equals(Kinds.USE_BLOCK) || kind.equals(Kinds.BUTTON) || kind.equals(Kinds.COMMAND)
+                || kind.equals(Kinds.SCREEN_CLOSE);
     }
 
     /** The kinds a recording holds. */

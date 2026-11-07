@@ -287,9 +287,10 @@ public final class RecorderDriver {
                 for (net.minecraft.client.gui.components.events.GuiEventListener child : client.screen.children()) {
                     if (child instanceof net.minecraft.client.gui.components.AbstractButton button
                             && button.getMessage().getString().startsWith(label)) {
+                        String on = client.screen.getClass().getSimpleName();
+                        String pressed = button.getMessage().getString();
                         button.onPress();
-                        return "clicked '" + button.getMessage().getString() + "' on "
-                                + client.screen.getClass().getSimpleName();
+                        return "clicked '" + pressed + "' on " + on;
                     }
                 }
                 return "FAIL no button starting '" + label + "' on " + client.screen.getClass().getSimpleName();

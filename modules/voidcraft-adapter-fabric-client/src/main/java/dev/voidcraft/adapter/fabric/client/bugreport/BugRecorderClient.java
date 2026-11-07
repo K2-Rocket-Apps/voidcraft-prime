@@ -451,7 +451,15 @@ public final class BugRecorderClient {
         for (int index = 0; index < now.length; index++) {
             now[index] = slots.get(index).get();
         }
-        if (menu.containerId == lastMenuId && now.length == lastMenuData.length) {
+        if (menu.containerId != lastMenuId) {
+            // A console just opened: its synced values as the server first sent them, so a report shows the state
+            // the presses started from, not only what changed after.
+            for (int index = 0; index < now.length && index < MAX_MENU_CHANGES_PER_TICK; index++) {
+                add(RecordedEvent.CLIENT, RecordedEvent.Kinds.MENU_DATA, -1, 0, Map.of("screen",
+                        name(minecraft.screen), "index", String.valueOf(index), "before", "",
+                        "after", String.valueOf(now[index]), "opened", "true"));
+            }
+        } else if (now.length == lastMenuData.length) {
             int changes = 0;
             for (int index = 0; index < now.length && changes < MAX_MENU_CHANGES_PER_TICK; index++) {
                 if (now[index] != lastMenuData[index]) {
