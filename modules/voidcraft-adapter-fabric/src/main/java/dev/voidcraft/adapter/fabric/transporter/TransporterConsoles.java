@@ -247,7 +247,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_ACKNOWLEDGE_VACUUM
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_DEPLOY
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE
