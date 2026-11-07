@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=east,signal=damaged": {
+      "model": "voidcraft:block/transport_beacon_damaged",
+      "y": 90
+    },
+    "facing=east,signal=low": {
+      "model": "voidcraft:block/transport_beacon_low",
+      "y": 90
+    },
+    "facing=east,signal=offline": {
+      "model": "voidcraft:block/transport_beacon",
+      "y": 90
+    },
+    "facing=east,signal=transmitting": {
+      "model": "voidcraft:block/transport_beacon_transmitting",
+      "y": 90
+    },
+    "facing=north,signal=damaged": {
+      "model": "voidcraft:block/transport_beacon_damaged"
+    },
+    "facing=north,signal=low": {
+      "model": "voidcraft:block/transport_beacon_low"
+    },
+    "facing=north,signal=offline": {
+      "model": "voidcraft:block/transport_beacon"
+    },
+    "facing=north,signal=transmitting": {
+      "model": "voidcraft:block/transport_beacon_transmitting"
+    },
+    "facing=south,signal=damaged": {
+      "model": "voidcraft:block/transport_beacon_damaged",
+      "y": 180
+    },
+    "facing=south,signal=low": {
+      "model": "voidcraft:block/transport_beacon_low",
+      "y": 180
+    },
+    "facing=south,signal=offline": {
+      "model": "voidcraft:block/transport_beacon",
+      "y": 180
+    },
+    "facing=south,signal=transmitting": {
+      "model": "voidcraft:block/transport_beacon_transmitting",
+      "y": 180
+    },
+    "facing=west,signal=damaged": {
+      "model": "voidcraft:block/transport_beacon_damaged",
+      "y": 270
+    },
+    "facing=west,signal=low": {
+      "model": "voidcraft:block/transport_beacon_low",
+      "y": 270
+    },
+    "facing=west,signal=offline": {
+      "model": "voidcraft:block/transport_beacon",
+      "y": 270
+    },
+    "facing=west,signal=transmitting": {
+      "model": "voidcraft:block/transport_beacon_transmitting",
+      "y": 270
+    }
+  }
+}

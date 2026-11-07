@@ -238,6 +238,7 @@ public final class TransportOperations {
      * @param deployment whether the chosen destination is open space beside the ship (Amendment 21)
      * @param station the chosen station, when the destination is one (Amendment 22)
      * @param stationSite its chosen site's id in its catalog, or -1
+     * @param beacon the chosen beacon, when the destination is one (Amendment 23)
      */
     public record OperationView(ComponentKey core, boolean standby, Optional<TransportStage> stage,
             Optional<ComponentKey> sourcePad, Optional<ShipKey> destinationShip, Optional<ComponentKey> destinationPad,
@@ -245,9 +246,10 @@ public final class TransportOperations {
             List<UUID> passengers, long cooldownTicks, long selfCountdownTicks,
             Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports,
             Optional<BlockCell> destinationSite, boolean deployment,
-            Optional<dev.voidcraft.model.celestial.CelestialKey> station, int stationSite) {
+            Optional<dev.voidcraft.model.celestial.CelestialKey> station, int stationSite, Optional<UUID> beacon) {
 
         public OperationView {
+            Objects.requireNonNull(beacon, "beacon");
             Objects.requireNonNull(station, "station");
             Objects.requireNonNull(destinationSite, "destinationSite");
             Objects.requireNonNull(core, "core");
@@ -285,6 +287,9 @@ public final class TransportOperations {
     private TransportStations stations = TransportStations.NONE;
     private StationSiteCatalog stationSites = new StationSiteCatalog(TransportStations.NONE);
     private long stationTick = Long.MIN_VALUE;
+    /** The transport beacons and who crews which ship, for beacon destinations and extraction (Amendment 23). */
+    private TransportBeacons beacons;
+    private TransportCrew crew = TransportCrew.EVERYONE;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -539,6 +544,7 @@ public final class TransportOperations {
         control.destinationSite = null;
         control.deployment = false;
         control.station = null;
+        control.beacon = null;
         control.abduction = abduction;
         control.profile = TransportTimingProfile.involuntary(config.rules().get().involuntaryWarningTicks());
         control.stage = TransportStage.LOCKING;
@@ -783,6 +789,7 @@ public final class TransportOperations {
         control.destinationSite = null;
         control.deployment = false;
         control.station = null;
+        control.beacon = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -858,6 +865,7 @@ public final class TransportOperations {
         control.destinationSite = floor;
         control.deployment = false;
         control.station = null;
+        control.beacon = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -904,6 +912,7 @@ public final class TransportOperations {
         control.destinationSite = null;
         control.deployment = true;
         control.station = null;
+        control.beacon = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -960,6 +969,12 @@ public final class TransportOperations {
      */
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public Optional<TransportFaultCode> recall(ShipHandle home, UUID holder, TransportOperationKind kind, long tick) {
+        return recall(home, holder, kind, tick, kind == TransportOperationKind.EMERGENCY_RECALL);
+    }
+
+    /** As {@link #recall(ShipHandle, UUID, TransportOperationKind, long)}, only from an installation with a buffer. */
+    private Optional<TransportFaultCode> recall(ShipHandle home, UUID holder, TransportOperationKind kind, long tick,
+            boolean needsBuffer) {
         Objects.requireNonNull(home, "home");
         Objects.requireNonNull(holder, "holder");
         if (kind == null || kind == TransportOperationKind.VOLUNTARY) {
@@ -1008,7 +1023,7 @@ public final class TransportOperations {
                 continue;
             }
             TransporterInstallations.Installation installation = view.installation();
-            if (kind == TransportOperationKind.EMERGENCY_RECALL && !installation.hasBuffer()) {
+            if (needsBuffer && !installation.hasBuffer()) {
                 why = TransportFaultCode.BUFFER_REQUIRED;
                 continue;
             }
@@ -1032,7 +1047,8 @@ public final class TransportOperations {
             control.destinationSite = null;
             control.deployment = false;
             control.station = null;
-        control.station = null;
+            control.beacon = null;
+        control.beacon = null;
             control.recall = new Recall(holder, kind, tick);
             control.stage = TransportStage.LOCKING;
             control.capacitor = 0;
@@ -1336,6 +1352,9 @@ public final class TransportOperations {
             stationTick = tick;
             stationSites.tick(tick);
         }
+        if (beacons != null) {
+            beacons.stepShip(ship.ship(), key -> system.beaconServed(ship.ship(), key));
+        }
         lastTick = tick;
         system.step(ship.ship());
         Map<ComponentKey, Control> controls = ships.get(ship.ship());
@@ -1557,7 +1576,7 @@ public final class TransportOperations {
     // -------------------------------------------------------------------------------------------- the machine
 
     private void stepOne(ShipHandle ship, TransporterSystem.InstallationView view, Control control, long tick) {
-        if (control.station != null) {
+        if (control.station != null && control.station.beacon() == null) {
             // Chosen, a station is held built and resident, and its sites catalogued (cause TRANSPORT_DESTINATION).
             stations.demand(control.station.station(), STATION_HOLD_TICKS);
             stationSites.request(control.station.station(), tick);
@@ -1666,8 +1685,19 @@ public final class TransportOperations {
         if (control.deployment) {
             return beginDeployment(ship, installation, control, tick);
         }
+        if (control.beacon != null && !installation.hasBuffer()) {
+            // Plan section 5.5: a beacon transport is an advanced operation; its buffer may be gone since the choice.
+            return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
+        }
         if (control.station != null) {
             return beginStation(ship, installation, control, tick);
+        }
+        if (control.beacon != null) {
+            // A ship's beacon is landed on as one of her sites; it must still transmit (BEACON_OFFLINE).
+            Optional<TransportFaultCode> offline = beaconFault(control.beacon);
+            if (offline.isPresent()) {
+                return offline;
+            }
         }
         Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
         if (destinationShip.isEmpty()) {
@@ -1998,6 +2028,10 @@ public final class TransportOperations {
         }
         if (control.station != null) {
             return planStation(ship, installation, control, tick);
+        }
+        if (control.beacon != null && beaconFault(control.beacon).isPresent()) {
+            control.lastFault = beaconFault(control.beacon).orElseThrow();
+            return new RelocationPlan(control.operation, List.of(), tick);
         }
         Optional<ShipHandle> destination = destinationHandle(ship, control);
         if (destination.isEmpty() || !ports.state().frameOf(destination.orElseThrow()).isAvailable()) {
@@ -2807,7 +2841,7 @@ public final class TransportOperations {
         if (control == null) {
             return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0,
-                    Optional.empty(), false, Optional.empty(), -1);
+                    Optional.empty(), false, Optional.empty(), -1, Optional.empty());
         }
         return new OperationView(core, control.standby, Optional.ofNullable(control.stage),
                 Optional.ofNullable(control.sourcePad),
@@ -2819,8 +2853,10 @@ public final class TransportOperations {
                 control.selfDeadline < 0 ? -1 : Math.max(0, control.selfDeadline - tick),
                 Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports,
                 Optional.ofNullable(control.destinationSite), control.deployment,
-                Optional.ofNullable(control.station).map(choice -> choice.station().key()),
-                control.station == null ? -1 : control.station.site());
+                Optional.ofNullable(control.station).filter(choice -> choice.beacon() == null)
+                        .map(choice -> choice.station().key()),
+                control.station == null || control.station.beacon() != null ? -1 : control.station.site(),
+                Optional.ofNullable(control.beacon));
     }
 
     private Control control(ShipKey ship, ComponentKey core) {
@@ -3174,6 +3210,252 @@ public final class TransportOperations {
         return new RelocationPlan(control.operation, moves, tick);
     }
 
+    // ---------------------------------------------------------------------------------------------- beacons
+
+    /** The most beacons a console is offered. */
+    public static final int MAX_BEACONS = 5;
+
+    /**
+     * A beacon within an installation's reach.
+     *
+     * @param beacon the beacon
+     * @param slot where a passenger landing on it stands, world space
+     * @param distance how far the slot is from the ship's anchor, metres
+     */
+    public record BeaconInReach(TransportBeacons.Beacon beacon, WorldPoint slot, double distance) {
+    }
+
+    /**
+     * Tells the operations about the transport beacons (plan section 5.9, ADR-0152 Amendment 23) and who crews which
+     * ship, for a world beacon whose placer crewed no ship and for extraction. Ship beacons charge from her power.
+     *
+     * @param registry every beacon
+     * @param shipCrew who crews which ship
+     */
+    public void useBeacons(TransportBeacons registry, TransportCrew shipCrew) {
+        this.beacons = Objects.requireNonNull(registry, "registry");
+        this.crew = Objects.requireNonNull(shipCrew, "shipCrew");
+        system.useBeacons(registry::wantsCharge);
+    }
+
+    /**
+     * @param ship an installation's ship
+     * @param core its core
+     * @return the beacons offered to her within its reach, nearest first, at most {@link #MAX_BEACONS}; offline ones
+     *     too, so the console can say why
+     */
+    public List<BeaconInReach> beaconsInReach(ShipHandle ship, ComponentKey core) {
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (beacons == null || view.isEmpty() || !frame.isAvailable()) {
+            return List.of();
+        }
+        TransporterInstallations.Installation installation = view.orElseThrow().installation();
+        double range = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
+        ShipFrame here = frame.orElseThrow();
+        Map<ShipKey, ShipFrame> frames = new LinkedHashMap<>();
+        frames.put(ship.ship(), here);
+        if (ports.directory().isPresent()) {
+            for (ShipHandle other : ports.directory().orElseThrow().activeShips()) {
+                ShipResult<ShipFrame> otherFrame = ports.state().frameOf(other);
+                if (otherFrame.isAvailable() && otherFrame.orElseThrow().dimension().equals(here.dimension())) {
+                    frames.putIfAbsent(other.ship(), otherFrame.orElseThrow());
+                }
+            }
+        }
+        List<BeaconInReach> out = new ArrayList<>();
+        for (TransportBeacons.Beacon beacon : beacons.all(frames.keySet())) {
+            if (!TransportBeacons.offered(beacon, ship.ship(), ports.affiliation(), crew)) {
+                continue;
+            }
+            Optional<WorldPoint> slot = beaconSlot(beacon, frames);
+            if (slot.isEmpty() || beacon.dimension().filter(dimension -> !dimension.equals(here.dimension()))
+                    .isPresent()) {
+                continue;
+            }
+            double distance = distance(here.worldAnchor(), slot.orElseThrow());
+            if (distance <= range) {
+                out.add(new BeaconInReach(beacon, slot.orElseThrow(), distance));
+            }
+        }
+        out.sort(java.util.Comparator.comparingDouble(BeaconInReach::distance));
+        return out.size() > MAX_BEACONS ? List.copyOf(out.subList(0, MAX_BEACONS)) : List.copyOf(out);
+    }
+
+    private static Optional<WorldPoint> beaconSlot(TransportBeacons.Beacon beacon, Map<ShipKey, ShipFrame> frames) {
+        BlockCell cell = beacon.cell();
+        ModelPoint top = new ModelPoint(cell.x() + 0.5, cell.y() + 1.0, cell.z() + 0.5);
+        if (beacon.ship().isEmpty()) {
+            return Optional.of(new WorldPoint(top.x(), top.y(), top.z()));
+        }
+        ShipFrame frame = frames.get(beacon.ship().orElseThrow());
+        return frame == null ? Optional.empty() : Optional.of(frame.toWorld(top));
+    }
+
+    private Optional<TransportBeacons.Beacon> beacon(UUID id) {
+        if (beacons == null) {
+            return Optional.empty();
+        }
+        java.util.Set<ShipKey> named = new java.util.LinkedHashSet<>();
+        if (ports.directory().isPresent()) {
+            for (ShipHandle handle : ports.directory().orElseThrow().activeShips()) {
+                named.add(handle.ship());
+            }
+        }
+        named.addAll(ships.keySet());
+        return beacons.all(named).stream().filter(candidate -> candidate.id().equals(id)).findFirst();
+    }
+
+    /** A beacon that is gone or has run dry: {@code BEACON_OFFLINE}. */
+    private Optional<TransportFaultCode> beaconFault(UUID id) {
+        return beacon(id).filter(found -> found.state().usable()).isPresent() ? Optional.empty()
+                : Optional.of(TransportFaultCode.BEACON_OFFLINE);
+    }
+
+    /** The two cells over a world beacon clear, and nobody standing there. */
+    private Optional<TransportFaultCode> beaconLandingFault(dev.voidcraft.model.space.DimensionKey dimension,
+            BlockCell beaconCell) {
+        BlockCell feet = new BlockCell(beaconCell.x(), beaconCell.y() + 1, beaconCell.z());
+        BlockCell head = new BlockCell(beaconCell.x(), beaconCell.y() + 2, beaconCell.z());
+        if (!stations.clear(dimension, feet) || !stations.clear(dimension, head)) {
+            return Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+        }
+        return stations.occupied(dimension, feet) ? Optional.of(TransportFaultCode.DESTINATION_OCCUPIED)
+                : Optional.empty();
+    }
+
+    /**
+     * Chooses a beacon as an installation's destination (plan section 5.9): one passenger, from the chosen source pad,
+     * to the cell over it. A ship's beacon is landed on as one of her sites, under her rules (friendly or boarding); a
+     * world beacon as a place in the world, under the station rules (clear cells, the vacuum acknowledgement and a
+     * sealed suit in space). A beacon that has run dry, or is gone, is refused {@code BEACON_OFFLINE}.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the pad the passenger leaves from
+     * @param id the beacon, as the console was told it
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> selectBeacon(ShipHandle ship, ComponentKey core, ComponentKey sourcePad,
+            UUID id) {
+        Objects.requireNonNull(id, "id");
+        Optional<BeaconInReach> found = beaconsInReach(ship, core).stream()
+                .filter(candidate -> candidate.beacon().id().equals(id)).findFirst();
+        Control control = control(ship.ship(), core);
+        if (found.isEmpty()) {
+            return refuse(control, TransportFaultCode.OUT_OF_RANGE);
+        }
+        TransportBeacons.Beacon beacon = found.orElseThrow().beacon();
+        if (!beacon.state().usable()) {
+            return refuse(control, TransportFaultCode.BEACON_OFFLINE);
+        }
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        if (view.isEmpty()) {
+            return Optional.of(TransportFaultCode.CORE_OFFLINE);
+        }
+        if (!view.orElseThrow().installation().hasBuffer()) {
+            // Plan section 5.5: a beacon transport is an advanced operation.
+            return refuse(control, TransportFaultCode.BUFFER_REQUIRED);
+        }
+        if (beacon.onShip()) {
+            Optional<TransportFaultCode> refused = selectSite(ship, core, sourcePad, beacon.ship().orElseThrow(),
+                    beacon.cell());
+            if (refused.isEmpty()) {
+                control.beacon = id;
+            }
+            return refused;
+        }
+        if (control.inSequence() || control.abduction != null) {
+            return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
+        }
+        if (pad(view.orElseThrow().installation(), sourcePad).isEmpty()) {
+            return refuse(control, TransportFaultCode.STALE_OPERATION);
+        }
+        dev.voidcraft.model.space.DimensionKey dimension = beacon.dimension().orElseThrow();
+        Optional<TransportFaultCode> landing = beaconLandingFault(dimension, beacon.cell());
+        if (landing.isPresent()) {
+            return refuse(control, landing.orElseThrow());
+        }
+        if (spaceDimension.test(dimension) && !control.vacuumAcknowledged) {
+            return refuse(control, TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED);
+        }
+        WorldPoint slot = found.orElseThrow().slot();
+        TransportStations.Station place = new TransportStations.Station(
+                new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "beacon/" + id), "BEACON", dimension,
+                slot, 1);
+        control.sourcePad = sourcePad;
+        control.destinationShip = ship.ship();
+        control.destinationPad = null;
+        control.destinationSite = null;
+        control.deployment = false;
+        control.station = new StationChoice(place, 0, beacon.cell(), id);
+        control.beacon = id;
+        control.recall = null;
+        control.stage = TransportStage.TARGETING;
+        control.capacitor = 0;
+        control.energizeRequested = false;
+        control.selfDeadline = -1;
+        control.lastFault = null;
+        return Optional.empty();
+    }
+
+    /**
+     * Extraction from a beacon (plan section 5.9; the owner's decision): the one person standing on it is beamed to a
+     * free pad of this ship, as a remote beam-up, when they crew this ship or the beacon's owner. Standing on your own
+     * side's beacon is the asking; a stranger or a hostile standing on it is never taken.
+     *
+     * @param ship the ship
+     * @param core the installation's core, whose console asked
+     * @param id the beacon
+     * @param tick the server tick
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> extractAtBeacon(ShipHandle ship, ComponentKey core, UUID id, long tick) {
+        Objects.requireNonNull(id, "id");
+        Optional<BeaconInReach> found = beaconsInReach(ship, core).stream()
+                .filter(candidate -> candidate.beacon().id().equals(id)).findFirst();
+        if (found.isEmpty()) {
+            return Optional.of(TransportFaultCode.OUT_OF_RANGE);
+        }
+        TransportBeacons.Beacon beacon = found.orElseThrow().beacon();
+        if (!beacon.state().usable()) {
+            return Optional.of(TransportFaultCode.BEACON_OFFLINE);
+        }
+        List<UUID> standing = new ArrayList<>();
+        if (beacon.onShip()) {
+            Optional<ShipHandle> on = ports.directory().isEmpty() ? Optional.empty()
+                    : Optional.of(ports.directory().orElseThrow().resolve(beacon.ship().orElseThrow()))
+                            .filter(ShipResult::isAvailable).map(ShipResult::orElseThrow);
+            if (beacon.ship().orElseThrow().equals(ship.ship())) {
+                on = Optional.of(ship);
+            }
+            if (on.isEmpty()) {
+                return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+            }
+            ports.passengers().standingOn(on.orElseThrow(), beacon.cell())
+                    .forEach(passenger -> standing.add(passenger.actor()));
+        } else {
+            BlockCell feet = new BlockCell(beacon.cell().x(), beacon.cell().y() + 1, beacon.cell().z());
+            standing.addAll(stations.standingAt(beacon.dimension().orElseThrow(), feet));
+        }
+        if (standing.isEmpty()) {
+            return Optional.of(TransportFaultCode.NO_PASSENGER);
+        }
+        if (standing.size() > 1) {
+            return Optional.of(TransportFaultCode.PAD_OBSTRUCTED);
+        }
+        UUID person = standing.get(0);
+        boolean ours = crew.crew(person, ship.ship())
+                || beacon.owner().filter(owner -> crew.crew(person, owner)).isPresent();
+        if (!ours) {
+            return Optional.of(TransportFaultCode.NOT_AUTHORIZED);
+        }
+        // Plan section 5.5: a beacon transport is an advanced operation, run only by an installation with a buffer.
+        return recall(ship, person, TransportOperationKind.REMOTE_BEAM_UP, tick, true);
+    }
+
     // --------------------------------------------------------------------------------------------- stations
 
     /** How long one step's demand holds a chosen station realized, ticks: two seconds past the last step. */
@@ -3188,7 +3470,11 @@ public final class TransportOperations {
      * @param site the chosen site's id in its catalog, or -1 while only the station is chosen
      * @param floor that site's floor cell, world space, or null
      */
-    private record StationChoice(TransportStations.Station station, int site, BlockCell floor) {
+    private record StationChoice(TransportStations.Station station, int site, BlockCell floor, UUID beacon) {
+
+        StationChoice(TransportStations.Station station, int site, BlockCell floor) {
+            this(station, site, floor, null);
+        }
     }
 
     /**
@@ -3374,8 +3660,11 @@ public final class TransportOperations {
             // The station alone is chosen: there is nothing to lock on until a site is.
             return 0.0;
         }
-        if (!stations.ready(choice.station())) {
-            control.lastFault = TransportFaultCode.TARGET_NOT_READY;
+        Optional<TransportFaultCode> unready = choice.beacon() != null ? beaconFault(choice.beacon())
+                : stations.ready(choice.station()) ? Optional.empty()
+                        : Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        if (unready.isPresent()) {
+            control.lastFault = unready.orElseThrow();
             return 0.0;
         }
         TransporterTuning tuning = installation.tuning();
@@ -3403,10 +3692,17 @@ public final class TransportOperations {
         if (choice.floor() == null) {
             return Optional.of(TransportFaultCode.NO_TARGET);
         }
-        if (!stations.ready(choice.station())) {
+        if (choice.beacon() != null) {
+            Optional<TransportFaultCode> offline = beaconFault(choice.beacon());
+            if (offline.isPresent()) {
+                return offline;
+            }
+        } else if (!stations.ready(choice.station())) {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
         }
-        Optional<TransportFaultCode> landing = stationLandingFault(choice.station(), choice.floor());
+        Optional<TransportFaultCode> landing = choice.beacon() != null
+                ? beaconLandingFault(choice.station().dimension(), choice.floor())
+                : stationLandingFault(choice.station(), choice.floor());
         if (landing.isPresent()) {
             return landing;
         }
@@ -3556,6 +3852,8 @@ public final class TransportOperations {
         private boolean deployment;
         /** The chosen station and, once chosen, its site (T15, Amendment 22), or null. */
         private StationChoice station;
+        /** The chosen beacon (Amendment 23), whether it is on a ship or off one, or null. */
+        private UUID beacon;
 
         private Control(ComponentKey core) {
             this.core = core;

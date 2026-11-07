@@ -36,7 +36,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
      * One handler for each transporter command.
      *
      * @param operations the authoritative transport operations
-     * @return the nine handlers
+     * @return the eleven handlers
      */
     public static List<StationCommandHandler> all(TransportOperations operations) {
         return List.of(
@@ -48,7 +48,9 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT, operations),
-                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_STATION, operations));
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_STATION, operations),
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_BEACON, operations),
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON, operations));
     }
 
     @Override
@@ -72,6 +74,10 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_STATION)) {
             return payload instanceof CommandPayload.TransporterStationPayload;
+        }
+        if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_BEACON)
+                || kind.equals(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON)) {
+            return payload instanceof CommandPayload.TransporterBeaconPayload;
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_ENERGIZE)) {
             return payload instanceof CommandPayload.TransporterEnergizePayload;
@@ -109,6 +115,11 @@ public final class TransporterCommandHandler implements StationCommandHandler {
             refused = operations.selectStation(ship, new ComponentKey(station.core()),
                     new ComponentKey(station.sourcePad()), new dev.voidcraft.model.celestial.CelestialKey(
                             station.stationNamespace(), station.stationPath()), station.site());
+        } else if (payload instanceof CommandPayload.TransporterBeaconPayload beacon) {
+            refused = kind.equals(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON)
+                    ? operations.extractAtBeacon(ship, new ComponentKey(beacon.core()), beacon.beacon(), tick)
+                    : operations.selectBeacon(ship, new ComponentKey(beacon.core()),
+                            new ComponentKey(beacon.sourcePad()), beacon.beacon());
         } else if (payload instanceof CommandPayload.TransporterEnergizePayload energize) {
             refused = operations.energize(ship, new ComponentKey(energize.core()), energize.selfDelayTicks(),
                     Optional.of(command.session().actor()), tick);

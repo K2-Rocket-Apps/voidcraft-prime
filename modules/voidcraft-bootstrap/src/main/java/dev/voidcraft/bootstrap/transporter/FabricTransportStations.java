@@ -116,6 +116,20 @@ public final class FabricTransportStations implements TransportStations {
         return !level.getEntitiesOfClass(Player.class, body, Player::isAlive).isEmpty();
     }
 
+    @Override
+    public List<java.util.UUID> standingAt(DimensionKey dimension, BlockCell feet) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return List.of();
+        }
+        AABB body = new AABB(feet.x(), feet.y(), feet.z(), feet.x() + 1.0, feet.y() + 1.0, feet.z() + 1.0);
+        List<java.util.UUID> out = new ArrayList<>();
+        for (Player player : level.getEntitiesOfClass(Player.class, body, Player::isAlive)) {
+            out.add(player.getUUID());
+        }
+        return List.copyOf(out);
+    }
+
     private ServerLevel level(DimensionKey dimension) {
         return server.getLevel(ResourceKey.create(Registries.DIMENSION,
                 new ResourceLocation(dimension.namespace(), dimension.path())));

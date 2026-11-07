@@ -69,6 +69,18 @@ public final class TransporterConsoles {
     public static final int BUTTON_STATION_BASE = 122;
     /** The last station row's key. */
     public static final int BUTTON_STATION_LAST = BUTTON_STATION_BASE + TransporterConsoleView.MAX_STATIONS - 1;
+    /**
+     * BEACONS: beam the chosen pad's passenger to beacon row {@code n} of the view, {@code BUTTON_BEACON_BASE + n}
+     * (plan section 5.9; ADR-0152 Amendment 23).
+     */
+    public static final int BUTTON_BEACON_BASE = 130;
+    /** The last beacon row's BEAM TO key. */
+    public static final int BUTTON_BEACON_LAST = BUTTON_BEACON_BASE + TransporterConsoleView.MAX_BEACONS - 1;
+    /** BEACONS: beam up the one person standing on beacon row {@code n}, {@code BUTTON_BEACON_EXTRACT_BASE + n}. */
+    public static final int BUTTON_BEACON_EXTRACT_BASE = BUTTON_BEACON_LAST + 1;
+    /** The last beacon row's BEAM UP key. */
+    public static final int BUTTON_BEACON_EXTRACT_LAST = BUTTON_BEACON_EXTRACT_BASE
+            + TransporterConsoleView.MAX_BEACONS - 1;
     /** STATIONS: the chosen station's site {@code n} of the view is {@code BUTTON_STATION_SITE_BASE + n}. */
     public static final int BUTTON_STATION_SITE_BASE = 56;
     /** The last station site's key. */
@@ -262,6 +274,7 @@ public final class TransporterConsoles {
         return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_DEPLOY
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
+                || button >= BUTTON_BEACON_BASE && button <= BUTTON_BEACON_EXTRACT_LAST
                 || button >= BUTTON_STATION_BASE && button <= BUTTON_STATION_LAST
                 || button >= BUTTON_STATION_SITE_BASE && button <= BUTTON_STATION_SITE_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE

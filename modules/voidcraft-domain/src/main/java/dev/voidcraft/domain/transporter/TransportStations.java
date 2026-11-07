@@ -114,4 +114,13 @@ public interface TransportStations {
      * @return whether someone stands there now
      */
     boolean occupied(DimensionKey dimension, BlockCell feet);
+
+    /**
+     * @param dimension a dimension
+     * @param feet a world cell
+     * @return the players whose feet are in it now, for an extraction from a world beacon (Amendment 23)
+     */
+    default List<java.util.UUID> standingAt(DimensionKey dimension, BlockCell feet) {
+        return List.of();
+    }
 }

@@ -302,7 +302,46 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                         operations.deploymentOffer(handle.orElseThrow(), core, operation.sourcePad()
                                 .or(() -> pads.stream().filter(TransporterInstallations::inService)
                                         .map(ComponentRecord::key).findFirst()))),
-                stationsOf(handle.orElseThrow(), core, operation));
+                stationsOf(handle.orElseThrow(), core, operation), beaconsOf(handle.orElseThrow(), core, operation));
+    }
+
+    /** The BEACONS tab (ADR-0152 Amendment 23): the beacons offered within reach, nearest first. */
+    private List<TransporterConsoleView.BeaconRow> beaconsOf(ShipHandle handle, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        List<TransporterConsoleView.BeaconRow> rows = new ArrayList<>();
+        for (TransportOperations.BeaconInReach found : operations.beaconsInReach(handle, core)) {
+            dev.voidcraft.domain.transporter.TransportBeacons.Beacon beacon = found.beacon();
+            String label = beacon.ship().map(ship -> ship.equals(handle.ship()) ? "THIS SHIP" : "SHIP " + ship.value())
+                    .orElse("WORLD");
+            int occupied = 0;
+            if (beacon.ship().filter(handle.ship()::equals).isPresent()) {
+                occupied = passengers.standingOn(handle, beacon.cell()).size();
+            }
+            rows.add(new TransporterConsoleView.BeaconRow(label,
+                    (int) Math.min(Integer.MAX_VALUE, Math.round(found.distance())), beacon.state(),
+                    dev.voidcraft.model.transporter.BeaconRatings.permille(beacon.milli()),
+                    operation.beacon().filter(beacon.id()::equals).isPresent(), occupied));
+        }
+        return rows;
+    }
+
+    /** BEACONS: beam to beacon row {@code n}, or beam up whoever stands on it. */
+    private Optional<TransporterConsoles.Press> beaconKey(ShipHandle handle, TransporterInstallations.Installation
+            parts, TransportOperations.OperationView operation, int button) {
+        long core = parts.core().key().value();
+        Optional<ComponentKey> source = operation.sourcePad().or(() -> sortedPads(parts).stream()
+                .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst());
+        boolean extract = button >= TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE;
+        int index = button - (extract ? TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE
+                : TransporterConsoles.BUTTON_BEACON_BASE);
+        List<TransportOperations.BeaconInReach> reach = operations.beaconsInReach(handle, parts.core().key());
+        if (source.isEmpty() || index < 0 || index >= reach.size()) {
+            return Optional.empty();
+        }
+        UUID id = reach.get(index).beacon().id();
+        return Optional.of(new TransporterConsoles.Press(extract ? StationCommandKinds.TRANSPORTER_EXTRACT_BEACON
+                : StationCommandKinds.TRANSPORTER_SELECT_BEACON, new CommandPayload.TransporterBeaconPayload(core,
+                        source.orElseThrow().value(), id.getMostSignificantBits(), id.getLeastSignificantBits())));
     }
 
     /**
@@ -872,6 +911,11 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         TransporterInstallations.Installation parts = bound.orElseThrow().installation();
         long core = parts.core().key().value();
         TransportOperations.OperationView operation = operations.viewOf(ship, parts.core().key(), 0).orElseThrow();
+        if (button >= TransporterConsoles.BUTTON_BEACON_BASE
+                && button <= TransporterConsoles.BUTTON_BEACON_EXTRACT_LAST) {
+            return directory.resolve(ship).isAvailable()
+                    ? beaconKey(directory.resolve(ship).orElseThrow(), parts, operation, button) : Optional.empty();
+        }
         if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST
                 || button >= TransporterConsoles.BUTTON_STATION_SITE_BASE
                 && button <= TransporterConsoles.BUTTON_STATION_SITE_LAST) {
@@ -1103,7 +1147,7 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
                     List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty(), false,
-                    Optional.empty(), -1), false);
+                    Optional.empty(), -1, Optional.empty()), false);
         }
         if (operations.hostile(ship, next)) {
             // Boarding lands only on a disclosed site, never on a hostile ship's pad (Amendment 9).

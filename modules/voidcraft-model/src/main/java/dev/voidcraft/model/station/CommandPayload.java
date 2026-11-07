@@ -312,6 +312,28 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A transport beacon, to land on or to extract from (ADR-0152 Amendment 23).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad a passenger leaves from when landing on it; ignored for an extraction
+     * @param beaconMost the beacon's identity, its most significant bits
+     * @param beaconLeast its least significant bits
+     */
+    record TransporterBeaconPayload(long core, long sourcePad, long beaconMost, long beaconLeast)
+            implements CommandPayload {
+        public TransporterBeaconPayload {
+            if (core <= 0 || sourcePad <= 0) {
+                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad);
+            }
+        }
+
+        /** @return the beacon's identity */
+        public java.util.UUID beacon() {
+            return new java.util.UUID(beaconMost, beaconLeast);
+        }
+    }
+
+    /**
      * A station destination (ADR-0152 Amendment 22).
      *
      * @param core the installation's core
