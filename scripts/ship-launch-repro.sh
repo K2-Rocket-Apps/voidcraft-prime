@@ -514,7 +514,8 @@ ram_programme() {
 
 # Owner (LAUNCH_MODE=owner): the owner's 2026-11-07 15:11 bug recording, replayed on the first hull in LAUNCH_SHIPS:
 # Up, then Forward, then Pitch Down at her Helm, and the server stalls for LAUNCH_STALL_MS (default 18000, the
-# recording's `Running 17920ms behind`) with that frame the last one published.
+# recording's `Running 17920ms behind`) with that frame the last one published. LAUNCH_OWNER_FORWARD_S (default 5) is
+# how long Forward is held, LAUNCH_OWNER_GAP (default 1.5) how long after Pitch Down the stall starts.
 owner_programme() {
     local kind
     read -r kind _ <<< "${ships}"
@@ -530,9 +531,11 @@ owner_programme() {
     mark "${kind}" rest "${id}"
     echo "voidcraftdev helm ${id} up"; sleep 8
     mark "${kind}" climbed "${id}"
-    echo "voidcraftdev helm ${id} forward"; sleep 5
+    echo "voidcraftdev helm ${id} forward"; sleep "${LAUNCH_OWNER_FORWARD_S:-5}"
     mark "${kind}" forward "${id}"
-    echo "voidcraftdev helm ${id} pitchdown"; sleep 1.5
+    # LAUNCH_OWNER_GAP (default 1.5 s) is how long after Pitch Down the server stalls: the owner's stall came while
+    # she was still turning to the new attitude, when the Helm's pitch torque was largest.
+    echo "voidcraftdev helm ${id} pitchdown"; sleep "${LAUNCH_OWNER_GAP:-1.5}"
     mark "${kind}" before-stall "${id}"
     echo "voidcraftdev stall ${ms}"
     mark "${kind}" stall-owner "${id}"
