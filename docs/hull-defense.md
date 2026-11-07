@@ -46,6 +46,14 @@ OFF, HOSTILE ONLY, LOCKDOWN; red while one that is on is not working ([`transpor
 
 Power drawn against power served and the latest warnings run along the foot.
 
+## On the Captain's console
+
+The Captain's console (the Master Systems Display) has a **Defense** tab, key **8**
+([ADR-0158](decisions/0158-hull-defense-on-the-master-systems-display.md)): the polarized plating as a lattice
+over each side of the hull, the emitters and their reach, every breach field, the cloaking devices, and the stealth
+field's signature ring, with the whole hologram veiled while she hides. It shows; it does not switch anything. See
+[`ship-systems-display.md`](ship-systems-display.md) ("Defense").
+
 ## What each does in a fight
 
 **Polarization** is drawn on her outside only; a hole held by a breach field does not light up the room behind it.

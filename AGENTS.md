@@ -799,6 +799,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   outside; walk-outs, a late join, what each is sent, a restart), judged by `scripts/hull-defense-multiplayer-judge.py`;
   `scripts/hull-defense-server-perf.sh [strakes]` measures the server tick, GC and heap per window (fields off,
   polarized, fire, breach, camouflage, cloak) for the R710. Both share Gradle's build outputs: run nothing else meanwhile.
+  The Captain's console shows all of it on its Defense tab (key 8), view only, from the `ship_systems` feed
+  ([ADR-0158](docs/decisions/0158-hull-defense-on-the-master-systems-display.md),
+  `HullDefenseIntegrationTest.theCaptainsFeedCarriesHerDefenses`).
 - **Transporters** ([ADR-0152](docs/decisions/0152-transporter-architecture.md) to
   [ADR-0157](docs/decisions/0157-transporter-factory-fit-out.md), [`docs/transporters.md`](docs/transporters.md), the
   plan in `docs/superpowers/plans/2026-11-05-transporter-system-master-plan.md`): the core (three classes), pad,

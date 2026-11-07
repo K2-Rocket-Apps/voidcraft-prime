@@ -121,7 +121,8 @@ class SystemsDisplayLayoutTest {
     @DisplayName("on an everyday GUI the hologram's stage is most of the panel")
     void theHologramIsTheCentrepiece() {
         SystemsDisplayLayout layout = SystemsDisplayLayout.of(640, 360);
-        assertEquals(6, layout.chips().size());
+        // One chip per mode after the overview: seven since ADR-0158's Defense mode.
+        assertEquals(7, layout.chips().size());
         assertTrue(layout.card().isPresent());
         double share = (double) layout.stage().width() * layout.stage().height()
                 / ((double) layout.panel().width() * layout.panel().height());

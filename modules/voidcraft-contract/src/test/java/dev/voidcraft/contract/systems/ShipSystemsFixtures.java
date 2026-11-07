@@ -1,6 +1,12 @@
 package dev.voidcraft.contract.systems;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.HullFieldFaultCode;
+import dev.voidcraft.model.hullfield.SectionState;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.hullfield.StealthPhase;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
@@ -100,6 +106,68 @@ final class ShipSystemsFixtures {
                 reactors, ShipSystemsProjection.MAXIMUM_COUNT,
                 compartments, ShipSystemsProjection.MAXIMUM_COUNT,
                 breaches, ShipSystemsProjection.MAXIMUM_COUNT,
-                damage, Integer.MAX_VALUE, ShieldColour.VIOLET);
+                damage, Integer.MAX_VALUE, ShieldColour.VIOLET, ShipSystemsProjection.MAXIMUM_COUNT,
+                Optional.of(defenseAtCaps()));
+    }
+
+    /** ADR-0158: a frigate whose hull is polarized, one field holding a hole, and her cloak engaging. */
+    static ShipSystemsProjection defendedFrigate() {
+        ShipSystemsProjection frigate = frigate();
+        List<SystemsHullDefense.Section> sections = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            sections.add(new SystemsHullDefense.Section(region,
+                    region == ShieldRegion.PORT ? SectionState.DEPLETED : SectionState.ACTIVE,
+                    region == ShieldRegion.PORT ? 0 : 820, region == ShieldRegion.FORWARD, 940));
+        }
+        SystemsHullDefense defense = new SystemsHullDefense(true, 3, sections,
+                List.of(new SystemsHullDefense.Emitter(at(0, 0, -9), ComponentGrade.STANDARD, true, false, 240, 18, 1),
+                        new SystemsHullDefense.Emitter(at(0, 0, 9), ComponentGrade.LIGHT, false, true, 820, 10, 0)),
+                0,
+                List.of(new SystemsHullDefense.Device(at(-1, 1, -7), ComponentGrade.STANDARD, true, false, 120)),
+                0,
+                List.of(new SystemsHullDefense.Field(3, BreachFieldPhase.STABLE, 6, 760, 0,
+                                Optional.of(BlockRegion.between(at(4, 2, -3), at(5, 3, -3)))),
+                        new SystemsHullDefense.Field(4, BreachFieldPhase.COLLAPSED, 2, 0, 9, Optional.empty())),
+                0,
+                new SystemsHullDefense.Stealth(StealthMode.CLOAK, StealthPhase.ENGAGING, 420, 300, 960, 500, 840,
+                        true, Optional.of(HullFieldFaultCode.UNSTABLE)),
+                8_200, 8_200);
+        return new ShipSystemsProjection(frigate.types(), frigate.components(), frigate.omittedComponents(),
+                frigate.shields(), frigate.power(), frigate.reactors(), frigate.omittedReactors(),
+                frigate.compartments(), frigate.omittedCompartments(), frigate.breaches(), frigate.omittedBreaches(),
+                frigate.damage(), frigate.damagedBlocks(), frigate.shieldColour(), 4, Optional.of(defense));
+    }
+
+    /** Every defense list at its ceiling, every row as wide as the wire allows. */
+    static SystemsHullDefense defenseAtCaps() {
+        List<SystemsHullDefense.Section> sections = new ArrayList<>();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            sections.add(new SystemsHullDefense.Section(region, SectionState.ACTIVE, 1_000, true, 1_000));
+        }
+        List<SystemsHullDefense.Emitter> emitters = new ArrayList<>();
+        for (int index = 0; index < SystemsHullDefense.MAXIMUM_EMITTERS; index++) {
+            emitters.add(new SystemsHullDefense.Emitter(at(index, 2, index), ComponentGrade.CAPITAL, true, true,
+                    SystemsHullDefense.MAXIMUM_OVER_PERMILLE, SystemsHullDefense.MAXIMUM_SMALL,
+                    SystemsHullDefense.MAXIMUM_SMALL));
+        }
+        List<SystemsHullDefense.Device> devices = new ArrayList<>();
+        for (int index = 0; index < SystemsHullDefense.MAXIMUM_DEVICES; index++) {
+            devices.add(new SystemsHullDefense.Device(at(index, 3, -index), ComponentGrade.CAPITAL, true, true,
+                    SystemsHullDefense.MAXIMUM_OVER_PERMILLE));
+        }
+        List<SystemsHullDefense.Field> fields = new ArrayList<>();
+        for (int index = 0; index < SystemsHullDefense.MAXIMUM_FIELDS; index++) {
+            fields.add(new SystemsHullDefense.Field(ShipSystemsProjection.MAXIMUM_COUNT - index,
+                    BreachFieldPhase.COLLAPSED, SystemsHullDefense.MAXIMUM_SMALL, 1_000,
+                    SystemsHullDefense.MAXIMUM_RECOVER_SECONDS,
+                    Optional.of(BlockRegion.between(at(0, 0, 0), at(60_000, 300, 60_000)))));
+        }
+        return new SystemsHullDefense(true, SystemsHullDefense.MAXIMUM_POWER_LEVEL, sections,
+                emitters, ShipSystemsProjection.MAXIMUM_COUNT, devices, ShipSystemsProjection.MAXIMUM_COUNT,
+                fields, ShipSystemsProjection.MAXIMUM_COUNT,
+                new SystemsHullDefense.Stealth(StealthMode.CLOAK, StealthPhase.DISENGAGING, 1_000,
+                        SystemsHullDefense.MAXIMUM_OVER_PERMILLE, 1_000, 1_000, ShipSystemsProjection.MAXIMUM_COUNT,
+                        true, Optional.of(HullFieldFaultCode.values()[HullFieldFaultCode.values().length - 1])),
+                Integer.MAX_VALUE, Integer.MAX_VALUE);
     }
 }

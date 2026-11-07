@@ -77,6 +77,29 @@ public final class ShipSystemsWiring {
             ShipBlockPort blocks,
             DamageState damage,
             java.util.function.ToIntFunction<ShipKey> destroyedBlocks) {
+        return sources(components, shields, power, allocation, reactors, gas, topology, directory, blocks, damage,
+                destroyedBlocks, ShipSystemsSources.DefenseSource.NONE);
+    }
+
+    /**
+     * The sources with ADR-0158's hull defenses as well.
+     *
+     * @param destroyedBlocks each hull's destroyed blocks still owed a rebuild
+     * @param defense each hull's hull fields and stealth field
+     */
+    public static ShipSystemsSources sources(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerNetworkSystem power,
+            PowerAllocationSystem allocation,
+            ReactorThermalSystem reactors,
+            CompartmentAtmosphereSystem gas,
+            CompartmentTopologySystem topology,
+            ShipDirectory directory,
+            ShipBlockPort blocks,
+            DamageState damage,
+            java.util.function.ToIntFunction<ShipKey> destroyedBlocks,
+            ShipSystemsSources.DefenseSource defense) {
         Objects.requireNonNull(topology, "topology");
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(blocks, "blocks");
@@ -96,7 +119,33 @@ public final class ShipSystemsWiring {
                 },
                 (ship, cell) -> typeAt(directory, blocks, ship, cell),
                 damage,
-                destroyedBlocks);
+                destroyedBlocks,
+                defense);
+    }
+
+    /**
+     * A hull's defenses read from the server's hull field system (ADR-0158), looked up on every read so a source
+     * built before the system exists, or kept across its replacement, never holds a stale one.
+     *
+     * @param fields the live hull field system, or null between server runs
+     * @return the source
+     */
+    public static ShipSystemsSources.DefenseSource defense(
+            java.util.function.Supplier<dev.voidcraft.domain.hullfield.HullFieldSystem> fields) {
+        Objects.requireNonNull(fields, "fields");
+        return new ShipSystemsSources.DefenseSource() {
+            @Override
+            public Optional<dev.voidcraft.model.hullfield.HullFieldReport> report(ShipKey ship) {
+                dev.voidcraft.domain.hullfield.HullFieldSystem system = fields.get();
+                return system == null ? Optional.empty() : system.report(ship);
+            }
+
+            @Override
+            public Optional<dev.voidcraft.model.hullfield.HullFieldPresentation> presentation(ShipKey ship) {
+                dev.voidcraft.domain.hullfield.HullFieldSystem system = fields.get();
+                return system == null ? Optional.empty() : system.presentation(ship);
+            }
+        };
     }
 
     private static Optional<BlockTypeId> typeAt(
