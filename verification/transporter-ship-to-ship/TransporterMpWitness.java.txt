@@ -260,10 +260,15 @@ public final class TransporterMpWitness {
             }
             case "eva" -> {
                 // Out of the hull into open space, at an offset in metres from the Endeavour's centre, facing her.
+                // One block of glass is set under the feet first, so the crew member stands still there: a player
+                // falling or drifting during the charge is ACTOR_INTERRUPTED (recall run 5).
                 double[] v = numbers(parts, 2, 5);
                 Optional<Vector3d> centre = worldOf(client, endeavourId);
                 if (centre.isPresent()) {
                     Vector3d at = new Vector3d(centre.get()).add(v[0], v[1], v[2]);
+                    at.set(Math.floor(at.x) + 0.5, Math.floor(at.y), Math.floor(at.z) + 0.5);
+                    command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:glass",
+                            (int) Math.floor(at.x), (int) at.y - 1, (int) Math.floor(at.z)));
                     command(client, look(at, centre.get(), 1.62));
                 }
                 busy = 20;

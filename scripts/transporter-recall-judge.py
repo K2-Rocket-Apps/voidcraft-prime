@@ -64,6 +64,16 @@ def main():
         return (f"home={row[0]} range={row[1]} padsFree={row[2]} verdict={row[3]} charges={row[4]}"
                 if row else "no status line")
 
+    def committed(mark):
+        """The server's own stage lines between this recall's mark and the next mark: did a sequence commit?"""
+        at = server.find("TSTS-RECALL " + mark)
+        if at < 0:
+            return None
+        nxt = server.find("TSTS-", at + 12)
+        part = server[at:nxt if nxt > 0 else len(server)]
+        stages = re.findall(r"core \d+: (\w+) -> (\w+) at tick \d+(?: \(last fault (\w+)\))?", part)
+        return (any(b == "COMMIT" for a, b, f in stages), [f for a, b, f in stages if f])
+
     check("both players joined the dedicated server",
           f"{crew} joined the game" in server and f"{bystander} joined the game" in server)
     endeavour = re.search(r"^ENDEAVOUR=(\d+)$", summary, re.M)
@@ -85,9 +95,11 @@ def main():
     parts = segments(client_a, crew)
     first = parts[0] if parts else []
     path = [s["aboard"] for s in first]
-    check("the recall brought the crew member home aboard the Endeavour from open space",
-          bool(path) and path[0] == "none" and path[-1] == endeavour_id,
-          f"aboard first {path[0] if path else '-'}, last {path[-1] if path else '-'} (Endeavour {endeavour_id})")
+    went = committed("eva")
+    check("the recall brought the crew member home aboard the Endeavour from open space (the server committed it)",
+          went and went[0] and bool(path) and path[0] == "none" and path[-1] == endeavour_id,
+          f"server commit {went[0] if went else '-'} faults {went[1] if went else '-'}; aboard first "
+          f"{path[0] if path else '-'}, last {path[-1] if path else '-'} (Endeavour {endeavour_id})")
     home = comm("home")
     check("the recall spent one of the cell's charges", eva and home and int(home[4]) == int(eva[4]) - 1,
           f"charges {eva[4] if eva else '-'} then {home[4] if home else '-'}")
@@ -103,6 +115,9 @@ def main():
           aboard and aboard[3].startswith("SHIELD_BLOCKED"), show(aboard))
     second = parts[1] if len(parts) > 1 else []
     stayed = [s["aboard"] for s in second]
+    shielded = committed("shielded")
+    check("the server began no sequence for the shielded recall", shielded is not None and not shielded[0],
+          f"commit {shielded[0] if shielded else '-'}")
     check("the shielded recall was refused, and the crew member stayed aboard the Strake",
           bool(stayed) and all(a == strake_id for a in stayed), f"aboard {sorted(set(stayed))} (Strake {strake_id})")
     hits = re.findall(r"^HIT=(.*)$", summary, re.M)
@@ -114,8 +129,9 @@ def main():
           f"{len(hits)} hits, faces down {downed}; " + show(collapsed))
     third = parts[2] if len(parts) > 2 else []
     back = [s["aboard"] for s in third]
-    check("with the face down, the recall brought the crew member home",
-          bool(back) and back[0] == strake_id and back[-1] == endeavour_id,
+    home_again = committed("collapsed")
+    check("with the face down, the recall brought the crew member home (the server committed it)",
+          home_again and home_again[0] and bool(back) and back[0] == strake_id and back[-1] == endeavour_id,
           f"aboard first {back[0] if back else '-'}, last {back[-1] if back else '-'}")
     after = comm("home-again")
     check("the refused recall spent nothing; the two that went spent one each",
