@@ -40,6 +40,14 @@ public final class TransporterClient {
     /** Registers the screen and the view receiver; once. */
     public static void registerAll() {
         MenuScreens.register(BridgeRegistrations.transporterConsoleMenuType(), TransporterConsoleScreen::new);
+        // Plan section 14.4: the passenger's dissolve shader, guarded so a refusal only falls back to the fade.
+        DissolveShaders.register();
+        // Amendment 17: the core's column and coil, the pad's petals, the emitter's vanes and the buffer's motes.
+        TransporterEquipmentRenderer.registerAll();
+        // The brig field's honeycomb is translucent: the prisoner shows through the cage (plan section 5.12).
+        net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
+                dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.BRIG_FIELD_BLOCK,
+                net.minecraft.client.renderer.RenderType.translucent());
         ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.VIEW, (client, handler, buf, sender) -> {
             TransporterConsoleView decoded;
             try {
@@ -74,7 +82,42 @@ public final class TransporterClient {
                                 decoded.z()), new Told(decoded, System.nanoTime()));
                     });
                 });
+        ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.WARNING, (client, handler, buf, sender) -> {
+            int ticks = buf.readVarInt();
+            client.execute(() -> TransporterWarningHud.warn(ticks));
+        });
+        TransporterWarningHud.registerAll();
+        TransporterStatusClient.registerAll();
+        // Plan section 9.4: the communicator's overlay, its status line from the server, and its recall key (unbound
+        // until the player chooses a key, so it takes none from anything else).
+        ClientPlayNetworking.registerGlobalReceiver(TransporterNetworking.COMMUNICATOR_STATUS,
+                (client, handler, buf, sender) -> {
+                    Optional<dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.Status> told;
+                    try {
+                        told = TransporterNetworking.readStatus(buf);
+                    } catch (RuntimeException malformed) {
+                        return;
+                    }
+                    client.execute(() -> CommunicatorScreen.told(told));
+                });
+        dev.voidcraft.adapter.fabric.transporter.CommunicatorItem.installOverlay(hand -> {
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+            client.setScreen(new CommunicatorScreen());
+        });
+        net.minecraft.client.KeyMapping recallKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+                .registerKeyBinding(new net.minecraft.client.KeyMapping("key.voidcraft.communicator_recall",
+                        com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,
+                        org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN, "key.categories.voidcraft"));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (recallKey.consumeClick()) {
+                if (client.player != null && client.screen == null) {
+                    client.player.connection.sendCommand("transporter communicator recall");
+                }
+            }
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            TransporterWarningHud.warn(0);
+            CommunicatorScreen.reset();
             reset();
             PROJECTIONS.clear();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();

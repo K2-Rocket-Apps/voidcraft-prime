@@ -2,6 +2,9 @@ package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.adapter.fabric.transporter.TransporterMotion;
+import dev.voidcraft.domain.transporter.TransportOperations.PartLook;
+import dev.voidcraft.domain.transporter.TransportOperations.PartMotion;
 import dev.voidcraft.domain.transporter.TransporterSystem.PartCondition;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -23,8 +26,10 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Writes each transporter block's look (ADR-0152) onto its {@code condition} block state from the committed
- * installation state {@code TransporterSystem.appearanceOf} derives, so it replicates with the chunk an observer
- * already has and no client decides it.
+ * installation state {@code TransporterSystem.appearanceOf} derives, and a core's, pad's and emitter's
+ * {@code motion} and a core's {@code charge} from its installation's stage (Amendment 17), so they replicate with the
+ * chunk an observer already has and no client decides them. The write also gives a block placed before those parts
+ * had block entities the one its renderer animates.
  *
  * <p>Bounded like {@link EmissiveStateProjection}: at most {@link #WRITES_PER_TICK} block writes a ship a tick, cells
  * whose look changed first, then a rotating window of {@link #RECONCILE_LOOKUPS} reads that repairs a block replaced
@@ -41,7 +46,7 @@ public final class TransporterConditionProjection {
 
     private final MinecraftServer server;
     private final VsShipAdapter ships;
-    private final Map<ShipKey, Map<BlockCell, PartCondition>> desired = new LinkedHashMap<>();
+    private final Map<ShipKey, Map<BlockCell, PartLook>> desired = new LinkedHashMap<>();
     private final Map<ShipKey, ArrayDeque<BlockCell>> pending = new LinkedHashMap<>();
     private final Map<ShipKey, List<BlockCell>> order = new LinkedHashMap<>();
     private final Map<ShipKey, Integer> cursor = new LinkedHashMap<>();
@@ -61,15 +66,15 @@ public final class TransporterConditionProjection {
      * @param ship the incarnation whose frame names the level
      * @param looks every transporter block's look, from the system's last step
      */
-    public void project(ShipHandle ship, Map<BlockCell, PartCondition> looks) {
+    public void project(ShipHandle ship, Map<BlockCell, PartLook> looks) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(looks, "looks");
         ShipKey key = ship.ship();
-        Map<BlockCell, PartCondition> before = desired.getOrDefault(key, Map.of());
+        Map<BlockCell, PartLook> before = desired.getOrDefault(key, Map.of());
         if (!looks.equals(before)) {
             ArrayDeque<BlockCell> queue = pending.computeIfAbsent(key, ignored -> new ArrayDeque<>());
-            for (Map.Entry<BlockCell, PartCondition> look : looks.entrySet()) {
-                if (look.getValue() != before.get(look.getKey()) && !queue.contains(look.getKey())) {
+            for (Map.Entry<BlockCell, PartLook> look : looks.entrySet()) {
+                if (!look.getValue().equals(before.get(look.getKey())) && !queue.contains(look.getKey())) {
                     queue.add(look.getKey());
                 }
             }
@@ -91,12 +96,12 @@ public final class TransporterConditionProjection {
         if (level == null) {
             return;
         }
-        Map<BlockCell, PartCondition> want = desired.get(key);
+        Map<BlockCell, PartLook> want = desired.get(key);
         int writes = 0;
         ArrayDeque<BlockCell> queue = pending.getOrDefault(key, new ArrayDeque<>());
         while (!queue.isEmpty() && writes < WRITES_PER_TICK) {
             BlockCell cell = queue.peek();
-            PartCondition look = want.get(cell);
+            PartLook look = want.get(cell);
             Write result = look == null ? Write.UNCHANGED : write(level, cell, look);
             if (result == Write.UNLOADED || result == Write.FAILED) {
                 break;
@@ -122,7 +127,7 @@ public final class TransporterConditionProjection {
         cursor.remove(ship);
     }
 
-    private void reconcile(ServerLevel level, ShipKey key, Map<BlockCell, PartCondition> want, int budget) {
+    private void reconcile(ServerLevel level, ShipKey key, Map<BlockCell, PartLook> want, int budget) {
         List<BlockCell> cells = order.getOrDefault(key, List.of());
         if (cells.isEmpty() || budget <= 0) {
             return;
@@ -146,7 +151,7 @@ public final class TransporterConditionProjection {
         cursor.put(key, Math.floorMod(index, cells.size()));
     }
 
-    private Write write(ServerLevel level, BlockCell cell, PartCondition look) {
+    private Write write(ServerLevel level, BlockCell cell, PartLook look) {
         BlockPos position = new BlockPos(cell.x(), cell.y(), cell.z());
         if (!level.getChunkSource().hasChunk(position.getX() >> 4, position.getZ() >> 4)) {
             return Write.UNLOADED;
@@ -155,14 +160,47 @@ public final class TransporterConditionProjection {
         if (!current.hasProperty(TransporterCondition.PROPERTY)) {
             return Write.UNCHANGED;
         }
-        TransporterCondition target = conditionOf(look);
-        if (current.getValue(TransporterCondition.PROPERTY) == target) {
+        BlockState target = stateOf(current, look);
+        if (target == current) {
             return Write.UNCHANGED;
         }
         boolean[] applied = {false};
-        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(
-                position, current.setValue(TransporterCondition.PROPERTY, target), Block.UPDATE_CLIENTS));
+        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(position, target,
+                Block.UPDATE_CLIENTS));
         return applied[0] ? Write.WRITTEN : Write.FAILED;
+    }
+
+    /**
+     * @param current a transporter block's state now
+     * @param look the domain's look and motion
+     * @return the state that shows it; {@code current} itself when nothing changes. A property the block does not
+     *     carry is left alone: only a core has a charge, and a buffer or an inhibitor no motion that ever changes
+     */
+    static BlockState stateOf(BlockState current, PartLook look) {
+        BlockState next = current.setValue(TransporterCondition.PROPERTY, conditionOf(look.condition()));
+        if (next.hasProperty(TransporterMotion.PROPERTY)) {
+            next = next.setValue(TransporterMotion.PROPERTY, motionOf(look.motion()));
+        }
+        if (next.hasProperty(TransporterMotion.CHARGE)) {
+            next = next.setValue(TransporterMotion.CHARGE, look.charge());
+        }
+        return next;
+    }
+
+    /**
+     * @param motion the domain's motion
+     * @return the block state value that shows it
+     */
+    static TransporterMotion motionOf(PartMotion motion) {
+        return switch (java.util.Objects.requireNonNull(motion, "motion")) {
+            case IDLE -> TransporterMotion.IDLE;
+            case CHARGING -> TransporterMotion.CHARGING;
+            case BEAMING -> TransporterMotion.BEAMING;
+            case SETTLING -> TransporterMotion.SETTLING;
+            case TARGETED -> TransporterMotion.TARGETED;
+            case OBSTRUCTED -> TransporterMotion.OBSTRUCTED;
+            case SCANNING -> TransporterMotion.SCANNING;
+        };
     }
 
     /**

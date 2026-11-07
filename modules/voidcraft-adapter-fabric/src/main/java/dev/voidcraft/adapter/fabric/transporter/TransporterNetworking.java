@@ -47,6 +47,31 @@ public final class TransporterNetworking {
     /** What each observer near a held console draws over it (ADR-0152 Amendment 6). */
     public static final ResourceLocation PROJECTION = new ResourceLocation("voidcraft", "transporter_projection");
 
+    /**
+     * An involuntary transport's warning to its target (ADR-0156 D5): the ticks until the commit, or 0 when the warning
+     * ends. Sent to the target alone, and carrying nothing about who beams them or from where.
+     */
+    public static final ResourceLocation WARNING = new ResourceLocation("voidcraft", "transporter_warning");
+
+    /**
+     * A ship's transporter status for her bridge seats at Tactical, the Captain's console and Engineering (plan
+     * sections 12.3 and 13.5): her open windows, the window requests waiting on Tactical, her policy and her
+     * installations' loads. Server to those seats only.
+     */
+    public static final ResourceLocation STATUS = new ResourceLocation("voidcraft", "transporter_status");
+
+    /** How often the bridge seats' status is sent, ticks. */
+    public static final int STATUS_EVERY_TICKS = 10;
+
+    private static final Map<UUID, Long> STATUS_SENT = new ConcurrentHashMap<>();
+
+    /**
+     * The communicator overlay's status (plan section 9.4), server to the holder only: whether it is paired, the home
+     * ship's key, range, free pads, a refusal's fault, the consents, the charges, and whether a recall is under way.
+     */
+    public static final ResourceLocation COMMUNICATOR_STATUS = new ResourceLocation("voidcraft",
+            "communicator_status");
+
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
@@ -66,10 +91,12 @@ public final class TransporterNetworking {
     /** Registers the publisher; once. */
     public static void registerAll() {
         ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishViews);
+        ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishStatus);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             SENT.remove(handler.getPlayer().getUUID());
             CAMERAS.remove(handler.getPlayer().getUUID());
             PROJECTED.remove(handler.getPlayer().getUUID());
+            STATUS_SENT.remove(handler.getPlayer().getUUID());
         });
         ServerPlayNetworking.registerGlobalReceiver(CAMERA, (server, player, handler, buf, sender) -> {
             TransporterCameraReport report;
@@ -86,6 +113,88 @@ public final class TransporterNetworking {
                 }
             });
         });
+    }
+
+    /**
+     * Tells an involuntary transport's target how long until the commit, or that the warning is over.
+     *
+     * @param player the target
+     * @param ticks ticks until the commit, 0 to clear the banner
+     */
+    public static void sendWarning(ServerPlayer player, int ticks) {
+        if (!ServerPlayNetworking.canSend(player, WARNING)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeVarInt(Math.max(0, Math.min(Short.MAX_VALUE, ticks)));
+        ServerPlayNetworking.send(player, WARNING, buf);
+    }
+
+    /**
+     * Tells a holder what their communicator's overlay shows.
+     *
+     * @param player the holder
+     * @param status its status, empty when the communicator in hand is not paired to them
+     */
+    public static void sendCommunicatorStatus(ServerPlayer player,
+            java.util.Optional<TransporterCommunicators.Status> status) {
+        if (!ServerPlayNetworking.canSend(player, COMMUNICATOR_STATUS)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        writeStatus(buf, status);
+        ServerPlayNetworking.send(player, COMMUNICATOR_STATUS, buf);
+    }
+
+    /**
+     * @param buf the buffer
+     * @param status a status, or empty
+     */
+    public static void writeStatus(net.minecraft.network.FriendlyByteBuf buf,
+            java.util.Optional<TransporterCommunicators.Status> status) {
+        buf.writeBoolean(status.isPresent());
+        if (status.isEmpty()) {
+            return;
+        }
+        TransporterCommunicators.Status value = status.get();
+        buf.writeLong(value.home());
+        buf.writeVarInt(Math.max(-1, value.rangeMetres()) + 1);
+        buf.writeVarInt(Math.max(0, Math.min(255, value.padsFree())));
+        buf.writeVarInt(value.verdict().map(Enum::ordinal).orElse(-1) + 1);
+        buf.writeBoolean(value.standingConsent());
+        buf.writeBoolean(value.emergencyConsent());
+        buf.writeVarInt(Math.max(0, Math.min(CommunicatorItem.CELL, value.charges())));
+        buf.writeBoolean(value.recalling());
+    }
+
+    /**
+     * @param buf a buffer from {@link #writeStatus}
+     * @return the status, or empty
+     * @throws IllegalArgumentException when the bytes are not a status
+     */
+    public static java.util.Optional<TransporterCommunicators.Status> readStatus(
+            net.minecraft.network.FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) {
+            return java.util.Optional.empty();
+        }
+        long home = buf.readLong();
+        int range = buf.readVarInt() - 1;
+        int pads = buf.readVarInt();
+        int verdict = buf.readVarInt() - 1;
+        dev.voidcraft.model.transporter.TransportFaultCode[] faults =
+                dev.voidcraft.model.transporter.TransportFaultCode.values();
+        if (verdict < -1 || verdict >= faults.length || range < -1 || pads > 255) {
+            throw new IllegalArgumentException("not a communicator status");
+        }
+        boolean standing = buf.readBoolean();
+        boolean emergency = buf.readBoolean();
+        int charges = buf.readVarInt();
+        if (charges > CommunicatorItem.CELL) {
+            throw new IllegalArgumentException("not a communicator status");
+        }
+        return java.util.Optional.of(new TransporterCommunicators.Status(home, range, pads,
+                verdict < 0 ? java.util.Optional.empty() : java.util.Optional.of(faults[verdict]), standing, emergency,
+                charges, buf.readBoolean()));
     }
 
     /**
@@ -122,6 +231,47 @@ public final class TransporterNetworking {
                 buf.writeByteArray(seen.get().encode());
                 ServerPlayNetworking.send(player, CYCLE, buf);
             }
+        }
+    }
+
+    /** Tactical, the Captain's console and Engineering are told their ship's transporter status. */
+    private static void publishStatus(MinecraftServer server) {
+        long tick = server.getTickCount();
+        Optional<TransporterConsoles.Source> source = TransporterConsoles.source();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            Optional<BridgeStationBlockEntity> console =
+                    player.containerMenu instanceof dev.voidcraft.adapter.fabric.bridge.ConsoleMenu menu
+                            ? menu.console() : Optional.empty();
+            boolean seat = console.map(found -> {
+                var role = found.role();
+                return role.equals(dev.voidcraft.model.station.StationRoles.TACTICAL)
+                        || role.equals(dev.voidcraft.model.station.StationRoles.CAPTAIN)
+                        || role.equals(dev.voidcraft.model.station.StationRoles.ENGINEERING);
+            }).orElse(false);
+            if (!seat || source.isEmpty()) {
+                STATUS_SENT.remove(player.getUUID());
+                continue;
+            }
+            Long sent = STATUS_SENT.get(player.getUUID());
+            if (sent != null && tick - sent < STATUS_EVERY_TICKS) {
+                continue;
+            }
+            STATUS_SENT.put(player.getUUID(), tick);
+            Optional<ShipKey> ship = console.orElseThrow().boundShip();
+            if (ship.isEmpty() || !ServerPlayNetworking.canSend(player, STATUS)) {
+                continue;
+            }
+            byte[] bytes;
+            try {
+                bytes = source.orElseThrow().shipStatus(ship.orElseThrow(), tick).encode();
+            } catch (RuntimeException failure) {
+                LOG.warn("the transporter status for {} could not be built: {}", player.getGameProfile().getName(),
+                        failure.toString());
+                continue;
+            }
+            FriendlyByteBuf buf = PacketByteBufs.create();
+            buf.writeByteArray(bytes);
+            ServerPlayNetworking.send(player, STATUS, buf);
         }
     }
 

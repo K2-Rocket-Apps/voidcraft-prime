@@ -407,6 +407,10 @@ public final class EndeavourHull {
         power(ship);
         outside(ship);
         exterior(ship);
+        // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
+        ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
+        ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");
+        ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 3), "ENGINEERING");
         return ship;
     }
 

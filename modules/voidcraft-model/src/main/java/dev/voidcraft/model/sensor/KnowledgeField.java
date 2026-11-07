@@ -123,5 +123,13 @@ public enum KnowledgeField {
      * How many are aboard in each sixth of the hull (Amendment 9, level 2): her length in thirds, each split into an
      * upper and a lower half, banded, from a deep scan, for the SENSORS role. Appended last.
      */
-    LIFE_SIGN_REGIONS
+    LIFE_SIGN_REGIONS,
+
+    /**
+     * Where each person aboard stands (ADR-0155 D2, personnel sensing level 3): per-person tracks, each quantized to a
+     * 2-block grid of a disclosed compartment, at most twice a second, for the TRANSPORTER role from a deep scan with a
+     * transporter scan lock held. Never a contact field: tracks travel only in the console's own view, built per
+     * observer by {@code PersonnelSensing}, and this row is the gate it reads. Appended last.
+     */
+    PERSONNEL_TRACKS
 }

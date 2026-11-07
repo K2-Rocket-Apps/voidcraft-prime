@@ -221,4 +221,28 @@ class TransportSiteCatalogTest {
             return Set.of(HANDLE);
         }
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("a room its generator named takes the name; a later name rebuilds the catalog")
+    void namedRoomsTakeTheirNames() {
+        TransportSiteCatalog catalog = catalog();
+        ShipRoomNames names = new ShipRoomNames();
+        names.name(SHIP, new BlockCell(12, 5, 2), "CABIN");
+        catalog.useNames(names);
+        run(catalog);
+        TransportSiteCatalog.Catalog built = catalog.catalogOf(SHIP).orElseThrow();
+        TransportSiteCatalog.Site cabin = built.sites().stream().filter(s -> s.floor().y() == 4).findFirst()
+                .orElseThrow();
+        assertEquals("CABIN", built.rooms().get(cabin.room()));
+        assertEquals(TransportSiteCatalog.TRANSPORTER_ROOM, built.rooms().get(built.sites().get(0).room()),
+                "the pad's room is unnamed, so it is still the TRANSPORTER ROOM");
+        int revision = built.revision();
+        names.name(SHIP, new BlockCell(4, 1, 4), "MAIN HALL");
+        names.name(SHIP, new BlockCell(9, 9, 9), "NOWHERE");
+        run(catalog);
+        TransportSiteCatalog.Catalog renamed = catalog.catalogOf(SHIP).orElseThrow();
+        assertTrue(renamed.revision() > revision, "a new name rebuilds the catalog");
+        assertEquals("MAIN HALL", renamed.rooms().get(renamed.sites().get(0).room()), "the generator's name wins");
+        assertFalse(renamed.rooms().contains("NOWHERE"), "a name in no room names nothing");
+    }
 }

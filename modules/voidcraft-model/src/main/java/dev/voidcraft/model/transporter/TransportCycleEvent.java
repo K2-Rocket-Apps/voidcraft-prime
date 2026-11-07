@@ -21,11 +21,21 @@ import java.util.UUID;
  * @param operation the operation's id
  * @param sequenceTick ticks since ENERGIZE on the server
  * @param legs each passenger's two slots, world space
+ * @param look how the beam is drawn: its tint and pulses (plan section 14.2)
+ * @param commitTick the sequence tick of the commit: 32 for the standard profile, later for an involuntary one, whose
+ *     stages 1 to 3 stretch to fill its warning
  */
-public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, List<Leg> legs) {
+public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, List<Leg> legs, Look look,
+        int commitTick) {
 
     /** The wire version. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
+
+    /** The standard profile's commit tick. */
+    public static final int STANDARD_COMMIT = 32;
+
+    /** The latest commit tick an event may name. */
+    public static final int MAX_COMMIT = 1_200;
 
     /** The most legs an event carries. */
     public static final int MAX_LEGS = 16;
@@ -45,6 +55,44 @@ public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, L
         COMPLETE,
         /** It ended with nobody moved. */
         ABORT
+    }
+
+    /**
+     * How a transport is drawn (plan section 14.2): its kind, never its outcome.
+     *
+     * <p>Append only: the ordinal is on the wire.
+     */
+    public enum Look {
+        /** A voluntary transport, a recall or a beam-up: the blue-white beam. */
+        STANDARD,
+        /** An emergency extraction: the same beam with amber pulses. */
+        EMERGENCY,
+        /** A person beamed against their will: a red-violet tint, so it is never mistaken for a voluntary beam. */
+        INVOLUNTARY;
+
+        /**
+         * @param kind an operation's kind
+         * @return how it is drawn
+         */
+        public static Look of(TransportOperationKind kind) {
+            return switch (Objects.requireNonNull(kind, "kind")) {
+                case EMERGENCY_RECALL -> EMERGENCY;
+                case INVOLUNTARY -> INVOLUNTARY;
+                default -> STANDARD;
+            };
+        }
+    }
+
+    /**
+     * A standard-looking event at the standard commit.
+     *
+     * @param kind which moment
+     * @param operation the operation's id
+     * @param sequenceTick ticks since ENERGIZE on the server
+     * @param legs each passenger's two slots, world space
+     */
+    public TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, List<Leg> legs) {
+        this(kind, operation, sequenceTick, legs, Look.STANDARD, STANDARD_COMMIT);
     }
 
     /**
@@ -91,12 +139,16 @@ public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, L
             }
         }
         return seen.isEmpty() ? java.util.Optional.empty()
-                : java.util.Optional.of(new TransportCycleEvent(kind, operation, sequenceTick, seen));
+                : java.util.Optional.of(new TransportCycleEvent(kind, operation, sequenceTick, seen, look, commitTick));
     }
 
     public TransportCycleEvent {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(look, "look");
+        if (commitTick < 1 || commitTick > MAX_COMMIT) {
+            throw new IllegalArgumentException("commit tick out of range: " + commitTick);
+        }
         legs = List.copyOf(legs);
         if (legs.size() > MAX_LEGS) {
             throw new IllegalArgumentException("an event carries at most " + MAX_LEGS + " legs, got " + legs.size());
@@ -112,6 +164,8 @@ public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, L
             out.writeLong(operation.getMostSignificantBits());
             out.writeLong(operation.getLeastSignificantBits());
             out.writeInt(sequenceTick);
+            out.writeByte(look.ordinal());
+            out.writeShort(commitTick);
             out.writeByte(legs.size());
             for (Leg leg : legs) {
                 out.writeLong(leg.passenger().getMostSignificantBits());
@@ -151,6 +205,11 @@ public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, L
             }
             UUID operation = new UUID(in.readLong(), in.readLong());
             int sequenceTick = in.readInt();
+            int look = in.readByte();
+            if (look < 0 || look >= Look.values().length) {
+                throw new IllegalArgumentException("unknown cycle look " + look);
+            }
+            int commitTick = in.readUnsignedShort();
             int count = in.readByte();
             if (count < 0 || count > MAX_LEGS) {
                 throw new IllegalArgumentException("leg count out of range: " + count);
@@ -171,7 +230,8 @@ public record TransportCycleEvent(Kind kind, UUID operation, int sequenceTick, L
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter cycle event");
             }
-            return new TransportCycleEvent(Kind.values()[kind], operation, sequenceTick, legs);
+            return new TransportCycleEvent(Kind.values()[kind], operation, sequenceTick, legs, Look.values()[look],
+                    commitTick);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter cycle event", truncated);
         }

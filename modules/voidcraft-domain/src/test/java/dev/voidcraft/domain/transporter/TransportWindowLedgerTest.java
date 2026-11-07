@@ -30,4 +30,43 @@ class TransportWindowLedgerTest {
         assertTrue(ledger.closeDue(200).isEmpty(), "closed once");
         assertTrue(ledger.windowsOf(SHIP).isEmpty());
     }
+
+    @Test
+    @DisplayName("a window for a transport closes early when it completes, aborts or is left; a Tactical one stays")
+    void boundWindowsCloseWhenTheirTransportEnds() {
+        TransportWindowLedger ledger = new TransportWindowLedger();
+        ShipKey requester = new ShipKey(9);
+        dev.voidcraft.model.component.ComponentKey core = new dev.voidcraft.model.component.ComponentKey(3);
+        TransportWindowLedger.Window bound = new TransportWindowLedger.Window(SHIP, ShieldRegion.PORT, 0, 200,
+                java.util.Optional.of(new TransportWindowLedger.Binding(requester, core)));
+        ledger.open(bound);
+        ledger.open(new TransportWindowLedger.Window(SHIP, ShieldRegion.FORWARD, 0, 200));
+        java.util.concurrent.atomic.AtomicReference<java.util.Optional<dev.voidcraft.model.transporter.TransportStage>>
+                stage = new java.util.concurrent.atomic.AtomicReference<>(
+                        java.util.Optional.of(dev.voidcraft.model.transporter.TransportStage.LOCKED));
+        java.util.function.BiFunction<ShipKey, dev.voidcraft.model.component.ComponentKey,
+                java.util.Optional<dev.voidcraft.model.transporter.TransportStage>> stageOf = (ship, key) -> {
+                    assertEquals(requester, ship);
+                    assertEquals(core, key);
+                    return stage.get();
+                };
+        assertTrue(ledger.closeEnded(stageOf).isEmpty(), "locked, before ENERGIZE: still waiting for it");
+        stage.set(java.util.Optional.of(dev.voidcraft.model.transporter.TransportStage.ENERGIZING));
+        assertTrue(ledger.closeEnded(stageOf).isEmpty(), "in its sequence");
+        stage.set(java.util.Optional.of(dev.voidcraft.model.transporter.TransportStage.TARGETING));
+        assertEquals(java.util.List.of(bound), ledger.closeEnded(stageOf), "its sequence left: aborted at commit");
+        assertFalse(ledger.isOpen(SHIP, ShieldRegion.PORT, 1));
+        assertTrue(ledger.isOpen(SHIP, ShieldRegion.FORWARD, 1), "the Tactical window waits for its own time");
+
+        ledger.open(bound);
+        stage.set(java.util.Optional.of(dev.voidcraft.model.transporter.TransportStage.COMPLETED));
+        assertEquals(java.util.List.of(bound), ledger.closeEnded(stageOf), "completed");
+        ledger.open(bound);
+        stage.set(java.util.Optional.of(dev.voidcraft.model.transporter.TransportStage.CANCELLED));
+        assertEquals(java.util.List.of(bound), ledger.closeEnded(stageOf), "cancelled");
+        ledger.open(bound);
+        stage.set(java.util.Optional.empty());
+        assertEquals(java.util.List.of(bound), ledger.closeEnded(stageOf), "nothing chosen any more");
+        assertTrue(ledger.closeEnded(stageOf).isEmpty(), "closed once");
+    }
 }

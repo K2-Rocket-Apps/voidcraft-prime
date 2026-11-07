@@ -19,6 +19,7 @@ import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.transporter.LandingMarkerColour;
 import dev.voidcraft.model.transporter.LandingMarkerReason;
+import dev.voidcraft.model.transporter.TransportFaultCode;
 import dev.voidcraft.model.transporter.TransportStage;
 import dev.voidcraft.model.transporter.TransporterCameraReport;
 import dev.voidcraft.model.transporter.TransporterConsoleView;
@@ -69,6 +70,40 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private long drawnView = -1;
     private boolean announced;
     private Optional<TransporterConsoleView> heard = Optional.empty();
+    /** The left card's tab (plan sections 9.4 and 10): the pads and markers, the paired crew, or the life signs. */
+    private LeftTab leftTab = LeftTab.PADS;
+    /** The left card's clickable regions this frame: tabs and rows, each with what a click on it does. */
+    private final List<Clickable> clickables = new ArrayList<>();
+    /** Plan section 6.8: the room a click on the hull highlighted, by its index in the view's rooms, or -1. */
+    private int highlightedRoom = -1;
+    /** The no-hologram list view (plan section 6.8's accessibility): every target, deck, room and marker as rows. */
+    private static boolean listView;
+    private long lastClickNanos;
+    private double lastClickX;
+    private double lastClickY;
+    private dev.voidcraft.client.sensor.ContactPlot contactPlot = dev.voidcraft.client.sensor.ContactPlot.EMPTY;
+    private dev.voidcraft.contract.sensor.ScienceProjection plottedReport;
+
+    private enum LeftTab {
+        PADS("screen.voidcraft.transporter.tab.pads"),
+        CREW("screen.voidcraft.transporter.tab.crew"),
+        LIFE("screen.voidcraft.transporter.tab.life"),
+        INHIBITORS("screen.voidcraft.transporter.tab.inhibitors");
+
+        private final String key;
+
+        LeftTab(String key) {
+            this.key = key;
+        }
+    }
+
+    /** A region of the left card a click acts on. */
+    private record Clickable(int x, int y, int w, int h, Runnable action) {
+
+        private boolean contains(double px, double py) {
+            return px >= x && px < x + w && py >= y && py < y + h;
+        }
+    }
 
     /**
      * @param menu the console's menu
@@ -102,7 +137,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         sequenceCard = new Box(holoCard.x() + holoCard.width() + 6, top, side, cardHeight);
         Optional<TransporterConsoleView> view = TransporterClient.view().filter(TransporterConsoleView::bound);
         int keyY = panel.y() + panel.height() - 2 * KEY_HEIGHT - 12;
-        int keyWidth = (inner - 3 * 4) / 4;
+        int keyWidth = (inner - 4 * 4) / 5;
         boolean standby = view.map(TransporterConsoleView::standby).orElse(false);
         TransportStage stage = view.flatMap(TransporterConsoleView::stage).orElse(null);
         key(0, keyY, keyWidth, "screen.voidcraft.transporter.source_next", TransporterConsoles.BUTTON_SOURCE_NEXT,
@@ -113,6 +148,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 TransporterConsoles.BUTTON_DESTINATION_NEXT, false, TEAL);
         key(3, keyY, keyWidth, "screen.voidcraft.transporter.lock", TransporterConsoles.BUTTON_LOCK,
                 stage == TransportStage.LOCKED, TEAL);
+        key(4, keyY, keyWidth, "screen.voidcraft.transporter.scan", TransporterConsoles.BUTTON_SCAN_NEXT,
+                view.map(v -> v.scan().ship() != 0).orElse(false), AMBER);
         int lower = keyY + KEY_HEIGHT + 4;
         key(0, lower, keyWidth, "screen.voidcraft.transporter.energize", TransporterConsoles.BUTTON_ENERGIZE,
                 stage != null && stage.isInSequence(), GREEN);
@@ -122,6 +159,9 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         key(2, lower, keyWidth, "screen.voidcraft.transporter.abort", TransporterConsoles.BUTTON_ABORT, false, RED);
         key(3, lower, keyWidth, "screen.voidcraft.transporter.standby", TransporterConsoles.BUTTON_STANDBY, standby,
                 GREY);
+        key(4, lower, keyWidth, "screen.voidcraft.transporter.pattern", TransporterConsoles.BUTTON_PATTERN_NEXT,
+                view.map(v -> v.tracks().stream().anyMatch(track -> track.patternPermille() >= 0)).orElse(false),
+                AMBER);
         drawnView = TransporterClient.received();
         if (!announced) {
             announced = true;
@@ -190,7 +230,9 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         HoloChrome.pill(graphics, font, panel.x() + panel.width() - 190, panel.y() + 6, 180, headline(view),
                 headlineColour(view));
         HoloChrome.card(graphics, font, padsCard.x(), padsCard.y(), padsCard.width(), padsCard.height(),
-                Component.translatable("screen.voidcraft.transporter.pads"), TEAL);
+                Component.translatable(leftTab.key), TEAL);
+        clickables.clear();
+        renderLeftTabs(graphics);
         renderHologram(graphics, view);
         HoloChrome.card(graphics, font, sequenceCard.x(), sequenceCard.y(), sequenceCard.width(),
                 sequenceCard.height(), Component.translatable("screen.voidcraft.transporter.sequence"), TEAL);
@@ -203,7 +245,12 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             text.draw(graphics, tr("screen.voidcraft.transporter.unbound"), padsCard.x() + 8, padsCard.y() + 32,
                     padsCard.width() - 16, DIM);
         } else {
-            renderPads(graphics, view.orElseThrow());
+            switch (leftTab) {
+                case PADS -> renderPads(graphics, view.orElseThrow());
+                case CREW -> renderCrew(graphics, view.orElseThrow());
+                case LIFE -> renderLifeSigns(graphics, view.orElseThrow());
+                case INHIBITORS -> renderInhibitors(graphics, view.orElseThrow());
+            }
             renderSequence(graphics, view.orElseThrow());
         }
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -224,9 +271,30 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 holoCard.width() - 130, HoloChrome.argb(0xFF, GREY));
         Rect area = hologramArea();
         long ship = view.map(TransporterConsoleView::hologramShip).orElse(0L);
+        int listX = holoCard.x() + holoCard.width() - 40;
+        text.draw(graphics, "[" + tr(listView ? "screen.voidcraft.transporter.view_hologram"
+                : "screen.voidcraft.transporter.view_list") + "]", listX, tabY, 36, HoloChrome.argb(0xFF, TEAL));
+        clickables.add(new Clickable(listX, tabY - 1, 36, 10, () -> listView = !listView));
+        if (listView) {
+            view.ifPresent(present -> renderList(graphics, present, area));
+            drawnMarkers.clear();
+            drawnMarkerIndex.clear();
+            return;
+        }
         if (view.isPresent() && view.get().target() == 0 && ship != 0) {
             TransporterHologramCache.pin(ship);
         }
+        // Plan section 7.1, step 1: the seat's disclosed contacts as a ring round its own ship.
+        var report = dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().orElse(null);
+        if (report != plottedReport) {
+            plottedReport = report;
+            contactPlot = report == null ? dev.voidcraft.client.sensor.ContactPlot.EMPTY
+                    : dev.voidcraft.client.sensor.ScienceHudPresentation.plotOf(report);
+        }
+        hologram.contacts(view.isPresent() && view.get().target() == 0 && minecraft != null
+                ? dev.voidcraft.adapter.fabric.client.bridge.ShipContactMarks.of(minecraft, ship, contactPlot,
+                        AccessibilityHolder.get())
+                : List.of());
         boolean drawn = ship != 0 && minecraft != null && hologram.draw(graphics, minecraft, ship, area,
                 (System.nanoTime() - opened) / 1.0e9, AccessibilityHolder.get(), mode, deck);
         if (!drawn) {
@@ -266,6 +334,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 continue;
             }
             int colour = markerColour(marker.colour());
+            if (highlightedRoom >= 0 && marker.room() != highlightedRoom) {
+                // Plan section 6.8: a highlighted room's markers stand out; the rest dim.
+                colour = (colour & 0x00FFFFFF) | 0x50000000;
+            }
             String glyph = marker.colour().glyph();
             int x = (int) Math.round(p[0]);
             int y = (int) Math.round(p[1]);
@@ -276,6 +348,75 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             drawnMarkers.add(new HoloPicking.Projected(p[0], p[1], p[2]));
             drawnMarkerIndex.add(i);
         }
+        if (highlightedRoom >= 0 && highlightedRoom < view.rooms().size()) {
+            renderRoom(graphics, view, area);
+        }
+    }
+
+    /** The highlighted room's name and its markers, as rows in the hologram's corner (plan section 6.8). */
+    private void renderRoom(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        int x = area.x() + 4;
+        int y = area.y() + 2;
+        int w = Math.min(area.width() - 8, 180);
+        text.draw(graphics, tr("screen.voidcraft.transporter.room", view.rooms().get(highlightedRoom)), x, y, w,
+                HoloChrome.argb(0xFF, TEAL));
+        int shown = 0;
+        for (int i = 0; i < view.markers().size() && shown < 6; i++) {
+            TransporterConsoleView.Marker marker = view.markers().get(i);
+            if (marker.room() != highlightedRoom) {
+                continue;
+            }
+            y += 10;
+            shown++;
+            int key = TransporterConsoles.BUTTON_MARKER_BASE + i;
+            text.draw(graphics, markerRow(marker), x, y, w, markerColour(marker.colour()));
+            clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+        }
+    }
+
+    /** One marker as text: its shape, colour and first reason, so its state never rests on colour alone. */
+    private String markerRow(TransporterConsoleView.Marker marker) {
+        String reason = LandingMarkerReason.of(marker.reasons()).stream().findFirst()
+                .map(first -> " \u2014 " + tr(first.translationKey())).orElse("");
+        return marker.colour().glyph() + " " + tr(colourKey(marker.colour())) + reason;
+    }
+
+    /**
+     * The no-hologram list view (plan section 6.8): the target, the decks, and every room with its markers as rows,
+     * each marker clickable as it is on the hologram.
+     */
+    private void renderList(GuiGraphics graphics, TransporterConsoleView view, Rect area) {
+        int x = area.x() + 4;
+        int w = area.width() - 8;
+        int y = area.y() + 2;
+        int bottom = area.bottom() - 10;
+        text.draw(graphics, tr("screen.voidcraft.transporter.list_target", view.target() == 0
+                ? tr("screen.voidcraft.transporter.own_ship") : String.valueOf(view.target()),
+                Math.max(0, hologram.decks())), x, y, w, HoloChrome.argb(0xFF, TEAL));
+        for (int room = -1; room < view.rooms().size() && y < bottom; room++) {
+            boolean any = false;
+            for (int i = 0; i < view.markers().size() && y < bottom; i++) {
+                TransporterConsoleView.Marker marker = view.markers().get(i);
+                if (marker.room() != room) {
+                    continue;
+                }
+                if (!any) {
+                    y += 11;
+                    any = true;
+                    text.draw(graphics, room < 0 ? tr("screen.voidcraft.transporter.room_unknown")
+                            : view.rooms().get(room), x, y, w, DIM);
+                }
+                y += 10;
+                int key = TransporterConsoles.BUTTON_MARKER_BASE + i;
+                String row = (marker.id() == view.selectedMarker() ? "> " : "  ") + markerRow(marker);
+                text.draw(graphics, row, x + 6, y, w - 6, markerColour(marker.colour()));
+                clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            }
+        }
+    }
+
+    private static String colourKey(LandingMarkerColour colour) {
+        return "screen.voidcraft.transporter.marker_colour" + "." + colour.name().toLowerCase(Locale.ROOT);
     }
 
     private static int markerColour(LandingMarkerColour colour) {
@@ -289,14 +430,61 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && overHologram(mouseX, mouseY)) {
-            OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
-            if (picked.isPresent()) {
-                press(TransporterConsoles.BUTTON_MARKER_BASE + drawnMarkerIndex.get(picked.getAsInt())).onPress(null);
-                return true;
+        if (button == 0) {
+            for (Clickable clickable : List.copyOf(clickables)) {
+                if (clickable.contains(mouseX, mouseY)) {
+                    clickable.action().run();
+                    return true;
+                }
             }
         }
+        if (button == 0 && overHologram(mouseX, mouseY) && !listView) {
+            long now = System.nanoTime();
+            boolean twice = now - lastClickNanos < DOUBLE_CLICK_NANOS && Math.abs(mouseX - lastClickX) < 5
+                    && Math.abs(mouseY - lastClickY) < 5;
+            lastClickNanos = twice ? 0L : now;
+            lastClickX = mouseX;
+            lastClickY = mouseY;
+            if (twice) {
+                // Plan section 6.8: on the hull, centre and come in on the point; on empty space, the whole ship.
+                hologram.focusAt(mouseX, mouseY);
+                return true;
+            }
+            OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
+            if (picked.isPresent()) {
+                int index = drawnMarkerIndex.get(picked.getAsInt());
+                TransporterClient.view().filter(present -> index < present.markers().size())
+                        .ifPresent(present -> highlightedRoom = present.markers().get(index).room());
+                press(TransporterConsoles.BUTTON_MARKER_BASE + index).onPress(null);
+                return true;
+            }
+            highlightedRoom = nearestRoom(mouseX, mouseY);
+            return true;
+        }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** A double click is two left clicks this close together, in nanoseconds. */
+    private static final long DOUBLE_CLICK_NANOS = 300_000_000L;
+
+    /** The room of the drawn marker nearest a click on the hull, within 24 GUI pixels; -1 for none (clears it). */
+    private int nearestRoom(double x, double y) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty()) {
+            return -1;
+        }
+        int best = -1;
+        double bestDistance = 24.0 * 24.0;
+        for (int i = 0; i < drawnMarkers.size(); i++) {
+            HoloPicking.Projected at = drawnMarkers.get(i);
+            double d = (at.x() - x) * (at.x() - x) + (at.y() - y) * (at.y() - y);
+            int index = drawnMarkerIndex.get(i);
+            if (d < bestDistance && index < view.get().markers().size()) {
+                bestDistance = d;
+                best = view.get().markers().get(index).room();
+            }
+        }
+        return best;
     }
 
     /** Tab: the next marker after the chosen one, in the view's order (plan section 6.8's keyboard focus). */
@@ -331,13 +519,20 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             hologram.orbit(dragX * 0.012, dragY * 0.012);
             return true;
         }
+        if ((button == 1 || button == 2) && overHologram(mouseX, mouseY)) {
+            // Plan section 6.8: right or middle drag pans in the view plane, in the ship's radii.
+            Rect area = hologramArea();
+            double scale = 2.0 / Math.max(0.4, hologram.zoom());
+            hologram.pan(dragX * scale / Math.max(1, area.width()), -dragY * scale / Math.max(1, area.height()));
+            return true;
+        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (overHologram(mouseX, mouseY)) {
-            hologram.zoom(Math.pow(1.15, delta));
+            hologram.wheel(delta);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -359,7 +554,24 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 case PHYSICAL -> mode = TransporterHoloMode.PHYSICAL;
                 case TECHNICAL -> mode = TransporterHoloMode.TECHNICAL;
                 case CUTAWAY -> mode = TransporterHoloMode.CUTAWAY;
-                case RESET -> hologram.reset();
+                case RESET -> {
+                    hologram.reset();
+                    highlightedRoom = -1;
+                }
+                case ORBIT_LEFT -> hologram.orbit(-0.12, 0.0);
+                case ORBIT_RIGHT -> hologram.orbit(0.12, 0.0);
+                case ORBIT_UP -> hologram.orbit(0.0, 0.08);
+                case ORBIT_DOWN -> hologram.orbit(0.0, -0.08);
+                case ZOOM_IN -> hologram.wheel(1.0);
+                case ZOOM_OUT -> hologram.wheel(-1.0);
+                case LIST -> listView = !listView;
+                case ACTIVATE -> TransporterClient.view().ifPresent(present -> {
+                    for (int i = 0; i < present.markers().size(); i++) {
+                        if (present.markers().get(i).id() == present.selectedMarker()) {
+                            press(TransporterConsoles.BUTTON_MARKER_BASE + i).onPress(null);
+                        }
+                    }
+                });
                 case DECK_DOWN -> deck = Math.max(0, deck - 1);
                 case DECK_UP -> deck = Math.min(Math.max(0, hologram.decks() - 1), deck + 1);
                 case LOCK -> press(TransporterConsoles.BUTTON_LOCK).onPress(null);
@@ -379,8 +591,200 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         hologram.close();
     }
 
+    /**
+     * INHIBITORS (plan section 5.8): each of the ship's transport inhibitors, its class, mode, whether it works now and
+     * how many rooms it protects. A click steps its mode: OFF, HOSTILE ONLY, LOCKDOWN and round again.
+     */
+    private void renderInhibitors(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        if (view.inhibitors().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.inhibitors_none"), x, y, w, DIM);
+            return;
+        }
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        for (int i = 0; i < view.inhibitors().size() && y + 20 < bottom; i++) {
+            TransporterConsoleView.InhibitorRow row = view.inhibitors().get(i);
+            String mode = tr("screen.voidcraft.transporter.inhibitor_mode."
+                    + row.mode().name().toLowerCase(java.util.Locale.ROOT));
+            int colour = row.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF ? DIM
+                    : !row.working() ? HoloChrome.argb(0xFF, RED)
+                    : row.mode() == dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN
+                            ? HoloChrome.argb(0xFF, AMBER) : HoloChrome.argb(0xFF, GREEN);
+            text.draw(graphics, tr("screen.voidcraft.transporter.inhibitor_row", i + 1,
+                    row.grade().name().charAt(0), mode), x, y, w, colour);
+            y += 10;
+            String state = row.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF
+                    ? tr("screen.voidcraft.transporter.inhibitor_off")
+                    : row.working() ? tr("screen.voidcraft.transporter.inhibitor_rooms", row.rooms())
+                    : tr("screen.voidcraft.transporter.inhibitor_unpowered");
+            text.draw(graphics, state + "  [" + tr("screen.voidcraft.transporter.inhibitor_step") + "]", x, y, w,
+                    DIM);
+            int key = TransporterConsoles.BUTTON_INHIBITOR_BASE + i;
+            clickables.add(new Clickable(x, y - 11, w, 21, () -> press(key).onPress(null)));
+            y += 13;
+        }
+    }
+
+    /** The left card's tabs, under its title; a click chooses one. */
+    private void renderLeftTabs(GuiGraphics graphics) {
+        int x = padsCard.x() + 8;
+        int y = padsCard.y() + 16;
+        int w = (padsCard.width() - 16) / LeftTab.values().length;
+        for (LeftTab tab : LeftTab.values()) {
+            text.draw(graphics, tr(tab.key), x, y, w - 4, tab == leftTab ? HoloChrome.argb(0xFF, TEAL) : DIM);
+            clickables.add(new Clickable(x, y - 2, w - 4, 11, () -> leftTab = tab));
+            x += w;
+        }
+    }
+
+    /**
+     * CREW SIGNALS (plan section 9.4): each paired crew member, their range and consent, why a beam-up would be
+     * refused, and BEAM UP and EMERGENCY EXTRACT, each the recall command the server decides with their consent.
+     */
+    private void renderCrew(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        if (view.crew().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.crew_none"), x, y, w, DIM);
+            return;
+        }
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        for (int i = 0; i < view.crew().size() && y + 20 < bottom; i++) {
+            TransporterConsoleView.CrewSignal row = view.crew().get(i);
+            String range = row.rangeMetres() < 0 ? "—" : tr("screen.voidcraft.transporter.metres",
+                    row.rangeMetres());
+            String flags = (row.standingConsent() ? "S" : "-") + (row.emergencyConsent() ? "E" : "-");
+            int colour = !row.online() ? HoloChrome.argb(0xFF, GREY)
+                    : row.emergency() ? HoloChrome.argb(0xFF, RED) : TEXT;
+            text.draw(graphics, row.name() + "  " + range + "  " + flags
+                    + (row.emergency() ? "  " + tr("screen.voidcraft.transporter.crew_emergency") : ""), x, y, w,
+                    colour);
+            y += 10;
+            String verdict = row.verdict().map(fault -> tr(fault.translationKey()))
+                    .orElse(tr("screen.voidcraft.transporter.crew_clear"));
+            text.draw(graphics, verdict, x, y, w, row.verdict().isPresent() ? HoloChrome.argb(0xFF, AMBER) : DIM);
+            y += 10;
+            int beam = TransporterConsoles.BUTTON_CREW_BEAM_BASE + i;
+            int extract = TransporterConsoles.BUTTON_CREW_EXTRACT_BASE + i;
+            int revoke = TransporterConsoles.BUTTON_CREW_REVOKE_BASE + i;
+            int third = (w - 8) / 3;
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_beam") + "]", x, y, third,
+                    HoloChrome.argb(0xFF, GREEN));
+            clickables.add(new Clickable(x, y - 1, third, 10, () -> press(beam).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_extract") + "]", x + third + 4, y, third,
+                    HoloChrome.argb(0xFF, RED));
+            clickables.add(new Clickable(x + third + 4, y - 1, third, 10, () -> press(extract).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.crew_revoke") + "]", x + 2 * (third + 4), y,
+                    third, DIM);
+            clickables.add(new Clickable(x + 2 * (third + 4), y - 1, third, 10, () -> press(revoke).onPress(null)));
+            y += 13;
+        }
+    }
+
+    /**
+     * LIFE SIGNS (ADR-0155): the scan the installation holds and the life signs it tracks, each as the server measured
+     * it on a 2-block grid of a disclosed room. A click on a row holds a pattern lock on it, or releases the lock.
+     */
+    private void renderLifeSigns(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        if (view.involuntary().allowed() || view.involuntary().brigs() > 0) {
+            bottom = renderInvoluntary(graphics, view.involuntary(), x, w, bottom);
+        }
+        TransporterConsoleView.Scan scan = view.scan();
+        if (scan.ship() == 0) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.scan_none"), x, y, w, DIM);
+            return;
+        }
+        String state = scan.jammed() ? tr("screen.voidcraft.transporter.scan_jammed")
+                : scan.tracking() ? tr("screen.voidcraft.transporter.scan_tracking")
+                : tr("screen.voidcraft.transporter.scan_holding", (scan.heldTicks() + 19) / 20);
+        text.draw(graphics, tr("screen.voidcraft.transporter.scan_ship", scan.ship()) + "  " + state, x, y, w,
+                scan.jammed() ? HoloChrome.argb(0xFF, RED) : HoloChrome.argb(0xFF, AMBER));
+        y += 11;
+        if (scan.shielded()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.scan_shielded"), x, y, w, DIM);
+            y += 11;
+        }
+        if (view.tracks().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.tracks_none"), x, y, w, DIM);
+            return;
+        }
+        for (int i = 0; i < view.tracks().size() && y + 10 < bottom; i++) {
+            TransporterConsoleView.Track track = view.tracks().get(i);
+            String label = track.name().isEmpty() ? tr("screen.voidcraft.transporter.life_sign", track.label())
+                    : track.name();
+            StringBuilder line = new StringBuilder(label).append("  ")
+                    .append(tr("screen.voidcraft.transporter.track_age", (track.ageTicks() + 19) / 20));
+            if (track.lost()) {
+                line.append("  ").append(tr("screen.voidcraft.transporter.track_lost"));
+            }
+            if (track.scrambler()) {
+                line.append("  ").append(tr("screen.voidcraft.transporter.track_scrambler"));
+            }
+            if (track.patternPermille() >= 0) {
+                line.append("  ").append(tr(track.patternHeld() ? "screen.voidcraft.transporter.pattern_held"
+                        : "screen.voidcraft.transporter.pattern_locking", track.patternPermille() / 10));
+            }
+            int colour = track.lost() ? HoloChrome.argb(0xFF, GREY)
+                    : track.patternPermille() >= 0 ? HoloChrome.argb(0xFF, AMBER) : TEXT;
+            text.draw(graphics, line.toString(), x, y, w, colour);
+            int key = TransporterConsoles.BUTTON_TRACK_BASE + i;
+            clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            y += 11;
+        }
+    }
+
+    /**
+     * The involuntary panel at the foot of LIFE SIGNS (ADR-0156 D5): the Captain's authorization, the brig, the locked
+     * person's immunity, and TO BRIG, TO SPACE and RELEASE. Shown only where the server's rules allow involuntary
+     * transport, or the installation has a brig receiver to release.
+     *
+     * @return the top of the panel, the last line the track list may use
+     */
+    private int renderInvoluntary(GuiGraphics graphics, TransporterConsoleView.Involuntary panel, int x, int w,
+            int bottom) {
+        int y = bottom - 32;
+        String authorization = panel.allowed()
+                ? panel.authorizedTicks() > 0
+                        ? tr("screen.voidcraft.transporter.involuntary_authorized", (panel.authorizedTicks() + 19) / 20)
+                        : tr("screen.voidcraft.transporter.involuntary_unauthorized")
+                : tr("screen.voidcraft.transporter.involuntary_off");
+        text.draw(graphics, authorization, x, y, w, panel.allowed() && panel.authorizedTicks() > 0
+                ? HoloChrome.argb(0xFF, RED) : DIM);
+        String brig = panel.holdingTicks() > 0
+                ? tr("screen.voidcraft.transporter.brig_holding", (panel.holdingTicks() + 19) / 20)
+                : tr("screen.voidcraft.transporter.brig_free", panel.brigsFree(), panel.brigs());
+        if (panel.immuneTicks() > 0) {
+            brig += "  " + tr("screen.voidcraft.transporter.immune", (panel.immuneTicks() + 19) / 20);
+        }
+        text.draw(graphics, brig, x, y + 10, w, DIM);
+        int third = (w - 8) / 3;
+        int row = y + 21;
+        if (panel.allowed()) {
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.involuntary_brig") + "]", x, row, third,
+                    HoloChrome.argb(0xFF, RED));
+            clickables.add(new Clickable(x, row - 1, third, 10,
+                    () -> press(TransporterConsoles.BUTTON_INVOLUNTARY_BRIG).onPress(null)));
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.involuntary_space") + "]", x + third + 4, row,
+                    third, HoloChrome.argb(0xFF, RED));
+            clickables.add(new Clickable(x + third + 4, row - 1, third, 10,
+                    () -> press(TransporterConsoles.BUTTON_INVOLUNTARY_EXTERIOR).onPress(null)));
+        }
+        text.draw(graphics, "[" + tr("screen.voidcraft.transporter.brig_release") + "]", x + 2 * (third + 4), row,
+                third, HoloChrome.argb(0xFF, AMBER));
+        clickables.add(new Clickable(x + 2 * (third + 4), row - 1, third, 10,
+                () -> press(TransporterConsoles.BUTTON_RELEASE_BRIG).onPress(null)));
+        return y - 4;
+    }
+
     private void renderPads(GuiGraphics graphics, TransporterConsoleView view) {
-        int y = padsCard.y() + 20;
+        int y = padsCard.y() + 30;
         int w = padsCard.width() - 16;
         List<TransporterConsoleView.Pad> pads = view.pads();
         if (pads.isEmpty()) {
@@ -467,6 +871,33 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         text.draw(graphics, tr("screen.voidcraft.transporter.transports", view.transports()), x, y, w, DIM);
         view.lastFault().ifPresent(fault -> text.draw(graphics, tr(fault.translationKey()), x,
                 sequenceCard.y() + sequenceCard.height() - 14, w, HoloChrome.argb(0xFF, AMBER)));
+        boolean vacuumNear = view.lastFault().filter(fault -> fault == TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED
+                || fault == TransportFaultCode.VACUUM_UNSUITED).isPresent() || view.markers().stream()
+                        .anyMatch(marker -> LandingMarkerReason.of(marker.reasons())
+                                .contains(LandingMarkerReason.VACUUM));
+        if (vacuumNear || view.vacuumAcknowledged()) {
+            // Plan section 7.2: a vacuum site is offered only with the operator's explicit hazard acknowledgement.
+            int row = sequenceCard.y() + sequenceCard.height() - 38;
+            String label = view.vacuumAcknowledged() ? tr("screen.voidcraft.transporter.vacuum_acknowledged")
+                    : "[" + tr("screen.voidcraft.transporter.acknowledge_vacuum") + "]";
+            text.draw(graphics, label, x, row, w, HoloChrome.argb(0xFF, view.vacuumAcknowledged() ? RED : AMBER));
+            clickables.add(new Clickable(x, row - 1, w, 10,
+                    () -> press(TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM).onPress(null)));
+        }
+        if (view.lastFault().filter(TransporterConsoleScreen::shieldBlocked).isPresent()) {
+            // A shield in the beam's way: ask the ship whose region it is for a window (plan section 12.3).
+            int row = sequenceCard.y() + sequenceCard.height() - 26;
+            text.draw(graphics, "[" + tr("screen.voidcraft.transporter.request_window") + "]", x, row, w,
+                    HoloChrome.argb(0xFF, TEAL));
+            clickables.add(new Clickable(x, row - 1, w, 10,
+                    () -> press(TransporterConsoles.BUTTON_REQUEST_WINDOW).onPress(null)));
+        }
+    }
+
+    private static boolean shieldBlocked(TransportFaultCode fault) {
+        return fault == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                || fault == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                || fault == TransportFaultCode.SHIELD_BLOCKED_PATH;
     }
 
     private int meter(GuiGraphics graphics, int x, int y, int w, String key, int permille, int colour) {

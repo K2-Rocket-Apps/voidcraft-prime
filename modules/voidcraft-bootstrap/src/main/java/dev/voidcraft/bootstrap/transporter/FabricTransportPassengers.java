@@ -28,6 +28,7 @@ public final class FabricTransportPassengers implements TransportPassengerPort {
     private final MinecraftServer server;
     private final ShipStatePort state;
     private final java.util.function.Function<UUID, Optional<dev.voidcraft.model.ship.ShipKey>> aboard;
+    private final java.util.function.Predicate<UUID> roomInEmergency;
 
     /**
      * @param server the running server
@@ -44,15 +45,28 @@ public final class FabricTransportPassengers implements TransportPassengerPort {
      */
     public FabricTransportPassengers(MinecraftServer server, ShipStatePort state,
             java.util.function.Function<UUID, Optional<dev.voidcraft.model.ship.ShipKey>> aboard) {
-        this.server = Objects.requireNonNull(server, "server");
-        this.state = Objects.requireNonNull(state, "state");
-        this.aboard = Objects.requireNonNull(aboard, "aboard");
+        this(server, state, aboard, player -> false);
     }
 
     /**
-     * Where a player is, for a recall (ADR-0152 Amendment 8): their feet, their health, and their suit's oxygen while
-     * its tank is being drawn on (below full; there is no per-player vacuum flag to read). A room's breach is not
-     * read here yet.
+     * @param server the running server
+     * @param state ship frames
+     * @param aboard the ship the server counts a player aboard (ADR-0148's occupancy), for a recall's shield path
+     * @param roomInEmergency whether the room a player stands in is open to vacuum or burning (plan section 9.2)
+     */
+    public FabricTransportPassengers(MinecraftServer server, ShipStatePort state,
+            java.util.function.Function<UUID, Optional<dev.voidcraft.model.ship.ShipKey>> aboard,
+            java.util.function.Predicate<UUID> roomInEmergency) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.state = Objects.requireNonNull(state, "state");
+        this.aboard = Objects.requireNonNull(aboard, "aboard");
+        this.roomInEmergency = Objects.requireNonNull(roomInEmergency, "roomInEmergency");
+    }
+
+    /**
+     * Where a player is, for a recall (ADR-0152 Amendment 8): their feet, their health, their suit's oxygen while
+     * its tank is being drawn on (below full; there is no per-player vacuum flag to read), and whether the room the
+     * server counts them in is open to vacuum or burning (Amendment 15).
      */
     @Override
     public Optional<Presence> locate(UUID actor) {
@@ -74,7 +88,7 @@ public final class FabricTransportPassengers implements TransportPassengerPort {
         }
         return Optional.of(new Presence(actor, new DimensionKey(level.getNamespace(), level.getPath()),
                 new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getYRot(), aboard.apply(actor),
-                health, oxygen, false));
+                health, oxygen, roomInEmergency.test(actor)));
     }
 
     @Override

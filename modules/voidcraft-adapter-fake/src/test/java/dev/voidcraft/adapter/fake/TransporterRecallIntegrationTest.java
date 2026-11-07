@@ -306,6 +306,87 @@ class TransporterRecallIntegrationTest {
         assertTrue(moved.isEmpty());
     }
 
+    @Test
+    @DisplayName("Amendment 15: a beam-up locks on the communicator's signal: left behind, or its cell empty,"
+            + " it is refused")
+    void theCommunicatorsSignal() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        communicators.setConsent(item.id(), true, true);
+        Map<Long, dev.voidcraft.domain.transporter.CommunicatorCells.Cell> carried = new HashMap<>();
+        recalls.useCells((holder, communicator) -> carried.getOrDefault(communicator,
+                dev.voidcraft.domain.transporter.CommunicatorCells.Cell.NOT_CARRIED));
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_NOT_CARRIED),
+                recalls.beamUp(ship, item.id(), false, now()));
+        carried.put(item.id(), dev.voidcraft.domain.transporter.CommunicatorCells.Cell.EMPTY);
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_DEPLETED),
+                recalls.beamUp(ship, item.id(), false, now()));
+        assertTrue(moved.isEmpty());
+        carried.put(item.id(), dev.voidcraft.domain.transporter.CommunicatorCells.Cell.CHARGED);
+        assertEquals(Optional.empty(), recalls.beamUp(ship, item.id(), false, now()));
+        runUntil(() -> moved.containsKey(crew), 600);
+    }
+
+    @Test
+    @DisplayName("Amendment 15: the console revokes, the holder unpairs, sets consent and cancels; none moves anyone")
+    void revokeUnpairConsentCancel() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED),
+                recalls.revoke(new ShipKey(ship.value() + 1), item.id()), "only her own ship's console");
+        assertEquals(Optional.empty(), recalls.consent(crew, item, true, false));
+        assertTrue(communicators.find(item.id()).orElseThrow().standingConsent());
+        assertFalse(communicators.find(item.id()).orElseThrow().emergencyConsent());
+        assertEquals(Optional.empty(), recalls.recall(crew, item, now()));
+        tick();
+        assertTrue(operations.recalling(ship, crew));
+        assertEquals(Optional.empty(), recalls.cancel(crew, item, now()));
+        tick();
+        assertFalse(operations.recalling(ship, crew), "cancelled before it energized");
+        assertEquals(Optional.of(TransportFaultCode.NO_TARGET), recalls.cancel(crew, item, now()),
+                "nothing left to cancel");
+        assertEquals(Optional.empty(), recalls.revoke(ship, item.id()));
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED), recalls.recall(crew, item, now()));
+        TransportRecallService.ItemCopy again = pair(crew);
+        assertEquals(Optional.empty(), recalls.unpair(crew, again));
+        assertEquals(Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED), recalls.recall(crew, again, now()));
+        assertTrue(moved.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Amendment 15: a holder no longer her crew has their communicator revoked within a second")
+    void leavingTheCrewRevokes() {
+        UUID crew = spacewalker(30);
+        TransportRecallService.ItemCopy item = pair(crew);
+        recalls.useCrew((player, home) -> !player.equals(crew));
+        long at = now() - now() % TransportRecallService.CREW_CHECK_TICKS + TransportRecallService.CREW_CHECK_TICKS;
+        recalls.tick(at);
+        assertFalse(communicators.find(item.id()).orElseThrow().active());
+    }
+
+    @Test
+    @DisplayName("Amendment 15: an emergency extraction energizes on an unstable lock (D-14); a recall there gives up")
+    void emergencyOnAnUnstableLock() {
+        commit(BlockMutation.SetBlock.oriented(new BlockCell(2, 9, 1), TransporterTypes.BUFFER_BLOCK,
+                BlockFacing.WEST));
+        drainDiscovery();
+        tick();
+        assertTrue(view().stage().isEmpty() || view().stage().get() == TransportStage.TARGETING);
+        double range = dev.voidcraft.model.transporter.TransporterTuning.of(
+                dev.voidcraft.model.component.ComponentGrade.LIGHT).rangeMetres();
+        UUID crew = spacewalker(0.70 * range);
+        TransportRecallService.ItemCopy item = pair(crew);
+        assertEquals(Optional.empty(), recalls.recall(crew, item, now()), "within a stable lock's reach");
+        runUntil(() -> !operations.recalling(ship, crew), 600);
+        assertTrue(moved.isEmpty(), "an unstable lock never energizes a recall");
+        health.put(crew, 0.2);
+        assertEquals(Optional.empty(), recalls.beamUp(ship, item.id(), true, now()));
+        runUntil(() -> moved.containsKey(crew), 600);
+        TransportJournalEntry.Intent intent = journal.stream().filter(TransportJournalEntry.Intent.class::isInstance)
+                .map(TransportJournalEntry.Intent.class::cast).reduce((first, second) -> second).orElseThrow();
+        assertEquals(TransportOperationKind.EMERGENCY_RECALL, intent.kind());
+    }
+
     private ShipFrame frame() {
         return world.state().frameOf(handle()).orElseThrow();
     }

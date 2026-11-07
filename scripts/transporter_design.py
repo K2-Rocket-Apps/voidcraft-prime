@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The transporter's machinery (ADR-0152) as box models: the one source of truth for the shipped block models of
-`voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`
-and `voidcraft:pattern_buffer` (and `_capital`).
+`voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`,
+`voidcraft:pattern_buffer` (and `_capital`), `voidcraft:brig_receiver`, `voidcraft:transporter_inhibitor` (and
+`_light`, `_capital`) and `voidcraft:holo_projector` (and `_capital`).
 
 `scripts/render-transporter-blocks.py` builds the Blockbench sources under art/blockbench/<block>/ from these boxes,
 painting them with the computer blocks' materials and decals (`scripts/computer_design.py` documents both, and the
@@ -10,9 +11,11 @@ models. Change the hardware here, never in the generated .bbmodel or .png.
 
 Every model is authored facing north: the core's and buffer's front (the status lens strip, the state bar) is the
 north face, and the emitter's lens looks north with its mounting plate against the south face; the blockstates turn
-each to its `facing` (the emitter's `facing=down` puts the plate against the ceiling). The pad has no facing.
+each to its `facing` (the emitter's `facing=down` puts the plate against the ceiling). The pad has no facing. The
+inhibitor is wall-mounted: authored with its back plate against the south face and its grille looking north into the
+room it protects.
 """
-from computer_design import (FRAME, GLOW, PANEL, RECESS, RUBBER, SCREEN, TRIM, box, decal)
+from computer_design import (AMBER, FRAME, GLOW, PANEL, RECESS, RUBBER, SCREEN, TRIM, box, decal)
 
 # Quad budgets, between the bridge consoles' 96 and the computer core's 224. The renderer fails above them.
 CORE_BUDGET = 224
@@ -82,6 +85,30 @@ def transporter_pad():
     ]
 
 
+# --------------------------------------------------------------------------------------------- the brig receiver
+
+BRIG_BUDGET = 128
+
+
+def brig_receiver():
+    """Plan section 5.12: a floor pad with a raised frame round its lens and four corner posts, the anchors of the
+    cage it raises over its prisoner. Hazard-striped sides set it apart from a transporter pad."""
+    band = [decal("stripe", 0, 9, 16, 10, AMBER), decal("stripe", 0, 11, 16, 12, AMBER)]
+    return [
+        box(0, 0, 0, 16, 13, 16, PANEL, decals={"north": band, "east": band, "south": band, "west": band,
+                                                "up": [decal("holo", 4, 4, 12, 12)]}),
+        box(1, 13, 1, 15, 14, 3, TRIM),
+        box(1, 13, 13, 15, 14, 15, TRIM),
+        box(1, 13, 3, 3, 14, 13, TRIM),
+        box(13, 13, 3, 15, 14, 13, TRIM),
+        box(6, 13, 6, 10, 14, 10, GLOW),
+        box(0, 13, 0, 1, 16, 1, FRAME),
+        box(15, 13, 0, 16, 16, 1, FRAME),
+        box(0, 13, 15, 1, 16, 16, FRAME),
+        box(15, 13, 15, 16, 16, 16, FRAME),
+    ]
+
+
 # --------------------------------------------------------------------------------------------- the emitter
 
 def transporter_emitter():
@@ -130,3 +157,84 @@ def pattern_buffer():
 def pattern_buffer_capital():
     """The CAPITAL buffer: a wider tank, two rods of motes a face."""
     return _buffer((3, 13), (2.5, 5.5))
+
+
+# ------------------------------------------------------------------------------------------- the inhibitor
+
+INHIBITOR_BUDGET = 160
+
+
+def _inhibitor(width, height, coil):
+    """Plan section 5.8: a wall-mounted box with a lit grille and three vertical field coils in front of it. A back
+    plate against the wall, the housing, the grille on its face, and three coils standing proud on the face in their
+    own collars. `width` and `height` are the housing's, centred; `coil` is a coil's thickness."""
+    x0, x1 = 8 - width / 2, 8 + width / 2
+    y0, y1 = 8 - height / 2, 8 + height / 2
+    parts = [
+        box(x0 - 1, y0 - 1, 14, x1 + 1, y1 + 1, 16, FRAME, decals={"north": [decal("screws", 0.5, 0.5, width + 1.5,
+                                                                                 height + 1.5)]}),
+        box(x0, y0, 10, x1, y1, 14, PANEL, decals={"north": [decal("grille", 1, 2, width - 1, height - 2)],
+                                                   "up": [decal("vent", 1, 1, width - 1, 3)],
+                                                   "west": [decal("stripe", 0.5, 1, 3.5, 2, AMBER)],
+                                                   "east": [decal("stripe", 0.5, 1, 3.5, 2, AMBER)]}),
+        box(x0, y1 - 1.5, 9.5, x1, y1, 10, TRIM, decals={"north": [decal("led", width - 2, 0.25, width - 1, 1.25)]}),
+    ]
+    step = width / 4
+    for index in range(3):
+        cx = x0 + step * (index + 1)
+        parts.append(box(cx - coil / 2, y0 + 1, 10 - coil, cx + coil / 2, y1 - 2, 10, GLOW))
+        for y in (y0 + 0.5, y1 - 2.5):
+            parts.append(box(cx - coil / 2 - 0.5, y, 10 - coil - 0.5, cx + coil / 2 + 0.5, y + 1, 10, TRIM))
+    return parts
+
+
+def transporter_inhibitor_light():
+    """The LIGHT inhibitor: a small box, slim coils. It protects its own room only."""
+    return _inhibitor(8, 8, 1)
+
+
+def transporter_inhibitor():
+    """The STANDARD inhibitor: it protects its room and the rooms beside it."""
+    return _inhibitor(10, 12, 1)
+
+
+def transporter_inhibitor_capital():
+    """The CAPITAL inhibitor: a tall box with heavy coils; it protects two rooms beyond its own."""
+    return _inhibitor(12, 14, 2)
+
+
+# ---------------------------------------------------------------------------------- the holographic projector
+
+PROJECTOR_BUDGET = 192
+
+
+def _projector(rim, posts):
+    """Plan section 5.7: a round pedestal table (stepped boxes, as near round as a box model goes), a brushed-steel
+    rim round a glass top with a lattice of emitter pixels, a light ring under the rim, and four focusing posts at
+    the corners. The hologram floats in the three cells above it."""
+    inset = 8 - rim
+    parts = [
+        box(5, 0, 5, 11, 2, 11, FRAME, decals={"north": [decal("slot", 0.5, 0.5, 5.5, 1.5)]}),
+        box(6.5, 2, 6.5, 9.5, 9, 9.5, PANEL, decals={"north": [decal("stripe", 0.5, 1, 2.5, 6)]}),
+        box(inset + 1, 9, inset + 1, 16 - inset - 1, 10, 16 - inset - 1, GLOW),
+        box(inset, 10, inset + 1, 16 - inset, 12, 16 - inset - 1, TRIM),
+        box(inset + 1, 10, inset, 16 - inset - 1, 12, inset + 1, TRIM),
+        box(inset + 1, 10, 16 - inset - 1, 16 - inset - 1, 12, 16 - inset, TRIM),
+        box(inset + 1, 12, inset + 1, 16 - inset - 1, 12.5, 16 - inset - 1, SCREEN,
+            decals={"up": [decal("holo", 0.5, 0.5, 14 - 2 * inset - 0.5, 14 - 2 * inset - 0.5)]}),
+    ]
+    for x, z in ((inset, inset), (16 - inset - posts, inset), (inset, 16 - inset - posts),
+                 (16 - inset - posts, 16 - inset - posts)):
+        parts.append(box(x, 12, z, x + posts, 15, z + posts, FRAME))
+        parts.append(box(x, 15, z, x + posts, 15.5, z + posts, GLOW))
+    return parts
+
+
+def holo_projector():
+    """The STANDARD table: a 12 px top, its hologram 3 by 3 by 2 cells."""
+    return _projector(6, 1.5)
+
+
+def holo_projector_capital():
+    """The CAPITAL table: the full 16 px top and heavier posts, its hologram 3 by 3 by 3 cells at a finer LOD."""
+    return _projector(8, 2)

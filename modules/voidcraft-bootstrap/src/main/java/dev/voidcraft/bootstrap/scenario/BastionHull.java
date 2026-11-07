@@ -282,6 +282,8 @@ public final class BastionHull {
     public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(4, 15, -21);
     /** Her CAPITAL transporter core, against the starboard wall, facing EAST. */
     public static final BlockCell TRANSPORTER_CORE = new BlockCell(-5, 15, -28);
+    /** The capital holographic projector table (plan section 18.5, B13), two cells in front of the console. */
+    public static final BlockCell HOLO_PROJECTOR = new BlockCell(4, 15, -23);
     /** Her two CAPITAL pattern buffers, against the starboard wall, facing EAST. */
     public static final List<BlockCell> PATTERN_BUFFERS = List.of(new BlockCell(-5, 15, -26),
             new BlockCell(-5, 15, -24));
@@ -643,6 +645,7 @@ public final class BastionHull {
                     target.set(e.getKey(), e.getValue().type());
                 }
             }
+            all.rooms().forEach(hull::name);
             streamedCache = hull;
             magazineCache = load;
         }
@@ -672,6 +675,7 @@ public final class BastionHull {
         b.fittings();
         b.power = BastionPower.route(b);
         b.bridgeDressing();
+        b.nameDecks();
         return b;
     }
 
@@ -706,6 +710,26 @@ public final class BastionHull {
 
         boolean clearAt(int x, int y, int z) {
             return inGrid(x, y, z) && keepClear[index(x, y, z)];
+        }
+
+        /**
+         * Plan section 7.3, step 4: each deck's corridors by its name, D6 (lowest) to D1, at the walkway cell on her
+         * centreline nearest midships, so the transporter's landing markers read D1 to D6, not DECK n.
+         */
+        void nameDecks() {
+            for (int deck = 0; deck < FLOORS.length; deck++) {
+                int y = FLOORS[deck] + 1;
+                for (int offset = 0; offset <= Z_MAX - Z_MIN; offset++) {
+                    int z = offset % 2 == 0 ? offset / 2 : -(offset + 1) / 2;
+                    if (z < Z_MIN || z > Z_MAX) {
+                        continue;
+                    }
+                    if (clearAt(0, y, z) && at(0, y, z) == null) {
+                        ship.name(new BlockCell(0, y, z), "D" + (FLOORS.length - deck));
+                        break;
+                    }
+                }
+            }
         }
 
         void fit(BlockCell cell, BlockTypeId type, BlockFacing facing, String what, boolean needsPower) {
@@ -1079,6 +1103,9 @@ public final class BastionHull {
                 fit(buffer, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_CAPITAL_BLOCK, BlockFacing.EAST,
                         "pattern buffer", true);
             }
+            // Plan section 18.5, B13: the capital projector table between the console and the pads.
+            fit(HOLO_PROJECTOR, dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_CAPITAL_BLOCK,
+                    BlockFacing.SOUTH, "holo projector", true);
             for (int z = -29; z <= -25; z++) {
                 fit(new BlockCell(6, 17, z), LIGHT, null, "transporter light", false);
             }

@@ -4,6 +4,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.transporter.TransportAnchor;
 import dev.voidcraft.model.transporter.TransportOperationId;
+import dev.voidcraft.model.transporter.TransportOperationKind;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,6 +35,13 @@ public interface TransportCycleListener {
             }
 
             @Override
+            public void started(TransportOperationId operation, List<Leg> legs, long tick, TransportOperationKind kind,
+                    int commitTick) {
+                first.started(operation, legs, tick, kind, commitTick);
+                second.started(operation, legs, tick, kind, commitTick);
+            }
+
+            @Override
             public void committed(TransportOperationId operation, List<UUID> moved, long tick) {
                 first.committed(operation, moved, tick);
                 second.committed(operation, moved, tick);
@@ -48,34 +56,50 @@ public interface TransportCycleListener {
     }
 
     /**
-     * One passenger's leg: where they leave from, a ship-local slot or (for a recall) a place in the world, and the
-     * ship-local slot they arrive on.
+     * One passenger's leg as the cycle sees it.
      *
      * @param actor the passenger
-     * @param from where they leave from
-     * @param destinationShip the ship they arrive on
-     * @param to their destination slot, in that ship's model space
+     * @param from where they leave from: a ship's deck, or a place in a dimension (a recall's holder)
+     * @param destination where they arrive: a ship's deck, or a place in open space (an involuntary transport's
+     *     exterior slot, ADR-0156 D5)
      */
-    record Leg(UUID actor, TransportAnchor from, ShipKey destinationShip, ModelPoint to) {
+    record Leg(UUID actor, TransportAnchor from, TransportAnchor destination) {
 
         public Leg {
             Objects.requireNonNull(actor, "actor");
             Objects.requireNonNull(from, "from");
-            Objects.requireNonNull(destinationShip, "destinationShip");
-            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(destination, "destination");
         }
 
         /**
-         * A leg from one ship's slot to another's.
+         * A leg that arrives on a ship's deck.
+         *
+         * @param actor the passenger
+         * @param from where they leave from
+         * @param destinationShip the ship they arrive on
+         * @param to their feet there, in her model space
+         */
+        public Leg(UUID actor, TransportAnchor from, ShipKey destinationShip, ModelPoint to) {
+            this(actor, from, new TransportAnchor.Ship(destinationShip, to));
+        }
+
+        /**
+         * A leg from one ship's deck to another's.
          *
          * @param actor the passenger
          * @param sourceShip the ship they leave
-         * @param from their source slot, in that ship's model space
+         * @param from their feet there
          * @param destinationShip the ship they arrive on
-         * @param to their destination slot
+         * @param to their feet there
          */
         public Leg(UUID actor, ShipKey sourceShip, ModelPoint from, ShipKey destinationShip, ModelPoint to) {
             this(actor, new TransportAnchor.Ship(sourceShip, from), destinationShip, to);
+        }
+
+        /** @return the ship the leg arrives on, empty when it arrives in open space */
+        public java.util.Optional<ShipKey> destinationShip() {
+            return destination instanceof TransportAnchor.Ship ship ? java.util.Optional.of(ship.ship())
+                    : java.util.Optional.empty();
         }
     }
 
@@ -83,10 +107,26 @@ public interface TransportCycleListener {
      * The sequence began: ENERGIZE was accepted.
      *
      * @param operation the operation
-     * @param legs its passengers
-     * @param tick the tick it began, the sequence's tick 0
+     * @param legs every passenger's leg
+     * @param tick the tick
      */
     default void started(TransportOperationId operation, List<Leg> legs, long tick) {
+    }
+
+    /**
+     * The sequence began, with what kind of operation it is and when its commit falls (plan section 14.2: an
+     * involuntary transport is drawn red-violet and stretched to its warning, an emergency one pulses amber). By
+     * default the same as {@link #started(TransportOperationId, List, long)}.
+     *
+     * @param operation the operation
+     * @param legs every passenger's leg
+     * @param tick the tick
+     * @param kind the operation's kind
+     * @param commitTick the sequence tick of its commit
+     */
+    default void started(TransportOperationId operation, List<Leg> legs, long tick, TransportOperationKind kind,
+            int commitTick) {
+        started(operation, legs, tick);
     }
 
     /**

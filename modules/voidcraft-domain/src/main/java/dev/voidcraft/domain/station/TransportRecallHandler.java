@@ -13,20 +13,36 @@ import java.util.Optional;
 /**
  * {@code transporter.recall_crew} (ADR-0152 Amendment 8): a seat holding the TRANSPORTER domain asks to beam one of its
  * ship's paired crew home. The recall service decides with their consent; a prompt sent to the holder is an accepted
- * command, not a refusal, since asking is what was asked for.
+ * command, not a refusal, since asking is what was asked for. {@code transporter.revoke_communicator} (plan section
+ * 9.1, Amendment 15) revokes one of her crew's communicators.
  */
 public final class TransportRecallHandler implements StationCommandHandler {
 
     private final TransportRecallService recalls;
+    private final StationCommandKind kind;
 
     /** @param recalls the recall service */
     public TransportRecallHandler(TransportRecallService recalls) {
+        this(recalls, StationCommandKinds.TRANSPORTER_RECALL_CREW);
+    }
+
+    private TransportRecallHandler(TransportRecallService recalls, StationCommandKind kind) {
         this.recalls = Objects.requireNonNull(recalls, "recalls");
+        this.kind = Objects.requireNonNull(kind, "kind");
+    }
+
+    /**
+     * @param recalls the recall service
+     * @return the recall and the revoke handlers
+     */
+    public static java.util.List<StationCommandHandler> all(TransportRecallService recalls) {
+        return java.util.List.of(new TransportRecallHandler(recalls),
+                new TransportRecallHandler(recalls, StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
     }
 
     @Override
     public StationCommandKind kind() {
-        return StationCommandKinds.TRANSPORTER_RECALL_CREW;
+        return kind;
     }
 
     @Override
@@ -38,6 +54,11 @@ public final class TransportRecallHandler implements StationCommandHandler {
     public Optional<StationFault> apply(AdmittedCommand command) {
         CommandPayload.TransporterRecallPayload recall =
                 (CommandPayload.TransporterRecallPayload) command.envelope().payload();
+        if (kind.equals(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR)) {
+            return recalls.revoke(command.envelope().ship().ship(), recall.communicator())
+                    .map(fault -> StationFault.of(TransporterCommandHandler.translate(fault),
+                            command.session().ship(), command.session().station()));
+        }
         Optional<TransportFaultCode> refused = recalls.beamUp(command.envelope().ship().ship(),
                 recall.communicator(), recall.emergency(), command.tick().tick());
         return refused.filter(fault -> fault != TransportFaultCode.CONSENT_REQUIRED)

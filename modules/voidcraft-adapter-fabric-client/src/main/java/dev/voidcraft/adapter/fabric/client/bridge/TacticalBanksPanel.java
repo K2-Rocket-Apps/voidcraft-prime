@@ -139,6 +139,19 @@ public final class TacticalBanksPanel {
                 MOUNT_FIRE_WIDTH);
     }
 
+    /**
+     * The WINDOWS key (ADR-0152 Amendment 16): between the mount rows and the command bar, at the mount pane's left
+     * edge. It opens the Windows page, whose BANKS key in the same place comes back.
+     *
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot windowsSlot() {
+        return new TacticalConsolePanel.Slot(MOUNTS_X, ROWS_Y + MOUNT_ROWS * BIG_BUTTON_HEIGHT + 2, WINDOWS_WIDTH);
+    }
+
+    /** The WINDOWS key's width: {@code WINDOWS} and {@code BANKS} drawn whole. */
+    public static final int WINDOWS_WIDTH = 60;
+
     /** @return the key that turns the bank table to its next page, on the table's heading row */
     public static TacticalConsolePanel.Slot bankPageSlot() {
         return new TacticalConsolePanel.Slot(BANKS_X + BANK_FIRE_X - 16, TABLE_Y, BANK_FIRE_WIDTH + 16);

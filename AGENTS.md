@@ -80,6 +80,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/multiplayer-ship-columns-smoke.sh` | [ADR-0146](docs/decisions/0146-every-player-sent-the-same-ship-data-delta.md)'s live acceptance with **two real clients** under Xvfb (`:91`, `:90`), with client A hosting its own world opened to LAN (default) or on a dedicated server (`SHIP_COLUMNS_HOST=dedicated`), judged by `scripts/multiplayer-ship-columns-judge.py` with PASS/FAIL per assertion. B spawns an Endeavour, A a Strake and B a second Strake beside both players; at the check each client's census of every ship (active chunk columns, blocks and their digest, solid columns not drawn, shipyard box) must equal the server's, each client's first create of a ship must predate her growth (so a run cannot pass without exercising the defect), and a witness on VS's network pass (`Et.i()`) must show players diffed for the same ships sent the same bytes (length and CRC32). Each ship is checked and photographed beside both players. `SHIP_COLUMNS_WITHOUT_FIX=1` takes the fix's mixin out for the before half ([`verification/multiplayer-ship-columns/`](verification/multiplayer-ship-columns/README.md)) |
   | `scripts/automation-console-smoke.sh` | ADR-0147's live check of the Automation Console on a dedicated server over two boots: Return Fire switched off per ship, a starter rule added, switched on and RUN, its ALL STOP pressed from a server seat at the cascade hull's own Helm and applied, and the rules and switches back from `<world>/voidcraft/automation/` after a restart, the file deleted once the ship is back to every switch on and no rules. Waiting for a pilot, a hit-triggered rule and match suspension are `ShipAutomationIntegrationTest` |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
+  | `scripts/bug-recorder-smoke.sh` | Issue #607's live acceptance for the Bug Recorder ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md)), on a dedicated server with one real client under Xvfb (`:89`) driven by `verification/bug-recorder/RecorderDriver.java.txt`, judged by `scripts/bug-recorder-judge.py` with PASS/FAIL per assertion: the Endeavour's Tactical and Helm presses and a fixture plate's Tactical presses recorded through the recorder screen's own buttons, each press joined to the console it reached, its submit and its drain; a marked incident; the exported ZIP's files and no chat; the recording replayed and compared; the Detailed scope's menu data; a deopped player refused the server trace; frame and tick percentiles off, Normal and Detailed. `BUG_REPLAY=<recording.json>` replays a given file instead. Shares Gradle's build outputs: run nothing else meanwhile |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
@@ -750,6 +751,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   interim pass; it is not the approved art direction and does not bind the #424–#427 3D kits. Reactor
   heat and conduit load are written onto block light from the committed thermal view, at most 32 block
   updates a tick.
+- **Bug Recorder** ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md),
+  [`docs/bug-recorder.md`](docs/bug-recorder.md), Issue #607): Insert opens it, End marks an incident from any screen.
+  It records a player's Voidcraft actions where they leave the client (`ClientPacketListenerBugRecorderMixin`) and,
+  for the integrated owner or a level-4 operator, the server's trace (`ServerBugTrace`: submits, drains, console
+  presses, fire results, Voidcraft log lines, tick samples), joined by action id and `(session, sequence)`. It writes
+  numbered steps, `recording.json` (`voidcraft.bugrecording` v1), a summary and a ZIP under
+  `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
+  through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
+  reports a hard-to-reproduce bug, ask for that ZIP first.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
@@ -808,10 +818,24 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   emitter and pattern buffer (two classes) are built (T2, #572); `TransporterSystem` binds and powers them and
   `/voidcraftdev inspect transporter <ship>` prints every installation. Their models are generated:
   `python3 scripts/render-transporter-blocks.py` then `python3 scripts/asset_pipeline.py export`
-  (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the nine cues;
+  (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the thirteen cues (`--only <names>` writes just those);
   every transport's look and sound follows `voidcraft:transporter_cycle` events (ADR-0152 Amendment 5). The console's
   hologram, its projection (`voidcraft:transporter_camera`, `transporter_projection`) and landing markers
-  (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7.
+  (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7. Scans, life-sign tracks and pattern
+  locks (`PersonnelSensing`, `InteriorDisclosure`; `/voidcraftdev transporter <ship> scan|pattern`), the CREW SIGNALS
+  tab and the personal scrambler are Amendment 13; `python3 scripts/render-transporter-items.py` paints the
+  scrambler's icon and the brig field (`--check` verifies them). Involuntary transport, the brig receiver and the
+  Captain's authorization (off unless `config/voidcraft-transporter.properties` turns it on; `/voidcraftdev transporter
+  <ship> authorize|involuntary|release`) are Amendment 14. Inhibitor classes, rooms and modes (`... inhibitor <n>
+  <mode>`), the communicator's overlay and cell, `no_transport` landings and the located intruder alert are Amendment 15.
+  Window requests and Tactical's WINDOWS page, Engineering's loads, distant destinations held loaded, the vacuum
+  acknowledgement, the generators' room names, the focused view's camera and list view, the projector table, the
+  request limits, a permissioned `inspect transporter`, `transporter <ship> lock|energize|abort` and transporter
+  diagnostics on `voidcraft/transporter` (with `-Dvoidcraft.bridgeDiagnostics=true`) are Amendment 16.
+  The passenger's shader dissolve, the beam's looks, ribbons and particles, the client's Transporter settings page,
+  the parts' animations (`motion`/`charge` block states) and the charge, hum and scan loops are Amendment 17;
+  `python3 scripts/render-transporter-noise.py` and `render-transporter-particles.py` make the dissolve noise and the
+  mote and spark sprites (`checkTransporterEffects` checks both).
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

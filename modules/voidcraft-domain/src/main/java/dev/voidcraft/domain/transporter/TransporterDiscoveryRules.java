@@ -40,7 +40,7 @@ public final class TransporterDiscoveryRules {
     }
 
     /**
-     * Registers the five blocks' rules.
+     * Registers the transporter blocks' rules.
      *
      * @param catalog the catalog to extend
      */
@@ -53,9 +53,16 @@ public final class TransporterDiscoveryRules {
         GradedBlocks.register(catalog, TransporterTypes.PAD_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.PAD, TOPICS, (sample, grade) -> Optional.of(component(TransporterTypes.PAD,
                         new ComponentPlacement(sample.cell(), UP), grade)));
-        GradedBlocks.register(catalog, TransporterTypes.INHIBITOR_BLOCK, TransporterTypes.OPTIC_GRADES,
-                TransporterTypes.INHIBITOR, TOPICS, (sample, grade) -> Optional.of(component(TransporterTypes.INHIBITOR,
-                        new ComponentPlacement(sample.cell(), UP), grade)));
+        // Wall-mounted (plan section 5.8): its front looks into the room it protects.
+        GradedBlocks.register(catalog, TransporterTypes.INHIBITOR_BLOCK, TransporterTypes.INHIBITOR_GRADES,
+                TransporterTypes.INHIBITOR, TOPICS,
+                (sample, grade) -> horizontal(sample, TransporterTypes.INHIBITOR, grade));
+        GradedBlocks.register(catalog, TransporterTypes.PROJECTOR_BLOCK, TransporterTypes.PROJECTOR_GRADES,
+                TransporterTypes.PROJECTOR, TOPICS,
+                (sample, grade) -> horizontal(sample, TransporterTypes.PROJECTOR, grade));
+        GradedBlocks.register(catalog, TransporterTypes.BRIG_RECEIVER_BLOCK, TransporterTypes.OPTIC_GRADES,
+                TransporterTypes.BRIG_RECEIVER, TOPICS, (sample, grade) -> Optional.of(component(
+                        TransporterTypes.BRIG_RECEIVER, new ComponentPlacement(sample.cell(), UP), grade)));
         GradedBlocks.register(catalog, TransporterTypes.EMITTER_BLOCK, TransporterTypes.OPTIC_GRADES,
                 TransporterTypes.EMITTER, TOPICS, (sample, grade) -> sample.facing()
                         .filter(facing -> facing == BlockFacing.DOWN)

@@ -170,6 +170,40 @@ class TransporterSameShipIntegrationTest {
     }
 
     @Test
+    @DisplayName("the parts move with the stage: targeted, scanning, charging, beaming, settling, then idle again")
+    void partsMoveWithTheStage() {
+        stand(PAD_A);
+        select(PAD_A, PAD_B);
+        assertEquals(TransportOperations.PartMotion.IDLE, operations.looksOf(ship).get(CORE).motion());
+        assertEquals(TransportOperations.PartMotion.TARGETED, operations.looksOf(ship).get(PAD_B).motion(),
+                "the chosen destination pad chases");
+        assertEquals(Optional.empty(), operations.lock(handle(), core()));
+        assertEquals(TransportStage.LOCKING, view().stage().orElseThrow());
+        assertEquals(TransportOperations.PartMotion.SCANNING, operations.looksOf(ship).get(CORE).motion(),
+                "locking scans for the pattern");
+        assertEquals(TransportOperations.PartMotion.TARGETED, operations.looksOf(ship).get(PAD_B).motion());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.LOCKED, 200);
+        TransportOperations.PartLook charging = operations.looksOf(ship).get(CORE);
+        assertEquals(TransportOperations.PartMotion.CHARGING, charging.motion(), "locked: the capacitor builds");
+        assertEquals(TransportOperations.PartMotion.CHARGING, operations.looksOf(ship).get(PAD_A).motion());
+        assertEquals(0, operations.looksOf(ship).get(PAD_A).charge(), "only the core shows a charge");
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        java.util.Set<Integer> charges = new java.util.TreeSet<>();
+        runUntil(() -> {
+            charges.add(operations.looksOf(ship).get(CORE).charge());
+            return view().stage().orElseThrow() == TransportStage.ENERGIZING;
+        }, 400);
+        assertTrue(charges.size() > 1, "the core's charge climbs as the capacitor fills: " + charges);
+        assertEquals(TransportOperations.PartMotion.BEAMING, operations.looksOf(ship).get(PAD_B).motion());
+        assertEquals(TransportOperations.MAX_CHARGE, operations.looksOf(ship).get(CORE).charge());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.MATERIALIZING, 100);
+        assertEquals(TransportOperations.PartMotion.SETTLING, operations.looksOf(ship).get(PAD_A).motion());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertEquals(TransportOperations.PartMotion.IDLE, operations.looksOf(ship).get(CORE).motion());
+        assertEquals(0, operations.looksOf(ship).get(CORE).charge());
+    }
+
+    @Test
     @DisplayName("nobody on the pad, two on it, or someone on the destination: refused, nobody moves")
     void passengerRefusals() {
         select(PAD_A, PAD_B);
@@ -251,6 +285,60 @@ class TransporterSameShipIntegrationTest {
         runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
         assertEquals(1, moved.get(crew), "exactly once");
         assertEquals(TransportJournalEntry.Outcome.COMPLETED, lastSettlement());
+    }
+
+    @Test
+    @DisplayName("a vacuum site is AMBER, offered once acknowledged, landed on only suited, acknowledged once")
+    void vacuumSiteNeedsAcknowledgementAndASuit() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        Set<BlockCell> breached = new HashSet<>(Set.of(DECK));
+        Set<UUID> suited = new HashSet<>();
+        operations.useVacuum((vacuumShip, floor) -> vacuumShip.equals(ship) && breached.contains(floor),
+                suited::contains);
+        UUID crew = stand(PAD_A);
+        TransportOperations.SiteVerdict verdict = operations.evaluateSites(handle(), core(), ship, List.of(DECK),
+                cell -> breached.contains(cell), now()).get(0);
+        assertEquals(dev.voidcraft.model.transporter.LandingMarkerColour.AMBER, verdict.colour(), verdict.toString());
+        assertTrue(verdict.reasons().contains(dev.voidcraft.model.transporter.LandingMarkerReason.VACUUM));
+        assertEquals(Optional.of(TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED),
+                operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK), "not offered unacknowledged");
+
+        assertEquals(Optional.empty(), operations.acknowledgeVacuum(handle(), core(), true));
+        assertTrue(operations.vacuumAcknowledged(ship, core()));
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        operations.lock(handle(), core());
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        runUntil(() -> view().lastFault().isPresent(), 400);
+        assertEquals(Optional.of(TransportFaultCode.VACUUM_UNSUITED), view().lastFault(), "no sealed suit");
+        assertFalse(moved.containsKey(crew));
+        suited.add(crew);
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        runUntil(() -> moved.containsKey(crew), 500);
+        assertTrue(standing(DECK, feet.get(crew)));
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertFalse(operations.vacuumAcknowledged(ship, core()), "one acknowledgement, one transport");
+    }
+
+    @Test
+    @DisplayName("a site that turns to vacuum after ENERGIZE aborts at the commit unless acknowledged and suited")
+    void aSiteBreachedAfterEnergize() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        Set<BlockCell> breached = new HashSet<>();
+        operations.useVacuum((vacuumShip, floor) -> breached.contains(floor), actor -> false);
+        UUID crew = stand(PAD_A);
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        operations.lock(handle(), core());
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.ENERGIZING, 400);
+        breached.add(DECK);
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertFalse(moved.containsKey(crew), "re-validated at the commit");
+        assertEquals(Optional.of(TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED), view().lastFault());
+        assertEquals(TransportJournalEntry.Outcome.CANCELLED, lastSettlement());
     }
 
     @Test

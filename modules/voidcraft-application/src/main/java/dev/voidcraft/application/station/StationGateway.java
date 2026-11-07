@@ -61,6 +61,7 @@ public final class StationGateway {
     private final ShipLocatorPort locator;
     private final ShipStatePort shipState;
     private LeaseYield yielding = LeaseYield.NONE;
+    private SubmitObserver submitObserver = SubmitObserver.NONE;
 
     /**
      * @param stations the physical station index
@@ -612,6 +613,38 @@ public final class StationGateway {
      * @return {@code ACCEPTED}, or the named refusal
      */
     public CommandAcknowledgement submit(CommandEnvelope envelope, TickStamp tick) {
-        return bus.submit(envelope, tick);
+        CommandAcknowledgement acknowledgement = bus.submit(envelope, tick);
+        submitObserver.submitted(envelope, acknowledgement, tick);
+        return acknowledgement;
+    }
+
+    /**
+     * Hands every submit and its answer to an observer, after the bus has decided it (ADR-0159 D2).
+     *
+     * <p>The observer only watches: it is called after the acknowledgement exists and its return is ignored, so
+     * nothing it does can change what a command decides. The Bug Recorder is the one observer.
+     *
+     * @param observer the observer, {@link SubmitObserver#NONE} to stop observing
+     */
+    public void useSubmitObserver(SubmitObserver observer) {
+        this.submitObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Watches station command submits without taking part in them. */
+    @FunctionalInterface
+    public interface SubmitObserver {
+
+        /** Observes nothing. */
+        SubmitObserver NONE = (envelope, acknowledgement, tick) -> {
+        };
+
+        /**
+         * One submit and stages 0 to 3's answer.
+         *
+         * @param envelope the command
+         * @param acknowledgement its answer
+         * @param tick the submitting tick
+         */
+        void submitted(CommandEnvelope envelope, CommandAcknowledgement acknowledgement, TickStamp tick);
     }
 }

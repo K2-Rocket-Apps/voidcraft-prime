@@ -11,6 +11,7 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.transporter.InhibitorMode;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -42,8 +43,8 @@ import java.util.OptionalLong;
  */
 public final class HullFieldWire {
 
-    /** The wire version of every payload here. */
-    public static final int VERSION = 1;
+    /** The wire version of every payload here: 2 adds the transport inhibitors to the Defense console's report. */
+    public static final int VERSION = 2;
 
     /** The most bytes one ship's state may take. */
     public static final int STATE_BYTES = 24_576;
@@ -391,6 +392,14 @@ public final class HullFieldWire {
             for (String warning : warnings) {
                 writeText(out, warning);
             }
+            out.writeByte(report.inhibitors().size());
+            for (HullFieldReport.Inhibitor inhibitor : report.inhibitors()) {
+                writeCell(out, inhibitor.cell());
+                out.writeByte(inhibitor.grade().ordinal());
+                out.writeByte(inhibitor.mode().ordinal());
+                out.writeBoolean(inhibitor.working());
+                out.writeShort(clampShort(inhibitor.rooms()));
+            }
         });
     }
 
@@ -473,8 +482,16 @@ public final class HullFieldWire {
             for (int i = 0; i < warningCount; i++) {
                 warnings.add(readText(in));
             }
+            int inhibitorCount = count(in, HullFieldReport.MAX_INHIBITORS, "inhibitors");
+            List<HullFieldReport.Inhibitor> inhibitors = new ArrayList<>();
+            for (int i = 0; i < inhibitorCount; i++) {
+                BlockCell cell = readCell(in);
+                ComponentGrade grade = ordinal(ComponentGrade.values(), in.readUnsignedByte(), "inhibitor class");
+                InhibitorMode mode = ordinal(InhibitorMode.values(), in.readUnsignedByte(), "inhibitor mode");
+                inhibitors.add(new HullFieldReport.Inhibitor(cell, grade, mode, in.readBoolean(), in.readShort()));
+            }
             return new HullFieldReport(ship, polarized, level, sections, emitters, devices, fields,
-                    stealth, demand, served, shellCells, scanning, warnings);
+                    stealth, demand, served, shellCells, scanning, warnings, inhibitors);
         });
     }
 

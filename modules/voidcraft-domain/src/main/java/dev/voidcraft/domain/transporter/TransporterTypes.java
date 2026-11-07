@@ -48,16 +48,45 @@ public final class TransporterTypes {
     /** The standard buffer's block; the capital buffer is its graded variant. */
     public static final BlockTypeId BUFFER_BLOCK = new BlockTypeId("voidcraft", "pattern_buffer");
 
-    /** A transporter inhibitor (ADR-0152 Amendment 9): blocks hostile beams within its radius while powered. */
+    /**
+     * A transport inhibitor (plan section 5.8, ADR-0152 Amendments 9 and 15): while served and not OFF, it refuses
+     * transports into and out of the rooms it covers.
+     */
     public static final ComponentTypeId INHIBITOR = new ComponentTypeId("voidcraft", "transporter/inhibitor");
     /** What an inhibitor does. */
     public static final CapabilityId INHIBITION = new CapabilityId("voidcraft", "transporter/inhibition");
     /** The inhibitor's block. */
     public static final BlockTypeId INHIBITOR_BLOCK = new BlockTypeId("voidcraft", "transporter_inhibitor");
-    /** What an inhibitor draws while it works, watts (PROPOSED). */
-    public static final int INHIBITOR_WATTS = 25;
-    /** How far from its block an inhibitor reaches, metres (PROPOSED). */
-    public static final double INHIBITOR_RADIUS = 8.0;
+
+    /**
+     * A brig receiver (plan section 5.12): the only landing of an involuntary transport aboard a ship. It binds to the
+     * nearest core as a pad does, and draws its own watts: {@value #BRIG_IDLE_WATTS} idle, {@value #BRIG_HOLDING_WATTS}
+     * while it holds someone.
+     */
+    public static final ComponentTypeId BRIG_RECEIVER = new ComponentTypeId("voidcraft", "transporter/brig_receiver");
+    /** The brig receiver's block. */
+    public static final BlockTypeId BRIG_RECEIVER_BLOCK = new BlockTypeId("voidcraft", "brig_receiver");
+    /** The cage a brig receiver raises round its prisoner: owned by the receiver, never placed by hand. */
+    public static final BlockTypeId BRIG_FIELD_BLOCK = new BlockTypeId("voidcraft", "brig_field");
+    /** A brig receiver's draw while empty, watts (PROPOSED). */
+    public static final int BRIG_IDLE_WATTS = 50;
+    /** A brig receiver's draw while it holds someone, watts (PROPOSED). */
+    public static final int BRIG_HOLDING_WATTS = 300;
+
+    /**
+     * A holographic projector table (plan section 5.7): it draws the nearest transporter console's hologram larger and
+     * higher in the room, while it is served; unserved, the console's own projector draws it again.
+     */
+    public static final ComponentTypeId PROJECTOR = new ComponentTypeId("voidcraft", "transporter/projector");
+    /** What a projector table does. */
+    public static final CapabilityId PROJECTION = new CapabilityId("voidcraft", "transporter/projection");
+    /** The standard table's block; the capital table is its graded variant. */
+    public static final BlockTypeId PROJECTOR_BLOCK = new BlockTypeId("voidcraft", "holo_projector");
+    /** A table is standard or capital. */
+    public static final Set<ComponentGrade> PROJECTOR_GRADES = ComponentGrade.standardAndCapital();
+    /** The capital table's block. */
+    public static final BlockTypeId PROJECTOR_CAPITAL_BLOCK =
+            GradedBlocks.variant(PROJECTOR_BLOCK, ComponentGrade.CAPITAL);
 
     /** A core is built in every class. */
     public static final Set<ComponentGrade> CORE_GRADES = ComponentGrade.all();
@@ -72,12 +101,19 @@ public final class TransporterTypes {
     public static final BlockTypeId CORE_CAPITAL_BLOCK = GradedBlocks.variant(CORE_BLOCK, ComponentGrade.CAPITAL);
     /** The capital buffer's block. */
     public static final BlockTypeId BUFFER_CAPITAL_BLOCK = GradedBlocks.variant(BUFFER_BLOCK, ComponentGrade.CAPITAL);
+    /** The inhibitor's three classes (plan section 5.8). */
+    public static final Set<ComponentGrade> INHIBITOR_GRADES = ComponentGrade.all();
+    /** The LIGHT inhibitor's block. */
+    public static final BlockTypeId INHIBITOR_LIGHT_BLOCK = GradedBlocks.variant(INHIBITOR_BLOCK, ComponentGrade.LIGHT);
+    /** The CAPITAL inhibitor's block. */
+    public static final BlockTypeId INHIBITOR_CAPITAL_BLOCK =
+            GradedBlocks.variant(INHIBITOR_BLOCK, ComponentGrade.CAPITAL);
 
     private TransporterTypes() {
     }
 
     /**
-     * Registers the four component types.
+     * Registers the transporter's component types.
      *
      * @param catalog the catalog to extend
      */
@@ -91,8 +127,12 @@ public final class TransporterTypes {
                 .withSupportedGrades(OPTIC_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(PATTERN_BUFFER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(BUFFER_GRADES));
-        catalog.register(ComponentTypeDescriptor.withoutExtension(INHIBITOR, Set.of(POWERED, INHIBITION))
+        catalog.register(new ComponentTypeDescriptor(INHIBITOR, Set.of(POWERED, INHIBITION), false,
+                Optional.of(new InhibitorExtensionCodec())).withSupportedGrades(INHIBITOR_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(BRIG_RECEIVER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(OPTIC_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(PROJECTOR, Set.of(POWERED, PROJECTION))
+                .withSupportedGrades(PROJECTOR_GRADES));
     }
 
     /**
@@ -100,7 +140,29 @@ public final class TransporterTypes {
      * @return whether it is a transporter load the power allocator attaches: a core, a pattern buffer or an inhibitor
      */
     public static boolean isPoweredType(ComponentTypeId type) {
-        return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type);
+        return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type)
+                || BRIG_RECEIVER.equals(type) || PROJECTOR.equals(type);
+    }
+
+    /**
+     * What an inhibitor draws while it is on (plan section 5.8, PROPOSED): 60, 150 or 400 W by class.
+     *
+     * @param grade its class
+     * @return its watts
+     */
+    public static int inhibitorWatts(ComponentGrade grade) {
+        return dev.voidcraft.model.transporter.InhibitorRatings.watts(grade);
+    }
+
+    /**
+     * How far beyond its own room an inhibitor reaches, in rooms by the topology's connections (plan section 5.8,
+     * PROPOSED): none, one or two by class.
+     *
+     * @param grade its class
+     * @return its reach in rooms
+     */
+    public static int inhibitorReach(ComponentGrade grade) {
+        return dev.voidcraft.model.transporter.InhibitorRatings.reach(grade);
     }
 
     /**

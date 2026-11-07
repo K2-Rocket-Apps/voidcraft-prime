@@ -53,6 +53,34 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
     public static final double LIFT = 1.2;
     /** How fast an idle projection turns, radians a second. */
     public static final double IDLE_TURN = 0.25;
+    /** A projector table's miniature (plan section 5.7): nearly its 3-cell volume across, metres. */
+    public static final double TABLE_SIZE_METRES = 2.75;
+    /** How far above a table's cell its keel floats, blocks: just over its glass top. */
+    public static final double TABLE_LIFT = 0.95;
+
+    /**
+     * Where and how large one projection is drawn: over its console, or over the table bound to it.
+     *
+     * @param dx the table's offset from the console, cells (0 over the console)
+     * @param dy the same
+     * @param dz the same
+     * @param size the miniature's longest side, metres
+     * @param lift how far above the cell its keel floats
+     * @param height the most the miniature may stand, metres
+     */
+    record Stage(int dx, int dy, int dz, double size, double lift, double height) {
+        static final Stage CONSOLE = new Stage(0, 0, 0, SIZE_METRES, LIFT, Double.POSITIVE_INFINITY);
+
+        /**
+         * @param view what the server sent
+         * @return the stage the view is drawn on
+         */
+        static Stage of(TransporterProjectionView view) {
+            return view.table().map(table -> new Stage(table.x() - view.x(), table.y() - view.y(),
+                    table.z() - view.z(), TABLE_SIZE_METRES, TABLE_LIFT, (table.capital() ? 3 : 2) * 0.92))
+                    .orElse(CONSOLE);
+        }
+    }
 
     /** This frame's consoles; the last pose a console is drawn with wins, so a shadow pass drawn first is replaced. */
     private static final Map<BlockPos, Pending> PENDING = new LinkedHashMap<>();
@@ -111,6 +139,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
             HoloOrbitCamera camera = MIRRORS.computeIfAbsent(pending.pos(), pos -> new HoloOrbitCamera());
             long drawn;
             TransporterHoloMode mode;
+            Stage stage = told.map(Stage::of).orElse(Stage.CONSOLE);
             if (told.isPresent()) {
                 TransporterProjectionView view = told.get();
                 camera.mirror(view.camera().yaw(), view.camera().pitch(), view.camera().zoom(), seconds, reduced);
@@ -123,7 +152,14 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
                 drawn = owner.get();
                 mode = TransporterHoloMode.TECHNICAL;
             }
-            draw(level, drawn, pending.pose(), projection, camera, mode);
+            // Plan sections 5.6 and 5.7: the aperture ring, idle-dim, lit in a session, brighter while an operation
+            // runs, red after a refusal; when a table draws the hologram the console shows this ring only.
+            boolean fault = told.map(TransporterProjectionView::fault).orElse(false);
+            boolean running = told.flatMap(TransporterProjectionView::stage).isPresent();
+            float ringAlpha = told.isEmpty() ? 0.3f : running ? 0.95f : 0.6f;
+            apertureRing(pending.pose(), fault, ringAlpha);
+            draw(level, drawn, new Matrix4f(pending.pose()).translate(stage.dx(), stage.dy(), stage.dz()), projection,
+                    camera, mode, stage);
         }
         if (MIRRORS.size() > 32) {
             MIRRORS.keySet().retainAll(PENDING.keySet());
@@ -131,8 +167,8 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
     }
 
     private static void draw(ClientLevel level, long ship, Matrix4f consolePose, Matrix4f projection,
-            HoloOrbitCamera camera, TransporterHoloMode mode) {
-        if (mode == TransporterHoloMode.PHYSICAL && drawPhysical(level, ship, consolePose, projection, camera)) {
+            HoloOrbitCamera camera, TransporterHoloMode mode, Stage stage) {
+        if (mode == TransporterHoloMode.PHYSICAL && drawPhysical(level, ship, consolePose, projection, camera, stage)) {
             return;
         }
         ShipHologram hologram = TransporterHologramCache.of(ship);
@@ -145,11 +181,10 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         double sizeX = extent.max().x() - extent.min().x() + 1.0;
         double sizeY = extent.max().y() - extent.min().y() + 1.0;
         double sizeZ = extent.max().z() - extent.min().z() + 1.0;
-        double zoom = Math.max(0.6, Math.min(1.6, camera.zoom()));
-        float scale = (float) (SIZE_METRES * zoom / Math.max(sizeX, Math.max(sizeY, sizeZ)));
+        float scale = scaleFor(stage, camera, sizeX, sizeY, sizeZ);
         HologramBuffers buffers = mesh.get();
         Matrix4f modelView = new Matrix4f(consolePose)
-                .translate(0.5f, (float) (LIFT + sizeY * scale / 2.0), 0.5f)
+                .translate(0.5f, (float) (stage.lift() + sizeY * scale / 2.0), 0.5f)
                 .rotateY((float) camera.yaw())
                 .rotateX((float) (camera.pitch() * 0.5))
                 .scale(scale)
@@ -197,7 +232,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
 
     /** Physical mode over the console: her blocks' own textures, a solid miniature (ADR-0152 Amendment 7). */
     private static boolean drawPhysical(ClientLevel level, long ship, Matrix4f consolePose, Matrix4f projection,
-            HoloOrbitCamera camera) {
+            HoloOrbitCamera camera, Stage stage) {
         PhysicalHologram physical = PhysicalHologram.of(ship);
         physical.update(level);
         BlockRegion extent = physical.extent();
@@ -207,10 +242,9 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         double sizeX = extent.max().x() - extent.min().x() + 1.0;
         double sizeY = extent.max().y() - extent.min().y() + 1.0;
         double sizeZ = extent.max().z() - extent.min().z() + 1.0;
-        double zoom = Math.max(0.6, Math.min(1.6, camera.zoom()));
-        float scale = (float) (SIZE_METRES * zoom / Math.max(sizeX, Math.max(sizeY, sizeZ)));
+        float scale = scaleFor(stage, camera, sizeX, sizeY, sizeZ);
         Matrix4f modelView = new Matrix4f(consolePose)
-                .translate(0.5f, (float) (LIFT + sizeY * scale / 2.0), 0.5f)
+                .translate(0.5f, (float) (stage.lift() + sizeY * scale / 2.0), 0.5f)
                 .rotateY((float) camera.yaw())
                 .rotateX((float) (camera.pitch() * 0.5))
                 .scale(scale)
@@ -218,6 +252,45 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         boolean drawn = physical.draw(modelView, projection, 0.92f);
         RenderSystem.enableCull();
         return drawn;
+    }
+
+    /** The miniature's scale: its longest side the stage's size, zoomed, and no taller than the stage's volume. */
+    static float scaleFor(Stage stage, HoloOrbitCamera camera, double sizeX, double sizeY, double sizeZ) {
+        double zoom = Math.max(0.6, Math.min(1.6, camera.zoom()));
+        double scale = stage.size() * zoom / Math.max(sizeX, Math.max(sizeY, sizeZ));
+        return (float) Math.min(scale, stage.height() / Math.max(1.0, sizeY));
+    }
+
+    /**
+     * The ring over the console's projector aperture (plan section 5.6): cyan, or red after a refusal, at the strength
+     * its state gives. While a table draws the hologram it is all the console shows (plan section 5.7).
+     */
+    private static void apertureRing(Matrix4f consolePose, boolean fault, float alpha) {
+        PoseStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushPose();
+        try {
+            modelView.setIdentity();
+            modelView.mulPoseMatrix(consolePose);
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            RenderSystem.enableBlend();
+            RenderSystem.depthMask(false);
+            com.mojang.blaze3d.vertex.BufferBuilder buffer = com.mojang.blaze3d.vertex.Tesselator.getInstance()
+                    .getBuilder();
+            buffer.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.DEBUG_LINE_STRIP,
+                    com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR);
+            for (int i = 0; i <= 24; i++) {
+                double angle = 2.0 * Math.PI * i / 24;
+                buffer.vertex(0.5 + 0.22 * Math.cos(angle), 1.05, 0.5 + 0.22 * Math.sin(angle))
+                        .color(fault ? 1.0f : 0.45f, fault ? 0.3f : 0.95f, fault ? 0.25f : 1.0f, alpha).endVertex();
+            }
+            com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buffer.end());
+        } finally {
+            RenderSystem.depthMask(true);
+            RenderSystem.disableBlend();
+            modelView.popPose();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     private record Pending(BlockPos pos, Matrix4f pose, double distanceSquared) {

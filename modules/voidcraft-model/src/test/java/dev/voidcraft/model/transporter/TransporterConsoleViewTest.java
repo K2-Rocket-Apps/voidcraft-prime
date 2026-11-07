@@ -86,4 +86,52 @@ class TransporterConsoleViewTest {
                 true, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, 2, -1, List.of(),
                 Optional.empty(), 0, 0, -1, 0, 0, 0, List.of(), List.of(), -1));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("version 4 round-trips, and a full view (inhibitors too) fits its byte cap")
+    void versionThree() {
+        java.util.List<TransporterConsoleView.Pad> pads = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_PADS; i++) {
+            pads.add(new TransporterConsoleView.Pad(100 + i, -29_999_000, 320, 29_999_000, true, 1, true));
+        }
+        java.util.List<String> rooms = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_ROOMS; i++) {
+            rooms.add("D".repeat(TransporterConsoleView.MAX_ROOM_CHARS));
+        }
+        java.util.List<TransporterConsoleView.Marker> markers = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_MARKERS; i++) {
+            markers.add(new TransporterConsoleView.Marker(i, i % rooms.size(), 1.5f, 2f, 3.5f,
+                    LandingMarkerColour.AMBER, 7));
+        }
+        java.util.List<TransporterConsoleView.Track> tracks = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_TRACKS; i++) {
+            tracks.add(new TransporterConsoleView.Track(i + 1, "N".repeat(TransporterConsoleView.MAX_NAME_CHARS),
+                    3f, 9f, 7f, 40, i % 2 == 0, true, i == 0 ? 812 : -1, i == 0));
+        }
+        java.util.List<TransporterConsoleView.CrewSignal> crew = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_CREW; i++) {
+            crew.add(new TransporterConsoleView.CrewSignal(i + 1, "C".repeat(TransporterConsoleView.MAX_NAME_CHARS),
+                    true, 1234, true, true, i == 0, java.util.Optional.of(TransportFaultCode.OUT_OF_RANGE)));
+        }
+        TransporterConsoleView view = new TransporterConsoleView(true, 9, dev.voidcraft.model.component.ComponentGrade
+                .CAPITAL, true, false, java.util.Optional.of(TransportStage.LOCKING), 3, 500, 200,
+                dev.voidcraft.model.power.ThermalAlarmLevel.NOMINAL, 0, -1, 900, 0, 1, pads,
+                java.util.Optional.of(TransportFaultCode.NO_TRACK), 12, 44, 0, 2, 380, 77, rooms, markers, 5,
+                new TransporterConsoleView.Scan(44, 120, true, false, true), tracks, crew,
+                new TransporterConsoleView.Involuntary(true, 600, 2, 1, 300, 0),
+                java.util.Collections.nCopies(TransporterConsoleView.MAX_INHIBITORS,
+                        new TransporterConsoleView.InhibitorRow(Long.MAX_VALUE, dev.voidcraft.model.component
+                                .ComponentGrade.CAPITAL, InhibitorMode.LOCKDOWN, true, 3)));
+        byte[] bytes = view.encode();
+        org.junit.jupiter.api.Assertions.assertTrue(bytes.length <= TransporterConsoleView.MAX_BYTES,
+                "a full view is " + bytes.length + " bytes");
+        org.junit.jupiter.api.Assertions.assertEquals(view, TransporterConsoleView.decode(bytes));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.Track(0, "", 0f, 0f, 0f, 0, false, false, -1, false));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.Involuntary(true, 0, 1, 2, 0, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.InhibitorRow(0, dev.voidcraft.model.component.ComponentGrade
+                        .STANDARD, InhibitorMode.OFF, false, 0));
+    }
 }

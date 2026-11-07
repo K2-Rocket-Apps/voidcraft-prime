@@ -26,22 +26,23 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-05, except the commit count (2026-11-04). They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-07, except the commit count (2026-11-04). They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
-| ADR files | 162, numbered through 0158 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,835 production and 1,370 test-source |
-| Test classes (files containing `@Test`) | 1,243 |
-| Block definitions with blockstates | 128. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 41 |
-| Directories under `verification/` | 125 |
-| Scripts under `scripts/` | 108 tracked files |
+| ADR files | 163, numbered through 0159 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 2,910 production and 1,391 test-source |
+| Test classes (files containing `@Test`) | 1,268 |
+| Block definitions with blockstates | 134. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
+| Named `voidcraft:` payload channels | 46 |
+| Directories under `verification/` | 126 |
+| Scripts under `scripts/` | 113 tracked files |
 
 | System | State | Evidence |
 |---|---|---|
+| Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored | ADR-0011/0014/0046; `scripts/block-built-flight-smoke.sh` |
@@ -62,7 +63,7 @@ Snapshot counts as of 2026-11-05, except the commit count (2026-11-04). They dri
 | Tractor beams: hold, pull, push, tow, dock | Implemented | ADR-0072/0073/0081; `scripts/block-built-tractor-smoke.sh` |
 | Handheld phasers (pistol, rifle), energy cells, the armory rack; energy weapons that harm the people on their line | Implemented. Every setting, stun included, is a physical shot through the ship damage rules; a body stops what would kill it and the rest goes on; ship beams now harm exposed players and crew in rooms they break into. Held in both hands with the barrel along the look, the beam leaving the drawn emitter, a rifle scope (2x/4x/8x) and a switchable holographic sight. Models, animations and sounds are not yet judged by the owner | ADR-0149 and its Amendment 2; [`docs/handheld-phasers.md`](docs/handheld-phasers.md), `verification/phaser-handling/capture.sh` |
 | Hull defense: hull polarization, emergency breach fields, active camouflage, full cloaking, the Defense Console | Implemented and fitted on the Endeavour and the Strake. Polarization takes damage after shields and before blocks, and resists tractors; breach fields seal holes whenever she has power, until shot down; under camouflage outsiders see a moving ghost, under the cloak nothing, while the server decides who is aboard and sees her. Hidden on vanilla, Sodium and Sodium with Iris (shaders off); a modified client could still draw her | ADR-0148; [`docs/hull-defense.md`](docs/hull-defense.md); `verification/hull-defense/capture.sh`, `scripts/hull-defense-multiplayer-smoke.sh`, `scripts/hull-defense-server-perf.sh` |
-| Transporters: core (three classes), pad, emitter, pattern buffer (two classes), inhibitor, communicator, the Transporter Operations console | Implemented and tested in process: pad-to-pad, ship-to-ship between moving ships, groups, shield paths and transport windows, a crash-safe journal, landing markers in any room, recall with consent by communicator, life signs by scan, boarding by the server's rules into rooms open to space, inhibitors, intruder alerts, the hologram (Technical, Cutaway and Physical) with its projection, the cinematic and its sounds, and Lumen's tools; fitted on the Endeavour, Strake and Bastion. Involuntary transport is blocked on personnel tracks, stations and space deployment are not built, and no live smoke or real-client capture has run yet | ADR-0152 to ADR-0157 (ADR-0152 Amendments 1 to 11); [`docs/transporters.md`](docs/transporters.md); `TransporterSameShipIntegrationTest`, `TransporterShipToShipIntegrationTest`, `TransporterRecallIntegrationTest` |
+| Transporters: core (three classes), pad, emitter, pattern buffer (two classes), brig receiver, inhibitor (three classes), holographic projector table (two classes), communicator, personal scrambler, the Transporter Operations console | Implemented and tested in process: pad-to-pad, ship-to-ship between moving ships, groups, shield paths and transport windows (requested from the console, approved by the other ship's Tactical or her policy, closed when the transport ends), distant destinations held loaded, a crash-safe journal, landing markers in any room (named by the ship's builder, a vacuum room offered only with the operator's acknowledgement), recall with consent by communicator (its overlay, cell and revocation) and the CREW SIGNALS tab, emergency extraction on an unstable lock, life signs by scan, transporter scans with quantized life-sign tracks and pattern locks, boarding by the server's rules into rooms a side knows (never a reactor room or by a station in a match), room-scoped inhibitors with OFF, HOSTILE ONLY and LOCKDOWN, located intruder alerts, the hologram (Technical, Cutaway and Physical) with the plan's camera, pan and focus, a contact ring and a list view, and its projection over the console or a projector table, the cinematic (the passenger's shader dissolve, the beam's looks, ribbons and particles, animated cores, pads, emitters and buffers) and its sounds with the cores' loops, and Lumen's tools; fitted on the Endeavour, Strake and Bastion. involuntary transport on a held pattern lock to a brig receiver's field or open space, with its warning, immunity and the Captain's authorization (off by default); stations and space deployment are not built, and no live smoke or real-client capture has run yet | ADR-0152 to ADR-0157 (ADR-0152 Amendments 1 to 17); [`docs/transporters.md`](docs/transporters.md); `TransporterSameShipIntegrationTest`, `TransporterShipToShipIntegrationTest`, `TransporterRecallIntegrationTest`, `TransporterPersonnelSensingIntegrationTest`, `TransporterInvoluntaryIntegrationTest`, `InhibitorFieldsTest` |
 | Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
@@ -380,15 +381,16 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 41 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
+domain truth type. 46 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
 `hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
 `lumen_request` and `lumen_reply`, the appearance tool's pair `appearance_request` and `appearance_chunk`, the Automation
 Console's pair `automation_edit` and `automation_view`, and hull defense's five: `hull_field_state`, `hull_field_event`,
-`stealth_list`, `ship_occupancy` and `defense_view`, and the transporter's four: `transporter_view`,
-`transporter_cycle`, `transporter_camera` and `transporter_projection`.
+`stealth_list`, `ship_occupancy` and `defense_view`, and the transporter's seven: `transporter_view`,
+`transporter_cycle`, `transporter_camera`, `transporter_projection`, `transporter_warning`, `communicator_status` and
+`transporter_status`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their

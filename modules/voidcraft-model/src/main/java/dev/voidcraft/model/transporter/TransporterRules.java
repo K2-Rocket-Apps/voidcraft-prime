@@ -14,19 +14,26 @@ import java.util.Set;
  *
  * @param boarding who may board whom outside a match
  * @param matchBoarding who may board whom during a match
- * @param involuntary whether involuntary transport may be used at all (off by default)
+ * @param involuntary whether involuntary transport may be used outside a match (off by default)
  * @param involuntaryWarningTicks how long a target is warned before an involuntary transport commits, at least
  *     {@link #INVOLUNTARY_WARNING_FLOOR}
+ * @param involuntaryMatch whether involuntary transport may be used during a match (off by default, and off for the
+ *     Fleet Battle alpha, D-11)
+ * @param involuntaryVacuum whether an involuntary transport may put someone without a sealed suit in open vacuum (off
+ *     by default, plan section 11.4 (c))
+ * @param noTransportReactorRooms whether a room holding a reactor core is {@code no_transport} to boarders (on by
+ *     default, plan section 11.2 and D-12)
  */
 public record TransporterRules(Boarding boarding, Boarding matchBoarding, boolean involuntary,
-        int involuntaryWarningTicks) {
+        int involuntaryWarningTicks, boolean involuntaryMatch, boolean involuntaryVacuum,
+        boolean noTransportReactorRooms) {
 
     /** The file's version. */
     public static final int VERSION = 1;
     /** The least warning an involuntary transport gives, ticks (plan section 11.4). */
-    public static final int INVOLUNTARY_WARNING_FLOOR = 48;
+    public static final int INVOLUNTARY_WARNING_FLOOR = TransportTimingProfile.INVOLUNTARY_WARNING_FLOOR;
     /** The warning by default, ticks. */
-    public static final int INVOLUNTARY_WARNING_DEFAULT = 64;
+    public static final int INVOLUNTARY_WARNING_DEFAULT = TransportTimingProfile.INVOLUNTARY_WARNING_DEFAULT;
 
     /** Who may be boarded. */
     public enum Boarding {
@@ -40,10 +47,11 @@ public record TransporterRules(Boarding boarding, Boarding matchBoarding, boolea
 
     /** The defaults: boarding only between opposing sides, none during a Fleet Battle, involuntary off. */
     public static final TransporterRules DEFAULTS = new TransporterRules(Boarding.OPPOSING_SIDES, Boarding.OFF, false,
-            INVOLUNTARY_WARNING_DEFAULT);
+            INVOLUNTARY_WARNING_DEFAULT, false, false, true);
 
     private static final Set<String> KEYS = Set.of("version", "boarding", "boarding.match", "involuntary",
-            "involuntary.warning_ticks");
+            "involuntary.warning_ticks", "involuntary.match", "involuntary.vacuum",
+            "boarding.no_transport_reactor_rooms");
 
     public TransporterRules {
         Objects.requireNonNull(boarding, "boarding");
@@ -52,6 +60,42 @@ public record TransporterRules(Boarding boarding, Boarding matchBoarding, boolea
             throw new IllegalArgumentException("an involuntary transport warns at least " + INVOLUNTARY_WARNING_FLOOR
                     + " ticks, got " + involuntaryWarningTicks);
         }
+    }
+
+    /**
+     * The rules with involuntary transport off in a match and never into vacuum.
+     *
+     * @param boarding who may board whom outside a match
+     * @param matchBoarding who may board whom during a match
+     * @param involuntary whether involuntary transport may be used outside a match
+     * @param involuntaryWarningTicks the warning, ticks
+     */
+    public TransporterRules(Boarding boarding, Boarding matchBoarding, boolean involuntary,
+            int involuntaryWarningTicks) {
+        this(boarding, matchBoarding, involuntary, involuntaryWarningTicks, false, false);
+    }
+
+    /**
+     * The rules with a reactor room {@code no_transport}, as by default.
+     *
+     * @param boarding who may board whom outside a match
+     * @param matchBoarding who may board whom during a match
+     * @param involuntary whether involuntary transport may be used outside a match
+     * @param involuntaryWarningTicks the warning, ticks
+     * @param involuntaryMatch whether it may be used during a match
+     * @param involuntaryVacuum whether it may put someone unsuited in vacuum
+     */
+    public TransporterRules(Boarding boarding, Boarding matchBoarding, boolean involuntary,
+            int involuntaryWarningTicks, boolean involuntaryMatch, boolean involuntaryVacuum) {
+        this(boarding, matchBoarding, involuntary, involuntaryWarningTicks, involuntaryMatch, involuntaryVacuum, true);
+    }
+
+    /**
+     * @param matchLive whether a match is LIVE now
+     * @return whether involuntary transport may be used now
+     */
+    public boolean involuntaryNow(boolean matchLive) {
+        return matchLive ? involuntaryMatch : involuntary;
     }
 
     /**
@@ -73,10 +117,10 @@ public record TransporterRules(Boarding boarding, Boarding matchBoarding, boolea
         }
         Boarding boarding = boarding(values, "boarding", DEFAULTS.boarding());
         Boarding match = boarding(values, "boarding.match", DEFAULTS.matchBoarding());
-        String involuntary = values.getOrDefault("involuntary", "false").toLowerCase(Locale.ROOT);
-        if (!involuntary.equals("true") && !involuntary.equals("false")) {
-            throw new IllegalArgumentException("involuntary must be true or false, got '" + involuntary + "'");
-        }
+        boolean involuntary = flag(values, "involuntary");
+        boolean involuntaryMatch = flag(values, "involuntary.match");
+        boolean involuntaryVacuum = flag(values, "involuntary.vacuum");
+        boolean reactorRooms = flag(values, "boarding.no_transport_reactor_rooms", true);
         int warning;
         try {
             warning = Integer.parseInt(values.getOrDefault("involuntary.warning_ticks",
@@ -84,7 +128,20 @@ public record TransporterRules(Boarding boarding, Boarding matchBoarding, boolea
         } catch (NumberFormatException bad) {
             throw new IllegalArgumentException("involuntary.warning_ticks must be a whole number", bad);
         }
-        return new TransporterRules(boarding, match, involuntary.equals("true"), warning);
+        return new TransporterRules(boarding, match, involuntary, warning, involuntaryMatch, involuntaryVacuum,
+                reactorRooms);
+    }
+
+    private static boolean flag(Map<String, String> values, String key) {
+        return flag(values, key, false);
+    }
+
+    private static boolean flag(Map<String, String> values, String key, boolean fallback) {
+        String value = values.getOrDefault(key, String.valueOf(fallback)).toLowerCase(Locale.ROOT);
+        if (!value.equals("true") && !value.equals("false")) {
+            throw new IllegalArgumentException(key + " must be true or false, got '" + value + "'");
+        }
+        return value.equals("true");
     }
 
     private static Boarding boarding(Map<String, String> values, String key, Boarding fallback) {

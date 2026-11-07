@@ -12,6 +12,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transporter.TransportAnchor;
 import dev.voidcraft.model.transporter.TransportCycleEvent;
 import dev.voidcraft.model.transporter.TransportOperationId;
+import dev.voidcraft.model.transporter.TransportOperationKind;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -69,8 +70,15 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
 
     @Override
     public void started(TransportOperationId operation, List<Leg> legs, long tick) {
+        started(operation, legs, tick, TransportOperationKind.VOLUNTARY, TransportCycleEvent.STANDARD_COMMIT);
+    }
+
+    @Override
+    public void started(TransportOperationId operation, List<Leg> legs, long tick, TransportOperationKind kind,
+            int commitTick) {
         List<Leg> kept = List.copyOf(legs.subList(0, Math.min(legs.size(), TransportCycleEvent.MAX_LEGS)));
-        Active entry = new Active(kept, tick);
+        Active entry = new Active(kept, tick, TransportCycleEvent.Look.of(kind),
+                Math.max(1, Math.min(TransportCycleEvent.MAX_COMMIT, commitTick)));
         active.put(operation, entry);
         emit(TransportCycleEvent.Kind.START, operation, entry, tick);
     }
@@ -122,9 +130,19 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         List<WorldPoint> anchors = new ArrayList<>();
         DimensionKey dimension = null;
         for (Leg leg : entry.legs()) {
-            Optional<ShipFrame> to = frame(leg.destinationShip());
-            if (to.isEmpty()) {
-                continue;
+            DimensionKey endDimension;
+            WorldPoint end;
+            if (leg.destination() instanceof TransportAnchor.Ship deck) {
+                Optional<ShipFrame> to = frame(deck.ship());
+                if (to.isEmpty()) {
+                    continue;
+                }
+                endDimension = to.get().dimension();
+                end = to.get().toWorld(deck.feet());
+            } else {
+                TransportAnchor.World open = (TransportAnchor.World) leg.destination();
+                endDimension = open.dimension();
+                end = open.feet();
             }
             DimensionKey legDimension;
             WorldPoint start;
@@ -140,7 +158,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
                 legDimension = world.dimension();
                 start = world.feet();
             }
-            if (!legDimension.equals(to.get().dimension())) {
+            if (!legDimension.equals(endDimension)) {
                 continue;
             }
             if (dimension == null) {
@@ -148,7 +166,6 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
             } else if (!dimension.equals(legDimension)) {
                 continue;
             }
-            WorldPoint end = to.get().toWorld(leg.to());
             legs.add(new TransportCycleEvent.Leg(leg.actor(), start, end));
             anchors.add(start);
             anchors.add(end);
@@ -158,7 +175,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         }
         int sequenceTick = (int) Math.min(Integer.MAX_VALUE, Math.max(0, tick - entry.startTick()));
         sink.send(dimension, List.copyOf(anchors), AUDIENCE_METRES,
-                new TransportCycleEvent(kind, operation.id(), sequenceTick, legs));
+                new TransportCycleEvent(kind, operation.id(), sequenceTick, legs, entry.look(), entry.commitTick()));
     }
 
     private Optional<ShipFrame> frame(ShipKey ship) {
@@ -170,6 +187,6 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         return frame.isAvailable() ? Optional.of(frame.orElseThrow()) : Optional.empty();
     }
 
-    private record Active(List<Leg> legs, long startTick) {
+    private record Active(List<Leg> legs, long startTick, TransportCycleEvent.Look look, int commitTick) {
     }
 }

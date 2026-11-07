@@ -128,6 +128,36 @@ class TransporterPowerIntegrationTest {
                 "a destroyed core is not a load");
     }
 
+    @Test
+    @DisplayName("a projector table asks for its 40 W only while a console is bound to it, and is served when wired")
+    void projectorTable() {
+        BlockCell table = new BlockCell(1, 9, 1);
+        commit(new BlockMutation.SetBlock(SUPPLY, PowerTypes.GENERATOR_BLOCK),
+                new BlockMutation.SetBlock(CONDUIT, PowerTypes.CONDUIT_BLOCK),
+                BlockMutation.SetBlock.oriented(table, TransporterTypes.PROJECTOR_BLOCK, BlockFacing.SOUTH));
+        drainDiscovery();
+        boolean[] bound = {false};
+        transporters.useProjectors((onShip, key) -> bound[0]);
+        tick();
+        List<ComponentRecord> tables = transporters.projectorsOf(ship);
+        assertEquals(1, tables.size(), "discovered from its block");
+        ComponentRecord record = tables.get(0);
+        assertEquals(TransporterTypes.PROJECTOR, record.typeId());
+        assertTrue(allocation.last(ship).orElseThrow().attached().get(record.key()) == null,
+                "no console, no load");
+        assertTrue(!transporters.projectorServed(ship, record.key()));
+
+        bound[0] = true;
+        tick();
+        assertEquals(40, allocation.last(ship).orElseThrow().attached().get(record.key()).demand());
+        assertTrue(transporters.projectorServed(ship, record.key()), "wired and bound: it draws the hologram");
+
+        commit(new BlockMutation.RemoveBlock(CONDUIT));
+        drainDiscovery();
+        tick();
+        assertTrue(!transporters.projectorServed(ship, record.key()), "cut off: the console draws it again");
+    }
+
     private TransporterSystem.InstallationView view() {
         List<TransporterSystem.InstallationView> views = transporters.installationsOf(ship);
         assertEquals(1, views.size());

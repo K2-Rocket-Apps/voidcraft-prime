@@ -1020,6 +1020,24 @@ idle watts; a core with no conduit to a supply, an inoperative or destroyed core
 (T3 adds operations), so heat only falls. The blocks show the same state: a block whose installation is IDLE glows,
 a DEGRADED one shows its red fault glow, and anything else is dark.
 
+Then a `projector` line for each holographic projector table (class, cell, state, and `drawing=true` while a console
+is bound to it and it is served), and an `operations:` line before the operation rows. Those rows name targets, so they
+are read through `PermissionedTransporterInspector`, rate-limited and audited like `inspect lock` under the suite's
+`server-console` principal; a refused read prints `operations: refused=<why>`. Each operation row ends
+`destinationHeld=`, whether a distant destination is held loaded (plan section 7).
+
+```
+/voidcraftdev transporter <ship> lock
+/voidcraftdev transporter <ship> energize
+/voidcraftdev transporter <ship> abort
+```
+
+press LOCK, ENERGIZE and ABORT on the ship's first installation (lowest core key) with the suite's server grant, on
+whatever the console last chose; the transport is decided exactly as it is live, and a refusal is printed by its
+fault. With `-Dvoidcraft.bridgeDiagnostics=true` every transporter command the pipeline decides and every stage change
+of every installation is logged on `voidcraft/transporter` (DEBUG without the flag); a `RATE_LIMITED` refusal is logged
+once per session a second.
+
 ### Refitting an older ship (`transporter <ship> refit`)
 
 ```
@@ -1039,6 +1057,38 @@ chosen pads, the lock, the capacitor, the passengers, the cooldown and the last 
 
 stands one of her shield regions down for a transport window (ADR-0156), as Tactical's
 `shield.open_transport_window` does; it is raised again when the window closes.
+
+```
+/voidcraftdev transporter <ship> scan <ship-key|none>
+/voidcraftdev transporter <ship> pattern <life-sign|none>
+```
+
+start or stop her first installation's transporter scan of another ship, and hold or release a pattern lock on one of
+the life signs it tracks (ADR-0155, [`transporters.md`](transporters.md) "Life signs"), as the console's SCAN and
+PATTERN keys do. The scan is refused (`NO_SCAN`) unless one of her observers holds that ship at DEEP. Under each
+`operation core` line `inspect transporter` then prints the scan (`held`, `tracking`, `jammed`, `shielded`), each
+life sign the scan tracks with its name, cell, age, `LOST` and `SCRAMBLER`, and the pattern lock's hold, quality and
+fault. Names and cells are shown here because the suite is level 4; a console only ever receives them under the
+disclosure rules.
+
+```
+/voidcraftdev transporter <ship> authorize [off]
+/voidcraftdev transporter <ship> involuntary <brig|space>
+/voidcraftdev transporter <ship> release
+```
+
+give or withdraw the Captain's authorization of involuntary transport, start one from her first installation's pattern
+lock, and release her brig receivers' prisoners (ADR-0156 D5, ADR-0152 Amendment 14), as the Captain's and the
+Transporter console's keys do. The server's rules still decide: with `involuntary` off in
+`config/voidcraft-transporter.properties` the transport is refused `INVOLUNTARY_DISABLED`, as it is live.
+
+```
+/voidcraftdev transporter <ship> inhibitor <n> <off|hostile_only|lockdown>
+```
+
+sets her n-th transport inhibitor (1-based, in key order) as the Transporter, Defense and Damage Control consoles' keys
+do; the mode is written at this tick's commit and kept on the component (plan section 5.8, ADR-0152 Amendment 15).
+`inspect transporter` lists each inhibitor: its class, cell, mode, whether it is working and the rooms it protects.
 
 `-Dvoidcraft.transporter.faultPause=<BEFORE_INTENT_ACK|AFTER_INTENT_ACK|BEFORE_RELOCATE|AFTER_RELOCATE_BEFORE_COMMITTED|AFTER_COMMITTED>`
 (with `-Dvoidcraft.devCommands=true`) logs `TRANSPORTER_FAULT_POINT <point>` and sleeps 5 s when an operation reaches

@@ -3,6 +3,8 @@
   "package": "dev.voidcraft.adapter.fabric.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "AbstractContainerMenuBugRecorderAccessor",
+    "ClientPacketListenerBugRecorderMixin",
     "BlockEntityRenderDispatcherHideMixin",
     "FogRendererAccessor",
     "GameRendererFovMixin",
@@ -38,7 +40,9 @@
     "ItemInHandLayerPersonalMixin",
     "MouseHandlerPersonalMixin",
     "GuiPersonalSightMixin",
-    "EntityRenderDispatcherTransportMixin"
+    "EntityRenderDispatcherTransportMixin",
+    "EntityRenderDispatcherDissolveMixin",
+    "ItemInHandRendererDissolveMixin"
   ],
   "injectors": {
     "defaultRequire": 1

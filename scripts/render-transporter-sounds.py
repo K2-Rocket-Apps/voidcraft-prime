@@ -20,6 +20,22 @@ Output: mono, 44.1 kHz Ogg Vorbis under assets/voidcraft/sounds/combat/, named t
   materialize       <= 1.00 s  descending crystalline chimes and a warm settle
   complete          <= 0.50 s  a soft two-tone completion
   abort             <= 0.70 s  a falling pitch with a soft stutter: a de-energize, never an alarm
+  interference      <= 0.60 s  narrow-band static pulses with a slight detune
+  involuntary_warning  1.00 s  a pulsing dissonant tremolo, replayed once a second
+  emergency_recall  <= 0.90 s  an urgent three-pulse beacon ping and a fast pre-charge
+  intruder_alert    <= 1.20 s  a two-tone warning on a perfect fourth, an interval no combat alarm uses
+  inhibitor_blocked <= 0.60 s  a low, gated three-note refusal
+  equipment_failure <= 0.60 s  a spark crackle over a low thunk
+  charge             = 2.000 s  a seamless loop: 80, 120 and 180 Hz oscillators under airy noise; its swell with
+                                the capacitor is the loop's volume and pitch, set by TransporterLoopController
+  core_hum           = 2.000 s  a seamless loop: a very quiet 60/120 Hz hum beating once a second
+  sensor_scan        = 2.000 s  a seamless loop: sparse granular ticks over a band of noise that sweeps once
+
+The three loops are built as render-combat-sounds.py's tractor_loop is: exactly LOOP_SAMPLES long, every component a
+whole number of cycles in it, no fades, so they wrap without a click.
+
+    python3 scripts/render-transporter-sounds.py --only transporter_charge,transporter_core_hum
+        writes only the cues named, leaving every other file as it is
 """
 import importlib.util
 import shutil
@@ -45,6 +61,15 @@ CEILING = {
     "transporter_materialize": 1.00,
     "transporter_complete": 0.50,
     "transporter_abort": 0.70,
+    "transporter_interference": 0.60,
+    "transporter_involuntary_warning": 1.00,
+    "transporter_emergency_recall": 0.90,
+    "transporter_intruder_alert": 1.20,
+    "transporter_inhibitor_blocked": 0.60,
+    "transporter_equipment_failure": 0.60,
+    "transporter_charge": 2.00,
+    "transporter_core_hum": 2.00,
+    "transporter_sensor_scan": 2.00,
 }
 PEAK = {
     "transporter_console_activate": -8.0,
@@ -56,6 +81,12 @@ PEAK = {
     "transporter_materialize": -4.0,
     "transporter_complete": -7.0,
     "transporter_abort": -6.0,
+    "transporter_interference": -10.0,
+    "transporter_involuntary_warning": -5.0,
+    "transporter_emergency_recall": -5.0,
+    "transporter_intruder_alert": -4.0,
+    "transporter_inhibitor_blocked": -8.0,
+    "transporter_equipment_failure": -6.0,
 }
 QUALITY = 1
 
@@ -181,6 +212,131 @@ def abort():
     return combat.finish(x, PEAK["transporter_abort"], 2, 120)
 
 
+def interference():
+    """Narrow-band static pulses with a slight detune (plan section 15.1): a lock fighting jamming or a scrambler."""
+    t = t_of(0.60)
+    rng = np.random.default_rng(10)
+    x = np.zeros_like(t)
+    for index, at in enumerate((0.0, 0.11, 0.19, 0.31, 0.38, 0.47)):
+        centre = 2400 + 160 * ((-1) ** index)
+        burst = combat.bandpass(rng.standard_normal(len(t)), centre * 0.92, centre * 1.08)
+        env = np.where(t >= at, np.exp(-(t - at) / 0.018), 0.0)
+        x += burst * env * rng.uniform(0.5, 1.0)
+    detuned = 0.25 * (tone(t, 1180, 0.35) + tone(t, 1193, 0.35))
+    return combat.finish(x + detuned * np.exp(-t / 0.4), PEAK["transporter_interference"], 1, 60)
+
+
+def involuntary_warning():
+    """A pulsing dissonant tremolo (plan section 15.1): a minor second beating under an 8 Hz pulse, its ends faded so
+    the server's once-a-second replay runs on without a click."""
+    t = t_of(1.00)
+    pulse = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 8 * t))
+    body = tone(t, 440, 10.0) + tone(t, 466.2, 10.0) + 0.5 * tone(t, 880, 10.0) + 0.35 * tone(t, 932.3, 10.0)
+    fade = np.minimum(1.0, np.minimum(t / 0.02, (1.0 - t) / 0.02))
+    return combat.finish(body * (0.35 + 0.65 * pulse) * fade, PEAK["transporter_involuntary_warning"], 2, 20)
+
+
+def emergency_recall():
+    """Three urgent beacon pings at 1760 Hz, 120 ms apart, then a fast pre-charge rising 200 Hz to 900 Hz (plan section
+    15.1): an emergency extraction energizing."""
+    t = t_of(0.90)
+    pings = sum(glass(t, 1760, 0.05, at) for at in (0.0, 0.12, 0.24))
+    charge = chirp(t, 200, 900, 0.5, 0.34) * np.where(t >= 0.34, np.minimum(1.0, (t - 0.34) / 0.3), 0.0)
+    return combat.finish(0.7 * pings + 0.6 * charge, PEAK["transporter_emergency_recall"], 1, 60)
+
+
+def intruder_alert():
+    """A two-tone warning, 740 Hz and 988 Hz (a perfect fourth) alternating four times (plan section 15.1)."""
+    t = t_of(1.20)
+    x = np.zeros_like(t)
+    for index in range(4):
+        at = index * 0.3
+        freq = 740 if index % 2 == 0 else 988
+        gate = np.where((t >= at) & (t < at + 0.26), 1.0, 0.0)
+        x += gate * (np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(2 * np.pi * 2 * freq * t))
+    return combat.finish(combat.lowpass(x, 4000), PEAK["transporter_intruder_alert"], 3, 40)
+
+
+def inhibitor_blocked():
+    """A low gated three-note refusal, 330, 277 and 220 Hz, each note gated at 24 Hz (plan section 15.1)."""
+    t = t_of(0.60)
+    x = np.zeros_like(t)
+    gate = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 24 * t))
+    for index, freq in enumerate((330, 277, 220)):
+        at = index * 0.18
+        x += np.where((t >= at) & (t < at + 0.16), 1.0, 0.0) * (np.sin(2 * np.pi * freq * t)
+                                                                 + 0.4 * np.sin(2 * np.pi * 2 * freq * t))
+    return combat.finish(x * (0.4 + 0.6 * gate), PEAK["transporter_inhibitor_blocked"], 2, 40)
+
+
+def equipment_failure():
+    """A spark crackle over a low thunk (plan section 15.1): a transporter part damaged or failing."""
+    t = t_of(0.60)
+    rng = np.random.default_rng(15)
+    crackle = np.zeros_like(t)
+    for at in (0.0, 0.03, 0.07, 0.12, 0.2, 0.27, 0.36):
+        burst = combat.highpass(rng.standard_normal(len(t)), 2500)
+        crackle += burst * np.where(t >= at, np.exp(-(t - at) / 0.006), 0.0) * rng.uniform(0.4, 1.0)
+    thunk = chirp(t, 110, 55, 0.25, 0.02) * np.exp(-t / 0.12)
+    return combat.finish(0.6 * crackle + thunk, PEAK["transporter_equipment_failure"], 1, 60)
+
+
+def _loop_noise(rng, low, high):
+    """Noise exactly periodic over the loop, band-limited between low and high Hz in the frequency domain."""
+    n = combat.LOOP_SAMPLES
+    freqs = np.fft.rfftfreq(n, 1.0 / SR)
+    f = np.maximum(freqs, 1.0)
+    band = (1.0 / np.sqrt(1.0 + (low / f) ** 4)) / np.sqrt(1.0 + (f / high) ** 4)
+    spectrum = (rng.standard_normal(len(f)) + 1j * rng.standard_normal(len(f))) * band
+    spectrum[0] = 0.0
+    spectrum[-1] = spectrum[-1].real
+    noise = np.fft.irfft(spectrum, n)
+    return noise / np.std(noise)
+
+
+def _loop_level(body, rms_dbfs, ceiling_dbfs=-4.0):
+    body = body * (10.0 ** (rms_dbfs / 20.0) / np.sqrt(np.mean(body ** 2)))
+    peak = np.max(np.abs(body))
+    ceiling = 10.0 ** (ceiling_dbfs / 20.0)
+    return body * (ceiling / peak) if peak > ceiling else body
+
+
+def charge():
+    """80, 120 and 180 Hz oscillators (whole cycles in 2 s) with a 0.5 Hz swell, under airy 2-6 kHz noise."""
+    rng = np.random.default_rng(152)
+    t = np.arange(combat.LOOP_SAMPLES) / SR
+    tau = 2.0 * np.pi * t
+    tones = np.sin(tau * 80.0) + 0.7 * np.sin(tau * 120.0 + 0.6) + 0.5 * np.sin(tau * 180.0 + 1.1) \
+        + 0.3 * np.sin(tau * 81.0 + 2.0)
+    swell = 0.8 + 0.2 * np.sin(tau * 0.5)
+    air = _loop_noise(rng, 2000.0, 6000.0) * (0.7 + 0.3 * np.sin(tau * 3.0))
+    return _loop_level(np.tanh(0.7 * tones) * swell + 0.25 * air, -16.0)
+
+
+def core_hum():
+    """A very quiet 60/120 Hz hum; 60 and 61 Hz beat once a second, two whole beats in the loop."""
+    t = np.arange(combat.LOOP_SAMPLES) / SR
+    tau = 2.0 * np.pi * t
+    hum = np.sin(tau * 60.0) + 0.6 * np.sin(tau * 61.0 + 0.4) + 0.45 * np.sin(tau * 120.0 + 1.2) \
+        + 0.15 * np.sin(tau * 180.0 + 0.7)
+    return _loop_level(hum, -26.0)
+
+
+def sensor_scan():
+    """Sparse granular ticks (seven grains a loop) over a 1.5-5 kHz noise band whose level sweeps once a loop."""
+    rng = np.random.default_rng(1520)
+    n = combat.LOOP_SAMPLES
+    t = np.arange(n) / SR
+    tau = 2.0 * np.pi * t
+    band = _loop_noise(rng, 1500.0, 5000.0) * (0.35 + 0.3 * np.sin(tau * 0.5))
+    ticks = np.zeros(n)
+    for at in (0.05, 0.31, 0.52, 0.88, 1.13, 1.41, 1.74):
+        local = t - at
+        on = local >= 0
+        ticks[on] += np.sin(2 * np.pi * 3200 * local[on]) * np.exp(-local[on] / 0.004)
+    return _loop_level(0.5 * band + ticks, -20.0)
+
+
 CUES = {
     "transporter_console_activate": console_activate,
     "transporter_target_select": target_select,
@@ -191,7 +347,18 @@ CUES = {
     "transporter_materialize": materialize,
     "transporter_complete": complete,
     "transporter_abort": abort,
+    "transporter_interference": interference,
+    "transporter_involuntary_warning": involuntary_warning,
+    "transporter_emergency_recall": emergency_recall,
+    "transporter_intruder_alert": intruder_alert,
+    "transporter_inhibitor_blocked": inhibitor_blocked,
+    "transporter_equipment_failure": equipment_failure,
+    "transporter_charge": charge,
+    "transporter_core_hum": core_hum,
+    "transporter_sensor_scan": sensor_scan,
 }
+
+LOOPS = {"transporter_charge", "transporter_core_hum", "transporter_sensor_scan"}
 
 
 def verify():
@@ -216,12 +383,18 @@ def main():
         return
     if shutil.which("ffmpeg") is None:
         raise SystemExit("ffmpeg (with libvorbis) is required on PATH")
+    only = None
+    if "--only" in sys.argv[1:]:
+        only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
     for name in CUES:
         combat.VORBIS_QUALITY[name] = QUALITY
-        combat.PEAK_DBFS[name] = PEAK[name]
+        if name in PEAK:
+            combat.PEAK_DBFS[name] = PEAK[name]
     total = 0
     with tempfile.TemporaryDirectory() as workdir:
         for name, render in CUES.items():
+            if only is not None and name not in only:
+                continue
             size = combat.encode(name, render(), workdir)
             total += size
             print("%-32s %6d bytes" % (name + ".ogg", size))

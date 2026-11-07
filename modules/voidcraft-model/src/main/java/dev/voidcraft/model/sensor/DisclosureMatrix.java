@@ -246,6 +246,11 @@ public final class DisclosureMatrix {
                 0, 0, 0);
         put(rows, KnowledgeField.LIFE_SIGN_REGIONS, absent(), absent(), banded(), sensors(), 6,
                 0, BANDED_BUCKETS, 0);
+        // ADR-0155 D2, level 3: tracks, from a deep scan only, for the TRANSPORTER role, on a 2-block grid. They are
+        // built for the console's view alone (PersonnelSensing), never carried as a contact field, so the row is a
+        // gate of one entry; the console view's own cap holds the tracks (TransporterConsoleView.MAX_TRACKS, 16).
+        put(rows, KnowledgeField.PERSONNEL_TRACKS, absent(), absent(), exact(), transporter(), 1,
+                0, 0, 2);
         return new DisclosureMatrix(rows);
     }
 
@@ -299,6 +304,10 @@ public final class DisclosureMatrix {
 
     private static Optional<CommandDomain> sensors() {
         return Optional.of(CommandDomain.SENSORS);
+    }
+
+    private static Optional<CommandDomain> transporter() {
+        return Optional.of(CommandDomain.TRANSPORTER);
     }
 
     private static Optional<CommandDomain> weapons() {

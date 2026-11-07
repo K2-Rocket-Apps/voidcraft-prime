@@ -46,15 +46,117 @@ public final class HarnessTransporters {
     }
 
     /**
-     * The crew recall command over a rig's own operations (ADR-0152 Amendment 8): nobody is paired in a rig.
+     * The window request, answer, policy and Engineering transporter commands over a rig's own operations (plan
+     * section 12.3, D-07, 13.5): every ship of a rig is friendly, and no match is LIVE.
+     *
+     * @param operations the rig's transport operations
+     * @param shields its shields
+     * @param raiseGate the stealth hold on a raise
+     * @param directory its live ships
+     * @return the handlers
+     */
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> windowRequestHandlers(
+            TransportOperations operations, dev.voidcraft.domain.shield.ShieldPowerSystem shields,
+            dev.voidcraft.domain.shield.ShieldRaiseGate raiseGate, dev.voidcraft.domain.ship.ShipDirectory directory) {
+        dev.voidcraft.domain.transporter.TransportWindows windows = new dev.voidcraft.domain.transporter
+                .TransportWindows(shields, raiseGate, directory, new dev.voidcraft.domain.transporter
+                        .TransportWindowLedger());
+        return dev.voidcraft.domain.station.TransportWindowRequestHandler.all(
+                new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
+                        dev.voidcraft.domain.transporter.TransportWindowRequests.WindowOpener.of(windows), directory,
+                        dev.voidcraft.domain.transporter.TransportAffiliation.EVERYONE, () -> false), operations);
+    }
+
+    /**
+     * The scan and pattern-lock commands over a rig's own operations (ADR-0155): a rig holds no deep contact and
+     * nobody aboard, so every scan is refused as it would be live without one.
+     *
+     * @param operations the rig's transport operations
+     * @param directory its live ships
+     * @param state their frames
+     * @param blocks their blocks
+     * @return the handlers
+     */
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> sensingHandlers(
+            TransportOperations operations, dev.voidcraft.domain.ship.ShipDirectory directory,
+            dev.voidcraft.domain.ship.ShipStatePort state, dev.voidcraft.domain.ship.ShipBlockPort blocks) {
+        dev.voidcraft.domain.transporter.TransportSiteCatalog sites =
+                new dev.voidcraft.domain.transporter.TransportSiteCatalog(ship -> Optional.empty(), blocks, directory,
+                        ship -> List.of());
+        dev.voidcraft.domain.transporter.PersonnelSensing sensing =
+                new dev.voidcraft.domain.transporter.PersonnelSensing(operations.installations(), directory, state,
+                        Optional.empty(), new dev.voidcraft.domain.transporter.InteriorDisclosure(
+                                (player, ship) -> false, (a, b) -> true), ship -> Optional.empty(), sites,
+                        new dev.voidcraft.domain.transporter.PersonnelSensing.Ports() {
+                            @Override
+                            public dev.voidcraft.model.sensor.ScanTier deepest(
+                                    dev.voidcraft.model.ship.ShipKey observer,
+                                    dev.voidcraft.model.ship.ShipKey target) {
+                                return dev.voidcraft.model.sensor.ScanTier.NONE;
+                            }
+
+                            @Override
+                            public dev.voidcraft.model.ewar.InterferenceBand jamming(
+                                    dev.voidcraft.model.ship.ShipKey observer) {
+                                return dev.voidcraft.model.ewar.InterferenceBand.NONE;
+                            }
+
+                            @Override
+                            public List<dev.voidcraft.domain.transporter.PersonnelSensing.Person> aboard(
+                                    dev.voidcraft.model.ship.ShipKey ship) {
+                                return List.of();
+                            }
+
+                            @Override
+                            public boolean polarizedAt(dev.voidcraft.model.ship.ShipKey ship, BlockCell cell) {
+                                return false;
+                            }
+
+                            @Override
+                            public boolean scrambled(UUID person) {
+                                return false;
+                            }
+
+                            @Override
+                            public boolean identifiable(dev.voidcraft.model.ship.ShipKey observer, UUID person) {
+                                return false;
+                            }
+
+                            @Override
+                            public Optional<String> nameOf(UUID person) {
+                                return Optional.empty();
+                            }
+                        });
+        return dev.voidcraft.domain.station.PersonnelSensingHandler.all(sensing);
+    }
+
+    /**
+     * Involuntary transport's three commands over a rig's own operations (ADR-0156 D5): the rig's rules leave it off,
+     * so the transport is refused as it would be live by default; the Captain's authorization and RELEASE apply.
+     *
+     * @param operations the rig's transport operations
+     * @param blocks its ships' blocks
+     * @return the handlers
+     */
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> involuntaryHandlers(
+            TransportOperations operations, dev.voidcraft.domain.ship.ShipBlockPort blocks) {
+        return dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(operations,
+                new dev.voidcraft.domain.transporter.CaptainAuthorizations(),
+                new dev.voidcraft.domain.transporter.BrigFields(operations.installations(), blocks));
+    }
+
+    /**
+     * The crew recall and revoke commands over a rig's own operations (ADR-0152 Amendment 8): nobody is paired in a
+     * rig.
      *
      * @param operations the rig's transport operations
      * @param directory its live ships
      * @return the handler
      */
-    public static dev.voidcraft.domain.station.TransportRecallHandler recallHandler(TransportOperations operations,
+    public static List<dev.voidcraft.domain.station.StationCommandHandler> recallHandlers(
+            TransportOperations operations,
             dev.voidcraft.domain.ship.ShipDirectory directory) {
-        return new dev.voidcraft.domain.station.TransportRecallHandler(
+        return dev.voidcraft.domain.station.TransportRecallHandler.all(
                 new dev.voidcraft.domain.transporter.TransportRecallService(
                         new dev.voidcraft.domain.transporter.CommunicatorRegistry(),
                         new dev.voidcraft.domain.transporter.CommunicatorSeal(

@@ -52,4 +52,30 @@ class TransporterProjectionViewTest {
         report[1] = 9;
         assertThrows(IllegalArgumentException.class, () -> TransporterCameraReport.decode(report));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a projector table travels with the view, outsiders included, within the cap")
+    void table() {
+        TransporterProjectionView view = new TransporterProjectionView(7, 1, 2, 3, 9, true,
+                TransporterCameraReport.DEFAULT, Optional.of(TransportStage.LOCKED),
+                Optional.of(new TransporterProjectionView.Table(-4, 15, -23, true)));
+        byte[] bytes = view.encode();
+        assertTrue(bytes.length <= TransporterProjectionView.MAX_BYTES, "size " + bytes.length);
+        assertEquals(view, TransporterProjectionView.decode(bytes));
+        assertEquals(view.table(), view.outsider(11).table(), "the table stands in the room for everyone");
+        assertEquals(Optional.empty(), TransporterProjectionView.decode(new TransporterProjectionView(7, 1, 2, 3, 9,
+                false, TransporterCameraReport.DEFAULT, Optional.empty()).encode()).table());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a fault crosses the wire; an outsider is never shown it")
+    void fault() {
+        TransporterProjectionView view = new TransporterProjectionView(7, 1, 2, 3, 9, true,
+                TransporterCameraReport.DEFAULT, Optional.empty(),
+                Optional.of(new TransporterProjectionView.Table(-4, 15, -23, true)), true);
+        byte[] bytes = view.encode();
+        assertTrue(bytes.length <= TransporterProjectionView.MAX_BYTES, "size " + bytes.length);
+        assertTrue(TransporterProjectionView.decode(bytes).fault());
+        org.junit.jupiter.api.Assertions.assertFalse(view.outsider(11).fault());
+    }
 }

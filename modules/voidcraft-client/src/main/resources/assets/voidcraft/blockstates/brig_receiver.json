@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "condition=active": {
+      "model": "voidcraft:block/brig_receiver_active"
+    },
+    "condition=damaged": {
+      "model": "voidcraft:block/brig_receiver_damaged"
+    },
+    "condition=offline": {
+      "model": "voidcraft:block/brig_receiver"
+    }
+  }
+}
