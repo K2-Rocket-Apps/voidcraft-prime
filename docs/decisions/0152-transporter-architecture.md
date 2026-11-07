@@ -870,3 +870,50 @@ implemented as approved; the interpretations made within them are named.
   - `ShipSystemsCoordinatorTest.aTransporterSeatReceives`;
   - `InhibitorFieldsTest.modes`' `activeIn` cases;
   - `InhibitorRippleTest`.
+
+## Amendment 19 (2026-11-07, phase T7's contact geometry and T10's life signs on it, [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577), [#580](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/580))
+
+ADR-0154 D3 and decisions D-03 and D-04 were approved with the plan. This builds them.
+
+- **The shell.** `AppearanceMaterial` reads a block's coarse class from its id: hull, armour, glass, light, engine,
+  weapon, sensor or other. A DEEP shell may name a block by its id only for the first five, ADR-0154's allow-list; a
+  weapon's or a sensor's id would say more than its shape does.
+- **The grid.** `AppearanceShellGrid` folds a hull's sections into one material a cell, keeping the most prominent:
+  - DEEP is one block a cell, up to 256 cells a side;
+  - BETTER is up to 64 cells a side, as classes;
+  - both stay within four million cells.
+
+  It keeps only the cells a flood from outside reaches, so no interior is ever in a shell.
+- **Building and sending.** `AppearanceShellService` builds a hull's shells on demand, as the silhouette service
+  does: 16 sections a tick across every hull, at most 8 hulls, forgotten after 30 s. `HullAppearanceShell` is the
+  wire form: an origin, a palette and run-length cells, in 16 KiB chunks, at most 64. The new
+  `voidcraft:hull_appearance` carries it to a seated Transporter operator only, once per ship, revision and tier. The
+  pacing is one chunk a tick to a player and eight a tick across the server.
+- **Who sees what.** The ship is the hostile one the installation has chosen, or the one it scans; a friendly ship is
+  drawn from client blocks as before. The tier is what the operator's ship knows her at
+  (`FabricPersonnelSensing.deepest`), and nothing is sent below BETTER.
+- **Attitude (D-04).** `transporter_view` VERSION 7 carries her attitude only at DEEP while the installation's lock
+  on her holds (LOCKED or any later stage still under way) or a fire-control seat of the ship holds a LOCKED target
+  lock on her. `ContactAppearance` is the pure rule. The attitude rides the view, not the shell, because it changes
+  every tick.
+- **Drawing.** The client assembles a shell only once every chunk has arrived, keeps four, and forgets them on a
+  disconnect or a level change. The focused view draws it in the hologram's place through `PhysicalHologram`'s own
+  faces, textures and light: one cell as one block, the named block at DEEP, and a class stand-in otherwise (light
+  grey concrete for hull, sea lantern for light, and so on). The camera and her heading turn it. The scan's life-sign
+  tracks are drawn on it where they were measured: a dot, dimmer with age, a cross once lost, and a ring for a held
+  pattern lock. Only tracks the server sent, in rooms it disclosed, are drawn. No client block of a hostile hull is
+  ever drawn.
+- **Interpretations recorded.**
+  - The in-world projection over the console still shows the console's own ship for a hostile target. Only the
+    operator's focused view draws the shell, so a bystander in the room is shown nothing of her.
+  - A coarse cell's stand-in block is a presentation choice, not a disclosed fact.
+  - "Orientation" is drawn as her heading about the vertical. Her full attitude is carried on the wire.
+- **Not yet, and not claimed:** plan 6.4's primary Physical technique (PR-D4), and every real-client capture. That
+  includes the plan's interior-pixel check, which must confirm on a real client that no contact interior is drawn.
+- **Proof in process:**
+  - `AppearanceShellGridTest`: the exterior only, ids and classes, the budget;
+  - `HullAppearanceShellTest`: a Bastion-sized shell chunked and joined, and the disclosure rules of the form;
+  - `AppearanceShellServiceTest`: a real fake-world hull, on demand, within budget, forgotten;
+  - `ContactAppearanceTest`: shells by tier, and the attitude's locks;
+  - `HullAppearanceClientTest`: assembled only once whole, and replaced by a newer revision;
+  - `TransporterConsoleViewTest`: the attitude.
