@@ -10,6 +10,12 @@ verification/transporter-tour/capture.sh [out-dir]      # needs JDK 17, Xvfb and
 TRANSPORTER_TOUR_TIMEOUT=2400 TRANSPORTER_TOUR_DISPLAY=:89
 ```
 
+`TRANSPORTER_TOUR_REAL_DISPLAY=1` uses this machine's own `$DISPLAY` (a real GPU) instead of starting Xvfb, and
+`TRANSPORTER_TOUR_MODS=<dir>` puts that directory's mod jars (Sodium, Iris) in `run/mods` for the run and takes them
+out again. Each run prints frame-time percentiles (`info` lines) for three windows: before the console, with the console
+open, and from the second ENERGIZE to arrival. They are recorded, not judged: under Xvfb they measure software
+rendering.
+
 It copies `TransporterTour.java.txt` into the client source tree for one run, and takes it out again on exit, as the
 other tours do. Run nothing else under Gradle meanwhile: it shares the build outputs.
 

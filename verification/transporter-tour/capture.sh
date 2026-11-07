@@ -12,6 +12,8 @@
 # Usage: verification/transporter-tour/capture.sh [out-dir]   (needs JDK 17, Xvfb, ffmpeg)
 #   TRANSPORTER_TOUR_TIMEOUT  seconds before the run is abandoned (default 2400)
 #   TRANSPORTER_TOUR_DISPLAY  the Xvfb display (default :89)
+#   TRANSPORTER_TOUR_REAL_DISPLAY=1  use this machine's own $DISPLAY (a real GPU) instead of starting Xvfb
+#   TRANSPORTER_TOUR_MODS     a directory of extra mod jars (Sodium, Iris) to put in run/mods for this run
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,6 +21,9 @@ out="${1:-${root}/build/reports/transporter-tour}"
 log="${out}/client.log"
 timeout_seconds="${TRANSPORTER_TOUR_TIMEOUT:-2400}"
 display_number="${TRANSPORTER_TOUR_DISPLAY:-:89}"
+real_display="${TRANSPORTER_TOUR_REAL_DISPLAY:-0}"
+extra_mods="${TRANSPORTER_TOUR_MODS:-}"
+added_mods=()
 here="${root}/verification/transporter-tour"
 harness="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/transporter/TransporterTour.java"
 bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
@@ -50,6 +55,7 @@ restore() {
     rm -f "${harness}"
     cp "${bootstrap_backup}" "${bootstrap}"
     rm -f "${bootstrap_backup}"
+    for jar in "${added_mods[@]}"; do rm -f "run/mods/${jar}"; done
 }
 trap restore EXIT
 
@@ -66,7 +72,17 @@ open(path, "w").write(source)
 PY
 
 rm -rf run/saves/transporter-tour run/screenshots
-mkdir -p run
+mkdir -p run/mods
+if [ -n "${extra_mods}" ]; then
+    for jar in "${extra_mods}"/*.jar; do
+        [ -e "${jar}" ] || continue
+        name="$(basename "${jar}")"
+        [ -e "run/mods/${name}" ] && continue
+        cp "${jar}" "run/mods/${name}"
+        added_mods+=("${name}")
+        echo "==> added ${name} for this run"
+    done
+fi
 cat > run/options.txt <<'OPTIONS'
 onboardAccessibility:false
 pauseOnLostFocus:false
@@ -76,10 +92,15 @@ narrator:0
 tutorialStep:none
 OPTIONS
 
-Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out}/xvfb.log" 2>&1 &
-xvfb_pid=$!
-sleep 2
-export DISPLAY="${display_number}"
+if [ "${real_display}" = "1" ]; then
+    [ -n "${DISPLAY:-}" ] || { echo "FAIL: TRANSPORTER_TOUR_REAL_DISPLAY=1 needs DISPLAY set" >&2; exit 1; }
+    echo "==> using this machine's display ${DISPLAY} (no Xvfb)"
+else
+    Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out}/xvfb.log" 2>&1 &
+    xvfb_pid=$!
+    sleep 2
+    export DISPLAY="${display_number}"
+fi
 
 echo "==> launching the development client with the transporter tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
@@ -192,6 +213,9 @@ check("every frame was taken and copied", len(shots) > 0 and len(present) == len
 video = os.path.join(out, "transporter-tour.mp4")
 check("the run was filmed", os.path.exists(video) and os.path.getsize(video) > 100_000,
       str(os.path.getsize(video)) + " bytes" if os.path.exists(video) else "no video")
+for line in re.findall(r"^TRANSPORTERTOUR frames (.*)$", tour, re.M):
+    # Recorded, not judged: under Xvfb this is software rendering, and no frame-time claim is made from it.
+    print("info " + line)
 print(f"{sum(results)}/{len(results)} checks passed")
 sys.exit(0 if all(results) else 1)
 PY

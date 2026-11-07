@@ -74,6 +74,9 @@ public final class TransporterTour {
     private static int shots;
     private static long endeavourId;
     private static long strakeId = -1;
+    /** Frame times since the last window was logged, milliseconds, from the world render's end. */
+    private static final List<Double> frames = new ArrayList<>();
+    private static long lastFrame;
     private static Optional<double[]> sourcePad = Optional.empty();
     private static int originX;
     private static int originY;
@@ -93,6 +96,13 @@ public final class TransporterTour {
     public static void register() {
         LOGGER.info("{} harness installed", TAG);
         ClientTickEvents.END_CLIENT_TICK.register(TransporterTour::tick);
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(context -> {
+            long now = System.nanoTime();
+            if (lastFrame != 0L && frames.size() < 100_000) {
+                frames.add((now - lastFrame) / 1.0e6);
+            }
+            lastFrame = now;
+        });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (listening && !overlay) {
                 for (String line : message.getString().split("\n")) {
@@ -296,7 +306,10 @@ public final class TransporterTour {
         add("01-strake-off-the-bow", 40, () -> stand(client, new double[] {0.5, 8.0, 22.0},
                 new double[] {0.5, 4.0, 120.0}));
         add("01-strake-off-the-bow", 2, () -> grab(client, "01-strake-off-the-bow"));
-        add("10-console", 40, () -> stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5}));
+        add("10-console", 40, () -> {
+            frameWindow("before-console");
+            stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
+        });
         add("10-console", 30, () -> use(client, CONSOLE, Direction.SOUTH));
         add("10-console", 2, () -> {
             LOGGER.info("{} console opened {}", TAG, client.screen == null ? "NOTHING"
@@ -362,6 +375,7 @@ public final class TransporterTour {
             grab(client, "13-locked");
         });
         add("14-energize-self", 4, () -> {
+            frameWindow("console-open");
             sourcePad = sourcePadFeet();
             press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
         });
@@ -436,8 +450,11 @@ public final class TransporterTour {
             add("19-beam-" + frame, 10, () -> grab(client, "19-beam-" + frame));
         }
         waitUntil("aboard the Strake", 1_200, () -> onStrake(client));
-        add("20-arrived", 40, () -> LOGGER.info("{} player aboard {} at {}", TAG,
-                aboard(client).map(String::valueOf).orElse("none"), client.player.position()));
+        add("20-arrived", 40, () -> {
+            frameWindow("energize-to-arrival");
+            LOGGER.info("{} player aboard {} at {}", TAG, aboard(client).map(String::valueOf).orElse("none"),
+                    client.player.position());
+        });
         add("20-arrived", 2, () -> grab(client, "20-arrived"));
         add("21-console-after", 40, () -> {
             if (!onStrake(client)) {
@@ -483,6 +500,24 @@ public final class TransporterTour {
 
     private static Optional<TransportStage> stage() {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    /** Logs the frame times since the last window as percentiles, then starts the next window. */
+    private static void frameWindow(String label) {
+        List<Double> sorted = new ArrayList<>(frames);
+        frames.clear();
+        if (sorted.isEmpty()) {
+            LOGGER.info("{} frames {} n=0", TAG, label);
+            return;
+        }
+        sorted.sort(Double::compare);
+        java.util.function.DoubleUnaryOperator at = share -> sorted.get(
+                Math.min(sorted.size() - 1, (int) Math.floor(share * (sorted.size() - 1))));
+        LOGGER.info("{} frames {} n={} p50={} p95={} p99={} max={} ms", TAG, label, sorted.size(),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.50)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.95)),
+                String.format(Locale.ROOT, "%.1f", at.applyAsDouble(0.99)),
+                String.format(Locale.ROOT, "%.1f", sorted.get(sorted.size() - 1)));
     }
 
     /** The console hologram's camera zoom this frame, read where the screen keeps it. */
