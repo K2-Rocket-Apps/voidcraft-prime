@@ -168,7 +168,8 @@ def shot(name):
 def drawn(name):
     audit = re.search(r"^HOLOTOUR audit " + re.escape(name) + r" lines=\d+ overlaps=(\d+) cut=\d+ waiting=(\w+)$",
                       tour, re.M)
-    return audit is not None and audit.group(2) == "false", audit.group(0) if audit else "no audit line"
+    lines = int(re.search(r"lines=(\d+)", audit.group(0)).group(1)) if audit else 0
+    return audit is not None and lines > 0 and audit.group(2) == "false", audit.group(0) if audit else "no audit line"
 
 for name in ("physical-bow-port", "physical-stern-starboard", "physical-top", "physical-below",
              "technical-six-regions", "technical-forward-collapsed", "technical-bastion-path", "physical-bastion"):
@@ -188,8 +189,9 @@ wrong = [f"frame {n} shows deck {labels.get(n, '?')}" for n in cut if labels.get
 check("Cutaway showed each of the Bastion's decks, each frame its own deck", count >= 2
       and len(cut) == min(count, 8) and not wrong, f"decks={count} frames={len(cut)} " + "; ".join(wrong))
 audits = re.findall(r"^HOLOTOUR audit (\S+) lines=(\d+) overlaps=(\d+) cut=(\d+) waiting=(\w+)$", tour, re.M)
-check("no line of the console's text was drawn over another", bool(audits) and all(a[2] == "0" for a in audits),
-      f"{len(audits)} frames audited")
+check("no line of the console's text was drawn over another, in frames whose text was read",
+      bool(audits) and all(a[2] == "0" and a[1] != "0" for a in audits),
+      f"{len(audits)} frames audited, {sum(1 for a in audits if a[1] == '0')} read empty")
 shots = re.findall(r"^HOLOTOUR shot (\S+)", tour, re.M)
 present = [s for s in shots if os.path.exists(os.path.join(out, s + ".png"))
            and os.path.getsize(os.path.join(out, s + ".png")) > 0]

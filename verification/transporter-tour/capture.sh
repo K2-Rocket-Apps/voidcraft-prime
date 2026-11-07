@@ -208,8 +208,10 @@ check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the S
       where[0] if where else "no arrival line")
 audits = re.findall(r"^TRANSPORTERTOUR audit (\S+) lines=(\d+) overlaps=(\d+) cut=(\d+)$", tour, re.M)
 overlapping = [a for a in audits if a[2] != "0"]
-check("no line of the console's text was drawn over another", bool(audits) and not overlapping,
-      f"{len(audits)} frames audited" if not overlapping else
+empty = [a for a in audits if a[1] == "0"]
+check("no line of the console's text was drawn over another, in frames whose text was read",
+      bool(audits) and not overlapping and not empty,
+      f"{len(audits)} frames audited, {len(empty)} read empty" if not overlapping else
       "; ".join(re.findall(r"^TRANSPORTERTOUR audit \S+ overlap (.*)$", tour, re.M)[:4]))
 tab_labels = {"SHIPS", "PADS", "CREW SIGNALS", "LIFE SIGNS", "INHIBITORS", "STATIONS", "BEACONS"}
 cut_tabs = [c for c in re.findall(r"^TRANSPORTERTOUR audit \S+ cut (.*)$", tour, re.M) if c in tab_labels]
