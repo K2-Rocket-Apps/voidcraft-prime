@@ -827,3 +827,46 @@ implemented as approved; the interpretations made within them are named.
   - `RenderTypeTexturesTest` and `TransporterProjectionViewTest`'s fault;
   - `CopiedBlockStateTest`, which now classifies the transporter states;
   - `ClientAssetCompletenessTest`, which covers the four new cues.
+
+## Amendment 18 (2026-11-07, phases T7, T8 and T11's visuals, [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577), [#578](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/578), [#581](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/581))
+
+- **Shield-path line** (plan section 6.5). `ShieldPathEvaluator.verdict` names the source's exit face and the
+  destination's entry face a chosen beam crosses. It judges each open or blocked by the same rule `blocked` applies
+  (raised, or windowed for a hostile pair). `TransportOperations.pathOf` gives it at this tick's frames and windows,
+  and `transporter_view` VERSION 6 carries it (`ShieldPath`, with `onTarget` when the hologram draws the friendly
+  destination). In Technical and Cutaway modes the console draws the line from the source pad to its exit face, or
+  from the destination's entry face to the chosen marker. An open face is green and whole; a blocked one is red,
+  dashed and pulsing (steady under reduced motion), and the face's mark is a ring or a cross, so the meaning never
+  rests on colour alone. The client never works the path out from its own shield data. What it tells of a hostile
+  destination's entry face is what energizing would tell the operator anyway.
+- **Scan sweep and scale bar.** While a lock is LOCKING, or a scan has not yet settled into tracking, a plane sweeps
+  back and forth along the drawn ship's longest axis at 0.5 Hz. It stands mid-ship under reduced motion and is gone
+  once the lock is stable. A scale bar takes the longest of 1, 2, 5 ... 500 m that fits 80 px.
+  `TransporterHoloOverlays` is the pure placement.
+- **Damage and system markers.** The hologram's Technical mode already draws the Captain's systems feed (hull
+  damage, components, reactors and breaches; ADR-0061) where it has one. A seat of the TRANSPORTER domain is now sent
+  its own ship's feed, as a COMMAND seat is: `BridgeReadoutCoordinator.Observer.transporterPermitted`, read by
+  `ShipSystemsCoordinator`. It is crew information about the operator's own ship, the same entitlement plan section
+  6.6 gives own-ship geometry. `ShipSystemsCoordinatorTest.aTransporterSeatReceives` proves that only that grant
+  widens it.
+- **The inhibitor's wall ripple** (plan section 5.8). `InhibitorFields.activeIn(ship, room)` gives the strongest
+  working inhibitor's mode over a room. `InhibitorFieldNotices` checks every 10 ticks where each player stands
+  (`ShipOccupancy`) and tells them, on the new `voidcraft:inhibitor_field` and only on a change, the field's mode or
+  none. It names no room and no inhibitor. `InhibitorRippleClient` then finds that room's walls from the client's own
+  blocks of the ship the player stands aboard: it walks the reachable air (at most 2,000 cells and 600 faces, once a
+  second) and draws `InhibitorRipple`'s hexagonal lattice on them in the ship's frame, with a ring moving outward
+  from the player. HOSTILE ONLY is blue and LOCKDOWN red, the colour-safe palette swaps those hues, and there is no
+  ring under reduced motion. The walk can reach past an open door: the ripple is what the player can see, not the
+  room's exact boundary.
+- **Not yet, and not claimed** (they follow as PR-D3 and PR-D4):
+  - the contact appearance shell on `voidcraft:hull_appearance`, its orientation at DEEP and the life-sign markers
+    on it;
+  - plan 6.4's primary Physical technique;
+  - every real-client capture.
+- **Proof in process:**
+  - `TransporterShipToShipIntegrationTest.shieldPathVerdict`: clear, raised, windowed, and windowed for a foe;
+  - `TransporterConsoleViewTest.shieldPath`;
+  - `TransporterHoloOverlaysTest`;
+  - `ShipSystemsCoordinatorTest.aTransporterSeatReceives`;
+  - `InhibitorFieldsTest.modes`' `activeIn` cases;
+  - `InhibitorRippleTest`.

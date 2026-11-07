@@ -825,7 +825,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The passenger's shader dissolve, the beam's looks, ribbons and particles, the client's Transporter settings page,
   the parts' animations (`motion`/`charge` block states) and the charge, hum and scan loops are Amendment 17;
   `python3 scripts/render-transporter-noise.py` and `render-transporter-particles.py` make the dissolve noise and the
-  mote and spark sprites (`checkTransporterEffects` checks both).
+  mote and spark sprites (`checkTransporterEffects` checks both). The hologram's shield-path line, scan sweep, scale
+  bar and systems markers for Transporter seats, and the inhibitor's wall ripple (`voidcraft:inhibitor_field`), are
+  Amendment 18.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or
