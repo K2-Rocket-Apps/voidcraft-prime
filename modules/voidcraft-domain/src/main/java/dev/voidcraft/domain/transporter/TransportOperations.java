@@ -267,6 +267,8 @@ public final class TransportOperations {
     private final Map<ShipKey, Map<ComponentKey, Control>> ships = new HashMap<>();
     private TransportBoarding boarding = TransportBoarding.NONE;
     private TransportLoadHold loadHold = TransportLoadHold.NONE;
+    /** Plan section 4.5's request limits: a player's requests, an installation's operations, communicators. */
+    private final TransportRequestLimits requestLimits = new TransportRequestLimits();
     /** Which landing floors are in a room open to vacuum, and who wears a sealed suit (plan sections 7.2 and 7.4). */
     private java.util.function.BiPredicate<ShipKey, BlockCell> vacuumAt = (ship, floor) -> false;
     private java.util.function.Predicate<UUID> sealedSuit = actor -> false;
@@ -388,6 +390,11 @@ public final class TransportOperations {
         }
         return padOn(destinationShip, landing.pad()).map(record -> record.placement().cell())
                 .orElse(landing.floor());
+    }
+
+    /** @return the transporter's request limits, shared by its handlers and the communicator */
+    public TransportRequestLimits requestLimits() {
+        return requestLimits;
     }
 
     /**
@@ -1698,6 +1705,10 @@ public final class TransportOperations {
     private Optional<TransportFaultCode> startSequence(ShipHandle ship,
             TransporterInstallations.Installation installation, Control control, List<Leg> legs,
             TransportOperationKind kind, long tick) {
+        if (!requestLimits.admitOperation(ship.ship(), installation.core().key(), tick)) {
+            // Plan section 4.5: one new operation an installation every 10 ticks; nothing is journalled.
+            return Optional.of(TransportFaultCode.RATE_LIMITED);
+        }
         control.operation = new TransportOperationId(UUID.randomUUID(), ports.journal().serverEpoch());
         control.legs.clear();
         List<TransportJournalEntry.PlannedMove> planned = new ArrayList<>();

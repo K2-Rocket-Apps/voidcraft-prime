@@ -28,6 +28,13 @@ public final class TransporterDiagnostics {
     }
 
     private final Map<Installation, TransportStage> stages = new HashMap<>();
+    /** When each session's last RATE_LIMITED was logged: one line a window (plan section 4.5). */
+    private final Map<Long, Long> limitedAt = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
+            return size() > 256;
+        }
+    };
 
     /**
      * @param acknowledgement a command the pipeline decided
@@ -51,6 +58,15 @@ public final class TransporterDiagnostics {
             return;
         }
         for (CommandAcknowledgement acknowledgement : acknowledgements) {
+            if (transporterCommand(acknowledgement) && acknowledgement.reason()
+                    .filter(code -> code == dev.voidcraft.model.station.StationFaultCode.RATE_LIMITED).isPresent()) {
+                Long last = limitedAt.get(acknowledgement.session().session());
+                if (last != null && acknowledgement.tick() - last
+                        < dev.voidcraft.domain.transporter.TransportRequestLimits.REQUEST_WINDOW_TICKS) {
+                    continue;
+                }
+                limitedAt.put(acknowledgement.session().session(), acknowledgement.tick());
+            }
             if (transporterCommand(acknowledgement)) {
                 log("transporter command {} (sequence {}) from session {}: {}{}", acknowledgement.kind().id(),
                         acknowledgement.sequence(), acknowledgement.session().session(), acknowledgement.status(),

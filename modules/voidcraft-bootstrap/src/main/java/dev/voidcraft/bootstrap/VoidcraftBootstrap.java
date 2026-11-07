@@ -1511,6 +1511,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return occupancy == null ? Optional.empty() : occupancy.aboard(player);
                         }, () -> ships.tick().tick());
         // Plan section 9.4: the communicator overlay's status line, computed as the CREW SIGNALS tab's row is.
+        communicatorSource.useLimits(operations.requestLimits());
         communicatorSource.useStatus((communicator, charges) -> consoleSource.communicatorStatus(communicator, charges,
                 ships.tick().tick()));
         dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.install(communicatorSource);
@@ -1983,15 +1984,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: raising shields during camouflage or a cloak starts a controlled decloak instead.
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
-        dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations).forEach(stationBus::register);
-        dev.voidcraft.domain.station.PersonnelSensingHandler.all(personnelSensing).forEach(stationBus::register);
-        dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(transportOperations, captainAuthorizations,
-                brigFields).forEach(stationBus::register);
-        dev.voidcraft.domain.station.InhibitorModeHandler.all(transporterSystem.inhibitors())
-                .forEach(stationBus::register);
-        dev.voidcraft.domain.station.TransportRecallHandler.all(transportRecalls).forEach(stationBus::register);
-        stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
-        dev.voidcraft.domain.station.TransportWindowRequestHandler.all(transportWindowRequests, transportOperations)
+        // Plan section 4.5: at most 10 transporter requests a second a player, over every transporter command.
+        dev.voidcraft.domain.transporter.TransportRequestLimits requestLimits = transportOperations.requestLimits();
+        java.util.List<dev.voidcraft.domain.station.StationCommandHandler> transporterHandlers =
+                new java.util.ArrayList<>();
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.PersonnelSensingHandler.all(personnelSensing));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(transportOperations,
+                captainAuthorizations, brigFields));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.InhibitorModeHandler.all(
+                transporterSystem.inhibitors()));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransportRecallHandler.all(transportRecalls));
+        transporterHandlers.add(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransportWindowRequestHandler.all(
+                transportWindowRequests, transportOperations));
+        dev.voidcraft.domain.station.TransportRequestGate.limited(transporterHandlers, requestLimits)
                 .forEach(stationBus::register);
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.

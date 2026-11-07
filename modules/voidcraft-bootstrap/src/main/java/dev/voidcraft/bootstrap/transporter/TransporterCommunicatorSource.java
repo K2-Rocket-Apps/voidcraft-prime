@@ -35,6 +35,8 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     private final ShipLocatorPort locator;
     private final Function<UUID, Optional<ShipKey>> aboard;
     private final LongSupplier tick;
+    private dev.voidcraft.domain.transporter.TransportRequestLimits limits =
+            new dev.voidcraft.domain.transporter.TransportRequestLimits();
     private java.util.function.BiFunction<Long, Integer, Optional<TransporterCommunicators.Status>> statusOf =
             (communicator, charges) -> Optional.empty();
 
@@ -52,6 +54,13 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         this.locator = Objects.requireNonNull(locator, "locator");
         this.aboard = Objects.requireNonNull(aboard, "aboard");
         this.tick = Objects.requireNonNull(tick, "tick");
+    }
+
+    /**
+     * @param shared the transporter's request limits, so a communicator request counts against its holder (4.5)
+     */
+    public void useLimits(dev.voidcraft.domain.transporter.TransportRequestLimits shared) {
+        this.limits = Objects.requireNonNull(shared, "shared");
     }
 
     /**
@@ -101,6 +110,10 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         }
         UUID holder = player.getUUID();
         long now = tick.getAsLong();
+        if (!limits.admitCommunicator(holder, now)) {
+            // Plan section 4.5: at most 4 communicator requests in 5 s a player.
+            return refused(TransportFaultCode.RATE_LIMITED);
+        }
         switch (action) {
             case RECALL, DISTRESS -> {
                 // The holder's own signal spends a charge of the cell (plan section 5.10); an empty cell sends nothing.
