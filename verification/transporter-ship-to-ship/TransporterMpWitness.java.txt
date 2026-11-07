@@ -66,6 +66,7 @@ public final class TransporterMpWitness {
     private static String watched;
     private static Optional<double[]> sourcePad = Optional.empty();
     private static int toPad = -1;
+    private static int toClose = -1;
 
     private TransporterMpWitness() {
     }
@@ -89,6 +90,10 @@ public final class TransporterMpWitness {
                 sample(client);
             }
             sampling--;
+        }
+        if (toClose > 0 && --toClose == 0) {
+            logView(client, "energized");
+            client.player.closeContainer();
         }
         if (toPad > 0 && --toPad == 0) {
             // Onto the pad the console named as the source: the server checks the operator stands on that one.
@@ -172,10 +177,12 @@ public final class TransporterMpWitness {
             case "energizeself" -> {
                 sourcePad = sourcePadFeet();
                 press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
-                logView(client, "energized");
-                client.player.closeContainer();
-                toPad = 6;
-                busy = 10;
+                // The press is decided on the server's next tick: closing the console in the same tick ends the
+                // session first, and the server rejects the press (LIFECYCLE_INVALIDATED). Close it six ticks later,
+                // as a player does, then step onto the pad.
+                toClose = 6;
+                toPad = 12;
+                busy = 14;
             }
             case "view" -> logView(client, parts.length > 2 ? parts[2] : "now");
             case "sample" -> {

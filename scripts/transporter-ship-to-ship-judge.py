@@ -69,9 +69,11 @@ def main():
     ids = found[-1] if found else ("-1", "-1")
     check("the operator's client holds both ships", ids[0] != "-1" and ids[1] != "-1", f"ids {ids[0]}, {ids[1]}")
     endeavour_id, strake_id = ids
-    opened = re.search(r"TSTS-USE player=" + re.escape(operator) + r" .* screen=TransporterConsoleScreen$", client_a,
-                       re.M)
-    check("right-clicking the console opened the Transporter screen", opened)
+    # The screen opens a moment after the right-click; each press logs the menu it reached.
+    opened = re.search(r"TSTS-PRESS player=" + re.escape(operator) + r" button=\d+ menu=TransporterConsoleMenu$",
+                       client_a, re.M)
+    check("right-clicking the console opened the Transporter console", opened,
+          opened.group(0) if opened else "no press reached the console's menu")
     picked = re.search(r"TSTS-PICK player=" + re.escape(operator) + r" row=(\d+)$", client_a, re.M)
     check("her sensors put the Strake on the SHIPS tab, and the operator chose her", picked,
           picked.group(0) if picked else "never a choosable friendly row")
@@ -133,6 +135,8 @@ def main():
     inspects = re.findall(r"operation core .* transports=(\d+)", server)
     check("the server counted exactly one transport", inspects and inspects[-1] == "1",
           f"transports={inspects[-1] if inspects else '-'}")
+    rejected = re.findall(r"transporter command (\S+) \(sequence \d+\) from session \d+: REJECTED (\S+)", server)
+    check("no transporter command was rejected", not rejected, ", ".join(f"{k} {w}" for k, w in rejected))
     errors = re.findall(r"^.*(?:Exception|ERROR).*voidcraft.*$", server, re.M)
     check("no Voidcraft exception or error on the server", not errors, errors[0][:200] if errors else "")
     frames = sorted(f for f in os.listdir(os.path.join(report, "screenshots")) if f.endswith(".png")) \
