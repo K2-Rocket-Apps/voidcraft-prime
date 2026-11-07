@@ -163,6 +163,46 @@ class TransporterSensedShipsIntegrationTest {
         assertEquals(StationCommandKinds.TRANSPORTER_SELECT_SITE, toSite.kind());
         assertEquals(bare.value(), ((CommandPayload.TransporterSitePayload) toSite.payload()).destinationShip());
         assertEquals(Optional.empty(), source.press(ours, console, TransporterConsoles.BUTTON_SHIP_BASE + 3));
+
+        // Amendment 25: the ship computer reads the same rows as tokens and chooses one as its console key, then
+        // locks, through the station pipeline from a seat holding the console. (No passenger stands in this rig, so
+        // nobody is moved; LumenTransporterToolsTest covers the tool around the key.)
+        TransporterConsoleView computer = source.computerView(ours).orElseThrow();
+        assertEquals(view.ships(), computer.ships(), "the computer's view is the console's");
+        assertEquals("ship 2", dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.of(computer).get(1)
+                .token());
+        int key = dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.button(computer, "ship 2")
+                .orElseThrow();
+        TransporterConsoles.Press chosen = source.computerPress(ours, key).orElseThrow();
+        harness.stationGateway.acquire(seat, harness.tick()).orElseThrow();
+        dev.voidcraft.model.station.StationId transporterConsole =
+                harness.stations.stationsOf(ours, StationRoles.TRANSPORTER).get(0).id();
+        long sequence = 1;
+        var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(seat, sequence++,
+                chosen.kind(), harness.world.handleOf(ours), transporterConsole,
+                dev.voidcraft.model.station.CommandTarget.NONE, chosen.payload()), harness.tick());
+        for (int i = 0; i < 3; i++) {
+            harness.stationGateway.touch(seat, harness.tick());
+            harness.step(null);
+        }
+        assertEquals(Optional.of(padded), harness.transporters.viewOf(ours, installation.installation().core().key(),
+                harness.tick().tick()).orElseThrow().destinationShip(), "the computer chose the padded ship: " + ack
+                + " " + chosen + " " + harness.transporters.viewOf(ours, installation.installation().core().key(),
+                harness.tick().tick()).orElseThrow());
+        TransporterConsoles.Press lock = source.computerPress(ours, TransporterConsoles.BUTTON_LOCK).orElseThrow();
+        harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(seat, sequence,
+                lock.kind(), harness.world.handleOf(ours), transporterConsole,
+                dev.voidcraft.model.station.CommandTarget.NONE, lock.payload()), harness.tick());
+        for (int i = 0; i < 400 && harness.transporters.viewOf(ours, installation.installation().core().key(),
+                harness.tick().tick()).orElseThrow().stage().filter(stage -> stage
+                        == dev.voidcraft.model.transporter.TransportStage.LOCKED).isEmpty(); i++) {
+            harness.stationGateway.touch(seat, harness.tick());
+            harness.step(null);
+        }
+        assertEquals(Optional.of(dev.voidcraft.model.transporter.TransportStage.LOCKED), harness.transporters.viewOf(
+                ours, installation.installation().core().key(), harness.tick().tick()).orElseThrow().stage(),
+                "locked on her pad: " + harness.transporters.viewOf(ours, installation.installation().core().key(),
+                        harness.tick().tick()).orElseThrow());
     }
 
     private static boolean choosable(dev.voidcraft.domain.transporter.TransportDestinationShips.Candidate row) {

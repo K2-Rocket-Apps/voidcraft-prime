@@ -840,6 +840,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Amendment 23.
   The console's SHIPS tab, which offers only the ships her crew's sensors hold (`CrewSensorPicture`,
   `TransportDestinationShips`) and lands on a friendly ship with no pad at a landing site, is Amendment 24.
+  Lumen's `transporter_targets` and `transporter_choose`, which read the console's own rows as tokens and press their
+  keys (`TransporterTargetTokens`, `TransporterConsoles.Source.computerView`/`computerPress`), are Amendment 25.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or
