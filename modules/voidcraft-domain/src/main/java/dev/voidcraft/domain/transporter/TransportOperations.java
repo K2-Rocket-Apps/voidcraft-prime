@@ -236,15 +236,19 @@ public final class TransportOperations {
      * @param lastFault the last thing refused or that cancelled an operation
      * @param transports how many passengers this installation has moved since boot
      * @param deployment whether the chosen destination is open space beside the ship (Amendment 21)
+     * @param station the chosen station, when the destination is one (Amendment 22)
+     * @param stationSite its chosen site's id in its catalog, or -1
      */
     public record OperationView(ComponentKey core, boolean standby, Optional<TransportStage> stage,
             Optional<ComponentKey> sourcePad, Optional<ShipKey> destinationShip, Optional<ComponentKey> destinationPad,
             int sequenceTick, long capacitor, long requiredEnergy, double lockQuality, double distance,
             List<UUID> passengers, long cooldownTicks, long selfCountdownTicks,
             Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports,
-            Optional<BlockCell> destinationSite, boolean deployment) {
+            Optional<BlockCell> destinationSite, boolean deployment,
+            Optional<dev.voidcraft.model.celestial.CelestialKey> station, int stationSite) {
 
         public OperationView {
+            Objects.requireNonNull(station, "station");
             Objects.requireNonNull(destinationSite, "destinationSite");
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(stage, "stage");
@@ -277,6 +281,10 @@ public final class TransportOperations {
     private java.util.function.BiPredicate<dev.voidcraft.model.space.DimensionKey, WorldPoint> openSpace =
             (dimension, at) -> false;
     private java.util.function.Predicate<dev.voidcraft.model.space.DimensionKey> spaceDimension = dimension -> false;
+    /** The stations and derelicts a transporter may beam to, and their landing sites (T15, Amendment 22). */
+    private TransportStations stations = TransportStations.NONE;
+    private StationSiteCatalog stationSites = new StationSiteCatalog(TransportStations.NONE);
+    private long stationTick = Long.MIN_VALUE;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -530,6 +538,7 @@ public final class TransportOperations {
         control.destinationPad = null;
         control.destinationSite = null;
         control.deployment = false;
+        control.station = null;
         control.abduction = abduction;
         control.profile = TransportTimingProfile.involuntary(config.rules().get().involuntaryWarningTicks());
         control.stage = TransportStage.LOCKING;
@@ -773,6 +782,7 @@ public final class TransportOperations {
         control.destinationPad = destinationPad;
         control.destinationSite = null;
         control.deployment = false;
+        control.station = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -847,6 +857,7 @@ public final class TransportOperations {
         control.destinationPad = null;
         control.destinationSite = floor;
         control.deployment = false;
+        control.station = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -892,6 +903,7 @@ public final class TransportOperations {
         control.destinationPad = null;
         control.destinationSite = null;
         control.deployment = true;
+        control.station = null;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -1019,6 +1031,8 @@ public final class TransportOperations {
             control.destinationPad = free.orElseThrow().key();
             control.destinationSite = null;
             control.deployment = false;
+            control.station = null;
+        control.station = null;
             control.recall = new Recall(holder, kind, tick);
             control.stage = TransportStage.LOCKING;
             control.capacitor = 0;
@@ -1317,6 +1331,11 @@ public final class TransportOperations {
      */
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void step(ShipHandle ship, long tick) {
+        if (tick != stationTick) {
+            // Once a tick, on the pipeline's own clock: the stations' site scans advance within their budget.
+            stationTick = tick;
+            stationSites.tick(tick);
+        }
         lastTick = tick;
         system.step(ship.ship());
         Map<ComponentKey, Control> controls = ships.get(ship.ship());
@@ -1538,6 +1557,11 @@ public final class TransportOperations {
     // -------------------------------------------------------------------------------------------- the machine
 
     private void stepOne(ShipHandle ship, TransporterSystem.InstallationView view, Control control, long tick) {
+        if (control.station != null) {
+            // Chosen, a station is held built and resident, and its sites catalogued (cause TRANSPORT_DESTINATION).
+            stations.demand(control.station.station(), STATION_HOLD_TICKS);
+            stationSites.request(control.station.station(), tick);
+        }
         TransporterInstallations.Installation installation = view.installation();
         ComponentKey core = installation.core().key();
         if (control.stage == TransportStage.TARGETING && control.sourcePad == null && control.recall == null
@@ -1641,6 +1665,9 @@ public final class TransportOperations {
         }
         if (control.deployment) {
             return beginDeployment(ship, installation, control, tick);
+        }
+        if (control.station != null) {
+            return beginStation(ship, installation, control, tick);
         }
         Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
         if (destinationShip.isEmpty()) {
@@ -1968,6 +1995,9 @@ public final class TransportOperations {
         }
         if (control.deployment) {
             return planDeployment(ship, installation, control, tick);
+        }
+        if (control.station != null) {
+            return planStation(ship, installation, control, tick);
         }
         Optional<ShipHandle> destination = destinationHandle(ship, control);
         if (destination.isEmpty() || !ports.state().frameOf(destination.orElseThrow()).isAvailable()) {
@@ -2468,6 +2498,9 @@ public final class TransportOperations {
         if (control.deployment) {
             return deploymentQuality(ship, installation, control);
         }
+        if (control.station != null) {
+            return stationQuality(ship, installation, control);
+        }
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
         boolean toSite = control.destinationSite != null;
         Optional<ComponentRecord> destination = toSite ? Optional.empty()
@@ -2774,7 +2807,7 @@ public final class TransportOperations {
         if (control == null) {
             return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0,
-                    Optional.empty(), false);
+                    Optional.empty(), false, Optional.empty(), -1);
         }
         return new OperationView(core, control.standby, Optional.ofNullable(control.stage),
                 Optional.ofNullable(control.sourcePad),
@@ -2785,7 +2818,9 @@ public final class TransportOperations {
                 List.copyOf(control.legs.keySet()), Math.max(0, control.cooldownUntil - tick),
                 control.selfDeadline < 0 ? -1 : Math.max(0, control.selfDeadline - tick),
                 Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports,
-                Optional.ofNullable(control.destinationSite), control.deployment);
+                Optional.ofNullable(control.destinationSite), control.deployment,
+                Optional.ofNullable(control.station).map(choice -> choice.station().key()),
+                control.station == null ? -1 : control.station.site());
     }
 
     private Control control(ShipKey ship, ComponentKey core) {
@@ -3139,6 +3174,324 @@ public final class TransportOperations {
         return new RelocationPlan(control.operation, moves, tick);
     }
 
+    // --------------------------------------------------------------------------------------------- stations
+
+    /** How long one step's demand holds a chosen station realized, ticks: two seconds past the last step. */
+    public static final long STATION_HOLD_TICKS = 40;
+    /** The most stations a console is offered. */
+    public static final int MAX_STATIONS = 8;
+
+    /**
+     * A chosen station and its site.
+     *
+     * @param station the station
+     * @param site the chosen site's id in its catalog, or -1 while only the station is chosen
+     * @param floor that site's floor cell, world space, or null
+     */
+    private record StationChoice(TransportStations.Station station, int site, BlockCell floor) {
+    }
+
+    /**
+     * Tells the operations which stations and derelicts there are and where their sites are (T15, Amendment 22).
+     *
+     * @param world the stations and their blocks
+     * @param sites their site catalog, ticked by the caller
+     */
+    public void useStations(TransportStations world, StationSiteCatalog sites) {
+        this.stations = Objects.requireNonNull(world, "world");
+        this.stationSites = Objects.requireNonNull(sites, "sites");
+    }
+
+    /** @return the station site catalog */
+    public StationSiteCatalog stationSites() {
+        return stationSites;
+    }
+
+    /**
+     * @param ship an installation's ship
+     * @param core its core
+     * @return the stations within its reach, nearest first, at most {@link #MAX_STATIONS}
+     */
+    public List<TransportStations.Station> stationsInReach(ShipHandle ship, ComponentKey core) {
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (view.isEmpty() || !frame.isAvailable()) {
+            return List.of();
+        }
+        TransporterInstallations.Installation installation = view.orElseThrow().installation();
+        double range = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
+        return stations.near(frame.orElseThrow().dimension(), frame.orElseThrow().worldAnchor(), range,
+                MAX_STATIONS);
+    }
+
+    /**
+     * @param station a station
+     * @return whether it is built and resident now
+     */
+    public boolean stationReady(TransportStations.Station station) {
+        return stations.ready(station);
+    }
+
+    /**
+     * Chooses a station or derelict as an installation's destination (plan section 8, mode 5; ADR-0152 Amendment
+     * 22). With no site, the station alone is chosen: it is held realized (cause {@code TRANSPORT_DESTINATION}) and
+     * its sites catalogued, so they can be offered. With a site, one passenger goes from the chosen source pad to it.
+     * An unrealized or unloaded station refuses a site with {@code TARGET_NOT_READY}; a landing in vacuum is offered
+     * only once acknowledged and taken only by a sealed suit, as on a ship.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the pad the passenger leaves from
+     * @param station the station's key, as the console was told it
+     * @param site a site's id in the station's catalog, or -1 for the station alone
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> selectStation(ShipHandle ship, ComponentKey core, ComponentKey sourcePad,
+            dev.voidcraft.model.celestial.CelestialKey station, int site) {
+        Objects.requireNonNull(sourcePad, "sourcePad");
+        Objects.requireNonNull(station, "station");
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        if (view.isEmpty()) {
+            return Optional.of(TransportFaultCode.CORE_OFFLINE);
+        }
+        Control control = control(ship.ship(), core);
+        if (control.inSequence() || control.abduction != null) {
+            return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
+        }
+        if (pad(view.orElseThrow().installation(), sourcePad).isEmpty()) {
+            return refuse(control, TransportFaultCode.STALE_OPERATION);
+        }
+        Optional<TransportStations.Station> found = stationsInReach(ship, core).stream()
+                .filter(candidate -> candidate.key().equals(station)).findFirst();
+        if (found.isEmpty()) {
+            return refuse(control, TransportFaultCode.OUT_OF_RANGE);
+        }
+        BlockCell floor = null;
+        if (site >= 0) {
+            if (!stations.ready(found.orElseThrow())) {
+                return refuse(control, TransportFaultCode.TARGET_NOT_READY);
+            }
+            Optional<StationSiteCatalog.Site> chosen = stationSites.catalogOf(station)
+                    .flatMap(catalog -> catalog.site(site));
+            if (chosen.isEmpty()) {
+                return refuse(control, TransportFaultCode.TARGET_NOT_READY);
+            }
+            floor = chosen.orElseThrow().floor();
+            Optional<TransportFaultCode> landing = stationLandingFault(found.orElseThrow(), floor);
+            if (landing.isPresent()) {
+                return refuse(control, landing.orElseThrow());
+            }
+            if (spaceDimension.test(found.orElseThrow().dimension()) && !control.vacuumAcknowledged) {
+                // Plan section 7.2: a station in space is vacuum, offered only once the operator acknowledged it.
+                return refuse(control, TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED);
+            }
+        }
+        control.sourcePad = sourcePad;
+        control.destinationShip = ship.ship();
+        control.destinationPad = null;
+        control.destinationSite = null;
+        control.deployment = false;
+        control.station = new StationChoice(found.orElseThrow(), floor == null ? -1 : site, floor);
+        control.recall = null;
+        control.stage = TransportStage.TARGETING;
+        control.capacitor = 0;
+        control.energizeRequested = false;
+        control.selfDeadline = -1;
+        control.lastFault = null;
+        stations.demand(found.orElseThrow(), STATION_HOLD_TICKS);
+        stationSites.request(found.orElseThrow(), lastTick);
+        return Optional.empty();
+    }
+
+    /**
+     * How a station site is offered now (plan section 7.2's colours): RED when it cannot be landed on or is beyond
+     * reach, AMBER for vacuum (a station in space), GREEN otherwise.
+     *
+     * @param ship an installation's ship
+     * @param core its core
+     * @param station the station
+     * @param floor the site's floor, world space
+     * @return its colour and reasons
+     */
+    public SiteVerdict evaluateStationSite(ShipHandle ship, ComponentKey core, TransportStations.Station station,
+            BlockCell floor) {
+        java.util.Set<LandingMarkerReason> reasons = java.util.EnumSet.noneOf(LandingMarkerReason.class);
+        Optional<TransportFaultCode> landing = stationLandingFault(station, floor);
+        landing.ifPresent(fault -> reasons.add(fault == TransportFaultCode.DESTINATION_OCCUPIED
+                ? LandingMarkerReason.OCCUPIED : LandingMarkerReason.OBSTRUCTED));
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (view.isPresent() && frame.isAvailable()) {
+            TransporterInstallations.Installation installation = view.orElseThrow().installation();
+            double reach = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(),
+                    installation.hasBuffer());
+            if (distance(frame.orElseThrow().worldAnchor(), stationSlot(floor)) > reach) {
+                reasons.add(LandingMarkerReason.OUT_OF_RANGE);
+            }
+        }
+        if (spaceDimension.test(station.dimension())) {
+            reasons.add(LandingMarkerReason.VACUUM);
+        }
+        boolean red = reasons.contains(LandingMarkerReason.OBSTRUCTED) || reasons.contains(LandingMarkerReason.OCCUPIED)
+                || reasons.contains(LandingMarkerReason.OUT_OF_RANGE);
+        LandingMarkerColour colour = red ? LandingMarkerColour.RED
+                : reasons.contains(LandingMarkerReason.VACUUM) ? LandingMarkerColour.AMBER : LandingMarkerColour.GREEN;
+        return new SiteVerdict(colour, reasons);
+    }
+
+    /** A station site a person may land on now: a floor, two clear cells over it, nobody standing there. */
+    private Optional<TransportFaultCode> stationLandingFault(TransportStations.Station station, BlockCell floor) {
+        BlockCell feet = new BlockCell(floor.x(), floor.y() + 1, floor.z());
+        BlockCell head = new BlockCell(floor.x(), floor.y() + 2, floor.z());
+        if (!stations.floor(station.dimension(), floor) || !stations.clear(station.dimension(), feet)
+                || !stations.clear(station.dimension(), head)) {
+            return Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+        }
+        if (stations.occupied(station.dimension(), feet)) {
+            return Optional.of(TransportFaultCode.DESTINATION_OCCUPIED);
+        }
+        return Optional.empty();
+    }
+
+    private static WorldPoint stationSlot(BlockCell floor) {
+        return new WorldPoint(floor.x() + 0.5, floor.y() + 1.0, floor.z() + 0.5);
+    }
+
+    /** A station's lock: the source pad's slot to the site (or, before one is chosen, the station's centre). */
+    private double stationQuality(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control) {
+        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow()) || !frame.isAvailable()) {
+            control.distance = 0;
+            return 0.0;
+        }
+        StationChoice choice = control.station;
+        WorldPoint end = choice.floor() != null ? stationSlot(choice.floor()) : choice.station().centre();
+        control.distance = distance(frame.orElseThrow().toWorld(slot(source.orElseThrow())), end);
+        if (choice.floor() == null) {
+            // The station alone is chosen: there is nothing to lock on until a site is.
+            return 0.0;
+        }
+        if (!stations.ready(choice.station())) {
+            control.lastFault = TransportFaultCode.TARGET_NOT_READY;
+            return 0.0;
+        }
+        TransporterTuning tuning = installation.tuning();
+        if (!installation.emitterOver().containsKey(source.orElseThrow().key())
+                && tuning.grade() != ComponentGrade.LIGHT) {
+            control.lastFault = TransportFaultCode.EMITTER_DAMAGED;
+            return 0.0;
+        }
+        double hardware = installation.core().operatingState() == ComponentOperatingState.DEGRADED ? 0.8 : 1.0;
+        if (source.orElseThrow().operatingState() == ComponentOperatingState.DEGRADED) {
+            hardware *= 0.9;
+        }
+        double reach = LockQualityMath.effectiveRange(tuning.rangeMetres(), installation.hasBuffer());
+        if (control.distance > reach) {
+            control.lastFault = TransportFaultCode.OUT_OF_RANGE;
+        }
+        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, reach),
+                LockQualityMath.motionFactor(spinOf(ship), 0.0), hardware, 1.0, LockQualityMath.NO_EMITTER_FACTOR,
+                installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
+    }
+
+    /** Why a station landing cannot be taken now by a passenger: not built, the site, the vacuum and the suit. */
+    private Optional<TransportFaultCode> stationFault(Control control, UUID passenger) {
+        StationChoice choice = control.station;
+        if (choice.floor() == null) {
+            return Optional.of(TransportFaultCode.NO_TARGET);
+        }
+        if (!stations.ready(choice.station())) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        Optional<TransportFaultCode> landing = stationLandingFault(choice.station(), choice.floor());
+        if (landing.isPresent()) {
+            return landing;
+        }
+        if (spaceDimension.test(choice.station().dimension())) {
+            if (!control.vacuumAcknowledged) {
+                return Optional.of(TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED);
+            }
+            if (!sealedSuit.test(passenger)) {
+                return Optional.of(TransportFaultCode.VACUUM_UNSUITED);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** At ENERGIZE: the passenger on the chosen source pad, the site once more, range and the way out. */
+    private Optional<TransportFaultCode> beginStation(ShipHandle ship,
+            TransporterInstallations.Installation installation, Control control, long tick) {
+        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (source.isEmpty() || !frame.isAvailable()) {
+            return Optional.of(TransportFaultCode.STALE_OPERATION);
+        }
+        if (!frame.orElseThrow().dimension().equals(control.station.station().dimension())) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        List<TransportPassengerPort.Passenger> aboard = ports.passengers().standingOn(ship,
+                source.orElseThrow().placement().cell());
+        if (aboard.size() > 1) {
+            return Optional.of(TransportFaultCode.PAD_OBSTRUCTED);
+        }
+        if (aboard.isEmpty()) {
+            return Optional.of(TransportFaultCode.NO_PASSENGER);
+        }
+        TransportPassengerPort.Passenger rider = aboard.get(0);
+        Optional<TransportFaultCode> fault = stationFault(control, rider.actor());
+        if (fault.isPresent()) {
+            return fault;
+        }
+        Leg leg = new Leg(rider.actor(), source.orElseThrow(), Landing.of(source.orElseThrow()), rider.yawDegrees(),
+                null, new TransportAnchor.World(control.station.station().dimension(),
+                        stationSlot(control.station.floor())));
+        Optional<TransportFaultCode> reach = deploymentReach(ship, installation, List.of(leg), tick);
+        if (reach.isPresent()) {
+            return reach;
+        }
+        return startSequence(ship, installation, control, List.of(leg), TransportOperationKind.VOLUNTARY, tick);
+    }
+
+    /** P7 for a station: the passenger still on the pad, the station built, the site, the suit, range and shields. */
+    private RelocationPlan planStation(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control, long tick) {
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (!frame.isAvailable()) {
+            control.lastFault = TransportFaultCode.TARGET_NOT_READY;
+            return new RelocationPlan(control.operation, List.of(), tick);
+        }
+        List<Leg> legs = List.copyOf(control.legs.values());
+        Optional<TransportFaultCode> reach = deploymentReach(ship, installation, legs, tick);
+        if (reach.isPresent()) {
+            TransportFaultCode fault = reach.orElseThrow();
+            control.lastFault = fault == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_PATH ? TransportFaultCode.SHIELD_RESTORED : fault;
+            return new RelocationPlan(control.operation, List.of(), tick);
+        }
+        List<ActorMove> moves = new ArrayList<>();
+        for (Leg leg : legs) {
+            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(leg.actor(), ship);
+            Optional<TransportFaultCode> fault = where.isEmpty() ? Optional.of(TransportFaultCode.ACTOR_DISCONNECTED)
+                    : !standingOn(leg.source().placement().cell(), where.orElseThrow().feet())
+                            ? Optional.of(TransportFaultCode.ACTOR_INTERRUPTED)
+                            : stationFault(control, leg.actor());
+            if (fault.isPresent()) {
+                control.lastFault = fault.orElseThrow();
+                control.legs.remove(leg.actor());
+                continue;
+            }
+            // A station does not move: the passenger arrives at rest.
+            moves.add(new ActorMove(leg.actor(), new TransportAnchor.Ship(ship.ship(), where.orElseThrow().feet()),
+                    leg.exterior(), leg.exterior().feet(), new WorldVector(0, 0, 0), leg.exterior().dimension(),
+                    leg.yaw()));
+        }
+        return new RelocationPlan(control.operation, moves, tick);
+    }
+
     /**
      * Where a passenger lands: a pad, or a landing site's floor cell (Amendment 7).
      *
@@ -3201,6 +3554,8 @@ public final class TransportOperations {
         private boolean vacuumAcknowledged;
         /** Whether the chosen destination is open space beside the ship (T15, Amendment 21). */
         private boolean deployment;
+        /** The chosen station and, once chosen, its site (T15, Amendment 22), or null. */
+        private StationChoice station;
 
         private Control(ComponentKey core) {
             this.core = core;

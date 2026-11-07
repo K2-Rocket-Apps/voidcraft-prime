@@ -369,6 +369,13 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Choose a station or derelict as the destination, and one of its landing sites (plan section 8, mode 5;
+     * ADR-0152 Amendment 22). With no site, the station alone is chosen and held realized so its sites can be offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_STATION = new StationCommandKind(
+            "voidcraft", "transporter.select_station", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
      * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
      * against their consent by the recall service.
      */
@@ -556,6 +563,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_WINDOW_POLICY,
                 TRANSPORTER_SET_ENABLED,
                 TRANSPORTER_ACKNOWLEDGE_VACUUM,
-                TRANSPORTER_SELECT_DEPLOYMENT);
+                TRANSPORTER_SELECT_DEPLOYMENT,
+                TRANSPORTER_SELECT_STATION);
     }
 }

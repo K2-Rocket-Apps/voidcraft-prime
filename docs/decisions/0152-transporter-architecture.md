@@ -1032,3 +1032,56 @@ beacon follow in their own amendments.
     - not offered out of space or with nobody on the pads;
     - a crowded side passed over, and nothing open;
     - a pad choice replacing it.
+
+## Amendment 22 (2026-11-07, phase T15's stations, [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Plan section 8's mode 5, ship-to-station, is built for the space content's block-built stations and derelicts
+(ADR-0109).
+
+- **What may be chosen.** `TransportStations` is the port: the stations and derelicts within the installation's reach
+  (`SpaceRuntime.structuresNear`, centres within the core's effective range, the eight nearest), and the world cells a
+  landing stands on, read without loading a chunk. `FabricTransportStations` implements it from the space content and
+  the server level, and answers nothing outside `voidcraft:space`.
+- **Choosing a station realizes it.** The new command `transporter.select_station`
+  (`CommandPayload.TransporterStationPayload`; the console's STATIONS tab, keys 122 to 129) chooses one. A station
+  chosen without a site is held realized: the new activation cause **`TRANSPORT_DESTINATION`**
+  (`ActivationManager.demandDestination`) makes it wanted as a hull in range would. Its demand is renewed each tick
+  while it stays chosen, counted on the content's own clock. Let go, it passes into its grace.
+- **Its sites.** Once it is built and its chunks resident (`ActivationManager.ready`), `StationSiteCatalog` scans its
+  world blocks:
+  - floors with two clear cells above, on a two-block grid inside its sphere;
+  - read top down, column by column, within 4,096 reads a tick on the pipeline's clock;
+  - the 32 nearest its centre kept, 3 m apart;
+  - scanned again every 10 s while asked about, and forgotten 30 s after.
+
+  Nothing is read while the station is unbuilt.
+- **Choosing a site** (keys 56 to 87) is refused `TARGET_NOT_READY` while the station is unbuilt or uncatalogued. As on
+  a ship, it is offered:
+  - RED when blocked (`DESTINATION_UNSAFE`) or occupied (`DESTINATION_OCCUPIED`);
+  - AMBER for vacuum, which in space it always is, and only once the operator acknowledges it (Amendment 16);
+  - GREEN otherwise.
+- **The transport.** One passenger, from the chosen source pad. At ENERGIZE and again at the commit, all of these are
+  checked once more: the station still built, the site still clear, the acknowledgement, a sealed suit, range, the
+  buffer rule, the source room's inhibitor, and the ship's own shields (`blockedIntoOpenSpace`). The passenger arrives
+  at rest; a station does not move. The journal names the place as a world anchor.
+- **The view.** `transporter_view` VERSION 9 carries `Stations(rows, sites, selectedSite)`:
+  - each row is a name, a distance, READY or not, and chosen or not;
+  - each site is its offset from the centre and its colour and reasons.
+
+  The sequence card reads "TO: <station>, site n".
+- **Coming back** is the communicator's recall or remote beam-up (Amendment 8), which already reaches a holder
+  anywhere in the dimension.
+- **Interpretations recorded.**
+  - A station is listed when its centre is within the core's reach.
+  - Its sites are the 32 nearest its centre, so a large station offers its core first.
+  - The transport beacon (plan section 5.9), which Amendment 15 moved here, is its own change (PR-E3).
+- **Not yet, and not claimed:** the real-client beam to the Cradle's station and back, which T15 lists (PR-G and the
+  hardware issue).
+- **Proof in process:**
+  - `StationSiteCatalogTest`: a deck's sites, ordered, apart, no reads before the station is built, headroom,
+    forgetting, the budget;
+  - `ActivationManagerTest$TransportDestination`: held while chosen with nobody near, a player outranking it, not
+    ready while building;
+  - `TransporterStationIntegrationTest`: realized, catalogued, acknowledged and landed once; not ready and out of
+    reach; unsuited and blocked after ENERGIZE;
+  - `TransporterConsoleViewTest`: versions 8 and 9.

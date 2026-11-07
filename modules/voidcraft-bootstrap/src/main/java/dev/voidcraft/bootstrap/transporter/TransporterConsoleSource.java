@@ -301,7 +301,92 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 attitudeOf(ship, operation), new TransporterConsoleView.Deployment(operation.deployment(),
                         operations.deploymentOffer(handle.orElseThrow(), core, operation.sourcePad()
                                 .or(() -> pads.stream().filter(TransporterInstallations::inService)
-                                        .map(ComponentRecord::key).findFirst()))));
+                                        .map(ComponentRecord::key).findFirst()))),
+                stationsOf(handle.orElseThrow(), core, operation));
+    }
+
+    /**
+     * The STATIONS tab (ADR-0152 Amendment 22): every station and derelict within the installation's reach, and the
+     * chosen one's landing sites once it is built and catalogued, each with how it is offered.
+     */
+    private TransporterConsoleView.Stations stationsOf(ShipHandle handle, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        List<dev.voidcraft.domain.transporter.TransportStations.Station> reach = operations.stationsInReach(handle,
+                core);
+        ShipResult<ShipFrame> frame = projection.state().frameOf(handle);
+        if (reach.isEmpty() || !frame.isAvailable()) {
+            return TransporterConsoleView.Stations.NONE;
+        }
+        List<TransporterConsoleView.StationRow> rows = new ArrayList<>();
+        Optional<dev.voidcraft.domain.transporter.TransportStations.Station> chosen = Optional.empty();
+        for (dev.voidcraft.domain.transporter.TransportStations.Station station : reach.subList(0,
+                Math.min(reach.size(), TransporterConsoleView.MAX_STATIONS))) {
+            boolean picked = operation.station().filter(station.key()::equals).isPresent();
+            if (picked) {
+                chosen = Optional.of(station);
+            }
+            String name = station.name().length() > TransporterConsoleView.MAX_ROOM_CHARS
+                    ? station.name().substring(0, TransporterConsoleView.MAX_ROOM_CHARS) : station.name();
+            rows.add(new TransporterConsoleView.StationRow(name,
+                    (int) Math.min(Integer.MAX_VALUE, Math.round(frame.orElseThrow().worldAnchor()
+                            .distanceTo(station.centre()))), operations.stationReady(station), picked));
+        }
+        List<TransporterConsoleView.StationSite> sites = new ArrayList<>();
+        if (chosen.isPresent() && operations.stationReady(chosen.orElseThrow())) {
+            dev.voidcraft.domain.transporter.TransportStations.Station station = chosen.orElseThrow();
+            for (dev.voidcraft.domain.transporter.StationSiteCatalog.Site site : operations.stationSites()
+                    .catalogOf(station.key()).map(dev.voidcraft.domain.transporter.StationSiteCatalog.Catalog::sites)
+                    .orElse(List.of())) {
+                if (sites.size() >= TransporterConsoleView.MAX_STATION_SITES) {
+                    break;
+                }
+                TransportOperations.SiteVerdict verdict = operations.evaluateStationSite(handle, core, station,
+                        site.floor());
+                sites.add(new TransporterConsoleView.StationSite(site.id(),
+                        (int) Math.round(site.floor().x() + 0.5 - station.centre().x()),
+                        (int) Math.round(site.floor().y() + 1.0 - station.centre().y()),
+                        (int) Math.round(site.floor().z() + 0.5 - station.centre().z()), verdict.colour(),
+                        LandingMarkerReason.bits(verdict.reasons())));
+            }
+        }
+        return new TransporterConsoleView.Stations(rows, sites, operation.stationSite());
+    }
+
+    /** STATIONS: choose station row {@code n}, or the chosen station's site {@code n}. */
+    private Optional<TransporterConsoles.Press> stationKey(ShipHandle handle, TransporterInstallations.Installation
+            parts, TransportOperations.OperationView operation, int button) {
+        long core = parts.core().key().value();
+        Optional<ComponentKey> source = operation.sourcePad().or(() -> sortedPads(parts).stream()
+                .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst());
+        if (source.isEmpty()) {
+            return Optional.empty();
+        }
+        List<dev.voidcraft.domain.transporter.TransportStations.Station> reach = operations.stationsInReach(handle,
+                parts.core().key());
+        if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST) {
+            int index = button - TransporterConsoles.BUTTON_STATION_BASE;
+            if (index >= reach.size()) {
+                return Optional.empty();
+            }
+            dev.voidcraft.model.celestial.CelestialKey key = reach.get(index).key();
+            return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_STATION,
+                    new CommandPayload.TransporterStationPayload(core, source.orElseThrow().value(), key.namespace(),
+                            key.path(), -1)));
+        }
+        int index = button - TransporterConsoles.BUTTON_STATION_SITE_BASE;
+        if (operation.station().isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.celestial.CelestialKey key = operation.station().orElseThrow();
+        List<dev.voidcraft.domain.transporter.StationSiteCatalog.Site> sites = operations.stationSites()
+                .catalogOf(key).map(dev.voidcraft.domain.transporter.StationSiteCatalog.Catalog::sites)
+                .orElse(List.of());
+        if (index < 0 || index >= sites.size()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_STATION,
+                new CommandPayload.TransporterStationPayload(core, source.orElseThrow().value(), key.namespace(),
+                        key.path(), sites.get(index).id())));
     }
 
     /** The hostile ship the shell and attitude are of: the chosen destination, else the scanned ship. */
@@ -787,6 +872,12 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         TransporterInstallations.Installation parts = bound.orElseThrow().installation();
         long core = parts.core().key().value();
         TransportOperations.OperationView operation = operations.viewOf(ship, parts.core().key(), 0).orElseThrow();
+        if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST
+                || button >= TransporterConsoles.BUTTON_STATION_SITE_BASE
+                && button <= TransporterConsoles.BUTTON_STATION_SITE_LAST) {
+            return directory.resolve(ship).isAvailable()
+                    ? stationKey(directory.resolve(ship).orElseThrow(), parts, operation, button) : Optional.empty();
+        }
         if (button >= TransporterConsoles.BUTTON_MARKER_BASE && button <= TransporterConsoles.BUTTON_MARKER_LAST) {
             return chooseMarker(ship, parts, operation, button - TransporterConsoles.BUTTON_MARKER_BASE);
         }
@@ -1011,7 +1102,8 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (next.equals(ship)) {
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
-                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty(), false), false);
+                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty(), false,
+                    Optional.empty(), -1), false);
         }
         if (operations.hostile(ship, next)) {
             // Boarding lands only on a disclosed site, never on a hostile ship's pad (Amendment 9).

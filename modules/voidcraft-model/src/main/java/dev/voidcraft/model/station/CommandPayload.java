@@ -312,6 +312,27 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A station destination (ADR-0152 Amendment 22).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad the passenger leaves from
+     * @param stationNamespace the station's content key namespace, as the console was told it
+     * @param stationPath its path
+     * @param site a site's id in the station's catalog, or -1 for the station alone
+     */
+    record TransporterStationPayload(long core, long sourcePad, String stationNamespace, String stationPath,
+            int site) implements CommandPayload {
+        public TransporterStationPayload {
+            if (core <= 0 || sourcePad <= 0 || site < -1) {
+                throw new IllegalArgumentException("component keys are positive and a site is -1 or more, got "
+                        + core + ", " + sourcePad + ", " + site);
+            }
+            java.util.Objects.requireNonNull(stationNamespace, "stationNamespace");
+            java.util.Objects.requireNonNull(stationPath, "stationPath");
+        }
+    }
+
+    /**
      * A space deployment from a source pad (ADR-0152 Amendment 21).
      *
      * @param core the installation's core

@@ -63,6 +63,18 @@ public final class TransporterConsoles {
      */
     public static final int BUTTON_DEPLOY = 155;
     /**
+     * STATIONS: station row {@code n} of the view is {@code BUTTON_STATION_BASE + n}; a press chooses it, which holds
+     * it realized so its landing sites can be offered (plan section 8, mode 5; ADR-0152 Amendment 22).
+     */
+    public static final int BUTTON_STATION_BASE = 122;
+    /** The last station row's key. */
+    public static final int BUTTON_STATION_LAST = BUTTON_STATION_BASE + TransporterConsoleView.MAX_STATIONS - 1;
+    /** STATIONS: the chosen station's site {@code n} of the view is {@code BUTTON_STATION_SITE_BASE + n}. */
+    public static final int BUTTON_STATION_SITE_BASE = 56;
+    /** The last station site's key. */
+    public static final int BUTTON_STATION_SITE_LAST = BUTTON_STATION_SITE_BASE
+            + TransporterConsoleView.MAX_STATION_SITES - 1;
+    /**
      * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
      * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
      * Control. A console's ids are its page's own, except the main viewer's 110 to 121, which every console reads
@@ -250,6 +262,8 @@ public final class TransporterConsoles {
         return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_DEPLOY
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
+                || button >= BUTTON_STATION_BASE && button <= BUTTON_STATION_LAST
+                || button >= BUTTON_STATION_SITE_BASE && button <= BUTTON_STATION_SITE_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE
                 && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
     }

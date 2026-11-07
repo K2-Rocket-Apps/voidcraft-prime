@@ -833,6 +833,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   occlusion, model blocks, glass and glow passes; the per-cell path under a shader pack or a failure) is Amendment 20.
   Space deployment of suited passengers into open space beside the hull (the console's SPACE row,
   `transporter.select_deployment`, `SpaceDeployment`) is Amendment 21.
+  Stations and derelicts as destinations (the STATIONS tab, `transporter.select_station`, `TransportStations`,
+  `StationSiteCatalog`, the activation cause `TRANSPORT_DESTINATION`) are Amendment 22.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

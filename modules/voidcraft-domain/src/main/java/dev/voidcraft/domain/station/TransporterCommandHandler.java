@@ -36,7 +36,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
      * One handler for each transporter command.
      *
      * @param operations the authoritative transport operations
-     * @return the eight handlers
+     * @return the nine handlers
      */
     public static List<StationCommandHandler> all(TransportOperations operations) {
         return List.of(
@@ -47,7 +47,8 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SET_STANDBY, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, operations),
-                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT, operations));
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT, operations),
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_STATION, operations));
     }
 
     @Override
@@ -68,6 +69,9 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT)) {
             return payload instanceof CommandPayload.TransporterDeployPayload;
+        }
+        if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_STATION)) {
+            return payload instanceof CommandPayload.TransporterStationPayload;
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_ENERGIZE)) {
             return payload instanceof CommandPayload.TransporterEnergizePayload;
@@ -101,6 +105,10 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         } else if (payload instanceof CommandPayload.TransporterDeployPayload deploy) {
             refused = operations.selectDeployment(ship, new ComponentKey(deploy.core()),
                     new ComponentKey(deploy.sourcePad()));
+        } else if (payload instanceof CommandPayload.TransporterStationPayload station) {
+            refused = operations.selectStation(ship, new ComponentKey(station.core()),
+                    new ComponentKey(station.sourcePad()), new dev.voidcraft.model.celestial.CelestialKey(
+                            station.stationNamespace(), station.stationPath()), station.site());
         } else if (payload instanceof CommandPayload.TransporterEnergizePayload energize) {
             refused = operations.energize(ship, new ComponentKey(energize.core()), energize.selfDelayTicks(),
                     Optional.of(command.session().actor()), tick);

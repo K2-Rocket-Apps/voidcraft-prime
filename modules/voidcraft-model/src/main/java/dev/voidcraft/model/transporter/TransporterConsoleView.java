@@ -58,6 +58,8 @@ import java.util.Optional;
  *     her is held (ADR-0154 D3, decision D-04), so her appearance shell is drawn the way she lies
  * @param deployment whether open space beside the ship is the chosen destination and what the SPACE key offers
  *     (plan section 8, mode 6; ADR-0152 Amendment 21)
+ * @param stations the stations and derelicts within reach and the chosen one's landing sites, the STATIONS tab (plan
+ *     section 8, mode 5; ADR-0152 Amendment 22)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -66,13 +68,130 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
         Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
-        Optional<Attitude> attitude, Deployment deployment) {
+        Optional<Attitude> attitude, Deployment deployment, Stations stations) {
 
     /**
      * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
-     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude; 8 the space deployment.
+     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude; 8 the space deployment;
+     * 9 the stations.
      */
-    public static final int VERSION = 8;
+    public static final int VERSION = 9;
+
+    /** The most stations a view lists. */
+    public static final int MAX_STATIONS = 8;
+    /** The most landing sites of the chosen station a view lists. */
+    public static final int MAX_STATION_SITES = 32;
+
+    /**
+     * A station or derelict within the installation's reach (ADR-0152 Amendment 22).
+     *
+     * @param name what it is called, at most {@link #MAX_ROOM_CHARS} characters
+     * @param distanceMetres how far its centre is, whole metres
+     * @param ready whether it is built and resident, so its sites can be landed on
+     * @param chosen whether it is the chosen destination
+     */
+    public record StationRow(String name, int distanceMetres, boolean ready, boolean chosen) {
+
+        public StationRow {
+            Objects.requireNonNull(name, "name");
+            if (name.length() > MAX_ROOM_CHARS) {
+                throw new IllegalArgumentException("a station's name is at most " + MAX_ROOM_CHARS + " characters");
+            }
+        }
+    }
+
+    /**
+     * One landing site of the chosen station.
+     *
+     * @param id its id in the station's catalog
+     * @param dx its floor's offset from the station's centre, whole metres
+     * @param dy the same
+     * @param dz the same
+     * @param colour how it is offered
+     * @param reasons why, {@link LandingMarkerReason#bits}
+     */
+    public record StationSite(int id, int dx, int dy, int dz, LandingMarkerColour colour, int reasons) {
+
+        public StationSite {
+            Objects.requireNonNull(colour, "colour");
+        }
+    }
+
+    /**
+     * The STATIONS tab.
+     *
+     * @param rows the stations within reach, nearest first
+     * @param sites the chosen station's sites, empty while it is not built or none is chosen
+     * @param selectedSite the chosen site's id, or -1
+     */
+    public record Stations(List<StationRow> rows, List<StationSite> sites, int selectedSite) {
+
+        /** Nothing within reach. */
+        public static final Stations NONE = new Stations(List.of(), List.of(), -1);
+
+        public Stations {
+            rows = List.copyOf(rows);
+            sites = List.copyOf(sites);
+            if (rows.size() > MAX_STATIONS || sites.size() > MAX_STATION_SITES) {
+                throw new IllegalArgumentException("a view carries at most " + MAX_STATIONS + " stations and "
+                        + MAX_STATION_SITES + " sites");
+            }
+        }
+    }
+
+    /**
+     * A view with no stations: the version 8 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the target ship
+     * @param targetPad the target's pad
+     * @param targetPads the target's pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms the room labels
+     * @param markers the markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     * @param vacuumAcknowledged the vacuum acknowledgement
+     * @param path the shield path
+     * @param attitude the target's attitude
+     * @param deployment the space deployment
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
+            Optional<Attitude> attitude, Deployment deployment) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment,
+                Stations.NONE);
+    }
 
     /**
      * What the SPACE key would do now (plan section 8, mode 6): put the passengers on the pads into open space beside
@@ -156,7 +275,8 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
                 cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
                 target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
-                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, attitude, Deployment.NONE);
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, attitude, Deployment.NONE,
+                Stations.NONE);
     }
 
     /**
@@ -476,6 +596,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
 
     public TransporterConsoleView {
         Objects.requireNonNull(deployment, "deployment");
+        Objects.requireNonNull(stations, "stations");
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(grade, "grade");
@@ -791,6 +912,23 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             }
             out.writeBoolean(deployment.chosen());
             out.writeByte(deployment.offer().ordinal());
+            out.writeByte(stations.rows().size());
+            for (StationRow row : stations.rows()) {
+                out.writeUTF(row.name());
+                out.writeInt(row.distanceMetres());
+                out.writeBoolean(row.ready());
+                out.writeBoolean(row.chosen());
+            }
+            out.writeByte(stations.sites().size());
+            for (StationSite site : stations.sites()) {
+                out.writeByte(site.id());
+                out.writeShort(site.dx());
+                out.writeShort(site.dy());
+                out.writeShort(site.dz());
+                out.writeByte(site.colour().ordinal());
+                out.writeShort(site.reasons());
+            }
+            out.writeByte(stations.selectedSite());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -916,13 +1054,31 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 throw new IllegalArgumentException("unknown deployment offer " + offer);
             }
             Deployment deployment = new Deployment(deploymentChosen, DeploymentOffer.values()[offer]);
+            int stationCount = in.readUnsignedByte();
+            if (stationCount > MAX_STATIONS) {
+                throw new IllegalArgumentException("too many stations: " + stationCount);
+            }
+            List<StationRow> stationRows = new ArrayList<>(stationCount);
+            for (int i = 0; i < stationCount; i++) {
+                stationRows.add(new StationRow(in.readUTF(), in.readInt(), in.readBoolean(), in.readBoolean()));
+            }
+            int siteCount = in.readUnsignedByte();
+            if (siteCount > MAX_STATION_SITES) {
+                throw new IllegalArgumentException("too many station sites: " + siteCount);
+            }
+            List<StationSite> stationSites = new ArrayList<>(siteCount);
+            for (int i = 0; i < siteCount; i++) {
+                stationSites.add(new StationSite(in.readUnsignedByte(), in.readShort(), in.readShort(), in.readShort(),
+                        pick(LandingMarkerColour.values(), in.readUnsignedByte()), in.readUnsignedShort()));
+            }
+            Stations stations = new Stations(stationRows, stationSites, in.readByte());
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment);
+                    involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment, stations);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

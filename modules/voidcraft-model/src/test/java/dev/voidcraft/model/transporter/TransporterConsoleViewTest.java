@@ -68,7 +68,7 @@ class TransporterConsoleViewTest {
         assertThrows(IllegalArgumentException.class,
                 () -> TransporterConsoleView.decode(Arrays.copyOf(bytes, bytes.length + 1)));
         byte[] other = bytes.clone();
-        other[0] = 9;
+        other[0] = (byte) (TransporterConsoleView.VERSION + 1);
         assertThrows(IllegalArgumentException.class, () -> TransporterConsoleView.decode(other));
         assertThrows(IllegalArgumentException.class,
                 () -> TransporterConsoleView.decode(new byte[TransporterConsoleView.MAX_BYTES + 1]));
@@ -158,5 +158,36 @@ class TransporterConsoleViewTest {
         org.junit.jupiter.api.Assertions.assertFalse(TransporterConsoleView.ShieldPath.NONE.crosses());
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new TransporterConsoleView.ShieldPath(6, true, -1, true, false));
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("versions 8 and 9 carry the space deployment and the STATIONS tab")
+    void deploymentAndStations() {
+        TransporterConsoleView base = TransporterConsoleView.UNBOUND;
+        TransporterConsoleView.Deployment deployment = new TransporterConsoleView.Deployment(true,
+                TransporterConsoleView.DeploymentOffer.SUIT_REQUIRED);
+        TransporterConsoleView.Stations stations = new TransporterConsoleView.Stations(List.of(
+                new TransporterConsoleView.StationRow("CRADLE STATION", 412, true, true),
+                new TransporterConsoleView.StationRow("WRECK", 1_900, false, false)), List.of(
+                        new TransporterConsoleView.StationSite(0, -3, 0, 2, LandingMarkerColour.AMBER,
+                                LandingMarkerReason.bits(java.util.Set.of(LandingMarkerReason.VACUUM))),
+                        new TransporterConsoleView.StationSite(1, 4, -1, 0, LandingMarkerColour.RED,
+                                LandingMarkerReason.bits(java.util.Set.of(LandingMarkerReason.OCCUPIED)))), 1);
+        TransporterConsoleView view = new TransporterConsoleView(base.bound(), base.core(), base.grade(),
+                base.online(), base.standby(), base.stage(), base.sequenceTick(), base.capacitorPermille(),
+                base.heatPermille(), base.alarm(), base.cooldownTicks(), base.selfCountdownTicks(),
+                base.lockPermille(), base.source(), base.destination(), base.pads(), base.lastFault(),
+                base.transports(), base.target(), base.targetPad(), base.targetPads(), base.distanceMetres(),
+                base.hologramShip(), base.rooms(), base.markers(), base.selectedMarker(), base.scan(), base.tracks(),
+                base.crew(), base.involuntary(), base.inhibitors(), base.vacuumAcknowledged(), base.path(),
+                base.attitude(), deployment, stations);
+        TransporterConsoleView decoded = TransporterConsoleView.decode(view.encode());
+        org.junit.jupiter.api.Assertions.assertEquals(deployment, decoded.deployment());
+        org.junit.jupiter.api.Assertions.assertEquals(stations, decoded.stations());
+        org.junit.jupiter.api.Assertions.assertEquals(TransporterConsoleView.Stations.NONE, base.stations());
+        org.junit.jupiter.api.Assertions.assertEquals(TransporterConsoleView.Deployment.NONE, base.deployment());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.StationRow("X".repeat(TransporterConsoleView.MAX_ROOM_CHARS + 1), 0,
+                        false, false));
     }
 }

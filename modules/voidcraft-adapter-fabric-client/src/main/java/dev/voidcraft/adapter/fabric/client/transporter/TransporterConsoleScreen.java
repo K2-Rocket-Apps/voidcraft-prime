@@ -89,7 +89,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         PADS("screen.voidcraft.transporter.tab.pads"),
         CREW("screen.voidcraft.transporter.tab.crew"),
         LIFE("screen.voidcraft.transporter.tab.life"),
-        INHIBITORS("screen.voidcraft.transporter.tab.inhibitors");
+        INHIBITORS("screen.voidcraft.transporter.tab.inhibitors"),
+        STATIONS("screen.voidcraft.transporter.tab.stations");
 
         private final String key;
 
@@ -251,6 +252,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 case CREW -> renderCrew(graphics, view.orElseThrow());
                 case LIFE -> renderLifeSigns(graphics, view.orElseThrow());
                 case INHIBITORS -> renderInhibitors(graphics, view.orElseThrow());
+                case STATIONS -> renderStations(graphics, view.orElseThrow());
             }
             renderSequence(graphics, view.orElseThrow());
         }
@@ -797,6 +799,62 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     }
 
     /** The left card's tabs, under its title; a click chooses one. */
+    /**
+     * The STATIONS tab (plan section 8, mode 5; ADR-0152 Amendment 22): the stations and derelicts within reach, and
+     * the chosen one's landing sites once it is built. Choosing a station holds it realized; its sites follow.
+     */
+    private void renderStations(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        TransporterConsoleView.Stations stations = view.stations();
+        if (stations.rows().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.stations_none"), x, y, w, DIM);
+            return;
+        }
+        boolean chosen = false;
+        boolean chosenReady = false;
+        for (int i = 0; i < stations.rows().size() && y < bottom; i++) {
+            TransporterConsoleView.StationRow row = stations.rows().get(i);
+            chosen |= row.chosen();
+            chosenReady |= row.chosen() && row.ready();
+            String state = tr(row.ready() ? "screen.voidcraft.transporter.station_ready"
+                    : row.chosen() ? "screen.voidcraft.transporter.station_realizing"
+                            : "screen.voidcraft.transporter.station_not_ready");
+            String line = (row.chosen() ? "\u25b6 " : "") + row.name() + "  "
+                    + tr("screen.voidcraft.transporter.metres", row.distanceMetres()) + "  " + state;
+            text.draw(graphics, line, x, y, w, row.chosen() ? HoloChrome.argb(0xFF, TEAL)
+                    : row.ready() ? TEXT : DIM);
+            int key = TransporterConsoles.BUTTON_STATION_BASE + i;
+            clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            y += 11;
+        }
+        if (!chosen || y + 12 >= bottom) {
+            return;
+        }
+        y += 4;
+        if (stations.sites().isEmpty()) {
+            text.draw(graphics, tr(chosenReady ? "screen.voidcraft.transporter.station_scanning"
+                    : "screen.voidcraft.transporter.station_wait"), x, y, w, DIM);
+            return;
+        }
+        text.draw(graphics, tr("screen.voidcraft.transporter.station_sites", stations.sites().size()), x, y, w, DIM);
+        y += 11;
+        for (int i = 0; i < stations.sites().size() && y < bottom; i++) {
+            TransporterConsoleView.StationSite site = stations.sites().get(i);
+            String why = LandingMarkerReason.of(site.reasons()).stream().findFirst()
+                    .map(reason -> " \u2014 " + tr(reason.translationKey())).orElse("");
+            String line = site.colour().glyph() + " " + tr("screen.voidcraft.transporter.station_site", site.id() + 1,
+                    site.dx(), site.dy(), site.dz()) + why;
+            text.draw(graphics, line, x, y, w, site.id() == stations.selectedSite() ? HoloChrome.argb(0xFF, TEAL)
+                    : markerColour(site.colour()));
+            int key = TransporterConsoles.BUTTON_STATION_SITE_BASE + i;
+            clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            y += 10;
+        }
+    }
+
     private void renderLeftTabs(GuiGraphics graphics) {
         int x = padsCard.x() + 8;
         int y = padsCard.y() + 16;
@@ -1046,7 +1104,13 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         y += 12;
         Optional<TransporterConsoleView.Marker> site = view.destination() < 0 ? view.markers().stream()
                 .filter(marker -> marker.id() == view.selectedMarker()).findFirst() : Optional.empty();
+        Optional<TransporterConsoleView.StationRow> station = view.stations().rows().stream()
+                .filter(TransporterConsoleView.StationRow::chosen).findFirst();
         String target = view.deployment().chosen() ? tr("screen.voidcraft.transporter.target_space")
+                : station.isPresent() ? (view.stations().selectedSite() >= 0
+                        ? tr("screen.voidcraft.transporter.target_station_site", station.get().name(),
+                                view.stations().selectedSite() + 1)
+                        : tr("screen.voidcraft.transporter.target_station", station.get().name()))
                 : site.isPresent()
                 ? tr("screen.voidcraft.transporter.target_site", site.get().room() >= 0
                         ? view.rooms().get(site.get().room()) : tr("screen.voidcraft.transporter.site_unnamed"))
@@ -1084,7 +1148,9 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         boolean vacuumNear = view.lastFault().filter(fault -> fault == TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED
                 || fault == TransportFaultCode.VACUUM_UNSUITED).isPresent() || view.markers().stream()
                         .anyMatch(marker -> LandingMarkerReason.of(marker.reasons())
-                                .contains(LandingMarkerReason.VACUUM));
+                                .contains(LandingMarkerReason.VACUUM))
+                || view.stations().sites().stream().anyMatch(stationSite -> LandingMarkerReason.of(
+                        stationSite.reasons()).contains(LandingMarkerReason.VACUUM));
         if (vacuumNear || view.vacuumAcknowledged()) {
             // Plan section 7.2: a vacuum site is offered only with the operator's explicit hazard acknowledgement.
             int row = sequenceCard.y() + sequenceCard.height() - 38;

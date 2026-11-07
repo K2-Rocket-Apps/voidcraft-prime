@@ -1782,6 +1782,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // exterior slot is judged by, and is offered only from a ship in the space dimension, where it is no fall.
         operations.useOpenSpace((dimension, at) -> openSpace(server, ships, dimension, at),
                 dimension -> dimension.equals(dev.voidcraft.model.helm.DimensionGravity.SPACE));
+        // Plan section 8, mode 5 (Amendment 22): the space content's stations and derelicts as destinations, held
+        // realized while chosen (cause TRANSPORT_DESTINATION), their sites scanned within a budget on the pipeline's
+        // clock.
+        dev.voidcraft.bootstrap.transporter.FabricTransportStations stationWorld =
+                new dev.voidcraft.bootstrap.transporter.FabricTransportStations(server, () -> space);
+        operations.useStations(stationWorld, new dev.voidcraft.domain.transporter.StationSiteCatalog(stationWorld));
         captainAuthorizations = authorizations;
         brigFields = brigFieldSystem;
         involuntaryWarnings = warningsServer;

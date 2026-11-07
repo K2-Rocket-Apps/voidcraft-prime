@@ -22,7 +22,7 @@ merged; each section says which phase that is. The design is the
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
-| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and the transport beacon follow | deployment built; stations, beacon and captures outstanding |
+| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and derelicts as destinations, held realized while chosen, their landing sites read from their blocks (Amendment 22); the transport beacon follows | deployment and stations built; beacon and captures outstanding |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -151,6 +151,16 @@ first, then the others, then above and below her. They arrive moving with her, s
 them behind. The suits, the open space, and her own shields are checked again at the moment of transport, so someone
 who takes off their helmet while the beam charges stays aboard. The row is not shown outside space, where open space
 beside her would be a fall. Come back with your communicator's recall, or ask the console for a remote beam-up.
+
+## Beaming to a station (T15)
+
+In space, the console's **STATIONS** tab lists the stations and derelicts within your transporter's reach, with how far
+each is and whether it is **READY** (built and loaded). Click one to choose it. A station far from anyone may not be
+built yet: choosing it builds it (REALIZING), and its landing sites appear once it stands. Each site is a place to stand,
+shown with its offset from the station's centre and coloured as on a ship. Red is blocked or occupied. Amber is vacuum,
+which a station in space always is: press **ACK VACUUM** and wear a sealed suit and helmet. Choose a site, then LOCK
+and ENERGIZE. One person goes, from the chosen pad. Come back with your communicator's recall, or ask the console for
+a remote beam-up.
 
 ## Getting back to your ship (T9)
 
