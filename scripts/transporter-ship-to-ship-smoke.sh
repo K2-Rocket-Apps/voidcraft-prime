@@ -55,6 +55,10 @@ client_log_b="${report_dir}/client-b.log"
 echo "STRAKE_MOVES=${strake_moves}" >> "${summary_file}"
 cp "${client_bootstrap}" "${report_dir}/VoidcraftClientBootstrap.java.before"
 
+# The wrapper's process group holds only the wrapper: Gradle runs the game in a session of its own. So each client is
+# also found by its game directory.
+game_pids() { pgrep -f -- "--gameDir ${repository_root}/${run_dir}/tsts-$1( |$)" || true; }
+
 installed=0
 restore() {
     set +e
@@ -64,6 +68,7 @@ restore() {
         xvfb="$(grep -E "^XVFB_PID_${who}=" "${summary_file}" 2>/dev/null | tail -1 | cut -d= -f2-)"
         [ -n "${group}" ] && kill -TERM "-${group}" 2>/dev/null
         [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null
+        game_pids "${who}" | xargs -r kill -KILL 2>/dev/null
     done
     if [ "${installed}" = 1 ]; then
         rm -f "${witness_dst}"
@@ -160,6 +165,10 @@ stop_client() {
     group="$(grep -E "^CLIENT_GROUP_${who}=" "${summary_file}" | tail -1 | cut -d= -f2-)"
     xvfb="$(grep -E "^XVFB_PID_${who}=" "${summary_file}" | tail -1 | cut -d= -f2-)"
     [ -n "${group}" ] && kill -TERM "-${group}" 2>/dev/null || true
+    local waited=0
+    game_pids "${who}" | xargs -r kill -TERM 2>/dev/null || true
+    while [ -n "$(game_pids "${who}")" ] && [ "${waited}" -lt 20 ]; do sleep 1; waited=$((waited + 1)); done
+    game_pids "${who}" | xargs -r kill -KILL 2>/dev/null || true
     [ -n "${xvfb}" ] && kill "${xvfb}" 2>/dev/null || true
     sleep 6
 }
