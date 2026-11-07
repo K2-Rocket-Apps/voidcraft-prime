@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Judge scripts/transporter-ship-to-ship-smoke.sh (plan section 18.8) from both clients' logs and the server's.
+
+Usage: transporter-ship-to-ship-judge.py <report-dir> <operator-name> <bystander-name>
+
+Every assertion prints PASS or FAIL with what it was decided from. The exit status is 0 only when all pass. Each line
+is matched whole: a line that says something did not happen never passes for one that says it did.
+"""
+
+import math
+import os
+import re
+import sys
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def samples(log, player):
+    pattern = re.compile(
+        r"TSTS-SAMPLE player=" + re.escape(player) + r" tick=(\d+) aboard=(\S+) at=(\S+) endeavour=(\S+)"
+        r" strake=(\S+) effects=(\d+) other=(\S+)$", re.M)
+    out = []
+    for match in pattern.finditer(log):
+        out.append({
+            "tick": int(match.group(1)),
+            "aboard": match.group(2),
+            "at": match.group(3),
+            "endeavour": match.group(4),
+            "strake": match.group(5),
+            "effects": int(match.group(6)),
+            "other": match.group(7),
+        })
+    return out
+
+
+def point(text):
+    try:
+        x, y, z = (float(v) for v in text.split(","))
+        return (x, y, z)
+    except ValueError:
+        return None
+
+
+def main():
+    report, operator, bystander = sys.argv[1], sys.argv[2], sys.argv[3]
+    server = read(os.path.join(report, "server.log"))
+    client_a = read(os.path.join(report, "client-a.log"))
+    client_b = read(os.path.join(report, "client-b.log"))
+    summary = read(os.path.join(report, "processes.txt"))
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append(bool(ok))
+        print(("PASS " if ok else "FAIL ") + name + (": " + detail if detail else ""))
+
+    check("both players joined the dedicated server",
+          f"{operator} joined the game" in server and f"{bystander} joined the game" in server)
+    endeavour = re.search(r"^ENDEAVOUR=(\d+)$", summary, re.M)
+    strake = re.search(r"^STRAKE=(\d+)$", summary, re.M)
+    check("an Endeavour and a Strake were spawned", endeavour and strake,
+          f"endeavour={endeavour.group(1) if endeavour else '-'} strake={strake.group(1) if strake else '-'}")
+    found = re.findall(r"TSTS-FIND player=" + re.escape(operator) + r" endeavour=(-?\d+) strake=(-?\d+) ", client_a)
+    ids = found[-1] if found else ("-1", "-1")
+    check("the operator's client holds both ships", ids[0] != "-1" and ids[1] != "-1", f"ids {ids[0]}, {ids[1]}")
+    endeavour_id, strake_id = ids
+    opened = re.search(r"TSTS-USE player=" + re.escape(operator) + r" .* screen=TransporterConsoleScreen$", client_a,
+                       re.M)
+    check("right-clicking the console opened the Transporter screen", opened)
+    picked = re.search(r"TSTS-PICK player=" + re.escape(operator) + r" row=(\d+)$", client_a, re.M)
+    check("her sensors put the Strake on the SHIPS tab, and the operator chose her", picked,
+          picked.group(0) if picked else "never a choosable friendly row")
+    locked = re.search(r"TSTS-VIEW player=" + re.escape(operator) + r" when=locked stage=LOCKED .*$", client_a, re.M)
+    last_locked = re.findall(r"TSTS-VIEW player=" + re.escape(operator) + r" when=locked .*$", client_a, re.M)
+    check("LOCK reached LOCKED on a dedicated server", locked,
+          (locked.group(0) if locked else (last_locked[-1] if last_locked else "no view line"))[:200])
+    window = re.findall(r"TSTS-VIEW player=" + re.escape(operator) + r" when=window .* path=(-?\d+),(\w+),(-?\d+),(\w+)$",
+                        client_a, re.M)
+    if window:
+        exit_face, exit_open, entry_face, entry_open = window[-1]
+        both_open = (exit_face == "-1" or exit_open == "true") and (entry_face == "-1" or entry_open == "true")
+    else:
+        both_open = False
+    check("REQUEST WINDOW opened every shield face the beam crosses", both_open,
+          "path " + ",".join(window[-1]) if window else "no window view")
+
+    a = samples(client_a, operator)
+    b = samples(client_b, bystander)
+    check("both clients sampled the beam", len(a) > 20 and len(b) > 20, f"{len(a)} and {len(b)} samples")
+
+    # The operator ends aboard the Strake, having left the Endeavour once and never come back.
+    path = [s["aboard"] for s in a]
+    changes = [(x, y) for x, y in zip(path, path[1:]) if x != y]
+    arrived = bool(path) and path[-1] == strake_id
+    to_strake = sum(1 for x, y in changes if y == strake_id)
+    back = sum(1 for x, y in changes if x == strake_id)
+    check("ENERGIZE SELF put the operator aboard the Strake", arrived,
+          f"last aboard={path[-1] if path else '-'}, Strake={strake_id}")
+    check("the operator was relocated exactly once (never duplicated, never sent back)", to_strake == 1 and back == 0,
+          f"changes {changes[:6]}")
+
+    moving = summary.find("STRAKE_MOVES=1") >= 0
+    if moving:
+        positions = [point(s["strake"]) for s in b if point(s["strake"])]
+        travelled = math.dist(positions[0], positions[-1]) if len(positions) >= 2 else 0.0
+        check("the Strake was moving while the beam landed on her", travelled > 3.0,
+              f"{travelled:.1f} m over the sampled window")
+        if positions and path:
+            arrival = next((i for i, s in enumerate(a) if s["aboard"] == strake_id), None)
+            if arrival is not None and 0 < arrival < len(a):
+                before = point(a[arrival - 1]["strake"])
+                after = point(a[min(len(a) - 1, arrival + 1)]["strake"])
+                step = math.dist(before, after) if before and after else 0.0
+                print(f"info the Strake moved {step:.2f} m across the operator's arrival samples")
+
+    # The bystander's own client: it drew the transport and hid the operator's body during the dissolve, then drew
+    # the operator again on the Strake.
+    drew = [s for s in b if s["effects"] > 0]
+    check("the bystander's client drew the transport", drew, f"{len(drew)} samples with an effect")
+    hidden = [s for s in b if s["other"].startswith(operator + ":hidden")]
+    check("the bystander's client hid the operator's body during the dissolve", hidden,
+          f"{len(hidden)} samples hidden")
+    last_other = b[-1]["other"].split(":") if b else []
+    check("the bystander's client drew the operator again, aboard the Strake",
+          len(last_other) >= 3 and last_other[1] == "drawn" and last_other[2] == strake_id,
+          ":".join(last_other[:3]) if last_other else "no sample")
+
+    inspects = re.findall(r"operation core .* transports=(\d+)", server)
+    check("the server counted exactly one transport", inspects and inspects[-1] == "1",
+          f"transports={inspects[-1] if inspects else '-'}")
+    errors = re.findall(r"^.*(?:Exception|ERROR).*voidcraft.*$", server, re.M)
+    check("no Voidcraft exception or error on the server", not errors, errors[0][:200] if errors else "")
+    frames = sorted(f for f in os.listdir(os.path.join(report, "screenshots")) if f.endswith(".png")) \
+        if os.path.isdir(os.path.join(report, "screenshots")) else []
+    check("the bystander's frames were taken", len(frames) >= 3, ", ".join(frames))
+
+    print(f"{sum(results)}/{len(results)} checks passed")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
