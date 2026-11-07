@@ -179,6 +179,34 @@ def main():
           len(last_other) >= 3 and last_other[1] == "drawn" and last_other[2] == strake_id,
           ":".join(last_other[:3]) if last_other else "no sample")
 
+    # Plan section 15.1's audio, as each client played it: the operator (who is also the passenger) hears the
+    # energize, dematerialize and materialize cues in that order; the bystander, beside the Strake, hears the
+    # materialize cue where the operator arrives. The gaps between them are printed beside the server's own stages.
+    def cues(log, player):
+        return [(m.group(1), int(m.group(2))) for m in re.finditer(
+            r"TSTS-SOUND player=" + re.escape(player) + r" id=voidcraft:combat\.transporter_(\w+) ms=(\d+)$", log,
+            re.M)]
+
+    heard_a, heard_b = cues(client_a, operator), cues(client_b, bystander)
+    order = [name for name, _ in heard_a if name in ("energize", "dematerialize", "materialize")]
+    first = {}
+    for name, at in heard_a:
+        first.setdefault(name, at)
+    sequence = [n for n in ("energize", "dematerialize", "materialize") if n in first]
+    check("the operator's client played the energize, dematerialize and materialize cues, in that order",
+          sequence == ["energize", "dematerialize", "materialize"]
+          and first["energize"] < first["dematerialize"] < first["materialize"],
+          f"heard {order[:6]}" if heard_a else "no transporter cue logged")
+    check("the bystander's client played the materialize cue", any(n == "materialize" for n, _ in heard_b),
+          f"heard {[n for n, _ in heard_b][:6]}" if heard_b else "no transporter cue logged")
+    stage = {b: int(t) for a, b, t in re.findall(r"core \d+: (\w+) -> (\w+) at tick (\d+)", server)}
+    if len(sequence) == 3 and "DEMATERIALIZING" in stage and "MATERIALIZING" in stage and "ENERGIZING" in stage:
+        charge = 50 * (stage["DEMATERIALIZING"] - stage["ENERGIZING"])
+        dissolve = 50 * (stage["MATERIALIZING"] - stage["DEMATERIALIZING"])
+        print(f"info cue gaps on the operator's client: energize to dematerialize "
+              f"{first['dematerialize'] - first['energize']} ms (server {charge} ms), dematerialize to materialize "
+              f"{first['materialize'] - first['dematerialize']} ms (server {dissolve} ms)")
+
     inspects = re.findall(r"operation core .* transports=(\d+)", server)
     check("the server counted exactly one transport", inspects and inspects[-1] == "1",
           f"transports={inspects[-1] if inspects else '-'}")

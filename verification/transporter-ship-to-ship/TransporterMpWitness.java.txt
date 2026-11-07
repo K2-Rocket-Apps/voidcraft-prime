@@ -437,8 +437,10 @@ public final class TransporterMpWitness {
     private static void involuntaryWitness(Minecraft client) {
         if (!listening) {
             listening = true;
+            // Every transporter cue this client plays, with when (plan section 15.1's audio timing): the
+            // involuntary warning's tone among them.
             client.getSoundManager().addListener((sound, accessor) -> {
-                if (sound.getLocation().getPath().contains("involuntary_warning")) {
+                if (sound.getLocation().getPath().contains("transporter")) {
                     LOGGER.info("TSTS-SOUND player={} id={} ms={}", name(client), sound.getLocation(),
                             System.nanoTime() / 1_000_000L);
                 }

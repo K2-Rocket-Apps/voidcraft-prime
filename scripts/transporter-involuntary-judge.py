@@ -3,9 +3,9 @@
 
 Usage: transporter-involuntary-judge.py <report-dir> <watcher-name> <target-name>
 
-Every assertion prints PASS or FAIL with what it was decided from. The exit status is 0 only when all pass. The warning's
-lead is measured on the target's own client clock: from its banner's start (and its tone) to the moment it left the
-Endeavour.
+Every assertion prints PASS or FAIL with what it was decided from. The exit status is 0 only when all pass. The
+warning's lead is measured on the target's own client clock: from its banner's start (and its tone) to the moment it
+left the Endeavour.
 """
 
 import os
@@ -69,8 +69,8 @@ def main():
 
     warns = [(int(m.group(1)), int(m.group(2))) for m in
              re.finditer(r"TSTS-WARN player=" + who + r" ms=(\d+) leftMs=(-?\d+)$", client_b, re.M)]
-    sounds = [int(m.group(1)) for m in re.finditer(r"TSTS-SOUND player=" + who + r" id=\S+ ms=(\d+)$", client_b,
-                                                    re.M)]
+    tone = r"TSTS-SOUND player=" + who + r" id=\S*involuntary_warning ms=(\d+)$"
+    sounds = [int(m.group(1)) for m in re.finditer(tone, client_b, re.M)]
     left = [int(m.group(1)) for m in re.finditer(r"TSTS-ABOARD player=" + who + r" from=" + endeavour_id
                                                  + r" to=\S+ ms=(\d+)$", client_b, re.M)]
     warned = warns[0][0] if warns else None
