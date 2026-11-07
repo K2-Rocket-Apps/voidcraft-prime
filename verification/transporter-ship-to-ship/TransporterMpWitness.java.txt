@@ -339,6 +339,9 @@ public final class TransporterMpWitness {
     }
 
     private static void find(Minecraft client) {
+        // With more than one Endeavour about (a match's two sides), the one nearest this player is hers.
+        double nearestEndeavour = Double.MAX_VALUE;
+        Vec3 me = client.player.position();
         for (Ship ship : near(client)) {
             AABBic box = ship.getShipAABB();
             if (box == null) {
@@ -349,6 +352,14 @@ public final class TransporterMpWitness {
             if (longest >= 90) {
                 strakeId = ship.getId();
             } else if (wide >= 26 && longest >= 47) {
+                AABBdc world = ship.getWorldAABB();
+                double distance = world == null ? Double.MAX_VALUE : me.distanceToSqr(
+                        (world.minX() + world.maxX()) / 2, (world.minY() + world.maxY()) / 2,
+                        (world.minZ() + world.maxZ()) / 2);
+                if (distance >= nearestEndeavour) {
+                    continue;
+                }
+                nearestEndeavour = distance;
                 endeavourId = ship.getId();
                 originX = box.minX() - BLUEPRINT_MIN_X;
                 originY = box.minY();
