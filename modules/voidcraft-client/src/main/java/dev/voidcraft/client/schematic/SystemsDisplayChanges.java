@@ -7,8 +7,12 @@ import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsCompartmentRow;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
 import dev.voidcraft.contract.systems.SystemsHullDamage;
+import dev.voidcraft.contract.systems.SystemsHullDefense;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.SectionState;
+import dev.voidcraft.model.hullfield.StealthPhase;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
@@ -54,12 +58,28 @@ public final class SystemsDisplayChanges {
      * @param z z
      * @param face the shield face, when it is a face instead
      * @param state how bad the change is
+     * @param plating whether {@code face} names a section of the polarized plating rather than a shield face
+     *     (ADR-0158): it lights the hull's own side, not the bubble
      */
-    public record Flash(double x, double y, double z, Optional<ShieldRegion> face, ConsoleState state) {
+    public record Flash(double x, double y, double z, Optional<ShieldRegion> face, ConsoleState state,
+            boolean plating) {
 
         public Flash {
             Objects.requireNonNull(face, "face");
             Objects.requireNonNull(state, "state");
+        }
+
+        /**
+         * A place or a shield face.
+         *
+         * @param x where, ship-local, when it is a place: x
+         * @param y y
+         * @param z z
+         * @param face the shield face, when it is a face instead
+         * @param state how bad the change is
+         */
+        public Flash(double x, double y, double z, Optional<ShieldRegion> face, ConsoleState state) {
+            this(x, y, z, face, state, false);
         }
     }
 
@@ -159,9 +179,77 @@ public final class SystemsDisplayChanges {
             }
         }
 
+        defense(before, after, critical, warning);
+
         List<Flash> flashes = new ArrayList<>(critical);
         flashes.addAll(warning);
         return List.copyOf(flashes.subList(0, Math.min(MAX_FLASHES, flashes.size())));
+    }
+
+    /**
+     * ADR-0158: a section of plating emptied or drained by a hit, a breach field shot down or failing, an emitter
+     * tripping, and the stealth field breaking.
+     */
+    private static void defense(ShipSystemsProjection before, ShipSystemsProjection after, List<Flash> critical,
+            List<Flash> warning) {
+        if (before.defense().isEmpty() || after.defense().isEmpty()) {
+            return;
+        }
+        SystemsHullDefense was = before.defense().get();
+        SystemsHullDefense now = after.defense().get();
+        for (int index = 0; index < now.sections().size() && index < was.sections().size(); index++) {
+            SystemsHullDefense.Section section = now.sections().get(index);
+            SystemsHullDefense.Section earlier = was.sections().get(index);
+            Optional<ShieldRegion> region = Optional.of(section.region());
+            if (section.state() == SectionState.DEPLETED && earlier.state() != SectionState.DEPLETED) {
+                critical.add(new Flash(Double.NaN, Double.NaN, Double.NaN, region, ConsoleState.CRITICAL, true));
+            } else if (section.state() != SectionState.OFF
+                    && earlier.chargePermille() - section.chargePermille() >= FACE_HIT_PERMILLE) {
+                warning.add(new Flash(Double.NaN, Double.NaN, Double.NaN, region, ConsoleState.WARNING, true));
+            }
+        }
+        Map<Integer, SystemsHullDefense.Field> fields = new HashMap<>();
+        for (SystemsHullDefense.Field field : was.fields()) {
+            fields.put(field.id(), field);
+        }
+        for (SystemsHullDefense.Field field : now.fields()) {
+            SystemsHullDefense.Field earlier = fields.get(field.id());
+            if (earlier == null || field.bounds().isEmpty() || field.phase() == earlier.phase()) {
+                continue;
+            }
+            if (field.phase() == BreachFieldPhase.COLLAPSED) {
+                critical.add(centre(field.bounds().get(), ConsoleState.CRITICAL));
+            } else if (field.phase() == BreachFieldPhase.UNSTABLE) {
+                warning.add(centre(field.bounds().get(), ConsoleState.WARNING));
+            }
+        }
+        Map<BlockCell, SystemsHullDefense.Emitter> emitters = new HashMap<>();
+        for (SystemsHullDefense.Emitter emitter : was.emitters()) {
+            emitters.put(emitter.cell(), emitter);
+        }
+        for (SystemsHullDefense.Emitter emitter : now.emitters()) {
+            SystemsHullDefense.Emitter earlier = emitters.get(emitter.cell());
+            if (earlier != null && emitter.tripped() && !earlier.tripped()) {
+                warning.add(at(emitter.cell(), ConsoleState.WARNING));
+            }
+        }
+        // The field broke: it was hiding her and has dropped with a fault it did not have before.
+        SystemsHullDefense.Stealth from = was.stealth();
+        SystemsHullDefense.Stealth to = now.stealth();
+        boolean wasHiding = from.phase() == StealthPhase.ENGAGING || from.phase() == StealthPhase.ACTIVE;
+        boolean broke = wasHiding && (to.phase() == StealthPhase.DISENGAGING || to.phase() == StealthPhase.RECOVERY
+                || to.phase() == StealthPhase.OFF) && to.lastFault().isPresent()
+                && !to.lastFault().equals(from.lastFault());
+        if (broke) {
+            for (SystemsHullDefense.Device device : now.devices()) {
+                critical.add(at(device.cell(), ConsoleState.CRITICAL));
+            }
+        }
+    }
+
+    private static Flash centre(BlockRegion box, ConsoleState state) {
+        return new Flash((box.min().x() + box.max().x() + 1) / 2.0, (box.min().y() + box.max().y() + 1) / 2.0,
+                (box.min().z() + box.max().z() + 1) / 2.0, Optional.empty(), state);
     }
 
     /** A component is the same one across projections when its type and cell are. */

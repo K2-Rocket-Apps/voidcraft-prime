@@ -6,6 +6,7 @@ import dev.voidcraft.model.space.BlockCell;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -58,6 +59,8 @@ import java.util.Set;
  *     bubble in; {@link ShieldColour#DEFAULT} when the hull has no shield bank
  * @param destroyedBlocks how many blocks were destroyed outright and are still owed a rebuild — the
  *     hull the display can no longer draw, which partial integrity never counts (ADR-0068)
+ * @param defense the hull's polarization, emitters, cloaking devices, breach fields and stealth field (ADR-0158),
+ *     or empty when she carries none of that hardware
  */
 public record ShipSystemsProjection(
         List<String> types,
@@ -74,7 +77,32 @@ public record ShipSystemsProjection(
         List<SystemsHullDamage> damage,
         int damagedBlocks,
         ShieldColour shieldColour,
-        int destroyedBlocks) {
+        int destroyedBlocks,
+        Optional<SystemsHullDefense> defense) {
+
+    /**
+     * A projection with no hull defense, as before ADR-0158.
+     */
+    public ShipSystemsProjection(
+            List<String> types,
+            List<SystemsComponentRow> components,
+            int omittedComponents,
+            List<SystemsShieldFace> shields,
+            SystemsPowerSummary power,
+            List<SystemsReactorRow> reactors,
+            int omittedReactors,
+            List<SystemsCompartmentRow> compartments,
+            int omittedCompartments,
+            List<BlockCell> breaches,
+            int omittedBreaches,
+            List<SystemsHullDamage> damage,
+            int damagedBlocks,
+            ShieldColour shieldColour,
+            int destroyedBlocks) {
+        this(types, components, omittedComponents, shields, power, reactors, omittedReactors, compartments,
+                omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks, shieldColour, destroyedBlocks,
+                Optional.empty());
+    }
 
     /**
      * A projection with no destroyed-block count, as before ADR-0068.
@@ -156,6 +184,7 @@ public record ShipSystemsProjection(
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(shieldColour, "shieldColour");
+        Objects.requireNonNull(defense, "defense");
         requireRange(destroyedBlocks, 0, MAXIMUM_COUNT, "destroyedBlocks");
         types = List.copyOf(types);
         components = List.copyOf(components);
