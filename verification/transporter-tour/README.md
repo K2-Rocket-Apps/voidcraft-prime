@@ -57,9 +57,13 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
 
-## Last run (2026-11-07, 14/14)
+## Last run (2026-11-07, 16/16)
 
-The fifth run passed every check. The first four runs found three bugs and two gaps in the harness:
+The seventh run passed every check, the console's text audit included. The sixth, before the hover tooltip, passed
+16/16 as well. A seeded run against the console screen as it was before the layout fix failed both audit checks: the
+PLANETS label overlapped `[LIST]` in four frames, and all seven tab labels were cut.
+
+The fifth run (14/14, before the audit existed) was the first to pass. The first four runs found three bugs and two gaps in the harness:
 
 1. **Judge false passes (fixed).** The first judge matched substrings, so "not reached LOCKED" passed as "reached LOCKED".
    Judged by whole lines, that run was 9/11.
@@ -83,11 +87,15 @@ Kept in `captures/`:
 - `17-refused`: the shield refusal and REQUEST WINDOW;
 - `20-arrived`: standing on the Strake's pad.
 
-What the frames show is still wrong, and is not fixed by this run:
+The fifth run's frames showed console layout defects at 1280x720, fixed since:
 
-- at 1280x720 the left panel's tab labels are cut to their first letters ("S… P… C… L…"), and its hint is truncated;
-- the hologram's header row overlaps itself ("PLANETS — SURFACE U…DEST1");
-- with nothing chosen the sequence card reads "To this ship, pad 0 0 m".
+- the left panel's tab labels were cut to their first letters ("S… P… C… L…"), and its hint was truncated: the tabs
+  now take their labels' widths and wrap, and the hint wraps;
+- the hologram's header row drew the PLANETS label under the LIST key: the label now ends before the key;
+- with nothing chosen the sequence card read "To this ship, pad 0 0 m": it now reads "No destination chosen".
+
+Two lines are still cut to fit at that size, the hologram's keys and the PLANETS label. They are shown whole under the
+pointer.
 
 A lone crew member learns that their own shields block the beam only after the five-second countdown. Before then,
 the only sign is the hologram's shield-path line.
