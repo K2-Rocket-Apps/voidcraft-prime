@@ -235,6 +235,14 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 HoloChrome.argb(0xFF, HoloChrome.hot(TEAL, 0.45)));
         HoloChrome.pill(graphics, font, panel.x() + panel.width() - 190, panel.y() + 6, 180, headline(view),
                 headlineColour(view));
+        // Where the operator is in the transport (the owner's playtest), between the title and the pill.
+        view.map(dev.voidcraft.client.transporter.TransporterWorkflow::of).flatMap(
+                dev.voidcraft.client.transporter.TransporterWorkflow.Guide::step).ifPresent(step -> text.draw(
+                        graphics, tr("screen.voidcraft.transporter.workflow.step", step.number(),
+                                dev.voidcraft.client.transporter.TransporterWorkflow.Step.values().length,
+                                tr("screen.voidcraft.transporter.workflow.step." + step.name().toLowerCase(
+                                        Locale.ROOT))), panel.x() + 236, panel.y() + 8,
+                        panel.width() - 236 - 200, HoloChrome.argb(0xFF, TEAL)));
         HoloChrome.card(graphics, font, padsCard.x(), padsCard.y(), padsCard.width(), padsCard.height(),
                 Component.translatable(leftTab.key), TEAL);
         clickables.clear();
@@ -1288,15 +1296,22 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             y += 11;
         }
         text.draw(graphics, tr("screen.voidcraft.transporter.transports", view.transports()), x, y, w, DIM);
+        y += 14;
+        // The next key, from the view alone (TransporterWorkflow): the server decides every step.
+        dev.voidcraft.client.transporter.TransporterWorkflow.Guide guide =
+                dev.voidcraft.client.transporter.TransporterWorkflow.of(view);
+        String next = tr("screen.voidcraft.transporter.workflow.next",
+                Component.translatable(guide.hint(), guide.args().toArray()).getString());
+        int lastRow = sequenceCard.y() + sequenceCard.height() - 40;
+        for (String line : UiText.wrap(font, next, w)) {
+            if (y > lastRow) {
+                break;
+            }
+            text.draw(graphics, line, x, y, w, HoloChrome.argb(0xFF, TEAL));
+            y += 10;
+        }
         view.lastFault().ifPresent(fault -> text.draw(graphics, tr(fault.translationKey()), x,
                 sequenceCard.y() + sequenceCard.height() - 14, w, HoloChrome.argb(0xFF, AMBER)));
-        if (view.lastFault().isEmpty() && view.lockPermille() < 750 && view.stage().filter(stage -> stage
-                == TransportStage.LOCKING || stage == TransportStage.LOCKED).isPresent()) {
-            // A lock short of stable holds at LOCKING with nothing wrong: say why ENERGIZE waits (plan section 10.5).
-            text.draw(graphics, tr("screen.voidcraft.transporter.lock_short"), x,
-                    sequenceCard.y() + sequenceCard.height() - 14, w,
-                    HoloChrome.argb(0xFF, view.lockPermille() >= 600 ? AMBER : RED));
-        }
         boolean vacuumNear = view.lastFault().filter(fault -> fault == TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED
                 || fault == TransportFaultCode.VACUUM_UNSUITED).isPresent() || view.markers().stream()
                         .anyMatch(marker -> LandingMarkerReason.of(marker.reasons())
@@ -1312,7 +1327,11 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             clickables.add(new Clickable(x, row - 1, w, 10,
                     () -> press(TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM).onPress(null)));
         }
-        if (view.lastFault().filter(TransporterConsoleScreen::shieldBlocked).isPresent()) {
+        boolean beforeEnergize = view.stage().filter(stage -> stage == TransportStage.TARGETING
+                || stage == TransportStage.LOCKING || stage == TransportStage.LOCKED).isPresent();
+        if (view.lastFault().filter(TransporterConsoleScreen::shieldBlocked).isPresent()
+                || beforeEnergize && dev.voidcraft.client.transporter.TransporterWorkflow.pathShut(view)) {
+            // Offered as soon as the shield path shows a shut face, not only after ENERGIZE was refused by it.
             // A shield in the beam's way: ask the ship whose region it is for a window (plan section 12.3).
             int row = sequenceCard.y() + sequenceCard.height() - 26;
             text.draw(graphics, "[" + tr("screen.voidcraft.transporter.request_window") + "]", x, row, w,

@@ -52,6 +52,8 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Clicking her row chose her | the `view chosen` line's target |
 | A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
+| The console's guide (Amendment 27) showed where to, then lock, then energize | the `guide` lines |
+| Before the first ENERGIZE the guide named the shut shield face | the `guide locked` line |
 | A first ENERGIZE that did not beam named its reason | the `view refused` line's fault |
 | After a shield refusal, REQUEST WINDOW opened every face the beam crosses | the last `path` line |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |

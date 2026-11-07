@@ -631,6 +631,10 @@ public final class TransporterTour {
             return;
         }
         TransporterConsoleView seen = view.get();
+        dev.voidcraft.client.transporter.TransporterWorkflow.Guide guide =
+                dev.voidcraft.client.transporter.TransporterWorkflow.of(seen);
+        LOGGER.info("{} guide {} step={} hint={}", TAG, when, guide.step().map(Enum::name).orElse("none"),
+                guide.hint().substring(guide.hint().lastIndexOf('.') + 1));
         LOGGER.info("{} view {} stage={} target={} pad={}/{} distance={} lock={} fault={} countdown={} source={}"
                 + " transports={} ships={}", TAG, when, seen.stage().map(Enum::name).orElse("idle"), seen.target(),
                 seen.targetPad() + 1, seen.targetPads(), seen.distanceMetres(), seen.lockPermille(),

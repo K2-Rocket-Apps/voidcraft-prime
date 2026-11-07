@@ -843,6 +843,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Lumen's `transporter_targets` and `transporter_choose`, which read the console's own rows as tokens and press their
   keys (`TransporterTargetTokens`, `TransporterConsoles.Source.computerView`/`computerPress`), are Amendment 25.
   A lock counts range once, and the console says why one under 75% waits (Amendment 26).
+  The console's workflow guide (`TransporterWorkflow`: the step and the next key, a shut shield face named before
+  ENERGIZE) is Amendment 27.
   `verification/transporter-tour/capture.sh` is the real-client tour, ship to ship from the SHIPS tab to the Strake's pad
   through both ships' shield windows. Run nothing else under Gradle meanwhile.
   `scripts/transporter-ship-to-ship-smoke.sh` is plan 18.8's dedicated-server run with two real clients (an operator

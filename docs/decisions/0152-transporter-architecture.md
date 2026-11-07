@@ -1252,9 +1252,43 @@ chosen 180 m out, on the Endeavour's LIGHT core, and the lock sat at 0.53.
   (`NO_EMITTER_FACTOR`, 0.85), so their locks are stable only nearer in: about 124 m for LIGHT, 500 m for STANDARD and
   1,990 m for CAPITAL, or 145, 580 and 2,315 m with a pattern buffer. Between that and the reach the lock is unstable,
   and ENERGIZE waits, as section 10.5 intends.
-- **The console says why.** When no fault is shown and the lock is under 75% while LOCKING or LOCKED, the console now
-  says so where the fault would be: "Lock under 75%: close the range, or land on a pad". It is amber when unstable and
-  red when refused.
+- **The console says why.** While a lock under 75% holds at LOCKING, the console's next-step line says so: "the lock is
+  under 75%: close the range, or land on a pad" (Amendment 27's workflow guide).
 - **Proof.** `TransporterSensedShipsIntegrationTest.aSiteWellInsideReachLocksStable` lands on a bare ship's site 130 m
   out with a LIGHT core and buffer. That lock reaches LOCKED at 0.77, where before this fix it held at about 0.69. The
   tour now spawns the Strake nearer and clicks the nearest green landing marker.
+
+## Amendment 27 (2026-11-07, the owner's playtest: the destination workflow, [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+The owner asked for a clear workflow: detect, select, inspect, choose, give the reason, lock, energize.
+
+- **The steps.** The console's title bar shows the step the operator is on, `STEP n/5`:
+  1. WHERE TO
+  2. LANDING
+  3. LOCK
+  4. ENERGIZE
+  5. BEAMING
+- **The next key.** The sequence card adds a line naming the next key that moves the transport on.
+- **The guide (`TransporterWorkflow`).** It reads only the view the server sent and decides nothing. These are its
+  hints:
+
+  | Situation | Hint |
+  |---|---|
+  | Nothing held yet | her sensors must find a ship |
+  | Ships held, none choosable | the SHIPS tab says why |
+  | A ship can be chosen | click it on the SHIPS tab or on the ring |
+  | A padless ship with no site chosen | choose a green landing marker |
+  | A landing place is chosen | LOCK |
+  | Locking on a lock under 75% | close the range, or land on a pad |
+  | Locked | ENERGIZE, or ENERGIZE SELF and step onto the pad |
+  | ENERGIZE SELF pressed | the countdown in seconds |
+  | Under way | stay on the pad |
+  | Offline or on standby | why, with no step shown |
+
+- **A shield face in the way is named before ENERGIZE.** When the view's shield path crosses a face that is shut, the
+  guide names it at LOCK and at ENERGIZE. The REQUEST WINDOW key is offered as soon as the path shows that, rather than
+  only after ENERGIZE was refused by it. Pressing the key was always allowed; only when it is shown changed.
+- **Amendment 26's line moved.** Its separate "Lock under 75%" line is folded into the guide.
+- **Proof.**
+  - `TransporterWorkflowTest` covers every step and hint. With the shut face's hint removed (seeded), it fails.
+  - The real-client tour logs the guide at each beat, and its judge checks the order and the named shut face.
