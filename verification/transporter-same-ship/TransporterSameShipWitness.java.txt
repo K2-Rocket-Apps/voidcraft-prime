@@ -186,12 +186,26 @@ public final class TransporterSameShipWitness {
 
     /** The Bastion is the ship whose shipyard box holds her console's cell, as the server's binding line names it. */
     private static void find(Minecraft client, int[] cell) {
+        // The client may hold only part of her box, so the ship whose box lies nearest the cell is taken; every
+        // ship seen is logged with its box.
         Vec3 at = client.player.position();
+        double best = Double.MAX_VALUE;
         for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
                 new AABBd(at.x - 400, at.y - 200, at.z - 400, at.x + 400, at.y + 200, at.z + 400))) {
             AABBic box = ship.getShipAABB();
-            if (box != null && box.minX() <= cell[0] && cell[0] <= box.maxX() && box.minY() <= cell[1]
-                    && cell[1] <= box.maxY() && box.minZ() <= cell[2] && cell[2] <= box.maxZ()) {
+            if (box == null) {
+                LOGGER.info("TSS-SHIP player={} id={} box=none", name(client), ship.getId());
+                continue;
+            }
+            double dx = Math.max(0, Math.max(box.minX() - cell[0], cell[0] - box.maxX()));
+            double dy = Math.max(0, Math.max(box.minY() - cell[1], cell[1] - box.maxY()));
+            double dz = Math.max(0, Math.max(box.minZ() - cell[2], cell[2] - box.maxZ()));
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            LOGGER.info("TSS-SHIP player={} id={} box={},{},{}..{},{},{} distance={}", name(client), ship.getId(),
+                    box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(),
+                    String.format(Locale.ROOT, "%.1f", distance));
+            if (distance < best) {
+                best = distance;
                 bastionId = ship.getId();
             }
         }
