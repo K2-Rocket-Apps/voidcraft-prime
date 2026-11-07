@@ -291,6 +291,22 @@ public final class TransporterMpWitness {
                 }
                 busy = 20;
             }
+            case "usecell" -> {
+                // Right-click the block at a shipyard cell (a console of either ship, as the server's binding lines
+                // print it), on the face named (south unless given): the side its operator stands on.
+                double[] v = numbers(parts, 2, 5);
+                BlockPos pos = new BlockPos((int) v[0], (int) v[1], (int) v[2]);
+                Direction face = parts.length > 5 ? Direction.byName(parts[5].toLowerCase(Locale.ROOT)) : null;
+                face = face == null ? Direction.SOUTH : face;
+                Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5,
+                        face.getStepZ() * 0.5);
+                InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, face, pos, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                LOGGER.info("TSTS-USE player={} pos={} result={} screen={}", name(client), pos, result,
+                        client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+                busy = 20;
+            }
             case "cmd" -> {
                 command(client, String.join(" ", java.util.Arrays.copyOfRange(parts, 2, parts.length)));
                 busy = 10;

@@ -6,9 +6,10 @@
 # run/config/voidcraft-transporter.properties gets involuntary=true, and is put back as it was on exit.
 #
 # An Endeavour and a Strake are spawned in voidcraft:space. Player B (TSBystander), in a sealed suit (all four pieces),
-# stands on the Endeavour's deck; player A (TSOperator) watches from beside B. The Strake is the operator ship, driven
-# by the dev suite's grants in place of seats: her transporter scans the Endeavour (retried until her sensors hold her
-# at DEEP), holds a pattern lock on B's life sign, her Captain authorizes, and both ships' shield faces between them are
+# stands on the Endeavour's deck; player A (TSOperator) crews the Strake, at her Transporter console with it open, so
+# her sensors have an observer. The Strake is the operator ship: her transporter scans the Endeavour (retried until
+# A's picture holds her at DEEP), holds a pattern lock on B's life sign, her Captain authorizes (the dev suite's
+# grants stand in for the keys), and both ships' shield faces between them are
 # collapsed by hits. Then: INVOLUNTARY TO SPACE. B's client must show the warning banner and play its tone at least
 # 2.4 s before it leaves the Endeavour (both on B's own clock). After the cooldown and B's immunity, B is put back on
 # the deck with a personal scrambler armed to switch on the moment the next warning arrives, and the second attempt
@@ -226,6 +227,12 @@ centre_of() {
         | sed "s/.*$1=//; s/ .*//"
 }
 
+strake_console() {
+    # The Strake's Transporter console's shipyard cell, from the server's own binding line.
+    grep -oE "voidcraft:transporter console at BlockPos\{x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+\} in \S+ is bound: \w+ on ship#${strake} " \
+        "${server_log}" | tail -1 | grep -oE 'x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+' | tr -d 'xyz=,'
+}
+
 attempt() {
     # attempt <label>: the Strake scans, holds B's pattern, is authorized, both ships' faces fall, INVOLUNTARY TO SPACE.
     local label="$1" offset tries=0 sign=""
@@ -306,8 +313,20 @@ drive() {
         echo "item replace entity ${name_b} armor.${piece%%:*} with voidcraft:${piece##*:}"
     done
     ask b local ${ON_DECK}
-    ask a local ${BESIDE}
-    sleep 3
+    # A crews the Strake: standing at her Transporter console with it open makes A one of her observers, whose
+    # sensor picture must hold the Endeavour at DEEP before her transporter may scan her (NO_SCAN otherwise; run 1).
+    local console
+    console="$(strake_console)"
+    echo "STRAKE_CONSOLE=${console}" >> "${summary_file}"
+    if [ -n "${console}" ]; then
+        local cx cy cz
+        read -r cx cy cz <<< "${console}"
+        # StrakeHull's console faces west, its operator one cell west of it (TRANSPORTER_CONSOLE (3, 2, 9)).
+        ask a strakecell "$((cx - 1))" "$((cy - 1))" "${cz}"
+        sleep 3
+        ask a usecell ${console} west
+        sleep 3
+    fi
     ask b sample 600 "${name_a}"
     attempt first
 
