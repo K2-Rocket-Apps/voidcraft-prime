@@ -123,6 +123,7 @@ public final class BridgeReadoutEntitlements {
                 allows.test(CommandDomain.WEAPONS),
                 allows.test(CommandDomain.SENSORS),
                 allows.test(CommandDomain.COMMAND),
-                allows.test(CommandDomain.TRACTOR));
+                allows.test(CommandDomain.TRACTOR),
+                allows.test(CommandDomain.TRANSPORTER));
     }
 }

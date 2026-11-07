@@ -1960,4 +1960,55 @@ class ActivationManagerTest {
             return (int) write[1];
         }
     }
+
+    @Nested
+    @DisplayName("a transporter's destination (ADR-0152 Amendment 22)")
+    class TransportDestination {
+
+        @Test
+        @DisplayName("chosen with nobody near, a derelict is built and held, cause TRANSPORT_DESTINATION; let go, it "
+                + "goes into its grace")
+        void heldWhileChosen() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject wreck = rig.wreck("w", 0, 0, 20);
+            rig.players.add(at(5_000));
+            rig.steps(3);
+            assertEquals(ActivationState.DISTANT, rig.state("w"));
+            assertFalse(rig.manager.ready(key("w")));
+            for (int i = 0; i < 60; i++) {
+                rig.manager.demandDestination(wreck, rig.now + 2);
+                rig.step();
+            }
+            assertEquals(ActivationState.ACTIVE, rig.state("w"));
+            assertEquals(ActivationCause.TRANSPORT_DESTINATION, rig.cause("w"));
+            assertTrue(rig.manager.ready(key("w")), "built and resident: a transport may land in it");
+            rig.steps(5);
+            assertEquals(ActivationState.RELEASING, rig.state("w"), "no longer chosen");
+            assertEquals(ActivationCause.GRACE, rig.cause("w"));
+        }
+
+        @Test
+        @DisplayName("a player near outranks it: the cause stays PLAYER_RANGE")
+        void aPlayerFirst() {
+            Rig rig = new Rig(ContentLimits.standard());
+            SpaceObject wreck = rig.wreck("w", 0, 0, 20);
+            rig.players.add(at(150));
+            for (int i = 0; i < 60; i++) {
+                rig.manager.demandDestination(wreck, rig.now + 2);
+                rig.step();
+            }
+            assertEquals(ActivationCause.PLAYER_RANGE, rig.cause("w"));
+        }
+
+        @Test
+        @DisplayName("not ready while it is still being built")
+        void notReadyWhileBuilding() {
+            Rig rig = new Rig(limits(32, 50, 512, 65_536));
+            SpaceObject wreck = rig.wreck("w", 0, 0, 26);
+            rig.manager.demandDestination(wreck, rig.now + 1_000);
+            rig.steps(2);
+            assertEquals(ActivationState.ACTIVATING, rig.state("w"));
+            assertFalse(rig.manager.ready(key("w")));
+        }
+    }
 }

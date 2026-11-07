@@ -287,6 +287,30 @@ class TransporterShipToShipIntegrationTest {
     }
 
     @Test
+    @DisplayName("Amendment 18: the shield path names the faces crossed, blocked while raised or windowed for a foe")
+    void shieldPathVerdict() {
+        stand(shipA, PAD_A1);
+        start(PAD_A1, shipB, PAD_B1);
+        ShieldPathEvaluator.Verdict clear = operations.pathOf(handle(shipA), core(), now());
+        assertTrue(clear.exit().isPresent() && clear.entry().isPresent(), "both bubbles are crossed: " + clear);
+        assertTrue(clear.exit().orElseThrow().open() && clear.entry().orElseThrow().open(), "nothing raised");
+        ShieldRegion entry = clear.entry().orElseThrow().region();
+        holding.put(shipB, EnumSet.allOf(ShieldRegion.class));
+        ShieldPathEvaluator.Verdict raised = operations.pathOf(handle(shipA), core(), now());
+        assertEquals(entry, raised.entry().orElseThrow().region());
+        assertFalse(raised.entry().orElseThrow().open(), "B's raised face blocks the way in");
+        assertTrue(raised.exit().orElseThrow().open(), "A's own face is not raised");
+        holding.clear();
+        windows.open(new TransportWindowLedger.Window(shipB, entry, 0, 10_000));
+        assertTrue(operations.pathOf(handle(shipA), core(), now()).entry().orElseThrow().open(),
+                "a lowered face with a window over it is open to a friendly pair");
+        friends = false;
+        assertFalse(operations.pathOf(handle(shipA), core(), now()).entry().orElseThrow().open(),
+                "and closed to a hostile one, exactly as the beam would find it");
+        friends = true;
+    }
+
+    @Test
     @DisplayName("a face raised into the path during the charge aborts at the commit: SHIELD_RESTORED, nobody moves")
     void shieldRestored() {
         stand(shipA, PAD_A1);

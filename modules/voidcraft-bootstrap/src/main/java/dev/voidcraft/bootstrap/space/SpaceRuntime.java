@@ -896,6 +896,46 @@ public final class SpaceRuntime {
     }
 
     /**
+     * The block-built stations and derelicts around a point of the space dimension (ADR-0152 Amendment 22).
+     *
+     * @param at where to look from
+     * @param rangeMetres how far, to a centre
+     * @param limit the most to return
+     * @return the structures, nearest first
+     */
+    public List<dev.voidcraft.model.content.SpaceObject> structuresNear(WorldPoint at, double rangeMetres,
+            int limit) {
+        return service.structuresNear(at, (int) Math.min(Integer.MAX_VALUE, Math.ceil(rangeMetres)), limit);
+    }
+
+    /**
+     * @param object a structure
+     * @return what a console calls it: its content type's name, in capitals
+     */
+    public String structureName(dev.voidcraft.model.content.SpaceObject object) {
+        return object.type().path().replace('_', ' ').replace('/', ' ').toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * Holds a structure realized as a transporter's destination (cause {@code TRANSPORT_DESTINATION}), counted on
+     * the content's own clock.
+     *
+     * @param object the structure
+     * @param holdTicks how many more ticks it is wanted for
+     */
+    public void demandDestination(dev.voidcraft.model.content.SpaceObject object, long holdTicks) {
+        service.demandDestination(object, celestialTick(server).tick() + holdTicks);
+    }
+
+    /**
+     * @param key a structure
+     * @return whether it is built and resident now
+     */
+    public boolean structureReady(CelestialKey key) {
+        return service.structureReady(key);
+    }
+
+    /**
      * A player changed a block in the space dimension.
      *
      * @param x the block's {@code x}

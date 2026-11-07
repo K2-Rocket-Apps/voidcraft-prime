@@ -595,7 +595,7 @@ final class ScenarioHarness {
         discovery.useVacantCells(hullFields::ownsHole);
         hullFields.forbidStealthWhere(ship -> sides.sideOf(ship).isPresent());
         transporters = dev.voidcraft.bootstrap.transporter.HarnessTransporters.of(registry, allocation,
-                world.state(), world.blocks());
+                world.state(), world.blocks(), Optional.of(world.directory()));
         gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                 Optional.of(journal));
         world.lifecycle().addLifecycleListener(gas);

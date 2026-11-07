@@ -235,7 +235,8 @@ def _states(manifest, models):
                "alert_level": ("0", "1", "2", "3"),
                "heat": ("0", "1", "2", "3"),
                "load": ("0", "1", "2", "3"), "open": ("false", "true"),
-               "condition": ("active", "offline", "damaged")}
+               "condition": ("active", "offline", "damaged"),
+               "signal": ("transmitting", "low", "offline", "damaged")}
     states, property_set, seen = {}, None, set()
     for selector, variant in sorted(declared.items()):
         if not isinstance(selector, str) or not isinstance(variant, str) or variant not in models:

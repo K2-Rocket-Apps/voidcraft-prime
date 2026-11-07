@@ -58,5 +58,12 @@ public enum ActivationCause {
      * The dimension the world runs in does not contain the band the object was placed in, so a block could not be
      * written where it belongs.
      */
-    BAND_NOT_IN_DIMENSION
+    BAND_NOT_IN_DIMENSION,
+
+    /**
+     * A transporter has chosen the object as its destination (ADR-0152 Amendment 22, plan T15): it is held realized,
+     * as a hull in range would hold it, for as long as the operator keeps it chosen, so a station's sites are built
+     * and resident when the beam lands.
+     */
+    TRANSPORT_DESTINATION
 }

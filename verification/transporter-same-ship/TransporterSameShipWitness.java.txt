@@ -1,0 +1,338 @@
+package dev.voidcraft.adapter.fabric.client.transporter;
+
+import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.transporter.TransporterConsoleView;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * The client half of {@code scripts/transporter-same-ship-smoke.sh} (plan T3 item 8): a dedicated server and one real
+ * client aboard the Bastion. Copied into the client source tree for one run and taken out again, never part of the mod.
+ *
+ * <p>It runs the script's requests from {@code tss-requests.txt} in its game directory, one a line ({@code <sequence>
+ * <verb> [arguments]}), and logs {@code TSS-} lines the judge reads. Every position is a shipyard cell of the
+ * Bastion, as the server's own {@code inspect transporter} and console-binding lines print them; the client turns them
+ * into world positions with her render transform. It acts only as a player does: it stands at the console, right-clicks
+ * it, presses its keys, and steps onto the pad the console names.
+ */
+public final class TransporterSameShipWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/transporter-same-ship");
+
+    private static long sequence;
+    private static int ticks;
+    private static int busy;
+    private static long bastionId = -1;
+    private static int[] console;
+    private static int padSource = -1;
+    private static int padDestination = -1;
+    private static int padPresses;
+    private static int sampling;
+    private static Optional<double[]> sourcePad = Optional.empty();
+    private static int toPad = -1;
+    private static int toClose = -1;
+    private static String pendingShot;
+    private static int settle;
+
+    private TransporterSameShipWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("TSS harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(TransporterSameShipWitness::tick);
+    }
+
+    private static String name(Minecraft client) {
+        return client.player == null ? "?" : client.player.getGameProfile().getName();
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            return;
+        }
+        ticks++;
+        if (sampling > 0) {
+            if (sampling % 2 == 0) {
+                sample(client);
+            }
+            sampling--;
+        }
+        // One key a second: each press is decided on the server's next tick and its view sent after, so pressing
+        // faster reads a view that has not caught up and presses again.
+        if (padSource >= 0 && ticks % 20 == 0) {
+            choosePads(client);
+        }
+        if (toClose > 0 && --toClose == 0) {
+            logView(client, "energized");
+            client.player.closeContainer();
+        }
+        if (toPad > 0 && --toPad == 0) {
+            sourcePad.ifPresentOrElse(feet -> stand(client, feet, new double[] {feet[0], feet[1] + 1.0, feet[2] + 4}),
+                    () -> LOGGER.info("TSS-NOPAD player={}", name(client)));
+        }
+        if (pendingShot != null) {
+            if (--settle <= 0) {
+                String file = "tss-" + pendingShot + ".png";
+                Screenshot.grab(client.gameDirectory, file, client.getMainRenderTarget(), ignored -> { });
+                LOGGER.info("TSS-SHOT label={} file=screenshots/{}", pendingShot, file);
+                client.options.hideGui = false;
+                pendingShot = null;
+            }
+        } else if (busy > 0) {
+            busy--;
+        } else if (ticks % 4 == 0) {
+            request(client);
+        }
+    }
+
+    private static void request(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("tss-requests.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length < 2) {
+                continue;
+            }
+            long at;
+            try {
+                at = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            if (at <= sequence) {
+                continue;
+            }
+            sequence = at;
+            LOGGER.info("TSS-REQUEST player={} {}", name(client), line.trim());
+            run(client, parts);
+            return;
+        }
+    }
+
+    private static void run(Minecraft client, String[] parts) {
+        switch (parts[1]) {
+            case "find" -> find(client, new int[] {Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                    Integer.parseInt(parts[4])});
+            case "console" -> {
+                // The console's shipyard cell; its operator stands one cell south of it, facing north.
+                console = new int[] {Integer.parseInt(parts[2]), Integer.parseInt(parts[3]), Integer.parseInt(parts[4])};
+                stand(client, new double[] {console[0] + 0.5, console[1], console[2] + 1.5},
+                        new double[] {console[0] + 0.5, console[1] + 0.5, console[2] + 0.5});
+                busy = 20;
+            }
+            case "use" -> {
+                use(client);
+                busy = 20;
+            }
+            case "pads" -> {
+                // The script names pads as the console shows them, from 1; the view counts from 0.
+                padSource = Integer.parseInt(parts[2]) - 1;
+                padDestination = Integer.parseInt(parts[3]) - 1;
+                padPresses = 0;
+                busy = 10;
+            }
+            case "lock" -> {
+                press(client, TransporterConsoles.BUTTON_LOCK);
+                busy = 20;
+            }
+            case "energizeself" -> {
+                sourcePad = sourcePadFeet();
+                press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
+                // The press is decided on the server's next tick; close the console six ticks later, then step on.
+                toClose = 6;
+                toPad = 12;
+                busy = 14;
+            }
+            case "view" -> logView(client, parts.length > 2 ? parts[2] : "now");
+            case "sample" -> sampling = Integer.parseInt(parts[2]);
+            case "shot" -> {
+                client.options.hideGui = true;
+                pendingShot = parts[2];
+                settle = 30;
+            }
+            default -> LOGGER.warn("TSS unknown request {}", String.join(" ", parts));
+        }
+    }
+
+    // ------------------------------------------------------------------ the Bastion
+
+    /** The Bastion is the ship whose shipyard box holds her console's cell, as the server's binding line names it. */
+    private static void find(Minecraft client, int[] cell) {
+        // The client may hold only part of her box, so the ship whose box lies nearest the cell is taken; every
+        // ship seen is logged with its box.
+        Vec3 at = client.player.position();
+        double best = Double.MAX_VALUE;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 400, at.y - 200, at.z - 400, at.x + 400, at.y + 200, at.z + 400))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                LOGGER.info("TSS-SHIP player={} id={} box=none", name(client), ship.getId());
+                continue;
+            }
+            double dx = Math.max(0, Math.max(box.minX() - cell[0], cell[0] - box.maxX()));
+            double dy = Math.max(0, Math.max(box.minY() - cell[1], cell[1] - box.maxY()));
+            double dz = Math.max(0, Math.max(box.minZ() - cell[2], cell[2] - box.maxZ()));
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            LOGGER.info("TSS-SHIP player={} id={} box={},{},{}..{},{},{} distance={}", name(client), ship.getId(),
+                    box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(),
+                    String.format(Locale.ROOT, "%.1f", distance));
+            if (distance < best) {
+                best = distance;
+                bastionId = ship.getId();
+            }
+        }
+        LOGGER.info("TSS-FIND player={} bastion={}", name(client), bastionId);
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, bastionId);
+        return transform.map(matrix -> matrix.transformPosition(new Vector3d(x, y, z)));
+    }
+
+    private static Optional<Vector3d> shipLocal(Minecraft client, Vec3 world) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, bastionId);
+        return transform.map(matrix -> new Matrix4d(matrix).invert()
+                .transformPosition(new Vector3d(world.x, world.y, world.z)));
+    }
+
+    // ------------------------------------------------------------------ the console
+
+    private static void choosePads(Minecraft client) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty() || client.player.containerMenu == null) {
+            return;
+        }
+        TransporterConsoleView seen = view.get();
+        if (seen.source() == padSource && seen.destination() == padDestination) {
+            LOGGER.info("TSS-PADS player={} source={} destination={} pads={} presses={}", name(client),
+                    seen.source() + 1, seen.destination() + 1, seen.pads().size(), padPresses);
+            padSource = -1;
+            return;
+        }
+        if (++padPresses > 24) {
+            LOGGER.info("TSS-PADS player={} gave up at source={} destination={} pads={}", name(client),
+                    seen.source() + 1, seen.destination() + 1, seen.pads().size());
+            padSource = -1;
+            return;
+        }
+        press(client, seen.source() != padSource ? TransporterConsoles.BUTTON_SOURCE_NEXT
+                : TransporterConsoles.BUTTON_DESTINATION_NEXT);
+    }
+
+    private static Optional<double[]> sourcePadFeet() {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty() || view.get().source() < 0 || view.get().source() >= view.get().pads().size()) {
+            return Optional.empty();
+        }
+        TransporterConsoleView.Pad pad = view.get().pads().get(view.get().source());
+        return Optional.of(new double[] {pad.x() + 0.5, pad.y() + 1.0, pad.z() + 0.5});
+    }
+
+    private static void logView(Minecraft client, String when) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty()) {
+            LOGGER.info("TSS-VIEW player={} when={} none", name(client), when);
+            return;
+        }
+        TransporterConsoleView seen = view.get();
+        LOGGER.info("TSS-VIEW player={} when={} stage={} source={} destination={} pads={} lock={} fault={}"
+                + " countdown={} transports={}", name(client), when,
+                seen.stage().map(Enum::name).orElse("idle"), seen.source() + 1, seen.destination() + 1,
+                seen.pads().size(), seen.lockPermille(), seen.lastFault().map(Enum::name).orElse("none"),
+                seen.selfCountdownTicks(), seen.transports());
+    }
+
+    // ------------------------------------------------------------------ where this client stands
+
+    private static void sample(Minecraft client) {
+        Optional<Vector3d> local = shipLocal(client, client.player.position());
+        String pad = "none";
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (local.isPresent() && view.isPresent()) {
+            List<TransporterConsoleView.Pad> pads = view.get().pads();
+            for (int i = 0; i < pads.size(); i++) {
+                TransporterConsoleView.Pad each = pads.get(i);
+                if (Math.floor(local.get().x) == each.x() && Math.floor(local.get().z) == each.z()
+                        && Math.abs(local.get().y - (each.y() + 1.0)) < 0.6) {
+                    pad = String.valueOf(i + 1);
+                }
+            }
+        }
+        LOGGER.info("TSS-SAMPLE player={} tick={} pad={} local={}", name(client), ticks, pad,
+                local.map(v -> String.format(Locale.ROOT, "%.2f,%.2f,%.2f", v.x, v.y, v.z)).orElse("none"));
+    }
+
+    // ------------------------------------------------------------------ hands
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.info("TSS-STAND player={} no transform for the Bastion", name(client));
+            return;
+        }
+        double dx = to.get().x - from.get().x;
+        double dy = to.get().y - (from.get().y + 1.62);
+        double dz = to.get().z - from.get().z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", from.get().x, from.get().y,
+                from.get().z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client) {
+        if (console == null) {
+            LOGGER.info("TSS-USE player={} no console cell", name(client));
+            return;
+        }
+        BlockPos pos = new BlockPos(console[0], console[1], console[2]);
+        Direction face = Direction.SOUTH;
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("TSS-USE player={} pos={} result={}", name(client), pos, result);
+    }
+
+    private static void press(Minecraft client, int id) {
+        if (client.player.containerMenu == null) {
+            return;
+        }
+        client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId, id);
+        LOGGER.info("TSS-PRESS player={} button={} menu={}", name(client), id,
+                client.player.containerMenu.getClass().getSimpleName());
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("TSS-COMMAND player={} /{}", name(client), command);
+        client.player.connection.sendCommand(command);
+    }
+}

@@ -169,6 +169,78 @@ public final class ShieldPathEvaluator {
         return Optional.empty();
     }
 
+    /**
+     * One shield face a beam crosses, for the hologram's shield-path line (plan section 6.5): the server's verdict,
+     * which the client draws and never works out from its own shield data.
+     *
+     * @param ship the ship whose face it is
+     * @param region the face
+     * @param open whether the beam may cross it now: not raised, or opened by a window to a friendly transport
+     */
+    public record Face(ShipKey ship, ShieldRegion region, boolean open) {
+
+        public Face {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(region, "region");
+        }
+    }
+
+    /**
+     * The faces a beam crosses at its two ends.
+     *
+     * @param exit the source's face it leaves through, empty when the source has no field or the beam stays inside
+     * @param entry the destination's face it arrives through, likewise
+     */
+    public record Verdict(Optional<Face> exit, Optional<Face> entry) {
+
+        /** Nothing crossed. */
+        public static final Verdict NONE = new Verdict(Optional.empty(), Optional.empty());
+
+        public Verdict {
+            Objects.requireNonNull(exit, "exit");
+            Objects.requireNonNull(entry, "entry");
+        }
+    }
+
+    /**
+     * The source's exit face and the destination's entry face a beam crosses, each open or not by the same rule
+     * {@link #blocked} applies, at this tick's frames and windows.
+     *
+     * @param source the ship the beam leaves
+     * @param from the source slot, world space
+     * @param destination the ship it arrives on
+     * @param to the destination slot, world space
+     * @param tick the tick now, for the windows
+     * @return the two faces; {@link Verdict#NONE} for a beam within one ship
+     */
+    public Verdict verdict(ShipHandle source, WorldPoint from, ShipHandle destination, WorldPoint to, long tick) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(destination, "destination");
+        if (source.ship().equals(destination.ship())) {
+            return Verdict.NONE;
+        }
+        return new Verdict(face(source, from, to, Crossing.EXIT, source, destination, tick),
+                face(destination, from, to, Crossing.ENTRY, source, destination, tick));
+    }
+
+    private Optional<Face> face(ShipHandle ship, WorldPoint from, WorldPoint to, Crossing kind, ShipHandle source,
+            ShipHandle destination, long tick) {
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
+        ShipResult<ShipFrame> frame = state.frameOf(ship);
+        if (field.isEmpty() || !frame.isAvailable()) {
+            return Optional.empty();
+        }
+        ShieldResult<Optional<ShieldRegion>> crossed = kind == Crossing.EXIT
+                ? TransportPath.exit(field.orElseThrow().geometry(), frame.orElseThrow(), from, to)
+                : TransportPath.entry(field.orElseThrow().geometry(), frame.orElseThrow(), from, to);
+        if (!crossed.isAvailable() || crossed.orElseThrow().isEmpty()) {
+            return Optional.empty();
+        }
+        ShieldRegion region = crossed.orElseThrow().orElseThrow();
+        boolean blocked = crossing(ship, from, to, kind, source, destination, tick).isPresent();
+        return Optional.of(new Face(ship.ship(), region, !blocked));
+    }
+
     private Optional<ShieldRegion> heldRegion(ShipHandle ship, WorldPoint from, WorldPoint to, Crossing kind) {
         Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
         if (field.isEmpty()) {

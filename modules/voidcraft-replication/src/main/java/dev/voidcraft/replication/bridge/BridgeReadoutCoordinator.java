@@ -357,6 +357,9 @@ public final class BridgeReadoutCoordinator {
      *     entitles a seat to the whole-ship systems display (ADR-0061)
      * @param tractorPermitted whether the seated role is granted the TRACTOR domain (ADR-0119), which entitles
      *     a seat to its ship's tractor rows, and to nothing else of the Tactical readiness report
+     * @param transporterPermitted whether the seated role is granted the TRANSPORTER domain, which entitles a seat to
+     *     its own ship's systems display for the transporter hologram's damage and system markers (ADR-0152
+     *     Amendment 18, plan section 6.5)
      */
     public record Observer(
             long id,
@@ -369,7 +372,31 @@ public final class BridgeReadoutCoordinator {
             boolean weaponsPermitted,
             boolean sensorsPermitted,
             boolean commandPermitted,
-            boolean tractorPermitted) {
+            boolean tractorPermitted,
+            boolean transporterPermitted) {
+
+        /**
+         * A scope from before the TRANSPORTER grant was read: a seat that is not a transporter's.
+         *
+         * @param id the observer's actor id, positive
+         * @param station the station this observer is seated at
+         * @param relation the observer's relationship to the ship
+         * @param flightPermitted FLIGHT
+         * @param powerPermitted POWER
+         * @param damageControlPermitted DAMAGE_CONTROL
+         * @param shieldsPermitted SHIELDS
+         * @param weaponsPermitted WEAPONS
+         * @param sensorsPermitted SENSORS
+         * @param commandPermitted COMMAND
+         * @param tractorPermitted TRACTOR
+         */
+        public Observer(long id, StationId station, ObserverRelation relation, boolean flightPermitted,
+                boolean powerPermitted, boolean damageControlPermitted, boolean shieldsPermitted,
+                boolean weaponsPermitted, boolean sensorsPermitted, boolean commandPermitted,
+                boolean tractorPermitted) {
+            this(id, station, relation, flightPermitted, powerPermitted, damageControlPermitted, shieldsPermitted,
+                    weaponsPermitted, sensorsPermitted, commandPermitted, tractorPermitted, false);
+        }
 
         /**
          * A scope from before the TRACTOR domain (ADR-0119): a seat that held WEAPONS worked the beams.
@@ -389,7 +416,7 @@ public final class BridgeReadoutCoordinator {
                 boolean powerPermitted, boolean damageControlPermitted, boolean shieldsPermitted,
                 boolean weaponsPermitted, boolean sensorsPermitted, boolean commandPermitted) {
             this(id, station, relation, flightPermitted, powerPermitted, damageControlPermitted, shieldsPermitted,
-                    weaponsPermitted, sensorsPermitted, commandPermitted, weaponsPermitted);
+                    weaponsPermitted, sensorsPermitted, commandPermitted, weaponsPermitted, false);
         }
 
         public Observer {

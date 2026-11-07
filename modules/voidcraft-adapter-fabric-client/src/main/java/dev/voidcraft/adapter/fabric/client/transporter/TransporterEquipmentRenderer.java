@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.transporter.BeaconSignal;
+import dev.voidcraft.adapter.fabric.transporter.TransportBeaconBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
 import dev.voidcraft.adapter.fabric.transporter.TransporterEmitterBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterEquipmentBlockEntity;
@@ -33,6 +35,7 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
     private static final int CYAN = 0x8CE6FF;
     private static final int AMBER = 0xFFB833;
     private static final int RED = 0xFF4433;
+    private static final int BEACON_GREEN = 0x40EC78;
 
     /** Registers the renderer; once. */
     @SuppressWarnings("deprecation")
@@ -45,6 +48,10 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
     public void render(TransporterEquipmentBlockEntity entity, float partialTick, PoseStack poses,
             MultiBufferSource buffers, int light, int overlay) {
         BlockState state = entity.getBlockState();
+        if (entity.getLevel() != null && state.getBlock() instanceof TransportBeaconBlock) {
+            beacon(buffers.getBuffer(RenderType.lightning()), poses.last().pose(), state, entity, partialTick);
+            return;
+        }
         if (!state.hasProperty(TransporterCondition.PROPERTY) || entity.getLevel() == null) {
             return;
         }
@@ -83,6 +90,36 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
             }
             poses.popPose();
         }
+    }
+
+    /**
+     * The beacon's antenna head (plan section 5.9): two crossed vanes over its status light, turning once every two
+     * seconds while it transmits (still under reduced motion), green, amber on a low cell, red and flickering damaged.
+     */
+    private static void beacon(VertexConsumer glow, Matrix4f pose, BlockState state, TransporterEquipmentBlockEntity
+            entity, float partialTick) {
+        BeaconSignal signal = state.getValue(BeaconSignal.PROPERTY);
+        if (signal == BeaconSignal.OFFLINE) {
+            return;
+        }
+        long gameTime = entity.getLevel().getGameTime();
+        boolean damaged = signal == BeaconSignal.DAMAGED;
+        if (TransporterEquipmentAnimation.flickerOut(damaged, gameTime, entity.getBlockPos().hashCode())) {
+            return;
+        }
+        boolean reducedMotion = TransporterSettingsHolder.get().motionReduced(AccessibilityHolder.get());
+        double angle = reducedMotion ? 0.0 : (gameTime + partialTick) / 40.0 * Math.PI * 2;
+        int rgb = switch (signal) {
+            case LOW -> AMBER;
+            case DAMAGED -> RED;
+            default -> BEACON_GREEN;
+        };
+        float y = 12.6f / 16.0f;
+        for (int vane = 0; vane < 2; vane++) {
+            double a = angle + Math.PI * vane;
+            annulus(glow, pose, 0.5, y, 0.5, 0.06, 0.34, a - 0.16, a + 0.16, 2, rgb, 0.85);
+        }
+        disc(glow, pose, 0.5, y + 0.002f, 0.5, 0.06, rgb, 0.9);
     }
 
     private static boolean isBuffer(Block block) {

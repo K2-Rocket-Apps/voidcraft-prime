@@ -77,6 +77,14 @@ public final class TransporterRegistrations {
             .isSuffocating((state, level, pos) -> false)
             .isViewBlocking((state, level, pos) -> false));
 
+    /**
+     * The transport beacon (plan section 5.9): its light is its {@code signal}, which the server writes from its cell
+     * and damage. The block declares the property, so the light can be read from every state as it is built.
+     */
+    public static final Block BEACON_BLOCK = new TransportBeaconBlock(properties(2.0f, MapColor.COLOR_GREEN)
+            .noOcclusion().noLootTable().lightLevel(state -> state.getValue(BeaconSignal.PROPERTY).light()),
+            optic("tooltip.voidcraft.transport_beacon.role"));
+
     /** The personal scrambler (plan section 5.11): its cell is its durability. */
     public static final ScramblerItem SCRAMBLER = new ScramblerItem(new FabricItemSettings());
 
@@ -124,6 +132,10 @@ public final class TransporterRegistrations {
         machine(TransporterIds.PROJECTOR, PROJECTOR_BLOCK);
         machine(TransporterIds.PROJECTOR_CAPITAL, PROJECTOR_CAPITAL_BLOCK);
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
+        // Its item carries its cell (the owner's decision: a world beacon is not recharged by picking it up).
+        Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BEACON, BEACON_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, TransporterIds.BEACON,
+                new TransportBeaconItem(BEACON_BLOCK, new FabricItemSettings()));
         // The field is never placed by hand: a block with no item.
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
         // ADR-0152 Amendment 17: the core, pad and emitter animations' block entity; it holds and saves nothing.
@@ -131,7 +143,8 @@ public final class TransporterRegistrations {
                 new ResourceLocation("voidcraft", "transporter_equipment"),
                 net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
                         TransporterEquipmentBlockEntity::new, CORE_BLOCK, CORE_LIGHT_BLOCK, CORE_CAPITAL_BLOCK,
-                        PAD_BLOCK, BRIG_RECEIVER_BLOCK, EMITTER_BLOCK, BUFFER_BLOCK, BUFFER_CAPITAL_BLOCK).build()));
+                        PAD_BLOCK, BRIG_RECEIVER_BLOCK, EMITTER_BLOCK, BUFFER_BLOCK, BUFFER_CAPITAL_BLOCK,
+                        BEACON_BLOCK).build()));
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.MOTE, MOTE);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.SPARK, SPARK);
         TransporterNetworking.registerAll();

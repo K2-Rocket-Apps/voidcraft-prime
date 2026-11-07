@@ -271,6 +271,10 @@ between them: somebody floating where the object has nothing holds nothing up); 
 that stays parked within 64 m of cells still to write holds the object like this for as long as it stays. None of the three is a bug, and each is counted
 and logged once (`OCCUPIED` once per build, however often a moving player makes it sweep again).
 
+A transporter's destination is a cause too (**`TRANSPORT_DESTINATION`**, ADR-0152 Amendment 22): a station or derelict a
+Transporter console has chosen is held realized, as a hull in range would hold it, for as long as it stays chosen, so
+its landing sites are built and resident when the beam lands. Let go, it passes into its grace as any object does.
+
 **Protection beats the cap.** An object a player or hull is within range of is *protected* and is never evicted. When the
 cap is full a new demand is deferred. Only objects held by hysteresis or grace may be evicted to make room, the one
 unprotected the longest first (the time counts from when it first lost its protection, even if it has since come back from
@@ -548,7 +552,7 @@ others have been let go or are being), and `verify` and `inspect` from slice 2's
 > /voidcraftdev space activity
 space activity: tick=2000 held=2/32 deferred=0 chunks=52/512 records=4/65536 realized=4 modified=0 unappliedGenerations=0
 space placer: backlog=0 budget=2048 maxPerTick=2048 placed=87121 examined=603407 renewalSets=123
-space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0
+space causes: PLAYER_RANGE=5 HULL_RANGE=0 GRACE=4 HYSTERESIS=1 CAP_DEFERRED=0 CAP_EVICTED=0 BUDGET_BACKLOG=0 CHUNKS_NOT_RESIDENT=23 STATE_CAP=0 RESTORED_FROM_SAVE=0 ADMISSION_REFUSED=0 OCCUPIED=0 BAND_NOT_IN_DIMENSION=0 TRANSPORT_DESTINATION=0
   voidcraft:cradle_station station ACTIVE HYSTERESIS since=1861 chunks=36 resident=36 realized=true modified=false job=- : already verified this run
   voidcraft:cradle_wreck derelict RELEASING GRACE since=1861 chunks=16 resident=16 realized=true modified=false job=- : nothing within the release range
 space events: 16 recent
