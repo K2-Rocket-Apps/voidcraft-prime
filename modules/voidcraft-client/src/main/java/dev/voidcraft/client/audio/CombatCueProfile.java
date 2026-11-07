@@ -59,7 +59,7 @@ public record CombatCueProfile(
      * and have not been judged by ear.
      *
      * @param cue any cue, the engine loop included
-     * @return the reach in blocks: at least 16, but for the two transporter cues plan section 15.1 keeps within 8 m
+     * @return the reach in blocks: at least 16, but for the three transporter cues plan section 15.1 keeps within 8 m
      */
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
@@ -80,7 +80,9 @@ public record CombatCueProfile(
                     TRANSPORTER_INTRUDER_ALERT -> 16;
             // Plan section 15.1: the involuntary warning is for its target and those within 8 m, and an inhibitor's
             // refusal for the operator at the console; neither carries past the room.
-            case TRANSPORTER_INVOLUNTARY_WARNING, TRANSPORTER_INHIBITOR_BLOCKED -> 8;
+            case TRANSPORTER_INVOLUNTARY_WARNING, TRANSPORTER_INHIBITOR_BLOCKED, TRANSPORTER_CORE_HUM -> 8;
+            // Plan section 15.1: a part's failure, its charge and its scan are heard about the room and the corridor.
+            case TRANSPORTER_EQUIPMENT_FAILURE, TRANSPORTER_CHARGE, TRANSPORTER_SENSOR_SCAN -> 16;
             case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };
@@ -173,6 +175,11 @@ public record CombatCueProfile(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
+            // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.
+            case TRANSPORTER_EQUIPMENT_FAILURE -> new CombatCueProfile(0.8, 1.0, 13, 2, 4);
+            case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
+                throw new IllegalArgumentException(
+                    "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");
         };
     }
 }

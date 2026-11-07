@@ -116,6 +116,12 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
         // The field is never placed by hand: a block with no item.
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
+        // ADR-0152 Amendment 17: the core, pad and emitter animations' block entity; it holds and saves nothing.
+        TransporterEquipmentBlockEntity.use(Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                new ResourceLocation("voidcraft", "transporter_equipment"),
+                net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
+                        TransporterEquipmentBlockEntity::new, CORE_BLOCK, CORE_LIGHT_BLOCK, CORE_CAPITAL_BLOCK,
+                        PAD_BLOCK, BRIG_RECEIVER_BLOCK, EMITTER_BLOCK, BUFFER_BLOCK, BUFFER_CAPITAL_BLOCK).build()));
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.MOTE, MOTE);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.SPARK, SPARK);
         TransporterNetworking.registerAll();
@@ -131,7 +137,7 @@ public final class TransporterRegistrations {
 
     private static Block core(ComponentGrade grade, float strength) {
         return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE),
-                ComponentClassStats.transporterCore(grade));
+                ComponentClassStats.transporterCore(grade), true);
     }
 
     private static Block inhibitor(ComponentGrade grade, float strength) {
@@ -146,7 +152,7 @@ public final class TransporterRegistrations {
 
     private static Block buffer(ComponentGrade grade, float strength) {
         return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_CYAN),
-                ComponentClassStats.patternBuffer(grade));
+                ComponentClassStats.patternBuffer(grade), true);
     }
 
     /** Pads and emitters have one class and draw no power of their own: the core's demand includes them. */

@@ -23,7 +23,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * pad below. It is always placed facing down; discovery refuses any other facing a command could give it. Its
  * collision is only the 6 px of plate against the surface it hangs from, so it steals no headroom.
  */
-public final class TransporterEmitterBlock extends ComponentClassBlock {
+public final class TransporterEmitterBlock extends ComponentClassBlock
+        implements net.minecraft.world.level.block.EntityBlock {
+
+    /** Its look, written by the server ({@link TransporterCondition}). */
+    public static final net.minecraft.world.level.block.state.properties.EnumProperty<TransporterCondition> CONDITION =
+            TransporterCondition.PROPERTY;
+
+    /** How it moves, written by the server ({@link TransporterMotion}). */
+    public static final net.minecraft.world.level.block.state.properties.EnumProperty<TransporterMotion> MOTION =
+            TransporterMotion.PROPERTY;
 
     /** The way the lens looks: always down when placed by hand. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
@@ -40,7 +49,8 @@ public final class TransporterEmitterBlock extends ComponentClassBlock {
     public TransporterEmitterBlock(Properties properties, ComponentClassTooltip tooltip) {
         super(properties, tooltip);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.DOWN)
-                .setValue(TransporterCondition.PROPERTY, TransporterCondition.OFFLINE));
+                .setValue(TransporterCondition.PROPERTY, TransporterCondition.OFFLINE)
+                .setValue(MOTION, TransporterMotion.IDLE));
     }
 
     @Override
@@ -50,8 +60,22 @@ public final class TransporterEmitterBlock extends ComponentClassBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, TransporterCondition.PROPERTY);
+        builder.add(FACING, TransporterCondition.PROPERTY, MOTION);
     }
+
+    @Override
+    public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos pos,
+            BlockState state) {
+        return new TransporterEquipmentBlockEntity(pos, state);
+    }
+
+    @Override
+    public <T extends net.minecraft.world.level.block.entity.BlockEntity>
+            net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(net.minecraft.world.level.Level level,
+                    BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        return TransporterEquipmentBlockEntity.tickerFor(level, type);
+    }
+
 
     @Override
     @SuppressWarnings("deprecation")
