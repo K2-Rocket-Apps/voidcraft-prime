@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+#
+# Live evidence for the transporter's ship-to-ship transport from a real development client with its
+# integrated server, filmed (ADR-0152 Amendments 4, 17 and 24). The harness types /voidcraftdev space go,
+# spawns an Endeavour and a Strake off her bow, right-clicks the Endeavour's Transporter Operations console,
+# waits for the Strake on the SHIPS tab (her sensors must find her), clicks that row, locks, energizes self
+# and walks onto the pad, and is beamed aboard the Strake.
+#
+# Copies TransporterTour.java.txt into the client source tree for one run and takes it out again, as the
+# other tours do. Decides each check from the client's own log (TRANSPORTERTOUR lines). README.md lists them.
+#
+# Usage: verification/transporter-tour/capture.sh [out-dir]   (needs JDK 17, Xvfb, ffmpeg)
+#   TRANSPORTER_TOUR_TIMEOUT  seconds before the run is abandoned (default 2400)
+#   TRANSPORTER_TOUR_DISPLAY  the Xvfb display (default :89)
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+out="${1:-${root}/build/reports/transporter-tour}"
+log="${out}/client.log"
+timeout_seconds="${TRANSPORTER_TOUR_TIMEOUT:-2400}"
+display_number="${TRANSPORTER_TOUR_DISPLAY:-:89}"
+here="${root}/verification/transporter-tour"
+harness="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/transporter/TransporterTour.java"
+bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
+
+cd "${root}"
+
+java_bin="${JAVA_HOME:+${JAVA_HOME}/bin/}java"
+java_major="$("${java_bin}" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
+[ "${java_major}" = "17" ] || { echo "FAIL: run under Java 17 (found: ${java_major:-no java})" >&2; exit 1; }
+[ -e "${harness}" ] && { echo "FAIL: ${harness} already exists; a previous run was not cleaned up" >&2; exit 1; }
+
+mkdir -p "${out}"
+rm -f "${log}" "${out}"/*.png "${out}/transporter-tour.mp4" "${out}/tour.txt"
+bootstrap_backup="$(mktemp)"
+cp "${bootstrap}" "${bootstrap_backup}"
+launcher_pid=""
+process_group=""
+xvfb_pid=""
+ffmpeg_pid=""
+
+restore() {
+    [ -n "${ffmpeg_pid}" ] && kill -INT "${ffmpeg_pid}" 2>/dev/null && sleep 3
+    if [ -n "${process_group}" ]; then
+        kill -TERM "-${process_group}" 2>/dev/null
+        sleep 5
+        kill -KILL "-${process_group}" 2>/dev/null
+    fi
+    [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+    rm -f "${harness}"
+    cp "${bootstrap_backup}" "${bootstrap}"
+    rm -f "${bootstrap_backup}"
+}
+trap restore EXIT
+
+cp "${here}/TransporterTour.java.txt" "${harness}"
+python3 - "${bootstrap}" <<'PY'
+import sys
+path = sys.argv[1]
+source = open(path).read()
+anchor = "        ClientTickEvents.END_CLIENT_TICK.register(client -> {"
+assert anchor in source, "the bootstrap's client-tick registration moved; update capture.sh"
+source = source.replace(
+    anchor, "        dev.voidcraft.adapter.fabric.client.transporter.TransporterTour.register();\n" + anchor, 1)
+open(path, "w").write(source)
+PY
+
+rm -rf run/saves/transporter-tour run/screenshots
+mkdir -p run
+cat > run/options.txt <<'OPTIONS'
+onboardAccessibility:false
+pauseOnLostFocus:false
+guiScale:2
+renderDistance:8
+narrator:0
+tutorialStep:none
+OPTIONS
+
+Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out}/xvfb.log" 2>&1 &
+xvfb_pid=$!
+sleep 2
+export DISPLAY="${display_number}"
+
+echo "==> launching the development client with the transporter tour installed on ${DISPLAY}"
+setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
+    > "${log}" 2>&1 &
+launcher_pid=$!
+sleep 1
+process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
+
+recording=0
+finished=1
+deadline=$(( SECONDS + timeout_seconds ))
+until grep -qE "TRANSPORTERTOUR (DONE|FAILED) " "${log}" 2>/dev/null; do
+    if ! kill -0 "${launcher_pid}" 2>/dev/null; then
+        echo "FAIL: the client exited before the harness finished" >&2
+        tail -40 "${log}" >&2
+        finished=0
+        break
+    fi
+    if (( SECONDS > deadline )); then
+        echo "FAIL: timed out after ${timeout_seconds}s" >&2
+        tail -40 "${log}" >&2
+        finished=0
+        break
+    fi
+    if [ "${recording}" -eq 0 ] && grep -q "TRANSPORTERTOUR command /voidcraftdev space go" "${log}" 2>/dev/null; then
+        ffmpeg -y -loglevel error -f x11grab -video_size 1280x720 -framerate 12 -i "${DISPLAY}" \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}/transporter-tour.mp4" \
+            < /dev/null > "${out}/ffmpeg.log" 2>&1 &
+        ffmpeg_pid=$!
+        recording=1
+        echo "==> recording to ${out}/transporter-tour.mp4"
+    fi
+    sleep 2
+done
+sleep 4
+[ -n "${ffmpeg_pid}" ] && kill -INT "${ffmpeg_pid}" 2>/dev/null && sleep 3 && ffmpeg_pid=""
+
+grep -E "TRANSPORTERTOUR" "${log}" | sed 's/^.*TRANSPORTERTOUR/TRANSPORTERTOUR/' > "${out}/tour.txt"
+for name in $(sed -n 's/^TRANSPORTERTOUR shot \([^ ]*\).*/\1/p' "${out}/tour.txt"); do
+    [ -s "run/screenshots/${name}.png" ] && cp "run/screenshots/${name}.png" "${out}/${name}.png"
+done
+
+python3 - "${out}" "${finished}" <<'PY'
+import os, re, sys
+out, finished = sys.argv[1], sys.argv[2] == "1"
+tour = open(os.path.join(out, "tour.txt")).read()
+results = []
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("ok   " if ok else "FAIL ") + name + (": " + detail if detail else ""))
+
+check("the harness finished", finished and "TRANSPORTERTOUR DONE" in tour, "" if finished else "no DONE line")
+where = re.search(r"TRANSPORTERTOUR in (\S+) at", tour)
+check("the player was in voidcraft:space", bool(where) and where.group(1) == "voidcraft:space",
+      where.group(1) if where else "no position line")
+check("an Endeavour was spawned and found", "found Endeavour ship" in tour)
+check("a Strake was spawned off her bow and reached the client", "found Strake ship" in tour)
+opened = re.search(r"TRANSPORTERTOUR console opened (\S+)", tour)
+check("right-clicking the console opened the Transporter Operations screen",
+      bool(opened) and opened.group(1) == "TransporterConsoleScreen", opened.group(1) if opened else "no line")
+check("her sensors put the Strake on the SHIPS tab, choosable", "reached the Strake on the SHIPS tab" in tour)
+chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
+check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
+      chosen.group(0) if chosen else "no view line")
+check("LOCK reached LOCKED", "reached LOCKED" in tour)
+check("ENERGIZE SELF beamed the player aboard the Strake", "reached aboard the Strake" in tour)
+shots = re.findall(r"^TRANSPORTERTOUR shot (\S+)", tour, re.M)
+present = [s for s in shots if os.path.exists(os.path.join(out, s + ".png")) and os.path.getsize(os.path.join(out, s + ".png")) > 0]
+check("every frame was taken and copied", len(shots) > 0 and len(present) == len(shots), f"{len(present)}/{len(shots)}")
+video = os.path.join(out, "transporter-tour.mp4")
+check("the run was filmed", os.path.exists(video) and os.path.getsize(video) > 100_000,
+      str(os.path.getsize(video)) + " bytes" if os.path.exists(video) else "no video")
+print(f"{sum(results)}/{len(results)} checks passed")
+sys.exit(0 if all(results) else 1)
+PY
