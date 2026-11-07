@@ -22,14 +22,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Runtime-independent P1/P6 driver for Helm ingest, assist demand, and propulsion solve.
  *
  * <p>Fabric only supplies the tick at the composition boundary. This driver names no Minecraft
  * or Valkyrien Skies type. P1 drains physics results through {@link PhysicsResultIngestor} so
- * rule R6 finally consumes actuator generation; accepted kinematics become high-rate samples.
- * Bind prefers that P1-accepted view over a live adapter re-query. P6 asks Helm for an
+ * rule R6 finally consumes actuator generation; observed kinematics (every rule but R6, ADR-0160 D5) become
+ * high-rate samples. Bind prefers that P1-observed view over a live adapter re-query. P6 asks Helm for an
  * {@code AccelerationRequest} and lets {@link PropulsionSystem} allocate.
  */
 @CalledOn(ThreadRole.GAME)
@@ -64,9 +65,13 @@ public final class FlightTickDriver implements ShipLifecycleListener {
         Objects.requireNonNull(physics, "physics");
         PhysicsIngestSummary total = PhysicsIngestSummary.EMPTY;
         for (ShipHandle ship : activeInKeyOrder(directory)) {
+            Optional<ShipKinematics> before = ingest.lastObserved(ship.ship());
             PhysicsIngestSummary summary = ingest.ingest(ship, directory, physics);
-            if (summary.delivered() > 0) {
-                ingest.lastAccepted(ship.ship()).ifPresent(helm::recordKinematics);
+            // Issue #599 (ADR-0160 D5): what the body did, including in a result R6 set aside because her actuator set
+            // changed after P6; otherwise a set that changes every tick blinds the Helm.
+            Optional<ShipKinematics> after = ingest.lastObserved(ship.ship());
+            if (after.isPresent() && (before.isEmpty() || before.get() != after.get())) {
+                helm.recordKinematics(after.get());
             }
             total = total.plus(summary);
         }
@@ -159,7 +164,8 @@ public final class FlightTickDriver implements ShipLifecycleListener {
     }
 
     /**
-     * Prefers a P1-accepted kinematics snapshot over a live adapter re-query.
+     * Prefers the P1-observed kinematics snapshot over a live adapter re-query: the newest result that passed every
+     * rule but R6 (ADR-0160 D5), so a changing actuator set never freezes what the Helm and propulsion fly on.
      */
     private static final class PinnedKinematics implements ShipStatePort {
         private final ShipStatePort fallback;
@@ -172,7 +178,7 @@ public final class FlightTickDriver implements ShipLifecycleListener {
 
         @Override
         public ShipResult<ShipFrame> frameOf(ShipHandle ship) {
-            return ingest.lastAccepted(ship.ship())
+            return ingest.lastObserved(ship.ship())
                     .filter(kinematics -> kinematics.ship().equals(ship))
                     .map(kinematics -> ShipResult.of(kinematics.frame()))
                     .orElseGet(() -> fallback.frameOf(ship));
@@ -180,7 +186,7 @@ public final class FlightTickDriver implements ShipLifecycleListener {
 
         @Override
         public ShipResult<ShipKinematics> kinematicsOf(ShipHandle ship) {
-            return ingest.lastAccepted(ship.ship())
+            return ingest.lastObserved(ship.ship())
                     .filter(kinematics -> kinematics.ship().equals(ship))
                     .map(ShipResult::of)
                     .orElseGet(() -> fallback.kinematicsOf(ship));

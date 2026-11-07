@@ -98,7 +98,7 @@ def main(argv):
             steps[(int(m.group(1)), int(m.group(2)))] = m.groups()
 
     if soak:
-        return judge_soak(ships, poses, incidents, steps, summaries)
+        return judge_soak(ships, poses, incidents, steps, summaries, rider_positions(lines))
     if stall:
         return judge_stall(lines, ships, poses)
     verdict = 0
@@ -210,8 +210,40 @@ def AFTER_TEXT(step):
     return f"{int(step[2])} steps on: v=({step[6]:+.2f},{step[7]:+.2f},{step[8]:+.2f}) y={step[4]:.2f}"
 
 
-def judge_soak(ships, poses, incidents, steps, summaries):
+RIDER = re.compile(r"Rider599 has the following entity data: \[([-0-9.]+)d, ([-0-9.]+)d, ([-0-9.]+)d\]")
+
+
+def rider_positions(lines):
+    """The rider's position after each mark, keyed like poses."""
+    out = {}
+    mark = None
+    for line in lines:
+        m = MARK.search(line)
+        if m:
+            mark = (m.group(1), m.group(2))
+            continue
+        m = RIDER.search(line)
+        if m and mark is not None and mark not in out:
+            out[mark] = tuple(float(v) for v in m.groups())
+    return out
+
+
+def judge_soak(ships, poses, incidents, steps, summaries, riders=None):
     verdict = 0
+    if riders:
+        boarded = False
+        for mark, pos in riders.items():
+            pose = poses.get(mark)
+            if pose is None:
+                continue
+            gap = pos[1] - pose[1]
+            horizontal = ((pos[0] - pose[0]) ** 2 + (pos[2] - pose[2]) ** 2) ** 0.5
+            print(f"rider after {mark[1]:14s}: {gap:+7.2f} m above her centre, {horizontal:6.1f} m off it")
+            if -8.0 < gap < 20.0 and horizontal < 60.0:
+                boarded = True
+            elif boarded:
+                print(f"FAIL rider: left the hull by {mark[1]} ({gap:+.1f} m above, {horizontal:.0f} m off her centre)")
+                verdict = 1
     for engine, windows in sorted(summaries.items()):
         worst = max(w[0] for w in windows)
         fastest = max(w[1] for w in windows)

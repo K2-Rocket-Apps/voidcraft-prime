@@ -91,6 +91,24 @@ public final class PhysicsResultIngestor {
     }
 
     /**
+     * The latest kinematics of the body itself: the newest result that passed every rule but R6, finite.
+     *
+     * <p>Issue #599 (ADR-0160 D5). R6 discards a result produced under an older actuator set, which is right for what
+     * the result says the actuators did; but its pose and velocity are what the body is doing whatever the actuator
+     * set, and a set that changes after P6 every tick (a fire taking a hit point off a thruster each tick, committed
+     * in P8) made every result stale, so the Helm flew on the last velocity it had accepted, open-loop, for as long as
+     * the change went on. This is what the Helm and propulsion bind to.
+     *
+     * @param ship the ship
+     * @return the observation, empty when none has passed this incarnation
+     */
+    public Optional<ShipKinematics> lastObserved(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Watermark watermark = watermarks.get(ship);
+        return watermark == null ? Optional.empty() : watermark.lastObserved;
+    }
+
+    /**
      * Drain one ship's result ring and apply R1–R7.
      *
      * @param ship the live incarnation
@@ -108,6 +126,9 @@ public final class PhysicsResultIngestor {
         int[] delivered = {0};
         PhysicsDrainSummary drain = physics.drainResults(ship, frame -> {
             Optional<PhysicsResultRejection> reason = evaluate(ship, directory, watermark, frame);
+            if (reason.isEmpty() || reason.get() == PhysicsResultRejection.ACTUATOR_GENERATION_STALE) {
+                observe(watermark, frame);
+            }
             if (reason.isPresent()) {
                 rejected.merge(reason.get(), 1, Integer::sum);
                 if (reason.get() == PhysicsResultRejection.OUT_OF_ORDER) {
@@ -158,6 +179,15 @@ public final class PhysicsResultIngestor {
         return Optional.empty();
     }
 
+    /** Keeps a result's kinematics as the body's latest observation when it is newer and finite (D5). */
+    private static void observe(Watermark watermark, PhysicsResultFrame frame) {
+        if (frame.physTickIndex() <= watermark.lastObservedPhysTick || nonFinite(frame.kinematics())) {
+            return;
+        }
+        watermark.lastObservedPhysTick = frame.physTickIndex();
+        watermark.lastObserved = Optional.of(frame.kinematics());
+    }
+
     /**
      * Defense for R7. Ship API spatial types already refuse NaN at construction; this still
      * meters a non-finite observation if a future field or adapter path bypasses that.
@@ -193,5 +223,7 @@ public final class PhysicsResultIngestor {
         private long rejectRunFirst = -1L;
         private long rejectRunLast = -1L;
         private Optional<ShipKinematics> lastAccepted = Optional.empty();
+        private long lastObservedPhysTick = -1L;
+        private Optional<ShipKinematics> lastObserved = Optional.empty();
     }
 }

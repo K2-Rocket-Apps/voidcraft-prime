@@ -238,7 +238,7 @@ each `component#N`.
 | `/voidcraftdev timescale` | Prints the developer simulation timescale, e.g. `Voidcraft simulation timescale: 0.25x`, and, below 1.0, how many server ticks each Voidcraft step takes. See "Slow motion" below and [ADR-0059](decisions/0059-developer-simulation-timescale.md). |
 | `/voidcraftdev timescale <scale>` | Runs Voidcraft's whole P0–P10 pipeline on only a fraction of server ticks: `0.1` to `1.0`, at most three decimal places (`0.25` = every fourth tick). Takes effect on the next server tick. Values above 1.0, below 0.1, or with more decimals are refused with the reason. Not persisted: every server start is 1.0. |
 | `/voidcraftdev timescale reset` | Back to `1.0x`; the same as `timescale 1`. No restart needed. |
-| `/voidcraftdev stall <ms>` | Holds the server thread asleep for 1 to 30,000 ms, as a chunk-generation burst, an autosave or a collection would, while Valkyrien Skies' physics thread (not synchronized to the game thread in its default configuration) keeps stepping every ship. Issue #599's lag probe: `scripts/ship-launch-repro.sh` (`LAUNCH_MODE=stall`) uses it to stall the server at a chosen moment of a flight. Logs a WARN with the time it held. See "Ships launched by a stalled server" below and [ADR-0159](decisions/0159-actuator-frames-expire-on-a-stalled-server.md). |
+| `/voidcraftdev stall <ms>` | Holds the server thread asleep for 1 to 30,000 ms, as a chunk-generation burst, an autosave or a collection would, while Valkyrien Skies' physics thread (not synchronized to the game thread in its default configuration) keeps stepping every ship. Issue #599's lag probe: `scripts/ship-launch-repro.sh` (`LAUNCH_MODE=stall`) uses it to stall the server at a chosen moment of a flight. Logs a WARN with the time it held. See "Ships launched by a stalled server" below and [ADR-0160](decisions/0160-actuator-frames-expire-on-a-stalled-server.md). |
 | `/voidcraftdev smoke run <ship>` | Installs a fixture if one is not already present, then runs ~13 checks across every subsystem and reports `[PASS]`/`[FAIL]` per check plus a summary. Three of them read state the live tick loop produces — the served power fraction, the intact trunk, and the feasible actuator set — so run it a tick or two after the fixture exists, exactly as the `networks=1` check has always needed. The run scrams the reactor and then restarts it, so it leaves the rig recovering rather than dead; the restart countdown means the ship is unpowered for a couple of seconds afterwards. |
 | `/voidcraftdev lint <ship> [ship-class]` | Reads published ship state and reports shipyard function checks as `[PASS]`, `[WARN]`, or `[FAIL]`, followed by a `LINT_JSON` line. Optional class is `ship-patrol`, `ship-capital`, or `ship-mega` from ADR-0003. It does not change the ship. |
 
@@ -1523,9 +1523,9 @@ at normal speed (`DURATION_2`). The design and measurements are
 
 ## Ships launched by a stalled server (`stall`, `-Dvoidcraft.flightTrace`)
 
-Issue #599 ([ADR-0159](decisions/0159-actuator-frames-expire-on-a-stalled-server.md)). Valkyrien Skies steps ships on
+Issue #599 ([ADR-0160](decisions/0160-actuator-frames-expire-on-a-stalled-server.md)). Valkyrien Skies steps ships on
 its own physics thread, which its default configuration does not tie to the server thread, so a server stall does not
-stop a ship. Before ADR-0159 the physics thread went on applying the last actuator frame for as long as the stall
+stop a ship. Before ADR-0160 the physics thread went on applying the last actuator frame for as long as the stall
 lasted; now a frame is applied in full for at most 15 physics steps, then holds her weight only until the game thread
 publishes again, and each such expiry is logged at WARN (`Issue #599: actuator frame v… was not replaced for … ms`).
 `-Dvoidcraft.actuatorFrameSteps=<n>` sets the limit, and `0` restores the old unbounded hold for a before-and-after.

@@ -27,9 +27,11 @@
 #   LAUNCH_GROUND_S     seconds held down on the ground (default 10)
 #   LAUNCH_EXTRA_JVM    extra -D flags for the server (e.g. a fix's off switch)
 #   LAUNCH_TAG          name for the log (default "run")
-#   LAUNCH_MODE         "programme" (default, the fixed programme above), "soak" or "stall" (see each below)
+#   LAUNCH_MODE         "programme" (default, the fixed programme above), "soak", "stall", "fire", "ram" or "owner"
+#                       (see each below)
 #   LAUNCH_STALL_MS     how long each stall holds the server thread (default 3000)
 #   LAUNCH_FIRE_S       seconds per phase of the fire programme (default 90)
+#   LAUNCH_CLIENT       1 adds a real client under Xvfb (LAUNCH_DISPLAY, default :89) riding the fire target
 #   LAUNCH_SOAK_MIN     soak length in minutes (default 15); LAUNCH_SEED the maneuver seed (default 599);
 #                       LAUNCH_SOAK_GAP metres between spawned hulls (default 90)
 #
@@ -93,6 +95,63 @@ server-port=${server_port}
 max-tick-time=${max_tick_time}
 PROPERTIES
 
+# A real development client under Xvfb (LAUNCH_CLIENT=1): it joins, is put in survival with Resistance, and is
+# dropped onto the target's hull, so a player rides her as one does in play. Its position is logged at every mark.
+client_dir="run/ship-launch-client"
+display_number="${LAUNCH_DISPLAY:-:89}"
+player="Rider599"
+xvfb_pid=""
+client_pid=""
+cleanup() {
+    local pid
+    for pid in $(pgrep java; pgrep -f gradlew); do
+        if tr '\0' '\n' < "/proc/${pid}/environ" 2>/dev/null | grep -qx "DISPLAY=${display_number}"; then
+            kill "${pid}" 2>/dev/null
+        fi
+    done
+    [ -n "${client_pid}" ] && kill "${client_pid}" 2>/dev/null
+    pkill -f "Xvfb ${display_number} " 2>/dev/null
+}
+trap cleanup EXIT
+
+start_client() {
+    mkdir -p "${client_dir}"
+    printf 'renderDistance:10\nsimulationDistance:6\nonboardAdvancementTutorial:false\ntutorialStep:none\npauseOnLostFocus:false\n' \
+        > "${client_dir}/options.txt"
+    command -v Xvfb >/dev/null 2>&1 || { echo "say LAUNCH ALL NOCLIENT xvfb-missing"; return; }
+    Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${report_dir}/${tag}-xvfb.log" 2>&1 &
+    xvfb_pid=$!
+    sleep 2
+    DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain \
+        --args="--gameDir ${repository_root}/${client_dir} --width 1280 --height 720 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
+        > "${report_dir}/${tag}-client.log" 2>&1 &
+    client_pid=$!
+}
+
+# Puts the rider on top of a ship: above the centre her last `9 pose:` line gave, high enough to clear her, and lets
+# her fall onto the hull.
+board() {
+    local ship="$1"
+    echo "voidcraftdev inspect flight ${ship}"
+    sleep 2
+    local at
+    at="$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 \
+        | sed -E 's/.* at \(//; s/\)$//; s/,//g')"
+    [ -z "${at}" ] && return
+    read -r px py pz <<< "${at}"
+    echo "gamemode survival ${player}"
+    echo "effect give ${player} minecraft:resistance 100000 4 true"
+    echo "effect give ${player} minecraft:saturation 100000 4 true"
+    echo "tp ${player} ${px} $(awk -v y="${py}" 'BEGIN{print y + 14}') ${pz}"
+    sleep 6
+    echo "say LAUNCH ALL boarded"
+}
+
+rider() {
+    [ "${LAUNCH_CLIENT:-0}" = "1" ] || return 0
+    echo "data get entity ${player} Pos"
+}
+
 wait_for_line() {
     local pattern="$1"
     local timeout_seconds="$2"
@@ -111,6 +170,7 @@ mark() {
     echo "say LAUNCH $1 $2"
     sleep 1
     echo "voidcraftdev inspect flight $3"
+    rider
     sleep 1
 }
 
@@ -277,8 +337,10 @@ stall_one() {
     echo "say LAUNCH ${kind} SHIP ${spawned}"
     sleep 15
     mark "${kind}" rest "${spawned}"
-    # As Up is pressed: the climb demand is largest before she has any speed.
-    echo "voidcraftdev helm ${spawned} up"; sleep 0.3
+    # As Up is pressed: the climb demand is largest before she has any speed. A second and a half, so the climb frame
+    # has been published (and a clamped capital hull let go) before the stall: the console queue runs both in one tick
+    # otherwise, and the stall then holds a frame from before the press.
+    echo "voidcraftdev helm ${spawned} up"; sleep 1.5
     echo "voidcraftdev stall ${ms}"
     mark "${kind}" stall-climb "${spawned}"
     sleep 3
@@ -351,6 +413,16 @@ fire_programme() {
     echo "say LAUNCH ${target_kind} SHIP ${target}"
     echo "say LAUNCH ${attacker_kind} SHIP ${attacker}"
     sleep 15
+    if [ "${LAUNCH_CLIENT:-0}" = "1" ]; then
+        start_client
+        if wait_for_line "${player} joined the game" 600; then
+            echo "op ${player}"
+            sleep 3
+            board "${target}"
+        else
+            echo "say LAUNCH ALL NOCLIENT join-timeout"
+        fi
+    fi
     mark "${target_kind}" rest "${target}"
     echo "voidcraftdev helm ${target} up"; sleep 5
     echo "voidcraftdev helm ${target} stop"; sleep 5
@@ -379,8 +451,114 @@ fire_programme() {
     echo "say LAUNCH ALL DONE"
 }
 
+# Ram (LAUNCH_MODE=ram): the first hull in LAUNCH_SHIPS is spawned ahead, the second LAUNCH_SOAK_GAP metres (default
+# 150) astern of her on the same heading. Both climb for four seconds and hold, then the one astern flies Forward into
+# her stern; then, with the first landed, the second flies low into her again.
+ram_programme() {
+    local front_kind back_kind
+    read -r front_kind back_kind _ <<< "${ships}"
+    local gap="${LAUNCH_SOAK_GAP:-150}"
+    echo "forceload add $((base_x - 120)) $((base_z - gap - 120)) $((base_x + 120)) $((base_z + 400))"
+    sleep 3
+    spawn_at "${front_kind}" "${base_x}" 1 2>/dev/null
+    local front back
+    front="$(cat "${report_dir}/${tag}.spawn1")"
+    base_z=$((base_z - gap)) spawn_at "${back_kind}" "${base_x}" 2 2>/dev/null
+    back="$(cat "${report_dir}/${tag}.spawn2")"
+    if [ -z "${front}" ] || [ -z "${back}" ]; then
+        echo "say LAUNCH ALL NOSPAWN"
+        return
+    fi
+    echo "say LAUNCH front SHIP ${front}"
+    echo "say LAUNCH back SHIP ${back}"
+    sleep 15
+    mark front rest "${front}"
+    mark back rest "${back}"
+    echo "voidcraftdev helm ${front} up"
+    echo "voidcraftdev helm ${back} up"
+    sleep 4
+    echo "voidcraftdev helm ${front} stop"
+    echo "voidcraftdev helm ${back} stop"
+    sleep 8
+    mark front hover "${front}"
+    echo "voidcraftdev helm ${back} forward"
+    local i
+    for i in $(seq 1 12); do
+        sleep 2
+        mark front "ram${i}" "${front}"
+        mark back "ram${i}" "${back}"
+    done
+    echo "voidcraftdev helm ${back} stop"
+    sleep 6
+    mark front afterram "${front}"
+    mark back afterram "${back}"
+    echo "voidcraftdev helm ${front} down"
+    echo "voidcraftdev helm ${back} back"
+    sleep 6
+    echo "voidcraftdev helm ${back} down"
+    sleep 14
+    mark front landed "${front}"
+    mark back landed "${back}"
+    echo "voidcraftdev helm ${back} forward"
+    for i in $(seq 1 10); do
+        sleep 2
+        mark front "groundram${i}" "${front}"
+        mark back "groundram${i}" "${back}"
+    done
+    echo "voidcraftdev helm ${back} stop"
+    sleep 8
+    mark front soakend "${front}"
+    mark back soakend "${back}"
+    echo "say LAUNCH ALL DONE"
+}
+
+# Owner (LAUNCH_MODE=owner): the owner's 2026-11-07 15:11 bug recording, replayed on the first hull in LAUNCH_SHIPS:
+# Up, then Forward, then Pitch Down at her Helm, and the server stalls for LAUNCH_STALL_MS (default 18000, the
+# recording's `Running 17920ms behind`) with that frame the last one published.
+owner_programme() {
+    local kind
+    read -r kind _ <<< "${ships}"
+    local ms="${LAUNCH_STALL_MS:-18000}"
+    echo "forceload add $((base_x - 200)) $((base_z - 200)) $((base_x + 200)) $((base_z + 400))"
+    sleep 3
+    spawn_at "${kind}" "${base_x}" 1 2>/dev/null
+    local id
+    id="$(cat "${report_dir}/${tag}.spawn1")"
+    [ -z "${id}" ] && { echo "say LAUNCH ${kind} NOSPAWN"; return; }
+    echo "say LAUNCH ${kind} SHIP ${id}"
+    sleep 15
+    mark "${kind}" rest "${id}"
+    echo "voidcraftdev helm ${id} up"; sleep 8
+    mark "${kind}" climbed "${id}"
+    echo "voidcraftdev helm ${id} forward"; sleep 5
+    mark "${kind}" forward "${id}"
+    echo "voidcraftdev helm ${id} pitchdown"; sleep 1.5
+    mark "${kind}" before-stall "${id}"
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-owner "${id}"
+    sleep 2
+    mark "${kind}" after-stall "${id}"
+    sleep 6
+    mark "${kind}" after-stall-late "${id}"
+    echo "voidcraftdev helm ${id} estop"; sleep 10
+    mark "${kind}" soakend "${id}"
+    echo "say LAUNCH ALL DONE"
+}
+
 drive() {
     wait_for_line 'For help, type' 400 || { echo "stop"; return 0; }
+    if [ "${LAUNCH_MODE:-programme}" = "owner" ]; then
+        sleep 5
+        owner_programme
+        echo "stop"
+        return 0
+    fi
+    if [ "${LAUNCH_MODE:-programme}" = "ram" ]; then
+        sleep 5
+        ram_programme
+        echo "stop"
+        return 0
+    fi
     if [ "${LAUNCH_MODE:-programme}" = "fire" ]; then
         sleep 5
         fire_programme
@@ -429,8 +607,10 @@ drive | ./gradlew runServer --offline \
 status="${PIPESTATUS[1]}"
 echo "runServer exit ${status}" >> "${log_file}"
 
-if [ "${LAUNCH_MODE:-programme}" = "stall" ]; then
+if [ "${LAUNCH_MODE:-programme}" = "stall" ] || [ "${LAUNCH_MODE:-programme}" = "owner" ]; then
     python3 scripts/ship-launch-judge.py --stall "${log_file}" ${ships}
+elif [ "${LAUNCH_MODE:-programme}" = "ram" ]; then
+    python3 scripts/ship-launch-judge.py --soak "${log_file}" front back
 elif [ "${LAUNCH_MODE:-programme}" = "soak" ] || [ "${LAUNCH_MODE:-programme}" = "fire" ]; then
     python3 scripts/ship-launch-judge.py --soak "${log_file}" ${ships}
 else
