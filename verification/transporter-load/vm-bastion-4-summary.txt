@@ -1,0 +1,11 @@
+SHIP=1
+SHIP=2
+SHIP=3
+SHIP=4
+SHIPS_SPAWNED=4 of 4
+SERVER_STATUS=0
+host: vm (budgets are decided on the reference server only)
+ships: 4 of 4 bastion(s); installations listed by inspect: 4
+idle, transporter share of the tick over 197 ticks: mean 0.2319 p50 0.2288 p95 0.3183 p99 0.4024 max 0.4905 ms; 0 of 197 ticks over 2 ms
+NOT MET: idle installations p95 at most 0.1 ms (PROPOSED, plan 20.1), here with 4 installation(s)
+not measured here: 16 simultaneous operations (needs passengers, so clients); see TransporterTickCostTest
