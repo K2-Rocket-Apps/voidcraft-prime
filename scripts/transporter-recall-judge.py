@@ -75,7 +75,7 @@ def main():
     endeavour_id, strake_id = ids
 
     paired = comm("paired")
-    pair = re.search(r"TSTS-PAIR player=" + who + r" core=\S+ result=(\w+)$", client_a, re.M)
+    pair = re.search(r"TSTS-PAIR player=" + who + r" core=.* result=(\w+)$", client_a, re.M)
     check("right-clicking the Endeavour's core with the communicator paired it", paired and paired[0] not in ("0", "-1")
           and pair and pair.group(1) in ("SUCCESS", "CONSUME"), (pair.group(0) if pair else "no pair line")
           + "; " + show(paired))
@@ -105,10 +105,12 @@ def main():
     stayed = [s["aboard"] for s in second]
     check("the shielded recall was refused, and the crew member stayed aboard the Strake",
           bool(stayed) and all(a == strake_id for a in stayed), f"aboard {sorted(set(stayed))} (Strake {strake_id})")
-    hit = re.search(r"^HIT=(.*)$", summary, re.M)
+    hits = re.findall(r"^HIT=(.*)$", summary, re.M)
+    downed = sorted(set(re.findall(r"^.*\] \(Minecraft\) (\w+):charge=0\.0/[\d.]+:enabled=true:collapsed=true:", server,
+                                   re.M)))
     collapsed = comm("collapsed")
-    check("a hit collapsed the Strake's face, and the communicator offered the recall again",
-          collapsed and collapsed[3] == "none", f"hit at {hit.group(1) if hit else '-'}; " + show(collapsed))
+    check("hits collapsed the Strake's faces, and the communicator offered the recall again",
+          collapsed and collapsed[3] == "none", f"{len(hits)} hits, faces down {downed}; " + show(collapsed))
     third = parts[2] if len(parts) > 2 else []
     back = [s["aboard"] for s in third]
     check("with the face down, the recall brought the crew member home",

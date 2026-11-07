@@ -6,9 +6,11 @@
 #
 # Player A (TSOperator) is crew: given a communicator, A pairs it on the Endeavour's transporter core by right-clicking
 # it, goes out into open space 30 m above her and, while her autopilot flies her, RECALLs (the command the
-# communicator's overlay and its recall key send). A then stands inside the Strake and RECALLs again: her shields stand
-# between A and home, so it must be refused and A must stay. A shield hit then collapses the Strake's face toward the
-# Endeavour, and A's third RECALL must bring A home. Player B (TSBystander) watches from the Endeavour.
+# communicator's overlay and its recall key send). Her own dorsal face stands between A and home, so the crew opens a
+# transport window in it first, as Tactical's REQUEST WINDOW does. A then stands inside the Strake and RECALLs again:
+# the Strake's shields stand between A and home, so it must be refused and A must stay. Shield hits then collapse each
+# of the Strake's faces, the Endeavour opens a window in her forward face (the Strake is off her bow), and A's third
+# RECALL must bring A home. Player B (TSBystander) watches from the Endeavour.
 #
 # scripts/transporter-recall-judge.py decides each assertion, PASS or FAIL, from both clients' logs (A's communicator
 # status as the server last told it, where each client stands) and the server's own lines.
@@ -262,7 +264,11 @@ drive() {
     fi
     sleep 3
     ask a eva 0 30 0
-    sleep 3
+    sleep 2
+    # Her own dorsal face stands between the crew member above her and home: the crew opens a window in it, as
+    # Tactical's REQUEST WINDOW does (a dev grant in place of a seat), just before the recall.
+    echo "voidcraftdev transporter ${endeavour} window dorsal 200"
+    sleep 1
     ask a cmd transporter communicator status
     sleep 2
     ask a commstatus eva
@@ -294,26 +300,33 @@ drive() {
     phase_inspect
 
     mark "PHASE collapse"
-    # A hit on the Strake's side toward the Endeavour, a third of the way across from her centre, with more energy
-    # than her face holds: that face collapses.
-    local s e
+    # Which of her faces the beam leaves through depends on where both ships are now, so every face is brought down:
+    # a hit with more energy than a face holds, 150 m out from her centre along each world axis.
+    ask a find
+    local s
     s="$(grep -oE "TSTS-FIND player=${name_a} .* strakeAt=[-0-9.]+,[-0-9.]+,[-0-9.]+" "${client_log_a}" | tail -1 \
         | sed 's/.*strakeAt=//; s/ .*//')"
-    e="$(grep -oE "TSTS-FIND player=${name_a} .* endeavourAt=[-0-9.]+,[-0-9.]+,[-0-9.]+" "${client_log_a}" | tail -1 \
-        | sed 's/.*endeavourAt=//')"
     local hit
-    hit="$(python3 -I -c "
-s=[float(v) for v in '${s}'.split(',')]; e=[float(v) for v in '${e}'.split(',')]
-print(' '.join(str(round(a + (b - a) * 0.33, 1)) for a, b in zip(s, e)))")"
-    echo "HIT=${hit}" >> "${summary_file}"
-    echo "voidcraftdev shield hit ${strake} ${hit} 100000"
-    sleep 3
+    while read -r hit; do
+        [ -n "${hit}" ] || continue
+        echo "HIT=${hit}" >> "${summary_file}"
+        echo "voidcraftdev shield hit ${strake} ${hit} 100000"
+        sleep 1
+    done <<< "$(python3 -I -c "
+c=[float(v) for v in '${s}'.split(',')]
+for axis in range(3):
+    for sign in (1, -1):
+        p=list(c); p[axis]+=sign*150
+        print(' '.join(str(round(v, 1)) for v in p))")"
+    sleep 2
     echo "voidcraftdev inspect shield ${strake}"
     sleep 2
     ask a cmd transporter communicator status
     sleep 2
     ask a commstatus collapsed
     ask a sample 300 "${name_b}"
+    echo "voidcraftdev transporter ${endeavour} window forward 200"
+    sleep 1
     mark "RECALL collapsed"
     ask a cmd transporter communicator recall
     sleep 12
