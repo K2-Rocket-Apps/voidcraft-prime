@@ -808,7 +808,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   emitter and pattern buffer (two classes) are built (T2, #572); `TransporterSystem` binds and powers them and
   `/voidcraftdev inspect transporter <ship>` prints every installation. Their models are generated:
   `python3 scripts/render-transporter-blocks.py` then `python3 scripts/asset_pipeline.py export`
-  (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the nine cues;
+  (`checkTransporterBlocks` checks them). `python3 scripts/render-transporter-sounds.py` regenerates the thirteen cues (`--only <names>` writes just those);
   every transport's look and sound follows `voidcraft:transporter_cycle` events (ADR-0152 Amendment 5). The console's
   hologram, its projection (`voidcraft:transporter_camera`, `transporter_projection`) and landing markers
   (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7. Scans, life-sign tracks and pattern
@@ -822,6 +822,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   acknowledgement, the generators' room names, the focused view's camera and list view, the projector table, the
   request limits, a permissioned `inspect transporter`, `transporter <ship> lock|energize|abort` and transporter
   diagnostics on `voidcraft/transporter` (with `-Dvoidcraft.bridgeDiagnostics=true`) are Amendment 16.
+  The passenger's shader dissolve, the beam's looks, ribbons and particles, the client's Transporter settings page,
+  the parts' animations (`motion`/`charge` block states) and the charge, hum and scan loops are Amendment 17;
+  `python3 scripts/render-transporter-noise.py` and `render-transporter-particles.py` make the dissolve noise and the
+  mote and spark sprites (`checkTransporterEffects` checks both).
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

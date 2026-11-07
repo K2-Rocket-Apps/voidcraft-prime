@@ -71,6 +71,7 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         pages.put(MenuSection.LUMEN_LOCAL, new LumenLocalPage(this));
         pages.put(MenuSection.LUMEN_VOICE, new LumenVoicePage(this));
         pages.put(MenuSection.ACCESSIBILITY, new AccessibilityPage());
+        pages.put(MenuSection.TRANSPORTER, new TransporterPage());
         pages.put(MenuSection.CONTROLS, new ControlsPage(this));
         pages.put(MenuSection.ABOUT, new AboutPage(this));
     }

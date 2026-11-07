@@ -741,3 +741,89 @@ implemented as approved; the interpretations made within them are named.
     `TransporterProjectionViewTest`'s table.
   - `TransportRequestLimitsTest`, `PermissionedTransporterInspectorTest`, `TransporterShipStatusTest`, and the layout
     and wire tests of the new keys.
+
+## Amendment 17 (2026-11-07, phases T5 and T7's visuals, [#575](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/575), [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577))
+
+- **The passenger's dissolve** (plan section 14.4). `EntityRenderDispatcherDissolveMixin` and
+  `ItemInHandRendererDissolveMixin` draw a carried player, their armour, held items and name tag through
+  `DissolveBufferSource`. Each entity texture is mapped to a `transporter_dissolve` core-shader variant (a 64 by 64
+  void-and-cluster blue noise, `scripts/render-transporter-noise.py`, Sampler3), dissolving from the feet up as they
+  leave and from head and feet toward the middle as they arrive (`TransportEffectTimeline.dissolve`: 95% by tick 30,
+  gone at 31, back from 33, solid at 49). Any other render type is alpha-faded. Under a shader pack, when the shader
+  is refused, or at the Minimal intensity, every texture is drawn with vanilla's translucent entity type and faded.
+- **How a render type's texture is read.** Minecraft keeps it behind a package-private class, a protected method and
+  a package-private field. An access widener would rewrite the Minecraft jar's locked name, and AGENTS.md reserves
+  `--write-locks` for a deliberate dependency issue, so `RenderTypeTextures` finds the three members by their
+  intermediary names through Fabric's mapping resolver and checks their shapes. If they cannot be found or read, it
+  answers empty and the passenger fades. `RenderTypeTexturesTest` holds the development names to that shape.
+- **The cycle event's look** (`transporter_cycle` VERSION 3). Every event carries STANDARD, EMERGENCY or INVOLUNTARY
+  (`Look.of(TransportOperationKind)`) and the commit tick. The client maps an involuntary sequence onto the standard
+  table with `TransportEffectTimeline.standardTick`: stages 1 to 3 stretch over the warning and the tail keeps its
+  spacing, so nobody is hidden before the commit and every cue still sounds once. An involuntary beam is tinted
+  red-violet with broken rings and ribbons. An emergency one pulses amber twice a second. The colour-safe palette
+  swaps those hues, and the shape and pulse carry the meaning either way.
+- **The beam** (plan section 14.3). `TransportEffects` draws, for the 16 nearest transports:
+  - a 16-segment column with its two silhouette edges;
+  - six helical ribbons of 24 quads, rising from tick 6 and turning half a turn a second (still under reduced motion);
+  - a floor ring that expands over the precharge;
+  - an anchor disc at the destination, with the commit's pulse.
+
+  Pooled `voidcraft:transporter_mote` and `transporter_spark` particles (`TransporterBeamParticle`; at most 64 a
+  transport and 512 in all) read their slot every tick, so they ride a moving deck. Their sprites come from
+  `scripts/render-transporter-particles.py` (`checkTransporterEffects` checks both scripts).
+- **Settings** (plan section 14.6). A Transporter page in the Voidcraft menu (`TransporterVisualSettings`,
+  `config/voidcraft-transporter-client.json`) holds:
+  - intensity: Full; Reduced (0.6 brightness, three ribbons); Minimal (the fade, no ribbons);
+  - reduced flashes and reduced motion, either one merged with the accessibility page's;
+  - particle density: 100, 50 or 20%;
+  - the first-person effect on or off;
+  - the colour-safe palette.
+- **Equipment animation** (plan sections 5.2 to 5.6). `TransportOperations.looksOf` gives each part a motion:
+  - the core, pads, emitters and buffers of an installation move with its stage: SCANNING while locking, CHARGING
+    while locked, BEAMING from ENERGIZE to the commit, SETTLING after it;
+  - a chosen destination pad is TARGETED, or OBSTRUCTED after a pad-occupied refusal;
+  - the core also shows its capacitor in quarters.
+
+  `TransporterConditionProjection` writes these as the `motion` and `charge` block states beside `condition`, within
+  its 16 writes a ship a tick. A block entity on the core, pad, brig receiver, emitter and buffer holds nothing and
+  saves nothing; it exists so `TransporterEquipmentRenderer` can draw, from those states and the game time, in the
+  ship's own frame:
+  - the core's column filling with the capacitor, its turning coil and its green, amber, white-cyan or red lens;
+  - the pad's six petals chasing, lit or pulsing amber, and the ring it sends up;
+  - the emitter's eight turning vanes and its downward cone;
+  - the buffer's motes.
+
+  `TransporterEquipmentAnimation` is the pure rule. A block placed before these parts had block entities gets one the
+  first time its look is written. `condition`, `motion` and `charge` are now `CopiedBlockState` runtime projections:
+  before this change a ship copy carried a transporter's lit or dark look onto the new ship.
+- **The console's aperture ring.** It is dim for a console nobody holds, lit in a session, brighter while an
+  operation runs, and red after a refusal nothing has followed (`transporter_projection` VERSION 3's `fault`). An
+  outsider is never shown the fault. The console model is the recoloured Operations console (Amendment 3), with no key
+  banks of its own, so the plan's lit key banks are its screen's readout and not a separate drawing.
+- **Sound** (plan sections 15.1 and 15.2). Four cues join the nine:
+  - `transporter_charge`, `transporter_core_hum` and `transporter_sensor_scan`, seamless 2 s loops built as
+    `tractor_loop` is;
+  - `transporter_equipment_failure`, a 0.6 s spark.
+
+  Each core's client ticker reports it. `TransporterLoopController` gives it one loop: the hum while idle, the scan
+  while locking, and the charge while locked and beaming, swelling with the capacitor. The nearest four sound, at the
+  core's place in the world. A part whose look turns damaged, or dark from damaged, sparks once; a part seen for the
+  first time is silent. `python3 scripts/render-transporter-sounds.py --only <names>` writes only the cues named. The
+  plan places the scan at the console; it sounds at the core, the installation's one loop.
+- **Not yet, and not claimed** (they follow as PR-D2):
+  - plan 6.4's primary Physical technique: the sprite-wrapped greedy quads, fresnel, scanline, dither, bloom,
+    ambient occlusion and baked model geometry;
+  - the contact appearance shell on `voidcraft:hull_appearance`, with orientation at DEEP, and the life-sign markers
+    drawn on it;
+  - Technical mode's shield-path line, damage and system markers, scan sweep and scale bar;
+  - the inhibitor's wall ripple;
+  - every real-client capture of plan section 14.8.
+- **Proof in process:**
+  - `TransportEffectTimelineTest`: the stretch, ribbons, ring, anchor, pulse and dissolve;
+  - `TransportCycleEventTest` and `TransportCycleBroadcasterTest`: the look and the late commit;
+  - `TransporterInvoluntaryIntegrationTest`: the cycle is told INVOLUNTARY 64;
+  - `TransporterSameShipIntegrationTest`'s `partsMoveWithTheStage`;
+  - `TransporterEquipmentAnimationTest`, `TransporterLoopControllerTest` and `TransporterVisualSettingsTest`;
+  - `RenderTypeTexturesTest` and `TransporterProjectionViewTest`'s fault;
+  - `CopiedBlockStateTest`, which now classifies the transporter states;
+  - `ClientAssetCompletenessTest`, which covers the four new cues.

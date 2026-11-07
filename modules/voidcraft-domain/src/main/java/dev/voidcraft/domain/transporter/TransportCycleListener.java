@@ -4,6 +4,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.transporter.TransportAnchor;
 import dev.voidcraft.model.transporter.TransportOperationId;
+import dev.voidcraft.model.transporter.TransportOperationKind;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -31,6 +32,13 @@ public interface TransportCycleListener {
             public void started(TransportOperationId operation, List<Leg> legs, long tick) {
                 first.started(operation, legs, tick);
                 second.started(operation, legs, tick);
+            }
+
+            @Override
+            public void started(TransportOperationId operation, List<Leg> legs, long tick, TransportOperationKind kind,
+                    int commitTick) {
+                first.started(operation, legs, tick, kind, commitTick);
+                second.started(operation, legs, tick, kind, commitTick);
             }
 
             @Override
@@ -95,7 +103,30 @@ public interface TransportCycleListener {
         }
     }
 
+    /**
+     * The sequence began: ENERGIZE was accepted.
+     *
+     * @param operation the operation
+     * @param legs every passenger's leg
+     * @param tick the tick
+     */
     default void started(TransportOperationId operation, List<Leg> legs, long tick) {
+    }
+
+    /**
+     * The sequence began, with what kind of operation it is and when its commit falls (plan section 14.2: an
+     * involuntary transport is drawn red-violet and stretched to its warning, an emergency one pulses amber). By
+     * default the same as {@link #started(TransportOperationId, List, long)}.
+     *
+     * @param operation the operation
+     * @param legs every passenger's leg
+     * @param tick the tick
+     * @param kind the operation's kind
+     * @param commitTick the sequence tick of its commit
+     */
+    default void started(TransportOperationId operation, List<Leg> legs, long tick, TransportOperationKind kind,
+            int commitTick) {
+        started(operation, legs, tick);
     }
 
     /**

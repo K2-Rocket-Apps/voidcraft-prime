@@ -38,7 +38,9 @@
     "ItemInHandLayerPersonalMixin",
     "MouseHandlerPersonalMixin",
     "GuiPersonalSightMixin",
-    "EntityRenderDispatcherTransportMixin"
+    "EntityRenderDispatcherTransportMixin",
+    "EntityRenderDispatcherDissolveMixin",
+    "ItemInHandRendererDissolveMixin"
   ],
   "injectors": {
     "defaultRequire": 1

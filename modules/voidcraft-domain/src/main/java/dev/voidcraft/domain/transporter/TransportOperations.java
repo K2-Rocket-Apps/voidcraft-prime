@@ -1732,7 +1732,8 @@ public final class TransportOperations {
             cycleLegs.add(new TransportCycleListener.Leg(leg.actor(), leg.from(ship.ship()),
                     leg.to(control.destinationShip)));
         }
-        cycle.started(control.operation, cycleLegs, tick);
+        cycle.started(control.operation, cycleLegs, tick, kind,
+                (control.profile != null ? control.profile : profile).commitTick());
         faultHook.accept(TransportFaultPoint.BEFORE_INTENT_ACK);
         return Optional.empty();
     }
@@ -2511,6 +2512,129 @@ public final class TransportOperations {
             return Optional.empty();
         }
         return system.padsOf(ship).stream().filter(pad -> pad.key().equals(key)).findFirst();
+    }
+
+    /**
+     * How a part of an installation moves (plan section 14.2): what its block-entity renderer animates, from the
+     * installation's committed stage alone.
+     */
+    public enum PartMotion {
+        /** Nothing in hand. */
+        IDLE,
+        /** Locked: the capacitor builds, the pad's petals light, the emitter's vanes turn. */
+        CHARGING,
+        /** ENERGIZE to the commit: the petals flash outward, the emitter's lens burns. */
+        BEAMING,
+        /** The materialize and the completion: the pad returns to idle, the vanes slow. */
+        SETTLING,
+        /** A pad chosen as the destination before ENERGIZE (plan section 5.3): its petals chase clockwise. */
+        TARGETED,
+        /** A chosen pad refused as occupied or obstructed (plan section 5.3): an amber pulse. */
+        OBSTRUCTED,
+        /** Locking: the scan for the target's pattern (plan section 15.1's sensor_scan). */
+        SCANNING
+    }
+
+    /** The most a part's charge reads, the capacitor's quarters. */
+    public static final int MAX_CHARGE = 4;
+
+    /**
+     * How one transporter part looks and moves, for the block states the server writes (ADR-0152 Amendment 17).
+     *
+     * @param condition lit, flickering or dark, from {@link TransporterSystem#appearanceOf}
+     * @param motion how it moves now
+     * @param charge 0 to {@link #MAX_CHARGE}: the core's capacitor, in quarters of what its operation needs; 0 on
+     *     every other part
+     */
+    public record PartLook(TransporterSystem.PartCondition condition, PartMotion motion, int charge) {
+
+        public PartLook {
+            Objects.requireNonNull(condition, "condition");
+            Objects.requireNonNull(motion, "motion");
+            if (charge < 0 || charge > MAX_CHARGE) {
+                throw new IllegalArgumentException("charge out of range: " + charge);
+            }
+        }
+    }
+
+    /**
+     * Every transporter block of a ship's look and motion, from the last {@link #step}: the condition
+     * {@link TransporterSystem#appearanceOf} gives, with the core, pads, emitters and buffers of an installation moving
+     * as its stage says (plan sections 5.2 to 5.5). A destination pad chosen before ENERGIZE is TARGETED, and
+     * OBSTRUCTED while the last refusal named a pad occupied or blocked. Dark parts never move.
+     *
+     * @param ship the ship
+     * @return each part's cell and look; empty when she has no transporter part
+     */
+    public Map<BlockCell, PartLook> looksOf(ShipKey ship) {
+        Map<BlockCell, TransporterSystem.PartCondition> conditions = system.appearanceOf(ship);
+        Map<BlockCell, PartLook> looks = new LinkedHashMap<>();
+        for (Map.Entry<BlockCell, TransporterSystem.PartCondition> each : conditions.entrySet()) {
+            looks.put(each.getKey(), new PartLook(each.getValue(), PartMotion.IDLE, 0));
+        }
+        Map<ComponentKey, Control> controls = ships.getOrDefault(ship, Map.of());
+        for (TransporterSystem.InstallationView view : system.installationsOf(ship)) {
+            TransporterInstallations.Installation installation = view.installation();
+            Control control = controls.get(installation.core().key());
+            PartMotion motion = motionOf(control);
+            if (motion != PartMotion.IDLE) {
+                int charge = chargeOf(control);
+                move(looks, installation.core().placement().cell(), motion, charge);
+                for (List<ComponentRecord> parts : List.of(installation.pads(), installation.emitters(),
+                        installation.buffers())) {
+                    for (ComponentRecord part : parts) {
+                        move(looks, part.placement().cell(), motion, 0);
+                    }
+                }
+            }
+            if (control != null && control.destinationPad != null && ship.equals(control.destinationShip)
+                    && !control.inSequence()) {
+                boolean obstructed = control.lastFault == TransportFaultCode.PAD_OBSTRUCTED
+                        || control.lastFault == TransportFaultCode.DESTINATION_OCCUPIED;
+                for (ComponentRecord pad : installation.pads()) {
+                    if (pad.key().equals(control.destinationPad)) {
+                        move(looks, pad.placement().cell(), obstructed ? PartMotion.OBSTRUCTED : PartMotion.TARGETED,
+                                0);
+                    }
+                }
+            }
+        }
+        return looks;
+    }
+
+    private static void move(Map<BlockCell, PartLook> looks, BlockCell cell, PartMotion motion, int charge) {
+        PartLook look = looks.get(cell);
+        if (look != null && look.condition() != TransporterSystem.PartCondition.OFFLINE) {
+            looks.put(cell, new PartLook(look.condition(), motion, charge));
+        }
+    }
+
+    private static PartMotion motionOf(Control control) {
+        if (control == null || control.stage == null) {
+            return PartMotion.IDLE;
+        }
+        return switch (control.stage) {
+            case LOCKING -> PartMotion.SCANNING;
+            case LOCKED -> PartMotion.CHARGING;
+            case ENERGIZING, DEMATERIALIZING, COMMIT -> PartMotion.BEAMING;
+            case MATERIALIZING, COMPLETING -> PartMotion.SETTLING;
+            default -> PartMotion.IDLE;
+        };
+    }
+
+    private static int chargeOf(Control control) {
+        if (control == null || control.stage == null) {
+            return 0;
+        }
+        if (control.inSequence()) {
+            return control.stage == TransportStage.MATERIALIZING || control.stage == TransportStage.COMPLETING
+                    ? 0 : MAX_CHARGE;
+        }
+        if (control.requiredEnergy <= 0) {
+            return 0;
+        }
+        long quarters = control.capacitor * MAX_CHARGE / control.requiredEnergy;
+        return (int) Math.max(0, Math.min(MAX_CHARGE, quarters));
     }
 
     private OperationView viewOf(ShipKey ship, ComponentKey core, Control control, long tick) {

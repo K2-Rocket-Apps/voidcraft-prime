@@ -170,6 +170,40 @@ class TransporterSameShipIntegrationTest {
     }
 
     @Test
+    @DisplayName("the parts move with the stage: targeted, scanning, charging, beaming, settling, then idle again")
+    void partsMoveWithTheStage() {
+        stand(PAD_A);
+        select(PAD_A, PAD_B);
+        assertEquals(TransportOperations.PartMotion.IDLE, operations.looksOf(ship).get(CORE).motion());
+        assertEquals(TransportOperations.PartMotion.TARGETED, operations.looksOf(ship).get(PAD_B).motion(),
+                "the chosen destination pad chases");
+        assertEquals(Optional.empty(), operations.lock(handle(), core()));
+        assertEquals(TransportStage.LOCKING, view().stage().orElseThrow());
+        assertEquals(TransportOperations.PartMotion.SCANNING, operations.looksOf(ship).get(CORE).motion(),
+                "locking scans for the pattern");
+        assertEquals(TransportOperations.PartMotion.TARGETED, operations.looksOf(ship).get(PAD_B).motion());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.LOCKED, 200);
+        TransportOperations.PartLook charging = operations.looksOf(ship).get(CORE);
+        assertEquals(TransportOperations.PartMotion.CHARGING, charging.motion(), "locked: the capacitor builds");
+        assertEquals(TransportOperations.PartMotion.CHARGING, operations.looksOf(ship).get(PAD_A).motion());
+        assertEquals(0, operations.looksOf(ship).get(PAD_A).charge(), "only the core shows a charge");
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 0, Optional.empty(), now()));
+        java.util.Set<Integer> charges = new java.util.TreeSet<>();
+        runUntil(() -> {
+            charges.add(operations.looksOf(ship).get(CORE).charge());
+            return view().stage().orElseThrow() == TransportStage.ENERGIZING;
+        }, 400);
+        assertTrue(charges.size() > 1, "the core's charge climbs as the capacitor fills: " + charges);
+        assertEquals(TransportOperations.PartMotion.BEAMING, operations.looksOf(ship).get(PAD_B).motion());
+        assertEquals(TransportOperations.MAX_CHARGE, operations.looksOf(ship).get(CORE).charge());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.MATERIALIZING, 100);
+        assertEquals(TransportOperations.PartMotion.SETTLING, operations.looksOf(ship).get(PAD_A).motion());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertEquals(TransportOperations.PartMotion.IDLE, operations.looksOf(ship).get(CORE).motion());
+        assertEquals(0, operations.looksOf(ship).get(CORE).charge());
+    }
+
+    @Test
     @DisplayName("nobody on the pad, two on it, or someone on the destination: refused, nobody moves")
     void passengerRefusals() {
         select(PAD_A, PAD_B);

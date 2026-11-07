@@ -107,7 +107,6 @@ public enum CombatCue {
     /** A phaser's charge falling low. */
     PHASER_LOW_ENERGY("combat.phaser_low_energy", false),
 
-    /** A phaser or cell docked in, or taken from, an armory rack. */
     /** ADR-0152: transporter console wakes (plan section 15.1). */
     TRANSPORTER_CONSOLE_ACTIVATE("combat.transporter_console_activate", false),
 
@@ -135,6 +134,7 @@ public enum CombatCue {
     /** ADR-0152: transport aborted (plan section 15.1). */
     TRANSPORTER_ABORT("combat.transporter_abort", false),
 
+    /** A phaser or cell docked in, or taken from, an armory rack. */
     ARMORY_DOCK("combat.armory_dock", false),
 
     /**
@@ -156,7 +156,22 @@ public enum CombatCue {
     TRANSPORTER_INTRUDER_ALERT("combat.transporter_intruder_alert", false),
 
     /** A transport refused by an inhibitor (plan section 15.1): for the operator only. */
-    TRANSPORTER_INHIBITOR_BLOCKED("combat.transporter_inhibitor_blocked", false);
+    TRANSPORTER_INHIBITOR_BLOCKED("combat.transporter_inhibitor_blocked", false),
+
+    /** A transporter part damaged or failing (plan section 15.1's equipment_failure): at that block. */
+    TRANSPORTER_EQUIPMENT_FAILURE("combat.transporter_equipment_failure", false),
+
+    /**
+     * A transporter core's charge (plan section 15.1): a loop while it is locked and through stages 1 and 2, swelling
+     * with the capacitor, one an installation; {@code TransporterLoopController} budgets it.
+     */
+    TRANSPORTER_CHARGE("combat.transporter_charge", true),
+
+    /** An idle transporter core's hum (plan section 15.1): a very quiet loop at the core. */
+    TRANSPORTER_CORE_HUM("combat.transporter_core_hum", true),
+
+    /** A transporter scanning for and locking its target (plan section 15.1): a loop at the core. */
+    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true);
 
     private final String eventPath;
     private final boolean looping;

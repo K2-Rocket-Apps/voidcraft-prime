@@ -24,12 +24,32 @@ import java.util.Optional;
  * @param camera the camera to mirror
  * @param stage the operation's stage, empty when idle or not disclosed
  * @param table the served projector table that draws it in the console's place (plan section 5.7), if any
+ * @param fault whether the installation's last request was refused or cancelled and nothing has started since: the
+ *     console's aperture ring is lit red (plan section 5.6)
  */
 public record TransporterProjectionView(long consoleShip, int x, int y, int z, long drawnShip, boolean target,
-        TransporterCameraReport camera, Optional<TransportStage> stage, Optional<Table> table) {
+        TransporterCameraReport camera, Optional<TransportStage> stage, Optional<Table> table, boolean fault) {
 
-    /** The wire version: 2 adds the projector table. */
-    public static final int VERSION = 2;
+    /** The wire version: 2 adds the projector table, 3 the fault. */
+    public static final int VERSION = 3;
+
+    /**
+     * A view with no fault.
+     *
+     * @param consoleShip the console's ship
+     * @param x its cell
+     * @param y its cell
+     * @param z its cell
+     * @param drawnShip the ship drawn
+     * @param target whether it is the target
+     * @param camera the camera
+     * @param stage the stage
+     * @param table the projector table, if any
+     */
+    public TransporterProjectionView(long consoleShip, int x, int y, int z, long drawnShip, boolean target,
+            TransporterCameraReport camera, Optional<TransportStage> stage, Optional<Table> table) {
+        this(consoleShip, x, y, z, drawnShip, target, camera, stage, table, false);
+    }
 
     /**
      * A projector table drawing the hologram (plan section 5.7).
@@ -74,7 +94,7 @@ public record TransporterProjectionView(long consoleShip, int x, int y, int z, l
     public TransporterProjectionView outsider(long ownShip) {
         return new TransporterProjectionView(consoleShip, x, y, z, ownShip, false,
                 new TransporterCameraReport(TransporterHoloMode.TECHNICAL, TransporterCameraReport.DEFAULT.yaw(),
-                        TransporterCameraReport.DEFAULT.pitch(), 1.0f, -1), Optional.empty(), table);
+                        TransporterCameraReport.DEFAULT.pitch(), 1.0f, -1), Optional.empty(), table, false);
     }
 
     /** @return the view's bytes */
@@ -99,6 +119,7 @@ public record TransporterProjectionView(long consoleShip, int x, int y, int z, l
                 out.writeInt(table.get().z());
                 out.writeBoolean(table.get().capital());
             }
+            out.writeBoolean(fault);
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -142,12 +163,13 @@ public record TransporterProjectionView(long consoleShip, int x, int y, int z, l
             Optional<Table> table = in.readBoolean()
                     ? Optional.of(new Table(in.readInt(), in.readInt(), in.readInt(), in.readBoolean()))
                     : Optional.empty();
+            boolean fault = in.readBoolean();
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a projection view");
             }
             return new TransporterProjectionView(consoleShip, x, y, z, drawnShip, target,
                     TransporterCameraReport.decode(report),
-                    stageOrdinal < 0 ? Optional.empty() : Optional.of(stages[stageOrdinal]), table);
+                    stageOrdinal < 0 ? Optional.empty() : Optional.of(stages[stageOrdinal]), table, fault);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated projection view", truncated);
         }

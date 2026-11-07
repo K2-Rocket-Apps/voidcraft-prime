@@ -152,10 +152,12 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
                 drawn = owner.get();
                 mode = TransporterHoloMode.TECHNICAL;
             }
-            if (stage != Stage.CONSOLE) {
-                // The table draws the hologram; the console's own aperture shows a status ring only (plan 5.7).
-                statusRing(pending.pose());
-            }
+            // Plan sections 5.6 and 5.7: the aperture ring, idle-dim, lit in a session, brighter while an operation
+            // runs, red after a refusal; when a table draws the hologram the console shows this ring only.
+            boolean fault = told.map(TransporterProjectionView::fault).orElse(false);
+            boolean running = told.flatMap(TransporterProjectionView::stage).isPresent();
+            float ringAlpha = told.isEmpty() ? 0.3f : running ? 0.95f : 0.6f;
+            apertureRing(pending.pose(), fault, ringAlpha);
             draw(level, drawn, new Matrix4f(pending.pose()).translate(stage.dx(), stage.dy(), stage.dz()), projection,
                     camera, mode, stage);
         }
@@ -259,8 +261,11 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         return (float) Math.min(scale, stage.height() / Math.max(1.0, sizeY));
     }
 
-    /** A small cyan ring over the console's aperture: the table draws the hologram (plan section 5.7). */
-    private static void statusRing(Matrix4f consolePose) {
+    /**
+     * The ring over the console's projector aperture (plan section 5.6): cyan, or red after a refusal, at the strength
+     * its state gives. While a table draws the hologram it is all the console shows (plan section 5.7).
+     */
+    private static void apertureRing(Matrix4f consolePose, boolean fault, float alpha) {
         PoseStack modelView = RenderSystem.getModelViewStack();
         modelView.pushPose();
         try {
@@ -277,7 +282,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
             for (int i = 0; i <= 24; i++) {
                 double angle = 2.0 * Math.PI * i / 24;
                 buffer.vertex(0.5 + 0.22 * Math.cos(angle), 1.05, 0.5 + 0.22 * Math.sin(angle))
-                        .color(0.45f, 0.95f, 1.0f, 0.8f).endVertex();
+                        .color(fault ? 1.0f : 0.45f, fault ? 0.3f : 0.95f, fault ? 0.25f : 1.0f, alpha).endVertex();
             }
             com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buffer.end());
         } finally {
