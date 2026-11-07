@@ -646,3 +646,95 @@ approved; what is chosen here within them is named.
   crew, an emergency on an unstable lock), `TransporterShipToShipIntegrationTest`'s inhibitor case over rooms,
   `RulesTransportBoardingTest`, `TransporterRulesTest`, `TransportConsoleCuesTest`, `TransporterConsoleViewTest`,
   `HullFieldWireTest` and `TransporterButtonWireTest`.
+
+## Amendment 16 (2026-11-07, phases T2, T4, T6 to T8 and T14, [#572](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/572), [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576) to [#578](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/578), [#584](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/584))
+
+What Amendments 4, 6, 7 and 15 left out of the windows, the focused view, the markers and the hardening. Decisions are
+implemented as approved; the interpretations made within them are named.
+
+- **Window requests** (plan section 12.3, D-07; `TransportWindowRequests`). The Transporter console's REQUEST WINDOW
+  (button 153, shown when the last fault is a shield in the way) sends `transporter.request_window`. The region asked
+  for is the one `ShieldPathEvaluator.blockingRegion` names on the beam's path (source exit, destination entry, then
+  any ship between). Only the ship that owns the region, or one friendly with her both ways, may ask. Her policy
+  answers it at once: on by default outside a LIVE match, off in one, or her Tactical's AUTO key
+  (`shield.set_window_policy`). Otherwise the request waits on her Tactical console for 200 ticks, at most 8 a ship
+  and one per requesting core, until APPROVE or DENY (`shield.answer_transport_window`, buttons 48 and 49) or the
+  request lapses. The window opened is bound to the requesting installation, lasts at most 200 ticks, and closes early
+  (`TransportWindowLedger.closeEnded`, every P3) when its transport completes, is cancelled, has nothing chosen, or
+  leaves the sequence it entered. Tactical's WINDOWS page shows each region's window (OPEN keys 41 to 46), the policy
+  and the waiting request.
+- **The ship's transporter status** (`voidcraft:transporter_status`, `TransporterShipStatus`, every 10 ticks, to
+  Tactical, Captain and Engineering seats of the ship only) carries her open windows, the waiting requests, her policy
+  and each installation's load. The Captain's MSD shows a WINDOW badge for each open region in Shields mode.
+  Engineering's third side pill lists the transporters (online of total, served of demanded watts); hovering it lists
+  every load with its class, state, watts, heat and alarm or trip. Its TRANSPORTERS key (button 8) stands every
+  installation by, or brings them all back on, with `transporter.set_enabled` (POWER domain; plan section 13.5's id).
+- **Distant destinations held loaded** (plan section 7, `TransportLoadHold`). From LOCKED to the operation's end, while
+  the destination is another ship, P8 renews a hold over the destination slot's chunks. The anchor is where the slot
+  was last seen, so the hold outlives the moment the ship would unload. The bootstrap's `FabricTransportLoadHold`
+  places a timed region ticket of radius 1 (9 chunks) of its own ticket type, never saved, which lapses 60 ticks after
+  its last renewal; `TransportLoadHoldBook` caps the server at 64 chunks (7 holds). **Not measured:** whether a world
+  chunk ticket keeps a Valkyrien Skies ship loaded beyond a player's ship load distance. This is the live check of the
+  moving-ship smoke; until then a hold is known to keep the destination's world chunks loaded, not the ship.
+- **The vacuum hazard** (plan sections 7.2 and 7.4). A site in a breached room is now an AMBER marker with the VACUUM
+  reason; it was RED. The console's ACK VACUUM (button 154, `transporter.acknowledge_vacuum`) acknowledges the hazard
+  for one transport: the acknowledgement clears when the operation settles. Without it a vacuum site is not offered
+  (`VACUUM_NOT_ACKNOWLEDGED`). At ENERGIZE and again at the P7 commit a landing in vacuum also needs every passenger in
+  a sealed suit (`VACUUM_UNSUITED`), so a site breached during the charge aborts the transport. "Vacuum" is the site
+  catalog's own reading, a breached room in the published topology. `transporter_view` moves to version 5.
+- **Room names** (plan section 7.3, step 4; `ShipRoomNames`). A `Blueprint` names a cell of each room's air, and the
+  names are kept through a turn or a mirror. The scenario build registers them on the ship when her blocks are
+  committed, and the site catalog gives the room holding a named cell that name. They are saved to `room-names.dat`
+  beside the journal, set aside when unreadable, and forgotten with a retired ship. The Strake names BRIDGE, MAIN HALL
+  and ENGINEERING; the Endeavour BRIDGE, MIDSHIPS and ENGINEERING; the Bastion her decks D1 to D6. **Interpretation:**
+  the Bastion's "D1 to D6 names" name each deck's corridors at the walkway cell on her centreline nearest midships.
+- **The focused view** (plan section 6.8) now runs on `HoloOrbitCamera` through a pose override on
+  `ShipSchematicView`: 85 degrees either side of level, zoom 0.4 to 12 eased over 0.15 s, pan within 1.5 radii. The
+  camera the console reports is the one the in-world projection mirrors. Right or middle drag pans. A double click on
+  the hull centres and comes in on the point under the cursor (`HoloCamera.ray` against the hull's box; the plan's
+  "then quads" refinement is not done, so the point is where the ray enters the box, which on a box-like hull is on
+  its skin). A double click on empty space returns to the whole ship. A click on the hull highlights the nearest
+  marker's room (**interpretation:** the client holds no room geometry, so a room is known by its markers), dims the
+  others and lists its markers. Keys: R, [ and ], the arrows, + and -, V for the no-hologram list view and Enter to
+  choose the focused marker again. The list view shows the target, the decks, and every room's markers as clickable
+  rows with shape, colour word and reason. The seat's disclosed contacts are drawn as a ring round its own ship
+  (`ShipContactMarks`, shared with the MSD; plan section 7.1, step 1).
+- **The holographic projector table** (plan section 5.7): `voidcraft:holo_projector` and `_capital`, component
+  `voidcraft:transporter/projector`, a powered load (40 W, 3 by 3 by 2; 90 W, 3 by 3 by 3). Each transporter console
+  takes the nearest in-service table within 8 cells with three clear cells above it, nearest pairs first, one console
+  a table (`ProjectorBinding`, bound once a tick a ship by `ProjectorTables`). A bound table asks for its watts. Served,
+  it draws the console's hologram over itself at 2.75 m (`transporter_projection` version 2 names it), and the console
+  shows a status ring only; unserved, the console draws it again. The Bastion's fit-out gains the plan's B13.
+- **Hardening** (plan sections 4.5 and 13.5). `TransportRequestLimits` sets three limits, each answering
+  `RATE_LIMITED` once exceeded:
+  - 10 transporter requests a second a player (`TransportRequestGate` wraps every transporter handler, keyed by the
+    session's actor);
+  - one new operation an installation every 10 ticks, checked where `startSequence` mints it, so a refused press
+    costs nothing;
+  - 4 communicator requests in 5 s a player.
+
+  Further hardening:
+  - `inspect transporter`'s operation rows go through `PermissionedTransporterInspector` (permissioned,
+    rate-limited, audited like `inspect lock`); its projector rows say whether each table draws.
+  - `/voidcraftdev transporter <ship> lock|energize|abort` drive the first installation's sequence.
+  - `-Dvoidcraft.bridgeDiagnostics=true` logs every transporter command and stage change on
+    `voidcraft/transporter` (`TransporterDiagnostics`; a rate-limit refusal once per session a window).
+- **Interpretations recorded:** the plan's `window_auto_approve` and per-mode rate limits, listed under Amendment 15
+  as keys of the rules file, are the D-07 per-ship policy above and plan section 4.5's limits, neither of which the
+  plan puts in the rules file; so the file gains no keys.
+- **Not yet, and not claimed:**
+  - a DEGRADED table's LOD floor (plan 5.7's "LOD floor 1"): the physical hologram is cached once a ship, so a floor
+    for one table would need a second cache;
+  - the focused view's quad-accurate hull pick;
+  - the live and real-client checks of all of this.
+
+  The in-process proof:
+  - `TransporterShipToShipIntegrationTest`: requested windows, auto and in a match; the destination hold.
+  - `TransportWindowLedgerTest`'s early close; `TransportWorldHoldTest`.
+  - `TransporterSameShipIntegrationTest`'s two vacuum cases.
+  - `TransportSiteCatalogTest`'s names, `HullRoomNamesTest` and `FileRoomNameStoreTest`.
+  - `HoloCameraTest`'s ray and `TransporterHologramFocusTest`.
+  - `ProjectorBindingTest`, `TransporterPowerIntegrationTest`'s table, `TransporterFitOutTest`'s B13 and
+    `TransporterProjectionViewTest`'s table.
+  - `TransportRequestLimitsTest`, `PermissionedTransporterInspectorTest`, `TransporterShipStatusTest`, and the layout
+    and wire tests of the new keys.

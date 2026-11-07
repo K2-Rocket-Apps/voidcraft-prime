@@ -10,18 +10,18 @@ merged; each section says which phase that is. The design is the
 |---|---|---|---|
 | T0 | #570 | ADRs, decisions, threat model, this guide | this change |
 | T1 | #571 | Pure model and math | in review |
-| T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3, projector table to T6; ADR-0152 amendment 2) | in review |
+| T2 | #572 | Core, pad, emitter, pattern buffer: blocks, binding, power, heat, looks (console to T3; ADR-0152 amendment 2); the holographic projector table (Amendment 16) | built; a degraded table's LOD floor outstanding |
 | T3 | #573 | Same-ship transport, journal, console v1 and STANDBY, fit-outs of the Endeavour, Strake and Bastion (ADR-0152 Amendment 3; Engineering readout to T4) | built; live smokes outstanding |
-| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4) | built; live smokes and Tactical window key outstanding |
+| T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live smokes outstanding |
 | T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5; shader dissolve and block animations deferred) | built; real-client capture outstanding |
-| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6) | built; captures and budgets outstanding |
+| T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; captures and budgets outstanding |
 | T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7; custom shader and contact appearance shells deferred) | built; captures outstanding |
-| T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7) | built; live smokes outstanding |
+| T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; beacons (with T15's world destinations) and live smoke outstanding |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
-| T14 | #584 | Hardening (Amendment 11) | measured in process only; reference server and GPU outstanding |
+| T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
 | T15 | #585 | Stations and space deployment (Amendment 11) | not built |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
@@ -70,6 +70,12 @@ pattern buffer. A raised shield face the beam would cross blocks it: yours on th
 third ship's in between. Tactical can open a **transport window**, one face stood down for up to 10 seconds: a real
 hole for fire, but still closed to anyone's transport but a friend's.
 
+When your beam is blocked, **REQUEST WINDOW** on the console asks the ship whose face is in the way. Outside a match
+her policy opens it at once; during one, the request waits up to 10 seconds on her Tactical console's **WINDOWS** page
+for APPROVE or DENY (her **AUTO** key changes the policy). A window opened for your transport closes as soon as your
+transport is over. The Captain's display marks each open window, and Engineering lists every transporter's load and
+can stand them all by. While you are locked on a distant ship, the server keeps the world round your landing loaded.
+
 ## What a transport looks and sounds like (T5)
 
 Everything you see and hear follows what the server decided, sent on `voidcraft:transporter_cycle` to every player
@@ -100,13 +106,23 @@ Amendment 5).
 
 The console's middle panel is a hologram of the ship it is aimed at: your own, or the friendly ship you chose with TO
 SHIP. Drag to turn it and scroll to zoom. **1** shows her as she looks (Physical, her blocks' own textures), **2** the
-cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **Page Up** and
-**Page Down**; **Home** resets the view. Everyone near the console sees the same hologram floating over it, turning as you turn it, unless
-they are not crew or allies, who see only your own ship as a still schematic.
+cyan schematic with her shield faces (Technical), **3** one deck cut open (Cutaway), stepped with **[** and **]** (or
+**Page Up** and **Page Down**); **R** (or **Home**) resets the view. Right-drag pans; the arrows and **+** and **-** turn
+and zoom from the keyboard. Double-click the hull to centre and zoom on that point, or empty space to see the whole
+ship again. Click the hull to highlight a room and list its markers. **V** (or the LIST tab) shows everything as text
+rows instead of the hologram. Your sensors' contacts ring your own ship at their bearings. Everyone near the console
+sees the same hologram floating over it, turning as you turn it, unless they are not crew or allies, who see only your
+own ship as a still schematic.
+
+A **holographic projector table** within 8 blocks of the console, with three clear cells above it, draws that hologram
+larger over itself while it is powered (40 W standard, 90 W capital, which is also taller); the console then shows only a
+status ring. Unpowered, the console draws it again.
 
 Besides pads, every room has up to eight **landing markers** where a person fits: green (it could beam now), amber (it
-would, but at the edge of range, or the ship is turning), red (blocked: occupied, obstructed, no floor, vacuum, a
-shield in the way), grey (out of reach, or the transporter cannot beam). Each is also a shape (filled circle,
+would, but at the edge of range, the ship is turning, or the room is open to vacuum), red (blocked: occupied,
+obstructed, no floor, a shield in the way), grey (out of reach, or the transporter cannot beam). A vacuum marker is
+offered only after **ACK VACUUM**, for one transport, and only passengers in sealed suits go. A room's markers carry its
+name where the ship's builder named it (the Strake's MAIN HALL, the Bastion's D1 to D6), else DECK n, COMPARTMENT k. Each is also a shape (filled circle,
 triangle, cross, hollow circle) and listed with its room and reason. Click one, or press **Tab**, to choose it; then
 LOCK and **Shift+E** to energize. One passenger goes to a marker, from the chosen pad. A marker is checked again the
 moment you energize and the moment you go, so something put there after it turned green stops the transport.
@@ -291,7 +307,9 @@ The owner approved implementation with every decision at its recommended default
 - `TransporterRules`, as built: `config/voidcraft-transporter.properties`, version 1: `boarding`, `boarding.match`,
   `involuntary`, `involuntary.match`, `involuntary.vacuum`, `involuntary.warning_ticks` (≥ 48) and
   `boarding.no_transport_reactor_rooms` (default true). An unknown key or a bad value is refused by name and the
-  defaults kept. The plan's `window_auto_approve` and per-mode rate limits are not keys of the file.
+  defaults kept. The window policy is per ship (D-07) and the request limits are in code (plan section 4.5:
+10 transporter requests a second a player, one new operation an installation every 10 ticks, 4 communicator requests
+in 5 s), so neither is a key of the file (ADR-0152 Amendment 16).
 
 ## Console wireframes (T3 to T8)
 

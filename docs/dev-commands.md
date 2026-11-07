@@ -1019,6 +1019,24 @@ idle watts; a core with no conduit to a supply, an inoperative or destroyed core
 (T3 adds operations), so heat only falls. The blocks show the same state: a block whose installation is IDLE glows,
 a DEGRADED one shows its red fault glow, and anything else is dark.
 
+Then a `projector` line for each holographic projector table (class, cell, state, and `drawing=true` while a console
+is bound to it and it is served), and an `operations:` line before the operation rows. Those rows name targets, so they
+are read through `PermissionedTransporterInspector`, rate-limited and audited like `inspect lock` under the suite's
+`server-console` principal; a refused read prints `operations: refused=<why>`. Each operation row ends
+`destinationHeld=`, whether a distant destination is held loaded (plan section 7).
+
+```
+/voidcraftdev transporter <ship> lock
+/voidcraftdev transporter <ship> energize
+/voidcraftdev transporter <ship> abort
+```
+
+press LOCK, ENERGIZE and ABORT on the ship's first installation (lowest core key) with the suite's server grant, on
+whatever the console last chose; the transport is decided exactly as it is live, and a refusal is printed by its
+fault. With `-Dvoidcraft.bridgeDiagnostics=true` every transporter command the pipeline decides and every stage change
+of every installation is logged on `voidcraft/transporter` (DEBUG without the flag); a `RATE_LIMITED` refusal is logged
+once per session a second.
+
 ### Refitting an older ship (`transporter <ship> refit`)
 
 ```
