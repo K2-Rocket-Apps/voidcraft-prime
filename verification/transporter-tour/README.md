@@ -60,9 +60,20 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
 
-## Last run (2026-11-07, 16/16)
+## Last run (2026-11-07, 18/18)
 
-The seventh run passed every check, the console's text audit included. The sixth, before the hover tooltip, passed
+The tenth run passed every check:
+
+- **The hologram's ring.** Clicking the Strake's contact on the ring chose her (`target=2`) before her SHIPS row was
+  touched.
+- **Her arrival in the view.** The hologram's zoom came in from farther out to framed instead of cutting to her:
+  1.00 → 0.66 → 0.82 → 0.95 → 1.00, sampled every two ticks under software rendering.
+- **The earlier checks.** Everything below still held.
+
+The ninth run sampled the zoom too late (after a 20-tick wait) and saw only 1.00: that was the tour's timing, not the
+camera's.
+
+The seventh run (16/16) passed every check then in place, the console's text audit included. The sixth, before the hover tooltip, passed
 16/16 as well. A seeded run against the console screen as it was before the layout fix failed both audit checks: the
 PLANETS label overlapped `[LIST]` in four frames, and all seven tab labels were cut.
 
