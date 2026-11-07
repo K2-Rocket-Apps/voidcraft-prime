@@ -23,7 +23,8 @@ import net.minecraft.resources.ResourceLocation;
 public final class DissolveRenderTypes extends RenderType {
 
     /** The noise the shader thresholds, Sampler3. */
-    public static final ResourceLocation NOISE = new ResourceLocation("voidcraft", "textures/effect/transporter_noise.png");
+    public static final ResourceLocation NOISE =
+            new ResourceLocation("voidcraft", "textures/effect/transporter_noise.png");
 
     private static final Map<ResourceLocation, RenderType> DISSOLVING = new HashMap<>();
     private static final Map<ResourceLocation, RenderType> FADING = new HashMap<>();
@@ -43,7 +44,8 @@ public final class DissolveRenderTypes extends RenderType {
      * @return the texture it binds, if it is an entity-format type that binds one
      */
     static Optional<ResourceLocation> textureOf(RenderType original) {
-        if (!(original instanceof CompositeRenderTypeInvoker composite) || original.format() != DefaultVertexFormat.NEW_ENTITY) {
+        if (!(original instanceof CompositeRenderTypeInvoker composite)
+                || original.format() != DefaultVertexFormat.NEW_ENTITY) {
             return Optional.empty();
         }
         Object shard = ((CompositeStateAccessor) (Object) composite.voidcraft$state()).voidcraft$textureState();

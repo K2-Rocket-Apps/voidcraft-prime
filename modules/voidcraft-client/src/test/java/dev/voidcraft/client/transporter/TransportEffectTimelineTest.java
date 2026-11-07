@@ -63,12 +63,13 @@ class TransportEffectTimelineTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("the body dissolves from tick 16, 95% by 30, gone at 31, back from 33, solid at 49")
+    @org.junit.jupiter.api.DisplayName("the body dissolves from 16, 95% by 30, gone at 31, back from 33, solid at 49")
     void dissolve() {
         org.junit.jupiter.api.Assertions.assertEquals(0.0, TransportEffectTimeline.dissolve(10, false, false));
         org.junit.jupiter.api.Assertions.assertEquals(0.0, TransportEffectTimeline.dissolve(16, false, false));
         org.junit.jupiter.api.Assertions.assertTrue(TransportEffectTimeline.dissolve(23, false, false) > 0.4);
-        org.junit.jupiter.api.Assertions.assertEquals(0.95, TransportEffectTimeline.dissolve(30, false, false), 1e-9);
+        org.junit.jupiter.api.Assertions.assertEquals(0.95, TransportEffectTimeline.dissolve(30, false, false),
+                1e-9);
         org.junit.jupiter.api.Assertions.assertEquals(1.0, TransportEffectTimeline.dissolve(31, false, false), 1e-9);
         org.junit.jupiter.api.Assertions.assertEquals(1.0, TransportEffectTimeline.dissolve(32.5, true, false));
         org.junit.jupiter.api.Assertions.assertEquals(0.5, TransportEffectTimeline.dissolve(41, true, false), 1e-9);
