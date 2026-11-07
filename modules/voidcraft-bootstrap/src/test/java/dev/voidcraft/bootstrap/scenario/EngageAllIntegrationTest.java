@@ -1372,6 +1372,22 @@ class EngageAllIntegrationTest {
     }
 
     @Test
+    void aCrewMemberWhoTakesTacticalFromReturnFireHoldsTheShipItWasAnswering() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        List<ShipKey> shooting = List.of(attacker);
+        run(harness, shooting, 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), String.valueOf(harness.returnFire.describe(hunter)));
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_332L);
+        dev.voidcraft.model.sensor.ObserverId observer = new dev.voidcraft.model.sensor.ObserverId(seat.session());
+        java.util.function.BooleanSupplier holds = () -> harness.knowledge.knowledgeOf(observer)
+                .flatMap(known -> known.of(attacker)).filter(record -> record.state().plotted()).isPresent();
+        run(harness, shooting, 200, holds);
+        assertTrue(holds.getAsBoolean(), "the crew member's own Tactical picture holds what return fire answered");
+    }
+
+    @Test
     void aCrewSeatAtTacticalDoesNotKeepReturnFireFromAnswering() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));

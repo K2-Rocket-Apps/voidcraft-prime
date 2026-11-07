@@ -25,6 +25,12 @@ public final class HoloOrbitCamera {
     public static final double DEFAULT_PITCH = 0.45;
     /** How quickly a mirror catches the camera it follows, per second. */
     public static final double MIRROR_RATE = 6.0;
+    /** How long a new ship's arrival in the view takes, seconds (the owner's playtest: a smooth transition). */
+    public static final double ARRIVE_SECONDS = 0.6;
+    /** The zoom an arrival starts from: the new ship comes in from farther out. */
+    public static final double ARRIVE_FROM_ZOOM = 0.55;
+    /** How far round the arrival swings to the framed view, radians. */
+    public static final double ARRIVE_SWING = 0.35;
 
     private double yaw = DEFAULT_YAW;
     private double pitch = DEFAULT_PITCH;
@@ -32,6 +38,8 @@ public final class HoloOrbitCamera {
     private double zoomTarget = 1.0;
     private double panX;
     private double panY;
+    /** How far through an arrival the view is, 0 to 1; 1 when none is running. */
+    private double arrival = 1.0;
 
     /**
      * Orbits by a drag.
@@ -40,6 +48,7 @@ public final class HoloOrbitCamera {
      * @param pitchRadians the tilt
      */
     public void orbit(double yawRadians, double pitchRadians) {
+        arrival = 1.0;
         if (!Double.isFinite(yawRadians) || !Double.isFinite(pitchRadians)) {
             return;
         }
@@ -54,6 +63,7 @@ public final class HoloOrbitCamera {
      * @param dy up, in the model's radii
      */
     public void pan(double dx, double dy) {
+        arrival = 1.0;
         if (!Double.isFinite(dx) || !Double.isFinite(dy)) {
             return;
         }
@@ -67,6 +77,7 @@ public final class HoloOrbitCamera {
      * @param notches positive to come closer
      */
     public void wheel(double notches) {
+        arrival = 1.0;
         if (!Double.isFinite(notches)) {
             return;
         }
@@ -81,6 +92,7 @@ public final class HoloOrbitCamera {
      * @param zoomTo the zoom to ease to
      */
     public void focus(double x, double y, double zoomTo) {
+        arrival = 1.0;
         panX = clamp(-x, -PAN_LIMIT, PAN_LIMIT);
         panY = clamp(-y, -PAN_LIMIT, PAN_LIMIT);
         zoomTarget = clamp(zoomTo, MIN_ZOOM, MAX_ZOOM);
@@ -96,7 +108,22 @@ public final class HoloOrbitCamera {
     }
 
     /**
-     * Moves the eased zoom on.
+     * A new ship comes into the view: framed as {@link #reset} frames it, reached over {@link #ARRIVE_SECONDS} from
+     * farther out and a little round, so choosing another ship moves the view rather than cutting it.
+     */
+    public void arrive() {
+        reset();
+        arrival = 0.0;
+        applyArrival();
+    }
+
+    /** @return whether an arrival is still moving the view */
+    public boolean arriving() {
+        return arrival < 1.0;
+    }
+
+    /**
+     * Moves the eased zoom and any arrival on.
      *
      * @param seconds since the last frame
      */
@@ -104,8 +131,19 @@ public final class HoloOrbitCamera {
         if (!(seconds > 0.0)) {
             return;
         }
+        if (arrival < 1.0) {
+            arrival = Math.min(1.0, arrival + seconds / ARRIVE_SECONDS);
+            applyArrival();
+            return;
+        }
         double kept = Math.exp(-seconds / ZOOM_TIME_CONSTANT);
         zoom = zoomTarget + (zoom - zoomTarget) * kept;
+    }
+
+    private void applyArrival() {
+        double eased = arrival * arrival * (3.0 - 2.0 * arrival);
+        zoom = ARRIVE_FROM_ZOOM + (zoomTarget - ARRIVE_FROM_ZOOM) * eased;
+        yaw = wrap(DEFAULT_YAW - ARRIVE_SWING * (1.0 - eased));
     }
 
     /**
@@ -118,6 +156,7 @@ public final class HoloOrbitCamera {
      * @param instant whether to jump there at once (reduced motion)
      */
     public void mirror(double yawTo, double pitchTo, double zoomTo, double seconds, boolean instant) {
+        arrival = 1.0;
         if (!Double.isFinite(yawTo) || !Double.isFinite(pitchTo) || !Double.isFinite(zoomTo)) {
             return;
         }

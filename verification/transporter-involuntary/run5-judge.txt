@@ -1,0 +1,15 @@
+PASS both players joined the dedicated server
+PASS an Endeavour and a Strake were spawned
+PASS the target's client holds the Strake, where the target stands: id 5
+PASS the target wears a sealed suit (all four pieces): 4 pieces put on
+PASS first: the Endeavour's scan tracked the target's life sign: label 1, scan tries 0
+PASS second: the Endeavour's scan tracked the target's life sign: label 1, scan tries 0
+PASS first: the server committed the involuntary transport: stages [('null', 'LOCKED'), ('LOCKED', 'ENERGIZING'), ('ENERGIZING', 'DEMATERIALIZING'), ('DEMATERIALIZING', 'COMMIT'), ('COMMIT', 'MATERIALIZING'), ('MATERIALIZING', 'COMPLETING'), ('COMPLETING', 'TARGETING'), ('TARGETING', 'null')]; faults []
+PASS first: the target's client showed the warning banner: banner at 18000881 ms, 3195 ms to the commit
+FAIL first: the target's client played the warning tone with it: tones []
+PASS first: the warning came at least 2.4 s before the target left the Strake (the client's own clock): 3095 ms
+PASS second: the target's client switched the scrambler on when the warning came: TSTS-SCRAMBLER player=TSBystander ms=18128340 result=SUCCESS
+FAIL second: the server aborted it as SCRAMBLED and committed nothing: stages [('null', 'LOCKED'), ('LOCKED', 'ENERGIZING'), ('ENERGIZING', 'DEMATERIALIZING'), ('DEMATERIALIZING', 'COMMIT'), ('COMMIT', 'MATERIALIZING'), ('MATERIALIZING', 'COMPLETING'), ('COMPLETING', 'TARGETING'), ('TARGETING', 'null')]; faults []
+FAIL second: the target stayed aboard the Strake: left at [18131574]
+PASS no Voidcraft exception or error on the server
+11/14 checks passed

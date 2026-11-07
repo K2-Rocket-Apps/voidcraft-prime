@@ -96,8 +96,59 @@ class LumenTransporterToolsTest {
         }
     }
 
-    private record FakeSource(Optional<TransporterConsoles.Installation> installation)
+    @Test
+    void choosingATargetPressesTheConsolesOwnKeyAndIsRefusedInWordsWhereAClickWouldBe() {
+        TransporterConsoleView base = TransporterConsoleView.UNBOUND;
+        List<TransporterConsoleView.ShipRow> ships = List.of(
+                new TransporterConsoleView.ShipRow(-1, 0, -1, -1, 0, TransporterConsoleView.Relation.OWN, true,
+                        Optional.empty()),
+                new TransporterConsoleView.ShipRow(90, 0, 320, 1, 16, TransporterConsoleView.Relation.FRIENDLY,
+                        false, Optional.empty()),
+                new TransporterConsoleView.ShipRow(180, 90, -1, 0, 4, TransporterConsoleView.Relation.HOSTILE,
+                        false, Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.NOT_AUTHORIZED)));
+        TransporterConsoleView view = new TransporterConsoleView(true, 5, base.grade(), true, false, base.stage(),
+                base.sequenceTick(), 0, 0, base.alarm(), 0, -1, 0, -1, -1, List.of(), Optional.empty(), 0, 0, -1, 0,
+                0, 0, List.of(), List.of(), -1, base.scan(), List.of(), List.of(), base.involuntary(), List.of(),
+                false, base.path(), Optional.empty(), base.deployment(), base.stations(), List.of(), ships);
+        CommandPayload.TransporterTargetPayload toPad = new CommandPayload.TransporterTargetPayload(5, 10, 77, 900);
+        java.util.List<Integer> pressed = new java.util.ArrayList<>();
+        TransporterConsoles.install(new FakeSource(Optional.of(new TransporterConsoles.Installation(5, List.of(10L))),
+                Optional.of(view), button -> {
+                    pressed.add(button);
+                    return button == TransporterConsoles.BUTTON_SHIP_BASE + 1 ? Optional.of(new TransporterConsoles
+                            .Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET, toPad)) : Optional.empty();
+                }));
+        assertEquals(toPad, submitted("transporter_choose", JsonValue.object().put("target", "Ship 2").build(),
+                StationCommandKinds.TRANSPORTER_SELECT_TARGET).payload());
+        assertEquals(List.of(TransporterConsoles.BUTTON_SHIP_BASE + 1), pressed, "the SHIPS row's own key");
+        ConsoleActionTool.Plan.Refuse hostile = assertInstanceOf(ConsoleActionTool.Plan.Refuse.class,
+                plan("transporter_choose", JsonValue.object().put("target", "ship 3").build()));
+        assertTrue(hostile.explanation().contains("not authorized"), hostile.explanation());
+        ConsoleActionTool.Plan.Refuse unknown = assertInstanceOf(ConsoleActionTool.Plan.Refuse.class,
+                plan("transporter_choose", JsonValue.object().put("target", "ship 9").build()));
+        assertTrue(unknown.explanation().contains("transporter_targets"), unknown.explanation());
+        assertEquals(1, pressed.size(), "nothing pressed for a refused or unknown target");
+    }
+
+    private record FakeSource(Optional<TransporterConsoles.Installation> installation,
+            Optional<TransporterConsoleView> computer,
+            java.util.function.IntFunction<Optional<TransporterConsoles.Press>> keys)
             implements TransporterConsoles.Source {
+
+        FakeSource(Optional<TransporterConsoles.Installation> installation) {
+            this(installation, Optional.empty(), button -> Optional.empty());
+        }
+
+        @Override
+        public Optional<TransporterConsoleView> computerView(ShipKey ship) {
+            return computer;
+        }
+
+        @Override
+        public Optional<TransporterConsoles.Press> computerPress(ShipKey ship, int button) {
+            return keys.apply(button);
+        }
+
         @Override
         public TransporterConsoleView view(ShipKey ship, BlockCell console, long tick) {
             throw new UnsupportedOperationException();

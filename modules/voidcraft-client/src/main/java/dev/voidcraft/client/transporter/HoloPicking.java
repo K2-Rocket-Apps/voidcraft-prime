@@ -121,4 +121,39 @@ public final class HoloPicking {
         }
         return best < 0 ? OptionalInt.empty() : OptionalInt.of(best);
     }
+
+    /** How far apart a ring contact's bearing and a SHIPS row's may be and still be one ship, degrees, at least. */
+    public static final double SHIP_BEARING_DEGREES = 5.0;
+
+    /**
+     * Which SHIPS row a contact on the hologram's ring is (ADR-0152 Amendment 24): the row of another ship whose
+     * bearing is nearest the contact's, within both sectors' half widths (and at least {@link #SHIP_BEARING_DEGREES}).
+     * The ring is drawn from the seat's sensor report and the rows from the crew's picture the server holds, which is
+     * the same knowledge, so a contact and its row share a bearing. On a tie the earlier row, the nearer ship, wins.
+     *
+     * @param bearingDegrees the contact's bearing, clockwise from north
+     * @param spanDegrees the width of the contact's bearing sector, 0 for a single bearing
+     * @param rows the console's SHIPS rows
+     * @return the row's index, empty when no other ship's row lies on that bearing
+     */
+    public static OptionalInt shipRow(double bearingDegrees, double spanDegrees,
+            List<dev.voidcraft.model.transporter.TransporterConsoleView.ShipRow> rows) {
+        int best = -1;
+        double bestGap = Double.MAX_VALUE;
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            if (row.relation() == dev.voidcraft.model.transporter.TransporterConsoleView.Relation.OWN
+                    || row.bearingDegrees() < 0) {
+                continue;
+            }
+            double gap = Math.abs(bearingDegrees - row.bearingDegrees()) % 360.0;
+            gap = Math.min(gap, 360.0 - gap);
+            double allowed = Math.max(SHIP_BEARING_DEGREES, spanDegrees / 2.0 + row.bearingSpanDegrees() / 2.0);
+            if (gap <= allowed && gap < bestGap) {
+                bestGap = gap;
+                best = i;
+            }
+        }
+        return best < 0 ? OptionalInt.empty() : OptionalInt.of(best);
+    }
 }
