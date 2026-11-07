@@ -67,6 +67,7 @@ public final class TransporterMpWitness {
     private static Optional<double[]> sourcePad = Optional.empty();
     private static int toPad = -1;
     private static int toClose = -1;
+    private static int goStep;
 
     private TransporterMpWitness() {
     }
@@ -90,6 +91,21 @@ public final class TransporterMpWitness {
                 sample(client);
             }
             sampling--;
+        }
+        if (goStep > 0) {
+            goStep++;
+            if (goStep == 2 || goStep == 8) {
+                if (pathShut()) {
+                    press(client, TransporterConsoles.BUTTON_REQUEST_WINDOW);
+                }
+            } else if (goStep == 14) {
+                logView(client, "window");
+                sourcePad = sourcePadFeet();
+                press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
+                toClose = 6;
+                toPad = 12;
+                goStep = 0;
+            }
         }
         if (toClose > 0 && --toClose == 0) {
             logView(client, "energized");
@@ -173,6 +189,12 @@ public final class TransporterMpWitness {
                     press(client, TransporterConsoles.BUTTON_REQUEST_WINDOW);
                 }
                 busy = 6;
+            }
+            case "go" -> {
+                // As a player does: open every shut shield face (one press a face), then ENERGIZE SELF at once, so the
+                // five-second countdown and the sequence fall inside the 10 s windows.
+                goStep = 1;
+                busy = 30;
             }
             case "energizeself" -> {
                 sourcePad = sourcePadFeet();

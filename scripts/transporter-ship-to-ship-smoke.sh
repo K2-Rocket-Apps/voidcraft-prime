@@ -257,12 +257,10 @@ drive() {
             echo "STRAKE_GOTO=${x},${y},${z}+60x" >> "${summary_file}"
         fi
     fi
-    ask a window
-    ask a window
-    ask a view window
     ask b sample 400 "${name_a}"
     ask a sample 400 "${name_b}"
-    ask a energizeself
+    # Open both shield faces and press ENERGIZE SELF in one go, as a player does (the windows last 10 s).
+    ask a go
     sleep 6
     ask b shot beam-1
     sleep 2
