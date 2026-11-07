@@ -3,12 +3,13 @@
 Right-click a Captain's console aboard your ship to open the **Master Systems Display**. Your ship
 fills the middle of it as a turning 3D hologram of her own blocks, block for block, standing on a
 projector ring: lit plates with panel lines ruled across them, a bright rim where a surface is seen
-edge-on, crisp lines along her folds, soft scanlines and a scan band climbing through her. Six
+edge-on, crisp lines along her folds, soft scanlines and a scan band climbing through her. Seven
 status chips run down the left, and a card for the current mode sits on the right. Along the bottom
-are seven tabs, one per mode. Everything the display shows is what the server holds for your ship
+are eight tabs, one per mode. Everything the display shows is what the server holds for your ship
 at that moment. [ADR-0061](decisions/0061-whole-ship-systems-display-and-the-captains-feed.md)
-records the decisions, the disclosure rule and the budgets (D8 is the redesign), and
-[ADR-0084](decisions/0084-msd-hologram-on-the-gpu.md) how the hologram is built and drawn.
+records the decisions, the disclosure rule and the budgets (D8 is the redesign),
+[ADR-0084](decisions/0084-msd-hologram-on-the-gpu.md) how the hologram is built and drawn, and
+[ADR-0158](decisions/0158-hull-defense-on-the-master-systems-display.md) the Defense mode.
 
 ## The modes
 
@@ -24,8 +25,29 @@ and fades its overlays in over about a third of a second.
 | **Damage** | 5 | Hit hull blocks glowing by how badly, failed systems crossed and ringed, breaches. The hull goes grey so the damage stands out | Three-quarter, drawn in |
 | **Atmosphere** | 6 | Every sealed room filled to its pressure: teal when breathable, amber when thin, red when venting or vacuum. Up to eight rooms carry their kPa, and a label that would overlap another is left off. Air streams out of every breach | High |
 | **Sensors** | 7 | A near-plan view, bow up: range bands, bearing ticks, a sweep, and every contact on the ring with its bearing | About 70° down, still, settling bow-up |
+| **Defense** | 8 | Her hull defenses ([`hull-defense.md`](hull-defense.md)): the polarized plating as a lattice over each side, the emitters and their reach, every breach field holding a hole, the cloaking devices, and the stealth field's signature ring on the projector floor. While she hides, the hologram itself is veiled | Three-quarter, turning |
 
-The left and right arrow keys step through the tabs. Clicking a chip opens its mode, and clicking
+The left and right arrow keys step through the tabs.
+
+### Defense
+
+- **The plating.** Each of the six sections (FWD, AFT, PORT, STBD, DORSAL, VENTRAL) is a woven lattice of light
+  hugging its side of the hull, as bright as it is charged, with its charge written on it. It sweeps while the emitters
+  spread over it, beats amber while a hit holds its restoring, and breaks up red when it has nothing left. A section
+  switched off is not drawn.
+- **The emitters.** A core with turning rings and a heat gauge, a ring as wide as it reaches and a pulse running out
+  to it while she is polarized; red and crossed while tripped, grey when offline.
+- **The breach fields.** A glowing box over every hole a field holds, as bright as the field is whole; it flickers
+  amber when unstable, and a downed field is a red outline with its countdown ("BACK IN 9S").
+- **The cloaking devices.** Violet cores (green under camouflage) whose halo opens while the field works.
+- **The signature ring**, on the projector's floor: an arc closing round her for the concealment the field buys, an
+  outer ring for the engines' load against the devices' rating (half way round, at the white tick, is the rating:
+  past it the field strains), stability in lit segments, and ripples washing across the floor while the field engages
+  or drops. Its label reads mode, concealment and stability.
+- **The veil.** While the stealth field hides her, the hologram is veiled on every tab, faintly on the others and in
+  full here: under the **cloak** her plates fade to a glass ghost of rims and panel lines, under **camouflage** they
+  take the field's green in slow shifting bands. A ripple runs along her while the field engages or drops, and an
+  unstable field tears rows of the image. Clicking a chip opens its mode, and clicking
 the chip of the mode already open goes back to the Overview.
 
 Every mark is drawn in the hologram's own depth. Where the hull is in front of a mark — a reactor
@@ -43,6 +65,9 @@ about. Each mode pins its own:
 - Shields pins every face that is down, low or lowered;
 - Power pins every scrammed core, every running core at 65% heat or more, and every system short of
   power;
+- Defense pins a depleted or failing section of plating, a tripped or offline emitter, a breach field down or
+  unstable, and an unstable stealth field; the Overview pins the depleted sections, the downed fields and a stealth
+  field about to break;
 - and so on for the other modes.
 
 Alerts of one kind close together share a label with a count ("7 hull breaches"). The Overview
@@ -51,7 +76,9 @@ pins at most five labels and every other mode at most six, the worst first.
 Whatever gets worse between one update from the server and the next lights up where it happened:
 
 - a shockwave where a breach opened, a mount was destroyed or a core scrammed;
-- a flash across the shield face that just took a hit.
+- a flash across the shield face that just took a hit;
+- a flash across the side of the hull whose plating was emptied or drained by a hit, a shockwave where a breach
+  field was shot down, where an emitter tripped, and at the cloaking devices when the stealth field broke.
 
 The display compares the two server updates to find these. It never flashes on a guess.
 
@@ -64,7 +91,13 @@ Each chip is one system in one figure:
 - **Weapons:** mounts ready, out of the total;
 - **Hull:** systems nominal; red with a count when blocks were destroyed outright and not yet rebuilt;
 - **Air:** breathable rooms, out of the total;
-- **Sensors:** contacts drawn; red when the sensor arrays are down, whatever the plot shows.
+- **Sensors:** contacts drawn; red when the sensor arrays are down, whatever the plot shows;
+- **Defense:** CLOAK or CAMO and its phase while the stealth field works (the gauge is its concealment); otherwise
+  the weakest polarized section's charge, or OFF; the line under it counts emitters online and breach fields up.
+
+**The Defense card** lists the plating section by section, the stealth field (its phase and progress, concealment,
+engine load, stability, the devices and their rating, WEAPONS LOCKED, the last fault), then the emitters, worst first,
+the breach fields and the power they draw. Its bars are compact so all three fit.
 
 Each chip also has a ring gauge and one line saying what matters most. A system the server has
 not described shows a dash, never a healthy figure. The card lists the current mode's own details.
@@ -104,18 +137,21 @@ Hover over a mark on the hologram to name it:
   plan. Rooms, power runs and bearings above the cut are not drawn, so in the Atmosphere mode it shows
   one deck's rooms at a time; every system, hit and breach is still marked, dimmed where plate hides
   it. The cutaway and its deck are kept until the game closes, as the mode is.
-- **1–7**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
+- **1–8**, **←/→**, a tab or a chip change mode. The mode you leave it in is kept until the game
   closes.
-- **8** or **V**, or the **Viewer** tab after the seven, opens the main viewer's controls
+- **9** or **V**, or the **Viewer** tab after the eight, opens the main viewer's controls
   ([ADR-0078](decisions/0078-one-click-external-views-and-lock-on-overlay-v2.md) D8): the same keys as
   a viewscreen console, which choose what every screen aboard shows. On that page **1–6** choose the hull
-  views, **C** chase, **T** track, **+/−** zoom and **R** reset; **←/→** or **8** go back to the modes.
+  views, **C** chase, **T** track, **+/−** zoom and **R** reset; **←/→** or **9** go back to the modes.
 
 Reduced motion stops the automatic turn, every pulse and every transition: a mode or a shield's
 charge changes at once, and the Sensors plan is put bow-up. The hologram's scanlines hold still, its
 scan band is gone and it does not shimmer. A change still lights up where it happened, fading
 without growing. Reduced flashing holds flashing marks steady, and the hologram's shimmer with them.
-The display issues no commands: changing anything is the other consoles' job. The one exception is
+In the Defense mode reduced motion stills the plating's sweep, the reach pulses, the ripples and the veil;
+reduced flashing holds the depleted and unstable flickers steady and takes the veil's tearing out.
+The display issues no commands: changing anything is the other consoles' job — polarization and the
+stealth field are the Defense console's. The one exception is
 the Viewer page, whose keys are the main viewer's station commands.
 
 The words along the bottom of the hologram — the hull's status note, the cutaway's deck and the
@@ -158,8 +194,8 @@ its own ship.
   has changed, and cleared the moment you stand up.
 - **What:** it carries nothing about any other ship. The contacts come from the Science report every
   seat already gets.
-- **Size:** the widest projection is 7,442 bytes against an 8 KiB budget. The Endeavour's is about
-  3 KiB, and a settled ship sends nothing.
+- **Size:** the widest projection is 7,958 bytes against an 8 KiB budget, 513 of them the hull's defenses
+  at their caps (ADR-0158). The Endeavour's is about 3 KiB, and a settled ship sends nothing.
 
 | List | Ceiling |
 |---|---|
@@ -169,6 +205,9 @@ its own ship.
 | compartments | 32 (largest first) |
 | breach cells | 64 |
 | hit hull blocks | 96 (the most damaged) |
+| hull field emitters | 12 |
+| cloaking devices | 6 |
+| breach fields | 12 (standing fields first) |
 
 Anything past a ceiling is counted, and the card shows it as "+N more".
 
