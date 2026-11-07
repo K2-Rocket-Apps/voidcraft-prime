@@ -48,3 +48,23 @@ rendering.
   interior-face pixels against a mask; it needs a hostile ship and a held scan.
 - **Sodium and Iris.** Use `TRANSPORTER_HOLOGRAM_MODS` on real hardware (#616).
 - **Recognizability.** The recognizability list in plan 6.4 is to be ticked by an independent reviewer from the frames.
+
+## Last run (2026-11-07, run 3, 16/16)
+
+Every check passed, and the text of all 15 frames was read (none empty). Key frames are kept as JPEG in `captures/`:
+
+- `physical-bow-port` and `physical-stern-starboard`: the Endeavour in Physical mode;
+- `technical-forward-collapsed`: Technical mode, with her forward face DOWN after the hit;
+- `technical-bastion-path`: the Bastion chosen, with the shield-path line;
+- `physical-bastion`: the Bastion in Physical mode;
+- `15-cutaway-deck-4`: Cutaway at her fourth deck of seven.
+
+The earlier runs passed their checks, but the frames showed where the harness was wrong:
+
+- **Run 1 (16/16).** The Cutaway frames showed decks 1, 2, 2, 3, 4, 6, 6. Each frame was taken two ticks after its key,
+  before the screen redrew.
+- **Run 2 (16/16).** Two audits read the screen's text record between a clear and the next draw.
+
+Both are fixed in the harness, and the judge now catches either.
+
+Per-view frame times under Xvfb (software rendering) were 190 to 340 ms p50. They are recorded, not judged.
