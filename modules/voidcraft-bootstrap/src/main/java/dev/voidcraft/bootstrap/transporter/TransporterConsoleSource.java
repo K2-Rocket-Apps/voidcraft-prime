@@ -160,8 +160,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 .map(record -> new TransporterProjectionView.Table(record.placement().cell().x(),
                         record.placement().cell().y(), record.placement().cell().z(),
                         record.grade() == dev.voidcraft.model.component.ComponentGrade.CAPITAL));
+        // Plan section 5.6: a refusal or cancel nothing has followed lights the aperture ring red.
+        boolean fault = operation.lastFault().isPresent() && operation.operation().isEmpty();
         return Optional.of(new TransporterProjectionView(own.orElseThrow(), console.x(), console.y(), console.z(),
-                target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage(), table));
+                target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage(), table, fault));
     }
 
     /**

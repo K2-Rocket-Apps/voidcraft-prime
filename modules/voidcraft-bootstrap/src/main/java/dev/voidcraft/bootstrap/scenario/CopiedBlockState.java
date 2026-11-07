@@ -16,7 +16,9 @@ import java.util.Set;
  * <li>{@code open} on the power breaker and the atmosphere door: whether the breaker or door component is open;</li>
  * <li>{@code heat} on the reactor core: its thermal band;</li>
  * <li>{@code load} on the power conduit: how hard it is carrying;</li>
- * <li>{@code alert_level} on every bridge console and command chair: the ship's alert.</li>
+ * <li>{@code alert_level} on every bridge console and command chair: the ship's alert;</li>
+ * <li>{@code condition}, {@code motion} and {@code charge} on the transporter blocks: whether an installation is lit,
+ * how far through a transport it is, and its capacitor (ADR-0152 Amendment 17).</li>
  * </ul>
  *
  * <p>Carrying one onto a new ship would paint another ship's reactor heat or open breaker on a component that has
@@ -26,8 +28,9 @@ import java.util.Set;
  *
  * <p>The names are the properties' names in the block classes that declare them
  * ({@code PowerBreakerBlock.OPEN}, {@code AtmosphereDoorBlock.OPEN}, {@code ReactorCoreBlock.HEAT},
- * {@code PowerConduitBlock.LOAD}, {@code BridgeStationBlock.ALERT_LEVEL}, {@code BreachFieldBlock.PHASE}), each
- * documented there as a projection.
+ * {@code PowerConduitBlock.LOAD}, {@code BridgeStationBlock.ALERT_LEVEL}, {@code BreachFieldBlock.PHASE},
+ * {@code TransporterPadBlock.CONDITION}, {@code TransporterMachineBlock.MOTION},
+ * {@code TransporterMachineBlock.CHARGE}), each documented there as a projection.
  * {@code CopiedBlockStateTest} reads the static {@code Property} fields of every Voidcraft {@code Block} class and
  * fails when one declares a property this class has not classified, so a new block cannot be copied by accident. A
  * property a block adds inline, with no static field to name it, is invisible to that test and has to be classified
@@ -39,7 +42,8 @@ final class CopiedBlockState {
     static final String VOIDCRAFT = "voidcraft";
 
     /** The properties of Voidcraft blocks that only present runtime state; never carried. */
-    static final Set<String> RUNTIME_PROJECTIONS = Set.of("open", "heat", "load", "alert_level", "phase");
+    static final Set<String> RUNTIME_PROJECTIONS = Set.of("open", "heat", "load", "alert_level", "phase",
+            "condition", "motion", "charge");
 
     /**
      * The configuration a Voidcraft block may carry besides its facing: set by a builder (the pilot's chair, a shield

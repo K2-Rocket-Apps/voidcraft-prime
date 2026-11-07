@@ -44,4 +44,31 @@ class TransportCycleEventTest {
         org.junit.jupiter.api.Assertions.assertTrue(full.encode().length <= TransportCycleEvent.MAX_BYTES);
         assertEquals(full, TransportCycleEvent.decode(full.encode()));
     }
+
+    @Test
+    @DisplayName("the look and the commit tick cross the wire; involuntary and emergency are never drawn standard")
+    void lookAndCommit() {
+        WorldPoint pad = new WorldPoint(0, 64, 0);
+        TransportCycleEvent involuntary = new TransportCycleEvent(TransportCycleEvent.Kind.START, new UUID(1, 2), 0,
+                List.of(new TransportCycleEvent.Leg(new UUID(3, 4), pad, pad)),
+                TransportCycleEvent.Look.INVOLUNTARY, 64);
+        TransportCycleEvent decoded = TransportCycleEvent.decode(involuntary.encode());
+        assertEquals(TransportCycleEvent.Look.INVOLUNTARY, decoded.look());
+        assertEquals(64, decoded.commitTick());
+        assertEquals(involuntary.look(), involuntary.seenFrom(point -> true).orElseThrow().look());
+        assertEquals(64, involuntary.seenFrom(point -> true).orElseThrow().commitTick());
+        assertEquals(TransportCycleEvent.Look.INVOLUNTARY,
+                TransportCycleEvent.Look.of(TransportOperationKind.INVOLUNTARY));
+        assertEquals(TransportCycleEvent.Look.EMERGENCY,
+                TransportCycleEvent.Look.of(TransportOperationKind.EMERGENCY_RECALL));
+        for (TransportOperationKind kind : List.of(TransportOperationKind.VOLUNTARY, TransportOperationKind.RECALL,
+                TransportOperationKind.REMOTE_BEAM_UP)) {
+            assertEquals(TransportCycleEvent.Look.STANDARD, TransportCycleEvent.Look.of(kind));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new TransportCycleEvent(TransportCycleEvent.Kind.START,
+                new UUID(1, 2), 0, List.of(), TransportCycleEvent.Look.STANDARD, 0));
+        byte[] bytes = involuntary.encode();
+        bytes[1 + 1 + 16 + 4] = 9;
+        assertThrows(IllegalArgumentException.class, () -> TransportCycleEvent.decode(bytes), "an unknown look");
+    }
 }

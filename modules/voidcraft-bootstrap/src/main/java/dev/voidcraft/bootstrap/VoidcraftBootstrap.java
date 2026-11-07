@@ -3363,7 +3363,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 steppingTransporters.step(ship, active.ships().tick().tick());
                 dev.voidcraft.bootstrap.presentation.TransporterConditionProjection looks = transporterLooks;
                 if (looks != null) {
-                    looks.project(ship, steppingTransporters.installations().appearanceOf(ship.ship()));
+                    looks.project(ship, steppingTransporters.looksOf(ship.ship()));
                 }
             }
             // P6, after P5: reconcile gas onto the published topology, then advance the awake part

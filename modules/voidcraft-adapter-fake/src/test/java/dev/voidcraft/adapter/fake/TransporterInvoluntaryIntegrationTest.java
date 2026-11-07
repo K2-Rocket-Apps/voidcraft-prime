@@ -113,6 +113,7 @@ class TransporterInvoluntaryIntegrationTest {
     private final Set<UUID> suited = new HashSet<>();
     private final Set<UUID> offline = new HashSet<>();
     private final List<String> warnings = new ArrayList<>();
+    private final List<String> cycleStarts = new ArrayList<>();
     private TransporterRules rules = TransporterRules.DEFAULTS;
     private InterferenceBand band = InterferenceBand.NONE;
     private long warnedAt = -1;
@@ -183,6 +184,13 @@ class TransporterInvoluntaryIntegrationTest {
                         warnings.add("ended " + moved);
                     }
                 }));
+        operations.useCycleListener(new dev.voidcraft.domain.transporter.TransportCycleListener() {
+            @Override
+            public void started(TransportOperationId operation, List<Leg> legs, long tick,
+                    TransportOperationKind kind, int commitTick) {
+                cycleStarts.add(kind + " " + commitTick);
+            }
+        });
         for (ShipKey ship : List.of(shipA, shipB)) {
             world.suspend(ship);
             world.reload(ship);
@@ -223,6 +231,8 @@ class TransporterInvoluntaryIntegrationTest {
         assertEquals(Optional.empty(), involuntary(true));
         run(400);
         assertEquals(List.of("warn 64", "ended true"), warnings);
+        assertEquals(List.of("INVOLUNTARY 64"), cycleStarts,
+                "the presentation is told its kind and its late commit, so it is drawn as its own");
         assertEquals(1, moves.size(), "moved exactly once");
         ActorMove move = moves.get(0);
         assertEquals(new TransportAnchor.Ship(shipA, new ModelPoint(BRIG.x() + 0.5, BRIG.y() + 1.0, BRIG.z() + 0.5)),

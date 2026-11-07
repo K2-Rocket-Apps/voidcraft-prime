@@ -66,4 +66,16 @@ class TransporterProjectionViewTest {
         assertEquals(Optional.empty(), TransporterProjectionView.decode(new TransporterProjectionView(7, 1, 2, 3, 9,
                 false, TransporterCameraReport.DEFAULT, Optional.empty()).encode()).table());
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a fault crosses the wire; an outsider is never shown it")
+    void fault() {
+        TransporterProjectionView view = new TransporterProjectionView(7, 1, 2, 3, 9, true,
+                TransporterCameraReport.DEFAULT, Optional.empty(),
+                Optional.of(new TransporterProjectionView.Table(-4, 15, -23, true)), true);
+        byte[] bytes = view.encode();
+        assertTrue(bytes.length <= TransporterProjectionView.MAX_BYTES, "size " + bytes.length);
+        assertTrue(TransporterProjectionView.decode(bytes).fault());
+        org.junit.jupiter.api.Assertions.assertFalse(view.outsider(11).fault());
+    }
 }

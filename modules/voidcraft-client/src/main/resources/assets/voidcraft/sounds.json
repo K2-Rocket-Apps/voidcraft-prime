@@ -370,5 +370,41 @@
         "attenuation_distance": 8
       }
     ]
+  },
+  "combat.transporter_equipment_failure": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_equipment_failure",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_equipment_failure",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_charge": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_charge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_charge",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.transporter_core_hum": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_core_hum",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_core_hum",
+        "attenuation_distance": 8
+      }
+    ]
+  },
+  "combat.transporter_sensor_scan": {
+    "subtitle": "subtitles.voidcraft.combat.transporter_sensor_scan",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transporter_sensor_scan",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

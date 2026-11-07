@@ -483,12 +483,19 @@ tasks.register("checkTransporterConsole", Exec) {
     commandLine "python3", "scripts/render-transporter-console.py", "--check"
 }
 
+tasks.register("checkTransporterEffects", Exec) {
+    group = "verification"
+    description = "Fails when the transporter's dissolve noise or particle sprites differ from their scripts."
+    commandLine "sh", "-c", "python3 scripts/render-transporter-noise.py --check && " +
+            "python3 scripts/render-transporter-particles.py --check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
     dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
             tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
-            tasks.named("checkTransporterConsole")
+            tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

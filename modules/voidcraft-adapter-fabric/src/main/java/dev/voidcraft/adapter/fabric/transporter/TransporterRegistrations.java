@@ -24,13 +24,19 @@ import net.minecraft.world.level.material.MapColor;
 public final class TransporterRegistrations {
 
     /** The standard core. */
-    public static final Block CORE_BLOCK = core(ComponentGrade.STANDARD, 3.0f);
+    public static final Block CORE_BLOCK = new TransporterMachineBlock(
+            conditioned(3.0f, MapColor.COLOR_LIGHT_BLUE),
+            ComponentClassStats.transporterCore(ComponentGrade.STANDARD), true);
 
     /** The light core. */
-    public static final Block CORE_LIGHT_BLOCK = core(ComponentGrade.LIGHT, 2.0f);
+    public static final Block CORE_LIGHT_BLOCK = new TransporterMachineBlock(
+            conditioned(2.0f, MapColor.COLOR_LIGHT_BLUE),
+            ComponentClassStats.transporterCore(ComponentGrade.LIGHT), true);
 
     /** The capital core. */
-    public static final Block CORE_CAPITAL_BLOCK = core(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block CORE_CAPITAL_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_LIGHT_BLUE),
+            ComponentClassStats.transporterCore(ComponentGrade.CAPITAL), true);
 
     /** The standard transport inhibitor (plan section 5.8): wall-mounted, lit while it is on and served. */
     public static final Block INHIBITOR_BLOCK = inhibitor(ComponentGrade.STANDARD, 3.0f);
@@ -83,10 +89,22 @@ public final class TransporterRegistrations {
             conditioned(2.0f, MapColor.METAL).noOcclusion(), optic("tooltip.voidcraft.transporter_emitter.role"));
 
     /** The standard pattern buffer. */
-    public static final Block BUFFER_BLOCK = buffer(ComponentGrade.STANDARD, 3.0f);
+    public static final Block BUFFER_BLOCK = new TransporterMachineBlock(
+            conditioned(3.0f, MapColor.COLOR_CYAN),
+            ComponentClassStats.patternBuffer(ComponentGrade.STANDARD), true);
 
     /** The capital pattern buffer. */
-    public static final Block BUFFER_CAPITAL_BLOCK = buffer(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block BUFFER_CAPITAL_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_CYAN),
+            ComponentClassStats.patternBuffer(ComponentGrade.CAPITAL), true);
+
+    /** The beam's motes (plan section 14.3): drawn by the client's own particle, never sent by the server. */
+    public static final net.minecraft.core.particles.SimpleParticleType MOTE =
+            net.fabricmc.fabric.api.particle.v1.FabricParticleTypes.simple(true);
+
+    /** The beam's sparks. */
+    public static final net.minecraft.core.particles.SimpleParticleType SPARK =
+            net.fabricmc.fabric.api.particle.v1.FabricParticleTypes.simple(true);
 
     private TransporterRegistrations() {
     }
@@ -108,6 +126,14 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
         // The field is never placed by hand: a block with no item.
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
+        // ADR-0152 Amendment 17: the core, pad and emitter animations' block entity; it holds and saves nothing.
+        TransporterEquipmentBlockEntity.use(Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                new ResourceLocation("voidcraft", "transporter_equipment"),
+                net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
+                        TransporterEquipmentBlockEntity::new, CORE_BLOCK, CORE_LIGHT_BLOCK, CORE_CAPITAL_BLOCK,
+                        PAD_BLOCK, BRIG_RECEIVER_BLOCK, EMITTER_BLOCK, BUFFER_BLOCK, BUFFER_CAPITAL_BLOCK).build()));
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.MOTE, MOTE);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.SPARK, SPARK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.SCRAMBLER, SCRAMBLER);
@@ -119,10 +145,6 @@ public final class TransporterRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static Block core(ComponentGrade grade, float strength) {
-        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE),
-                ComponentClassStats.transporterCore(grade));
-    }
 
     private static Block inhibitor(ComponentGrade grade, float strength) {
         return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_PURPLE).noOcclusion(),
@@ -134,10 +156,6 @@ public final class TransporterRegistrations {
                 ComponentClassStats.holoProjector(grade));
     }
 
-    private static Block buffer(ComponentGrade grade, float strength) {
-        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_CYAN),
-                ComponentClassStats.patternBuffer(grade));
-    }
 
     /** Pads and emitters have one class and draw no power of their own: the core's demand includes them. */
     private static ComponentClassTooltip optic(String role) {
