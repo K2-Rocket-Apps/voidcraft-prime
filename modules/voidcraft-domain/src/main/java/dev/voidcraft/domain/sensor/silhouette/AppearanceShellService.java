@@ -47,8 +47,7 @@ public final class AppearanceShellService implements ShipStructureListener {
      *
      * @param revision which scan of this hull, from 1
      * @param better the BETTER shell, classes only
-     * @param deep the DEEP shell, allow-listed block ids, without an orientation (the sender adds it while a lock is
-     *     held)
+     * @param deep the DEEP shell, allow-listed block ids
      */
     public record Shells(long revision, HullAppearanceShell better, HullAppearanceShell deep) {
 
@@ -189,8 +188,8 @@ public final class AppearanceShellService implements ShipStructureListener {
         if (scan.done()) {
             hull.revision++;
             long target = ship.value();
-            hull.built = new Shells(hull.revision, scan.better.shell(target, hull.revision, Optional.empty()),
-                    scan.deep.shell(target, hull.revision, Optional.empty()));
+            hull.built = new Shells(hull.revision, scan.better.shell(target, hull.revision),
+                    scan.deep.shell(target, hull.revision));
             hull.lastScanned = now.tick();
             hull.stale = scan.changedWhileScanning;
             hull.scan = null;

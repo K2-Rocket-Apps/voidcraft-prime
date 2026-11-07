@@ -53,7 +53,7 @@ class AppearanceGridTest {
     void deep() {
         AppearanceGrid grid = new AppearanceGrid(EXTENT, true);
         grid.accept(hull());
-        HullAppearanceShell shell = grid.shell(42, 1, Optional.empty());
+        HullAppearanceShell shell = grid.shell(42, 1);
         assertEquals(10, shell.sizeX());
         assertEquals(1.0f, shell.cellSize());
         assertEquals(Optional.empty(), shell.at(5, 5, 5), "the reactor inside is never in the shell");
@@ -72,11 +72,10 @@ class AppearanceGridTest {
         BlockRegion wide = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(127, 9, 9));
         AppearanceGrid grid = new AppearanceGrid(wide, false);
         grid.accept(hull());
-        HullAppearanceShell shell = grid.shell(42, 1, Optional.of(new float[] {0, 0, 0, 1}));
+        HullAppearanceShell shell = grid.shell(42, 1);
         assertEquals(HullAppearanceShell.MAX_BETTER, shell.sizeX(), "128 blocks fold into 64 cells");
         assertEquals(2.0f, shell.cellSize());
         assertTrue(shell.palette().stream().allMatch(material -> material.block().isEmpty()), "no ids at BETTER");
-        assertEquals(Optional.empty(), shell.orientation(), "and no orientation");
         assertEquals(AppearanceMaterial.GLASS, shell.at(2, 2, 4).orElseThrow().material(),
                 "the window's cell shows glass over the plate beside it");
     }

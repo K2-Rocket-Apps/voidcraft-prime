@@ -171,10 +171,9 @@ public final class AppearanceGrid {
      *
      * @param target the contact's ship, by the key the console names it with
      * @param revision which scan
-     * @param orientation her rotation, only for a DEEP shell sent while a lock is held
      * @return the shell
      */
-    public HullAppearanceShell shell(long target, long revision, Optional<float[]> orientation) {
+    public HullAppearanceShell shell(long target, long revision) {
         int px = sizeX + 2;
         int py = sizeY + 2;
         int pz = sizeZ + 2;
@@ -225,6 +224,6 @@ public final class AppearanceGrid {
             }
         }
         return new HullAppearanceShell(target, revision, deep, sizeX, sizeY, sizeZ, (float) cellSize, palette,
-                shell, deep ? orientation : Optional.empty());
+                shell);
     }
 }

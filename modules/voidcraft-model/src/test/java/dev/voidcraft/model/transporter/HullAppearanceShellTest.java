@@ -32,8 +32,7 @@ class HullAppearanceShellTest {
                 new HullAppearanceShell.Material(AppearanceMaterial.HULL, Optional.of("voidcraft:hull_plate")),
                 new HullAppearanceShell.Material(AppearanceMaterial.GLASS, Optional.empty()),
                 new HullAppearanceShell.Material(AppearanceMaterial.WEAPON, Optional.empty()));
-        return new HullAppearanceShell(7, 3, true, size, 40, 60, 1.0f, palette, cells,
-                Optional.of(new float[] {0f, 0.38f, 0f, 0.92f}));
+        return new HullAppearanceShell(7, 3, true, size, 40, 60, 1.0f, palette, cells);
     }
 
     @Test
@@ -50,25 +49,21 @@ class HullAppearanceShellTest {
         HullAppearanceShell joined = HullAppearanceShell.join(wire);
         assertArrayEquals(shell.cells(), joined.cells());
         assertEquals(shell.palette(), joined.palette());
-        assertArrayEquals(shell.orientation().orElseThrow(), joined.orientation().orElseThrow());
         assertEquals(shell.filled(), joined.filled());
         assertThrows(IllegalArgumentException.class, () -> HullAppearanceShell.join(wire.subList(0,
                 wire.size() - 1)), "a chunk missing");
     }
 
     @Test
-    @DisplayName("a BETTER shell names no block and carries no orientation; a weapon's id is never named")
+    @DisplayName("a BETTER shell names no block, a weapon's id is never named, and BETTER stops at 64 cells")
     void disclosureRules() {
         byte[] cells = new byte[8];
         assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell(1, 1, false, 2, 2, 2, 1f,
-                List.of(new HullAppearanceShell.Material(AppearanceMaterial.HULL, Optional.of("a:b"))), cells,
-                Optional.empty()));
-        assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell(1, 1, false, 2, 2, 2, 1f,
-                List.of(), cells, Optional.of(new float[] {0, 0, 0, 1})));
+                List.of(new HullAppearanceShell.Material(AppearanceMaterial.HULL, Optional.of("a:b"))), cells));
         assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell.Material(
                 AppearanceMaterial.WEAPON, Optional.of("voidcraft:phaser_array")));
         assertThrows(IllegalArgumentException.class, () -> new HullAppearanceShell(1, 1, false, 65, 1, 1, 1f,
-                List.of(), new byte[65], Optional.empty()), "past BETTER's 64 cells");
+                List.of(), new byte[65]), "past BETTER's 64 cells");
     }
 
     @Test

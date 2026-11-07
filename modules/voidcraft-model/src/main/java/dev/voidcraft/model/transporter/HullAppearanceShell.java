@@ -16,6 +16,8 @@ import java.util.Optional;
  * A contact's appearance shell (ADR-0154 D3, plan section 6.6): the flood-filled exterior of a hull the operator is
  * entitled to see at BETTER or DEEP, one material a cell, and its orientation at DEEP while a lock is held. Nothing
  * inside the hull is in it. Sent on {@code voidcraft:hull_appearance} as {@link #chunks} of its {@link #encode}d form.
+ * Her orientation, which changes every tick, is not in it: the console view carries it as an attitude, and only at
+ * DEEP while a lock is held.
  *
  * @param target the contact's ship, by the key the console view names it with
  * @param revision which scan of her this is, from 1
@@ -27,10 +29,9 @@ import java.util.Optional;
  * @param cellSize blocks on a side of one cell
  * @param palette what each material index names, at most {@link #MAX_PALETTE}
  * @param cells one byte a cell, x-major then y then z: 0 empty, else a palette index plus one
- * @param orientation her rotation in world space as a quaternion (x, y, z, w), only at DEEP while a lock is held
  */
 public record HullAppearanceShell(long target, long revision, boolean deep, int sizeX, int sizeY, int sizeZ,
-        float cellSize, List<Material> palette, byte[] cells, Optional<float[]> orientation) {
+        float cellSize, List<Material> palette, byte[] cells) {
 
     /** The wire version. */
     public static final int VERSION = 1;
@@ -139,7 +140,6 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
     public HullAppearanceShell {
         Objects.requireNonNull(palette, "palette");
         Objects.requireNonNull(cells, "cells");
-        Objects.requireNonNull(orientation, "orientation");
         int longest = deep ? MAX_DEEP : MAX_BETTER;
         if (sizeX < 1 || sizeY < 1 || sizeZ < 1 || sizeX > longest || sizeY > longest || sizeZ > longest) {
             throw new IllegalArgumentException("a shell is 1 to " + longest + " cells a side: " + sizeX + ", " + sizeY
@@ -162,21 +162,12 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
                 throw new IllegalArgumentException("a cell names a material the palette does not have");
             }
         }
-        if (orientation.isPresent() && (!deep || orientation.get().length != 4)) {
-            throw new IllegalArgumentException("only a DEEP shell carries an orientation, a quaternion");
-        }
         cells = cells.clone();
-        orientation = orientation.map(float[]::clone);
     }
 
     @Override
     public byte[] cells() {
         return cells.clone();
-    }
-
-    @Override
-    public Optional<float[]> orientation() {
-        return orientation.map(float[]::clone);
     }
 
     /**
@@ -199,7 +190,7 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
         return filled;
     }
 
-    /** @return the shell's bytes: its header, its palette, its cells run-length coded, its orientation */
+    /** @return the shell's bytes: its header, its palette and its cells run-length coded */
     public byte[] encode() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (DataOutputStream data = new DataOutputStream(out)) {
@@ -229,12 +220,6 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
                 data.writeByte(value);
                 writeVarInt(data, run);
                 at += run;
-            }
-            data.writeBoolean(orientation.isPresent());
-            if (orientation.isPresent()) {
-                for (float component : orientation.get()) {
-                    data.writeFloat(component);
-                }
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -289,16 +274,10 @@ public record HullAppearanceShell(long target, long revision, boolean deep, int 
                 Arrays.fill(cells, at, at + run, value);
                 at += run;
             }
-            Optional<float[]> orientation = Optional.empty();
-            if (in.readBoolean()) {
-                float[] quaternion = {in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat()};
-                orientation = Optional.of(quaternion);
-            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after an appearance shell");
             }
-            return new HullAppearanceShell(target, revision, deep, sizeX, sizeY, sizeZ, cellSize, palette, cells,
-                    orientation);
+            return new HullAppearanceShell(target, revision, deep, sizeX, sizeY, sizeZ, cellSize, palette, cells);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated appearance shell", truncated);
         }
