@@ -95,11 +95,11 @@ A developer-only reading never reaches an unauthorized client.
 
 ## Using it
 
-Press **Insert** (or the Voidcraft menu's **Bug Recorder** key in the pause menu) to open the recorder. **End**
+Press **Insert** in game (Controls, "Voidcraft: Bug Recorder", to rebind) to open the recorder. **End**
 marks an incident at once from any screen, console screens included, without closing it.
 
 The screen has Start, Stop, Mark Bug, Scope (Normal or Detailed), Copy Steps, Export Replay, Export ZIP, Open
-Folder, Replay Latest, and a scrolling list of recorded actions with the server's answer beside each, and the
+Folder, Replay Latest, View (actions, or logs and performance), and a scrolling list of recorded actions with the server's answer beside each, and the
 latest frame/tick numbers.
 
 Files go to `<game dir>/voidcraft/bug-reports/<stamp>/`:

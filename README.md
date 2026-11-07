@@ -32,13 +32,13 @@ Snapshot counts as of 2026-11-05, except the commit count (2026-11-04). They dri
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 770, through `8a7f878e` |
-| ADR files | 162, numbered through 0158 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,874 production and 1,383 test-source |
-| Test classes (files containing `@Test`) | 1,260 |
+| ADR files | 163, numbered through 0159 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 2,894 production and 1,386 test-source |
+| Test classes (files containing `@Test`) | 1,263 |
 | Block definitions with blockstates | 134. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 44 |
-| Directories under `verification/` | 125 |
-| Scripts under `scripts/` | 109 tracked files |
+| Named `voidcraft:` payload channels | 46 |
+| Directories under `verification/` | 126 |
+| Scripts under `scripts/` | 111 tracked files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -380,7 +380,7 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 43 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
+domain truth type. 46 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`, `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
