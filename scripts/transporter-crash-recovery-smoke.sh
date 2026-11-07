@@ -53,8 +53,9 @@ xvfb_pid=""
 restore() {
     set +e
     [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
+    local pid pids
+    pids="$(client_pids)" && kill -KILL ${pids} 2>/dev/null
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
-    local pid
     pid="$(server_pid)" && kill -KILL "${pid}" 2>/dev/null
     if [ "${installed}" = 1 ]; then
         rm -f "${witness_dst}"
@@ -121,9 +122,23 @@ start_client() {
     client_group="$(ps -o pgid= -p "${pid}" | tr -d ' ')"
 }
 
+# The wrapper's process group holds only the wrapper: Gradle runs the build, and the game under it, in a session of
+# its own. So the client is also found by its game directory, and waited for, before the next boot starts one more.
+client_pids() {
+    pgrep -f -- "--gameDir ${repository_root}/${game_dir}( |$)"
+}
+
 stop_client() {
     [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
+    local waited=0 pids
+    pids="$(client_pids)" && kill -TERM ${pids} 2>/dev/null
+    while client_pids > /dev/null && [ "${waited}" -lt 20 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    pids="$(client_pids)" && kill -KILL ${pids} 2>/dev/null
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
+    pkill -f "^Xvfb ${display} " 2>/dev/null
     client_group=""
     xvfb_pid=""
     sleep 6
