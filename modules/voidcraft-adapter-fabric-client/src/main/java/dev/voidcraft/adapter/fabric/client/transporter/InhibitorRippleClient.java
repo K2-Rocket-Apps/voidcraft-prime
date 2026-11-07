@@ -50,7 +50,10 @@ public final class InhibitorRippleClient {
     static final int MOST_FACES = 600;
 
     private static int mode = -1;
-    private static long walkedAt = Long.MIN_VALUE;
+    // When the walk last ran; WALK_NOW asks for one on the next tick. Long.MIN_VALUE here overflowed
+    // (clientTick - MIN_VALUE < 0), so the throttle below always returned and the ripple was never drawn.
+    private static final long WALK_NOW = -20L;
+    private static long walkedAt = WALK_NOW;
     private static long walkedShip;
     private static List<Face> faces = List.of();
     private static long clientTick;
@@ -65,7 +68,7 @@ public final class InhibitorRippleClient {
                     int told = buf.readVarInt();
                     client.execute(() -> {
                         mode = told >= 0 && told < InhibitorMode.values().length ? told : -1;
-                        walkedAt = Long.MIN_VALUE;
+                        walkedAt = clientTick + WALK_NOW;
                     });
                 });
         ClientTickEvents.END_CLIENT_TICK.register(InhibitorRippleClient::tick);

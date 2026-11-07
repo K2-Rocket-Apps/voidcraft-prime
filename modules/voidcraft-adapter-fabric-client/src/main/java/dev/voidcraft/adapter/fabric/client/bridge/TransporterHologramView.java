@@ -13,6 +13,7 @@ import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.transporter.TransporterHoloMode;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -37,7 +38,12 @@ public final class TransporterHologramView implements AutoCloseable {
     private final dev.voidcraft.client.transporter.HoloOrbitCamera camera =
             new dev.voidcraft.client.transporter.HoloOrbitCamera();
     private List<ShipSchematicView.ContactMark> contacts = List.of();
+    private final HologramRenderer shellRenderer = new HologramRenderer();
+    private HoloCamera shellCamera;
+    private dev.voidcraft.model.transporter.HullAppearanceShell drawnShell;
     private long lastNanos;
+    /** The ship drawn last, so another ship chosen arrives in the view rather than cutting to it. */
+    private long drawnShip;
 
     /**
      * Gives the hologram the seat's contacts, drawn as a ring round the ship (plan section 7.1, step 1).
@@ -46,6 +52,20 @@ public final class TransporterHologramView implements AutoCloseable {
      */
     public void contacts(List<ShipSchematicView.ContactMark> marks) {
         this.contacts = List.copyOf(marks);
+    }
+
+    /**
+     * @param guiX GUI x
+     * @param guiY GUI y
+     * @return the ring contact drawn under the point, as its bearing and its sector's width, degrees
+     */
+    public Optional<double[]> contactAt(double guiX, double guiY) {
+        java.util.OptionalInt index = view.contactAt(guiX, guiY, 6.0);
+        if (index.isEmpty() || index.getAsInt() >= contacts.size()) {
+            return Optional.empty();
+        }
+        ShipSchematicView.ContactMark mark = contacts.get(index.getAsInt());
+        return Optional.of(new double[] {mark.bearingDegrees(), Math.toDegrees(mark.spanRadians())});
     }
 
     /**
@@ -70,6 +90,12 @@ public final class TransporterHologramView implements AutoCloseable {
             transition.select(wanted);
         }
         transition.advance(elapsed, accessibility.motionReduced());
+        if (ship != drawnShip) {
+            if (drawnShip != 0L) {
+                camera.arrive();
+            }
+            drawnShip = ship;
+        }
         camera.advance(accessibility.motionReduced() ? 1.0 : elapsed);
         view.pose(new ShipSchematicView.Pose(camera.yaw(), camera.pitch(), camera.zoom(), camera.panX(),
                 camera.panY()));
@@ -90,7 +116,7 @@ public final class TransporterHologramView implements AutoCloseable {
             }
             Matrix4f modelView = new Matrix4f().set(camera.modelView(extent.min().x(), extent.min().y(),
                     extent.min().z()));
-            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f);
+            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f, true);
         });
         ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds,
                 transition, accessibility, List.of(), cut, area.bottom());
@@ -103,6 +129,83 @@ public final class TransporterHologramView implements AutoCloseable {
      * @param yawRadians about the vertical
      * @param pitchRadians the tilt
      */
+    /**
+     * Draws a hostile contact's appearance shell in the hologram's place (ADR-0154 D3, plan section 6.6): her
+     * exterior's faces as Physical mode draws an own ship, the shell's cells as blocks, turned by the operator's camera
+     * and, when the server discloses it (decision D-04), by her attitude about the vertical.
+     *
+     * @param graphics the screen's graphics
+     * @param minecraft the client
+     * @param shell the shell the server sent
+     * @param attitude her rotation in world space, when disclosed
+     * @param area where it is drawn
+     * @param accessibility the viewer's switches
+     * @return whether anything was drawn yet
+     */
+    public boolean drawShell(GuiGraphics graphics, Minecraft minecraft,
+            dev.voidcraft.model.transporter.HullAppearanceShell shell,
+            Optional<dev.voidcraft.model.transporter.TransporterConsoleView.Attitude> attitude, Rect area,
+            AccessibilityConfig accessibility) {
+        long now = System.nanoTime();
+        double elapsed = lastNanos == 0L ? 0.0 : Math.min(0.25, (now - lastNanos) / 1.0e9);
+        lastNanos = now;
+        camera.advance(accessibility.motionReduced() ? 1.0 : elapsed);
+        if (minecraft.level == null || area.width() <= 0 || area.height() <= 0) {
+            return false;
+        }
+        PhysicalHologram hologram = PhysicalHologram.ofShell(shell);
+        hologram.update(minecraft.level);
+        double sx = shell.sizeX();
+        double sy = shell.sizeY();
+        double sz = shell.sizeZ();
+        double heading = attitude.map(TransporterHologramView::yawOf).orElse(0.0);
+        HoloCamera shellView = new HoloCamera(new ModelPoint(sx / 2.0, sy / 2.0, sz / 2.0),
+                Math.max(sx, sz) / 2.0 * 1.15, Math.max(1.0, sy / 2.0 * 1.15), 1.0 / Math.max(0.4, camera.zoom()),
+                camera.yaw() + heading, camera.pitch(), area, area);
+        shellCamera = shellView;
+        drawnShell = shell;
+        graphics.enableScissor(area.x(), area.y(), area.right(), area.bottom());
+        shellRenderer.begin(area);
+        boolean drawn;
+        try {
+            drawn = hologram.draw(new Matrix4f().set(shellView.modelView(0, 0, 0)),
+                    new Matrix4f().set(shellView.projection()), 1.0f, true);
+        } finally {
+            shellRenderer.end();
+            graphics.disableScissor();
+        }
+        return drawn;
+    }
+
+    /** A rotation's turn about the vertical, radians: how the contact is headed. */
+    static double yawOf(dev.voidcraft.model.transporter.TransporterConsoleView.Attitude attitude) {
+        double x = attitude.x();
+        double y = attitude.y();
+        double z = attitude.z();
+        double w = attitude.w();
+        return Math.atan2(2.0 * (w * y + x * z), 1.0 - 2.0 * (y * y + x * x));
+    }
+
+    /**
+     * Where a point of the drawn contact lands, from her model space: the shell's cell is
+     * {@code (point - origin) / cellSize}.
+     *
+     * @param x her model x
+     * @param y her model y
+     * @param z her model z
+     * @return its GUI x, y and depth, empty when no shell is drawn
+     */
+    public Optional<double[]> projectOnShell(double x, double y, double z) {
+        HoloCamera at = shellCamera;
+        dev.voidcraft.model.transporter.HullAppearanceShell shell = drawnShell;
+        if (at == null || shell == null) {
+            return Optional.empty();
+        }
+        double cell = shell.cellSize();
+        return Optional.of(at.project((x - shell.originX()) / cell, (y - shell.originY()) / cell,
+                (z - shell.originZ()) / cell));
+    }
+
     public void orbit(double yawRadians, double pitchRadians) {
         camera.orbit(yawRadians, pitchRadians);
     }

@@ -224,6 +224,7 @@ public final class TransportEffects {
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.release();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramCache.releasePhysical();
             dev.voidcraft.adapter.fabric.client.bridge.TransporterProjectionRenderer.release();
+            HullAppearanceClient.reset();
         }
         if (level == null) {
             return;

@@ -72,6 +72,7 @@ public final class AppearanceGrid {
     private final int sizeZ;
     private final int[] keys;
     private final BitSet seeThrough;
+    private final BitSet models;
 
     /**
      * @param sizeX cells along x
@@ -87,6 +88,7 @@ public final class AppearanceGrid {
         this.sizeZ = sizeZ;
         this.keys = new int[sizeX * sizeY * sizeZ];
         this.seeThrough = new BitSet();
+        this.models = new BitSet();
     }
 
     private AppearanceGrid(AppearanceGrid from) {
@@ -95,6 +97,7 @@ public final class AppearanceGrid {
         this.sizeZ = from.sizeZ;
         this.keys = from.keys.clone();
         this.seeThrough = (BitSet) from.seeThrough.clone();
+        this.models = (BitSet) from.models.clone();
     }
 
     /** @return a frozen copy, for a worker */
@@ -126,6 +129,24 @@ public final class AppearanceGrid {
             return 0;
         }
         return keys[index(x, y, z)];
+    }
+
+    /**
+     * Marks an appearance as a model block, not a unit cube (plan section 6.4, step 3): the primary technique draws its
+     * baked geometry, so its faces are never merged with another's.
+     *
+     * @param key the appearance
+     */
+    public void markModel(int key) {
+        models.set(key);
+    }
+
+    /**
+     * @param key an appearance
+     * @return whether it is a model block
+     */
+    public boolean isModel(int key) {
+        return models.get(key);
     }
 
     /** @param key an appearance that light passes, as glass does */
@@ -186,7 +207,9 @@ public final class AppearanceGrid {
                         int nz = z + face.dz();
                         int beside = nx < 0 || ny < 0 || nz < 0 || nx >= cx || ny >= cy || nz >= cz ? 0
                                 : coarse[(nx * cy + ny) * cz + nz];
-                        boolean shows = beside == 0 || (!glass && seeThrough.get(beside));
+                        // A model block (a slope, a console) does not fill its cell: at LOD 0 the faces behind it show.
+                        boolean shows = beside == 0 || (!glass && (seeThrough.get(beside)
+                                || lod == 0 && models.get(beside)));
                         if (!shows) {
                             continue;
                         }

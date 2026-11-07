@@ -132,6 +132,7 @@ public final class TransporterSystem {
     private final ComponentRegistry components;
     private java.util.function.BiPredicate<ShipKey, ComponentKey> brigHolding = (ship, brig) -> false;
     private java.util.function.BiPredicate<ShipKey, ComponentKey> projectorWanted = (ship, key) -> false;
+    private java.util.function.BiPredicate<ShipKey, ComponentKey> beaconWanted = (ship, key) -> false;
     private final Map<ShipKey, Map<ComponentKey, Integer>> projectorAsked = new HashMap<>();
     private final Map<ShipKey, Map<ComponentKey, Integer>> brigAsked = new HashMap<>();
     private final PowerPort power;
@@ -190,6 +191,7 @@ public final class TransporterSystem {
         // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendments 9 and 15).
         inhibitors.declareDemand(ship);
         declareProjectors(ship);
+        declareBeacons(ship);
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -235,6 +237,33 @@ public final class TransporterSystem {
                 }
             }
         }
+    }
+
+    /** Plan section 5.9: a beacon on a ship draws its charging watts while its cell is below full. */
+    private void declareBeacons(ShipHandle ship) {
+        for (ComponentRecord beacon : components.byCapability(ship.ship(), TransporterTypes.BEACON_SIGNAL)) {
+            if (TransporterInstallations.inService(beacon) && beaconWanted.test(ship.ship(), beacon.key())) {
+                power.reserve(ship, beacon.key(), dev.voidcraft.model.transporter.BeaconRatings.CHARGE_WATTS);
+            }
+        }
+    }
+
+    /**
+     * Tells the system which beacons are below full and ask for their charging watts (plan section 5.9).
+     *
+     * @param wanted whether a ship's beacon component wants charge
+     */
+    public void useBeacons(java.util.function.BiPredicate<ShipKey, ComponentKey> wanted) {
+        this.beaconWanted = Objects.requireNonNull(wanted, "wanted");
+    }
+
+    /**
+     * @param ship a ship
+     * @param beacon one of her beacon components
+     * @return the watts her power served it in the last solve
+     */
+    public double beaconServed(ShipKey ship, ComponentKey beacon) {
+        return power.served(ship, beacon).orElse(0.0);
     }
 
     /** Plan section 5.7: a projector table draws its watts while it shows a console's hologram. */

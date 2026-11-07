@@ -58,6 +58,44 @@ public final class TransporterConsoles {
     /** ACK VACUUM: acknowledge, or withdraw, the hazard of a landing in vacuum (plan section 7.2). */
     public static final int BUTTON_ACKNOWLEDGE_VACUUM = 154;
     /**
+     * SPACE: choose open space beside the ship as the destination for the chosen source pad's passengers (plan section
+     * 8, mode 6; ADR-0152 Amendment 21). The server offers it only while every passenger wears a sealed suit.
+     */
+    public static final int BUTTON_DEPLOY = 155;
+    /**
+     * SHIPS: ship row {@code n} of the view is {@code BUTTON_SHIP_BASE + n}; a press chooses her as the destination
+     * ship, landing on her first pad in service or, with none, her first landing site (ADR-0152 Amendment 24).
+     */
+    public static final int BUTTON_SHIP_BASE = 40;
+
+    /** The last ship row's key. */
+    public static final int BUTTON_SHIP_LAST = BUTTON_SHIP_BASE + TransporterConsoleView.MAX_SHIPS - 1;
+
+    /**
+     * STATIONS: station row {@code n} of the view is {@code BUTTON_STATION_BASE + n}; a press chooses it, which holds
+     * it realized so its landing sites can be offered (plan section 8, mode 5; ADR-0152 Amendment 22).
+     */
+    public static final int BUTTON_STATION_BASE = 122;
+    /** The last station row's key. */
+    public static final int BUTTON_STATION_LAST = BUTTON_STATION_BASE + TransporterConsoleView.MAX_STATIONS - 1;
+    /**
+     * BEACONS: beam the chosen pad's passenger to beacon row {@code n} of the view, {@code BUTTON_BEACON_BASE + n}
+     * (plan section 5.9; ADR-0152 Amendment 23).
+     */
+    public static final int BUTTON_BEACON_BASE = 130;
+    /** The last beacon row's BEAM TO key. */
+    public static final int BUTTON_BEACON_LAST = BUTTON_BEACON_BASE + TransporterConsoleView.MAX_BEACONS - 1;
+    /** BEACONS: beam up the one person standing on beacon row {@code n}, {@code BUTTON_BEACON_EXTRACT_BASE + n}. */
+    public static final int BUTTON_BEACON_EXTRACT_BASE = BUTTON_BEACON_LAST + 1;
+    /** The last beacon row's BEAM UP key. */
+    public static final int BUTTON_BEACON_EXTRACT_LAST = BUTTON_BEACON_EXTRACT_BASE
+            + TransporterConsoleView.MAX_BEACONS - 1;
+    /** STATIONS: the chosen station's site {@code n} of the view is {@code BUTTON_STATION_SITE_BASE + n}. */
+    public static final int BUTTON_STATION_SITE_BASE = 56;
+    /** The last station site's key. */
+    public static final int BUTTON_STATION_SITE_LAST = BUTTON_STATION_SITE_BASE
+            + TransporterConsoleView.MAX_STATION_SITES - 1;
+    /**
      * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
      * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
      * Control. A console's ids are its page's own, except the main viewer's 110 to 121, which every console reads
@@ -87,6 +125,21 @@ public final class TransporterConsoles {
          * @return the view of the installation it is bound to, {@link TransporterConsoleView#UNBOUND} when none
          */
         TransporterConsoleView view(ShipKey ship, BlockCell console, long tick);
+
+        /**
+         * The appearance shell of the hostile ship the console's installation has chosen or scans, at the tier the
+         * operator's ship knows her at (ADR-0154 D3): BETTER or DEEP, empty below BETTER, for a friendly ship (drawn
+         * from the client's own blocks) or when nothing is chosen.
+         *
+         * @param ship the console's ship
+         * @param console the console's cell
+         * @param tick the server tick now
+         * @return the shell to send, if any
+         */
+        default Optional<dev.voidcraft.model.transporter.HullAppearanceShell> appearance(ShipKey ship,
+                BlockCell console, long tick) {
+            return Optional.empty();
+        }
 
         /**
          * The press that steps one of a ship's transport inhibitors to its next mode (plan section 5.8), from whichever
@@ -157,6 +210,29 @@ public final class TransporterConsoles {
          * @return the installation, empty when she has none
          */
         Optional<Installation> installation(ShipKey ship);
+
+        /**
+         * The ship's first installation as a console bound to it shows it (ADR-0152 Amendment 25): what the ship
+         * computer reads its targets from.
+         *
+         * @param ship the ship
+         * @return the view, empty when she has no installation
+         */
+        default Optional<TransporterConsoleView> computerView(ShipKey ship) {
+            return Optional.empty();
+        }
+
+        /**
+         * A console key pressed at the ship's first installation (Amendment 25): the ship computer chooses a target
+         * exactly as a crew member's click does, and is refused where the click would be.
+         *
+         * @param ship the ship
+         * @param button the console key
+         * @return the command it sends, empty when the key does nothing now
+         */
+        default Optional<Press> computerPress(ShipKey ship, int button) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -227,9 +303,13 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_ACKNOWLEDGE_VACUUM
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_DEPLOY
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
+                || button >= BUTTON_BEACON_BASE && button <= BUTTON_BEACON_EXTRACT_LAST
+                || button >= BUTTON_STATION_BASE && button <= BUTTON_STATION_LAST
+                || button >= BUTTON_STATION_SITE_BASE && button <= BUTTON_STATION_SITE_LAST
+                || button >= BUTTON_SHIP_BASE && button <= BUTTON_SHIP_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE
                 && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
     }

@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
 import dev.voidcraft.application.transporter.TransportProjectionAudience;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.transporter.TransportDestinationShips;
 import dev.voidcraft.domain.transporter.TransportOperations;
 import dev.voidcraft.domain.transporter.TransportPassengerPort;
 import dev.voidcraft.domain.transporter.TransportSiteCatalog;
@@ -46,6 +47,35 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private final TransportPassengerPort passengers;
     private final Projection projection;
     private volatile dev.voidcraft.domain.transporter.PersonnelSensing sensing;
+    private volatile Appearance appearance;
+
+    /**
+     * What the console needs to show a hostile target's exterior (ADR-0154 D3): her shells, how well the operator's
+     * ship knows her, and whether one of the ship's fire-control seats holds a lock on her.
+     *
+     * @param shells the appearance shells, built on demand
+     * @param deepest the tier a ship knows another at
+     * @param fireLocked whether a fire-control seat of the first ship holds a lock on the second
+     */
+    public record Appearance(dev.voidcraft.domain.sensor.silhouette.AppearanceShellService shells,
+            java.util.function.BiFunction<ShipKey, ShipKey, dev.voidcraft.model.sensor.ScanTier> deepest,
+            java.util.function.BiPredicate<ShipKey, ShipKey> fireLocked) {
+
+        public Appearance {
+            Objects.requireNonNull(shells, "shells");
+            Objects.requireNonNull(deepest, "deepest");
+            Objects.requireNonNull(fireLocked, "fireLocked");
+        }
+    }
+
+    /**
+     * Gives the console a hostile target's appearance shell and attitude (ADR-0154 D3, decision D-04).
+     *
+     * @param given the shells, the tier and the fire-control lock
+     */
+    public void useAppearance(Appearance given) {
+        this.appearance = Objects.requireNonNull(given, "given");
+    }
     private volatile java.util.function.Supplier<dev.voidcraft.domain.transporter.CommunicatorRegistry> crew =
             () -> null;
     private volatile dev.voidcraft.domain.transporter.TransportRecallService recalls;
@@ -105,6 +135,53 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         this.operations = Objects.requireNonNull(operations, "operations");
         this.passengers = Objects.requireNonNull(passengers, "passengers");
         this.projection = Objects.requireNonNull(projection, "projection");
+    }
+
+    /**
+     * What each installation's console was last shown in its SHIPS, STATIONS and BEACONS rows, by core. A row key names
+     * a row of the list the operator saw, so it is resolved here and not against a list rebuilt at the press, which
+     * could have reordered or grown since (a contact closing, a beacon placed) and so chosen another ship or beamed up
+     * someone else. What a row names is then checked again against what is offered now.
+     */
+    private final Map<ComponentKey, Shown> shown = new HashMap<>();
+
+    private record Shown(List<ShipKey> ships, List<dev.voidcraft.model.celestial.CelestialKey> stations,
+            List<UUID> beacons) {
+
+        static final Shown NONE = new Shown(List.of(), List.of(), List.of());
+    }
+
+    private void remember(ComponentKey core, java.util.function.UnaryOperator<Shown> change) {
+        shown.put(core, change.apply(shown.getOrDefault(core, Shown.NONE)));
+        if (shown.size() > MAX_REMEMBERED) {
+            // Cores no longer installed on an active ship (broken, or her ship gone) are forgotten.
+            java.util.Set<ComponentKey> installed = new java.util.HashSet<>();
+            for (ShipHandle other : directory.activeShips()) {
+                operations.installations().installationsOf(other.ship())
+                        .forEach(view -> installed.add(view.installation().core().key()));
+            }
+            shown.keySet().retainAll(installed);
+        }
+    }
+
+    private static final int MAX_REMEMBERED = 64;
+
+    /** What the core's console was last shown, when it has been shown anything. */
+    private Optional<Shown> shownTo(ComponentKey core) {
+        return Optional.ofNullable(shown.get(core));
+    }
+
+    /** Every contact a ship's crew's sensors hold (Amendment 24); nothing until the composition root gives it. */
+    private Function<ShipKey, List<TransportDestinationShips.Sensed>> picture = ship -> List.of();
+
+    /**
+     * Gives the console what its ship's crew's sensors hold, which is all it offers as destination ships (ADR-0152
+     * Amendment 24): the transporter sees what Tactical sees.
+     *
+     * @param held each ship's crew picture
+     */
+    public void usePicture(Function<ShipKey, List<TransportDestinationShips.Sensed>> held) {
+        this.picture = Objects.requireNonNull(held, "held");
     }
 
     /**
@@ -188,6 +265,31 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 .filter(TransporterInstallations::inService).map(pad -> pad.key().value()).toList()));
     }
 
+    /** The server tick, for the ship computer's reads (Amendment 25); 0 until the composition root gives it. */
+    private java.util.function.LongSupplier clock = () -> 0L;
+
+    /** @param now the server tick now */
+    public void useClock(java.util.function.LongSupplier now) {
+        this.clock = Objects.requireNonNull(now, "now");
+    }
+
+    /** The first installation's core cell: a console there is bound to it, which is what the computer works through. */
+    private Optional<BlockCell> anchor(ShipKey ship) {
+        return operations.installations().installationsOf(ship).stream()
+                .min(Comparator.comparingLong(view -> view.installation().core().key().value()))
+                .map(view -> view.installation().core().placement().cell());
+    }
+
+    @Override
+    public Optional<TransporterConsoleView> computerView(ShipKey ship) {
+        return anchor(ship).map(cell -> view(ship, cell, clock.getAsLong()));
+    }
+
+    @Override
+    public Optional<TransporterConsoles.Press> computerPress(ShipKey ship, int button) {
+        return anchor(ship).flatMap(cell -> press(ship, cell, button));
+    }
+
     @Override
     public Optional<TransporterConsoles.ConsolePlace> consoleWorld(ShipKey ship, BlockCell console) {
         ShipResult<ShipHandle> handle = directory.resolve(ship);
@@ -268,7 +370,258 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 markers.rooms(), markers.markers(), markers.selected(), scanOf(ship, core, tick),
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
                 involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship),
-                operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick));
+                operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick),
+                attitudeOf(ship, operation), new TransporterConsoleView.Deployment(operation.deployment(),
+                        operations.deploymentOffer(handle.orElseThrow(), core, operation.sourcePad()
+                                .or(() -> pads.stream().filter(TransporterInstallations::inService)
+                                        .map(ComponentRecord::key).findFirst()))),
+                stationsOf(handle.orElseThrow(), core, operation), beaconsOf(handle.orElseThrow(), core, operation),
+                shipsOf(handle.orElseThrow(), installation, operation));
+    }
+
+    /** The SHIPS tab (Amendment 24): what the crew's sensors hold, by bearing and distance, never by key. */
+    private List<TransporterConsoleView.ShipRow> shipsOf(ShipHandle handle, TransporterSystem.InstallationView
+            installation, TransportOperations.OperationView operation) {
+        ShipResult<ShipFrame> frame = operations.ports().state().frameOf(handle);
+        boolean elsewhere = operation.station().isPresent() || operation.beacon().isPresent()
+                || operation.deployment();
+        ShipKey chosen = operation.destinationShip().orElse(handle.ship());
+        List<TransporterConsoleView.ShipRow> rows = new ArrayList<>();
+        List<TransportDestinationShips.Candidate> candidates = destinations(handle.ship(), installation);
+        List<ShipKey> keys = candidates.stream().map(TransportDestinationShips.Candidate::ship).toList();
+        remember(installation.installation().core().key(), was -> new Shown(keys, was.stations(), was.beacons()));
+        for (TransportDestinationShips.Candidate candidate : candidates) {
+            int bearing = -1;
+            int span = 0;
+            int metres = -1;
+            if (candidate.estimate().isPresent() && frame.isAvailable()) {
+                dev.voidcraft.model.space.WorldPoint from = frame.orElseThrow().worldAnchor();
+                dev.voidcraft.model.space.WorldPoint at = candidate.estimate().orElseThrow();
+                // Clockwise from north: north is -Z in the world, east is +X.
+                double degrees = Math.toDegrees(Math.atan2(at.x() - from.x(), -(at.z() - from.z())));
+                bearing = (int) Math.floorMod(Math.round(degrees), 360L);
+                metres = (int) Math.min(Integer.MAX_VALUE, Math.round(at.distanceTo(from)));
+            } else if (candidate.bearing().isPresent()) {
+                // Only a sector is disclosed (the contact's tier): its middle and its width, as Tactical draws it.
+                dev.voidcraft.model.sensor.DisclosedValue.Bucket sector = candidate.bearing().orElseThrow();
+                span = (int) Math.round(360.0 / sector.bucketCount());
+                bearing = (int) Math.floorMod(Math.round((sector.index() + 0.5) * 360.0 / sector.bucketCount()),
+                        360L);
+            }
+            int band = candidate.range().map(dev.voidcraft.model.sensor.DisclosedValue.Bucket::index).orElse(-1);
+            int bands = candidate.range().map(dev.voidcraft.model.sensor.DisclosedValue.Bucket::bucketCount)
+                    .orElse(0);
+            TransporterConsoleView.Relation relation = candidate.own() ? TransporterConsoleView.Relation.OWN
+                    : candidate.hostile() ? TransporterConsoleView.Relation.HOSTILE
+                            : TransporterConsoleView.Relation.FRIENDLY;
+            rows.add(new TransporterConsoleView.ShipRow(bearing, span, metres, band, bands, relation,
+                    !elsewhere && chosen.equals(candidate.ship()), candidate.unavailable()));
+        }
+        return rows;
+    }
+
+    /** The BEACONS tab (ADR-0152 Amendment 23): the beacons offered within reach, nearest first. */
+    private List<TransporterConsoleView.BeaconRow> beaconsOf(ShipHandle handle, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        List<TransporterConsoleView.BeaconRow> rows = new ArrayList<>();
+        List<TransportOperations.BeaconInReach> inReach = operations.beaconsInReach(handle, core);
+        List<UUID> ids = inReach.stream().map(found -> found.beacon().id()).toList();
+        remember(core, was -> new Shown(was.ships(), was.stations(), ids));
+        for (TransportOperations.BeaconInReach found : inReach) {
+            dev.voidcraft.domain.transporter.TransportBeacons.Beacon beacon = found.beacon();
+            // Never a ship's key on the wire (Amendments 24 and 25): another ship's beacon is named only as one.
+            String label = beacon.ship().map(ship -> ship.equals(handle.ship()) ? "THIS SHIP" : "ANOTHER SHIP")
+                    .orElse("WORLD");
+            int occupied = 0;
+            if (beacon.ship().filter(handle.ship()::equals).isPresent()) {
+                occupied = passengers.standingOn(handle, beacon.cell()).size();
+            }
+            rows.add(new TransporterConsoleView.BeaconRow(label,
+                    (int) Math.min(Integer.MAX_VALUE, Math.round(found.distance())), beacon.state(),
+                    dev.voidcraft.model.transporter.BeaconRatings.permille(beacon.milli()),
+                    operation.beacon().filter(beacon.id()::equals).isPresent(), occupied));
+        }
+        return rows;
+    }
+
+    /** BEACONS: beam to beacon row {@code n}, or beam up whoever stands on it. */
+    private Optional<TransporterConsoles.Press> beaconKey(ShipHandle handle, TransporterInstallations.Installation
+            parts, TransportOperations.OperationView operation, int button) {
+        long core = parts.core().key().value();
+        Optional<ComponentKey> source = operation.sourcePad().or(() -> sortedPads(parts).stream()
+                .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst());
+        boolean extract = button >= TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE;
+        int index = button - (extract ? TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE
+                : TransporterConsoles.BUTTON_BEACON_BASE);
+        List<TransportOperations.BeaconInReach> reach = operations.beaconsInReach(handle, parts.core().key());
+        List<UUID> rows = shownTo(parts.core().key()).map(Shown::beacons)
+                .orElseGet(() -> reach.stream().map(found -> found.beacon().id()).toList());
+        if (source.isEmpty() || index < 0 || index >= rows.size()) {
+            return Optional.empty();
+        }
+        // The beacon of the row the operator saw, and only while it is still in reach.
+        UUID id = rows.get(index);
+        if (reach.stream().noneMatch(found -> found.beacon().id().equals(id))) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(extract ? StationCommandKinds.TRANSPORTER_EXTRACT_BEACON
+                : StationCommandKinds.TRANSPORTER_SELECT_BEACON, new CommandPayload.TransporterBeaconPayload(core,
+                        source.orElseThrow().value(), id.getMostSignificantBits(), id.getLeastSignificantBits())));
+    }
+
+    /**
+     * The STATIONS tab (ADR-0152 Amendment 22): every station and derelict within the installation's reach, and the
+     * chosen one's landing sites once it is built and catalogued, each with how it is offered.
+     */
+    private TransporterConsoleView.Stations stationsOf(ShipHandle handle, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        List<dev.voidcraft.domain.transporter.TransportStations.Station> reach = operations.stationsInReach(handle,
+                core);
+        ShipResult<ShipFrame> frame = projection.state().frameOf(handle);
+        List<dev.voidcraft.model.celestial.CelestialKey> keys = reach.isEmpty() || !frame.isAvailable() ? List.of()
+                : reach.subList(0, Math.min(reach.size(), TransporterConsoleView.MAX_STATIONS)).stream()
+                        .map(dev.voidcraft.domain.transporter.TransportStations.Station::key).toList();
+        remember(core, was -> new Shown(was.ships(), keys, was.beacons()));
+        if (keys.isEmpty()) {
+            return TransporterConsoleView.Stations.NONE;
+        }
+        List<TransporterConsoleView.StationRow> rows = new ArrayList<>();
+        Optional<dev.voidcraft.domain.transporter.TransportStations.Station> chosen = Optional.empty();
+        for (dev.voidcraft.domain.transporter.TransportStations.Station station : reach.subList(0,
+                Math.min(reach.size(), TransporterConsoleView.MAX_STATIONS))) {
+            boolean picked = operation.station().filter(station.key()::equals).isPresent();
+            if (picked) {
+                chosen = Optional.of(station);
+            }
+            String name = station.name().length() > TransporterConsoleView.MAX_ROOM_CHARS
+                    ? station.name().substring(0, TransporterConsoleView.MAX_ROOM_CHARS) : station.name();
+            rows.add(new TransporterConsoleView.StationRow(name,
+                    (int) Math.min(Integer.MAX_VALUE, Math.round(frame.orElseThrow().worldAnchor()
+                            .distanceTo(station.centre()))), operations.stationReady(station), picked));
+        }
+        List<TransporterConsoleView.StationSite> sites = new ArrayList<>();
+        if (chosen.isPresent() && operations.stationReady(chosen.orElseThrow())) {
+            dev.voidcraft.domain.transporter.TransportStations.Station station = chosen.orElseThrow();
+            for (dev.voidcraft.domain.transporter.StationSiteCatalog.Site site : operations.stationSites()
+                    .catalogOf(station.key()).map(dev.voidcraft.domain.transporter.StationSiteCatalog.Catalog::sites)
+                    .orElse(List.of())) {
+                if (sites.size() >= TransporterConsoleView.MAX_STATION_SITES) {
+                    break;
+                }
+                TransportOperations.SiteVerdict verdict = operations.evaluateStationSite(handle, core, station,
+                        site.floor());
+                sites.add(new TransporterConsoleView.StationSite(site.id(),
+                        (int) Math.round(site.floor().x() + 0.5 - station.centre().x()),
+                        (int) Math.round(site.floor().y() + 1.0 - station.centre().y()),
+                        (int) Math.round(site.floor().z() + 0.5 - station.centre().z()), verdict.colour(),
+                        LandingMarkerReason.bits(verdict.reasons())));
+            }
+        }
+        return new TransporterConsoleView.Stations(rows, sites, operation.stationSite());
+    }
+
+    /** STATIONS: choose station row {@code n}, or the chosen station's site {@code n}. */
+    private Optional<TransporterConsoles.Press> stationKey(ShipHandle handle, TransporterInstallations.Installation
+            parts, TransportOperations.OperationView operation, int button) {
+        long core = parts.core().key().value();
+        Optional<ComponentKey> source = operation.sourcePad().or(() -> sortedPads(parts).stream()
+                .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst());
+        if (source.isEmpty()) {
+            return Optional.empty();
+        }
+        List<dev.voidcraft.domain.transporter.TransportStations.Station> reach = operations.stationsInReach(handle,
+                parts.core().key());
+        if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST) {
+            int index = button - TransporterConsoles.BUTTON_STATION_BASE;
+            List<dev.voidcraft.model.celestial.CelestialKey> rows = shownTo(parts.core().key()).map(Shown::stations)
+                    .orElseGet(() -> reach.stream().map(dev.voidcraft.domain.transporter.TransportStations.Station::key)
+                            .toList());
+            if (index >= rows.size()) {
+                return Optional.empty();
+            }
+            // The station of the row the operator saw, and only while it is still in reach.
+            dev.voidcraft.model.celestial.CelestialKey key = rows.get(index);
+            if (reach.stream().noneMatch(station -> station.key().equals(key))) {
+                return Optional.empty();
+            }
+            return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_STATION,
+                    new CommandPayload.TransporterStationPayload(core, source.orElseThrow().value(), key.namespace(),
+                            key.path(), -1)));
+        }
+        int index = button - TransporterConsoles.BUTTON_STATION_SITE_BASE;
+        if (operation.station().isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.celestial.CelestialKey key = operation.station().orElseThrow();
+        List<dev.voidcraft.domain.transporter.StationSiteCatalog.Site> sites = operations.stationSites()
+                .catalogOf(key).map(dev.voidcraft.domain.transporter.StationSiteCatalog.Catalog::sites)
+                .orElse(List.of());
+        if (index < 0 || index >= sites.size()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_STATION,
+                new CommandPayload.TransporterStationPayload(core, source.orElseThrow().value(), key.namespace(),
+                        key.path(), sites.get(index).id())));
+    }
+
+    /** The hostile ship the shell and attitude are of: the chosen destination, else the scanned ship. */
+    private Optional<ShipKey> hostileTarget(ShipKey ship, ComponentKey core,
+            TransportOperations.OperationView operation) {
+        Optional<ShipKey> chosen = operation.destinationShip().filter(other -> !other.equals(ship));
+        if (chosen.isEmpty()) {
+            dev.voidcraft.domain.transporter.PersonnelSensing held = sensing;
+            chosen = held == null ? Optional.empty() : held.scanOf(ship, core).map(
+                    dev.voidcraft.domain.transporter.PersonnelSensing.ScanView::target);
+        }
+        return chosen.filter(other -> operations.hostile(ship, other));
+    }
+
+    /**
+     * Decision D-04: a hostile target's attitude, only at DEEP while this installation's lock on her or a fire-control
+     * lock of the ship's is held.
+     */
+    private Optional<TransporterConsoleView.Attitude> attitudeOf(ShipKey ship,
+            TransportOperations.OperationView operation) {
+        Appearance given = appearance;
+        Optional<ShipKey> target = operation.destinationShip().filter(other -> !other.equals(ship)
+                && operations.hostile(ship, other));
+        if (given == null || target.isEmpty() || !dev.voidcraft.domain.transporter.ContactAppearance.attitudeDisclosed(
+                given.deepest().apply(ship, target.get()), operation.stage(),
+                given.fireLocked().test(ship, target.get()))) {
+            return Optional.empty();
+        }
+        ShipResult<ShipHandle> handle = directory.resolve(target.get());
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = projection.state().frameOf(handle.orElseThrow());
+        if (!frame.isAvailable()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.space.Rotation rotation = frame.orElseThrow().rotation();
+        return Optional.of(new TransporterConsoleView.Attitude((float) rotation.x(), (float) rotation.y(),
+                (float) rotation.z(), (float) rotation.w()));
+    }
+
+    @Override
+    public Optional<dev.voidcraft.model.transporter.HullAppearanceShell> appearance(ShipKey ship, BlockCell console,
+            long tick) {
+        Appearance given = appearance;
+        Optional<TransporterSystem.InstallationView> bound = boundTo(ship, console);
+        if (given == null || bound.isEmpty()) {
+            return Optional.empty();
+        }
+        ComponentKey core = bound.orElseThrow().installation().core().key();
+        Optional<ShipKey> target = hostileTarget(ship, core, operations.viewOf(ship, core, tick).orElseThrow());
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.sensor.ScanTier tier = given.deepest().apply(ship, target.get());
+        if (!tier.atLeast(dev.voidcraft.model.sensor.ScanTier.BETTER)) {
+            return Optional.empty();
+        }
+        given.shells().demand(target.get(), new dev.voidcraft.model.time.TickStamp(tick));
+        return dev.voidcraft.domain.transporter.ContactAppearance.shellFor(tier, given.shells().shells(target.get()));
     }
 
     /**
@@ -694,8 +1047,35 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         TransporterInstallations.Installation parts = bound.orElseThrow().installation();
         long core = parts.core().key().value();
         TransportOperations.OperationView operation = operations.viewOf(ship, parts.core().key(), 0).orElseThrow();
+        if (button >= TransporterConsoles.BUTTON_BEACON_BASE
+                && button <= TransporterConsoles.BUTTON_BEACON_EXTRACT_LAST) {
+            return directory.resolve(ship).isAvailable()
+                    ? beaconKey(directory.resolve(ship).orElseThrow(), parts, operation, button) : Optional.empty();
+        }
+        if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST
+                || button >= TransporterConsoles.BUTTON_STATION_SITE_BASE
+                && button <= TransporterConsoles.BUTTON_STATION_SITE_LAST) {
+            return directory.resolve(ship).isAvailable()
+                    ? stationKey(directory.resolve(ship).orElseThrow(), parts, operation, button) : Optional.empty();
+        }
         if (button >= TransporterConsoles.BUTTON_MARKER_BASE && button <= TransporterConsoles.BUTTON_MARKER_LAST) {
             return chooseMarker(ship, parts, operation, button - TransporterConsoles.BUTTON_MARKER_BASE);
+        }
+        if (button >= TransporterConsoles.BUTTON_SHIP_BASE && button <= TransporterConsoles.BUTTON_SHIP_LAST) {
+            // A row the console shows; one it says cannot be chosen is not, and its reason stays on the row.
+            // The ship of the row the operator saw (not of a list rebuilt now), and only while she is still offered
+            // and choosable.
+            List<TransportDestinationShips.Candidate> offered = destinations(ship, bound.orElseThrow());
+            List<ShipKey> rows = shownTo(parts.core().key()).map(Shown::ships)
+                    .orElseGet(() -> offered.stream().map(TransportDestinationShips.Candidate::ship).toList());
+            int row = button - TransporterConsoles.BUTTON_SHIP_BASE;
+            if (row >= rows.size()) {
+                return Optional.empty();
+            }
+            ShipKey named = rows.get(row);
+            return offered.stream().filter(candidate -> candidate.ship().equals(named)).findFirst()
+                    .filter(TransportDestinationShips.Candidate::available)
+                    .flatMap(candidate -> chooseShip(ship, bound.orElseThrow(), operation, named));
         }
         if (button >= TransporterConsoles.BUTTON_CREW_BEAM_BASE && button < TransporterConsoles.BUTTON_TRACK_BASE
                 || button >= TransporterConsoles.BUTTON_CREW_REVOKE_BASE
@@ -749,6 +1129,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             case TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, new CommandPayload.TransporterVacuumPayload(
                             core, !operations.vacuumAcknowledged(ship, new ComponentKey(core)))));
+            case TransporterConsoles.BUTTON_DEPLOY -> operation.sourcePad().or(() -> parts.pads().stream()
+                    .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst())
+                    .map(pad -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT,
+                            new CommandPayload.TransporterDeployPayload(core, pad.value())));
             case TransporterConsoles.BUTTON_REQUEST_WINDOW -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_REQUEST_WINDOW, new CommandPayload.TransporterCorePayload(core)));
             default -> Optional.empty();
@@ -865,37 +1249,58 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
      * @return the candidates, her own first
      */
     public List<ShipKey> targets(ShipKey ship, TransporterSystem.InstallationView installation) {
-        List<ShipKey> targets = new ArrayList<>();
-        targets.add(ship);
+        return destinations(ship, installation).stream().filter(TransportDestinationShips.Candidate::available)
+                .map(TransportDestinationShips.Candidate::ship).toList();
+    }
+
+    /**
+     * The SHIPS tab (ADR-0152 Amendment 24): her own ship, then every ship her crew's sensors hold, nearest first,
+     * each with why it cannot be chosen when it cannot. A ship her sensors do not hold is not offered; a friendly
+     * ship needs no pad to be chosen, only a known landing.
+     *
+     * @param ship the console's ship
+     * @param installation the installation it is bound to
+     * @return the rows, her own first
+     */
+    public List<TransportDestinationShips.Candidate> destinations(ShipKey ship,
+            TransporterSystem.InstallationView installation) {
         var ports = operations.ports();
         ShipResult<ShipHandle> own = directory.resolve(ship);
-        if (!own.isAvailable() || !ports.state().frameOf(own.orElseThrow()).isAvailable()) {
-            return targets;
-        }
-        var here = ports.state().frameOf(own.orElseThrow()).orElseThrow();
+        Optional<ShipFrame> here = own.isAvailable() && ports.state().frameOf(own.orElseThrow()).isAvailable()
+                ? Optional.of(ports.state().frameOf(own.orElseThrow()).orElseThrow()) : Optional.empty();
         double reach = dev.voidcraft.model.transporter.LockQualityMath.effectiveRange(
                 installation.installation().tuning().rangeMetres(), installation.installation().hasBuffer());
-        List<ShipHandle> others = new ArrayList<>(directory.activeShips());
-        others.sort(Comparator.comparingLong(other -> other.ship().value()));
-        for (ShipHandle other : others) {
-            boolean hostile = operations.hostile(ship, other.ship());
-            // A friendly ship with a pad, or (Amendment 9) a hostile one the rules let her crew board.
-            if (other.ship().equals(ship) || hostile && !operations.boarding().allows(ship, other.ship())
-                    || !hostile && operations.installations().padsOf(other.ship()).isEmpty()) {
-                continue;
+        TransportDestinationShips.Rules rules = new TransportDestinationShips.Rules() {
+            @Override
+            public boolean hostile(ShipKey from, ShipKey to) {
+                return operations.hostile(from, to);
             }
-            var there = ports.state().frameOf(other);
-            if (!there.isAvailable() || !there.orElseThrow().dimension().equals(here.dimension())) {
-                continue;
+
+            @Override
+            public boolean mayBoard(ShipKey from, ShipKey to) {
+                return operations.boarding().allows(from, to);
             }
-            double dx = there.orElseThrow().worldAnchor().x() - here.worldAnchor().x();
-            double dy = there.orElseThrow().worldAnchor().y() - here.worldAnchor().y();
-            double dz = there.orElseThrow().worldAnchor().z() - here.worldAnchor().z();
-            if (Math.sqrt(dx * dx + dy * dy + dz * dz) <= reach) {
-                targets.add(other.ship());
+
+            @Override
+            public boolean hasLanding(ShipKey other) {
+                return firstPad(other).isPresent() || firstSite(other).isPresent();
             }
-        }
-        return targets;
+
+        };
+        return TransportDestinationShips.of(ship, here.map(ShipFrame::worldAnchor), picture.apply(ship), reach,
+                rules);
+    }
+
+    /** A friendly ship's first pad in service, whether or not a core binds it. */
+    private Optional<ComponentRecord> firstPad(ShipKey other) {
+        return operations.installations().padsOf(other).stream().filter(TransporterInstallations::inService)
+                .findFirst();
+    }
+
+    /** A friendly ship's first landing site that is no pad, once her catalog is built (Amendment 7). */
+    private Optional<TransportSiteCatalog.Site> firstSite(ShipKey other) {
+        return projection.sites().request(other).stream().flatMap(catalog -> catalog.sites().stream())
+                .filter(candidate -> !candidate.pad()).findFirst();
     }
 
     private Optional<TransporterConsoles.Press> nextShip(ShipKey ship, TransporterSystem.InstallationView bound,
@@ -903,7 +1308,15 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         List<ShipKey> targets = targets(ship, bound);
         ShipKey current = operation.destinationShip().orElse(ship);
         int index = targets.indexOf(current);
-        ShipKey next = targets.get(Math.floorMod(index + 1, targets.size()));
+        return chooseShip(ship, bound, operation, targets.get(Math.floorMod(index + 1, targets.size())));
+    }
+
+    /**
+     * Chooses a ship as the destination: her own ship pad to pad; a hostile one at a disclosed site (Amendment 9);
+     * a friendly one on her first pad in service or, with none, her first landing site (Amendment 24).
+     */
+    private Optional<TransporterConsoles.Press> chooseShip(ShipKey ship, TransporterSystem.InstallationView bound,
+            TransportOperations.OperationView operation, ShipKey next) {
         TransporterInstallations.Installation parts = bound.installation();
         List<ComponentRecord> sources = sortedPads(parts).stream().filter(TransporterInstallations::inService)
                 .toList();
@@ -914,24 +1327,30 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (next.equals(ship)) {
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
-                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty()), false);
+                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty(), false,
+                    Optional.empty(), -1, Optional.empty()), false);
         }
+        Optional<TransportSiteCatalog.Site> site;
         if (operations.hostile(ship, next)) {
             // Boarding lands only on a disclosed site, never on a hostile ship's pad (Amendment 9).
-            Optional<TransportSiteCatalog.Site> site = projection.sites().request(next).stream()
+            site = projection.sites().request(next).stream()
                     .flatMap(catalog -> catalog.sites().stream())
                     .filter(candidate -> !candidate.pad() && operations.boarding().disclosed(ship, next,
                             candidate.floor()))
                     .findFirst();
-            return site.map(found -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_SITE,
-                    new CommandPayload.TransporterSitePayload(parts.core().key().value(), source.value(),
-                            next.value(), found.floor().x(), found.floor().y(), found.floor().z())));
+        } else {
+            Optional<ComponentRecord> landing = firstPad(next);
+            if (landing.isPresent()) {
+                return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET,
+                        new CommandPayload.TransporterTargetPayload(parts.core().key().value(), source.value(),
+                                next.value(), landing.orElseThrow().key().value())));
+            }
+            // A friendly ship with no pad of her own is landed on at one of her sites (Amendment 24).
+            site = firstSite(next);
         }
-        Optional<ComponentRecord> landing = operations.installations().padsOf(next).stream()
-                .filter(TransporterInstallations::inService).findFirst();
-        return landing.map(pad -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_TARGET,
-                new CommandPayload.TransporterTargetPayload(parts.core().key().value(), source.value(), next.value(),
-                        pad.key().value())));
+        return site.map(found -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_SITE,
+                new CommandPayload.TransporterSitePayload(parts.core().key().value(), source.value(),
+                        next.value(), found.floor().x(), found.floor().y(), found.floor().z())));
     }
 
     /** One end of a transport to another ship moves to the next pad in service on its own ship. */

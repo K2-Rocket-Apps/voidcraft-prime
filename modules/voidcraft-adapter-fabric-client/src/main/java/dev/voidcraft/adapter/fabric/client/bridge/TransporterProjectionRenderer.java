@@ -249,9 +249,64 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
                 .rotateX((float) (camera.pitch() * 0.5))
                 .scale(scale)
                 .translate((float) (-sizeX / 2.0), (float) (-sizeY / 2.0), (float) (-sizeZ / 2.0));
-        boolean drawn = physical.draw(modelView, projection, 0.92f);
+        boolean drawn = physical.draw(modelView, projection, 0.92f, false);
         RenderSystem.enableCull();
+        if (drawn) {
+            double top = stage.lift() + sizeY * scale;
+            double radius = Math.max(sizeX, sizeZ) * scale / 2.0;
+            projectorCone(consolePose, Math.min(1.02, stage.lift() - 0.05), top, radius);
+        }
         return drawn;
+    }
+
+    /** Segments round the projector's cone. */
+    static final int CONE_SEGMENTS = 24;
+    /** The cone's strength at the aperture; it fades to nothing at the miniature's top. */
+    static final float CONE_ALPHA = 0.14f;
+
+    /**
+     * Plan section 6.4 step 7, in the world pass only: a soft cone of light from the projector's aperture widening to
+     * the miniature, added over the world and writing no depth.
+     *
+     * @param pose the stage's pose, its cell's lowest corner at the origin
+     * @param apex the aperture's height in the cell
+     * @param top the miniature's top
+     * @param radius the cone's radius there
+     */
+    private static void projectorCone(Matrix4f pose, double apex, double top, double radius) {
+        PoseStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushPose();
+        try {
+            modelView.setIdentity();
+            modelView.mulPoseMatrix(pose);
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            com.mojang.blaze3d.vertex.BufferBuilder buffer = com.mojang.blaze3d.vertex.Tesselator.getInstance()
+                    .getBuilder();
+            buffer.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES,
+                    com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR);
+            for (int i = 0; i < CONE_SEGMENTS; i++) {
+                double a0 = 2.0 * Math.PI * i / CONE_SEGMENTS;
+                double a1 = 2.0 * Math.PI * (i + 1) / CONE_SEGMENTS;
+                buffer.vertex(0.5, apex, 0.5).color(0.45f, 0.9f, 1.0f, CONE_ALPHA).endVertex();
+                buffer.vertex(0.5 + radius * Math.cos(a0), top, 0.5 + radius * Math.sin(a0))
+                        .color(0.45f, 0.9f, 1.0f, 0f).endVertex();
+                buffer.vertex(0.5 + radius * Math.cos(a1), top, 0.5 + radius * Math.sin(a1))
+                        .color(0.45f, 0.9f, 1.0f, 0f).endVertex();
+            }
+            com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buffer.end());
+        } finally {
+            RenderSystem.enableCull();
+            RenderSystem.depthMask(true);
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            modelView.popPose();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     /** The miniature's scale: its longest side the stage's size, zoomed, and no taller than the stage's volume. */

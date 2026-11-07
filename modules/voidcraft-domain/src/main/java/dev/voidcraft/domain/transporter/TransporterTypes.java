@@ -88,6 +88,17 @@ public final class TransporterTypes {
     public static final BlockTypeId PROJECTOR_CAPITAL_BLOCK =
             GradedBlocks.variant(PROJECTOR_BLOCK, ComponentGrade.CAPITAL);
 
+    /**
+     * A transport beacon on a ship (plan section 5.9, ADR-0152 Amendment 23): a registered destination and extraction
+     * point with its own cell, recharged from the ship's power while it is below full. Off a ship a beacon is a world
+     * record ({@link TransportBeacons}), not a component.
+     */
+    public static final ComponentTypeId BEACON = new ComponentTypeId("voidcraft", "transporter/beacon");
+    /** What a beacon does. */
+    public static final CapabilityId BEACON_SIGNAL = new CapabilityId("voidcraft", "transporter/beacon_signal");
+    /** The beacon's block. */
+    public static final BlockTypeId BEACON_BLOCK = new BlockTypeId("voidcraft", "transport_beacon");
+
     /** A core is built in every class. */
     public static final Set<ComponentGrade> CORE_GRADES = ComponentGrade.all();
     /** Pads and emitters have one class. */
@@ -133,6 +144,8 @@ public final class TransporterTypes {
                 .withSupportedGrades(OPTIC_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(PROJECTOR, Set.of(POWERED, PROJECTION))
                 .withSupportedGrades(PROJECTOR_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(BEACON, Set.of(POWERED, BEACON_SIGNAL))
+                .withSupportedGrades(OPTIC_GRADES));
     }
 
     /**
@@ -141,7 +154,7 @@ public final class TransporterTypes {
      */
     public static boolean isPoweredType(ComponentTypeId type) {
         return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type)
-                || BRIG_RECEIVER.equals(type) || PROJECTOR.equals(type);
+                || BRIG_RECEIVER.equals(type) || PROJECTOR.equals(type) || BEACON.equals(type);
     }
 
     /**

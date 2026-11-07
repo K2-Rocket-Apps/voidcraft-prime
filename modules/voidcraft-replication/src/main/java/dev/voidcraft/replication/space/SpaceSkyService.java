@@ -59,6 +59,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -526,6 +527,62 @@ public final class SpaceSkyService {
                 .orElse(Visibility.NONE);
         return catalog.map(content -> ContentInspector.objectsNear(inspectionState(), content, at, radiusMetres,
                 limit, tick, visibility)).orElse(new NearbyReport(List.of(), false));
+    }
+
+    /**
+     * The block-built stations and derelicts around a position, nearest first (ADR-0152 Amendment 22): what a
+     * transporter may choose to beam to. Each is the effective object, as the record table has it, so a moved or
+     * modified one is reported where it stands.
+     *
+     * @param at where to look from
+     * @param radiusMetres how far, to an object's centre
+     * @param limit the most to return
+     * @return the structures, nearest first; empty before content is applied
+     */
+    public List<SpaceObject> structuresNear(WorldPoint at, int radiusMetres, int limit) {
+        Objects.requireNonNull(at, "at");
+        if (catalog.isEmpty() || limit < 1 || radiusMetres < 1) {
+            return List.of();
+        }
+        ContentCatalog content = catalog.orElseThrow();
+        List<SpaceObject> found = new ArrayList<>();
+        java.util.function.Consumer<SpaceObject> consider = planned -> {
+            if (planned.contentClass() != dev.voidcraft.model.content.ContentClass.STATION
+                    && planned.contentClass() != dev.voidcraft.model.content.ContentClass.DERELICT) {
+                return;
+            }
+            if (content.isDisabled(planned.type())) {
+                return;
+            }
+            SpaceObject effective = activation.effective(planned);
+            if (effective.position().distanceTo(at) <= radiusMetres) {
+                found.add(effective);
+            }
+        };
+        contentInterest.proceduralObjectsWithin(at, radiusSectors, radiusMetres).objects().forEach(consider);
+        ObjectPlanner.curated(content).forEach(consider);
+        found.sort(Comparator.comparingDouble((SpaceObject object) -> object.position().distanceTo(at))
+                .thenComparing(object -> object.key().toString()));
+        return found.size() > limit ? List.copyOf(found.subList(0, limit)) : List.copyOf(found);
+    }
+
+    /**
+     * Holds a structure realized as a transporter's destination (ADR-0152 Amendment 22, cause
+     * {@code TRANSPORT_DESTINATION}).
+     *
+     * @param object the structure
+     * @param untilTick the last tick it is wanted for
+     */
+    public void demandDestination(SpaceObject object, long untilTick) {
+        activation.demandDestination(object, untilTick);
+    }
+
+    /**
+     * @param key a structure
+     * @return whether it is built and resident now, so a transport may land in it
+     */
+    public boolean structureReady(CelestialKey key) {
+        return activation.ready(key);
     }
 
     /**
