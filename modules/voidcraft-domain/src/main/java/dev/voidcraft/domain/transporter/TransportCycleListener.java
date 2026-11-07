@@ -48,44 +48,53 @@ public interface TransportCycleListener {
     }
 
     /**
-     * One passenger's leg: where they leave from, a ship-local slot or (for a recall) a place in the world, and the
-     * ship-local slot they arrive on.
+     * One passenger's leg as the cycle sees it.
      *
      * @param actor the passenger
-     * @param from where they leave from
-     * @param destinationShip the ship they arrive on
-     * @param to their destination slot, in that ship's model space
+     * @param from where they leave from: a ship's deck, or a place in a dimension (a recall's holder)
+     * @param destination where they arrive: a ship's deck, or a place in open space (an involuntary transport's
+     *     exterior slot, ADR-0156 D5)
      */
-    record Leg(UUID actor, TransportAnchor from, ShipKey destinationShip, ModelPoint to) {
+    record Leg(UUID actor, TransportAnchor from, TransportAnchor destination) {
 
         public Leg {
             Objects.requireNonNull(actor, "actor");
             Objects.requireNonNull(from, "from");
-            Objects.requireNonNull(destinationShip, "destinationShip");
-            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(destination, "destination");
         }
 
         /**
-         * A leg from one ship's slot to another's.
+         * A leg that arrives on a ship's deck.
+         *
+         * @param actor the passenger
+         * @param from where they leave from
+         * @param destinationShip the ship they arrive on
+         * @param to their feet there, in her model space
+         */
+        public Leg(UUID actor, TransportAnchor from, ShipKey destinationShip, ModelPoint to) {
+            this(actor, from, new TransportAnchor.Ship(destinationShip, to));
+        }
+
+        /**
+         * A leg from one ship's deck to another's.
          *
          * @param actor the passenger
          * @param sourceShip the ship they leave
-         * @param from their source slot, in that ship's model space
+         * @param from their feet there
          * @param destinationShip the ship they arrive on
-         * @param to their destination slot
+         * @param to their feet there
          */
         public Leg(UUID actor, ShipKey sourceShip, ModelPoint from, ShipKey destinationShip, ModelPoint to) {
             this(actor, new TransportAnchor.Ship(sourceShip, from), destinationShip, to);
         }
+
+        /** @return the ship the leg arrives on, empty when it arrives in open space */
+        public java.util.Optional<ShipKey> destinationShip() {
+            return destination instanceof TransportAnchor.Ship ship ? java.util.Optional.of(ship.ship())
+                    : java.util.Optional.empty();
+        }
     }
 
-    /**
-     * The sequence began: ENERGIZE was accepted.
-     *
-     * @param operation the operation
-     * @param legs its passengers
-     * @param tick the tick it began, the sequence's tick 0
-     */
     default void started(TransportOperationId operation, List<Leg> legs, long tick) {
     }
 

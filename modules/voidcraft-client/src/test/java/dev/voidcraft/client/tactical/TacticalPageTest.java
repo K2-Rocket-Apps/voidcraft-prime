@@ -19,14 +19,28 @@ import org.junit.jupiter.api.Test;
 class TacticalPageTest {
 
     @Test
-    @DisplayName("the pages are Sections, Plot, Banks and Target, then back to Sections")
+    @DisplayName("the pages are Sections, Plot, Banks, Target and Windows, then back to Sections")
     void theSelectorStepsInOrder() {
-        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET),
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET,
+                TacticalPage.WINDOWS),
                 List.of(TacticalPage.values()), "the pages in the order the selector shows them");
         assertEquals(TacticalPage.PLOT, TacticalPage.SECTIONS.next());
         assertEquals(TacticalPage.BANKS, TacticalPage.PLOT.next());
         assertEquals(TacticalPage.TARGET, TacticalPage.BANKS.next());
-        assertEquals(TacticalPage.SECTIONS, TacticalPage.TARGET.next());
+        assertEquals(TacticalPage.WINDOWS, TacticalPage.TARGET.next());
+        assertEquals(TacticalPage.SECTIONS, TacticalPage.WINDOWS.next());
+    }
+
+    @Test
+    @DisplayName("four pages have tabs; the Windows page shares the Banks tab and its tab order is its ordinal")
+    void theTabbedPages() {
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET),
+                TacticalPage.TABBED);
+        for (TacticalPage page : TacticalPage.TABBED) {
+            assertEquals(page.ordinal(), TacticalPage.TABBED.indexOf(page), "a tab's place is its page's ordinal");
+            assertEquals(page, page.tab());
+        }
+        assertEquals(TacticalPage.BANKS, TacticalPage.WINDOWS.tab());
     }
 
     @Test

@@ -433,6 +433,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     /** How many emitter rows one {@code inspect tractor} read returns. */
     private static final int TRACTOR_INSPECTION_EMITTERS_PER_READ = 16;
+    /** The most transporter installations one {@code inspect transporter} read lists (plan section 13.5). */
+    private static final int TRANSPORTER_INSPECTION_OPERATIONS_PER_READ = 16;
 
     /** How many principals may hold lock-inspection rate state at once. */
     private static final int LOCK_INSPECTION_MAX_PRINCIPALS = 8;
@@ -504,6 +506,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    private volatile dev.voidcraft.bootstrap.transporter.FabricTransportLoadHold transportLoadHold;
+    /** Plan section 13.5: transporter commands and stage changes on {@code voidcraft/transporter}. */
+    private final dev.voidcraft.bootstrap.transporter.TransporterDiagnostics transporterDiagnostics =
+            new dev.voidcraft.bootstrap.transporter.TransporterDiagnostics();
+    private volatile dev.voidcraft.domain.transporter.TransportWindowRequests transportWindowRequests;
     /** ADR-0152 Amendment 9: the server's transporter rules, read at start. */
     private volatile dev.voidcraft.model.transporter.TransporterRules transporterRules =
             dev.voidcraft.model.transporter.TransporterRules.DEFAULTS;
@@ -512,6 +519,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.transporter.CommunicatorRegistry communicatorRegistry;
     private volatile dev.voidcraft.persistence.transporter.FileCommunicatorStore communicatorStore;
     private long communicatorsSaved = -1;
+    /** Plan section 7.3, step 4: the rooms the generators named, and their file. */
+    private volatile dev.voidcraft.domain.transporter.ShipRoomNames shipRoomNames =
+            new dev.voidcraft.domain.transporter.ShipRoomNames();
+    private volatile dev.voidcraft.persistence.transporter.FileRoomNameStore roomNameStore;
+    private long roomNamesSaved = -1;
     /** ADR-0152 Amendment 7: each ship's landing sites. */
     private volatile dev.voidcraft.domain.transporter.TransportSiteCatalog transportSites;
     /** ADR-0155: personnel sensing (levels 3 and 4), its server-side reads, and which rooms each side knows. */
@@ -519,6 +531,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.transporter.FabricPersonnelSensing personnelSensingPorts;
     private volatile dev.voidcraft.domain.transporter.InteriorDisclosure interiorDisclosure;
     private volatile dev.voidcraft.bootstrap.transporter.TransporterConsoleSource transporterConsoleSource;
+    /** ADR-0156 D5: involuntary transport's authorizations, brig cages and warnings. */
+    private volatile dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
+    private volatile dev.voidcraft.domain.transporter.BrigFields brigFields;
+    private volatile dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer involuntaryWarnings;
     /** ADR-0152 Amendment 5: each transport's authoritative moments, sent to the players near it. */
     private volatile dev.voidcraft.application.transporter.TransportCycleBroadcaster transportCycles;
     private volatile dev.voidcraft.persistence.transporter.FileTransportJournal transportJournal;
@@ -1315,6 +1331,30 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.bootstrap.transporter.FabricTransportPassengers(server, ships.state(), player -> {
                     dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
                     return occupancy == null ? Optional.empty() : occupancy.aboard(player);
+                }, player -> {
+                    // Plan section 9.2: a room open to space through a breach, or burning, is an emergency.
+                    dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+                    if (occupancy == null) {
+                        return false;
+                    }
+                    dev.voidcraft.application.hullfield.ShipOccupancy.Answer answer = occupancy.answer(player);
+                    if (answer.aboard().isEmpty() || answer.room().isEmpty()) {
+                        return false;
+                    }
+                    ShipKey ship = answer.aboard().orElseThrow();
+                    dev.voidcraft.model.atmosphere.CompartmentId room = answer.room().orElseThrow();
+                    Optional<dev.voidcraft.model.atmosphere.CompartmentPublishedView> view = atmosphere.published(ship);
+                    if (view.isEmpty()) {
+                        return false;
+                    }
+                    var aggregates = view.get().compartments().get(room);
+                    if (aggregates != null && aggregates.breached()) {
+                        return true;
+                    }
+                    return hazards.last(ship).map(seen -> seen.hazards().stream().anyMatch(hazard ->
+                            hazard.kind() == dev.voidcraft.model.hazard.HazardKind.FIRE
+                                    && view.get().lookup().compartmentAt(hazard.cell()).filter(room::equals)
+                                            .isPresent())).orElse(false);
                 });
         // ADR-0152 D7 / ADR-0156: who is friendly to whom, the open transport windows, and the beam path rule.
         dev.voidcraft.domain.transporter.TransportAffiliation affiliation =
@@ -1343,6 +1383,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.directory(), ship -> transporterSystem.padsOf(ship).stream()
                                 .map(pad -> pad.placement().cell()).toList());
         transportSites = siteCatalog;
+        // Plan section 7.3, step 4: the rooms the generators named, restored from the transporter's directory.
+        dev.voidcraft.domain.transporter.ShipRoomNames roomNames = new dev.voidcraft.domain.transporter.ShipRoomNames();
+        dev.voidcraft.persistence.transporter.FileRoomNameStore roomStore =
+                new dev.voidcraft.persistence.transporter.FileRoomNameStore(server.getWorldPath(LevelResource.ROOT)
+                        .resolve("voidcraft").resolve("transporter"));
+        boolean roomsReadable = true;
+        try {
+            roomNames.restore(roomStore.load());
+        } catch (java.io.IOException failure) {
+            LOGGER.error("The named rooms could not be read; rooms named this run are not saved", failure);
+            roomsReadable = false;
+        }
+        shipRoomNames = roomNames;
+        roomNameStore = roomsReadable ? roomStore : null;
+        roomNamesSaved = roomNames.revision();
+        siteCatalog.useNames(roomNames);
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
                         (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
@@ -1351,16 +1407,59 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.model.transporter.TransporterRules rules = dev.voidcraft.bootstrap.transporter
                 .TransporterRulesFile.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
         transporterRules = rules;
-        operations.useBoarding(new dev.voidcraft.application.transporter.RulesTransportBoarding(() -> rules,
+        dev.voidcraft.application.transporter.RulesTransportBoarding boardingPolicy =
+                new dev.voidcraft.application.transporter.RulesTransportBoarding(() -> rules,
                 matchSides, () -> {
                     dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
                     return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
                 }, atmosphere::published, disclosure, ship -> {
                     var handle = ships.directory().resolve(ship);
                     return handle.isAvailable() ? Optional.of(handle.orElseThrow()) : Optional.empty();
-                }));
+                });
+        // Plan section 11.2, D-12: a reactor room is no_transport to boarders (every generator node is a reactor,
+        // ADR-0017 D1).
+        boardingPolicy.useReactors(ship -> registry.recordsOf(ship).stream()
+                .filter(record -> dev.voidcraft.domain.power.PowerTypes.GENERATOR.equals(record.typeId()))
+                .map(record -> record.placement().cell()).toList());
+        operations.useBoarding(boardingPolicy);
+        // Plan section 7: from LOCKED to the operation's end, a distant destination is held loaded by a bounded,
+        // timed chunk ticket at the destination slot (9 chunks an operation, 64 a server).
+        transportLoadHold = new dev.voidcraft.bootstrap.transporter.FabricTransportLoadHold(() -> server);
+        operations.useLoadHold(transportLoadHold);
+        // Plan section 12.3, D-07: a Transporter console asks for a window, the blocking ship's Tactical (or her
+        // policy, on by default outside a match) opens it, bound to that transport.
+        transportWindowRequests = new dev.voidcraft.domain.transporter.TransportWindowRequests(operations,
+                dev.voidcraft.domain.transporter.TransportWindowRequests.WindowOpener.of(transportWindows),
+                ships.directory(), affiliation, () -> {
+                    dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+                    return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
+                });
+        // Plan section 15.1: the cues the server plays from its own outcomes, to those aboard.
+        dev.voidcraft.bootstrap.transporter.TransporterCuesServer transporterCues =
+                new dev.voidcraft.bootstrap.transporter.TransporterCuesServer(server, player -> {
+                    dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+                    return occupancy == null ? dev.voidcraft.application.hullfield.ShipOccupancy.Answer.NOWHERE
+                            : occupancy.answer(player);
+                });
+        operations.useEmergencyCue(transporterCues::emergency);
+        dev.voidcraft.domain.transporter.TransportIntruderAlerts intruderAlerts =
+                new dev.voidcraft.domain.transporter.TransportIntruderAlerts(shipAlerts, affiliation, (ship, at) ->
+                        // Plan section 11.5: her security sensing is a working inhibitor in the room, or a working
+                        // sensor array of her own (her own interior is always known to her crew).
+                        transporterSystem.inhibitors().coveringInhibitor(ship, at, false).isPresent()
+                                || registry.byCapability(ship, dev.voidcraft.domain.sensor.SensorTypes.SENSOR_ARRAY)
+                                        .stream().anyMatch(dev.voidcraft.domain.transporter.TransporterInstallations
+                                                ::inService));
+        intruderAlerts.onIntrusion(transporterCues::intruded);
         operations.useCycleListener(dev.voidcraft.domain.transporter.TransportCycleListener.both(cycles,
-                new dev.voidcraft.domain.transporter.TransportIntruderAlerts(shipAlerts, affiliation)));
+                intruderAlerts));
+        // Plan section 5.8: an inhibitor protects rooms of the published topology, and its crew hear when it fails.
+        transporterSystem.inhibitors().useTopology(atmosphere::published);
+        transporterSystem.inhibitors().onOffline((ship, inhibitor) -> shipAlerts.raise(ship,
+                dev.voidcraft.model.alert.ShipAlertKind.TRANSPORT_INHIBITOR_OFFLINE,
+                Optional.of(dev.voidcraft.model.alert.ShipAlertSubject.component(inhibitor)),
+                dev.voidcraft.model.bridge.AlertLevel.WARNING,
+                BridgeStationBridge.simulationTick(server.getTickCount())));
         transportCycles = cycles;
         dev.voidcraft.bootstrap.transporter.TransporterConsoleSource consoleSource =
                 new dev.voidcraft.bootstrap.transporter.TransporterConsoleSource(ships.directory(), operations,
@@ -1376,6 +1475,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                                 server.getPlayerList().getPlayer(player))
                                                 .map(found -> found.getGameProfile().getName())));
         transporterConsoleSource = consoleSource;
+        consoleSource.useWindows(transportWindowRequests, windowLedger);
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(consoleSource);
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
         // ADR-0152 Amendment 8: communicators, their pairings on disk, and who may be beamed home with what consent.
@@ -1402,13 +1502,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.domain.transporter.CommunicatorSeal(communicatorSecret), operations,
                         ships.directory(), transportPassengers,
                         prompt -> dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource.prompt(server,
-                                prompt)).useCrew(transportCrew);
-        dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.install(
+                                prompt)).useCrew(transportCrew)
+                        .useCells(new dev.voidcraft.bootstrap.transporter.FabricCommunicatorCells(server));
+        dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource communicatorSource =
                 new dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource(communicators, recallService,
                         ships.locator(), player -> {
                             dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
                             return occupancy == null ? Optional.empty() : occupancy.aboard(player);
-                        }, () -> ships.tick().tick()));
+                        }, () -> ships.tick().tick());
+        // Plan section 9.4: the communicator overlay's status line, computed as the CREW SIGNALS tab's row is.
+        communicatorSource.useLimits(operations.requestLimits());
+        communicatorSource.useStatus((communicator, charges) -> consoleSource.communicatorStatus(communicator, charges,
+                ships.tick().tick()));
+        dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.install(communicatorSource);
         transportRecalls = recallService;
         dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.install(
                 new dev.voidcraft.bootstrap.transporter.TransporterLumenStatus(operations, communicators,
@@ -1419,7 +1525,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
                 siteCatalog.forget(transition.after().ship());
+                roomNames.forget(transition.after().ship());
                 disclosure.forget(transition.after().ship());
+                dev.voidcraft.domain.transporter.BrigFields retiringCages = brigFields;
+                if (retiringCages != null) {
+                    retiringCages.forget(transition.after().ship());
+                }
+                dev.voidcraft.domain.transporter.CaptainAuthorizations retiringGrants = captainAuthorizations;
+                if (retiringGrants != null) {
+                    retiringGrants.forget(transition.after().ship());
+                }
                 dev.voidcraft.domain.transporter.PersonnelSensing retiring = personnelSensing;
                 if (retiring != null) {
                     retiring.forget(transition.after().ship());
@@ -1625,6 +1740,56 @@ public final class VoidcraftBootstrap implements ModInitializer {
         personnelSensing = sensing;
         personnelSensingPorts = sensingPorts;
         interiorDisclosure = disclosure;
+        // ADR-0156 D5: involuntary transport, off unless the server's rules turn it on: the Captain's authorizations,
+        // the brig receivers' cages, and the warning its target and their crew are given.
+        dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations =
+                new dev.voidcraft.domain.transporter.CaptainAuthorizations();
+        dev.voidcraft.domain.transporter.BrigFields brigFieldSystem =
+                new dev.voidcraft.domain.transporter.BrigFields(transporterSystem, ships.blocks());
+        dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer warningsServer =
+                new dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer(server, shipAlerts);
+        java.util.function.BooleanSupplier matchLiveNow = () -> {
+            dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
+            return match != null && match.state() == dev.voidcraft.bootstrap.match.MatchState.LIVE;
+        };
+        operations.useInvoluntary(new dev.voidcraft.domain.transporter.TransportOperations.Involuntary(
+                () -> transporterRules, matchLiveNow, authorizations, sensing, brigFieldSystem, player -> {
+                    net.minecraft.server.level.ServerPlayer online = server.getPlayerList().getPlayer(player);
+                    return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
+                            .isSealed(online);
+                }, (dimension, at) -> openSpace(server, ships, dimension, at), warningsServer));
+        // Plan sections 7.2 and 7.4: a landing in a breached room is in vacuum, as the site catalog reads it; it is
+        // AMBER, offered only once acknowledged, and taken only with every passenger in a sealed suit.
+        operations.useVacuum((vacuumShip, floor) -> atmosphere.published(vacuumShip)
+                .flatMap(view -> view.lookup().compartmentAt(
+                        new dev.voidcraft.model.space.BlockCell(floor.x(), floor.y() + 1, floor.z()))
+                        .map(id -> view.compartments().get(id)))
+                .map(dev.voidcraft.model.atmosphere.CompartmentAggregates::breached).orElse(false), player -> {
+                    net.minecraft.server.level.ServerPlayer online = server.getPlayerList().getPlayer(player);
+                    return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
+                            .isSealed(online);
+                });
+        captainAuthorizations = authorizations;
+        brigFields = brigFieldSystem;
+        involuntaryWarnings = warningsServer;
+        dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.install((level, pos) -> {
+            dev.voidcraft.domain.transporter.BrigFields cages = brigFields;
+            if (cages == null) {
+                return dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN;
+            }
+            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
+                    dimensionKeyOf(level), new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            if (site.isEmpty()) {
+                return ships.inShipyard(level, pos)
+                        ? dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN
+                        : dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNOWNED;
+            }
+            return cages.owns(site.orElseThrow().ship().ship(), site.orElseThrow().cell())
+                    ? dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.OWNED
+                    : dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNOWNED;
+        });
+        transporterConsoleSource.useInvoluntary(authorizations, brigFieldSystem, () -> transporterRules,
+                matchLiveNow);
         transporterConsoleSource.useSensing(sensing, () -> communicatorRegistry, transportRecalls);
         locks.useInterference(interference);
         // The server's side of the causal record. A crew already sees why their own lock moved,
@@ -1760,6 +1925,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(reactors);
 
         StationRegistry stations = new StationRegistry();
+        // Plan section 11.2: during a LIVE match no boarder lands within 2 cells of a station, where her crew respawn.
+        boardingPolicy.useStations(ship -> stations.stationsOf(ship).stream()
+                .map(dev.voidcraft.model.station.StationDescriptor::cell).toList());
+        // Plan section 5.7: each transporter console's nearest projector table draws its hologram while served.
+        dev.voidcraft.bootstrap.transporter.ProjectorTables projectorTables =
+                new dev.voidcraft.bootstrap.transporter.ProjectorTables(operations.installations(), stations,
+                        ships.directory(), ships.blocks(), () -> ships.tick().tick());
+        operations.installations().useProjectors(projectorTables::wanted);
+        transporterConsoleSource.useTables(projectorTables);
         // ADR-0136 D14, ADR-0141 D1: the operator's switches for the ship computer and whether it answers anywhere
         // aboard. Each ship's computer acts from a server seat of her own, which needs no remote role in the policy.
         dev.voidcraft.bootstrap.computer.LumenServerConfig lumenConfig =
@@ -1810,10 +1984,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: raising shields during camouflage or a cloak starts a controlled decloak instead.
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
-        dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations).forEach(stationBus::register);
-        dev.voidcraft.domain.station.PersonnelSensingHandler.all(personnelSensing).forEach(stationBus::register);
-        stationBus.register(new dev.voidcraft.domain.station.TransportRecallHandler(transportRecalls));
-        stationBus.register(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
+        // Plan section 4.5: at most 10 transporter requests a second a player, over every transporter command.
+        dev.voidcraft.domain.transporter.TransportRequestLimits requestLimits = transportOperations.requestLimits();
+        java.util.List<dev.voidcraft.domain.station.StationCommandHandler> transporterHandlers =
+                new java.util.ArrayList<>();
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransporterCommandHandler.all(transportOperations));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.PersonnelSensingHandler.all(personnelSensing));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.InvoluntaryTransportHandler.all(transportOperations,
+                captainAuthorizations, brigFields));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.InhibitorModeHandler.all(
+                transporterSystem.inhibitors()));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransportRecallHandler.all(transportRecalls));
+        transporterHandlers.add(new dev.voidcraft.domain.station.TransportWindowHandler(transportWindows));
+        transporterHandlers.addAll(dev.voidcraft.domain.station.TransportWindowRequestHandler.all(
+                transportWindowRequests, transportOperations));
+        dev.voidcraft.domain.station.TransportRequestGate.limited(transporterHandlers, requestLimits)
+                .forEach(stationBus::register);
         // ADR-0071: a phaser array, and every mount a bank fire names, is aimed on the server at the
         // pressing seat's own designation, never at anything a client sent.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
@@ -2014,8 +2200,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeStationBridge.installAutomationViews(ship -> automationProjector.view(ship, ships.tick()));
         // ADR-0148: a Defense Console's seat is shown its own ship's hull field report.
         dev.voidcraft.domain.hullfield.HullFieldSystem defenseFields = hullFields;
+        // Plan section 5.8: the Defense console also sets the ship's transport inhibitors, so its report lists them.
         BridgeStationBridge.installDefenseViews(ship -> defenseFields == null ? Optional.empty()
-                : defenseFields.report(ship));
+                : defenseFields.report(ship).map(report -> report.withInhibitors(inhibitorRows(ship))));
         automationBooks = automationBook;
         automationEngines = automationRules;
         BridgeStationBridge.install(stationGateway, bridgeStatus);
@@ -2549,7 +2736,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                 scenarioDamage, airlocks, ships::tick,
                 new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus,
-                matchSides);
+                matchSides, shipRoomNames);
         FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
             @Override
             public ScenarioStage.PlateTicket spawnPlate(
@@ -2799,12 +2986,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0152: transporter installations, for `inspect transporter`.
             if (transportOperations != null) {
                 devContext.attachTransporters(transportOperations);
+                // Permissioned, like the lock and tractor inspectors: an operation names its target (plan 13.5).
+                devContext.attachTransporterInspector(
+                        new dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector(transportOperations,
+                                principal -> true, TRANSPORTER_INSPECTION_OPERATIONS_PER_READ,
+                                LOCK_INSPECTION_READS_PER_TICK, LOCK_INSPECTION_MAX_PRINCIPALS,
+                                LOCK_INSPECTION_AUDIT_CAPACITY));
             }
             if (transportWindows != null) {
                 devContext.attachTransportWindows(transportWindows);
             }
             if (personnelSensing != null) {
                 devContext.attachPersonnelSensing(personnelSensing);
+            }
+            if (captainAuthorizations != null && brigFields != null) {
+                devContext.attachInvoluntary(captainAuthorizations, brigFields);
             }
             // ADR-0148: hull fields, for `defense` and `inspect defense`.
             if (hullFields != null && hullFieldReplication != null) {
@@ -2908,6 +3104,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // acknowledgement, so this list is the only place those refusals exist at all.
         var drained = active.stationDriver().ingest(active.ships().tick());
         active.stationCommandDiagnostics().report(drained);
+        transporterDiagnostics.commands(drained);
         // ADR-0067: a fire or launch the pipeline refused at stages 5 to 9 is answered to its seat.
         active.fireResults().ledger().observeDrain(drained, active.ships().tick());
         DevCommandContext dev = devContext;
@@ -3012,6 +3209,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (closingWindows != null) {
                 // P3: every transport window that has run its time raises its region again (ADR-0156).
                 closingWindows.close(active.ships().tick().tick());
+                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                if (ops != null) {
+                    // P3: a window opened for a transport closes when that transport ends (plan section 12.3).
+                    long now = active.ships().tick().tick();
+                    closingWindows.closeEnded((owner, core) -> {
+                        Optional<dev.voidcraft.domain.transporter.TransportOperations.OperationView> view =
+                                ops.viewOf(owner, core, now);
+                        return view.isPresent() ? view.get().stage() : Optional.empty();
+                    }, now);
+                }
+                dev.voidcraft.domain.transporter.TransportWindowRequests requests = transportWindowRequests;
+                if (requests != null) {
+                    requests.tick(active.ships().tick().tick());
+                }
             }
             if (demandingTransporters != null) {
                 // P3, before P5: transporter cores and pattern buffers reserve the watts their operation needs.
@@ -3250,12 +3461,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P8: each resolved transport moves its passengers, each at most once (ADR-0152, plan section 19.2).
             for (var ship : active.ships().directory().activeShips()) {
                 committingTransports.commit(ship, active.ships().tick().tick());
+                // P8: each inhibitor mode a console asked for this tick is written onto its component (plan 5.8).
+                committingTransports.installations().inhibitors().commit(ship.ship(), active.ships().tick());
             }
+            transporterDiagnostics.stages(committingTransports, active.ships().directory().activeShips(),
+                    active.ships().tick().tick());
             dev.voidcraft.domain.transporter.TransportRecallService recalling = transportRecalls;
             if (recalling != null) {
                 recalling.tick(active.ships().tick().tick());
             }
+            dev.voidcraft.domain.transporter.BrigFields cages = brigFields;
+            if (cages != null) {
+                // After P8's arrivals: each cage whose time, power or receiver is gone drops (plan section 5.12).
+                for (var ship : active.ships().directory().activeShips()) {
+                    cages.step(ship, active.ships().tick().tick());
+                }
+            }
+            dev.voidcraft.bootstrap.transporter.InvoluntaryWarningsServer warning = involuntaryWarnings;
+            if (warning != null) {
+                warning.tick(active.ships().tick().tick());
+            }
             saveCommunicators(active.ships().tick().tick(), false);
+            saveRoomNames(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {
                 // After P8: this tick's share of the landing-site walks (ADR-0152 Amendment 7, plan section 7.3).
@@ -3433,6 +3660,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transportOperations = null;
             transportCycles = null;
             saveCommunicators(0, true);
+            saveRoomNames(0, true);
+            roomNameStore = null;
             transportRecalls = null;
             communicatorRegistry = null;
             communicatorStore = null;
@@ -3441,10 +3670,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
+            transportWindowRequests = null;
             personnelSensing = null;
             personnelSensingPorts = null;
             interiorDisclosure = null;
             transporterConsoleSource = null;
+            captainAuthorizations = null;
+            brigFields = null;
+            involuntaryWarnings = null;
+            dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.reset();
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
@@ -3664,6 +3898,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             transportOperations = null;
             transportCycles = null;
             saveCommunicators(0, true);
+            saveRoomNames(0, true);
+            roomNameStore = null;
             transportRecalls = null;
             communicatorRegistry = null;
             communicatorStore = null;
@@ -3672,10 +3908,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
             transportSites = null;
             transportWindows = null;
+            transportWindowRequests = null;
             personnelSensing = null;
             personnelSensingPorts = null;
             interiorDisclosure = null;
             transporterConsoleSource = null;
+            captainAuthorizations = null;
+            brigFields = null;
+            involuntaryWarnings = null;
+            dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.reset();
             dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.clear();
             dev.voidcraft.persistence.transporter.FileTransportJournal closingJournal = transportJournal;
             transportJournal = null;
@@ -3719,6 +3960,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
      */
     /** A ship's block extent, when she resolves and her extent can be read. */
+    /**
+     * Whether a place is open space for an involuntary transport's exterior slot (ADR-0156 D5): its two body cells are
+     * loaded air, and no ship's bounds reach it.
+     */
+    private static boolean openSpace(MinecraftServer server, VsShipAdapter ships, DimensionKey dimension,
+            dev.voidcraft.model.space.WorldPoint at) {
+        ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION,
+                new ResourceLocation(dimension.namespace(), dimension.path())));
+        if (level == null) {
+            return false;
+        }
+        net.minecraft.core.BlockPos feet = net.minecraft.core.BlockPos.containing(at.x(), at.y(), at.z());
+        if (!level.isLoaded(feet) || !level.getBlockState(feet).isAir() || !level.getBlockState(feet.above()).isAir()) {
+            return false;
+        }
+        var near = ships.locator().shipsIntersecting(new dev.voidcraft.model.space.WorldAabb(dimension,
+                new dev.voidcraft.model.space.WorldPoint(at.x() - 1, at.y() - 1, at.z() - 1),
+                new dev.voidcraft.model.space.WorldPoint(at.x() + 1, at.y() + 2, at.z() + 1)));
+        return near.isAvailable() && near.orElseThrow().isEmpty();
+    }
+
     private static Optional<dev.voidcraft.model.space.BlockRegion> extentOf(VsShipAdapter ships, ShipKey ship) {
         var handle = ships.directory().resolve(ship);
         if (!handle.isAvailable()) {
@@ -3747,6 +4010,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     /** Saves the communicator registry when it changed, at most once a second unless forced (a shutdown). */
+    private void saveRoomNames(long tick, boolean force) {
+        dev.voidcraft.domain.transporter.ShipRoomNames names = shipRoomNames;
+        dev.voidcraft.persistence.transporter.FileRoomNameStore store = roomNameStore;
+        if (store == null || names.revision() == roomNamesSaved || !force && tick % 20 != 0) {
+            return;
+        }
+        try {
+            store.save(names.entries());
+            roomNamesSaved = names.revision();
+        } catch (java.io.IOException failure) {
+            LOGGER.warn("The named rooms could not be saved: {}", failure.toString());
+        }
+    }
+
     private void saveCommunicators(long tick, boolean force) {
         dev.voidcraft.domain.transporter.CommunicatorRegistry registry = communicatorRegistry;
         dev.voidcraft.persistence.transporter.FileCommunicatorStore store = communicatorStore;
@@ -3897,4 +4174,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
+
+    /**
+     * The ship's transport inhibitors as the Defense console lists them (plan section 5.8), in key order.
+     *
+     * @param ship the ship
+     * @return its rows, empty before the transporter system exists
+     */
+    private List<dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor> inhibitorRows(ShipKey ship) {
+        dev.voidcraft.domain.transporter.TransporterSystem system = transporters;
+        if (system == null) {
+            return List.of();
+        }
+        List<dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor> rows = new java.util.ArrayList<>();
+        for (dev.voidcraft.model.component.ComponentRecord inhibitor : system.inhibitorsOf(ship)) {
+            rows.add(new dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor(inhibitor.placement().cell(),
+                    inhibitor.grade(), dev.voidcraft.domain.transporter.InhibitorFields.modeOf(inhibitor),
+                    system.inhibitors().working(ship, inhibitor),
+                    system.inhibitors().roomsOf(ship, inhibitor.key()).size()));
+        }
+        return rows;
+    }
 }

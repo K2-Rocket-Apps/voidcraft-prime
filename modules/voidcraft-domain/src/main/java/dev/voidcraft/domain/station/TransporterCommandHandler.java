@@ -36,7 +36,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
      * One handler for each transporter command.
      *
      * @param operations the authoritative transport operations
-     * @return the six handlers
+     * @return the seven handlers
      */
     public static List<StationCommandHandler> all(TransportOperations operations) {
         return List.of(
@@ -45,7 +45,8 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ENERGIZE, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ABORT, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SET_STANDBY, operations),
-                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE, operations));
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE, operations),
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, operations));
     }
 
     @Override
@@ -69,6 +70,9 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_SET_STANDBY)) {
             return payload instanceof CommandPayload.TransporterStandbyPayload;
+        }
+        if (kind.equals(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM)) {
+            return payload instanceof CommandPayload.TransporterVacuumPayload;
         }
         return payload instanceof CommandPayload.TransporterCorePayload;
     }
@@ -95,6 +99,8 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                     Optional.of(command.session().actor()), tick);
         } else if (payload instanceof CommandPayload.TransporterStandbyPayload standby) {
             refused = operations.setStandby(ship, new ComponentKey(standby.core()), standby.standby(), tick);
+        } else if (payload instanceof CommandPayload.TransporterVacuumPayload vacuum) {
+            refused = operations.acknowledgeVacuum(ship, new ComponentKey(vacuum.core()), vacuum.acknowledged());
         } else if (kind.equals(StationCommandKinds.TRANSPORTER_LOCK)) {
             refused = operations.lock(ship, new ComponentKey(((CommandPayload.TransporterCorePayload) payload).core()));
         } else {
@@ -114,7 +120,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                     StationFaultCode.WRONG_CONTEXT;
             case RATE_LIMITED -> StationFaultCode.RATE_LIMITED;
             case POWER_INSUFFICIENT, POWER_INTERRUPTED, OVERHEATED, LOCK_TOO_WEAK, LOCK_LOST, OUT_OF_RANGE, JAMMED,
-                    SCRAMBLED ->
+                    SCRAMBLED, COMMUNICATOR_DEPLETED ->
                     StationFaultCode.INSUFFICIENT_RESOURCE;
             default -> StationFaultCode.COMPONENT_UNAVAILABLE;
         };

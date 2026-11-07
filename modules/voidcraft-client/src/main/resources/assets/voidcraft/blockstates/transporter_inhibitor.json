@@ -1,7 +1,49 @@
 {
   "variants": {
-    "": {
+    "condition=active,facing=east": {
+      "model": "voidcraft:block/transporter_inhibitor_active",
+      "y": 90
+    },
+    "condition=active,facing=north": {
+      "model": "voidcraft:block/transporter_inhibitor_active"
+    },
+    "condition=active,facing=south": {
+      "model": "voidcraft:block/transporter_inhibitor_active",
+      "y": 180
+    },
+    "condition=active,facing=west": {
+      "model": "voidcraft:block/transporter_inhibitor_active",
+      "y": 270
+    },
+    "condition=damaged,facing=east": {
+      "model": "voidcraft:block/transporter_inhibitor_damaged",
+      "y": 90
+    },
+    "condition=damaged,facing=north": {
+      "model": "voidcraft:block/transporter_inhibitor_damaged"
+    },
+    "condition=damaged,facing=south": {
+      "model": "voidcraft:block/transporter_inhibitor_damaged",
+      "y": 180
+    },
+    "condition=damaged,facing=west": {
+      "model": "voidcraft:block/transporter_inhibitor_damaged",
+      "y": 270
+    },
+    "condition=offline,facing=east": {
+      "model": "voidcraft:block/transporter_inhibitor",
+      "y": 90
+    },
+    "condition=offline,facing=north": {
       "model": "voidcraft:block/transporter_inhibitor"
+    },
+    "condition=offline,facing=south": {
+      "model": "voidcraft:block/transporter_inhibitor",
+      "y": 180
+    },
+    "condition=offline,facing=west": {
+      "model": "voidcraft:block/transporter_inhibitor",
+      "y": 270
     }
   }
 }

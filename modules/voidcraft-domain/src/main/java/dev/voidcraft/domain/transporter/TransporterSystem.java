@@ -130,7 +130,12 @@ public final class TransporterSystem {
     }
 
     private final ComponentRegistry components;
+    private java.util.function.BiPredicate<ShipKey, ComponentKey> brigHolding = (ship, brig) -> false;
+    private java.util.function.BiPredicate<ShipKey, ComponentKey> projectorWanted = (ship, key) -> false;
+    private final Map<ShipKey, Map<ComponentKey, Integer>> projectorAsked = new HashMap<>();
+    private final Map<ShipKey, Map<ComponentKey, Integer>> brigAsked = new HashMap<>();
     private final PowerPort power;
+    private final InhibitorFields inhibitors;
     private final Map<ShipKey, ShipState> ships = new HashMap<>();
 
     /**
@@ -140,6 +145,23 @@ public final class TransporterSystem {
     public TransporterSystem(ComponentRegistry components, PowerPort power) {
         this.components = Objects.requireNonNull(components, "components");
         this.power = Objects.requireNonNull(power, "power");
+        this.inhibitors = new InhibitorFields(components, power);
+    }
+
+    /**
+     * @param ship the ship
+     * @return her transport inhibitors, in key order
+     */
+    public List<ComponentRecord> inhibitorsOf(ShipKey ship) {
+        List<ComponentRecord> inhibitors = new ArrayList<>(components.byCapability(
+                Objects.requireNonNull(ship, "ship"), TransporterTypes.INHIBITION));
+        inhibitors.sort(java.util.Comparator.comparingLong(record -> record.key().value()));
+        return inhibitors;
+    }
+
+    /** @return every ship's transport inhibitors: their modes and the rooms they protect */
+    public InhibitorFields inhibitors() {
+        return inhibitors;
     }
 
     /**
@@ -165,12 +187,9 @@ public final class TransporterSystem {
     public void declareDemand(ShipHandle ship, java.util.function.Function<ComponentKey, DemandState> stateOf) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(stateOf, "stateOf");
-        for (ComponentRecord inhibitor : components.byCapability(ship.ship(), TransporterTypes.INHIBITION)) {
-            // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendment 9).
-            if (TransporterInstallations.inService(inhibitor)) {
-                power.reserve(ship, inhibitor.key(), TransporterTypes.INHIBITOR_WATTS);
-            }
-        }
+        // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendments 9 and 15).
+        inhibitors.declareDemand(ship);
+        declareProjectors(ship);
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -197,6 +216,16 @@ public final class TransporterSystem {
             if (wanted == DemandState.OFFLINE) {
                 continue;
             }
+            for (ComponentRecord brig : installation.brigs()) {
+                // A brig receiver draws its own watts whatever its core does (plan section 5.12): a prisoner is held
+                // by the receiver's power, not the core's.
+                if (TransporterInstallations.inService(brig)) {
+                    int watts = brigHolding.test(ship.ship(), brig.key()) ? TransporterTypes.BRIG_HOLDING_WATTS
+                            : TransporterTypes.BRIG_IDLE_WATTS;
+                    power.reserve(ship, brig.key(), watts);
+                    brigAsked.computeIfAbsent(ship.ship(), key -> new HashMap<>()).put(brig.key(), watts);
+                }
+            }
             for (ComponentRecord buffer : installation.buffers()) {
                 if (TransporterInstallations.inService(buffer)) {
                     PatternBufferRatings ratings = PatternBufferRatings.of(buffer.grade());
@@ -208,35 +237,111 @@ public final class TransporterSystem {
         }
     }
 
+    /** Plan section 5.7: a projector table draws its watts while it shows a console's hologram. */
+    private void declareProjectors(ShipHandle ship) {
+        Map<ComponentKey, Integer> projectors = new HashMap<>();
+        for (ComponentRecord projector : components.byCapability(ship.ship(), TransporterTypes.PROJECTION)) {
+            if (TransporterInstallations.inService(projector) && projectorWanted.test(ship.ship(), projector.key())) {
+                int watts = dev.voidcraft.model.transporter.ProjectorRatings.of(projector.grade()).watts();
+                power.reserve(ship, projector.key(), watts);
+                projectors.put(projector.key(), watts);
+            }
+        }
+        if (projectors.isEmpty()) {
+            projectorAsked.remove(ship.ship());
+        } else {
+            projectorAsked.put(ship.ship(), projectors);
+        }
+    }
+
     /**
-     * Whether a point of a ship is within reach of one of her inhibitors that is in service and was served its watts
-     * in the last solve (ADR-0152 Amendment 9).
+     * Tells the system which projector tables are bound to a console (plan section 5.7), so they ask for their watts.
+     *
+     * @param wanted whether a ship's table is bound to one of her transporter consoles
+     */
+    public void useProjectors(java.util.function.BiPredicate<ShipKey, ComponentKey> wanted) {
+        this.projectorWanted = Objects.requireNonNull(wanted, "wanted");
+    }
+
+    /**
+     * @param ship a ship
+     * @return her projector tables, in key order
+     */
+    public List<ComponentRecord> projectorsOf(ShipKey ship) {
+        List<ComponentRecord> tables = new ArrayList<>(components.byCapability(ship, TransporterTypes.PROJECTION));
+        tables.sort(java.util.Comparator.comparingLong(record -> record.key().value()));
+        return tables;
+    }
+
+    /**
+     * Whether a projector table is in service and was served the watts it asked for in the last solve: it draws the
+     * hologram; else its console's own projector does (plan section 5.7).
      *
      * @param ship the ship
-     * @param at a point in her model space
-     * @return whether an inhibitor covers it
+     * @param projector the table
+     * @return whether it works
      */
-    public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at) {
+    public boolean projectorServed(ShipKey ship, ComponentKey projector) {
+        Integer asked = projectorAsked.getOrDefault(ship, Map.of()).get(projector);
+        return asked != null && power.served(ship, projector).orElse(0.0) + 0.5 >= asked;
+    }
+
+    /**
+     * Tells the system which brig receivers hold someone, so they ask for their holding watts.
+     *
+     * @param holding whether a ship's brig receiver holds a prisoner
+     */
+    public void useBrigHolding(java.util.function.BiPredicate<ShipKey, ComponentKey> holding) {
+        this.brigHolding = Objects.requireNonNull(holding, "holding");
+    }
+
+    /**
+     * Whether a brig receiver is in service and was served the watts it asked for in the last solve.
+     *
+     * @param ship the ship
+     * @param brig the receiver
+     * @return whether it works
+     */
+    public boolean brigServed(ShipKey ship, ComponentKey brig) {
         Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(at, "at");
-        double reach = TransporterTypes.INHIBITOR_RADIUS * TransporterTypes.INHIBITOR_RADIUS;
-        for (ComponentRecord inhibitor : components.byCapability(ship, TransporterTypes.INHIBITION)) {
-            if (!TransporterInstallations.inService(inhibitor)) {
-                continue;
-            }
-            OptionalDouble served = power.served(ship, inhibitor.key());
-            if (served.isEmpty() || served.getAsDouble() < TransporterTypes.INHIBITOR_WATTS - 0.5) {
-                continue;
-            }
-            var cell = inhibitor.placement().cell();
-            double dx = at.x() - (cell.x() + 0.5);
-            double dy = at.y() - (cell.y() + 0.5);
-            double dz = at.z() - (cell.z() + 0.5);
-            if (dx * dx + dy * dy + dz * dz <= reach) {
-                return true;
+        Objects.requireNonNull(brig, "brig");
+        for (ComponentRecord record : components.byCapability(ship, TransporterTypes.BINDABLE)) {
+            if (record.key().equals(brig)) {
+                if (!TransporterTypes.BRIG_RECEIVER.equals(record.typeId())
+                        || !TransporterInstallations.inService(record)) {
+                    return false;
+                }
+                // Against what it asked for in the solve that served it: a receiver that has just taken a prisoner
+                // asks for its holding watts from the next solve on.
+                Integer asked = brigAsked.getOrDefault(ship, Map.of()).get(brig);
+                return asked != null && power.served(ship, brig).orElse(0.0) + 0.5 >= asked;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a hostile transport into or out of a point of a ship is refused by one of her inhibitors (plan section
+     * 5.8): {@link InhibitorFields#covers} for a transport not friendly to her.
+     *
+     * @param ship the ship
+     * @param at a point in her model space
+     * @return whether an inhibitor refuses a hostile transport there
+     */
+    public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at) {
+        return inhibitors.covers(ship, at, false);
+    }
+
+    /**
+     * Whether a transport into or out of a point of a ship is refused by one of her inhibitors (plan section 5.8).
+     *
+     * @param ship the ship
+     * @param at a point in her model space
+     * @param friendly whether the installation doing the transport is hers or friendly to her
+     * @return whether an inhibitor refuses it: any in LOCKDOWN, or one in HOSTILE_ONLY when it is not friendly
+     */
+    public boolean inhibited(ShipKey ship, dev.voidcraft.model.space.ModelPoint at, boolean friendly) {
+        return inhibitors.covers(ship, at, friendly);
     }
 
     /**
@@ -247,6 +352,7 @@ public final class TransporterSystem {
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void step(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
+        inhibitors.step(ship);
         ShipState state = ships.get(ship);
         if (state == null || state.installations == null) {
             return;
@@ -317,6 +423,14 @@ public final class TransporterSystem {
                 looks.put(buffer.placement().cell(),
                         lookOf(buffer, idle && view.servedBuffers().contains(buffer.key())));
             }
+            for (ComponentRecord brig : installation.brigs()) {
+                // A brig receiver is lit by its own watts, not its core's (plan section 5.12).
+                looks.put(brig.placement().cell(), lookOf(brig, brigServed(ship, brig.key())));
+            }
+        }
+        for (ComponentRecord inhibitor : components.byCapability(ship, TransporterTypes.INHIBITION)) {
+            // An inhibitor is lit while it is on and served (plan section 5.8).
+            looks.put(inhibitor.placement().cell(), lookOf(inhibitor, inhibitors.working(ship, inhibitor)));
         }
         looks.values().removeIf(Objects::isNull);
         return looks;
@@ -398,6 +512,9 @@ public final class TransporterSystem {
      */
     public void forget(ShipKey ship) {
         ships.remove(Objects.requireNonNull(ship, "ship"));
+        brigAsked.remove(ship);
+        projectorAsked.remove(ship);
+        inhibitors.forget(ship);
     }
 
     private static List<PartSignature> signature(List<ComponentRecord> cores, List<ComponentRecord> parts) {

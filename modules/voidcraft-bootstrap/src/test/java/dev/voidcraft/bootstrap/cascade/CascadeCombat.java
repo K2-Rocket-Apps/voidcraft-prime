@@ -380,12 +380,18 @@ final class CascadeCombat {
                 dev.voidcraft.bootstrap.transporter.HarnessTransporters.of(harness.registry, harness.allocation,
                         harness.world.state(), harness.world.blocks());
         dev.voidcraft.domain.station.TransporterCommandHandler.all(rigTransporters).forEach(bus::register);
-        bus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.recallHandler(rigTransporters,
-                harness.world.directory()));
+        dev.voidcraft.bootstrap.transporter.HarnessTransporters.recallHandlers(rigTransporters,
+                harness.world.directory()).forEach(bus::register);
         dev.voidcraft.bootstrap.transporter.HarnessTransporters.sensingHandlers(rigTransporters,
                 harness.world.directory(), harness.world.state(), harness.world.blocks()).forEach(bus::register);
+        dev.voidcraft.bootstrap.transporter.HarnessTransporters.involuntaryHandlers(rigTransporters,
+                harness.world.blocks()).forEach(bus::register);
+        dev.voidcraft.domain.station.InhibitorModeHandler.all(rigTransporters.installations().inhibitors())
+                .forEach(bus::register);
         bus.register(dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowHandler(harness.shieldPower,
                 ship -> false, harness.world.directory()));
+        dev.voidcraft.bootstrap.transporter.HarnessTransporters.windowRequestHandlers(rigTransporters,
+                harness.shieldPower, ship -> false, harness.world.directory()).forEach(bus::register);
         dev.voidcraft.domain.station.ConsoleClaims.composeOn(protocol, bus, helmLeases,
                 dev.voidcraft.domain.match.MatchSides.NONE);
         bus.start();

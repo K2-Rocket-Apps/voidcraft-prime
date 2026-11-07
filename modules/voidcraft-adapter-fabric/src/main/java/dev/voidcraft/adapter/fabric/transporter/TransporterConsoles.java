@@ -47,6 +47,27 @@ public final class TransporterConsoles {
     public static final int BUTTON_SCAN_NEXT = 148;
     /** PATTERN: a pattern lock on the next tracked life sign, then none (ADR-0155, level 4). */
     public static final int BUTTON_PATTERN_NEXT = 149;
+    /** INVOLUNTARY to the brig: the pattern-locked person to a brig receiver (ADR-0156 D5). */
+    public static final int BUTTON_INVOLUNTARY_BRIG = 150;
+    /** INVOLUNTARY to open space: the pattern-locked person to an exterior slot (ADR-0156 D5). */
+    public static final int BUTTON_INVOLUNTARY_EXTERIOR = 151;
+    /** RELEASE: every prisoner the installation's brig receivers hold (plan section 5.12). */
+    public static final int BUTTON_RELEASE_BRIG = 152;
+    /** REQUEST WINDOW: ask the ship whose shield region is in the beam's way to open it (plan section 12.3). */
+    public static final int BUTTON_REQUEST_WINDOW = 153;
+    /** ACK VACUUM: acknowledge, or withdraw, the hazard of a landing in vacuum (plan section 7.2). */
+    public static final int BUTTON_ACKNOWLEDGE_VACUUM = 154;
+    /**
+     * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
+     * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
+     * Control. A console's ids are its page's own, except the main viewer's 110 to 121, which every console reads
+     * first (ADR-0078 D3), so these stay below them.
+     */
+    public static final int BUTTON_INHIBITOR_BASE = 88;
+    /** The last inhibitor row's key. */
+    public static final int BUTTON_INHIBITOR_LAST = BUTTON_INHIBITOR_BASE + TransporterConsoleView.MAX_INHIBITORS - 1;
+    /** CREW SIGNALS: REVOKE crew row {@code n}'s communicator is {@code BUTTON_CREW_REVOKE_BASE + n} (9.1). */
+    public static final int BUTTON_CREW_REVOKE_BASE = BUTTON_INHIBITOR_BASE + TransporterConsoleView.MAX_INHIBITORS;
     /** CREW SIGNALS: BEAM UP crew row {@code n} is {@code BUTTON_CREW_BEAM_BASE + n} (plan section 9.4). */
     public static final int BUTTON_CREW_BEAM_BASE = 224;
     /** CREW SIGNALS: EMERGENCY EXTRACT crew row {@code n} is {@code BUTTON_CREW_EXTRACT_BASE + n}. */
@@ -66,6 +87,30 @@ public final class TransporterConsoles {
          * @return the view of the installation it is bound to, {@link TransporterConsoleView#UNBOUND} when none
          */
         TransporterConsoleView view(ShipKey ship, BlockCell console, long tick);
+
+        /**
+         * The press that steps one of a ship's transport inhibitors to its next mode (plan section 5.8), from whichever
+         * console lists them: the Transporter console, the Defense console or Damage Control.
+         *
+         * @param ship the console's ship
+         * @param row the inhibitor's row, in key order
+         * @param kind the command kind of the console it is pressed at
+         * @return the press, empty when there is no such row
+         */
+        default Optional<Press> inhibitor(ShipKey ship, int row, StationCommandKind kind) {
+            return Optional.empty();
+        }
+
+        /**
+         * What a ship's bridge seats are told of her transporters (plan sections 12.3 and 13.5).
+         *
+         * @param ship the ship
+         * @param tick the server tick now
+         * @return her status
+         */
+        default dev.voidcraft.model.transporter.TransporterShipStatus shipStatus(ShipKey ship, long tick) {
+            return dev.voidcraft.model.transporter.TransporterShipStatus.NONE;
+        }
 
         /**
          * @param ship the console's ship
@@ -182,7 +227,10 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_PATTERN_NEXT
-                || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST;
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_ACKNOWLEDGE_VACUUM
+                || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
+                || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
+                || button >= BUTTON_CREW_REVOKE_BASE
+                && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
     }
 }

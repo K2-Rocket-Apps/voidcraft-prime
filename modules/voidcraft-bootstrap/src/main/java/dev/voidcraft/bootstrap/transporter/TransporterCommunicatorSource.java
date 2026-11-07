@@ -35,6 +35,10 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     private final ShipLocatorPort locator;
     private final Function<UUID, Optional<ShipKey>> aboard;
     private final LongSupplier tick;
+    private dev.voidcraft.domain.transporter.TransportRequestLimits limits =
+            new dev.voidcraft.domain.transporter.TransportRequestLimits();
+    private java.util.function.BiFunction<Long, Integer, Optional<TransporterCommunicators.Status>> statusOf =
+            (communicator, charges) -> Optional.empty();
 
     /**
      * @param registry the pairings
@@ -50,6 +54,21 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         this.locator = Objects.requireNonNull(locator, "locator");
         this.aboard = Objects.requireNonNull(aboard, "aboard");
         this.tick = Objects.requireNonNull(tick, "tick");
+    }
+
+    /**
+     * @param shared the transporter's request limits, so a communicator request counts against its holder (4.5)
+     */
+    public void useLimits(dev.voidcraft.domain.transporter.TransportRequestLimits shared) {
+        this.limits = Objects.requireNonNull(shared, "shared");
+    }
+
+    /**
+     * @param status what a communicator's overlay shows, from its id and its charges
+     */
+    public void useStatus(
+            java.util.function.BiFunction<Long, Integer, Optional<TransporterCommunicators.Status>> status) {
+        this.statusOf = Objects.requireNonNull(status, "status");
     }
 
     @Override
@@ -83,18 +102,87 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     }
 
     @Override
-    public TransporterCommunicators.Reply use(ServerPlayer player, ItemStack stack, boolean distress) {
+    public TransporterCommunicators.Reply act(ServerPlayer player, ItemStack stack,
+            TransporterCommunicators.Action action, boolean standing, boolean emergency) {
         Optional<TransportRecallService.ItemCopy> copy = copyIn(stack);
         if (copy.isEmpty()) {
             return reply("tooltip.voidcraft.communicator.unpaired");
         }
-        Optional<TransportFaultCode> refused = distress ? recalls.distress(player.getUUID(), copy.get(),
-                tick.getAsLong()) : recalls.recall(player.getUUID(), copy.get(), tick.getAsLong());
-        if (refused.isPresent()) {
-            return refused(refused.get());
+        UUID holder = player.getUUID();
+        long now = tick.getAsLong();
+        if (!limits.admitCommunicator(holder, now)) {
+            // Plan section 4.5: at most 4 communicator requests in 5 s a player.
+            return refused(TransportFaultCode.RATE_LIMITED);
         }
-        return reply(distress ? "voidcraft.transporter.communicator.distress"
-                : "voidcraft.transporter.communicator.recalling");
+        switch (action) {
+            case RECALL, DISTRESS -> {
+                // The holder's own signal spends a charge of the cell (plan section 5.10); an empty cell sends nothing.
+                if (CommunicatorItem.charges(stack) <= 0) {
+                    return refused(TransportFaultCode.COMMUNICATOR_DEPLETED);
+                }
+                boolean distress = action == TransporterCommunicators.Action.DISTRESS;
+                Optional<TransportFaultCode> refused = distress ? recalls.distress(holder, copy.get(), now)
+                        : recalls.recall(holder, copy.get(), now);
+                if (refused.isPresent()) {
+                    return refused(refused.get());
+                }
+                CommunicatorItem.spend(stack);
+                return reply(distress ? "voidcraft.transporter.communicator.distress"
+                        : "voidcraft.transporter.communicator.recalling");
+            }
+            case CANCEL -> {
+                return recalls.cancel(holder, copy.get(), now).map(TransporterCommunicatorSource::refused)
+                        .orElse(reply("voidcraft.transporter.communicator.cancelled"));
+            }
+            case UNPAIR -> {
+                Optional<TransportFaultCode> refused = recalls.unpair(holder, copy.get());
+                if (refused.isPresent()) {
+                    return refused(refused.get());
+                }
+                stack.removeTagKey(CommunicatorItem.TAG);
+                return reply("voidcraft.transporter.communicator.unpaired");
+            }
+            case CONSENT -> {
+                return recalls.consent(holder, copy.get(), standing, emergency)
+                        .map(TransporterCommunicatorSource::refused)
+                        .orElse(reply("voidcraft.transporter.communicator.consent_set"));
+            }
+            default -> throw new IllegalStateException("unhandled action " + action);
+        }
+    }
+
+    @Override
+    public TransporterCommunicators.Reply recharge(ServerPlayer player, ItemStack stack, ServerLevel level,
+            BlockPos console) {
+        ResourceLocation location = level.dimension().location();
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
+                new DimensionKey(location.getNamespace(), location.getPath()),
+                new BlockCell(console.getX(), console.getY(), console.getZ()));
+        if (site.isEmpty()) {
+            return reply("voidcraft.transporter.communicator.console_unpowered");
+        }
+        // Plan section 5.10: any powered Transporter console, one bound to an installation served its watts now.
+        boolean powered = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                .map(source -> source.view(site.get().ship().ship(), site.get().cell(), tick.getAsLong()))
+                .filter(view -> view.bound() && view.online()).isPresent();
+        if (!powered) {
+            return reply("voidcraft.transporter.communicator.console_unpowered");
+        }
+        CommunicatorItem.recharge(stack, CommunicatorItem.CELL);
+        return reply("voidcraft.transporter.communicator.recharged");
+    }
+
+    @Override
+    public Optional<TransporterCommunicators.Status> status(ServerPlayer player, ItemStack stack) {
+        Optional<TransportRecallService.ItemCopy> copy = copyIn(stack);
+        if (copy.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<CommunicatorRegistry.Pairing> pairing = recalls.verify(player.getUUID(), copy.get());
+        if (pairing.isEmpty()) {
+            return Optional.empty();
+        }
+        return statusOf.apply(pairing.get().id(), CommunicatorItem.charges(stack));
     }
 
     @Override

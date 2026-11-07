@@ -150,6 +150,18 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RECALL_CREW));
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SCAN_SHIP));
         bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_PATTERN_LOCK));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RELEASE_BRIG));
+        bus.register(new RecordingHandler(StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.DEFENSE_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REQUEST_WINDOW));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW));
+        bus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_WINDOW_POLICY));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_ENABLED));
+        bus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
         // Issue #283's Helm throttle and NAVIGATION kinds; the pipeline tests here submit none.
@@ -446,6 +458,18 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RECALL_CREW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SCAN_SHIP));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_PATTERN_LOCK));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_RELEASE_BRIG));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.DEFENSE_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_REQUEST_WINDOW));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SHIELD_SET_WINDOW_POLICY));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_SET_ENABLED));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
             narrowBus.register(new RecordingHandler(StationCommandKinds.HELM_SET_THROTTLE));

@@ -814,7 +814,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`TransportSiteCatalog`, `transporter.select_site`) are Amendments 6 and 7. Scans, life-sign tracks and pattern
   locks (`PersonnelSensing`, `InteriorDisclosure`; `/voidcraftdev transporter <ship> scan|pattern`), the CREW SIGNALS
   tab and the personal scrambler are Amendment 13; `python3 scripts/render-transporter-items.py` paints the
-  scrambler's icon (`--check` verifies it).
+  scrambler's icon and the brig field (`--check` verifies them). Involuntary transport, the brig receiver and the
+  Captain's authorization (off unless `config/voidcraft-transporter.properties` turns it on; `/voidcraftdev transporter
+  <ship> authorize|involuntary|release`) are Amendment 14. Inhibitor classes, rooms and modes (`... inhibitor <n>
+  <mode>`), the communicator's overlay and cell, `no_transport` landings and the located intruder alert are Amendment 15.
+  Window requests and Tactical's WINDOWS page, Engineering's loads, distant destinations held loaded, the vacuum
+  acknowledgement, the generators' room names, the focused view's camera and list view, the projector table, the
+  request limits, a permissioned `inspect transporter`, `transporter <ship> lock|energize|abort` and transporter
+  diagnostics on `voidcraft/transporter` (with `-Dvoidcraft.bridgeDiagnostics=true`) are Amendment 16.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

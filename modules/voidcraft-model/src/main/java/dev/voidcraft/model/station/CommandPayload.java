@@ -11,6 +11,7 @@ import dev.voidcraft.model.power.PowerDistribution;
 import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.transporter.InhibitorMode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -341,6 +342,73 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * An involuntary transport of the person an installation holds a pattern lock on (ADR-0156 D5).
+     *
+     * @param core the installation's core
+     * @param toBrig true for a brig receiver of the ship, false for a slot in open space
+     */
+    record TransporterInvoluntaryPayload(long core, boolean toBrig) implements CommandPayload {
+        public TransporterInvoluntaryPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * Tactical's answer to a transport window request (plan section 12.3, D-07).
+     *
+     * @param request the request's id
+     * @param approve whether to open the window
+     */
+    record TransportWindowAnswerPayload(long request, boolean approve) implements CommandPayload {
+        public TransportWindowAnswerPayload {
+            if (request <= 0) {
+                throw new IllegalArgumentException("a request id is positive, got " + request);
+            }
+        }
+    }
+
+    /**
+     * Whether a ship auto-approves friendly transport window requests (D-07).
+     *
+     * @param autoApprove whether a friendly request opens at once
+     */
+    record TransportWindowPolicyPayload(boolean autoApprove) implements CommandPayload {
+    }
+
+    /**
+     * Engineering's transporter switch (plan section 13.5).
+     *
+     * @param enabled false to stand every installation by, true to bring them back
+     */
+    record TransportersEnabledPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
+     * A transport inhibitor's mode (plan section 5.8).
+     *
+     * @param inhibitor the inhibitor's component key
+     * @param mode the mode wanted
+     */
+    record TransporterInhibitorPayload(long inhibitor, InhibitorMode mode) implements CommandPayload {
+        public TransporterInhibitorPayload {
+            if (inhibitor <= 0) {
+                throw new IllegalArgumentException("an inhibitor key is positive, got " + inhibitor);
+            }
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * The Captain's authorization of involuntary transport (ADR-0156 D5).
+     *
+     * @param grant true to authorize for the next 60 s, false to withdraw
+     */
+    record InvoluntaryAuthorizationPayload(boolean grant) implements CommandPayload {
+    }
+
+    /**
      * Beams a paired crew member home (ADR-0152 Amendment 8).
      *
      * @param communicator their communicator's id
@@ -422,6 +490,20 @@ public sealed interface CommandPayload {
      */
     record TransporterStandbyPayload(long core, boolean standby) implements CommandPayload {
         public TransporterStandbyPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * The operator's vacuum-hazard acknowledgement for one installation (plan section 7.2).
+     *
+     * @param core the installation's core key
+     * @param acknowledged whether the hazard is acknowledged
+     */
+    record TransporterVacuumPayload(long core, boolean acknowledged) implements CommandPayload {
+        public TransporterVacuumPayload {
             if (core <= 0) {
                 throw new IllegalArgumentException("a core key is positive, got " + core);
             }

@@ -110,6 +110,11 @@ class HullFieldWireTest {
                 new HullFieldReport.Stealth(StealthMode.OFF, StealthPhase.OFF, 0, 0, 1000, 0, 1.2e7, false, ""),
                 140, 140, 5400, false, List.of("emitter at cell(1, 1, -30) tripped on heat"));
         assertEquals(report, HullFieldWire.decodeReport(HullFieldWire.encodeReport(report), ship));
+        // Plan section 5.8: the Defense console's report carries the transport inhibitors too.
+        HullFieldReport withInhibitors = report.withInhibitors(List.of(new HullFieldReport.Inhibitor(
+                new BlockCell(2, 1, -4), ComponentGrade.CAPITAL,
+                dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN, true, 3)));
+        assertEquals(withInhibitors, HullFieldWire.decodeReport(HullFieldWire.encodeReport(withInhibitors), ship));
     }
 
     @Test
@@ -117,7 +122,7 @@ class HullFieldWireTest {
     void malformedIsRefused() {
         byte[] state = HullFieldWire.encodeState(fullState());
         byte[] wrongVersion = state.clone();
-        wrongVersion[0] = 2;
+        wrongVersion[0] = (byte) (HullFieldWire.VERSION + 1);
         assertThrows(MalformedHullFieldPayloadException.class, () -> HullFieldWire.decodeState(wrongVersion));
         byte[] badMode = state.clone();
         badMode[1 + 8] = 9;

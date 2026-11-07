@@ -25,13 +25,26 @@ import java.util.Objects;
  * @param reactorButtons the reactor command buttons, in the order given, left column
  * @param allocationHeadingY the top of the "Shield Allocation" heading, right column
  * @param allocationRows one row per shield region, in region order
+ * @param sidePillsY the top of the ship-wide pills under the allocation rows, right column
+ * @param transportersKey the TRANSPORTERS key at the right of the third pill (plan section 13.5)
  */
 public record EngineeringConsoleLayout(
         int width,
         int height,
         List<Rect> reactorButtons,
         int allocationHeadingY,
-        List<AllocationRow> allocationRows) {
+        List<AllocationRow> allocationRows,
+        int sidePillsY,
+        Rect transportersKey) {
+
+    /** The gap between the last allocation row and the first ship-wide pill. */
+    public static final int SIDE_PILLS_GAP = 8;
+    /** From one ship-wide pill to the next. */
+    public static final int SIDE_PILL_PITCH = 12;
+    /** A pill's height. */
+    public static final int PILL_HEIGHT = 11;
+    /** The ship-wide pills: the network, the ship's condition and her transporters. */
+    public static final int SIDE_PILLS = 3;
 
     /** The panel's width: two columns and their padding. */
     public static final int WIDTH = 344;
@@ -81,10 +94,12 @@ public record EngineeringConsoleLayout(
      * @param lowLabelWidth the rendered width of the allocation "Low" label
      * @param highLabelWidth the rendered width of the allocation "High" label
      * @param regions how many shield regions have an allocation row
+     * @param transportersLabelWidth the rendered width of the TRANSPORTERS key's longer label
      * @return the layout
      */
     public static EngineeringConsoleLayout of(
-            List<Integer> reactorLabelWidths, int lowLabelWidth, int highLabelWidth, int regions) {
+            List<Integer> reactorLabelWidths, int lowLabelWidth, int highLabelWidth, int regions,
+            int transportersLabelWidth) {
         Objects.requireNonNull(reactorLabelWidths, "reactorLabelWidths");
         if (regions < 0) {
             throw new IllegalArgumentException("regions must not be negative, got " + regions);
@@ -118,9 +133,13 @@ public record EngineeringConsoleLayout(
                     new Rect(lowX, buttonY, lowWidth, ALLOCATION_BUTTON_HEIGHT),
                     new Rect(highX, buttonY, highWidth, ALLOCATION_BUTTON_HEIGHT)));
         }
-        int rightBottom = rowsY + regions * ALLOCATION_ROW_HEIGHT;
+        int sidePillsY = rowsY + regions * ALLOCATION_ROW_HEIGHT + SIDE_PILLS_GAP;
+        int transportersY = sidePillsY + (SIDE_PILLS - 1) * SIDE_PILL_PITCH;
+        int keyWidth = buttonWidth(transportersLabelWidth);
+        Rect transportersKey = new Rect(RIGHT_X + RIGHT_WIDTH - keyWidth, transportersY, keyWidth, PILL_HEIGHT);
+        int rightBottom = transportersY + PILL_HEIGHT;
         int height = Math.max(leftBottom, rightBottom) + ConsoleSpacing.PANEL_PADDING;
-        return new EngineeringConsoleLayout(WIDTH, height, buttons, headingY, rows);
+        return new EngineeringConsoleLayout(WIDTH, height, buttons, headingY, rows, sidePillsY, transportersKey);
     }
 
     private static int buttonWidth(int labelWidth) {

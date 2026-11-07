@@ -575,7 +575,8 @@ public final class DevCommands {
         RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
                 Commands.argument("verb", StringArgumentType.word())
                         .suggests((ctx, builder) -> builder.suggest("refit").suggest("window").suggest("scan")
-                                .suggest("pattern").buildFuture())
+                                .suggest("pattern").suggest("authorize").suggest("involuntary").suggest("inhibitor")
+                                .suggest("release").buildFuture())
                         .then(argumentsArg);
         return Commands.literal("transporter").then(shipArgument("ship", verbArg));
     }

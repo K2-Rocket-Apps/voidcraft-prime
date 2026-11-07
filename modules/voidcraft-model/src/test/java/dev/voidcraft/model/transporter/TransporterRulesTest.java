@@ -18,6 +18,9 @@ class TransporterRulesTest {
         assertEquals(TransporterRules.Boarding.OPPOSING_SIDES, rules.matchBoarding());
         assertTrue(rules.involuntary());
         assertEquals(80, rules.involuntaryWarningTicks());
+        assertTrue(TransporterRules.DEFAULTS.noTransportReactorRooms(), "D-12: a reactor room is no_transport");
+        org.junit.jupiter.api.Assertions.assertFalse(TransporterRules.parse(Map.of(
+                "boarding.no_transport_reactor_rooms", "false")).noTransportReactorRooms());
     }
 
     @Test

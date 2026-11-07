@@ -111,8 +111,11 @@ public final class DevCommandContext {
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector transporterInspector;
     private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
+    private dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
+    private dev.voidcraft.domain.transporter.BrigFields brigFields;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
@@ -336,6 +339,23 @@ public final class DevCommandContext {
     }
 
     /**
+     * Attaches the permissioned transporter inspector (plan section 13.5) for {@code inspect transporter}'s
+     * operation rows, which name their targets.
+     *
+     * @param inspector the inspector
+     */
+    public void attachTransporterInspector(
+            dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector) {
+        this.transporterInspector = Objects.requireNonNull(inspector, "inspector");
+    }
+
+    /** @return the permissioned transporter inspector, when transporters are composed */
+    public java.util.Optional<dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector>
+            transporterInspector() {
+        return java.util.Optional.ofNullable(transporterInspector);
+    }
+
+    /**
      * Attaches ADR-0156's transport windows for {@code transporter <ship> window}.
      *
      * @param windows the transport windows
@@ -352,6 +372,28 @@ public final class DevCommandContext {
      */
     public void attachPersonnelSensing(dev.voidcraft.domain.transporter.PersonnelSensing sensing) {
         this.personnelSensing = Objects.requireNonNull(sensing, "sensing");
+    }
+
+    /**
+     * Attaches ADR-0156 D5's involuntary transport for {@code transporter <ship> authorize|involuntary|release}.
+     *
+     * @param authorizations the Captain's authorizations
+     * @param brigs the brig receivers' cages
+     */
+    public void attachInvoluntary(dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations,
+            dev.voidcraft.domain.transporter.BrigFields brigs) {
+        this.captainAuthorizations = Objects.requireNonNull(authorizations, "authorizations");
+        this.brigFields = Objects.requireNonNull(brigs, "brigs");
+    }
+
+    /** @return the attached Captain's authorizations, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.CaptainAuthorizations> captainAuthorizations() {
+        return java.util.Optional.ofNullable(captainAuthorizations);
+    }
+
+    /** @return the attached brig cages, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.BrigFields> brigFields() {
+        return java.util.Optional.ofNullable(brigFields);
     }
 
     /** @return the attached personnel sensing, if the composition root attached it */

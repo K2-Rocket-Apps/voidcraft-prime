@@ -115,7 +115,23 @@ public enum TransportFaultCode {
     /** No brig receiver is free, powered and bound to the installation (plan section 5.12). */
     BRIG_UNAVAILABLE,
     /** A landing in open vacuum needs the server's involuntary.vacuum rule, or the person's sealed suit (11.4). */
-    VACUUM_FORBIDDEN;
+    VACUUM_FORBIDDEN,
+    /** No transport inhibitor has that key on the ship (plan section 5.8). */
+    NO_INHIBITOR,
+    /** The transport beacon is destroyed, depleted or not the side's (plan section 5.9). */
+    BEACON_OFFLINE,
+    /** The communicator's cell is empty: it must be recharged at an armory rack or a transporter console (5.10). */
+    COMMUNICATOR_DEPLETED,
+    /** The crew member is not carrying the communicator, so there is no signal to lock on (plan section 9.3). */
+    COMMUNICATOR_NOT_CARRIED,
+    /** The destination is in a room the server's rules mark {@code no_transport} (plan section 11.2, D-12). */
+    NO_TRANSPORT_ROOM,
+    /** The destination is a protected spawn or within 2 cells of a match side's respawn point (plan section 11.2). */
+    PROTECTED_SPAWN,
+    /** The landing is in vacuum and the operator has not acknowledged the hazard (plan section 7.2). */
+    VACUUM_NOT_ACKNOWLEDGED,
+    /** The landing turned to vacuum, or is in it, and a passenger wears no sealed suit (plan section 7.4). */
+    VACUUM_UNSUITED;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {

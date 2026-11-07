@@ -129,6 +129,10 @@ public final class ArmoryRackBlockEntity extends BlockEntity implements Containe
                 PersonalWeaponTuning tuning = PersonalWeaponTuning.forFamily(cell.family());
                 PersonalWeaponStacks.setCellCharge(stack, Math.min(tuning.cellCapacityMilli(),
                         PersonalWeaponStacks.cellCharge(stack, tuning) + offered));
+            } else if (stack.getItem() instanceof dev.voidcraft.adapter.fabric.transporter.CommunicatorItem
+                    && now % dev.voidcraft.adapter.fabric.transporter.CommunicatorItem.RACK_TICKS_PER_CHARGE == 0) {
+                // Plan section 5.10: a communicator's cell refills at the ship's armory rack, a recall a second.
+                dev.voidcraft.adapter.fabric.transporter.CommunicatorItem.recharge(stack, 1);
             }
             changed = true;
         }
@@ -172,15 +176,19 @@ public final class ArmoryRackBlockEntity extends BlockEntity implements Containe
             PersonalWeaponTuning tuning = PersonalWeaponTuning.forFamily(cell.family());
             return PersonalWeaponStacks.cellCharge(stack, tuning) < tuning.cellCapacityMilli();
         }
+        if (stack.getItem() instanceof dev.voidcraft.adapter.fabric.transporter.CommunicatorItem) {
+            return stack.getDamageValue() > 0;
+        }
         return false;
     }
 
     /**
      * @param stack a stack
-     * @return true for anything a rack holds: a phaser or a cell
+     * @return true for anything a rack holds: a phaser, a cell, or a transporter communicator (plan section 5.10)
      */
     public static boolean accepts(ItemStack stack) {
-        return stack.getItem() instanceof PhaserItem || stack.getItem() instanceof EnergyCellItem;
+        return stack.getItem() instanceof PhaserItem || stack.getItem() instanceof EnergyCellItem
+                || stack.getItem() instanceof dev.voidcraft.adapter.fabric.transporter.CommunicatorItem;
     }
 
     /** Sends the contents to the clients that draw the rack. */

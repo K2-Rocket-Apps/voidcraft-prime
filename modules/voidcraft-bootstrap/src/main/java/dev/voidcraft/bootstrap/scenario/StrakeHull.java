@@ -378,6 +378,10 @@ public final class StrakeHull {
         build.power();
         build.dress();
         build.verify();
+        // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
+        ship.name(BRIDGE_STANDING, "BRIDGE");
+        ship.name(new BlockCell(0, 2, 0), "MAIN HALL");
+        ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 4), "ENGINEERING");
         return ship;
     }
 

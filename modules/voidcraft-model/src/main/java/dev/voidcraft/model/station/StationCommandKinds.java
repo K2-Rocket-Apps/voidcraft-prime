@@ -380,6 +380,67 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRANSPORTER_PATTERN_LOCK = new StationCommandKind(
             "voidcraft", "transporter.pattern_lock", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * Beam the person a pattern lock is held on against their will, to a brig receiver or into open space (ADR-0156
+     * D5, plan section 11.4): an action, decided by the server's rules and the Captain's authorization.
+     */
+    public static final StationCommandKind TRANSPORTER_INVOLUNTARY_ENERGIZE = new StationCommandKind(
+            "voidcraft", "transporter.involuntary_energize", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Release every prisoner the installation's brig receivers hold (plan section 5.12): an action. */
+    public static final StationCommandKind TRANSPORTER_RELEASE_BRIG = new StationCommandKind(
+            "voidcraft", "transporter.release_brig", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * The Captain authorizes involuntary transport for the next 60 s, or withdraws the authorization (ADR-0156 D5):
+     * the COMMAND domain, so only a seat holding the Captain's role may; an action, because each grant is its own.
+     */
+    public static final StationCommandKind COMMAND_AUTHORIZE_INVOLUNTARY = new StationCommandKind(
+            "voidcraft", "command.authorize_involuntary", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /**
+     * Sets a transport inhibitor's mode from the Transporter console (plan section 5.8): the inhibitor's desired state.
+     */
+    public static final StationCommandKind TRANSPORTER_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "transporter.set_inhibitor", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Revokes one of the ship's crew's communicators from the Transporter console (plan section 9.1): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REVOKE_COMMUNICATOR = new StationCommandKind(
+            "voidcraft", "transporter.revoke_communicator", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * Asks for a transport window on the shield region an installation's chosen beam would cross (plan section 12.3,
+     * D-07): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REQUEST_WINDOW = new StationCommandKind(
+            "voidcraft", "transporter.request_window", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Tactical approves or denies a transport window request (plan section 12.3, D-07): an action. */
+    public static final StationCommandKind SHIELD_ANSWER_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.answer_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
+    /** Whether a ship auto-approves friendly transport window requests (D-07): her desired state. */
+    public static final StationCommandKind SHIELD_SET_WINDOW_POLICY = new StationCommandKind(
+            "voidcraft", "shield.set_window_policy", CommandDomain.SHIELDS, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Engineering's transporter switch (plan section 13.5): every installation of the ship to STANDBY, its demand to
+     * zero, or back.
+     */
+    public static final StationCommandKind TRANSPORTER_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "transporter.set_enabled", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
+    /** Sets a transport inhibitor's mode from the Defense console (plan section 5.8). */
+    public static final StationCommandKind DEFENSE_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "defense.set_inhibitor", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /** Sets a transport inhibitor's mode from Damage Control (plan section 5.8). */
+    public static final StationCommandKind DAMAGE_CONTROL_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "damage_control.set_inhibitor", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.DESIRED_STATE);
+
     /** Lock the selected target (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
             "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
@@ -391,6 +452,13 @@ public final class StationCommandKinds {
     /** Abort the installation's operation before its commit (ADR-0152): an action. */
     public static final StationCommandKind TRANSPORTER_ABORT = new StationCommandKind(
             "voidcraft", "transporter.abort", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * The operator's acknowledgement of a landing in vacuum (plan section 7.2): without it a vacuum site is not
+     * offered and no transport lands in vacuum; desired state, held until the operation ends.
+     */
+    public static final StationCommandKind TRANSPORTER_ACKNOWLEDGE_VACUUM = new StationCommandKind(
+            "voidcraft", "transporter.acknowledge_vacuum", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
     /** Put an installation in or out of STANDBY (ADR-0152): desired state. */
     public static final StationCommandKind TRANSPORTER_SET_STANDBY = new StationCommandKind(
@@ -466,6 +534,18 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_SITE,
                 TRANSPORTER_RECALL_CREW,
                 TRANSPORTER_SCAN_SHIP,
-                TRANSPORTER_PATTERN_LOCK);
+                TRANSPORTER_PATTERN_LOCK,
+                TRANSPORTER_INVOLUNTARY_ENERGIZE,
+                TRANSPORTER_RELEASE_BRIG,
+                COMMAND_AUTHORIZE_INVOLUNTARY,
+                TRANSPORTER_SET_INHIBITOR,
+                DEFENSE_SET_INHIBITOR,
+                DAMAGE_CONTROL_SET_INHIBITOR,
+                TRANSPORTER_REVOKE_COMMUNICATOR,
+                TRANSPORTER_REQUEST_WINDOW,
+                SHIELD_ANSWER_TRANSPORT_WINDOW,
+                SHIELD_SET_WINDOW_POLICY,
+                TRANSPORTER_SET_ENABLED,
+                TRANSPORTER_ACKNOWLEDGE_VACUUM);
     }
 }

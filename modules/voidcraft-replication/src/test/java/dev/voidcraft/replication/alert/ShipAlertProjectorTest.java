@@ -132,13 +132,15 @@ class ShipAlertProjectorTest {
         // HELD BY TRACTOR BEAM is announced too (ADR-0072 D10): a hull being hauled is felt on the deck. So is
         // a ship out of the fight or destroyed (Issue #312): there is no seat it can still be fought from. And a ship
         // outside a match arena (Issue #315): everyone aboard should know why she is about to count as out. And an
-        // intruder beamed aboard (ADR-0152 Amendment 9), which takes the HUD's eighth row from point defense.
+        // intruder beamed aboard (ADR-0152 Amendment 9), which takes the HUD's eighth row from point defense, and a
+        // hostile transporter lock on someone aboard (ADR-0156 D5), which takes the next from SHIELDS HIT.
         assertEquals(List.of(ShipAlertKind.SHIP_DESTROYED, ShipAlertKind.MISSION_KILLED, ShipAlertKind.HULL_BREACH,
                 ShipAlertKind.SHIELDS_COLLAPSED, ShipAlertKind.ARENA_BOUNDARY, ShipAlertKind.INTRUDER_ALERT,
-                ShipAlertKind.TRACTOR_HELD, ShipAlertKind.SHIELDS_HIT),
+                ShipAlertKind.HOSTILE_TRANSPORTER_LOCK, ShipAlertKind.TRACTOR_HELD),
                 projection.entries().stream().map(ShipAlertEntry::kind).toList(), "worst first, announced only");
-        assertEquals(1, projection.rolledUp(), "the one announced kind past the cap is counted; seated-only kinds"
-                + " are not");
+        // The unlocated UNAUTHORIZED TRANSPORT SIGNATURE (ADR-0152 Amendment 15) is a third announced kind past it.
+        assertEquals(3, projection.rolledUp(), "the three announced kinds past the cap are counted; seated-only"
+                + " kinds are not");
         assertTrue(projection.entries().stream().allMatch(entry -> entry.subject().isEmpty()));
     }
 

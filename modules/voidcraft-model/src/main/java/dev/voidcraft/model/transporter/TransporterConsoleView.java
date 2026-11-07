@@ -50,6 +50,8 @@ import java.util.Optional;
  *     rooms
  * @param crew the ship's paired crew, the CREW SIGNALS tab, at most {@link #MAX_CREW} (plan section 9.4)
  * @param involuntary whether involuntary transport may be used and the brig's state (ADR-0156 D4)
+ * @param inhibitors the ship's transport inhibitors, at most {@link #MAX_INHIBITORS} (plan section 5.8)
+ * @param vacuumAcknowledged whether the operator acknowledged the hazard of a landing in vacuum (plan section 7.2)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -57,10 +59,16 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
-        Involuntary involuntary) {
+        Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged) {
 
-    /** The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig. */
-    public static final int VERSION = 3;
+    /**
+     * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
+     * inhibitors; 5 the vacuum acknowledgement.
+     */
+    public static final int VERSION = 5;
+
+    /** The most inhibitor rows a view carries. */
+    public static final int MAX_INHIBITORS = 8;
 
     /** The most life-sign tracks a view carries (the disclosure matrix's cap for {@code PERSONNEL_TRACKS}). */
     public static final int MAX_TRACKS = 16;
@@ -90,7 +98,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
     public static final TransporterConsoleView UNBOUND = new TransporterConsoleView(false, 0, ComponentGrade.STANDARD,
             false, false, Optional.empty(), -1, 0, 0, ThermalAlarmLevel.NOMINAL, 0, -1, 0, -1, -1, List.of(),
             Optional.empty(), 0, 0, -1, 0, 0, 0, List.of(), List.of(), -1, Scan.NONE, List.of(), List.of(),
-            Involuntary.NONE);
+            Involuntary.NONE, List.of());
 
     /**
      * A view with no scan, tracks, crew or brig: the version 2 fields only.
@@ -131,7 +139,102 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
                 cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
                 target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker,
-                Scan.NONE, List.of(), List.of(), Involuntary.NONE);
+                Scan.NONE, List.of(), List.of(), Involuntary.NONE, List.of());
+    }
+
+    /**
+     * A view with no inhibitor rows: the version 3 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the other ship
+     * @param targetPad its pad
+     * @param targetPads its pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms room labels
+     * @param markers markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, List.of(), false);
+    }
+
+    /**
+     * A view with no vacuum acknowledgement.
+     *
+     * @param bound whether bound
+     * @param core the core
+     * @param grade its class
+     * @param online whether online
+     * @param standby whether standing by
+     * @param stage the stage
+     * @param sequenceTick the sequence tick
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports the transports
+     * @param target the target ship
+     * @param targetPad the target pad
+     * @param targetPads the target's pads
+     * @param distanceMetres the distance
+     * @param hologramShip the hologram's ship
+     * @param rooms room labels
+     * @param markers markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, false);
     }
 
     public TransporterConsoleView {
@@ -166,6 +269,12 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         Objects.requireNonNull(involuntary, "involuntary");
         tracks = List.copyOf(tracks);
         crew = List.copyOf(crew);
+        Objects.requireNonNull(inhibitors, "inhibitors");
+        inhibitors = List.copyOf(inhibitors);
+        if (inhibitors.size() > MAX_INHIBITORS) {
+            throw new IllegalArgumentException("a view carries at most " + MAX_INHIBITORS + " inhibitors, got "
+                    + inhibitors.size());
+        }
         if (tracks.size() > MAX_TRACKS || crew.size() > MAX_CREW) {
             throw new IllegalArgumentException("a view carries at most " + MAX_TRACKS + " tracks and " + MAX_CREW
                     + " crew rows");
@@ -271,6 +380,26 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                     || immuneTicks < 0) {
                 throw new IllegalArgumentException("involuntary counts are not negative, and no more brigs free than "
                         + "there are");
+            }
+        }
+    }
+
+    /**
+     * One of the ship's transport inhibitors (plan section 5.8).
+     *
+     * @param key its component key, which the console sends back to set its mode
+     * @param grade its class
+     * @param mode its mode
+     * @param working whether it is on and served now
+     * @param rooms how many rooms it protects
+     */
+    public record InhibitorRow(long key, ComponentGrade grade, InhibitorMode mode, boolean working, int rooms) {
+
+        public InhibitorRow {
+            Objects.requireNonNull(grade, "grade");
+            Objects.requireNonNull(mode, "mode");
+            if (key <= 0 || rooms < 0) {
+                throw new IllegalArgumentException("an inhibitor's key is positive and its rooms not negative");
             }
         }
     }
@@ -399,6 +528,15 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             out.writeByte(Math.min(127, involuntary.brigsFree()));
             out.writeInt(involuntary.holdingTicks());
             out.writeInt(involuntary.immuneTicks());
+            out.writeByte(inhibitors.size());
+            for (InhibitorRow row : inhibitors) {
+                out.writeLong(row.key());
+                out.writeByte(row.grade().ordinal());
+                out.writeByte(row.mode().ordinal());
+                out.writeBoolean(row.working());
+                out.writeShort(Math.min(Short.MAX_VALUE, row.rooms()));
+            }
+            out.writeBoolean(vacuumAcknowledged);
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -503,13 +641,23 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             }
             Involuntary involuntary = new Involuntary(in.readBoolean(), in.readInt(), in.readByte(), in.readByte(),
                     in.readInt(), in.readInt());
+            int inhibitorCount = in.readByte();
+            if (inhibitorCount < 0 || inhibitorCount > MAX_INHIBITORS) {
+                throw new IllegalArgumentException("inhibitor count out of range: " + inhibitorCount);
+            }
+            List<InhibitorRow> inhibitors = new ArrayList<>();
+            for (int i = 0; i < inhibitorCount; i++) {
+                inhibitors.add(new InhibitorRow(in.readLong(), pick(ComponentGrade.values(), in.readByte()),
+                        pick(InhibitorMode.values(), in.readByte()), in.readBoolean(), in.readShort()));
+            }
+            boolean vacuumAcknowledged = in.readBoolean();
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary);
+                    involuntary, inhibitors, vacuumAcknowledged);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

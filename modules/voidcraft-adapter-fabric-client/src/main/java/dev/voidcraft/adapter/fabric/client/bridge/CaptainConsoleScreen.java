@@ -51,10 +51,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
-import org.joml.Matrix4d;
-import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
-import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -214,6 +211,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         ShieldColour colour = systems.map(ShipSystemsProjection::shieldColour).orElse(ShieldColour.DEFAULT);
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
+        drawAuthorizeChip(graphics);
         if (viewerPage) {
             viewer.render(graphics, font, mouseX, mouseY, viewerStatus(), ship, accessibility);
             drawTabs(graphics, mouseX, mouseY, bubbleRgb);
@@ -295,6 +293,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && authorizeChip().contains(mouseX, mouseY)) {
+            send(dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY);
+            return true;
+        }
         if (layout.viewerTab().contains(mouseX, mouseY)) {
             setViewerPage(true);
             return true;
@@ -454,6 +456,27 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         graphics.fill(bar.x() + 4, bar.bottom() - 1, bar.right() - 4, bar.bottom(), HoloDraw.fade(accent, 0.4));
     }
 
+    /**
+     * AUTHORIZE INVOLUNTARY TRANSPORT (ADR-0156 D5): the Captain's one command, just above the mode tabs at the right.
+     * The server decides whether it applies and says so on the action bar.
+     */
+    private Rect authorizeChip() {
+        Component label = Component.translatable("screen.voidcraft.captain.authorize_involuntary");
+        int width = font.width(label) + 10;
+        Rect firstTab = layout.tabs().get(0);
+        return new Rect(layout.panel().right() - width - 8, firstTab.y() - 15, width, 12);
+    }
+
+    private void drawAuthorizeChip(GuiGraphics graphics) {
+        Rect chip = authorizeChip();
+        int red = 0xFFFF4D5E;
+        graphics.fill(chip.x(), chip.y(), chip.right(), chip.bottom(), HoloDraw.fade(red, 0.18));
+        graphics.renderOutline(chip.x(), chip.y(), chip.width(), chip.height(), red);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                Component.translatable("screen.voidcraft.captain.authorize_involuntary"), chip.x() + 5, chip.y() + 2,
+                red);
+    }
+
     private void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb,
             AccessibilityConfig accessibility, boolean fed) {
         List<Rect> rects = layout.chips();
@@ -563,11 +586,44 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 y = rosette(graphics, projection, shown, x, width, y, fit.rosetteRadius(), bubbleRgb, accessibility);
             }
         }
+        if (view.mode() == SystemsDisplayMode.SHIELDS) {
+            y = windowBadges(graphics, x, y, card.bottom() - 4, width, accessibility);
+        }
         List<Section> sections = sectionsOf(projection, shown, contacts);
         y = drawSections(graphics, sections, x, y, card.bottom() - 4, width, bubbleRgb, accessibility);
         if (view.mode() == SystemsDisplayMode.SENSORS) {
             drawContactRows(graphics, x, y, card.bottom() - 4, width, accessibility);
         }
+    }
+
+    /**
+     * A WINDOW badge for each shield region stood down for a transport (plan section 12.3), from the transporter status
+     * the server sends this seat; nothing when none is open.
+     */
+    private int windowBadges(GuiGraphics graphics, int x, int top, int bottom, int width,
+            AccessibilityConfig accessibility) {
+        int y = top;
+        List<dev.voidcraft.model.transporter.TransporterShipStatus.Window> windows =
+                dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient.status()
+                        .map(dev.voidcraft.model.transporter.TransporterShipStatus::windows).orElse(List.of());
+        int colour = ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility);
+        for (var window : windows) {
+            if (y + LINE > bottom) {
+                return y;
+            }
+            Component region = Component.translatable(regionKey(window.region()));
+            Component badge = Component.translatable("voidcraft.systems.shields.window", region,
+                    (window.ticksLeft() + 19) / 20);
+            graphics.fill(x, y + 1, x + 3, y + 8, colour);
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ShipSchematicView.fit(font, badge, width - 6),
+                    x + 6, y, colour);
+            y += LINE;
+        }
+        return windows.isEmpty() ? y : y + 3;
+    }
+
+    private static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
+        return "voidcraft.shields.region" + "." + region.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
@@ -886,33 +942,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     /** The seat's contacts, turned from world bearings into the ship's own frame for the ring. */
     private List<ShipSchematicView.ContactMark> contactMarks(long shipId, AccessibilityConfig accessibility) {
-        if (plot.contacts().isEmpty() || minecraft == null || minecraft.level == null) {
-            return List.of();
-        }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
-        if (toWorld.isEmpty()) {
-            return List.of();
-        }
-        Matrix4d toLocal = new Matrix4d(toWorld.get()).invert();
-        List<ShipSchematicView.ContactMark> marks = new ArrayList<>();
-        for (ContactPlot.Contact contact : plot.contacts()) {
-            if (!drawn(contact)) {
-                continue;
-            }
-            double bearing = Math.toRadians((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
-            // Clockwise from north: north is -Z in the world, east is +X.
-            Vector3d local = toLocal.transformDirection(new Vector3d(Math.sin(bearing), 0.0, -Math.cos(bearing)));
-            double span = Math.toRadians(contact.bearingToDegrees() - contact.bearingFromDegrees());
-            double range = contact.placement() == ContactPlot.Placement.PLOTTED
-                    ? (contact.rangeFrom() + contact.rangeTo()) / 2.0 : 1.0;
-            int colour = ContactPlotLayout.colourOf(contact, accessibility);
-            int alpha = (int) Math.round(((colour >>> 24) & 0xFF) * Math.max(0.3, contact.fade()));
-            long degrees = Math.round((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0);
-            marks.add(new ShipSchematicView.ContactMark(local.x(), local.z(), span, range,
-                    (alpha << 24) | (colour & 0xFFFFFF),
-                    Component.translatable("voidcraft.systems.tooltip.contact", degrees), degrees));
-        }
-        return marks;
+        return ShipContactMarks.of(minecraft, shipId, plot, accessibility);
     }
 
     /** Whether a contact has a bearing to draw it at: plotted, or bearing-only. */

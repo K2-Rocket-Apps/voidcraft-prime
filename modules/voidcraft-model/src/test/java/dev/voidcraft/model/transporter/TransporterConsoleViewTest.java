@@ -88,7 +88,7 @@ class TransporterConsoleViewTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("version 3 round-trips, and a full view fits its byte cap")
+    @org.junit.jupiter.api.DisplayName("version 4 round-trips, and a full view (inhibitors too) fits its byte cap")
     void versionThree() {
         java.util.List<TransporterConsoleView.Pad> pads = new java.util.ArrayList<>();
         for (int i = 0; i < TransporterConsoleView.MAX_PADS; i++) {
@@ -118,7 +118,10 @@ class TransporterConsoleViewTest {
                 dev.voidcraft.model.power.ThermalAlarmLevel.NOMINAL, 0, -1, 900, 0, 1, pads,
                 java.util.Optional.of(TransportFaultCode.NO_TRACK), 12, 44, 0, 2, 380, 77, rooms, markers, 5,
                 new TransporterConsoleView.Scan(44, 120, true, false, true), tracks, crew,
-                new TransporterConsoleView.Involuntary(true, 600, 2, 1, 300, 0));
+                new TransporterConsoleView.Involuntary(true, 600, 2, 1, 300, 0),
+                java.util.Collections.nCopies(TransporterConsoleView.MAX_INHIBITORS,
+                        new TransporterConsoleView.InhibitorRow(Long.MAX_VALUE, dev.voidcraft.model.component
+                                .ComponentGrade.CAPITAL, InhibitorMode.LOCKDOWN, true, 3)));
         byte[] bytes = view.encode();
         org.junit.jupiter.api.Assertions.assertTrue(bytes.length <= TransporterConsoleView.MAX_BYTES,
                 "a full view is " + bytes.length + " bytes");
@@ -127,5 +130,8 @@ class TransporterConsoleViewTest {
                 () -> new TransporterConsoleView.Track(0, "", 0f, 0f, 0f, 0, false, false, -1, false));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new TransporterConsoleView.Involuntary(true, 0, 1, 2, 0, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.InhibitorRow(0, dev.voidcraft.model.component.ComponentGrade
+                        .STANDARD, InhibitorMode.OFF, false, 0));
     }
 }

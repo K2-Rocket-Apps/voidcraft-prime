@@ -37,4 +37,18 @@ public interface TransportBoarding {
      * @return whether the landing's room is known to the boarders
      */
     boolean disclosed(ShipKey from, ShipKey to, BlockCell floor);
+
+    /**
+     * Where a boarder may never land even in a disclosed room (plan section 11.2): a room the rules mark
+     * {@code no_transport}, a protected spawn, or within 2 cells of a match side's respawn point.
+     *
+     * @param from the installation's ship
+     * @param to the ship to be boarded
+     * @param floor a landing's floor cell, in her model space
+     * @return why not, empty when it may land there
+     */
+    default java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> forbidden(ShipKey from, ShipKey to,
+            BlockCell floor) {
+        return java.util.Optional.empty();
+    }
 }

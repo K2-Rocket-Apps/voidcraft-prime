@@ -68,7 +68,12 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
     private static final int BULKHEADS_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_BULKHEADS * ROW + CARD_BOTTOM_PAD;
     private static final int UNPOWERED_CARD_OFFSET = BULKHEADS_CARD_OFFSET + BULKHEADS_CARD_HEIGHT + CARD_GAP;
     private static final int UNPOWERED_CARD_HEIGHT = CARD_TOP_PAD + MAX_DISPLAY_UNPOWERED * ROW + CARD_BOTTOM_PAD;
-    private static final int PANEL_HEIGHT = UNPOWERED_CARD_OFFSET + UNPOWERED_CARD_HEIGHT + PAD;
+    /** Under the cards: the transport inhibitors' keys (plan section 5.8). */
+    private static final int INHIBITOR_OFFSET = UNPOWERED_CARD_OFFSET + UNPOWERED_CARD_HEIGHT + CARD_GAP;
+    private static final int INHIBITOR_HEIGHT = 30;
+    private static final int PANEL_HEIGHT = INHIBITOR_OFFSET + INHIBITOR_HEIGHT + PAD;
+
+    private long drawnInhibitors = -1;
 
     /**
      * @param menu the synced menu
@@ -81,6 +86,49 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         this.imageHeight = PANEL_HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
+        dev.voidcraft.adapter.fabric.client.defense.DefenseClient.reset();
+    }
+
+    /**
+     * Plan section 5.8: Damage Control steps the ship's transport inhibitors too. Their rows arrive in the hull-field
+     * report the server also sends this console, one key each, each press stepping OFF, HOSTILE ONLY, LOCKDOWN.
+     */
+    @Override
+    protected void init() {
+        super.init();
+        List<dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor> inhibitors =
+                dev.voidcraft.adapter.fabric.client.defense.DefenseClient.report()
+                        .map(dev.voidcraft.model.hullfield.HullFieldReport::inhibitors).orElse(List.of());
+        int inner = imageWidth - 2 * PAD;
+        int per = dev.voidcraft.model.hullfield.HullFieldReport.MAX_INHIBITORS;
+        int keyWidth = (inner - 3 * (per - 1)) / per;
+        for (int index = 0; index < inhibitors.size(); index++) {
+            dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor inhibitor = inhibitors.get(index);
+            int button = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE + index;
+            String mode = net.minecraft.client.resources.language.I18n.get(
+                    inhibitorModeKey(inhibitor.mode().name()));
+            addRenderableWidget(dev.voidcraft.adapter.fabric.client.bridge.HoloButton.holo(
+                            Component.literal((index + 1) + " " + mode), ignored -> {
+                                if (minecraft != null && minecraft.gameMode != null) {
+                                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId, button);
+                                }
+                            })
+                    .bounds(leftPos + PAD + index * (keyWidth + 3), topPos + INHIBITOR_OFFSET + 12, keyWidth, 14)
+                    .build().accent(inhibitor.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF ? 0x8A96A0
+                            : !inhibitor.working() ? 0xFF4D5E
+                            : inhibitor.mode() == dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN ? 0xFFB347
+                            : 0x60EB82)
+                    .selected(inhibitor.mode() != dev.voidcraft.model.transporter.InhibitorMode.OFF));
+        }
+        drawnInhibitors = dev.voidcraft.adapter.fabric.client.defense.DefenseClient.received();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (dev.voidcraft.adapter.fabric.client.defense.DefenseClient.received() != drawnInhibitors) {
+            rebuildWidgets();
+        }
     }
 
     @Override
@@ -126,6 +174,14 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
                 projection.unpoweredTotal(), ConsoleState.WARNING, false);
 
         int cardWidth = imageWidth - 2 * PAD;
+        HoloChrome.card(graphics, font, left, topPos + INHIBITOR_OFFSET, cardWidth, INHIBITOR_HEIGHT,
+                Component.translatable("screen.voidcraft.defense.inhibitors"), ACCENT);
+        if (dev.voidcraft.adapter.fabric.client.defense.DefenseClient.report()
+                .map(report -> report.inhibitors().isEmpty()).orElse(true)) {
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                    Component.translatable("screen.voidcraft.transporter.inhibitors_none"), left + 4,
+                    topPos + INHIBITOR_OFFSET + 14, ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
+        }
         HoloChrome.card(graphics, font, left, topPos + TASKS_CARD_OFFSET, cardWidth, TASKS_CARD_HEIGHT,
                 Component.translatable("voidcraft.damagecontrol.tasks"), ACCENT);
         int rowLeft = left + 6;
@@ -224,5 +280,9 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+    }
+
+    private static String inhibitorModeKey(String mode) {
+        return "screen.voidcraft.transporter.inhibitor_mode" + "." + mode.toLowerCase(java.util.Locale.ROOT);
     }
 }
