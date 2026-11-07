@@ -1732,7 +1732,8 @@ public final class TransportOperations {
             cycleLegs.add(new TransportCycleListener.Leg(leg.actor(), leg.from(ship.ship()),
                     leg.to(control.destinationShip)));
         }
-        cycle.started(control.operation, cycleLegs, tick);
+        cycle.started(control.operation, cycleLegs, tick, kind,
+                (control.profile != null ? control.profile : profile).commitTick());
         faultHook.accept(TransportFaultPoint.BEFORE_INTENT_ACK);
         return Optional.empty();
     }

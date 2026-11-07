@@ -83,6 +83,26 @@ class TransportCycleBroadcasterTest {
     }
 
     @Test
+    void everyEventOfAnInvoluntaryTransportCarriesItsLookAndItsLateCommit() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10,
+                dev.voidcraft.model.transporter.TransportOperationKind.INVOLUNTARY, 64);
+        broadcaster.tick(12);
+        broadcaster.ended(operation, false, 20);
+        assertEquals(3, sent.size());
+        for (Sent each : sent) {
+            assertEquals(TransportCycleEvent.Look.INVOLUNTARY, each.event().look());
+            assertEquals(64, each.event().commitTick());
+        }
+        sent.clear();
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 30);
+        assertEquals(TransportCycleEvent.Look.STANDARD, sent.get(0).event().look());
+        assertEquals(TransportCycleEvent.STANDARD_COMMIT, sent.get(0).event().commitTick());
+    }
+
+    @Test
     void anOperationEndedWithoutAMoveIsAnAbort() {
         positions.put(HOME, new WorldPoint(0, 64, 0));
         broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),

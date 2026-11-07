@@ -37,7 +37,8 @@ public abstract class ItemInHandRendererDissolveMixin {
     private void voidcraft$dissolveHands(AbstractClientPlayer player, float partialTick, float pitch,
             InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack poses,
             MultiBufferSource buffers, int light, CallbackInfo callback) {
-        if (player == null || VOIDCRAFT$WRAPPING.get()) {
+        if (player == null || VOIDCRAFT$WRAPPING.get()
+                || !dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.get().firstPerson()) {
             return;
         }
         Optional<TransportEffects.Dissolve> dissolve = TransportEffects.dissolveOf(player.getUUID(), partialTick);

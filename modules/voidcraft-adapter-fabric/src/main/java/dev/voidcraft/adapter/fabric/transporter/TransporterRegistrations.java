@@ -88,6 +88,14 @@ public final class TransporterRegistrations {
     /** The capital pattern buffer. */
     public static final Block BUFFER_CAPITAL_BLOCK = buffer(ComponentGrade.CAPITAL, 4.5f);
 
+    /** The beam's motes (plan section 14.3): drawn by the client's own particle, never sent by the server. */
+    public static final net.minecraft.core.particles.SimpleParticleType MOTE =
+            net.fabricmc.fabric.api.particle.v1.FabricParticleTypes.simple(true);
+
+    /** The beam's sparks. */
+    public static final net.minecraft.core.particles.SimpleParticleType SPARK =
+            net.fabricmc.fabric.api.particle.v1.FabricParticleTypes.simple(true);
+
     private TransporterRegistrations() {
     }
 
@@ -108,6 +116,8 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
         // The field is never placed by hand: a block with no item.
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.MOTE, MOTE);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.SPARK, SPARK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.SCRAMBLER, SCRAMBLER);

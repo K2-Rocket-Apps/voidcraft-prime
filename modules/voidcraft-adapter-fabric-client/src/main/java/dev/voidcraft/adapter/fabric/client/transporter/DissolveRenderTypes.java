@@ -3,9 +3,6 @@ package dev.voidcraft.adapter.fabric.client.transporter;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import dev.voidcraft.adapter.fabric.client.mixin.CompositeRenderTypeInvoker;
-import dev.voidcraft.adapter.fabric.client.mixin.CompositeStateAccessor;
-import dev.voidcraft.adapter.fabric.client.mixin.TextureStateShardInvoker;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +29,7 @@ public final class DissolveRenderTypes extends RenderType {
     /** What the next draw's uniforms are: one passenger at a time, flushed by {@link DissolveBufferSource}. */
     static final float[] DISSOLVE = new float[4];
     static final float[] BODY = new float[4];
+    static final float[] EDGE = {0.6f, 0.86f, 1.0f, 1.0f};
 
     private DissolveRenderTypes() {
         super("voidcraft_unused", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 0, false, false, () -> {
@@ -44,12 +42,10 @@ public final class DissolveRenderTypes extends RenderType {
      * @return the texture it binds, if it is an entity-format type that binds one
      */
     static Optional<ResourceLocation> textureOf(RenderType original) {
-        if (!(original instanceof CompositeRenderTypeInvoker composite)
-                || original.format() != DefaultVertexFormat.NEW_ENTITY) {
+        if (original.format() != DefaultVertexFormat.NEW_ENTITY) {
             return Optional.empty();
         }
-        Object shard = ((CompositeStateAccessor) (Object) composite.voidcraft$state()).voidcraft$textureState();
-        return ((TextureStateShardInvoker) shard).voidcraft$texture();
+        return RenderTypeTextures.of(original);
     }
 
     /**
@@ -89,6 +85,7 @@ public final class DissolveRenderTypes extends RenderType {
         ShaderInstance shader = loaded.get();
         shader.safeGetUniform("Dissolve").set(DISSOLVE[0], DISSOLVE[1], DISSOLVE[2], DISSOLVE[3]);
         shader.safeGetUniform("Body").set(BODY[0], BODY[1], BODY[2], BODY[3]);
+        shader.safeGetUniform("EdgeColor").set(EDGE[0], EDGE[1], EDGE[2], EDGE[3]);
         return shader;
     }
 

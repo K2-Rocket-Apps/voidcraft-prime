@@ -15,8 +15,8 @@ import net.minecraft.resources.ResourceLocation;
  * {@link DissolveRenderTypes#dissolving dissolving} variant, so the armour and items dissolve with the body in its
  * pose; anything else onto the same type with its alpha scaled. Under a shader pack, or when the shader did not load,
  * every texture is drawn with vanilla's translucent entity type and faded instead (the fallback the plan verifies
- * under Iris). The passenger's draws go to a buffer of their own, flushed when it is done, so its uniforms are its
- * own. Render thread only.
+ * under Iris), as it is at the Minimal effect intensity. The passenger's draws go to a buffer of their own, flushed
+ * when it is done, so its uniforms are its own. Render thread only.
  */
 public final class DissolveBufferSource implements MultiBufferSource {
 
@@ -51,7 +51,15 @@ public final class DissolveBufferSource implements MultiBufferSource {
         DissolveRenderTypes.BODY[1] = (float) feetY;
         DissolveRenderTypes.BODY[2] = (float) feetZ;
         DissolveRenderTypes.BODY[3] = Math.max(0.1f, height);
-        boolean shaded = DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive();
+        float[] edge = dissolve.edge();
+        if (edge != null && edge.length >= 3) {
+            DissolveRenderTypes.EDGE[0] = edge[0];
+            DissolveRenderTypes.EDGE[1] = edge[1];
+            DissolveRenderTypes.EDGE[2] = edge[2];
+        }
+        // Plan section 14.6: Minimal effects take the fade, as a shader pack or a refused shader does.
+        boolean shaded = DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive()
+                && TransporterSettingsHolder.get().shaderDissolve();
         return new DissolveBufferSource(shaded, (float) Math.max(0.0, 1.0 - dissolve.progress()));
     }
 
