@@ -264,6 +264,10 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         }
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        // A line cut to fit (the hologram's keys, the PLANETS label at 1280x720) is shown whole under the pointer, as
+        // the Voidcraft menu's are.
+        text.cutUnder(mouseX, mouseY).ifPresent(full -> setTooltipForNextRenderPass(
+                font.split(Component.literal(full), 260)));
     }
 
     /** The focused view: the hologram, its mode and deck, and the tabs this version has (plan section 7.1). */
