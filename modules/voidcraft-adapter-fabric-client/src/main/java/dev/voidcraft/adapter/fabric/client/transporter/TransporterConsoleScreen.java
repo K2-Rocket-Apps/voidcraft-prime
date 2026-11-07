@@ -973,6 +973,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             text.draw(graphics, line, padsCard.x() + 38, y, w - 30, colour);
             y += 12;
         }
+        y = renderDeployment(graphics, view, y, w);
         // The no-hologram list (plan section 6.8): every marker as a row, its shape, room and first reason.
         int bottom = padsCard.y() + padsCard.height() - 12;
         if (!view.markers().isEmpty() && y + 14 < bottom) {
@@ -996,6 +997,45 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         }
     }
 
+    /**
+     * The SPACE row (plan section 8, mode 6; ADR-0152 Amendment 21): shown only in space; lit when every passenger on
+     * the pads is suited, amber SUIT REQUIRED when one is not. The server decides; this only draws what it said.
+     *
+     * @return the next row's y
+     */
+    private int renderDeployment(GuiGraphics graphics, TransporterConsoleView view, int y, int w) {
+        TransporterConsoleView.Deployment deployment = view.deployment();
+        if (deployment.offer() == TransporterConsoleView.DeploymentOffer.NOT_IN_SPACE && !deployment.chosen()
+                || y + 12 > padsCard.y() + padsCard.height() - 12) {
+            return y;
+        }
+        String label;
+        int colour;
+        if (deployment.chosen()) {
+            label = tr("screen.voidcraft.transporter.deploy_chosen");
+            colour = HoloChrome.argb(0xFF, TEAL);
+        } else {
+            label = switch (deployment.offer()) {
+                case OFFERED -> tr("screen.voidcraft.transporter.deploy");
+                case SUIT_REQUIRED -> tr("screen.voidcraft.transporter.deploy_suit_required");
+                case NO_SLOT -> tr("screen.voidcraft.transporter.deploy_no_slot");
+                default -> tr("screen.voidcraft.transporter.deploy_no_passenger");
+            };
+            colour = switch (deployment.offer()) {
+                case OFFERED -> HoloChrome.argb(0xFF, GREEN);
+                case SUIT_REQUIRED -> HoloChrome.argb(0xFF, AMBER);
+                default -> DIM;
+            };
+        }
+        int row = y + 2;
+        text.draw(graphics, label, padsCard.x() + 8, row, w, colour);
+        if (!deployment.chosen() && deployment.offer() == TransporterConsoleView.DeploymentOffer.OFFERED) {
+            clickables.add(new Clickable(padsCard.x() + 8, row - 1, w, 10,
+                    () -> press(TransporterConsoles.BUTTON_DEPLOY).onPress(null)));
+        }
+        return row + 12;
+    }
+
     private void renderSequence(GuiGraphics graphics, TransporterConsoleView view) {
         int x = sequenceCard.x() + 8;
         int w = sequenceCard.width() - 16;
@@ -1006,7 +1046,8 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         y += 12;
         Optional<TransporterConsoleView.Marker> site = view.destination() < 0 ? view.markers().stream()
                 .filter(marker -> marker.id() == view.selectedMarker()).findFirst() : Optional.empty();
-        String target = site.isPresent()
+        String target = view.deployment().chosen() ? tr("screen.voidcraft.transporter.target_space")
+                : site.isPresent()
                 ? tr("screen.voidcraft.transporter.target_site", site.get().room() >= 0
                         ? view.rooms().get(site.get().room()) : tr("screen.voidcraft.transporter.site_unnamed"))
                 : view.target() == 0

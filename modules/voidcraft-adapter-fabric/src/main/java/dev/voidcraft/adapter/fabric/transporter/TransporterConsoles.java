@@ -58,6 +58,11 @@ public final class TransporterConsoles {
     /** ACK VACUUM: acknowledge, or withdraw, the hazard of a landing in vacuum (plan section 7.2). */
     public static final int BUTTON_ACKNOWLEDGE_VACUUM = 154;
     /**
+     * SPACE: choose open space beside the ship as the destination for the chosen source pad's passengers (plan section
+     * 8, mode 6; ADR-0152 Amendment 21). The server offers it only while every passenger wears a sealed suit.
+     */
+    public static final int BUTTON_DEPLOY = 155;
+    /**
      * INHIBITORS: inhibitor row {@code n} of the view is {@code BUTTON_INHIBITOR_BASE + n}; each press steps its mode
      * OFF, HOSTILE ONLY, LOCKDOWN and round again (plan section 5.8). The same ids at the Defense console and Damage
      * Control. A console's ids are its page's own, except the main viewer's 110 to 121, which every console reads
@@ -242,7 +247,7 @@ public final class TransporterConsoles {
      * @return whether it is one of the transporter console's keys
      */
     public static boolean isKey(int button) {
-        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_ACKNOWLEDGE_VACUUM
+        return button >= BUTTON_SOURCE_NEXT && button <= BUTTON_DEPLOY
                 || button >= BUTTON_MARKER_BASE && button <= BUTTON_TRACK_LAST
                 || button >= BUTTON_INHIBITOR_BASE && button <= BUTTON_INHIBITOR_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE

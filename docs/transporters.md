@@ -22,7 +22,7 @@ merged; each section says which phase that is. The design is the
 | T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
 | T13 | #583 | Lumen's transporter tools (Amendment 10) | built; targets tool and live eval outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
-| T15 | #585 | Stations and space deployment (Amendment 11) | not built |
+| T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and the transport beacon follow | deployment built; stations, beacon and captures outstanding |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
 | T17 | #587 | Planets | blocked on #39, #40, #41 |
 | T18 | #588 | Cargo and relays | future |
@@ -133,6 +133,24 @@ name where the ship's builder named it (the Strake's MAIN HALL, the Bastion's D1
 triangle, cross, hollow circle) and listed with its room and reason. Click one, or press **Tab**, to choose it; then
 LOCK and **Shift+E** to energize. One passenger goes to a marker, from the chosen pad. A marker is checked again the
 moment you energize and the moment you go, so something put there after it turned green stops the transport.
+
+## Beaming into open space (T15)
+
+In space, a Transporter console can put the people standing on its pads into open space beside the ship: for a walk
+along the hull, a repair outside, or a crossing to a nearby wreck in a suit. The **SPACE** row under the pads shows
+whether it may:
+
+- **[DEPLOY INTO OPEN SPACE]**: everyone on the pads wears a sealed suit and helmet. Click it, then LOCK and ENERGIZE
+  as for any transport.
+- **SPACE: SUIT REQUIRED** (amber): someone on the pads is not sealed in. Nobody goes until they are.
+- **SPACE: nobody on the pads**, or **no open space beside her**: there is nobody to send, or no clear place 4 to 12 m
+  outside her hull on any side.
+
+The passengers arrive side by side, 2 m apart, 4 to 12 m outside her hull. The side closest to the pads is tried
+first, then the others, then above and below her. They arrive moving with her, so a ship under way does not leave
+them behind. The suits, the open space, and her own shields are checked again at the moment of transport, so someone
+who takes off their helmet while the beam charges stays aboard. The row is not shown outside space, where open space
+beside her would be a fall. Come back with your communicator's recall, or ask the console for a remote beam-up.
 
 ## Getting back to your ship (T9)
 

@@ -980,3 +980,55 @@ names.
   - `PhysicalQuadGeometryTest`: corners, upright and unmirrored textures, coarse cells, the encodings;
   - `HologramLightTest`;
   - `PhysicalShaderResourceTest`: the shader's attributes against `NEW_ENTITY`, its uniforms, and no fixed blend.
+
+## Amendment 21 (2026-11-07, phase T15's space deployment, [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Plan section 8's mode 6, ship-to-space deployment for suited players, is built. Stations (mode 5) and the transport
+beacon follow in their own amendments.
+
+- **The destination.** A new station command, `transporter.select_deployment`
+  (`CommandPayload.TransporterDeployPayload`), chooses open space beside the ship for the passengers on the
+  installation's pads. The passenger on the chosen source pad goes first, then one from each other pad in service, as
+  a pad transport takes them. The console's SPACE row presses it (`BUTTON_DEPLOY`, 155).
+- **Where they go.** `SpaceDeployment` gives the candidate places, 4, 8 or 12 m outside the hull's box in her own
+  model space:
+  - first the four sides, nearest the source pad first, at the pad's height;
+  - then above her;
+  - then below her, where a passenger's head clears the keel.
+
+  Several passengers stand 2 m apart across the side. The first set whose every place is open space is taken. Open
+  space is the involuntary exterior slot's test: two loaded air cells, and no ship reaching them.
+- **Offered only when safe.** The SPACE key is lit only when all of these hold:
+  - the ship is in `voidcraft:space` (elsewhere, open space beside her would be a fall: the new fault
+    `NOT_IN_SPACE`);
+  - someone stands on the pads;
+  - every one of them wears a sealed suit and helmet (`SpaceSuitRegistrations.isSealed`), or the key shows amber
+    SUIT REQUIRED and the command is refused `VACUUM_UNSUITED`;
+  - a place is open, or the key shows NO SLOT and the command is refused `DESTINATION_UNSAFE`.
+
+  The suits, the open space, the passengers on their pads, range, the buffer rule, the source room's inhibitor and the
+  ship's own shields (`blockedIntoOpenSpace`) are checked again at ENERGIZE and at the commit. A passenger who took the
+  suit off in between stays aboard, and the operation is cancelled.
+- **The lock.** The source pad's slot to the first open place, the ship's spin, and the hardware. No emitter stands
+  over open space, so the beam lands without one, as on a landing site.
+- **The arrival.** Each passenger arrives moving as her deck moves at that point (`v + ω × r`), so they stay beside
+  her rather than being left behind a moving ship. The journal names the place as a world anchor. Survival there is the
+  space suit's rules, as everywhere else in vacuum. A deployed crew member comes home by recall or remote beam-up with
+  a paired communicator (Amendment 8).
+- **The view.** `transporter_view` VERSION 8 carries `Deployment(chosen, offer)`. The sequence card reads "TO: open
+  space beside her".
+- **Interpretations recorded.**
+  - A deployment needs no vacuum acknowledgement. Its destination is vacuum by definition, and the sealed-suit rule is
+    the safety the plan names for it.
+  - Inheriting the deck's velocity is a choice the plan does not state.
+  - Deployment is offered only in the space dimension.
+- **Not yet, and not claimed:** the real-client deployment and recall that T15 lists. That needs a real client (PR-G
+  and the hardware issue).
+- **Proof in process:**
+  - `SpaceDeploymentTest`: the sides and their order, the distances, the spacing, below her keel;
+  - `TransporterSpaceDeploymentIntegrationTest`, through the real discovery, power and allocation:
+    - one suited passenger out exactly once;
+    - suits enforced at selection and at the commit;
+    - not offered out of space or with nobody on the pads;
+    - a crowded side passed over, and nothing open;
+    - a pad choice replacing it.

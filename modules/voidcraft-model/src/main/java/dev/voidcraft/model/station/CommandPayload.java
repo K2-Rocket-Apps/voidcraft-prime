@@ -312,6 +312,20 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A space deployment from a source pad (ADR-0152 Amendment 21).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad the first passenger leaves from
+     */
+    record TransporterDeployPayload(long core, long sourcePad) implements CommandPayload {
+        public TransporterDeployPayload {
+            if (core <= 0 || sourcePad <= 0) {
+                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad);
+            }
+        }
+    }
+
+    /**
      * A transporter scan of another ship (ADR-0155 D2).
      *
      * @param core the installation's core
