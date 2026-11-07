@@ -34,11 +34,12 @@ class CombatCueTest {
     }
 
     @Test
-    @DisplayName("the engine burn and the tractor beam's hum are the only cues that loop")
+    @DisplayName("the engine burn, the tractor's hum and a transporter core's charge, hum and scan are the loops")
     void onlyTheSustainedCuesLoop() {
+        java.util.Set<CombatCue> loops = java.util.EnumSet.of(CombatCue.THRUSTER_LOOP, CombatCue.TRACTOR_LOOP,
+                CombatCue.TRANSPORTER_CHARGE, CombatCue.TRANSPORTER_CORE_HUM, CombatCue.TRANSPORTER_SENSOR_SCAN);
         for (CombatCue cue : CombatCue.values()) {
-            assertEquals(cue == CombatCue.THRUSTER_LOOP || cue == CombatCue.TRACTOR_LOOP, cue.looping(),
-                    cue.toString());
+            assertEquals(loops.contains(cue), cue.looping(), cue.toString());
         }
     }
 }
