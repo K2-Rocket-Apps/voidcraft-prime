@@ -220,6 +220,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Button shieldPowerButton;
     /** The Windows page's keys (plan section 12.3): OPEN a region, AUTO, APPROVE and DENY. */
     private final List<Button> windowKeys = new ArrayList<>();
+    /** WINDOWS on the Banks page, and BANKS in its place on the Windows page. */
+    private Button windowsKey;
+    private Button banksKey;
     private ShieldPowerControl shieldPower;
 
     /**
@@ -335,8 +338,22 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.deny"),
                         button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY))
                 .bounds(leftPos + windowArea.x() + 182, windowKeyY, 70, 12).build()));
+        // ADR-0152 Amendment 16: the Windows page has no tab; WINDOWS on the Banks page opens it, BANKS comes back.
+        TacticalConsolePanel.Slot windowsSlot = TacticalBanksPanel.windowsSlot();
+        windowsKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.page_key"),
+                        button -> showPage(TacticalPage.WINDOWS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable(TacticalPage.TAB_TOOLTIP_KEY,
+                        Component.translatable(TacticalPage.WINDOWS.nameKey()), TacticalPage.WINDOWS.ordinal() + 1)))
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
+        banksKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.back"),
+                        button -> showPage(TacticalPage.BANKS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         tabs.clear();
-        for (TacticalPage each : TacticalPage.values()) {
+        for (TacticalPage each : TacticalPage.TABBED) {
             TacticalConsolePanel.Slot slot = TacticalConsolePanel.tabSlot(each.ordinal());
             HoloButton tab = HoloButton.holo(Component.translatable(each.nameKey()), button -> showPage(each))
                     .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
@@ -521,7 +538,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         pageButton.visible = false;
         for (HoloButton tab : tabs) {
             tab.visible = !overlayView;
-            tab.selected(TacticalPage.values()[tabs.indexOf(tab)] == page);
+            tab.selected(TacticalPage.TABBED.get(tabs.indexOf(tab)) == page.tab());
         }
         if (radarButton != null) {
             radarButton.visible = page == TacticalPage.PLOT && !overlayView;
@@ -538,6 +555,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         for (Button key : windowKeys) {
             key.visible = page == TacticalPage.WINDOWS && !overlayView;
+        }
+        if (windowsKey != null) {
+            windowsKey.visible = page == TacticalPage.BANKS && !overlayView;
+            banksKey.visible = page == TacticalPage.WINDOWS && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -789,7 +810,6 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         return lastBanks;
     }
 
-    /** The Banks page over the section boxes, opaque, as the plot view is. */
     /**
      * The Windows page (plan section 12.3, D-07): each region of her shield and whether a transport window holds it
      * down, with an OPEN key; her policy (AUTO approves a friendly request at once, by default outside a match); and
@@ -834,6 +854,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 false);
     }
 
+    /** The Banks page over the section boxes, opaque, as the plot view is. */
     private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {
         TacticalPlotView.cover(graphics, leftPos, topPos);
         TacticalBanksPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastBanks,

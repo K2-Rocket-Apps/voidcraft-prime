@@ -586,10 +586,15 @@ class TacticalConsolePanelTest {
                 misfits);
         fit(font, TacticalConsolePanel.releaseSlot(), Component.translatable("voidcraft.tactical.release_target"),
                 misfits);
-        // ADR-0119's page tabs: every page's name, whole, in its own tab.
-        for (TacticalPage page : TacticalPage.values()) {
+        // ADR-0119's page tabs: every tabbed page's name, whole, in its own tab.
+        for (TacticalPage page : TacticalPage.TABBED) {
             fit(font, TacticalConsolePanel.tabSlot(page.ordinal()), Component.translatable(page.nameKey()), misfits);
         }
+        // ADR-0152 Amendment 16: the Windows page's way in from the Banks page, and its way back.
+        fit(font, TacticalBanksPanel.windowsSlot(), Component.translatable("voidcraft.tactical.window.page_key"),
+                misfits);
+        fit(font, TacticalBanksPanel.windowsSlot(), Component.translatable("voidcraft.tactical.window.back"),
+                misfits);
         for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom = ViewZoom.in(zoom)) {
             fit(font, TacticalConsolePanel.plotSlot(), Component.translatable(OverlayKeys.ZOOM, zoom), misfits);
             if (zoom == ViewZoom.maximum()) {
