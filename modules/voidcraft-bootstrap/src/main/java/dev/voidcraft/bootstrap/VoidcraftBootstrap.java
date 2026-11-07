@@ -541,6 +541,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooks;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
     private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
+    /** ADR-0152 Amendment 18: who stands in a room an inhibitor holds, for its wall ripple. */
+    private volatile dev.voidcraft.bootstrap.transporter.InhibitorFieldNotices inhibitorFieldNotices;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
@@ -1455,6 +1457,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 intruderAlerts));
         // Plan section 5.8: an inhibitor protects rooms of the published topology, and its crew hear when it fails.
         transporterSystem.inhibitors().useTopology(atmosphere::published);
+        inhibitorFieldNotices = new dev.voidcraft.bootstrap.transporter.InhibitorFieldNotices(server, player -> {
+            dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+            return occupancy == null ? dev.voidcraft.application.hullfield.ShipOccupancy.Answer.NOWHERE
+                    : occupancy.answer(player);
+        }, transporterSystem.inhibitors());
         transporterSystem.inhibitors().onOffline((ship, inhibitor) -> shipAlerts.raise(ship,
                 dev.voidcraft.model.alert.ShipAlertKind.TRANSPORT_INHIBITOR_OFFLINE,
                 Optional.of(dev.voidcraft.model.alert.ShipAlertSubject.component(inhibitor)),
@@ -3281,6 +3288,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0129: every seated player, every server tick, ahead of the slow-motion gate: standing up and the
         // seat's failsafe never wait for a slowed simulation.
         dev.voidcraft.adapter.fabric.seat.SeatService.tick(server);
+        dev.voidcraft.bootstrap.transporter.InhibitorFieldNotices inhibitorNotices = inhibitorFieldNotices;
+        if (inhibitorNotices != null) {
+            // Plan section 5.8: the room a player stands in, told when its field changes; presentation only.
+            inhibitorNotices.tick(server.getTickCount());
+        }
         // Every server tick, ahead of the slow-motion gate: players move at full speed under
         // ADR-0059, and the field that holds them has to follow them at the same speed.
         dev.voidcraft.bootstrap.gravity.CrewGravityHook gravityHook = crewGravity;
@@ -3653,6 +3665,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationPersister = null;
             hullFields = null;
             hullFieldReplication = null;
+            inhibitorFieldNotices = null;
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;
@@ -3891,6 +3904,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationPersister = null;
             hullFields = null;
             hullFieldReplication = null;
+            inhibitorFieldNotices = null;
             personalWeapons = null;
             armoryCharging = null;
             transporters = null;

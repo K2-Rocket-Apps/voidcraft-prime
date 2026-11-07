@@ -44,6 +44,8 @@ public final class TransporterClient {
         DissolveShaders.register();
         // Amendment 17: the core's column and coil, the pad's petals, the emitter's vanes and the buffer's motes.
         TransporterEquipmentRenderer.registerAll();
+        // Amendment 18: the inhibitor's ripple on the walls of the room the server says holds this player.
+        InhibitorRippleClient.registerAll();
         // The brig field's honeycomb is translucent: the prisoner shows through the cage (plan section 5.12).
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.BRIG_FIELD_BLOCK,

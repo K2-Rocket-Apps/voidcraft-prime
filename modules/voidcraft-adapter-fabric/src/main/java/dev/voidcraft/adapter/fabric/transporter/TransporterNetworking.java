@@ -72,6 +72,13 @@ public final class TransporterNetworking {
     public static final ResourceLocation COMMUNICATOR_STATUS = new ResourceLocation("voidcraft",
             "communicator_status");
 
+    /**
+     * The transport inhibitor field over the room a player stands in (plan section 5.8, ADR-0152 Amendment 18), server
+     * to that player only, when it changes: an {@code InhibitorMode} ordinal, or -1 for none. It names no room and no
+     * inhibitor, only what the player's own eyes would see on the walls around them.
+     */
+    public static final ResourceLocation INHIBITOR_FIELD = new ResourceLocation("voidcraft", "inhibitor_field");
+
     /** How far from a console its projection is sent, metres. */
     public static final double PROJECTION_METRES = 24.0;
 
@@ -128,6 +135,21 @@ public final class TransporterNetworking {
         net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
         buf.writeVarInt(Math.max(0, Math.min(Short.MAX_VALUE, ticks)));
         ServerPlayNetworking.send(player, WARNING, buf);
+    }
+
+    /**
+     * Tells a player the field over the room they stand in.
+     *
+     * @param player the player
+     * @param mode an {@code InhibitorMode} ordinal, or -1 for none
+     */
+    public static void sendInhibitorField(ServerPlayer player, int mode) {
+        if (!ServerPlayNetworking.canSend(player, INHIBITOR_FIELD)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeVarInt(mode);
+        ServerPlayNetworking.send(player, INHIBITOR_FIELD, buf);
     }
 
     /**
