@@ -309,9 +309,20 @@ public final class TransporterTour {
             logView("ships");
             grab(client, "11-ships-tab");
         });
-        add("12-choose-strake", 40, () -> friendlyRow().ifPresentOrElse(
-                row -> press(client, TransporterConsoles.BUTTON_SHIP_BASE + row),
-                () -> LOGGER.info("{} no choosable friendly row", TAG)));
+        // First as a player pointing at the hologram: click her contact on the ring round the ship (plan section
+        // 7.1, step 1); the SHIPS row is the fallback, so the rest of the tour runs either way.
+        add("12-ring-click", 20, () -> clickRing(client));
+        add("12-ring-click", 2, () -> {
+            logView("ring");
+            grab(client, "12-ring-click");
+        });
+        add("12-choose-strake", 40, () -> {
+            if (TransporterClient.view().map(TransporterConsoleView::target).orElse(0L) != 0L) {
+                return;
+            }
+            friendlyRow().ifPresentOrElse(row -> press(client, TransporterConsoles.BUTTON_SHIP_BASE + row),
+                    () -> LOGGER.info("{} no choosable friendly row", TAG));
+        });
         add("12-choose-strake", 2, () -> {
             logView("chosen");
             grab(client, "12-strake-chosen");
@@ -461,6 +472,32 @@ public final class TransporterTour {
 
     private static Optional<TransportStage> stage() {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    /** Clicks the first contact the console's hologram drew on its ring, where the screen itself put it. */
+    private static void clickRing(Minecraft client) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            java.lang.reflect.Field schematic = hologram.getClass().getDeclaredField("view");
+            schematic.setAccessible(true);
+            Object view = schematic.get(hologram);
+            java.lang.reflect.Field points = view.getClass().getDeclaredField("contactPoints");
+            points.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<double[]> drawn = new ArrayList<>((List<double[]>) points.get(view));
+            LOGGER.info("{} ring contacts drawn {}", TAG, drawn.size());
+            if (drawn.isEmpty()) {
+                return;
+            }
+            double[] at = drawn.get(0);
+            boolean taken = ((net.minecraft.client.gui.screens.Screen) screen).mouseClicked(at[0], at[1], 0);
+            LOGGER.info("{} ring click at ({}, {}) taken={}", TAG, Math.round(at[0]), Math.round(at[1]), taken);
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} ring click failed {}", TAG, broken.toString());
+        }
     }
 
     private static boolean onStrake(Minecraft client) {

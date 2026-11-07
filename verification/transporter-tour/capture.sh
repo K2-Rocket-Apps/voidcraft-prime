@@ -147,6 +147,10 @@ def reached(label):
     return re.search(r"^TRANSPORTERTOUR reached " + re.escape(label) + r"$", tour, re.M) is not None
 
 check("her sensors put the Strake on the SHIPS tab, choosable", reached("the Strake on the SHIPS tab"))
+ring = re.search(r"^TRANSPORTERTOUR view ring stage=(\S+) target=(-?\d+)", tour, re.M)
+ring_drawn = re.search(r"^TRANSPORTERTOUR ring contacts drawn (\d+)$", tour, re.M)
+check("clicking her contact on the hologram's ring chose her", bool(ring) and ring.group(2) != "0",
+      (ring_drawn.group(0) + "; " if ring_drawn else "no ring line; ") + (ring.group(0)[:120] if ring else "no view line"))
 chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
 check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
       chosen.group(0) if chosen else "no view line")

@@ -633,6 +633,20 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 hologram.focusAt(mouseX, mouseY);
                 return true;
             }
+            Optional<double[]> ring = hologram.contactAt(mouseX, mouseY);
+            if (ring.isPresent()) {
+                // A contact on the ring is chosen as its SHIPS row is (plan section 7.1, step 1), and the server
+                // decides as it does for the row. One that cannot be chosen shows the SHIPS tab, with its reason.
+                double[] mark = ring.get();
+                Optional<TransporterConsoleView> seen = TransporterClient.view();
+                OptionalInt row = seen.map(present -> HoloPicking.shipRow(mark[0], mark[1], present.ships()))
+                        .orElse(OptionalInt.empty());
+                leftTab = LeftTab.SHIPS;
+                if (row.isPresent() && seen.get().ships().get(row.getAsInt()).unavailable().isEmpty()) {
+                    press(TransporterConsoles.BUTTON_SHIP_BASE + row.getAsInt()).onPress(null);
+                }
+                return true;
+            }
             OptionalInt picked = HoloPicking.marker(mouseX, mouseY, drawnMarkers);
             if (picked.isPresent()) {
                 int index = drawnMarkerIndex.get(picked.getAsInt());

@@ -53,6 +53,20 @@ public final class TransporterHologramView implements AutoCloseable {
     }
 
     /**
+     * @param guiX GUI x
+     * @param guiY GUI y
+     * @return the ring contact drawn under the point, as its bearing and its sector's width, degrees
+     */
+    public Optional<double[]> contactAt(double guiX, double guiY) {
+        java.util.OptionalInt index = view.contactAt(guiX, guiY, 6.0);
+        if (index.isEmpty() || index.getAsInt() >= contacts.size()) {
+            return Optional.empty();
+        }
+        ShipSchematicView.ContactMark mark = contacts.get(index.getAsInt());
+        return Optional.of(new double[] {mark.bearingDegrees(), Math.toDegrees(mark.spanRadians())});
+    }
+
+    /**
      * @param graphics the screen's graphics
      * @param minecraft the client
      * @param ship the ship to draw, by its Valkyrien Skies id
