@@ -144,8 +144,8 @@ def main():
         before, turning = pose_after("before"), pose_after("turning")
         if before and turning:
             turned = abs((turning[0] - before[0] + 180) % 360 - 180)
-            check("the Strake turned during the charge (the server's pose either side of the yaw)",
-                  turned >= 2.0 and abs(turning[1]) >= 0.02,
+            # The turn is the change of heading; the rate is one instant's reading, reported only.
+            check("the Strake turned during the charge (the server's pose either side of the yaw)", turned >= 2.0,
                   f"heading {before[0]:.1f} to {turning[0]:.1f} deg ({turned:.1f} deg), yaw rate {turning[1]:+.4f} rad/s")
         else:
             check("the Strake turned during the charge (the server's pose either side of the yaw)", False,

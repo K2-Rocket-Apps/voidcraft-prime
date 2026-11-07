@@ -59,6 +59,34 @@ dropped a press made just before its screen closed.
 - **The window check.** It now reads the server (both requests applied, no shield refusal) instead of the client's
   view, which is logged before it refreshes. Run 5 re-judged is 19/19; run 4 is still 12/19, and run 2 still fails it.
 
+## Moving and turning (plan T4, 2026-11-07, moving4, 21/21)
+
+Plan T4 asks for a landing within 0.5 m of the slot, in the destination's own frame, while she moves and turns.
+`TSTS_YAW=1` yaws the Strake to starboard for 3 s during the countdown, then lets her coast. The judge then checks
+three more things:
+
+- **The turn.** It reads her heading from the server's `inspect flight` either side of the yaw, and requires at
+  least 2 degrees.
+- **The landing.** It measures the operator's last sample in her shipyard cells against the top of the pad the
+  server's operation line names.
+- **The speed.** It reports her speed across the arrival, and fails below `TSTS_MIN_SPEED` when that is set.
+
+| Run | Flight | Result |
+|---|---|---|
+| moving1 | throttle 100, waypoint 400 m, yaw | 19/20 before the turn was measured. She landed 0.20 m from the pad. No sample caught the bystander's hide: it lasts a tick or two, and samples are two ticks apart. The witness now counts hidden ticks on every tick. |
+| moving2 | throttle 25, yaw | 20/20 before the turn was measured. She landed 0.06 m from the pad, and the bystander hid her body for 2 ticks. |
+| moving3 | throttle 25, yaw | No transport. The server thread waited 60 s in `ServerChunkCache.getChunk` while Valkyrien Skies assembled the Strake, and the watchdog stopped the server (`moving3-watchdog-crash.txt`). The same spawn passed in the seven runs before it. This intermittent stall is open. |
+| moving4 | throttle 25, yaw | **21/21** (`moving4-judge.txt`). She turned 4.7 degrees during the charge, and the operator landed 0.15 m from the pad in her own frame. |
+
+**What these hulls reach, against the plan.** Plan T4 asks for 30 and 100 m/s, and yaw rates of 0.5 and 2 rad/s. The
+Strake made about 1 m/s across the window at throttle 25 (10.5 m in 20 s), and 0.4 m/s at the arrival in moving4.
+At full throttle toward a waypoint 400 m out, she made less than 0.7 m/s by the arrival. Her yaw rate was 0.02
+rad/s.
+
+She cannot be brought to the plan's speeds inside the lock's stable range: about 145 m, with her start 122 m out.
+At 30 m/s she would leave it within a second. Those speeds are covered only in process (`TransporterMovingShipTest`),
+not live. Whether the live acceptance should name the speeds these hulls reach instead is for the owner to decide.
+
 ## The seeded double relocation (2026-11-07, 18/19, failing as it must)
 
 `scripts/gate-failure-experiments.sh` seeds a commit that takes out P8's two at-most-once guards: the plan's committed
