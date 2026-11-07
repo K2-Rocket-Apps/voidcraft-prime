@@ -58,6 +58,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     private Map<Long, ServerPlayer> online = Map.of();
     private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
     private java.util.function.Predicate<SessionKey> lumenSeat = session -> false;
+    private DeliveryObserver delivered = DeliveryObserver.NONE;
     private final Set<Long> lumenObservers = new HashSet<>();
 
     /**
@@ -172,6 +173,30 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         this.lumenSeat = java.util.Objects.requireNonNull(seats, "seats");
     }
 
+    /** Watches every result a player's seat is sent, after it is queued (ADR-0159: the Bug Recorder). */
+    @FunctionalInterface
+    public interface DeliveryObserver {
+
+        /** Observes nothing. */
+        DeliveryObserver NONE = (player, ship, kind, result) -> {
+        };
+
+        /**
+         * One delivered result.
+         *
+         * @param player whose seat was sent it
+         * @param ship the firing ship
+         * @param kind {@code fire} or {@code salvo}
+         * @param result the result's own words
+         */
+        void delivered(ServerPlayer player, ShipKey ship, String kind, String result);
+    }
+
+    /** Installs the delivery observer; {@link DeliveryObserver#NONE} removes it. */
+    public void useDeliveryObserver(DeliveryObserver observer) {
+        this.delivered = java.util.Objects.requireNonNull(observer, "observer");
+    }
+
     private final class Sink implements FireResultCoordinator.Sink {
 
         @Override
@@ -190,9 +215,13 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
                 FireResult latest = projection.latest().orElse(null);
                 if (latest != null) {
                     log("fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(), latest);
+                    delivered.delivered(player, ship, "fire", String.valueOf(latest));
                 }
-                projection.salvo().ifPresent(salvo -> log("bank fire result for {} on ship {}: {}",
-                        player.getGameProfile().getName(), ship.value(), salvo));
+                projection.salvo().ifPresent(salvo -> {
+                    log("bank fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(),
+                            salvo);
+                    delivered.delivered(player, ship, "salvo", String.valueOf(salvo));
+                });
             }
             return queued;
         }
