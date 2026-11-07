@@ -1,5 +1,6 @@
 package dev.voidcraft.application.transporter;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.transporter.TransporterRules;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RulesTransportBoardingTest {
@@ -68,5 +70,24 @@ class RulesTransportBoardingTest {
         RulesTransportBoarding boarding = boarding();
         assertTrue(boarding.disclosed(RED, BLUE, new BlockCell(1, 0, 0)));
         assertFalse(boarding.disclosed(RED, BLUE, new BlockCell(6, 0, 0)));
+    }
+
+    @Test
+    @DisplayName("Amendment 15: a reactor room is no_transport by default, and near a station during a LIVE match")
+    void forbiddenLandings() {
+        RulesTransportBoarding boarding = boarding()
+                .useReactors(ship -> java.util.List.of(new BlockCell(9, 1, 0)))
+                .useStations(ship -> java.util.List.of(new BlockCell(1, 1, 3)));
+        assertEquals(Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.NO_TRANSPORT_ROOM),
+                boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 0)), "the sealed room holds the reactor");
+        assertEquals(Optional.empty(), boarding.forbidden(RED, BLUE, new BlockCell(1, 0, 0)), "outside a match");
+        live = true;
+        assertEquals(Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.PROTECTED_SPAWN),
+                boarding.forbidden(RED, BLUE, new BlockCell(1, 0, 1)), "within 2 cells of a station");
+        assertEquals(Optional.empty(), boarding.forbidden(RED, BLUE, new BlockCell(1, 0, -3)));
+        rules = new TransporterRules(TransporterRules.Boarding.ON, TransporterRules.Boarding.ON, false, 64, false,
+                false, false);
+        assertEquals(Optional.empty(), boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 3)),
+                "the rule turned off, and far from the station");
     }
 }

@@ -1,0 +1,51 @@
+{
+  "namespace": "voidcraft",
+  "name": "holo_projector",
+  "model": "holo_projector.bbmodel",
+  "textures": [
+    "holo_projector.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 192,
+  "variants": {
+    "active": {
+      "model": "holo_projector_active.bbmodel",
+      "textures": [
+        "holo_projector_active.png"
+      ]
+    },
+    "damaged": {
+      "model": "holo_projector_damaged.bbmodel",
+      "textures": [
+        "holo_projector_damaged.png"
+      ]
+    }
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    }
+  },
+  "blockstates": {
+    "condition=offline,facing=north": "default",
+    "condition=offline,facing=east": "default",
+    "condition=offline,facing=south": "default",
+    "condition=offline,facing=west": "default",
+    "condition=active,facing=north": "active",
+    "condition=active,facing=east": "active",
+    "condition=active,facing=south": "active",
+    "condition=active,facing=west": "active",
+    "condition=damaged,facing=north": "damaged",
+    "condition=damaged,facing=east": "damaged",
+    "condition=damaged,facing=south": "damaged",
+    "condition=damaged,facing=west": "damaged"
+  },
+  "item_variant": "active"
+}

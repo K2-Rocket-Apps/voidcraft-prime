@@ -27,7 +27,7 @@ class EngineeringConsoleLayoutTest {
     private static EngineeringConsoleLayout layout(List<String> labels, String low, String high) {
         List<Integer> widths = new ArrayList<>();
         labels.forEach(label -> widths.add(width(label)));
-        return EngineeringConsoleLayout.of(widths, width(low), width(high), 6);
+        return EngineeringConsoleLayout.of(widths, width(low), width(high), 6, width("STANDBY"));
     }
 
     @Test
@@ -102,5 +102,18 @@ class EngineeringConsoleLayoutTest {
             assertTrue(button.right() <= EngineeringConsoleLayout.LEFT_X + EngineeringConsoleLayout.LEFT_WIDTH);
         }
         assertTrue(layout.height() <= 240, "still on a 240-pixel screen: " + layout.height());
+    }
+
+    @Test
+    @DisplayName("the TRANSPORTERS key is on the panel, in the right column, under the allocation rows")
+    void transportersKeyIsOnThePanel() {
+        EngineeringConsoleLayout layout = layout(ENGLISH, "Low", "High");
+        EngineeringConsoleLayout.Rect key = layout.transportersKey();
+        assertTrue(key.x() >= EngineeringConsoleLayout.RIGHT_X);
+        assertTrue(key.right() <= layout.width() - ConsoleSpacing.PANEL_PADDING);
+        assertTrue(key.bottom() <= layout.height() - ConsoleSpacing.PANEL_PADDING, "key ends at " + key.bottom());
+        EngineeringConsoleLayout.AllocationRow last = layout.allocationRows().get(5);
+        assertTrue(key.y() >= last.top() + EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT, "below the Ventral row");
+        assertTrue(key.width() >= width("STANDBY") + 2 * EngineeringConsoleLayout.LABEL_PADDING);
     }
 }

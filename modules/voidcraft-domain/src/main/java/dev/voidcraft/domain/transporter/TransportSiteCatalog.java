@@ -11,6 +11,7 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,7 +33,8 @@ import java.util.function.Function;
  * tick for every ship together, and keeps at most {@value #PER_COMPARTMENT} slots: solid floor below, two empty cells
  * for a body, no seat, console, door or lift beside or under it, at least {@value #SPACING} cells apart, those nearest
  * the room's floor centre first, and those clear of a wall before those against one. Every pad of every installation is
- * a site as well. A room with a pad in it is the TRANSPORTER ROOM; any other is DECK n, COMPARTMENT k.
+ * a site as well. A room its generator named takes that name ({@link ShipRoomNames}); else a room with a pad in it is
+ * the TRANSPORTER ROOM, and any other DECK n, COMPARTMENT k.
  *
  * <p>A catalog is built only for ships a console asks about ({@link #request}) and rebuilt only when that ship's
  * topology publishes a new version. Its order, its labels and its ids are a function of the topology and the blocks
@@ -82,13 +84,16 @@ public final class TransportSiteCatalog {
      * @param revision its revision, bumped each build
      * @param rooms the room labels
      * @param sites the sites, pads first, in a fixed order
+     * @param boxes each walked room's bounding box, by compartment (ADR-0155 D3's scan-depth rule reads it)
      */
-    public record Catalog(ShipKey ship, long topologyVersion, int revision, List<String> rooms, List<Site> sites) {
+    public record Catalog(ShipKey ship, long topologyVersion, int revision, List<String> rooms, List<Site> sites,
+            Map<CompartmentId, BlockRegion> boxes) {
 
         public Catalog {
             Objects.requireNonNull(ship, "ship");
             rooms = List.copyOf(rooms);
             sites = List.copyOf(sites);
+            boxes = Map.copyOf(boxes);
         }
 
         /**
@@ -112,7 +117,19 @@ public final class TransportSiteCatalog {
     private final Map<ShipKey, Job> jobs = new LinkedHashMap<>();
     private final Set<ShipKey> wanted = new LinkedHashSet<>();
     private final Map<ShipKey, Integer> revisions = new HashMap<>();
+    /** The names revision each built catalog used, so a newly named room rebuilds it. */
+    private final Map<ShipKey, Long> namedAt = new HashMap<>();
+    private ShipRoomNames names = new ShipRoomNames();
     private long probes;
+
+    /**
+     * Gives rooms their generator's names (plan section 7.3, step 4).
+     *
+     * @param rooms the named rooms
+     */
+    public void useNames(ShipRoomNames rooms) {
+        this.names = Objects.requireNonNull(rooms, "rooms");
+    }
 
     /**
      * @param topology each ship's published compartment topology
@@ -159,8 +176,9 @@ public final class TransportSiteCatalog {
             }
             Optional<CompartmentPublishedView> view = topology.apply(ship);
             Catalog current = built.get(ship);
-            if (view.isPresent() && !view.get().dirty()
-                    && (current == null || current.topologyVersion() != view.get().topologyVersion())) {
+            boolean renamed = current != null && namedAt.getOrDefault(ship, -1L) != names.revision();
+            if (view.isPresent() && !view.get().dirty() && (current == null
+                    || current.topologyVersion() != view.get().topologyVersion() || renamed)) {
                 ShipResult<ShipHandle> handle = directory.resolve(ship);
                 if (handle.isAvailable()) {
                     jobs.put(ship, new Job(handle.orElseThrow(), view.get()));
@@ -175,6 +193,7 @@ public final class TransportSiteCatalog {
             budget = next.getValue().advance(budget);
             if (next.getValue().done()) {
                 int revision = revisions.merge(next.getKey(), 1, Integer::sum);
+                namedAt.put(next.getKey(), names.revision());
                 built.put(next.getKey(), next.getValue().finish(revision));
                 each.remove();
             }
@@ -188,6 +207,7 @@ public final class TransportSiteCatalog {
         jobs.remove(ship);
         wanted.remove(ship);
         revisions.remove(ship);
+        namedAt.remove(ship);
     }
 
     /** @return every probe spent since boot, for diagnostics */
@@ -206,6 +226,13 @@ public final class TransportSiteCatalog {
         private ArrayDeque<BlockCell> frontier;
         private Set<BlockCell> visited;
         private List<Candidate> candidates;
+        private final Map<CompartmentId, BlockRegion> boxes = new HashMap<>();
+        private int minX;
+        private int minY;
+        private int minZ;
+        private int maxX;
+        private int maxY;
+        private int maxZ;
 
         private Job(ShipHandle ship, CompartmentPublishedView view) {
             this.ship = ship;
@@ -229,11 +256,20 @@ public final class TransportSiteCatalog {
                     candidates = new ArrayList<>();
                     frontier.add(anchor);
                     visited.add(anchor);
+                    minX = maxX = anchor.x();
+                    minY = maxY = anchor.y();
+                    minZ = maxZ = anchor.z();
                 }
                 CompartmentId id = rooms.get(room).getKey();
                 while (budget > 0 && !frontier.isEmpty()) {
                     BlockCell cell = frontier.poll();
                     budget--;
+                    minX = Math.min(minX, cell.x());
+                    minY = Math.min(minY, cell.y());
+                    minZ = Math.min(minZ, cell.z());
+                    maxX = Math.max(maxX, cell.x());
+                    maxY = Math.max(maxY, cell.y());
+                    maxZ = Math.max(maxZ, cell.z());
                     for (int[] step : NEIGHBOURS) {
                         BlockCell next = new BlockCell(cell.x() + step[0], cell.y() + step[1], cell.z() + step[2]);
                         if (visited.size() < WALK_LIMIT && !visited.contains(next)
@@ -245,6 +281,8 @@ public final class TransportSiteCatalog {
                     budget -= probe(id, cell);
                 }
                 if (frontier.isEmpty()) {
+                    boxes.put(id, BlockRegion.between(new BlockCell(minX, minY, minZ),
+                            new BlockCell(maxX, maxY, maxZ)));
                     chosen.put(id, choose(candidates));
                     frontier = null;
                     visited = null;
@@ -304,9 +342,16 @@ public final class TransportSiteCatalog {
             }
             List<Integer> deckList = new ArrayList<>(decks);
             Map<Integer, Integer> perDeck = new HashMap<>();
+            // The generator's names: a compartment holding a named cell takes that name (step 4).
+            Map<CompartmentId, String> named = new HashMap<>();
+            for (Map.Entry<BlockCell, String> name : names.namesOf(ship.ship()).entrySet()) {
+                view.lookup().compartmentAt(name.getKey()).ifPresent(id -> named.putIfAbsent(id, name.getValue()));
+            }
             for (Map.Entry<CompartmentId, List<Candidate>> entry : chosen.entrySet()) {
                 String label;
-                if (withPads.contains(entry.getKey())) {
+                if (named.containsKey(entry.getKey())) {
+                    label = named.get(entry.getKey());
+                } else if (withPads.contains(entry.getKey())) {
                     label = TRANSPORTER_ROOM;
                 } else if (entry.getValue().isEmpty()) {
                     continue;
@@ -346,7 +391,7 @@ public final class TransportSiteCatalog {
                             labelOf.getOrDefault(entry.getKey(), -1), false, breached));
                 }
             }
-            return new Catalog(ship.ship(), view.topologyVersion(), revision, labels, sites);
+            return new Catalog(ship.ship(), view.topologyVersion(), revision, labels, sites, boxes);
         }
     }
 

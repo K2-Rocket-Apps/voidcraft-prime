@@ -135,7 +135,28 @@ public enum CombatCue {
     /** ADR-0152: transport aborted (plan section 15.1). */
     TRANSPORTER_ABORT("combat.transporter_abort", false),
 
-    ARMORY_DOCK("combat.armory_dock", false);
+    ARMORY_DOCK("combat.armory_dock", false),
+
+    /**
+     * ADR-0155: a transporter lock degraded by jamming or a scrambler, and a scrambler's crackle (plan sections 5.11
+     * and 15.1). Appended last, as every cue is.
+     */
+    TRANSPORTER_INTERFERENCE("combat.transporter_interference", false),
+
+    /**
+     * ADR-0156 D5: the pulsing tremolo of an involuntary transport's warning, played at its target every second of it
+     * (plan section 15.1's involuntary_warning). Appended last.
+     */
+    TRANSPORTER_INVOLUNTARY_WARNING("combat.transporter_involuntary_warning", false),
+
+    /** An emergency extraction energizing (plan section 15.1): for its holder and at the console. */
+    TRANSPORTER_EMERGENCY_RECALL("combat.transporter_emergency_recall", false),
+
+    /** A hostile transport committed aboard (plan section 11.5): for the defending crew, ship-scoped. */
+    TRANSPORTER_INTRUDER_ALERT("combat.transporter_intruder_alert", false),
+
+    /** A transport refused by an inhibitor (plan section 15.1): for the operator only. */
+    TRANSPORTER_INHIBITOR_BLOCKED("combat.transporter_inhibitor_blocked", false);
 
     private final String eventPath;
     private final boolean looping;

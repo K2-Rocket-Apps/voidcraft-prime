@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "voidcraft:block/brig_field",
+    "particle": "voidcraft:block/brig_field"
+  }
+}

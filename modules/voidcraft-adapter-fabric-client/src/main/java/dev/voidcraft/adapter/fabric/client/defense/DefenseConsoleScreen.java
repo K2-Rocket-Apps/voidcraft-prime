@@ -45,6 +45,8 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
     private static final int TEXT = 0xFFD8F4FF;
     private static final int DIM = 0xFF8FB4C4;
     private static final int KEY_HEIGHT = 14;
+    /** The height kept at the foot of the columns for the transport inhibitors' keys (plan section 5.8). */
+    private static final int INHIBITOR_STRIP = 40;
 
     private static final ShieldRegion[] ORDER = {
         ShieldRegion.FORWARD, ShieldRegion.DORSAL, ShieldRegion.PORT,
@@ -55,6 +57,7 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
     private Box polarization;
     private Box fields;
     private Box stealth;
+    private Box inhibitorStrip;
     private UiText text;
     private long drawnReport = -1;
 
@@ -73,7 +76,7 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
     @Override
     protected void init() {
         int w = Math.min(width - 16, 580);
-        int h = Math.min(height - 16, 300);
+        int h = Math.min(height - 16, 300 + INHIBITOR_STRIP);
         panel = new Box((width - w) / 2, (height - h) / 2, w, h);
         this.imageWidth = w;
         this.imageHeight = h;
@@ -84,7 +87,7 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
         int inner = panel.width() - 20;
         int column = (inner - 12) / 3;
         int top = panel.y() + 24;
-        int columnHeight = panel.height() - 24 - 34;
+        int columnHeight = panel.height() - 24 - 34 - INHIBITOR_STRIP;
         polarization = new Box(panel.x() + 10, top, column, columnHeight);
         fields = new Box(polarization.x() + column + 6, top, column, columnHeight);
         stealth = new Box(fields.x() + column + 6, top, column, columnHeight);
@@ -117,6 +120,25 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
                 BridgeStationBlockEntity.BUTTON_DEFENSE_CAMOUFLAGE, mode == StealthMode.CAMOUFLAGE, VIOLET);
         key(stealth.x() + 12 + 2 * third, stealthKeyY, third, "screen.voidcraft.defense.cloak",
                 BridgeStationBlockEntity.BUTTON_DEFENSE_CLOAK, mode == StealthMode.CLOAK, VIOLET);
+        // Plan section 5.8: one key a transport inhibitor, each press stepping its mode OFF, HOSTILE ONLY, LOCKDOWN.
+        List<HullFieldReport.Inhibitor> inhibitors = report.map(HullFieldReport::inhibitors).orElse(List.of());
+        inhibitorStrip = new Box(panel.x() + 10, top + columnHeight + 4, inner, INHIBITOR_STRIP - 6);
+        int keyWidth = (inner - 12 - 3 * (HullFieldReport.MAX_INHIBITORS - 1)) / HullFieldReport.MAX_INHIBITORS;
+        for (int index = 0; index < inhibitors.size(); index++) {
+            HullFieldReport.Inhibitor inhibitor = inhibitors.get(index);
+            String label = tr("screen.voidcraft.transporter.inhibitor_mode."
+                    + inhibitor.mode().name().toLowerCase(Locale.ROOT));
+            int accent = inhibitor.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF ? GREY
+                    : !inhibitor.working() ? RED
+                    : inhibitor.mode() == dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN ? AMBER : GREEN;
+            addRenderableWidget(HoloButton.holo(Component.literal((index + 1) + " " + label),
+                            press(dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
+                                    + index))
+                    .bounds(inhibitorStrip.x() + 6 + index * (keyWidth + 3), inhibitorStrip.y() + 14, keyWidth,
+                            KEY_HEIGHT)
+                    .build().accent(accent).selected(inhibitor.mode()
+                            != dev.voidcraft.model.transporter.InhibitorMode.OFF));
+        }
         drawnReport = DefenseClient.received();
     }
 
@@ -174,6 +196,7 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
             renderFields(graphics, value);
             renderContainment(graphics, value);
             renderStealth(graphics, value);
+            renderInhibitors(graphics, value);
             renderFoot(graphics, value);
         } else {
             text.draw(graphics, tr("screen.voidcraft.defense.connecting"), polarization.x() + 8,
@@ -286,6 +309,16 @@ public final class DefenseConsoleScreen extends AbstractContainerScreen<DefenseC
                     : (int) ((long) (w - 2) * field.integrity() / field.maxIntegrity());
             HoloChrome.bar(graphics, x, y + 10, w, 3, fill, HoloChrome.argb(0xD0, colour));
             y += 16;
+        }
+    }
+
+    /** The transport inhibitors' strip (plan section 5.8): its title, or that the ship has none. */
+    private void renderInhibitors(GuiGraphics graphics, HullFieldReport report) {
+        HoloChrome.card(graphics, font, inhibitorStrip.x(), inhibitorStrip.y(), inhibitorStrip.width(),
+                inhibitorStrip.height(), Component.translatable("screen.voidcraft.defense.inhibitors"), BLUE);
+        if (report.inhibitors().isEmpty()) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.inhibitors_none"), inhibitorStrip.x() + 8,
+                    inhibitorStrip.y() + 16, inhibitorStrip.width() - 16, DIM);
         }
     }
 

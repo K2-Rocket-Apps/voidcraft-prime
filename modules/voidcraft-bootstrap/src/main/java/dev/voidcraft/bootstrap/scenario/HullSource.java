@@ -59,6 +59,16 @@ public interface HullSource {
      */
     long blockCount();
 
+    /**
+     * The rooms the hull's generator named, by a cell of each room's air relative to the hull's origin (plan section
+     * 7.3, step 4).
+     *
+     * @return the named rooms, none by default
+     */
+    default java.util.Map<dev.voidcraft.model.space.BlockCell, String> rooms() {
+        return java.util.Map.of();
+    }
+
     /** Receives one block of a section. */
     @FunctionalInterface
     interface Sink {

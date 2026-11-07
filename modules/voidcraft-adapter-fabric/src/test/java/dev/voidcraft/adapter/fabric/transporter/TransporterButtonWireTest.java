@@ -26,4 +26,16 @@ class TransporterButtonWireTest {
         }
         assertTrue(keys >= 8, "found the console's keys: " + keys);
     }
+
+    @Test
+    void noKeyIsOneOfTheMainViewersWhichEveryConsoleReadsFirst() {
+        // ADR-0078 D3: the viewer's ids are read on every console before its page is; a transporter, Defense or Damage
+        // Control key among them would ask the viewscreen instead (ADR-0152 Amendment 15).
+        for (int id = 0; id <= 255; id++) {
+            if (TransporterConsoles.isKey(id)) {
+                assertTrue(dev.voidcraft.adapter.fabric.bridge.ViewerButtons.requestOf(id).isEmpty(),
+                        "key " + id + " is a viewer id");
+            }
+        }
+    }
 }

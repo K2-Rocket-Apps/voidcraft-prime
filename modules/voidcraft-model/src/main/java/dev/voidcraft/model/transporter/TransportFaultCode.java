@@ -97,7 +97,41 @@ public enum TransportFaultCode {
     /** A transporter inhibitor covers the passenger's end (Amendment 9). */
     INHIBITED_SOURCE,
     /** A transporter inhibitor covers the destination (Amendment 9). */
-    INHIBITED_DESTINATION;
+    INHIBITED_DESTINATION,
+    /** No transporter scan of that ship is held, or not for long enough (ADR-0155 D2). */
+    NO_SCAN,
+    /** That life sign is not tracked now: never seen, lost, or in a room not disclosed (ADR-0155 D2). */
+    NO_TRACK,
+    /** An involuntary transport needs a level-4 pattern lock on the person (ADR-0155 D2, ADR-0156 D4). */
+    PATTERN_LOCK_REQUIRED,
+    /** The person carries an active scrambler (plan section 5.11). */
+    SCRAMBLED,
+    /** The observer's sensors are jammed too hard to track a person (ADR-0155 D4). */
+    JAMMED,
+    /** An involuntary transport needs the Captain's authorization within the last 60 s (ADR-0156 D4). */
+    AUTHORIZATION_REQUIRED,
+    /** That person was the target of an involuntary attempt too recently (ADR-0156 D4). */
+    TARGET_IMMUNE,
+    /** No brig receiver is free, powered and bound to the installation (plan section 5.12). */
+    BRIG_UNAVAILABLE,
+    /** A landing in open vacuum needs the server's involuntary.vacuum rule, or the person's sealed suit (11.4). */
+    VACUUM_FORBIDDEN,
+    /** No transport inhibitor has that key on the ship (plan section 5.8). */
+    NO_INHIBITOR,
+    /** The transport beacon is destroyed, depleted or not the side's (plan section 5.9). */
+    BEACON_OFFLINE,
+    /** The communicator's cell is empty: it must be recharged at an armory rack or a transporter console (5.10). */
+    COMMUNICATOR_DEPLETED,
+    /** The crew member is not carrying the communicator, so there is no signal to lock on (plan section 9.3). */
+    COMMUNICATOR_NOT_CARRIED,
+    /** The destination is in a room the server's rules mark {@code no_transport} (plan section 11.2, D-12). */
+    NO_TRANSPORT_ROOM,
+    /** The destination is a protected spawn or within 2 cells of a match side's respawn point (plan section 11.2). */
+    PROTECTED_SPAWN,
+    /** The landing is in vacuum and the operator has not acknowledged the hazard (plan section 7.2). */
+    VACUUM_NOT_ACKNOWLEDGED,
+    /** The landing turned to vacuum, or is in it, and a passenger wears no sealed suit (plan section 7.4). */
+    VACUUM_UNSUITED;
 
     /** @return the lang key, {@code voidcraft.transporter.fault.<name>} */
     public String translationKey() {
@@ -107,7 +141,8 @@ public enum TransportFaultCode {
     /** @return true for a fault that is the operator's or the ship's state, false for one a passenger caused */
     public boolean isInstallationFault() {
         return switch (this) {
-            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED, CONSENT_DENIED -> false;
+            case ACTOR_INTERRUPTED, ACTOR_DEAD, ACTOR_DISCONNECTED, CONSENT_REVOKED, CONSENT_DENIED, SCRAMBLED,
+                    TARGET_IMMUNE -> false;
             default -> true;
         };
     }

@@ -64,6 +64,9 @@ public final class TransportRecallService {
     private final TransportPassengerPort passengers;
     private final Consumer<Prompt> prompts;
     private TransportCrew crew = TransportCrew.EVERYONE;
+    private CommunicatorCells cells = CommunicatorCells.ALWAYS;
+    /** How often pairings whose holder is no longer crew are revoked, ticks (plan section 9.1). */
+    public static final long CREW_CHECK_TICKS = 20;
     private final Map<Long, Prompt> pending = new LinkedHashMap<>();
     private final Map<UUID, Long> distressUntil = new HashMap<>();
     private long nextRequest = 1;
@@ -94,6 +97,17 @@ public final class TransportRecallService {
      */
     public TransportRecallService useCrew(TransportCrew rule) {
         this.crew = Objects.requireNonNull(rule, "rule");
+        return this;
+    }
+
+    /**
+     * Whether each paired crew member carries their communicator with charge (plan section 5.10).
+     *
+     * @param read the cells
+     * @return this service
+     */
+    public TransportRecallService useCells(CommunicatorCells read) {
+        this.cells = Objects.requireNonNull(read, "read");
         return this;
     }
 
@@ -190,6 +204,18 @@ public final class TransportRecallService {
             return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
         }
         CommunicatorRegistry.Pairing pairing = found.orElseThrow();
+        // The lock is on the communicator's own signal (plan section 9.3): left behind, or with an empty cell, there is
+        // nothing to lock on.
+        switch (cells.cellOf(pairing.holder(), pairing.id())) {
+            case NOT_CARRIED -> {
+                return Optional.of(TransportFaultCode.COMMUNICATOR_NOT_CARRIED);
+            }
+            case EMPTY -> {
+                return Optional.of(TransportFaultCode.COMMUNICATOR_DEPLETED);
+            }
+            case CHARGED -> {
+            }
+        }
         if (emergency && pairing.emergencyConsent()) {
             if (!inEmergency(pairing.holder(), tick)) {
                 return Optional.of(TransportFaultCode.NO_EMERGENCY);
@@ -245,7 +271,9 @@ public final class TransportRecallService {
     }
 
     /**
-     * Lets lapsed prompts and distress calls go; once a tick.
+     * Lets lapsed prompts and distress calls go, once a tick; and every {@value #CREW_CHECK_TICKS} ticks revokes each
+     * pairing whose holder is no longer the home ship's crew (plan section 9.1: leaving a match side, or being taken
+     * off her claim).
      *
      * @param tick the server tick
      */
@@ -257,6 +285,85 @@ public final class TransportRecallService {
             }
         }
         distressUntil.values().removeIf(until -> until < tick);
+        if (tick % CREW_CHECK_TICKS == 0) {
+            for (CommunicatorRegistry.Pairing pairing : java.util.List.copyOf(registry.entries())) {
+                if (pairing.active() && !pairing.orphaned() && !crew.crew(pairing.holder(), pairing.home())) {
+                    registry.revoke(pairing.id());
+                    pending.values().removeIf(prompt -> prompt.communicator() == pairing.id());
+                }
+            }
+        }
+    }
+
+    /**
+     * The home ship's console revokes a crew member's communicator (plan section 9.1): its epoch moves on, so the item
+     * answers {@code COMMUNICATOR_UNPAIRED} until it is paired again.
+     *
+     * @param home the console's ship
+     * @param communicator the communicator
+     * @return why not, if refused
+     */
+    public Optional<TransportFaultCode> revoke(ShipKey home, long communicator) {
+        Optional<CommunicatorRegistry.Pairing> found = registry.find(communicator)
+                .filter(pairing -> pairing.active() && pairing.home().equals(home));
+        if (found.isEmpty()) {
+            return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
+        }
+        registry.revoke(communicator);
+        pending.values().removeIf(prompt -> prompt.communicator() == communicator);
+        return Optional.empty();
+    }
+
+    /**
+     * The holder unpairs their own communicator (plan section 9.1).
+     *
+     * @param holder who
+     * @param item their communicator
+     * @return why not, if refused
+     */
+    public Optional<TransportFaultCode> unpair(UUID holder, ItemCopy item) {
+        Optional<CommunicatorRegistry.Pairing> pairing = verify(holder, item);
+        if (pairing.isEmpty()) {
+            return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
+        }
+        registry.revoke(pairing.get().id());
+        pending.values().removeIf(prompt -> prompt.communicator() == pairing.get().id());
+        return Optional.empty();
+    }
+
+    /**
+     * The holder sets their communicator's consent: standing consent to a beam-up, and emergency consent (D-09).
+     *
+     * @param holder who
+     * @param item their communicator
+     * @param standing standing consent
+     * @param emergency emergency consent
+     * @return why not, if refused
+     */
+    public Optional<TransportFaultCode> consent(UUID holder, ItemCopy item, boolean standing, boolean emergency) {
+        Optional<CommunicatorRegistry.Pairing> pairing = verify(holder, item);
+        if (pairing.isEmpty()) {
+            return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
+        }
+        registry.setConsent(pairing.get().id(), standing, emergency);
+        return Optional.empty();
+    }
+
+    /**
+     * The holder cancels their own recall, if one is waiting to lock or charge (plan section 9.4's CANCEL).
+     *
+     * @param holder who
+     * @param item their communicator
+     * @param tick the server tick now
+     * @return why not, if refused
+     */
+    public Optional<TransportFaultCode> cancel(UUID holder, ItemCopy item, long tick) {
+        Optional<CommunicatorRegistry.Pairing> pairing = verify(holder, item);
+        if (pairing.isEmpty()) {
+            return Optional.of(TransportFaultCode.COMMUNICATOR_UNPAIRED);
+        }
+        return operations.cancelRecall(pairing.get().home(), holder, tick) ? Optional.empty()
+                : Optional.of(TransportFaultCode.NO_TARGET);
     }
 
     /**

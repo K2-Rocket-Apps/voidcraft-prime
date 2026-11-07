@@ -480,6 +480,8 @@ public final class ScenarioBuild {
                     var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
                             handle.orElseThrow(), new PlanId(PLAN_ID - ctx.runNumber()), blocks.mutationsAt(at)));
                     if (committed.isAvailable()) {
+                        // Plan section 7.3, step 4: the rooms her generator named, for the transporter's markers.
+                        blocks.roomsAt(at).forEach((cell, room) -> ctx.systems().rooms().name(ship.key(), cell, room));
                         run.note(name + ": committed " + blocks.size() + " blocks at hull origin " + at);
                         return StepOutcome.DONE;
                     }
@@ -772,6 +774,10 @@ public final class ScenarioBuild {
                         at.value = origin.apply(run, ship);
                         ship.hullOrigin(at.value);
                         source.value = hull.apply(run, ship);
+                        BlockCell named = at.value;
+                        source.value.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
+                                new BlockCell(named.x() + cell.x(), named.y() + cell.y(), named.z() + cell.z()),
+                                room));
                         BlockRegion bounds = source.value.bounds();
                         // Her shipyard is forced a few chunks a tick and loaded in the background, and nothing is
                         // streamed into it until it has loaded (task #54: forced in one tick it stalled for 3.9 s).

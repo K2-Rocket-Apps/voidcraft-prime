@@ -43,12 +43,30 @@ public final class TransporterInstallations {
      * @param emitters its emitters, in key order
      * @param buffers its pattern buffers, in key order
      * @param emitterOver each pad's emitter, by pad key, when one hangs over it
+     * @param brigs its brig receivers, in key order (plan section 5.12)
      */
     public record Installation(ComponentRecord core, TransporterTuning tuning, List<ComponentRecord> pads,
             List<ComponentRecord> emitters, List<ComponentRecord> buffers,
-            Map<ComponentKey, ComponentKey> emitterOver) {
+            Map<ComponentKey, ComponentKey> emitterOver, List<ComponentRecord> brigs) {
+
+        /**
+         * An installation with no brig receiver.
+         *
+         * @param core the core
+         * @param tuning the core's class
+         * @param pads its pads
+         * @param emitters its emitters
+         * @param buffers its buffers
+         * @param emitterOver each pad's emitter
+         */
+        public Installation(ComponentRecord core, TransporterTuning tuning, List<ComponentRecord> pads,
+                List<ComponentRecord> emitters, List<ComponentRecord> buffers,
+                Map<ComponentKey, ComponentKey> emitterOver) {
+            this(core, tuning, pads, emitters, buffers, emitterOver, List.of());
+        }
 
         public Installation {
+            brigs = List.copyOf(brigs);
             Objects.requireNonNull(core, "core");
             Objects.requireNonNull(tuning, "tuning");
             pads = List.copyOf(pads);
@@ -100,6 +118,7 @@ public final class TransporterInstallations {
             List<ComponentRecord> pads = new ArrayList<>();
             List<ComponentRecord> emitters = new ArrayList<>();
             List<ComponentRecord> buffers = new ArrayList<>();
+            List<ComponentRecord> brigs = new ArrayList<>();
             for (ComponentRecord part : bound.get(core.key())) {
                 if (TransporterTypes.PAD.equals(part.typeId())) {
                     pads.add(part);
@@ -107,10 +126,12 @@ public final class TransporterInstallations {
                     emitters.add(part);
                 } else if (TransporterTypes.PATTERN_BUFFER.equals(part.typeId())) {
                     buffers.add(part);
+                } else if (TransporterTypes.BRIG_RECEIVER.equals(part.typeId())) {
+                    brigs.add(part);
                 }
             }
             installations.add(new Installation(core, TransporterTypes.coreTuningOf(core).orElseThrow(), pads, emitters,
-                    buffers, pairEmitters(pads, emitters)));
+                    buffers, pairEmitters(pads, emitters), brigs));
         }
         return List.copyOf(installations);
     }

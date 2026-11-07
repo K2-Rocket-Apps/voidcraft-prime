@@ -151,4 +151,35 @@ class HoloCameraTest {
         }
         return out;
     }
+
+    @Test
+    @DisplayName("the ray through a projected point passes through that point, at any turn and either side of level")
+    void rayInvertsProjection() {
+        double[][] points = {{-12.0, 70.0, 300.0}, {10.0, 75.0, 290.0}, {-30.0, 62.0, 318.0}};
+        for (double yaw : new double[] {0.0, 0.75, 2.5, -1.9}) {
+            for (double pitch : new double[] {Math.toRadians(85), 0.45, 0.0, -0.6, Math.toRadians(-85)}) {
+                HoloCamera camera = camera(yaw, pitch);
+                for (double[] point : points) {
+                    double[] gui = camera.project(point[0], point[1], point[2]);
+                    double[] ray = camera.ray(gui[0], gui[1]);
+                    // The point lies on the ray: (point - eye) is parallel to the direction.
+                    double px = point[0] - ray[0];
+                    double py = point[1] - ray[1];
+                    double pz = point[2] - ray[2];
+                    double cx = py * ray[5] - pz * ray[4];
+                    double cy = pz * ray[3] - px * ray[5];
+                    double cz = px * ray[4] - py * ray[3];
+                    double cross = Math.sqrt(cx * cx + cy * cy + cz * cz);
+                    double scale = Math.sqrt(px * px + py * py + pz * pz)
+                            * Math.sqrt(ray[3] * ray[3] + ray[4] * ray[4] + ray[5] * ray[5]);
+                    assertEquals(0.0, cross / scale, 1e-9, "yaw " + yaw + " pitch " + pitch);
+                    assertTrue(px * ray[3] + py * ray[4] + pz * ray[5] > 0, "in front of the eye");
+                }
+                double[] right = camera.right();
+                double[] up = camera.up();
+                assertEquals(1.0, Math.sqrt(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]), 1e-12);
+                assertEquals(0.0, right[0] * up[0] + right[1] * up[1] + right[2] * up[2], 1e-12, "orthogonal");
+            }
+        }
+    }
 }

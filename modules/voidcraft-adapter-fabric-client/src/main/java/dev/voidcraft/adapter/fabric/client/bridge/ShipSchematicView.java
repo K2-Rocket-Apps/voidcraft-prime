@@ -170,6 +170,31 @@ final class ShipSchematicView implements AutoCloseable {
 
     /** The last frame's camera and cut, for a caller that draws marks of its own (ADR-0152 Amendment 7). */
     private HoloCamera lastCamera;
+    private double lastReach;
+    private Pose pose;
+
+    /**
+     * A camera the caller drives in place of the display transition's (plan section 6.8): the transporter's focused
+     * view, with its own tilt either side of level, zoom and pan.
+     *
+     * @param yaw the turn, radians
+     * @param pitch the tilt, radians, positive above her
+     * @param zoom how much nearer than the fitted framing
+     * @param panX the pan across, in the bubble's horizontal radii
+     * @param panY the pan up, in the same
+     */
+    record Pose(double yaw, double pitch, double zoom, double panX, double panY) {
+    }
+
+    /** @param drive the caller's camera, or null for the display transition's */
+    void pose(Pose drive) {
+        this.pose = drive;
+    }
+
+    /** @return the bubble's horizontal radius in the last frame, blocks */
+    double lastReach() {
+        return lastReach;
+    }
     private BlockRegion lastExtent;
     private double lastCutY = Double.POSITIVE_INFINITY;
 
@@ -330,8 +355,25 @@ final class ShipSchematicView implements AutoCloseable {
         ShieldBubbleShape shape = ShieldBubbleShape.around(field);
         ModelVector radii = shape.radii();
         double reach = Math.max(radii.x(), radii.z());
-        HoloCamera camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
-                scene.view().yaw(), scene.view().pitch(), viewport, stage);
+        HoloCamera camera;
+        if (pose == null) {
+            camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
+                    scene.view().yaw(), scene.view().pitch(), viewport, stage);
+        } else {
+            // The pan moves the point at the stage's centre along the view's own right and up.
+            double cy = Math.cos(pose.yaw());
+            double sy = Math.sin(pose.yaw());
+            double cp = Math.cos(pose.pitch());
+            double sp = Math.sin(pose.pitch());
+            double px = pose.panX() * reach;
+            double py = pose.panY() * reach;
+            ModelPoint centre = shape.centre();
+            ModelPoint panned = new ModelPoint(centre.x() + px * cy - py * sp * sy, centre.y() - py * cp,
+                    centre.z() - px * sy - py * sp * cy);
+            camera = new HoloCamera(panned, reach, radii.y(), scene.view().fitRadius() / Math.max(1.0e-3,
+                    pose.zoom()), pose.yaw(), pose.pitch(), viewport, stage);
+        }
+        lastReach = reach;
         double cut = cutHeight(scene.cutDeck(), extent);
         lastCamera = camera;
         lastExtent = extent;

@@ -33,11 +33,25 @@ final class DevTransporter {
      * @return what was placed
      */
     static String run(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb, String arguments) {
+        if ("involuntary".equalsIgnoreCase(verb) || "release".equalsIgnoreCase(verb)
+                || "authorize".equalsIgnoreCase(verb)) {
+            return involuntary(ctx, ship, verb.toLowerCase(Locale.ROOT), arguments);
+        }
+        if ("scan".equalsIgnoreCase(verb) || "pattern".equalsIgnoreCase(verb)) {
+            return sensing(ctx, ship, verb.toLowerCase(Locale.ROOT), arguments);
+        }
         if ("window".equalsIgnoreCase(verb)) {
             return window(ctx, ship, arguments);
         }
+        if ("inhibitor".equalsIgnoreCase(verb)) {
+            return inhibitor(ctx, ship, arguments);
+        }
+        if ("lock".equalsIgnoreCase(verb) || "energize".equalsIgnoreCase(verb) || "abort".equalsIgnoreCase(verb)) {
+            return sequence(ctx, ship, verb.toLowerCase(Locale.ROOT));
+        }
         if (!"refit".equalsIgnoreCase(verb)) {
-            throw new DevCommandException("expected 'refit' or 'window', got '" + verb + "'");
+            throw new DevCommandException("expected 'refit', 'lock', 'energize', 'abort', 'window', 'scan', 'pattern',"
+                    + " 'authorize', 'involuntary', 'release' or 'inhibitor', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {
@@ -109,14 +123,209 @@ final class DevTransporter {
         return "transport window: " + ship.ship() + " " + region + " down for " + ticks + " ticks";
     }
 
+    /**
+     * {@code transporter <ship> scan <ship|none>} and {@code transporter <ship> pattern <label|none>} (ADR-0155): the
+     * first installation's scan and pattern lock, as the console's SCAN and PATTERN keys set them, with the suite's
+     * server grant in place of a seat. What a scan sees is decided exactly as live: a ship the sensors do not hold deep
+     * is refused.
+     */
+    private static String sensing(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb,
+            String arguments) {
+        dev.voidcraft.domain.transporter.PersonnelSensing sensing = ctx.personnelSensing()
+                .orElseThrow(() -> new DevCommandException("personnel sensing is not composed on this server"));
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        dev.voidcraft.model.component.ComponentKey core = views.get(0).installation().core().key();
+        String word = arguments.trim();
+        boolean none = word.isEmpty() || "none".equalsIgnoreCase(word);
+        long value;
+        try {
+            value = none ? 0L : Long.parseLong(word);
+        } catch (NumberFormatException malformed) {
+            throw new DevCommandException("expected '" + verb + " <number|none>', got '" + arguments + "'");
+        }
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = "scan".equals(verb)
+                ? sensing.scan(ship, core, none ? java.util.Optional.empty()
+                        : java.util.Optional.of(new ShipKey(value)), ctx.tick().tick())
+                : sensing.patternLock(ship, core, (int) Math.min(Integer.MAX_VALUE, value), ctx.tick().tick());
+        if (refused.isPresent()) {
+            throw new DevCommandException(verb + " refused: " + refused.orElseThrow());
+        }
+        return verb + ": core " + core.value() + (none ? " released" : " set to " + value);
+    }
+
+    /**
+     * {@code transporter <ship> authorize [off]}, {@code involuntary <brig|space>} and {@code release} (ADR-0156 D5):
+     * the Captain's authorization, an involuntary transport from her first installation and the brig's release, as
+     * the Captain's and the Transporter console's keys send them, with the suite's server grant in place of a seat.
+     * The server's rules still decide: with {@code involuntary} off the transport is refused as it is live.
+     */
+    private static String involuntary(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb,
+            String arguments) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        if ("authorize".equals(verb)) {
+            dev.voidcraft.domain.transporter.CaptainAuthorizations grants = ctx.captainAuthorizations()
+                    .orElseThrow(() -> new DevCommandException("involuntary transport is not composed"));
+            boolean grant = !"off".equalsIgnoreCase(arguments.trim());
+            grants.authorize(ship.ship(), grant, ctx.tick().tick());
+            return grant ? "authorize: " + ship.ship() + " may make involuntary transports for 60 s"
+                    : "authorize: withdrawn on " + ship.ship();
+        }
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        TransporterSystem.InstallationView first = views.get(0);
+        if ("release".equals(verb)) {
+            int released = ctx.brigFields().orElseThrow(() -> new DevCommandException(
+                    "involuntary transport is not composed")).release(ship, first.installation());
+            return "release: " + released + " prisoner(s) let go on " + ship.ship();
+        }
+        String where = arguments.trim().toLowerCase(Locale.ROOT);
+        if (!where.equals("brig") && !where.equals("space")) {
+            throw new DevCommandException("expected 'involuntary <brig|space>', got '" + arguments + "'");
+        }
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = operations.involuntary(ship,
+                first.installation().core().key(), where.equals("brig"), ctx.tick().tick());
+        if (refused.isPresent()) {
+            throw new DevCommandException("involuntary refused: " + refused.orElseThrow());
+        }
+        return "involuntary: core " + first.installation().core().key().value() + " charging to beam its pattern lock"
+                + " to the " + where;
+    }
+
+    /**
+     * {@code transporter <ship> lock|energize|abort} (plan section 13.5): her first installation's LOCK, ENERGIZE and
+     * ABORT, as the Transporter console's keys send them, with the suite's server grant in place of a seat. Its source,
+     * destination ship and pad are whatever the console last chose; the transport is decided exactly as it is live.
+     */
+    private static String sequence(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String verb) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        List<TransporterSystem.InstallationView> views = new java.util.ArrayList<>(operations.installations()
+                .installationsOf(ship.ship()));
+        if (views.isEmpty()) {
+            throw new DevCommandException(ship.ship() + " has no transporter installation");
+        }
+        views.sort(java.util.Comparator.comparingLong(view -> view.installation().core().key().value()));
+        dev.voidcraft.model.component.ComponentKey core = views.get(0).installation().core().key();
+        long tick = ctx.tick().tick();
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused = switch (verb) {
+            case "lock" -> operations.lock(ship, core);
+            case "energize" -> operations.energize(ship, core, 0, java.util.Optional.empty(), tick);
+            default -> operations.abort(ship, core, tick);
+        };
+        if (refused.isPresent()) {
+            throw new DevCommandException(verb + " refused: " + refused.orElseThrow());
+        }
+        return verb + ": core " + core.value() + " on " + ship.ship();
+    }
+
+    /**
+     * {@code transporter <ship> inhibitor <n> <off|hostile_only|lockdown>} (plan section 5.8): sets the ship's n-th
+     * inhibitor (1-based, key order) as the Transporter, Defense and Damage Control consoles' keys do; written at this
+     * tick's P8 commit.
+     */
+    private static String inhibitor(DevCommandContext ctx, dev.voidcraft.model.ship.ShipHandle ship, String arguments) {
+        dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
+                .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
+        String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
+        if (words.length != 2) {
+            throw new DevCommandException("expected 'inhibitor <n> <off|hostile_only|lockdown>'");
+        }
+        List<dev.voidcraft.model.component.ComponentRecord> inhibitors =
+                operations.installations().inhibitorsOf(ship.ship());
+        int row;
+        dev.voidcraft.model.transporter.InhibitorMode mode;
+        try {
+            row = Integer.parseInt(words[0]) - 1;
+            mode = dev.voidcraft.model.transporter.InhibitorMode.valueOf(words[1].toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException malformed) {
+            throw new DevCommandException("expected 'inhibitor <n> <off|hostile_only|lockdown>'");
+        }
+        if (row < 0 || row >= inhibitors.size()) {
+            throw new DevCommandException(ship.ship() + " has " + inhibitors.size() + " inhibitor(s)");
+        }
+        dev.voidcraft.model.component.ComponentKey key = inhibitors.get(row).key();
+        java.util.Optional<dev.voidcraft.model.transporter.TransportFaultCode> refused =
+                operations.installations().inhibitors().request(ship.ship(), key, mode);
+        if (refused.isPresent()) {
+            throw new DevCommandException("inhibitor refused: " + refused.orElseThrow());
+        }
+        return "inhibitor: " + key + " set to " + mode + " at this tick's commit";
+    }
+
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
         dev.voidcraft.domain.transporter.TransportOperations operations = ctx.transporters()
                 .orElseThrow(() -> new DevCommandException("transporters are not composed on this server"));
         List<String> lines = lines(ship, operations.installations().installationsOf(ship));
-        for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view
-                : operations.viewsOf(ship)) {
-            lines.add(operationLine(view));
+        dev.voidcraft.domain.transporter.InhibitorFields fields = operations.installations().inhibitors();
+        int index = 1;
+        for (dev.voidcraft.model.component.ComponentRecord inhibitor : operations.installations().inhibitorsOf(ship)) {
+            // Plan section 5.8: each inhibitor's class, mode, whether it works and the rooms it protects.
+            lines.add("inhibitor " + index++ + " " + inhibitor.key() + " " + inhibitor.grade() + " at "
+                    + inhibitor.placement().cell() + " mode=" + dev.voidcraft.domain.transporter.InhibitorFields
+                    .modeOf(inhibitor) + " working=" + fields.working(ship, inhibitor) + " rooms="
+                    + fields.roomsOf(ship, inhibitor.key()));
         }
+        for (dev.voidcraft.model.component.ComponentRecord table : operations.installations().projectorsOf(ship)) {
+            // Plan section 5.7: each projector table, its class, state and whether it draws (served while bound).
+            lines.add("projector " + table.key() + " " + table.grade() + " at " + table.placement().cell() + " "
+                    + table.operatingState() + " drawing=" + operations.installations().projectorServed(ship,
+                            table.key()));
+        }
+        // Plan section 13.5: an operation names its target, so it is read through the permissioned, rate-limited and
+        // audited inspector, under the suite's fixed principal (DevInspections#lock has the same note).
+        dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector = ctx.transporterInspector()
+                .orElseThrow(() -> new DevCommandException("the transporter inspector is not composed on this server"));
+        var response = inspector.inspect("server-console", ship, ctx.tick());
+        if (response.refusal().isPresent()) {
+            lines.add("operations: refused=" + response.refusal().orElseThrow());
+            return lines;
+        }
+        var inspection = response.value().orElseThrow();
+        lines.add("operations: " + inspection.count() + " shown=" + inspection.operations().size() + " cap="
+                + inspection.cap() + " truncated=" + inspection.truncated());
+        for (dev.voidcraft.domain.transporter.TransportOperations.OperationView view : inspection.operations()) {
+            lines.add(operationLine(view) + " destinationHeld=" + operations.destinationHeld(ship, view.core()));
+            ctx.personnelSensing().ifPresent(sensing -> lines.addAll(sensingLines(sensing, ship, view.core(),
+                    ctx.tick().tick())));
+        }
+        return lines;
+    }
+
+    /**
+     * @param sensing the personnel sensing
+     * @param ship the installation's ship
+     * @param core its core
+     * @param tick the server tick
+     * @return its scan, each track and its pattern lock, for a developer at level 4: names and cells included
+     */
+    static List<String> sensingLines(dev.voidcraft.domain.transporter.PersonnelSensing sensing, ShipKey ship,
+            dev.voidcraft.model.component.ComponentKey core, long tick) {
+        List<String> lines = new java.util.ArrayList<>();
+        sensing.scanOf(ship, core).ifPresent(scan -> {
+            lines.add(String.format(Locale.ROOT, "    scan %s held=%dt tracking=%s jammed=%s shielded=%s",
+                    scan.target(), tick - scan.since(), scan.tracking(), scan.jammed(), scan.shielded()));
+            for (dev.voidcraft.domain.transporter.PersonnelSensing.Track track : sensing.tracksOf(ship, core)) {
+                lines.add(String.format(Locale.ROOT, "      life sign %d %s at %s age=%dt%s%s", track.label(),
+                        track.name().orElse("(unnamed)"), track.cell(), tick - track.measuredTick(),
+                        track.lost() ? " LOST" : "", track.scrambler() ? " SCRAMBLER" : ""));
+            }
+            sensing.patternOf(ship, core).ifPresent(person -> lines.add(String.format(Locale.ROOT,
+                    "      pattern lock held=%dt quality=%.2f fault=%s", sensing.patternHeldTicks(ship, core, tick),
+                    sensing.patternQuality(ship, core, tick),
+                    sensing.patternFault(ship, core, tick).map(Enum::name).orElse("none"))));
+        });
         return lines;
     }
 

@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.transporter.InhibitorMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,7 +40,47 @@ public record HullFieldReport(
         int servedWatts,
         int shellCells,
         boolean shellScanning,
-        List<String> warnings) {
+        List<String> warnings,
+        List<Inhibitor> inhibitors) {
+
+    /** The most inhibitor rows a report carries. */
+    public static final int MAX_INHIBITORS = 8;
+
+    /**
+     * A report with no transport inhibitors, as every report was before plan section 5.8's Defense console control.
+     *
+     * @param ship the ship
+     * @param polarized whether polarized
+     * @param powerLevel the power level
+     * @param sections the sections
+     * @param emitters the emitters
+     * @param devices the devices
+     * @param fields the fields
+     * @param stealth the stealth state
+     * @param demandWatts the demand
+     * @param servedWatts what was served
+     * @param shellCells the shell's cells
+     * @param shellScanning whether the shell is being scanned
+     * @param warnings the warnings
+     */
+    public HullFieldReport(ShipKey ship, boolean polarized, int powerLevel, Map<ShieldRegion, Section> sections,
+            List<Emitter> emitters, List<Device> devices, List<Field> fields, Stealth stealth, int demandWatts,
+            int servedWatts, int shellCells, boolean shellScanning, List<String> warnings) {
+        this(ship, polarized, powerLevel, sections, emitters, devices, fields, stealth, demandWatts, servedWatts,
+                shellCells, shellScanning, warnings, List.of());
+    }
+
+    /**
+     * This report with the ship's transport inhibitors (plan section 5.8), at most {@link #MAX_INHIBITORS}.
+     *
+     * @param rows the inhibitors
+     * @return the report with them
+     */
+    public HullFieldReport withInhibitors(List<Inhibitor> rows) {
+        return new HullFieldReport(ship, polarized, powerLevel, sections, emitters, devices, fields, stealth,
+                demandWatts, servedWatts, shellCells, shellScanning, warnings,
+                rows.size() > MAX_INHIBITORS ? rows.subList(0, MAX_INHIBITORS) : rows);
+    }
 
     public HullFieldReport {
         Objects.requireNonNull(ship, "ship");
@@ -49,6 +90,30 @@ public record HullFieldReport(
         devices = List.copyOf(Objects.requireNonNull(devices, "devices"));
         fields = List.copyOf(Objects.requireNonNull(fields, "fields"));
         warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings"));
+        inhibitors = List.copyOf(Objects.requireNonNull(inhibitors, "inhibitors"));
+        if (inhibitors.size() > MAX_INHIBITORS) {
+            throw new IllegalArgumentException("a report carries at most " + MAX_INHIBITORS + " inhibitors");
+        }
+    }
+
+    /**
+     * One transport inhibitor (plan section 5.8), its row a Defense Console key steps the mode of.
+     *
+     * @param cell its cell
+     * @param grade its class
+     * @param mode its mode
+     * @param working whether it is on and served now
+     * @param rooms how many rooms it protects
+     */
+    public record Inhibitor(BlockCell cell, ComponentGrade grade, InhibitorMode mode, boolean working, int rooms) {
+        public Inhibitor {
+            Objects.requireNonNull(cell, "cell");
+            Objects.requireNonNull(grade, "grade");
+            Objects.requireNonNull(mode, "mode");
+            if (rooms < 0) {
+                throw new IllegalArgumentException("rooms is not negative");
+            }
+        }
     }
 
     /**

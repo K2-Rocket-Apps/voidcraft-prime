@@ -218,6 +218,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
 
     /** The shield ON/OFF control and what it last showed; see {@link #refreshShieldPower}. */
     private Button shieldPowerButton;
+    /** The Windows page's keys (plan section 12.3): OPEN a region, AUTO, APPROVE and DENY. */
+    private final List<Button> windowKeys = new ArrayList<>();
+    /** WINDOWS on the Banks page, and BANKS in its place on the Windows page. */
+    private Button windowsKey;
+    private Button banksKey;
     private ShieldPowerControl shieldPower;
 
     /**
@@ -312,8 +317,43 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
         shieldPower = null;
         refreshShieldPower(currentShip().flatMap(BridgeReadoutClientState::readout));
+        windowKeys.clear();
+        TacticalConsolePanel.PlotRegion windowArea = TacticalConsolePanel.plotRegion();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            // Plan section 12.3: OPEN stands that region down for a transport for 200 ticks.
+            int id = BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_BASE + region.ordinal();
+            windowKeys.add(addRenderableWidget(HoloButton.holo(
+                            Component.translatable("voidcraft.tactical.window.open"), button -> send(id))
+                    .bounds(leftPos + windowArea.x() + windowArea.width() - 70,
+                            topPos + windowArea.y() + 22 + region.ordinal() * 14, 60, 12)
+                    .build()));
+        }
+        int windowKeyY = topPos + windowArea.y() + 22 + ShieldRegion.values().length * 14 + 10;
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.auto"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_AUTO))
+                .bounds(leftPos + windowArea.x() + 10, windowKeyY, 90, 12).build()));
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.approve"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_APPROVE))
+                .bounds(leftPos + windowArea.x() + 106, windowKeyY, 70, 12).build()));
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.deny"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY))
+                .bounds(leftPos + windowArea.x() + 182, windowKeyY, 70, 12).build()));
+        // ADR-0152 Amendment 16: the Windows page has no tab; WINDOWS on the Banks page opens it, BANKS comes back.
+        TacticalConsolePanel.Slot windowsSlot = TacticalBanksPanel.windowsSlot();
+        windowsKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.page_key"),
+                        button -> showPage(TacticalPage.WINDOWS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable(TacticalPage.TAB_TOOLTIP_KEY,
+                        Component.translatable(TacticalPage.WINDOWS.nameKey()), TacticalPage.WINDOWS.ordinal() + 1)))
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
+        banksKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.back"),
+                        button -> showPage(TacticalPage.BANKS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         tabs.clear();
-        for (TacticalPage each : TacticalPage.values()) {
+        for (TacticalPage each : TacticalPage.TABBED) {
             TacticalConsolePanel.Slot slot = TacticalConsolePanel.tabSlot(each.ordinal());
             HoloButton tab = HoloButton.holo(Component.translatable(each.nameKey()), button -> showPage(each))
                     .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
@@ -498,7 +538,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         pageButton.visible = false;
         for (HoloButton tab : tabs) {
             tab.visible = !overlayView;
-            tab.selected(TacticalPage.values()[tabs.indexOf(tab)] == page);
+            tab.selected(TacticalPage.TABBED.get(tabs.indexOf(tab)) == page.tab());
         }
         if (radarButton != null) {
             radarButton.visible = page == TacticalPage.PLOT && !overlayView;
@@ -512,6 +552,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         for (Button key : banks.buttons()) {
             key.visible = page == TacticalPage.BANKS && !overlayView;
+        }
+        for (Button key : windowKeys) {
+            key.visible = page == TacticalPage.WINDOWS && !overlayView;
+        }
+        if (windowsKey != null) {
+            windowsKey.visible = page == TacticalPage.BANKS && !overlayView;
+            banksKey.visible = page == TacticalPage.WINDOWS && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -725,6 +772,9 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         } else if (page == TacticalPage.TARGET && present) {
             pageButton.visible = false;
             drawTarget(graphics, locks, readouts, accessibility);
+        } else if (page == TacticalPage.WINDOWS && present) {
+            pageButton.visible = false;
+            drawWindows(graphics);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
@@ -758,6 +808,50 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                     inputs.latestLine(), target);
         }
         return lastBanks;
+    }
+
+    /**
+     * The Windows page (plan section 12.3, D-07): each region of her shield and whether a transport window holds it
+     * down, with an OPEN key; her policy (AUTO approves a friendly request at once, by default outside a match); and
+     * the oldest request waiting on this console, which APPROVE or DENY answers. All of it is the server's status.
+     */
+    private void drawWindows(GuiGraphics graphics) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x() + 10;
+        int y = topPos + region.y() + 8;
+        int heading = ConsoleAccent.TACTICAL.headingArgb();
+        int warning = ConsolePalette.stateArgb(ConsoleState.WARNING, AccessibilityHolder.get());
+        graphics.drawString(font, Component.translatable("voidcraft.tactical.window.title"), x0, y, heading, false);
+        java.util.Optional<dev.voidcraft.model.transporter.TransporterShipStatus> status =
+                dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient.status();
+        for (ShieldRegion each : ShieldRegion.values()) {
+            int rowY = topPos + region.y() + 24 + each.ordinal() * 14;
+            java.util.Optional<dev.voidcraft.model.transporter.TransporterShipStatus.Window> open = status
+                    .flatMap(found -> found.windows().stream().filter(window -> window.region() == each).findFirst());
+            Component name = Component.translatable(keyOf("voidcraft.shields.region", each.name()));
+            Component state = open.map(window -> Component.translatable(window.forTransport()
+                    ? "voidcraft.tactical.window.open_for_transport" : "voidcraft.tactical.window.open_for",
+                    (window.ticksLeft() + 19) / 20))
+                    .orElse(Component.translatable("voidcraft.tactical.window.closed"));
+            graphics.drawString(font, name, x0, rowY, ConsolePalette.TEXT_PRIMARY, false);
+            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? warning : ConsolePalette.TEXT_UNIT,
+                    false);
+        }
+        int textY = topPos + region.y() + 24 + ShieldRegion.values().length * 14 + 26;
+        boolean auto = status.map(dev.voidcraft.model.transporter.TransporterShipStatus::autoApprove).orElse(false);
+        graphics.drawString(font, Component.translatable(auto ? "voidcraft.tactical.window.policy_auto"
+                : "voidcraft.tactical.window.policy_ask"), x0, textY, ConsolePalette.TEXT_UNIT, false);
+        java.util.List<dev.voidcraft.model.transporter.TransporterShipStatus.Request> requests =
+                status.map(dev.voidcraft.model.transporter.TransporterShipStatus::requests)
+                        .orElse(java.util.List.of());
+        Component waiting = requests.isEmpty() ? Component.translatable("voidcraft.tactical.window.no_request")
+                : Component.translatable(requests.get(0).fromOwnShip() ? "voidcraft.tactical.window.request_own"
+                        : "voidcraft.tactical.window.request_friend",
+                        Component.translatable(keyOf("voidcraft.shields.region", requests.get(0).region().name())),
+                        (requests.get(0).ticksLeft() + 19) / 20, requests.size());
+        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? ConsolePalette.TEXT_UNIT : warning,
+                false);
     }
 
     /** The Banks page over the section boxes, opaque, as the plot view is. */

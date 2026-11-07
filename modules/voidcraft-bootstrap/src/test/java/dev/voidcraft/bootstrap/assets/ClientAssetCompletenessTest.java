@@ -118,8 +118,10 @@ final class ClientAssetCompletenessTest {
      * about 109 KiB and the three tractor cues (ADR-0072) another 37 KiB, so this leaves room for the
      * cues still to come while making a careless uncompressed drop-in fail rather than ship.
      */
-    // ADR-0152 raised it from 256 KiB for the transporter's nine cues (about 62 KiB, render-transporter-sounds.py).
-    private static final long MAX_TOTAL_SOUND_BYTES = 320 * 1024;
+    // ADR-0152 raised it from 256 KiB for the transporter's nine cues (about 62 KiB, render-transporter-sounds.py), and
+    // its Amendment 15 to 384 KiB for the rest of plan section 15.1's cues (emergency_recall, intruder_alert,
+    // inhibitor_blocked, and the loops to come), every one of them synthesized Ogg Vorbis at the set's quality.
+    private static final long MAX_TOTAL_SOUND_BYTES = 384 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

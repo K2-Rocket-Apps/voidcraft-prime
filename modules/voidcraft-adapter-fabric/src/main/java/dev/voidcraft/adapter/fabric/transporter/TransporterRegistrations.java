@@ -32,16 +32,47 @@ public final class TransporterRegistrations {
     /** The capital core. */
     public static final Block CORE_CAPITAL_BLOCK = core(ComponentGrade.CAPITAL, 4.5f);
 
-    /**
-     * The transporter inhibitor (ADR-0152 Amendment 9): a powered block that turns hostile beams away around it. It is
-     * a plain block with no {@code condition} state (its blockstate has one variant, and the condition writer skips
-     * it), so it takes the plain machine properties, never {@link #conditioned}'s light, which would read a property it
-     * does not have while its states are built.
-     */
-    public static final Block INHIBITOR_BLOCK = new Block(properties(3.0f, MapColor.COLOR_PURPLE));
+    /** The standard transport inhibitor (plan section 5.8): wall-mounted, lit while it is on and served. */
+    public static final Block INHIBITOR_BLOCK = inhibitor(ComponentGrade.STANDARD, 3.0f);
+
+    /** The light transport inhibitor: its own room only. */
+    public static final Block INHIBITOR_LIGHT_BLOCK = inhibitor(ComponentGrade.LIGHT, 2.0f);
+
+    /** The capital transport inhibitor: its room and two rooms beyond. */
+    public static final Block INHIBITOR_CAPITAL_BLOCK = inhibitor(ComponentGrade.CAPITAL, 4.5f);
+
+    /** The standard projector table (plan section 5.7): the bound console's hologram, larger, over the table. */
+    public static final Block PROJECTOR_BLOCK = projector(ComponentGrade.STANDARD, 3.0f);
+
+    /** The capital projector table: a taller volume at a finer level of detail. */
+    public static final Block PROJECTOR_CAPITAL_BLOCK = projector(ComponentGrade.CAPITAL, 4.5f);
 
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
+
+    /** The brig receiver (plan section 5.12): a pad with the condition look, lit by its own watts. */
+    public static final Block BRIG_RECEIVER_BLOCK = new TransporterPadBlock(
+            conditioned(3.0f, MapColor.COLOR_ORANGE), optic("tooltip.voidcraft.brig_receiver.role"));
+
+    /**
+     * The brig field (plan section 5.12): a cage panel a brig receiver raises round its prisoner and owns. It cannot be
+     * broken or blown up, drops nothing, and removes itself when no cage owns it.
+     */
+    public static final Block BRIG_FIELD_BLOCK = new BrigFieldBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_ORANGE)
+            .strength(-1.0f, 3_600_000.0f)
+            .noLootTable()
+            .noOcclusion()
+            .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)
+            .sound(SoundType.AMETHYST)
+            .lightLevel(state -> 6)
+            .isValidSpawn((state, level, pos, type) -> false)
+            .isRedstoneConductor((state, level, pos) -> false)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false));
+
+    /** The personal scrambler (plan section 5.11): its cell is its durability. */
+    public static final ScramblerItem SCRAMBLER = new ScramblerItem(new FabricItemSettings());
 
     /** The pad. */
     public static final Block PAD_BLOCK = new TransporterPadBlock(conditioned(3.0f, MapColor.METAL),
@@ -70,8 +101,16 @@ public final class TransporterRegistrations {
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
         machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
+        machine(TransporterIds.INHIBITOR_LIGHT, INHIBITOR_LIGHT_BLOCK);
+        machine(TransporterIds.INHIBITOR_CAPITAL, INHIBITOR_CAPITAL_BLOCK);
+        machine(TransporterIds.PROJECTOR, PROJECTOR_BLOCK);
+        machine(TransporterIds.PROJECTOR_CAPITAL, PROJECTOR_CAPITAL_BLOCK);
+        machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
+        // The field is never placed by hand: a block with no item.
+        Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BRIG_FIELD, BRIG_FIELD_BLOCK);
         TransporterNetworking.registerAll();
         Registry.register(BuiltInRegistries.ITEM, TransporterIds.COMMUNICATOR, COMMUNICATOR);
+        Registry.register(BuiltInRegistries.ITEM, TransporterIds.SCRAMBLER, SCRAMBLER);
         TransporterCommunicators.registerCommands();
     }
 
@@ -83,6 +122,16 @@ public final class TransporterRegistrations {
     private static Block core(ComponentGrade grade, float strength) {
         return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE),
                 ComponentClassStats.transporterCore(grade));
+    }
+
+    private static Block inhibitor(ComponentGrade grade, float strength) {
+        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_PURPLE).noOcclusion(),
+                ComponentClassStats.transportInhibitor(grade));
+    }
+
+    private static Block projector(ComponentGrade grade, float strength) {
+        return new TransporterMachineBlock(conditioned(strength, MapColor.COLOR_LIGHT_BLUE).noOcclusion(),
+                ComponentClassStats.holoProjector(grade));
     }
 
     private static Block buffer(ComponentGrade grade, float strength) {
