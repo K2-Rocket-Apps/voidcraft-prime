@@ -5,15 +5,16 @@
 # copied in for the run and removed afterwards). The server's rules are turned on for the run only:
 # run/config/voidcraft-transporter.properties gets involuntary=true, and is put back as it was on exit.
 #
-# An Endeavour and a Strake are spawned in voidcraft:space. Player B (TSBystander), in a sealed suit (all four pieces),
-# stands on the Endeavour's deck; player A (TSOperator) crews the Strake, at her Transporter console with it open, so
-# her sensors have an observer. The Strake is the operator ship: her transporter scans the Endeavour (retried until
-# A's picture holds her at DEEP), holds a pattern lock on B's life sign, her Captain authorizes (the dev suite's
-# grants stand in for the keys), and both ships' shield faces between them are
-# collapsed by hits. Then: INVOLUNTARY TO SPACE. B's client must show the warning banner and play its tone at least
-# 2.4 s before it leaves the Endeavour (both on B's own clock). After the cooldown and B's immunity, B is put back on
-# the deck with a personal scrambler armed to switch on the moment the next warning arrives, and the second attempt
-# must abort with SCRAMBLED, B unmoved.
+# An Endeavour and a Strake are spawned in voidcraft:space. Player A (TSOperator) crews the Endeavour, at her
+# Transporter console with it open, so her sensors have an observer; her arrays face forward, onto the Strake off her
+# bow (the Strake's own face forward, away from her: run 2 never held the Endeavour at DEEP from the Strake). Player B
+# (TSBystander), in a sealed suit (all four pieces), stands in the Strake's Engineering, at her stern, inside half the
+# Endeavour LIGHT core's 256 m range. The Endeavour's transporter scans the Strake (retried until A's picture holds her
+# at DEEP), holds a pattern lock on B's life sign, her Captain authorizes (the dev suite's grants stand in for the
+# keys), and both ships' shield faces between them are collapsed by hits. Then: INVOLUNTARY TO SPACE. B's client must
+# show the warning banner and play its tone at least 2.4 s before it leaves the Strake (both on B's own clock). After
+# the cooldown and B's immunity, B is put back in Engineering with a personal scrambler armed to switch on the moment
+# the next warning arrives, and the second attempt must abort with SCRAMBLED, B unmoved.
 #
 # scripts/transporter-involuntary-judge.py decides each assertion, PASS or FAIL, from B's client log and the server's.
 #
@@ -204,9 +205,8 @@ ask() {
 mark() { echo "say TSTS-$1"; sleep 1; }
 
 # The Endeavour's operator cell and what it faces (EndeavourHull.TRANSPORTER_CONSOLE (4, 2, 7), facing south).
-# B on the Endeavour's deck, three cells aft of her pad, facing it; A beside B.
-ON_DECK="4.5 2.0 9.5 4.5 2.0 6.5"
-BESIDE="6.5 2.0 9.5 4.5 2.0 6.5"
+# The Endeavour's operator cell and what it faces (EndeavourHull.TRANSPORTER_CONSOLE (4, 2, 7), facing south).
+OPERATOR="4.5 2.0 8.5 4.5 2.0 7.5"
 
 hit_all() {
     # hit_all <ship> <x,y,z centre>: a hit with more energy than a face holds, out from her centre along each axis.
@@ -227,10 +227,16 @@ centre_of() {
         | sed "s/.*$1=//; s/ .*//"
 }
 
-strake_console() {
-    # The Strake's Transporter console's shipyard cell, from the server's own binding line.
-    grep -oE "voidcraft:transporter console at BlockPos\{x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+\} in \S+ is bound: \w+ on ship#${strake} " \
-        "${server_log}" | tail -1 | grep -oE 'x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+' | tr -d 'xyz=,'
+engineering_cell() {
+    # A deck cell beside the Strake's aft Engineering console (StrakeHull.ENGINEERING_AFT (0, 2, -27)), two cells
+    # forward of it: the console's shipyard cell comes from the server's own binding line.
+    local cell
+    cell="$(grep -oE "voidcraft:engineering console at BlockPos\{x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+\} in \S+ is bound: \w+ on ship#${strake} " \
+        "${server_log}" | sort -t= -k4 -n | head -1 | grep -oE 'x=-?[0-9]+, y=-?[0-9]+, z=-?[0-9]+' | tr -d 'xyz=,')"
+    [ -n "${cell}" ] || return 0
+    local x y z
+    read -r x y z <<< "${cell}"
+    echo "${x} $((y - 1)) $((z + 2))"
 }
 
 attempt() {
@@ -239,9 +245,9 @@ attempt() {
     mark "PHASE scan-${label}"
     while [ "${tries}" -lt 40 ]; do
         offset="$(wc -l < "${server_log}")"
-        echo "voidcraftdev transporter ${strake} scan ${endeavour}"
+        echo "voidcraftdev transporter ${endeavour} scan ${strake}"
         sleep 3
-        tail -n "+$((offset + 1))" "${server_log}" | grep -qE "scan: core [0-9]+ set to ${endeavour}" && break
+        tail -n "+$((offset + 1))" "${server_log}" | grep -qE "scan: core [0-9]+ set to ${strake}" && break
         tries=$((tries + 1))
         sleep 3
     done
@@ -249,7 +255,7 @@ attempt() {
     tries=0
     while [ "${tries}" -lt 20 ]; do
         offset="$(wc -l < "${server_log}")"
-        echo "voidcraftdev inspect transporter ${strake}"
+        echo "voidcraftdev inspect transporter ${endeavour}"
         sleep 3
         sign="$(tail -n "+$((offset + 1))" "${server_log}" | grep -oE "life sign [0-9]+ ${name_b} " | head -1 \
             | grep -oE '[0-9]+')"
@@ -258,17 +264,17 @@ attempt() {
         sleep 3
     done
     echo "LIFE_SIGN_${label}=${sign}" >> "${summary_file}"
-    echo "voidcraftdev transporter ${strake} pattern ${sign:-0}"
+    echo "voidcraftdev transporter ${endeavour} pattern ${sign:-0}"
     sleep 12
-    echo "voidcraftdev inspect transporter ${strake}"
-    echo "voidcraftdev transporter ${strake} authorize"
+    echo "voidcraftdev inspect transporter ${endeavour}"
+    echo "voidcraftdev transporter ${endeavour} authorize"
     ask a find
     hit_all "${endeavour}" "$(centre_of endeavourAt)"
     hit_all "${strake}" "$(centre_of strakeAt)"
     mark "INVOLUNTARY ${label}"
-    echo "voidcraftdev transporter ${strake} involuntary space"
+    echo "voidcraftdev transporter ${endeavour} involuntary space"
     sleep 15
-    echo "voidcraftdev inspect transporter ${strake}"
+    echo "voidcraftdev inspect transporter ${endeavour}"
     sleep 3
 }
 
@@ -312,21 +318,16 @@ drive() {
     for piece in head:space_helmet chest:space_suit legs:space_leggings feet:space_boots; do
         echo "item replace entity ${name_b} armor.${piece%%:*} with voidcraft:${piece##*:}"
     done
-    ask b local ${ON_DECK}
-    # A crews the Strake: standing at her Transporter console with it open makes A one of her observers, whose
-    # sensor picture must hold the Endeavour at DEEP before her transporter may scan her (NO_SCAN otherwise; run 1).
-    local console
-    console="$(strake_console)"
-    echo "STRAKE_CONSOLE=${console}" >> "${summary_file}"
-    if [ -n "${console}" ]; then
-        local cx cy cz
-        read -r cx cy cz <<< "${console}"
-        # StrakeHull's console faces west, its operator one cell west of it (TRANSPORTER_CONSOLE (3, 2, 9)).
-        ask a strakecell "$((cx - 1))" "$((cy - 1))" "${cz}"
-        sleep 3
-        ask a usecell ${console} west
-        sleep 3
-    fi
+    # A crews the Endeavour: standing at her Transporter console with it open makes A one of her observers.
+    ask a local ${OPERATOR}
+    sleep 2
+    ask a console
+    sleep 3
+    local cell
+    cell="$(engineering_cell)"
+    echo "ENGINEERING_CELL=${cell}" >> "${summary_file}"
+    [ -n "${cell}" ] && ask b strakecell ${cell}
+    sleep 3
     ask b sample 600 "${name_a}"
     attempt first
 
@@ -335,7 +336,7 @@ drive() {
     # hand, armed to switch it on the moment the next warning reaches B's client.
     sleep 65
     ask b find
-    ask b local ${ON_DECK}
+    [ -n "${cell}" ] && ask b strakecell ${cell}
     echo "item replace entity ${name_b} weapon.mainhand with voidcraft:personal_scrambler"
     sleep 2
     ask b scrambleronwarn
