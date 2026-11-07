@@ -46,6 +46,8 @@ final class VsFlightRecorder {
     static final int AFTER = 90;
 
     private static final int MAX_QUEUED_INCIDENTS = 64;
+    /** The longest capture a hold may keep open: a freeze renewed for as long as voxels are missing, plus margin. */
+    private static final int MAX_CAPTURE = HISTORY + 20 * 60;
     private static final long COOLDOWN_STEPS = 600L;
     /** One summary line per ship every twenty seconds at 60 Hz, so a quiet run is seen to have been recorded. */
     private static final int SUMMARY_STEPS = 1200;
@@ -86,7 +88,7 @@ final class VsFlightRecorder {
      * for the step is known.
      *
      * @param engineId the engine ship id
-     * @param step the adapter's physics firing count
+     * @param step the adapter's physics callback count, used only to report callbacks per step
      * @param nanos {@code System.nanoTime()} at the callback
      * @param delta the step's length, seconds
      * @param position the body's world position (centre of mass)
@@ -110,9 +112,18 @@ final class VsFlightRecorder {
                   long frameVersion, long frameTick, boolean isStatic, double[] aeroDrag, double[] aeroLift) {
         Track track = tracks.computeIfAbsent(engineId, ignored -> new Track());
         Sample previous = track.history.peekLast();
+        // The step is this ship's own count. The engine fires the physics callback once per physics level
+        // (dimension) each step, so the adapter's firing count advances by several per step and cannot say
+        // whether two of one ship's samples are consecutive. A ship's own callbacks are consecutive steps of
+        // her level; the adapter forgets her track when it drops her record, so a returning id starts afresh.
+        long firing = step;
+        if (track.windowSteps == 0) {
+            track.windowFirstFiring = firing;
+        }
+        step = ++track.sequence;
         double[] residual = {Double.NaN, Double.NaN, Double.NaN};
         double residualLength = Double.NaN;
-        if (previous != null && previous.step == step - 1 && previous.mass > 0.0) {
+        if (previous != null && previous.mass > 0.0) {
             // The controller ran after the previous callback; what it stored is that step's aerodynamics.
             for (int axis = 0; axis < 3; axis++) {
                 previous.aero[axis] = aeroDrag[axis] * aeroMultiplier + aeroLift[axis] * aeroMultiplier;
@@ -128,6 +139,26 @@ final class VsFlightRecorder {
             residualLength = Math.sqrt(residual[0] * residual[0] + residual[1] * residual[1]
                     + residual[2] * residual[2]);
         }
+        // Valkyrien Skies' load freeze (ShipData.loadFreezeUntilGameTick, renewed every tick a ship's voxels are
+        // not all loaded and for shipLoadFreezeSeconds after) keeps the body dynamic but drives it to a
+        // kinematic target at its own pose: from here it shows as a pose that does not move while the velocity
+        // the engine reports is not zero.
+        boolean held = previous != null
+                && Math.abs(position[0] - previous.position[0]) + Math.abs(position[1] - previous.position[1])
+                        + Math.abs(position[2] - previous.position[2]) < 1.0e-9
+                && Math.abs(previous.velocity[0]) + Math.abs(previous.velocity[1])
+                        + Math.abs(previous.velocity[2]) > 1.0e-3;
+        if (held) {
+            track.windowHeldSteps++;
+            if (!track.wasHeld && track.capturing == null && step - track.lastIncidentStep > COOLDOWN_STEPS) {
+                track.lastIncidentStep = step;
+                track.triggerCause = "held";
+                track.pendingHeldTrigger = true;
+            }
+        } else if (track.wasHeld) {
+            track.releasedAtStep = step;
+        }
+        track.wasHeld = held;
         if (frameVersion != track.lastFrameVersion) {
             track.lastFrameVersion = frameVersion;
             track.frameSinceNanos = nanos;
@@ -135,7 +166,7 @@ final class VsFlightRecorder {
         Sample sample = new Sample(step, nanos, delta, position.clone(), velocity.clone(), omega.clone(), mass,
                 gravityY, appliedForce.clone(), appliedTorque.clone(), frameVersion, frameTick,
                 (nanos - track.frameSinceNanos) / 1_000_000L, isStatic, residual, residualLength,
-                new double[3], new double[3]);
+                new double[3], new double[3], held);
         track.history.addLast(sample);
         double speedNow = Math.sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1]
                 + velocity[2] * velocity[2]);
@@ -148,22 +179,30 @@ final class VsFlightRecorder {
             if (queued.incrementAndGet() <= MAX_QUEUED_INCIDENTS) {
                 incidents.add(List.of(String.format(Locale.ROOT,
                         "FLIGHTTRACE SUMMARY ship=%d steps=%d max_residual=%.4f at_step=%d max_speed=%.3f mass=%.1f"
-                                + " y=%.2f",
+                                + " y=%.2f callbacks_per_step=%.2f held_steps=%d",
                         engineId, track.windowSteps, track.windowMaxResidual, track.windowMaxResidualStep,
-                        track.windowMaxSpeed, mass, position[1])));
+                        track.windowMaxSpeed, mass, position[1],
+                        (firing - track.windowFirstFiring) / (double) Math.max(1, track.windowSteps - 1),
+                        track.windowHeldSteps)));
             } else {
                 queued.decrementAndGet();
             }
             track.windowSteps = 0;
             track.windowMaxResidual = 0.0;
             track.windowMaxSpeed = 0.0;
+            track.windowHeldSteps = 0;
         }
         if (track.history.size() > HISTORY) {
             track.history.removeFirst();
         }
         if (track.capturing != null) {
             track.capturing.add(sample);
-            if (track.capturing.size() >= AFTER) {
+            track.capturedAfter++;
+            // A hold's capture stays open while she is held and for AFTER steps past her release, up to
+            // MAX_CAPTURE; any other capture closes AFTER steps past its trigger.
+            boolean holdOpen = "held".equals(track.triggerCause)
+                    && (held || step - track.releasedAtStep < AFTER) && track.capturing.size() < MAX_CAPTURE;
+            if (!holdOpen && track.capturedAfter >= AFTER) {
                 finish(engineId, track);
             }
             return residualLength;
@@ -172,16 +211,25 @@ final class VsFlightRecorder {
         boolean residualTrip = Double.isFinite(residualLength) && residualLength > residualThreshold;
         boolean speedTrip = speed > speedThreshold && !track.overSpeed;
         track.overSpeed = speed > speedThreshold;
+        if (track.pendingHeldTrigger) {
+            // A hold starts an incident at once and captures past its release (the capture is extended below).
+            track.pendingHeldTrigger = false;
+            track.trigger = sample;
+            track.capturing = new ArrayList<>(List.copyOf(track.history));
+            track.capturedAfter = 0;
+            return residualLength;
+        }
         if ((residualTrip || speedTrip) && step - track.lastIncidentStep > COOLDOWN_STEPS) {
             track.lastIncidentStep = step;
             track.trigger = sample;
             track.triggerCause = residualTrip ? "residual" : "speed";
             track.capturing = new ArrayList<>(List.copyOf(track.history));
+            track.capturedAfter = 0;
         }
         return residualLength;
     }
 
-    /** Forgets a ship the engine no longer has. Physics thread. */
+    /** Forgets a ship the engine no longer has. Game thread; the map is concurrent. */
     void forget(long engineId) {
         tracks.remove(engineId);
     }
@@ -223,7 +271,7 @@ final class VsFlightRecorder {
                             + " pos=%.3f,%.3f,%.3f vel=%.4f,%.4f,%.4f omega=%.4f,%.4f,%.4f"
                             + " force=%.1f,%.1f,%.1f torque=%.1f,%.1f,%.1f a_cmd=%.4f,%.4f,%.4f"
                             + " a_aero=%.4f,%.4f,%.4f a_lift=%.4f,%.4f,%.4f"
-                            + " residual=%.4f,%.4f,%.4f |res|=%.4f frame=v%d tick=%d frame_age_ms=%d",
+                            + " residual=%.4f,%.4f,%.4f |res|=%.4f frame=v%d tick=%d frame_age_ms=%d held=%s",
                     engineId, sample.step, sample.step - trigger.step, sample.delta,
                     (sample.nanos - trigger.nanos) / 1.0e6, sample.isStatic,
                     sample.position[0], sample.position[1], sample.position[2],
@@ -236,7 +284,7 @@ final class VsFlightRecorder {
                     sample.aero[0] / sample.mass, sample.aero[1] / sample.mass, sample.aero[2] / sample.mass,
                     sample.lift[0] / sample.mass, sample.lift[1] / sample.mass, sample.lift[2] / sample.mass,
                     sample.residual[0], sample.residual[1], sample.residual[2], sample.residualLength,
-                    sample.frameVersion, sample.frameTick, sample.frameAgeMillis));
+                    sample.frameVersion, sample.frameTick, sample.frameAgeMillis, sample.held));
         }
         lines.add(String.format(Locale.ROOT, "FLIGHTTRACE END ship=%d trigger_step=%d", engineId, trigger.step));
         incidents.add(List.copyOf(lines));
@@ -251,6 +299,13 @@ final class VsFlightRecorder {
         private long lastFrameVersion = Long.MIN_VALUE;
         private long frameSinceNanos;
         private boolean overSpeed;
+        private long sequence;
+        private long windowFirstFiring;
+        private int windowHeldSteps;
+        private boolean wasHeld;
+        private boolean pendingHeldTrigger;
+        private long releasedAtStep;
+        private int capturedAfter;
         private int windowSteps;
         private double windowMaxResidual;
         private long windowMaxResidualStep;
@@ -261,6 +316,6 @@ final class VsFlightRecorder {
                           double[] omega, double mass, double gravityY, double[] appliedForce,
                           double[] appliedTorque, long frameVersion, long frameTick, long frameAgeMillis,
                           boolean isStatic, double[] residual, double residualLength, double[] aero,
-                          double[] lift) {
+                          double[] lift, boolean held) {
     }
 }

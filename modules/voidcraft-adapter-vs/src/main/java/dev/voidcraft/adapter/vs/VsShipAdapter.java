@@ -1205,6 +1205,9 @@ public final class VsShipAdapter {
                 // either way by losing at most one diagnostic entry nobody will read.
                 physicsSnapshots.remove(record.engineId());
                 flightProbes.remove(record.engineId());
+                if (flightRecorder != null) {
+                    flightRecorder.forget(record.engineId());
+                }
             }
         }
     }
