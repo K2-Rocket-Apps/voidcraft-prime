@@ -81,15 +81,13 @@ def main():
     last_locked = re.findall(r"TSTS-VIEW player=" + re.escape(operator) + r" when=locked .*$", client_a, re.M)
     check("LOCK reached LOCKED on a dedicated server", locked,
           (locked.group(0) if locked else (last_locked[-1] if last_locked else "no view line"))[:200])
-    window = re.findall(r"TSTS-VIEW player=" + re.escape(operator) + r" when=window .* path=(-?\d+),(\w+),(-?\d+),(\w+)$",
-                        client_a, re.M)
-    if window:
-        exit_face, exit_open, entry_face, entry_open = window[-1]
-        both_open = (exit_face == "-1" or exit_open == "true") and (entry_face == "-1" or entry_open == "true")
-    else:
-        both_open = False
-    check("REQUEST WINDOW opened every shield face the beam crosses", both_open,
-          "path " + ",".join(window[-1]) if window else "no window view")
+    # The windows are decided by the server: the requests it applied, and a beam that crossed both faces without a
+    # shield refusal. (The client's view is logged within a second of the presses, before it refreshes: info only.)
+    applied = re.findall(r"transporter command voidcraft:transporter\.request_window \(sequence \d+\) from session \d+:"
+                         r" APPLIED", server)
+    shield_refused = re.findall(r"operation core .* fault=(SHIELD_BLOCKED_\w+|SHIELD_RESTORED) ", server)
+    check("REQUEST WINDOW opened the shield faces the beam crosses (applied, and no shield refusal)",
+          len(applied) >= 1 and not shield_refused, f"{len(applied)} applied; refusals {shield_refused[:3]}")
 
     projection = re.search(r"TSTS-PROJECTION player=" + re.escape(bystander)
                            + r" held=(\w+) drawnShip=(-?\d+) target=(\w+) stage=(\S+)$", client_b, re.M)

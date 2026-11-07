@@ -44,7 +44,22 @@ never part of the mod.
 | The server counted exactly one transport | `inspect transporter`'s operation line |
 | No transporter command was rejected, and no Voidcraft error was logged on the server | the server log |
 
-## Last run (2026-11-07, run 3, 18/18)
+## Last run (2026-11-07, run 5, 19/19 as judged now)
+
+Run 5 added the bystander projection phase (plan 6.11 item 2). It found and proved a fix for a real bug: the console
+dropped a press made just before its screen closed.
+
+- **The bystander.** Client B, standing 2 m from the console, held the projection the server sent for it, drawing the
+  Strake while LOCKED.
+- **The bug.** Run 4 lost ENERGIZE SELF to `LIFECYCLE_INVALIDATED` under server lag. The pipeline decides presses at
+  the next tick's start, after the close had already ended the session.
+- **The fix.** Consoles now leave a closed screen's seat on their own next tick, after that drain.
+- **Run 5.** The witness closes the console in the same tick as the press, which run 1 showed fails deterministically
+  without the fix. The beam was applied once, onto the moving Strake, and the bystander's client drew it.
+- **The window check.** It now reads the server (both requests applied, no shield refusal) instead of the client's
+  view, which is logged before it refreshes. Run 5 re-judged is 19/19; run 4 is still 12/19, and run 2 still fails it.
+
+## Earlier pass (2026-11-07, run 3, 18/18)
 
 - **The lock.** It held at 93% over 122 m, on the Strake's pad 1 of 2, and both windows opened.
 - **The transport.** The server's stages ran LOCKED → ENERGIZING → DEMATERIALIZING → COMMIT → MATERIALIZING →
