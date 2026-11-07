@@ -51,6 +51,15 @@ Valkyrien Skies warning `Too many game frames in the game frame queue` every sec
 fitting cores, shields and weapons, firing, flying, and turning reactors off; every one of those makes a capital hull's
 server work, and the stalls, longer.
 
+The owner's Bug Recorder report `2026-11-07_151120` (Issue #607's recorder; integrated server, Windows, render distance
+32) pins one launch to its moment. A Bastion and a Tempest were spawned side by side and ENGAGE ALL ordered aboard both
+(steps 9 and 17), and Valkyrien Skies warned `Too many game frames` for 75 s. At the Tempest's Helm the owner pressed
+Up (402 s; their recorded height went from 199.8 to 262 m by 426 s, the commanded climb), Forward (427 s) and Pitch
+Down (430 s and 434 s, applied). From 436.5 s the server advanced 17 ticks in about 22 s (`server.tick` mean 1010 ms,
+max 5284 ms; the log's `Running 17920ms or 358 ticks behind`), and the owner's next position, at the mark, was 780 m
+away and 160 m lower. The frame for those 18 s was Forward with Pitch Down under hover: forward thrust and pitch-down
+torque, applied open-loop by the physics thread while the owner, moved on the stalled server thread, stayed put.
+
 ## Decision
 
 ### D1. A frame is applied in full for a bounded number of physics steps

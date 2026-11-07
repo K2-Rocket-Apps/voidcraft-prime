@@ -54,6 +54,15 @@ no climb frame had been published before the stall: that leg proved nothing and 
 every tick, as a hull fire does: R6 accepted the fire's first tick and nothing after, so the old binding flew on
 2 m/s while the body did 30. No live run reproduced this end to end.
 
+## The owner's bug recording
+
+Bug Recorder report `2026-11-07_151120` (not committed; the owner's machine). Helm buttons on the Tempest: 12 Up at
+402 s, 10 Forward at 413 s and 427 s, 80 Pitch Up at 416 s, 81 Pitch Down at 430 s and 434 s (applied), then thirteen
+more Pitch Down presses at 436 to 438 s, refused `WRONG_CONTEXT` or superseded as the owner was no longer at the console.
+From 436.5 s the server advanced 17 ticks in about 22 s (`server.tick` mean 1010 ms, max 5284 ms; `Running 17920ms or
+358 ticks behind`), and the owner's position at the first mark was 780 m away and 160 m lower. `LAUNCH_MODE=owner`
+replays that on a Tempest: Up, Forward, Pitch Down, then an 18 s stall.
+
 ## The owner's log
 
 The owner's integrated-server log of 2026-11-07 (not committed) shows the Tempest held on her drydock clamps, a Bastion
