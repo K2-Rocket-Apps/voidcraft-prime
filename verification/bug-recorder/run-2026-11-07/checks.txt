@@ -1,0 +1,26 @@
+PASS a Normal recording with console presses was exported: ['2026-11-07_083903', '2026-11-07_084210']
+PASS the report folder holds every file: 2026-11-07_083903
+PASS one bug-report ZIP
+PASS the ZIP holds every file: ['client-log.txt', 'environment.json', 'perf.json', 'recording.json', 'regression-candidate.md', 'server-log.txt', 'steps.md', 'summary.md']
+PASS seven or more console presses recorded on the client: 7
+PASS every press is joined to the console it reached, its submit and its drain: 7 of 7
+PASS presses reached two ships: ['ship#1', 'ship#2']
+PASS Tactical and Helm consoles: ['voidcraft:helm', 'voidcraft:tactical']
+PASS a fire result was recorded: 5
+PASS block use and screen opening recorded
+PASS the server snapshot of the starting conditions
+PASS per-second tick and frame samples
+PASS steps.md is numbered and names the server's answer
+PASS summary.md puts expected beside observed
+PASS Copy Reproduction Steps reached the clipboard
+PASS no chat line in any report: []
+PASS no Lumen request contents recorded: []
+PASS the replay wrote its own report: ['2026-11-07_084054-replay']
+PASS replay-comparison.md states what matched: matched on 13 of 13 actions
+PASS the comparison does not claim determinism
+PASS the replay pressed every button the original pressed: 7 of 7
+PASS the server decided the replay's presses again
+PASS the Detailed scope recorded console data changes: 32
+PASS a deopped player is refused the server trace by name
+PASS frame p95 while recording normal stays within off + max(2 ms, 25%): 58.55 vs 75.66
+PASS frame p95 while recording detailed stays within off + max(2 ms, 25%): 59.55 vs 75.66

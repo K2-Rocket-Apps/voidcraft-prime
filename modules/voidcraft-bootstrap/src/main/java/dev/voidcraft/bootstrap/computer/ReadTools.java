@@ -142,6 +142,18 @@ final class ReadTools {
                         (caller, args) -> dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.installed()
                                 .map(status -> LumenToolResult.ok(status.of(ship(caller))))
                                 .orElseGet(ReadTools::notYet)),
+                tool("transporter_targets", "Read what the transporter's console offers as a destination: her own"
+                        + " ship and the ships her sensors hold (by bearing and distance, or the sector and band the"
+                        + " sensors give), the chosen ship's landing sites, stations and their sites, and beacons, each"
+                        + " with the token transporter_choose takes and why it cannot be chosen when it cannot. Never"
+                        + " coordinates.", Set.of(CommandDomain.TRANSPORTER), true, ToolSchema.none(),
+                        (caller, args) -> dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                                .flatMap(source -> source.computerView(ship(caller)))
+                                .filter(dev.voidcraft.model.transporter.TransporterConsoleView::bound)
+                                .map(view -> LumenToolResult.ok(targets(view)))
+                                .orElseGet(() -> LumenToolResult.ok(JsonValue.object()
+                                        .put("targets", JsonValue.array(List.of()))
+                                        .put("explanation", "This ship has no transporter.").build()))),
                 tool("voidcraft_manual", "Read the crew manual: how the ship's systems work and which station"
                         + " operates what. It is general knowledge, never the state of this ship.", Set.of(), false,
                         ToolSchema.object().choice("topic", "the topic", LumenManual.topics(), true).build(),
@@ -167,6 +179,18 @@ final class ReadTools {
                 return new ToolReply.Done(answer.apply(caller, arguments));
             }
         };
+    }
+
+    /** Amendment 25: the console's targets as tokens and labels, from its own view. */
+    private static JsonValue.Obj targets(dev.voidcraft.model.transporter.TransporterConsoleView view) {
+        List<JsonValue> rows = new java.util.ArrayList<>();
+        for (dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.Target target
+                : dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.of(view)) {
+            JsonValue.ObjBuilder row = JsonValue.object().put("token", target.token()).put("label", target.label());
+            target.unavailable().ifPresent(why -> row.put("unavailable", why));
+            rows.add(row.build());
+        }
+        return JsonValue.object().put("targets", JsonValue.array(rows)).build();
     }
 
     private static JsonValue.Obj computer(LumenCaller caller) {

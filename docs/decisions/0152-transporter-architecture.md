@@ -1150,3 +1150,183 @@ Plan section 5.9's `voidcraft:transport_beacon` is built, with decision D-21's w
   - `FileBeaconStoreTest`: round trip, an unreadable file and a newer version;
   - `TransporterConsoleViewTest`: versions 9 and 10;
   - `TransporterButtonWireTest`: every named key is accepted.
+
+## Amendment 24 (2026-11-07, the owner's playtest: destination ships, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+The owner's playtest found three faults:
+- the Transporter console offered a ship Tactical did not show;
+- a destination ship needed transporter pads of her own;
+- the hologram's SHIPS tab was a label and nothing more.
+
+- **The root cause.** `TransporterConsoleSource.targets()` walked every live ship in the directory within the core's
+  reach (Amendment 4), and asked nothing of the sensors. Tactical's picture is projected from the sensor ledger. The
+  two disagreed whenever a ship was in transporter reach but not in her sensors' picture: behind her search arrays,
+  beyond their range, unpowered arrays, or nobody seated.
+- **The fix.** The console offers her own ship, then every ship her crew's sensors hold
+  (`CrewSensorPicture`, every seat aboard her, the same ledger Tactical's picture is projected from). They come nearest
+  first, at most eight in all (`TransportDestinationShips`), and nothing the engine knows of but her sensors do not.
+- **Offered is not choosable.** Each ship row carries why it cannot be chosen:
+  - out of reach: `OUT_OF_RANGE`;
+  - hostile without the boarding rules: `NOT_AUTHORIZED`;
+  - only a stale memory: `NO_TRACK`;
+  - a friendly ship whose landing is not known yet: `TARGET_NOT_READY`.
+
+  The console shows the reason under the row and sends nothing for it.
+- **No pad needed.** A friendly ship is chosen on her first pad in service, whether or not a core binds it. With none,
+  she is chosen at her first landing site (Amendment 7's catalog), and the hologram's markers choose another. The pad
+  requirement was the console's alone: `select_site` already landed anywhere the catalog offered.
+- **The view.** `transporter_view` VERSION 11 carries up to eight `ShipRow`s, never a ship's key. Each row has:
+  - the bearing from her ship (exact when her position is disclosed, else the middle and width of the disclosed
+    sector);
+  - the distance in metres when the position is disclosed, else the range band;
+  - OWN, FRIENDLY or HOSTILE, and whether it is chosen;
+  - the reason it cannot be chosen.
+
+  Nothing is disclosed past what `ContactProjector` would tell that seat: at a detection's tier that is a sector and a
+  band.
+- **The console.** SHIPS is the left card's first tab, and the one it opens on. Row `n` is key `40 + n` (40 to 47),
+  and the hologram card's SHIPS label opens the tab.
+- **Return fire, examined.** Return fire answers only contacts its own seat's sensors hold (ADR-0106). A crew member
+  who takes Tactical from it holds the same contacts, because crew knowledge is shared and roles see the same returns
+  (`EngageAllIntegrationTest.aCrewMemberWhoTakesTacticalFromReturnFireHoldsTheShipItWasAnswering`). Nothing in the
+  server's picture differs between the two. What a player does not see is the automation's seat itself: a server seat's
+  picture is never sent to a screen (ADR-0096). The owner is asked for the case they saw.
+- **Proof in process:**
+  - `TransportDestinationShipsTest`: only what her sensors hold; no pads needed; each reason; order, one row a ship,
+    and the cap;
+  - `TransporterSensedShipsIntegrationTest`, through the real sweep, ledger, discovery and power:
+    - with nobody seated, only her own ship, though a padded friend is live and in reach;
+    - seated, all three contacts, nearest first;
+    - a row for a pad, a row for a site, and a row refused with its reason;
+  - `TransporterConsoleViewTest`: version 11, and the whole view full within 6,144 bytes.
+- **Not yet, and not claimed:** the tab in a real client (PR-G and the hardware issue).
+
+## Amendment 25 (2026-11-07, phase T13's remaining tools, [#583](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/583))
+
+Plan section 17.2's `transporter_targets` is built, and the ship computer can now choose any destination its console
+can. Before this amendment it could pair two pads of its own ship and nothing else.
+
+- **`transporter_targets`** (READ, TRANSPORTER) lists the console's view of the ship's first installation as tokens
+  with labels (`TransporterTargetTokens`):
+  - `ship n`: Amendment 24's ships, by bearing and distance or by sector and band;
+  - `marker n`: the chosen ship's landing sites, by room and colour;
+  - `station n` and `site n`: stations and the chosen station's sites;
+  - `beacon n`: beacons.
+
+  Each entry carries why it cannot be chosen when it cannot. Never a coordinate or a ship's key.
+- **`transporter_choose`** (ACTION, TRANSPORTER) takes a token and presses the console key that row is, at the first
+  installation (`TransporterConsoles.Source.computerPress`, anchored on that installation's core). So the computer
+  can choose only what the console offers, and is refused in the same words:
+  - an unknown token names `transporter_targets`;
+  - an unavailable row gives its reason;
+  - a key that does nothing now says so.
+- **Proof in process:**
+  - `TransporterTargetTokensTest`: every kind of row, its label, its reason, its key; nothing for a token the view
+    lacks.
+  - `LumenTransporterToolsTest`: the row's own key pressed, the hostile row refused with its reason, an unknown token
+    refused, nothing pressed for either.
+  - `TransporterSensedShipsIntegrationTest`: the computer's view is the console's. Its `ship 2` key goes through the
+    station pipeline and the operation locks on the padded ship. That rig moves nobody, since it has no players.
+- The scenario harness's transport operations now hold the rig's live ships, as production's always did, so another
+  ship can be a destination there.
+- **Not yet, and not claimed:**
+  - the `lumenLiveEval` order "beam me over to the Strake's pad", which needs a model key;
+  - the `verification/lumen-live` transporter beat (PR-G and the hardware issue);
+  - the plan's in-process recall of a crew member by Lumen through a real computer seat.
+
+  The seat machinery and its consent rules are `TransporterRecallIntegrationTest`'s; the tool around them is
+  `LumenTransporterToolsTest`'s.
+
+## Amendment 26 (2026-11-07, found by the real-client transporter tour, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574))
+
+`verification/transporter-tour/capture.sh` found a ship-to-ship lock that stayed LOCKING with no fault. The Strake was
+chosen 180 m out, on the Endeavour's LIGHT core, and the lock sat at 0.53.
+
+- **The cause.** The locks on another ship, on open space and on a station or beacon scored `rangeFactor` against the
+  core's effective reach (`LockQualityMath.effectiveRange`), not against its nominal range as plan section 10.5 says
+  and the recall's lock already did. The effective reach is where that factor has already fallen to 0.75, so range
+  was counted twice.
+- **The fix.** All three locks now score range against the nominal range. A pad with an emitter is stable out to the
+  effective reach, as section 10.5 states.
+- **Landing sites.** A landing site, open space, a station's site and a beacon have no emitter over them
+  (`NO_EMITTER_FACTOR`, 0.85), so their locks are stable only nearer in: about 124 m for LIGHT, 500 m for STANDARD and
+  1,990 m for CAPITAL, or 145, 580 and 2,315 m with a pattern buffer. Between that and the reach the lock is unstable,
+  and ENERGIZE waits, as section 10.5 intends.
+- **The console says why.** While a lock under 75% holds at LOCKING, the console's next-step line says so: "the lock is
+  under 75%: close the range, or land on a pad" (Amendment 27's workflow guide).
+- **Proof.** `TransporterSensedShipsIntegrationTest.aSiteWellInsideReachLocksStable` lands on a bare ship's site 130 m
+  out with a LIGHT core and buffer. That lock reaches LOCKED at 0.77, where before this fix it held at about 0.69. The
+  tour now spawns the Strake nearer and clicks the nearest green landing marker.
+
+## Amendment 27 (2026-11-07, the owner's playtest: the destination workflow, [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+The owner asked for a clear workflow: detect, select, inspect, choose, give the reason, lock, energize.
+
+- **The steps.** The console's title bar shows the step the operator is on, `STEP n/5`:
+  1. WHERE TO
+  2. LANDING
+  3. LOCK
+  4. ENERGIZE
+  5. BEAMING
+- **The next key.** The sequence card adds a line naming the next key that moves the transport on.
+- **The guide (`TransporterWorkflow`).** It reads only the view the server sent and decides nothing. These are its
+  hints:
+
+  | Situation | Hint |
+  |---|---|
+  | Nothing held yet | her sensors must find a ship |
+  | Ships held, none choosable | the SHIPS tab says why |
+  | A ship can be chosen | click it on the SHIPS tab or on the ring |
+  | A padless ship with no site chosen | choose a green landing marker |
+  | A landing place is chosen | LOCK |
+  | Locking on a lock under 75% | close the range, or land on a pad |
+  | Locked | ENERGIZE, or ENERGIZE SELF and step onto the pad |
+  | ENERGIZE SELF pressed | the countdown in seconds |
+  | Under way | stay on the pad |
+  | Offline or on standby | why, with no step shown |
+
+- **A shield face in the way is named before ENERGIZE.** When the view's shield path crosses a face that is shut, the
+  guide names it at LOCK and at ENERGIZE. The REQUEST WINDOW key is offered as soon as the path shows that, rather than
+  only after ENERGIZE was refused by it. Pressing the key was always allowed; only when it is shown changed.
+- **Amendment 26's line moved.** Its separate "Lock under 75%" line is folded into the guide.
+- **Proof.**
+  - `TransporterWorkflowTest` covers every step and hint. With the shut face's hint removed (seeded), it fails.
+  - The real-client tour logs the guide at each beat, and its judge checks the order and the named shut face.
+
+## Amendment 28 (2026-11-07, the final reviews' findings, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579), [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Two independent reviews of the whole transporter stack found these. Each is fixed here and re-run by its tests.
+
+- **The SHIPS tab tells no more than the sensors do (Amendment 24).**
+  - Every reason is decided from what the crew are told. OUT OF RANGE comes from the contact's disclosed position or,
+    without one, the near edge of its disclosed range band. It never comes from the true distance, which told whether a
+    contact known only by its band was inside reach.
+  - A decoy is listed. Before, a contact whose key nothing resolves (`DecoyIdentity`) was dropped for want of a true
+    distance, so a decoy was the one contact Tactical showed and the transporter did not.
+  - A decoy is listed as a hostile contact, and boards under the rules of the real hostiles the crew hold.
+  - **What remains.** The relation on a row (OWN, FRIENDLY, HOSTILE) is the crew's own affiliation, not a sensor field:
+    the crew know their side.
+  - **Proof.** `TransportDestinationShipsTest.reasonsFromDisclosureNotTruth` and `decoysAreListedLikeShips`.
+- **A row key presses the row the operator saw.** The SHIPS, STATIONS and BEACONS keys used to name an index into a list
+  rebuilt at the press. A contact closing or a beacon placed between the view and the press could reorder that list, so
+  EXTRACT could beam up someone the operator had not chosen.
+  - The console source now keeps, for each core, the keys of the rows its last view showed, and resolves a press
+    against those.
+  - The key a row names is then checked against what is offered now; one no longer offered is refused.
+  - What is left is the one view in flight between the server and the screen.
+- **A world beacon belongs to its placer's crew ship.** That is a ship they crew by her claim or their match side, before
+  one open to everyone only because she is unclaimed (`TransportCrew.namedCrew`). Of those, it is the nearest to them.
+  Before, it was the lowest-numbered ship the placer was crew of, which could be any open unclaimed ship.
+- **A station or world beacon costs one landing's energy.** It used to cost one landing for each of the source's pads.
+- **Clocks.** The beacons' saves and the views' and statuses' stamps use the simulation tick, which windows and countdowns
+  keep (ADR-0059). Before, slow motion skewed them.
+- **Appearance shells stop with the entitlement.** When the operator is no longer entitled to a shell, the chunks still
+  queued are not sent. The client is told by an empty `voidcraft:hull_appearance` message to drop every shell it holds.
+- **Smaller fixes.**
+  - A seat left pending at a console that unloads before its next tick is left at the unload (`setRemoved`).
+  - A broken ship beacon's cell is forgotten.
+  - A broken world beacon's cell is remembered by dimension and position.
+  - The inhibitor ripple's first walk no longer overflows.
+  - Another ship's beacon is named "ANOTHER SHIP", never by her key.
+- **The tick timer's scope is written down.** `TransporterTickTimer` counts the P3, P6, P7 and P8 calls only. The console
+  views, the command ingest and the work after P8 are not in it.

@@ -1,0 +1,32 @@
+PASS BEFORE_INTENT_ACK: the server reached the point and was killed there: reached
+PASS BEFORE_INTENT_ACK: the reboot settled anything it found and moved nobody: settled [('TransportOperationId[id=2111e020-20b6-49e3-8c98-86debae2034d, serverEpoch=1]', 'RECOVERED_UNCERTAIN')]
+PASS BEFORE_INTENT_ACK: the passenger rejoined
+PASS BEFORE_INTENT_ACK: one player on the server, not two: There are 1 of a max
+PASS BEFORE_INTENT_ACK: the passenger is at the source or aboard the Strake, and not both: aboard=4 (Endeavour 4, Strake 5), 2.0 m from the source
+PASS BEFORE_INTENT_ACK: the passenger's inventory is what it was: has the following entity data: [{Slot: 0b, id: "minecraft:diamond", Count: 7b}, {Slot: 1b, id: "minecraft:compass", Coun
+PASS AFTER_INTENT_ACK: the server reached the point and was killed there: reached
+PASS AFTER_INTENT_ACK: the reboot's journal settled the operation and moved nobody: settled [('TransportOperationId[id=87a52aa1-b4ba-4096-8f0d-e637b00aa712, serverEpoch=1]', 'RECOVERED_UNCERTAIN')]
+PASS AFTER_INTENT_ACK: the passenger rejoined
+PASS AFTER_INTENT_ACK: one player on the server, not two: There are 1 of a max
+PASS AFTER_INTENT_ACK: the passenger is at the source or aboard the Strake, and not both: aboard=4 (Endeavour 4, Strake 5), 2.0 m from the source
+PASS AFTER_INTENT_ACK: the passenger's inventory is what it was: has the following entity data: [{Slot: 0b, id: "minecraft:diamond", Count: 7b}, {Slot: 1b, id: "minecraft:compass", Coun
+PASS BEFORE_RELOCATE: the server reached the point and was killed there: reached
+PASS BEFORE_RELOCATE: the reboot's journal settled the operation and moved nobody: settled [('TransportOperationId[id=021e0b53-b924-4801-b807-fb48d94b1b4a, serverEpoch=1]', 'RECOVERED_UNCERTAIN')]
+PASS BEFORE_RELOCATE: the passenger rejoined
+PASS BEFORE_RELOCATE: one player on the server, not two: There are 1 of a max
+PASS BEFORE_RELOCATE: the passenger is at the source or aboard the Strake, and not both: aboard=4 (Endeavour 4, Strake 5), 2.0 m from the source
+PASS BEFORE_RELOCATE: the passenger's inventory is what it was: has the following entity data: [{Slot: 0b, id: "minecraft:diamond", Count: 7b}, {Slot: 1b, id: "minecraft:compass", Coun
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: the server reached the point and was killed there: reached
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: the reboot's journal settled the operation and moved nobody: settled [('TransportOperationId[id=dea8acb2-969a-4d3c-bf72-965d77821abb, serverEpoch=1]', 'RECOVERED_UNCERTAIN')]
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: the passenger rejoined
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: one player on the server, not two: There are 1 of a max
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: the passenger is at the source or aboard the Strake, and not both: aboard=4 (Endeavour 4, Strake 5), 2.0 m from the source
+PASS AFTER_RELOCATE_BEFORE_COMMITTED: the passenger's inventory is what it was: has the following entity data: [{Slot: 0b, id: "minecraft:diamond", Count: 7b}, {Slot: 1b, id: "minecraft:compass", Coun
+PASS AFTER_COMMITTED: the server reached the point and was killed there: reached
+PASS AFTER_COMMITTED: the reboot's journal settled the operation and moved nobody: settled [('TransportOperationId[id=a86c9a25-4ce4-4ef6-a342-98b8a60de4ac, serverEpoch=1]', 'RECOVERED_COMMITTED')]
+PASS AFTER_COMMITTED: the passenger rejoined
+PASS AFTER_COMMITTED: one player on the server, not two: There are 1 of a max
+PASS AFTER_COMMITTED: the passenger is at the source or aboard the Strake, and not both: aboard=4 (Endeavour 4, Strake 5), 2.0 m from the source
+PASS AFTER_COMMITTED: the passenger's inventory is what it was: has the following entity data: [{Slot: 0b, id: "minecraft:diamond", Count: 7b}, {Slot: 1b, id: "minecraft:compass", Coun
+PASS every fault point ran: 5/5
+31/31 checks passed

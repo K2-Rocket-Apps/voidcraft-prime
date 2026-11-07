@@ -61,6 +61,8 @@ import java.util.Optional;
  * @param stations the stations and derelicts within reach and the chosen one's landing sites, the STATIONS tab (plan
  *     section 8, mode 5; ADR-0152 Amendment 22)
  * @param beacons the transport beacons offered within reach, the BEACONS tab (plan section 5.9; Amendment 23)
+ * @param ships the ships offered as destinations, her own first and then what her crew's sensors hold, the SHIPS
+ *     tab (plan section 7.1, step 1; Amendment 24)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -69,14 +71,57 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
         Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
-        Optional<Attitude> attitude, Deployment deployment, Stations stations, List<BeaconRow> beacons) {
+        Optional<Attitude> attitude, Deployment deployment, Stations stations, List<BeaconRow> beacons,
+        List<ShipRow> ships) {
 
     /**
      * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
      * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude; 8 the space deployment;
-     * 9 the stations; 10 the beacons.
+     * 9 the stations; 10 the beacons; 11 the ships.
      */
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
+
+    /** The most ships a view lists, her own included. */
+    public static final int MAX_SHIPS = 8;
+
+    /** What a listed ship is to the console's own. */
+    public enum Relation {
+        /** The console's own ship. */
+        OWN,
+        /** A ship her side may beam to as a friend. */
+        FRIENDLY,
+        /** A hostile ship: boarding, under the server's rules. */
+        HOSTILE
+    }
+
+    /**
+     * A ship the console offers (Amendment 24): never her key, only what her crew's sensors hold of her.
+     *
+     * @param bearingDegrees her bearing from the console's ship, clockwise from north, 0 to 359 (the middle of the
+     *     disclosed sector when only a sector is), or -1 when none is disclosed
+     * @param bearingSpanDegrees the disclosed sector's width, 0 when her position is disclosed
+     * @param distanceMetres how far the crew believe she is, whole metres, or -1 when her position is not disclosed
+     * @param rangeBand the disclosed range band, nearest 0, or -1 when none is
+     * @param rangeBands how many bands the range scale has, 0 when none is disclosed
+     * @param relation what she is to the console's ship
+     * @param chosen whether she is the chosen destination ship
+     * @param unavailable why she cannot be chosen now, empty when she can
+     */
+    public record ShipRow(int bearingDegrees, int bearingSpanDegrees, int distanceMetres, int rangeBand,
+            int rangeBands, Relation relation, boolean chosen, Optional<TransportFaultCode> unavailable) {
+
+        public ShipRow {
+            Objects.requireNonNull(relation, "relation");
+            Objects.requireNonNull(unavailable, "unavailable");
+            if (bearingDegrees < -1 || bearingDegrees > 359 || bearingSpanDegrees < 0 || bearingSpanDegrees > 360
+                    || distanceMetres < -1 || rangeBands < 0 || rangeBands > 255 || rangeBand < -1
+                    || rangeBand >= Math.max(1, rangeBands)) {
+                throw new IllegalArgumentException("a ship row out of range: bearing " + bearingDegrees + " over "
+                        + bearingSpanDegrees + ", " + distanceMetres + " m, band " + rangeBand + " of "
+                        + rangeBands);
+            }
+        }
+    }
 
     /** The most beacons a view lists. */
     public static final int MAX_BEACONS = 5;
@@ -675,8 +720,68 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 tracks, crew, involuntary, inhibitors, false);
     }
 
+    /**
+     * A view with no ships: the version 10 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the target ship
+     * @param targetPad the target's pad
+     * @param targetPads the target's pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms the room labels
+     * @param markers the markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     * @param vacuumAcknowledged the vacuum acknowledgement
+     * @param path the shield path
+     * @param attitude the target's attitude
+     * @param deployment the space deployment
+     * @param stations the stations
+     * @param beacons the beacons
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
+            Optional<Attitude> attitude, Deployment deployment, Stations stations, List<BeaconRow> beacons) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment, stations,
+                beacons, List.of());
+    }
+
     public TransporterConsoleView {
         Objects.requireNonNull(deployment, "deployment");
+        ships = List.copyOf(ships);
+        if (ships.size() > MAX_SHIPS) {
+            throw new IllegalArgumentException("a view carries at most " + MAX_SHIPS + " ships");
+        }
         beacons = List.copyOf(beacons);
         if (beacons.size() > MAX_BEACONS) {
             throw new IllegalArgumentException("a view carries at most " + MAX_BEACONS + " beacons");
@@ -1023,6 +1128,17 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 out.writeBoolean(row.chosen());
                 out.writeByte(row.occupied());
             }
+            out.writeByte(ships.size());
+            for (ShipRow row : ships) {
+                out.writeShort(row.bearingDegrees());
+                out.writeShort(row.bearingSpanDegrees());
+                out.writeInt(row.distanceMetres());
+                out.writeByte(row.rangeBand() + 1);
+                out.writeByte(row.rangeBands());
+                out.writeByte(row.relation().ordinal());
+                out.writeBoolean(row.chosen());
+                out.writeByte(row.unavailable().map(fault -> fault.ordinal() + 1).orElse(0));
+            }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -1175,13 +1291,31 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 beaconRows.add(new BeaconRow(in.readUTF(), in.readInt(), pick(BeaconState.values(),
                         in.readUnsignedByte()), in.readUnsignedShort(), in.readBoolean(), in.readUnsignedByte()));
             }
+            int shipCount = in.readUnsignedByte();
+            if (shipCount > MAX_SHIPS) {
+                throw new IllegalArgumentException("too many ships: " + shipCount);
+            }
+            List<ShipRow> shipRows = new ArrayList<>(shipCount);
+            for (int i = 0; i < shipCount; i++) {
+                int bearing = in.readShort();
+                int span = in.readShort();
+                int metres = in.readInt();
+                int band = in.readUnsignedByte() - 1;
+                int bands = in.readUnsignedByte();
+                Relation relation = pick(Relation.values(), in.readUnsignedByte());
+                boolean chosen = in.readBoolean();
+                int why = in.readUnsignedByte();
+                shipRows.add(new ShipRow(bearing, span, metres, band, bands, relation, chosen, why == 0
+                        ? Optional.empty() : Optional.of(pick(TransportFaultCode.values(), why - 1))));
+            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment, stations, beaconRows);
+                    involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment, stations, beaconRows,
+                    shipRows);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

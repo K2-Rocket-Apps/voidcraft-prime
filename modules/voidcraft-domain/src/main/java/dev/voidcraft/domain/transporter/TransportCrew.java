@@ -19,4 +19,14 @@ public interface TransportCrew {
      * @return whether the player is her crew
      */
     boolean crew(UUID player, ShipKey ship);
+
+    /**
+     * @param player a player
+     * @param ship a ship
+     * @return whether the player is her crew by name, through her claim or a match side, rather than only because
+     *     unclaimed ships are open to everyone; the same as {@link #crew} where there is no such distinction
+     */
+    default boolean namedCrew(UUID player, ShipKey ship) {
+        return crew(player, ship);
+    }
 }
