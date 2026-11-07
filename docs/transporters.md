@@ -66,9 +66,12 @@ The console's **SHIPS** tab lists your own ship and then every ship your ship's 
 bearing and distance as Tactical shows them: a ship your sensors have not found is not listed, whatever is out there.
 At a plain detection only a bearing sector and a range band are known, so that is what the row shows. Click a ship to
 choose her; **TO SHIP** steps through the ones you can choose. A ship you cannot choose is listed greyed with the reason
-underneath: out of reach (256 m LIGHT, 1,024 m STANDARD, 4,096 m CAPITAL; a pattern buffer adds reach), hostile without
-the boarding rules, only a stale memory, or not yet surveyed for a landing. A friendly ship needs no transporter of her
-own: with no pad you land at one of her landing sites, and you can pick another on the hologram. Both ships may be
+underneath: out of reach (the farthest a lock is stable: about 180 m LIGHT, 725 m STANDARD, 2,900 m CAPITAL, a little
+more with a pattern buffer), hostile without the boarding rules, only a stale memory, or not yet surveyed for a landing.
+A friendly ship needs no transporter of her own: with no pad you land at one of her landing sites, and you can pick
+another on the hologram. A site has no emitter over it, so its lock is stable only closer in: about 124 m LIGHT, 500 m
+STANDARD and 1,990 m CAPITAL (145, 580 and 2,315 m with a pattern buffer). Further out the lock stays short of 75%, and
+the console says so under the meter: close the range, or land on a pad. Both ships may be
 moving and turning: you arrive on the pad or site you chose, in that ship's own frame, moving with her deck. Everyone standing on one of your installation's pads
 goes together, one to a pad, landing on the target's pads in turn; a group, or a target beyond half your range, needs a
 pattern buffer. A raised shield face the beam would cross blocks it: yours on the way out, theirs on the way in, or a

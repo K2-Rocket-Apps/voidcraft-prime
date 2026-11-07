@@ -2575,7 +2575,9 @@ public final class TransportOperations {
             // The lock cannot hold beyond the core's reach: say so, rather than leave the console LOCKING.
             control.lastFault = TransportFaultCode.OUT_OF_RANGE;
         }
-        double range = LockQualityMath.rangeFactor(control.distance, reach);
+        // Plan section 10.5: the range factor is against the core's nominal range. Taken against the reach, where
+        // that factor is already 0.75, it counted range twice and held a lock short of stable well inside reach.
+        double range = LockQualityMath.rangeFactor(control.distance, tuning.rangeMetres());
         // A site has no emitter over it: the beam lands without one, as a pad without an emitter does.
         boolean destinationEmitter = !toSite && emitterOver(control.destinationShip, destination.orElseThrow().key());
         return LockQualityMath.quality(1.0, range, LockQualityMath.motionFactor(spin, 0.0), hardware, 1.0,
@@ -3087,7 +3089,7 @@ public final class TransportOperations {
             control.lastFault = TransportFaultCode.OUT_OF_RANGE;
         }
         // Open space has no emitter over it: the beam lands without one, as on a landing site.
-        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, reach),
+        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, tuning.rangeMetres()),
                 LockQualityMath.motionFactor(spinOf(ship), 0.0), hardware, 1.0, LockQualityMath.NO_EMITTER_FACTOR,
                 installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
     }
@@ -3681,7 +3683,7 @@ public final class TransportOperations {
         if (control.distance > reach) {
             control.lastFault = TransportFaultCode.OUT_OF_RANGE;
         }
-        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, reach),
+        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, tuning.rangeMetres()),
                 LockQualityMath.motionFactor(spinOf(ship), 0.0), hardware, 1.0, LockQualityMath.NO_EMITTER_FACTOR,
                 installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
     }

@@ -149,6 +149,9 @@ check("her sensors put the Strake on the SHIPS tab, choosable", reached("the Str
 chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
 check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
       chosen.group(0) if chosen else "no view line")
+site = re.search(r"^TRANSPORTERTOUR markers (\d+) nearest green (-?\d+) at (\d+) m$", tour, re.M)
+check("she has no pad: the nearest green landing marker was clicked", bool(site) and int(site.group(2)) >= 0,
+      site.group(0) if site else "no marker line")
 locked = re.findall(r"^TRANSPORTERTOUR view locked .*$", tour, re.M)
 check("LOCK reached LOCKED", reached("LOCKED"), locked[0][:160] if locked else "no view line")
 where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)

@@ -1748,6 +1748,7 @@
   "screen.voidcraft.transporter.online": "online",
   "screen.voidcraft.transporter.offline": "offline",
   "screen.voidcraft.transporter.lock_quality": "Lock %s%%",
+  "screen.voidcraft.transporter.lock_short": "Lock under 75%%: close the range, or land on a pad",
   "screen.voidcraft.transporter.capacitor": "Capacitor %s%%",
   "screen.voidcraft.transporter.heat": "Heat %s%%",
   "screen.voidcraft.transporter.cooldown": "Cooling down: %s s",

@@ -16,11 +16,14 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 ## What it does, as a player would
 
 1. Creates a superflat creative world and types `/voidcraftdev space go`.
-2. Types `/voidcraftdev ship spawn endeavour`, then `/voidcraftdev ship spawn strake` about 90 m off her bow, in front
-   of her search arrays and well inside her LIGHT core's 256 m.
+2. Types `/voidcraftdev ship spawn endeavour`, then `/voidcraftdev ship spawn strake` off her bow, in front of her
+   search arrays. The survey puts the Strake's near end 24 blocks past the point asked for, so her nearer rooms stand
+   inside the 124 m in which a LIGHT core's lock on a landing site is stable (no emitter over a site, plan section
+   10.5).
 3. Stands at the Endeavour's Transporter Operations console and right-clicks it.
 4. Waits for the Strake to appear on the SHIPS tab as a choosable FRIENDLY row. Her sensors must hold her first.
-5. Clicks that row, presses LOCK and waits for LOCKED.
+5. Clicks that row, then the green landing marker nearest her pad (the Strake has no pad), presses LOCK and waits
+   for LOCKED.
 6. Presses ENERGIZE SELF, closes the console and steps onto the pad, as a lone crew member does.
 7. Waits until the client sees the player inside the Strake's world box.
 
@@ -33,6 +36,7 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Right-clicking the console opened `TransporterConsoleScreen` | the open line |
 | Her sensors put the Strake on the SHIPS tab, choosable | `reached the Strake on the SHIPS tab` |
 | Clicking her row chose her | the `view chosen` line's target |
+| With no pad of hers, the nearest green landing marker was clicked | the `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
 | Every frame was taken, and the run was filmed | the PNGs and the MP4 |

@@ -1236,3 +1236,25 @@ can. Before this amendment it could pair two pads of its own ship and nothing el
 
   The seat machinery and its consent rules are `TransporterRecallIntegrationTest`'s; the tool around them is
   `LumenTransporterToolsTest`'s.
+
+## Amendment 26 (2026-11-07, found by the real-client transporter tour, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574))
+
+`verification/transporter-tour/capture.sh` found a ship-to-ship lock that stayed LOCKING with no fault. The Strake was
+chosen 180 m out, on the Endeavour's LIGHT core, and the lock sat at 0.53.
+
+- **The cause.** The locks on another ship, on open space and on a station or beacon scored `rangeFactor` against the
+  core's effective reach (`LockQualityMath.effectiveRange`), not against its nominal range as plan section 10.5 says
+  and the recall's lock already did. The effective reach is where that factor has already fallen to 0.75, so range
+  was counted twice.
+- **The fix.** All three locks now score range against the nominal range. A pad with an emitter is stable out to the
+  effective reach, as section 10.5 states.
+- **Landing sites.** A landing site, open space, a station's site and a beacon have no emitter over them
+  (`NO_EMITTER_FACTOR`, 0.85), so their locks are stable only nearer in: about 124 m for LIGHT, 500 m for STANDARD and
+  1,990 m for CAPITAL, or 145, 580 and 2,315 m with a pattern buffer. Between that and the reach the lock is unstable,
+  and ENERGIZE waits, as section 10.5 intends.
+- **The console says why.** When no fault is shown and the lock is under 75% while LOCKING or LOCKED, the console now
+  says so where the fault would be: "Lock under 75%: close the range, or land on a pad". It is amber when unstable and
+  red when refused.
+- **Proof.** `TransporterSensedShipsIntegrationTest.aSiteWellInsideReachLocksStable` lands on a bare ship's site 130 m
+  out with a LIGHT core and buffer. That lock reaches LOCKED at 0.77, where before this fix it held at about 0.69. The
+  tour now spawns the Strake nearer and clicks the nearest green landing marker.

@@ -1249,6 +1249,13 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         text.draw(graphics, tr("screen.voidcraft.transporter.transports", view.transports()), x, y, w, DIM);
         view.lastFault().ifPresent(fault -> text.draw(graphics, tr(fault.translationKey()), x,
                 sequenceCard.y() + sequenceCard.height() - 14, w, HoloChrome.argb(0xFF, AMBER)));
+        if (view.lastFault().isEmpty() && view.lockPermille() < 750 && view.stage().filter(stage -> stage
+                == TransportStage.LOCKING || stage == TransportStage.LOCKED).isPresent()) {
+            // A lock short of stable holds at LOCKING with nothing wrong: say why ENERGIZE waits (plan section 10.5).
+            text.draw(graphics, tr("screen.voidcraft.transporter.lock_short"), x,
+                    sequenceCard.y() + sequenceCard.height() - 14, w,
+                    HoloChrome.argb(0xFF, view.lockPermille() >= 600 ? AMBER : RED));
+        }
         boolean vacuumNear = view.lastFault().filter(fault -> fault == TransportFaultCode.VACUUM_NOT_ACKNOWLEDGED
                 || fault == TransportFaultCode.VACUUM_UNSUITED).isPresent() || view.markers().stream()
                         .anyMatch(marker -> LandingMarkerReason.of(marker.reasons())

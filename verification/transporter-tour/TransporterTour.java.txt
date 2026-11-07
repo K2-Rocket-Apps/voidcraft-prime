@@ -241,8 +241,10 @@ public final class TransporterTour {
     }
 
     private static void spawnStrake(Minecraft client) {
-        // Ninety metres off her bow, in front of her search arrays and well inside her LIGHT core's 256 m.
-        Optional<Vector3d> at = shipWorld(client, 0, 4, 110);
+        // Off her bow, in front of her search arrays. The survey sets the Strake's near edge 24 blocks past this
+        // point, so her nearer rooms stand inside the 124 m in which a LIGHT core's lock on a landing site (no
+        // emitter over it) is stable (plan section 10.5).
+        Optional<Vector3d> at = shipWorld(client, 0, 4, 40);
         if (at.isEmpty()) {
             LOGGER.error("{} FAILED no transform for the Endeavour", TAG);
             phase = Phase.DONE;
@@ -291,7 +293,7 @@ public final class TransporterTour {
 
     private static void script(Minecraft client) {
         add("01-strake-off-the-bow", 40, () -> stand(client, new double[] {0.5, 8.0, 22.0},
-                new double[] {0.5, 4.0, 110.0}));
+                new double[] {0.5, 4.0, 120.0}));
         add("01-strake-off-the-bow", 2, () -> grab(client, "01-strake-off-the-bow"));
         add("10-console", 40, () -> stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5}));
         add("10-console", 30, () -> use(client, CONSOLE, Direction.SOUTH));
@@ -312,6 +314,14 @@ public final class TransporterTour {
         add("12-choose-strake", 2, () -> {
             logView("chosen");
             grab(client, "12-strake-chosen");
+        });
+        // She has no pad: the console chose one of her landing sites. Click the nearest green one, as a player would.
+        add("12-choose-site", 20, () -> nearestGreenMarker(client).ifPresentOrElse(
+                marker -> press(client, TransporterConsoles.BUTTON_MARKER_BASE + marker),
+                () -> LOGGER.info("{} no green landing marker", TAG)));
+        add("12-choose-site", 2, () -> {
+            logView("site");
+            grab(client, "12-site-chosen");
         });
         add("13-lock", 10, () -> press(client, TransporterConsoles.BUTTON_LOCK));
         waitUntil("LOCKED", 1_200, () -> stage().filter(stage -> stage == TransportStage.LOCKED).isPresent());
@@ -369,6 +379,34 @@ public final class TransporterTour {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
     }
 
+    /** The index in the view of the green landing marker nearest the Endeavour's pad, by the client's transforms. */
+    private static Optional<Integer> nearestGreenMarker(Minecraft client) {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        Optional<Matrix4dc> strake = VsClientShipTransforms.renderShipToWorld(client.level, strakeId);
+        Optional<Vector3d> pad = shipWorld(client, PAD_FEET[0], PAD_FEET[1], PAD_FEET[2]);
+        if (view.isEmpty() || strake.isEmpty() || pad.isEmpty()) {
+            return Optional.empty();
+        }
+        List<TransporterConsoleView.Marker> markers = view.get().markers();
+        int best = -1;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < markers.size(); i++) {
+            TransporterConsoleView.Marker marker = markers.get(i);
+            if (!"GREEN".equals(marker.colour().name())) {
+                continue;
+            }
+            Vector3d at = strake.get().transformPosition(new Vector3d(marker.x(), marker.y(), marker.z()));
+            double distance = at.distance(pad.get());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        LOGGER.info("{} markers {} nearest green {} at {} m", TAG, markers.size(), best,
+                Math.round(bestDistance));
+        return best < 0 ? Optional.empty() : Optional.of(best);
+    }
+
     private static void logView(String when) {
         Optional<TransporterConsoleView> view = TransporterClient.view();
         if (view.isEmpty()) {
@@ -376,9 +414,10 @@ public final class TransporterTour {
             return;
         }
         TransporterConsoleView seen = view.get();
-        LOGGER.info("{} view {} stage={} target={} lock={} fault={} transports={} ships={}", TAG, when,
-                seen.stage().map(Enum::name).orElse("idle"), seen.target(), seen.lockPermille(),
-                seen.lastFault().map(Enum::name).orElse("none"), seen.transports(), seen.ships());
+        LOGGER.info("{} view {} stage={} target={} distance={} lock={} fault={} transports={} ships={}", TAG, when,
+                seen.stage().map(Enum::name).orElse("idle"), seen.target(), seen.distanceMetres(),
+                seen.lockPermille(), seen.lastFault().map(Enum::name).orElse("none"), seen.transports(),
+                seen.ships());
     }
 
     /** The ship whose world box holds the player's feet, by its Valkyrien Skies id. */
