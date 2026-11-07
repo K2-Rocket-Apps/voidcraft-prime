@@ -11,7 +11,7 @@
 # (TSBystander), in a sealed suit (all four pieces), stands in the Strake's Engineering, at her stern, inside half the
 # Endeavour LIGHT core's 256 m range. The Endeavour's transporter scans the Strake (retried until A's picture holds her
 # at DEEP), holds a pattern lock on B's life sign, her Captain authorizes (the dev suite's grants stand in for the
-# keys), and both ships' shield faces between them are collapsed by hits. Then: INVOLUNTARY TO SPACE. B's client must
+# keys), and every face of both ships is stood down by transport windows. Then: INVOLUNTARY TO SPACE. B's client must
 # show the warning banner and play its tone at least 2.4 s before it leaves the Strake (both on B's own clock). After
 # the cooldown and B's immunity, B is put back in Engineering with a personal scrambler armed to switch on the moment
 # the next warning arrives, and the second attempt must abort with SCRAMBLED, B unmoved.
@@ -240,12 +240,16 @@ engineering_cell() {
 }
 
 keep_down() {
-    # keep_down <seconds>: both ships' faces between them hit down again every 3 s (they recharge within seconds).
-    local until=$(( $(date +%s) + $1 ))
+    # keep_down <seconds>: every face of both ships stood down by a transport window, renewed every 4 s. Collapsing them
+    # with hits raced their recharge (run 4): a face back up for one sweep loses B's track, and a lost track drops the
+    # pattern lock (PersonnelSensing.sweep). A window is the region stood down, as Tactical's REQUEST WINDOW does it.
+    local until=$(( $(date +%s) + $1 )) region
     while [ "$(date +%s)" -lt "${until}" ]; do
-        hit_all "${strake}" "$(centre_of strakeAt)"
-        hit_all "${endeavour}" "$(centre_of endeavourAt)"
-        sleep 3
+        for region in forward aft port starboard dorsal ventral; do
+            echo "voidcraftdev transporter ${strake} window ${region} 200"
+            echo "voidcraftdev transporter ${endeavour} window ${region} 200"
+        done
+        sleep 4
     done
 }
 
