@@ -232,7 +232,9 @@ final class VsFlightRecorder {
             track.capturedAfter = 0;
             return residualLength;
         }
-        if ((residualTrip || speedTrip || staleTrip) && step - track.lastIncidentStep > COOLDOWN_STEPS) {
+        // A stall is rare and is the thing this recorder is for, so it is captured even inside another incident's
+        // cooldown (a hull usually trips the speed threshold just before the stall that matters).
+        if ((residualTrip || speedTrip) && step - track.lastIncidentStep > COOLDOWN_STEPS || staleTrip) {
             track.lastIncidentStep = step;
             track.trigger = sample;
             track.triggerCause = residualTrip ? "residual" : speedTrip ? "speed" : "stale";
