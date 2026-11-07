@@ -148,7 +148,9 @@ start_client() {
     local xvfb_pid=$!
     sleep 2
     client_offset="$(wc -l < "${log}")"
-    DISPLAY="${display}" setsid ./gradlew runClient --no-daemon --console=plain -Dvoidcraft.space.motes=off \
+    # openal-soft's null backend: a client under Xvfb has no audio device, so its sound engine never started and no
+    # cue was ever played (involuntary run 5); with it, sounds play into nothing and the witness hears them.
+    DISPLAY="${display}" ALSOFT_DRIVERS=null setsid ./gradlew runClient --no-daemon --console=plain -Dvoidcraft.space.motes=off \
         --args="--gameDir ${repository_root}/${run_dir}/tsts-${who} --width 1280 --height 720 --username ${name} --quickPlayMultiplayer 127.0.0.1:${port}" \
         >> "${log}" 2>&1 < /dev/null &
     local pid=$!

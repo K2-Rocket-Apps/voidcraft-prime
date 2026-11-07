@@ -313,7 +313,7 @@ public final class TransporterMpWitness {
             }
             case "commstatus" -> logCommunicator(client, parts.length > 2 ? parts[2] : "now");
             case "scrambleronwarn" -> {
-                // Arm: the moment a warning reaches this client, use the scrambler in the main hand (plan T12).
+                // Arm: the moment a warning reaches this client, switch on the scrambler in the off hand (plan T12).
                 scramblerOnWarning = true;
                 busy = 4;
             }
@@ -471,7 +471,8 @@ public final class TransporterMpWitness {
                     (commit - warnedAt) / 1_000_000L);
             if (scramblerOnWarning) {
                 scramblerOnWarning = false;
-                InteractionResult used = client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+                // ScramblerItem.active reads the off hand alone: a scrambler counts there, switched on and charged.
+                InteractionResult used = client.gameMode.useItem(client.player, InteractionHand.OFF_HAND);
                 LOGGER.info("TSTS-SCRAMBLER player={} ms={} result={}", name(client), System.nanoTime() / 1_000_000L,
                         used);
             }
