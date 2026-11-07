@@ -40,6 +40,8 @@ public final class TransporterClient {
     /** Registers the screen and the view receiver; once. */
     public static void registerAll() {
         MenuScreens.register(BridgeRegistrations.transporterConsoleMenuType(), TransporterConsoleScreen::new);
+        // Plan section 14.4: the passenger's dissolve shader, guarded so a refusal only falls back to the fade.
+        DissolveShaders.register();
         // The brig field's honeycomb is translucent: the prisoner shows through the cage (plan section 5.12).
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.BRIG_FIELD_BLOCK,

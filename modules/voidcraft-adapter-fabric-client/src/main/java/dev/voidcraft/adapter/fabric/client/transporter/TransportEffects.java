@@ -18,6 +18,7 @@ import dev.voidcraft.model.transporter.TransportCycleEvent;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -103,6 +104,39 @@ public final class TransportEffects {
             }
         }
         return false;
+    }
+
+    /**
+     * How far a passenger's body has dissolved this frame (plan section 14.4).
+     *
+     * @param entity the entity's UUID
+     * @param partialTick the frame's fraction of a tick
+     * @return its dissolve, 0 solid to 1 gone, and whether it is leaving (feet upward) or arriving; empty when no
+     *     transport carries it or it is solid
+     */
+    public static Optional<Dissolve> dissolveOf(UUID entity, float partialTick) {
+        for (Effect effect : EFFECTS.values()) {
+            if (!effect.carries(entity)) {
+                continue;
+            }
+            double tick = effect.tick() + partialTick;
+            double progress = TransportEffectTimeline.dissolve(tick, effect.committed, effect.ended);
+            if (progress > 0.0) {
+                return Optional.of(new Dissolve(progress, TransportEffectTimeline.fromFeet(effect.committed),
+                        (entity.getLeastSignificantBits() & 0xFFFF) / 1024.0f));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * One passenger's dissolve this frame.
+     *
+     * @param progress 0 solid to 1 gone
+     * @param leaving whether it runs from the feet upward (leaving) or from the ends toward the middle (arriving)
+     * @param seed the noise offset, the same for the passenger all the way through
+     */
+    public record Dissolve(double progress, boolean leaving, float seed) {
     }
 
     /** @return how many transports are being drawn */

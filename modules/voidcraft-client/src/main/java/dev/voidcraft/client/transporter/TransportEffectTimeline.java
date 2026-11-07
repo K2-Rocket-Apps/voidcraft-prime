@@ -77,6 +77,44 @@ public final class TransportEffectTimeline {
     }
 
     /**
+     * How far a passenger's body, armour and held items have dissolved (plan section 14.2), 0 solid to 1 gone. At the
+     * source the dissolve runs from tick 16 to at least 95% by tick 30 and is whole at 31; after the commit the body
+     * reconstructs from tick 33 to solid at 49. A transport ended without the move leaves the passenger solid.
+     *
+     * @param tick the sequence tick, with its fraction
+     * @param committed whether the server reported the passengers moved
+     * @param ended whether the server ended it without anyone moved
+     * @return the dissolve
+     */
+    public static double dissolve(double tick, boolean committed, boolean ended) {
+        if (ended && !committed) {
+            return 0.0;
+        }
+        if (!committed || tick < 33) {
+            if (tick < 16) {
+                return committed ? 1.0 : 0.0;
+            }
+            if (tick < 30) {
+                return committed ? 1.0 : 0.95 * (tick - 16) / 14.0;
+            }
+            return tick < 31 && !committed ? 0.95 + 0.05 * (tick - 30) : 1.0;
+        }
+        if (tick >= 49) {
+            return 0.0;
+        }
+        return 1.0 - (tick - 33) / 16.0;
+    }
+
+    /**
+     * @param committed whether the passengers have moved
+     * @return whether the dissolve runs from the feet upward (leaving), or from the head and feet toward the middle
+     *     (arriving)
+     */
+    public static boolean fromFeet(boolean committed) {
+        return !committed;
+    }
+
+    /**
      * The first-person shimmer over the passenger's view, 0 to 1.
      *
      * @param tick the sequence tick
