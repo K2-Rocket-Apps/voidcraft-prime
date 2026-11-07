@@ -55,7 +55,9 @@ public final class SchematicPalette {
                 || path.equals("emergency_cable")) {
             return Family.POWER;
         }
-        if (path.contains("shield")) {
+        // ADR-0158: the hull's own defenses stand beside the shields in her damage order (shields, then the
+        // polarized plating, then the blocks), so they glow in the field's colour.
+        if (path.contains("shield") || path.startsWith("hull_field_emitter") || path.startsWith("cloaking_device")) {
             return Family.SHIELDS;
         }
         // A tractor emitter is operated from the fire-control (WEAPONS) station (ADR-0072), so it is

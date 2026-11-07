@@ -2236,7 +2236,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ShipSystemsSources shipSystems = ShipSystemsWiring.sources(
                 registry, shields, power, allocation, reactors, atmosphereGas, atmosphere,
                 ships.directory(), ships.blocks(), damageState,
-                ship -> repairs.destroyedBlockCells(ship).size());
+                ship -> repairs.destroyedBlockCells(ship).size(),
+                // ADR-0158: and her polarization, emitters, cloaking devices, breach fields and stealth field.
+                ShipSystemsWiring.defense(() -> hullFields));
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,

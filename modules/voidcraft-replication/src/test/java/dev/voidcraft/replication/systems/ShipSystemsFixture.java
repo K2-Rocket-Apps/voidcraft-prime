@@ -124,8 +124,13 @@ final class ShipSystemsFixture {
                     }
                 },
                 (ship, cell) -> Optional.ofNullable(blocks.get(cell)),
-                damage);
+                damage,
+                ship -> 0,
+                defense);
     }
+
+    /** ADR-0158: what the hull field system reports, where a test has said; none by default. */
+    ShipSystemsSources.DefenseSource defense = ShipSystemsSources.DefenseSource.NONE;
 
     Optional<CompartmentPublishedView> published(ShipKey ship) {
         return topology.published(ship);
