@@ -1085,3 +1085,68 @@ Plan section 8's mode 5, ship-to-station, is built for the space content's block
   - `TransporterStationIntegrationTest`: realized, catalogued, acknowledged and landed once; not ready and out of
     reach; unsuited and blocked after ENERGIZE;
   - `TransporterConsoleViewTest`: versions 8 and 9.
+
+## Amendment 23 (2026-11-07, the transport beacon of phases T9 and T15, [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579), [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Plan section 5.9's `voidcraft:transport_beacon` is built, with decision D-21's world beacons.
+
+- **The owner's decisions (2026-11-07).**
+  - A world beacon belongs to the ship its placer crews, and is offered to that ship and to every ship
+    `TransportAffiliation` calls her friend, never to a hostile. One placed by a player who crews no ship is offered
+    to whichever ship its placer crews.
+  - Extraction takes a friendly crew member standing on it without asking: standing on your own side's beacon is the
+    asking.
+  - Only a ship's beacon recharges. A world beacon runs on its cell and goes OFFLINE, and its item keeps the cell.
+- **The block.** A horizontally facing block with a tripod and a turning head, placed only with the two cells over it
+  free, chirping on placement (the console's activation cue, pitched up), crafted from a lightning rod, two copper
+  ingots, a redstone dust and two iron ingots. Its item carries its cell (`cell_milli`); a crafted one is full.
+- **On a ship** it is her component (`voidcraft:transporter/beacon`, capability `BEACON_SIGNAL`, a powered type,
+  discovered as any horizontal transporter part). It is one of her landing sites, the cell over it, so the console lands
+  on it under her rules: friendly, or boarding with Amendment 9's rules. Its cell (`BeaconRatings.CELL_MILLI`,
+  4,000,000 mW·t) drains 333 mW·t a tick while it transmits. Below full it asks her power for 20 W
+  (`TransporterSystem.declareBeacons`) and fills by what is served. A beacon off her network only drains. Broken, it
+  is gone with its component.
+- **Anywhere else** it is a world beacon (`TransportBeacons.placeWorld`, at most 256): dimension, cell, owner, placer
+  and cell, drained by `tickWorld`. A full cell transmits for 12,000 ticks (ten minutes). It is LOW CELL in its last
+  fifth and OFFLINE when empty, and a version bump marks running dry as a change worth saving.
+- **States.** TRANSMITTING, LOW CELL, OFFLINE and DAMAGED (`BeaconState`). Only the first two may be beamed to or from;
+  otherwise `BEACON_OFFLINE`. The server writes each beacon's look onto its `signal` block state
+  (`BeaconSignalProjection`): every 10 ticks, at most 16 writes, never into an unloaded chunk, and on a ship as a
+  projected-state mutation that discovery does not mistake for a structural change (`CopiedBlockState` does not copy
+  it).
+- **The console.**
+  - `transporter_view` VERSION 10 carries up to five beacons in reach, nearest first: label, distance, cell, state,
+    whether on a ship, and whether chosen.
+  - The BEACONS tab chooses one (keys 130 to 134, `transporter.select_beacon`, `CommandPayload.TransporterBeaconPayload`).
+  - EXTRACT (135 to 139, `transporter.extract_beacon`) beams up the one person standing on it as a remote beam-up
+    (Amendment 8's machinery). It works only if they crew this ship or the beacon's owner (`NOT_AUTHORIZED`
+    otherwise), and only when nobody else stands there (`PAD_OBSTRUCTED`).
+  - A world beacon is landed on under Amendment 22's station rules: clear cells, the vacuum acknowledgement and a
+    sealed suit in space, range, and the source room's inhibitor.
+- **The buffer.** A beacon transport is one of plan section 5.5's advanced operations: without a pattern buffer in
+  service it is `BUFFER_REQUIRED` at the choice, at ENERGIZE (the buffer may be gone since), and for an extraction.
+- **Saved.** `<world>/voidcraft/transporter/beacons.dat` (`FileBeaconStore`):
+  - a version line, then one `W` line for each world beacon and one `S` line for each ship beacon's cell;
+  - written whole to a temporary file, forced and moved over, every 30 s when changed and at a stop;
+  - a file this version cannot read is set aside as `.unreadable`, and the beacons start empty.
+- **Interpretations recorded.**
+  - The plan's 4,000 W·t store is 4,000,000 mW·t, so "about 10 minutes unpowered" is exactly ten at 333 mW·t a tick.
+  - Its 20 W charge is this amendment's: the plan names none.
+  - Its "2 hits → INOPERATIVE" is the component damage every transporter part has; nothing beacon-specific was added.
+  - The plan's "utility tab": the beacon is in Voidcraft's own creative tab, as every transporter part is; no vanilla
+    tab lists transporter parts.
+  - Amendment 8 gave the communicator's recall and remote beam-up no buffer rule, though plan section 5.5 lists
+    communicator transports among the advanced operations. That is left as built, and asked of the owner.
+- **Not yet, and not claimed:** a real-client beam to and extraction from a beacon (PR-G and the hardware issue).
+- **Proof in process:**
+  - `TransportBeaconsTest`: registration and removal, sharing and ownership, depletion and no recharge, save and the
+    cap;
+  - `TransporterBeaconIntegrationTest`, through real discovery, power topology and allocation:
+    - a ship's beacon is offered and landed on;
+    - it charges only on her network, and is gone when broken;
+    - extraction takes crew and never a stranger;
+    - a world beacon is landed on under the station rules, then offered OFFLINE and refused;
+    - no buffer, or a buffer lost after the lock, refuses it, and the guard is shown to matter by a run without it;
+  - `FileBeaconStoreTest`: round trip, an unreadable file and a newer version;
+  - `TransporterConsoleViewTest`: versions 9 and 10;
+  - `TransporterButtonWireTest`: every named key is accepted.

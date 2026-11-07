@@ -126,6 +126,31 @@ class TransporterConsoleViewTest {
         org.junit.jupiter.api.Assertions.assertTrue(bytes.length <= TransporterConsoleView.MAX_BYTES,
                 "a full view is " + bytes.length + " bytes");
         org.junit.jupiter.api.Assertions.assertEquals(view, TransporterConsoleView.decode(bytes));
+        // And with every later list full too: the stations, their sites and the beacons (versions 7 to 10).
+        java.util.List<TransporterConsoleView.StationSite> sites = new java.util.ArrayList<>();
+        for (int i = 0; i < TransporterConsoleView.MAX_STATION_SITES; i++) {
+            sites.add(new TransporterConsoleView.StationSite(i, -30_000, 300, 30_000, LandingMarkerColour.AMBER, 7));
+        }
+        TransporterConsoleView everything = new TransporterConsoleView(view.bound(), view.core(), view.grade(),
+                view.online(), view.standby(), view.stage(), view.sequenceTick(), view.capacitorPermille(),
+                view.heatPermille(), view.alarm(), view.cooldownTicks(), view.selfCountdownTicks(),
+                view.lockPermille(), view.source(), view.destination(), view.pads(), view.lastFault(),
+                view.transports(), view.target(), view.targetPad(), view.targetPads(), view.distanceMetres(),
+                view.hologramShip(), view.rooms(), view.markers(), view.selectedMarker(), view.scan(), view.tracks(),
+                view.crew(), view.involuntary(), view.inhibitors(), true,
+                new TransporterConsoleView.ShieldPath(0, true, 3, false, true),
+                java.util.Optional.of(new TransporterConsoleView.Attitude(0f, 0.6f, 0f, 0.8f)),
+                new TransporterConsoleView.Deployment(true, TransporterConsoleView.DeploymentOffer.SUIT_REQUIRED),
+                new TransporterConsoleView.Stations(java.util.Collections.nCopies(TransporterConsoleView.MAX_STATIONS,
+                        new TransporterConsoleView.StationRow("S".repeat(TransporterConsoleView.MAX_ROOM_CHARS),
+                                Integer.MAX_VALUE, true, true)), sites, 31),
+                java.util.Collections.nCopies(TransporterConsoleView.MAX_BEACONS,
+                        new TransporterConsoleView.BeaconRow("\u2014".repeat(TransporterConsoleView.MAX_ROOM_CHARS),
+                                Integer.MAX_VALUE, BeaconState.LOW_CELL, 1000, true, 127)));
+        byte[] all = everything.encode();
+        org.junit.jupiter.api.Assertions.assertTrue(all.length <= TransporterConsoleView.MAX_BYTES,
+                "a view with every list full is " + all.length + " bytes");
+        org.junit.jupiter.api.Assertions.assertEquals(everything, TransporterConsoleView.decode(all));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new TransporterConsoleView.Track(0, "", 0f, 0f, 0f, 0, false, false, -1, false));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
@@ -189,5 +214,37 @@ class TransporterConsoleViewTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new TransporterConsoleView.StationRow("X".repeat(TransporterConsoleView.MAX_ROOM_CHARS + 1), 0,
                         false, false));
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("version 10 carries the BEACONS tab, at most five, and refuses a sixth")
+    void beacons() {
+        TransporterConsoleView base = TransporterConsoleView.UNBOUND;
+        List<TransporterConsoleView.BeaconRow> rows = List.of(
+                new TransporterConsoleView.BeaconRow("BEACON 1", 12, BeaconState.TRANSMITTING, 1000, true, 1),
+                new TransporterConsoleView.BeaconRow("BEACON 2", 640, BeaconState.LOW_CELL, 150, false, 0),
+                new TransporterConsoleView.BeaconRow("BEACON 3", 900, BeaconState.OFFLINE, 0, false, 0));
+        TransporterConsoleView view = withBeacons(base, rows);
+        TransporterConsoleView decoded = TransporterConsoleView.decode(view.encode());
+        org.junit.jupiter.api.Assertions.assertEquals(rows, decoded.beacons());
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(), base.beacons());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> withBeacons(base,
+                java.util.Collections.nCopies(TransporterConsoleView.MAX_BEACONS + 1, rows.get(1))));
+        TransporterConsoleView most = withBeacons(base, java.util.Collections.nCopies(
+                TransporterConsoleView.MAX_BEACONS,
+                new TransporterConsoleView.BeaconRow("\u2014".repeat(TransporterConsoleView.MAX_ROOM_CHARS),
+                        Integer.MAX_VALUE, BeaconState.DAMAGED, 1000, true, 127)));
+        org.junit.jupiter.api.Assertions.assertEquals(most, TransporterConsoleView.decode(most.encode()));
+    }
+
+    private static TransporterConsoleView withBeacons(TransporterConsoleView base,
+            List<TransporterConsoleView.BeaconRow> rows) {
+        return new TransporterConsoleView(base.bound(), base.core(), base.grade(), base.online(), base.standby(),
+                base.stage(), base.sequenceTick(), base.capacitorPermille(), base.heatPermille(), base.alarm(),
+                base.cooldownTicks(), base.selfCountdownTicks(), base.lockPermille(), base.source(),
+                base.destination(), base.pads(), base.lastFault(), base.transports(), base.target(), base.targetPad(),
+                base.targetPads(), base.distanceMetres(), base.hologramShip(), base.rooms(), base.markers(),
+                base.selectedMarker(), base.scan(), base.tracks(), base.crew(), base.involuntary(), base.inhibitors(),
+                base.vacuumAcknowledged(), base.path(), base.attitude(), base.deployment(), base.stations(), rows);
     }
 }
