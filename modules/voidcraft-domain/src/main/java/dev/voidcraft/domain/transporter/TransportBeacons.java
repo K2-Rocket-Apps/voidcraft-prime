@@ -117,6 +117,8 @@ public final class TransportBeacons {
     private final Map<UUID, Long> shipCells = new LinkedHashMap<>();
     /** The cells beacons placed on ships brought with them, until discovery makes each a component. */
     private final Map<ShipKey, Map<BlockCell, Long>> placedOnShips = new LinkedHashMap<>();
+    /** Which ship beacons each ship had at her last step, so one no longer standing is forgotten. */
+    private final Map<ShipKey, java.util.Set<UUID>> beaconsOf = new LinkedHashMap<>();
     private long version;
 
     /** @param components the component registry ship beacons are read from */
@@ -181,8 +183,10 @@ public final class TransportBeacons {
      * @param servedWatts what her power served a beacon component in the last solve
      */
     public void stepShip(ShipKey ship, java.util.function.ToDoubleFunction<ComponentKey> servedWatts) {
+        java.util.Set<UUID> standing = new java.util.HashSet<>();
         for (ComponentRecord record : components.byCapability(ship, TransporterTypes.BEACON_SIGNAL)) {
             UUID id = shipBeaconId(ship, record.key());
+            standing.add(id);
             if (!shipCells.containsKey(id)) {
                 // First seen: the cell its item carried, if it was placed this run; else full.
                 Map<BlockCell, Long> placed = placedOnShips.get(ship);
@@ -195,6 +199,18 @@ public final class TransportBeacons {
             }
             milli += Math.round(Math.max(0.0, servedWatts.applyAsDouble(record.key())) * 1_000);
             shipCells.put(id, BeaconRatings.clamp(milli));
+        }
+        // A beacon of hers that no longer stands (broken, or blown off) is forgotten: its cell went with its item.
+        java.util.Set<UUID> before = beaconsOf.getOrDefault(ship, java.util.Set.of());
+        for (UUID gone : before) {
+            if (!standing.contains(gone)) {
+                shipCells.remove(gone);
+            }
+        }
+        if (standing.isEmpty()) {
+            beaconsOf.remove(ship);
+        } else if (!standing.equals(before)) {
+            beaconsOf.put(ship, standing);
         }
     }
 

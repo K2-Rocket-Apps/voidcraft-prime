@@ -12,6 +12,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.transporter.TransportAffiliation;
 import dev.voidcraft.domain.transporter.TransportPassengerPort;
+import dev.voidcraft.domain.transporter.TransportOperations;
 import dev.voidcraft.domain.transporter.TransportSiteCatalog;
 import dev.voidcraft.domain.transporter.TransporterSystem;
 import dev.voidcraft.domain.transporter.TransporterTypes;
@@ -203,6 +204,89 @@ class TransporterSensedShipsIntegrationTest {
                 ours, installation.installation().core().key(), harness.tick().tick()).orElseThrow().stage(),
                 "locked on her pad: " + harness.transporters.viewOf(ours, installation.installation().core().key(),
                         harness.tick().tick()).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("a landing site 130 m out locks STABLE on a LIGHT core: range is counted once (plan section 10.5)")
+    void aSiteWellInsideReachLocksStable() {
+        // Found by the real-client tour: with range scored against the reduced reach as well as by it, a site lock
+        // inside reach sat at LOCKING (about 0.69 here) with no fault. Scored against the nominal 256 m, it is 0.77.
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey ours = plate(harness, new WorldPoint(0.5, DECK, 0.5));
+        BlockCell centre = centres.get(ours);
+        for (int x = -3; x <= 3; x++) {
+            place(harness, ours, centre, new BlockCell(x, 1, -1), PowerTypes.CONDUIT_BLOCK, BlockFacing.NORTH);
+        }
+        place(harness, ours, centre, new BlockCell(-3, 1, -2), ScenarioHulls.CORVETTE_CORE, BlockFacing.NORTH);
+        place(harness, ours, centre, CORE, TransporterTypes.CORE_LIGHT_BLOCK, BlockFacing.WEST);
+        place(harness, ours, centre, BUFFER, TransporterTypes.BUFFER_BLOCK, BlockFacing.WEST);
+        place(harness, ours, centre, PAD, TransporterTypes.PAD_BLOCK, BlockFacing.NORTH);
+        place(harness, ours, centre, new BlockCell(0, 1, 0), SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
+        place(harness, ours, centre, CONSOLE, ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.SOUTH);
+        ShipKey bare = plate(harness, new WorldPoint(2.5, DECK, 130.5));
+        TransportSiteCatalog sites = new TransportSiteCatalog(ship -> ship.equals(bare)
+                ? Optional.of(roomOver(bare, centres.get(bare))) : Optional.empty(), harness.world.blocks(),
+                harness.world.directory(), ship -> List.of());
+        TransporterConsoleSource source = new TransporterConsoleSource(harness.world.directory(),
+                harness.transporters, new TransportPassengerPort() {
+                    @Override
+                    public List<Passenger> standingOn(ShipHandle on, BlockCell pad) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public Optional<Passenger> find(UUID actor, ShipHandle on) {
+                        return Optional.empty();
+                    }
+                }, new TransporterConsoleSource.Projection(harness.world.state(),
+                        ship -> Optional.of(ship.value()), player -> Optional.empty(),
+                        new dev.voidcraft.application.transporter.TransportProjectionAudience(
+                                TransportAffiliation.EVERYONE), sites));
+        source.usePicture(new CrewSensorPicture(harness.knowledge));
+        BlockCell console = centre.offset(CONSOLE.x(), CONSOLE.y(), CONSOLE.z());
+        harness.runUntil(null, 200, () -> harness.transporters.installations().installationsOf(ours).size() == 1
+                && !harness.stations.stationsOf(ours, StationRoles.TRANSPORTER).isEmpty());
+        TransporterSystem.InstallationView installation =
+                harness.transporters.installations().installationsOf(ours).get(0);
+        SessionKey seat = new SessionKey(9_025L, 1);
+        dev.voidcraft.model.station.StationId transporterConsole =
+                harness.stations.stationsOf(ours, StationRoles.TRANSPORTER).get(0).id();
+        harness.stationGateway.openSession(seat, CREW, harness.world.handleOf(ours), transporterConsole,
+                StationAccessMode.SERVER, harness.tick()).orElseThrow();
+        for (int i = 0; i < 600 && source.destinations(ours, installation).stream()
+                .filter(TransporterSensedShipsIntegrationTest::choosable).count() < 2; i++) {
+            harness.stationGateway.touch(seat, harness.tick());
+            sites.tick(harness.tick().tick());
+            harness.step(null);
+        }
+        harness.stationGateway.acquire(seat, harness.tick()).orElseThrow();
+        long sequence = 1;
+        for (int button : new int[] {TransporterConsoles.BUTTON_SHIP_BASE + 1, TransporterConsoles.BUTTON_LOCK}) {
+            TransporterConsoles.Press press = source.press(ours, console, button).orElseThrow(
+                    () -> new AssertionError("no press for " + button + ": " + source.destinations(ours,
+                            installation)));
+            harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(seat, sequence++,
+                    press.kind(), harness.world.handleOf(ours), transporterConsole,
+                    dev.voidcraft.model.station.CommandTarget.NONE, press.payload()), harness.tick());
+            for (int i = 0; i < 3; i++) {
+                harness.stationGateway.touch(seat, harness.tick());
+                harness.step(null);
+            }
+        }
+        java.util.function.Supplier<TransportOperations.OperationView> now = () -> harness.transporters.viewOf(ours,
+                installation.installation().core().key(), harness.tick().tick()).orElseThrow();
+        for (int i = 0; i < 400 && now.get().stage().filter(stage -> stage
+                == dev.voidcraft.model.transporter.TransportStage.LOCKED).isEmpty(); i++) {
+            harness.stationGateway.touch(seat, harness.tick());
+            harness.step(null);
+        }
+        TransportOperations.OperationView locked = now.get();
+        assertEquals(Optional.of(bare), locked.destinationShip(), "her landing site: " + locked);
+        assertTrue(locked.distance() > 120 && locked.distance() < 140, "about 130 m: " + locked.distance());
+        assertEquals(Optional.of(dev.voidcraft.model.transporter.TransportStage.LOCKED), locked.stage(),
+                "locked: " + locked);
+        assertTrue(locked.lockQuality() >= dev.voidcraft.model.transporter.LockQualityMath.STABLE,
+                "stable: " + locked.lockQuality());
     }
 
     private static boolean choosable(dev.voidcraft.domain.transporter.TransportDestinationShips.Candidate row) {

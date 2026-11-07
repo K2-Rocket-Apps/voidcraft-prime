@@ -1,0 +1,11 @@
+{
+  "seconds_sampled": 92,
+  "frame_p95_ms_median_second": 88.01,
+  "frame_p95_ms_worst_second": 161.86,
+  "frame_max_ms": 161.86,
+  "server_tick_mean_ms_median_second": 12.34,
+  "server_tick_max_ms": 55.95,
+  "server_seconds_over_50ms": 2,
+  "recorder_self_ms_total": "32.680",
+  "note": "per-second samples; for a profile use JFR (see docs/bug-recorder.md)"
+}
