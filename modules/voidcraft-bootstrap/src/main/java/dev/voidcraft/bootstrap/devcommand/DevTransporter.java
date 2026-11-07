@@ -43,6 +43,17 @@ final class DevTransporter {
         if ("window".equalsIgnoreCase(verb)) {
             return window(ctx, ship, arguments);
         }
+        if ("stats".equalsIgnoreCase(verb)) {
+            // Plan section 20.1: the transporter's own share of every server tick, all ships together, over the last
+            // minute; 'stats reset' starts a measurement window clean. The ship argument names none in particular.
+            dev.voidcraft.bootstrap.transporter.TransporterTickTimer timer = ctx.transporterTickTimer()
+                    .orElseThrow(() -> new DevCommandException("the transporter tick timer is not composed"));
+            if ("reset".equalsIgnoreCase(arguments.trim())) {
+                timer.reset();
+                return "transporter tick: measurement reset";
+            }
+            return timer.line();
+        }
         if ("inhibitor".equalsIgnoreCase(verb)) {
             return inhibitor(ctx, ship, arguments);
         }
@@ -51,7 +62,7 @@ final class DevTransporter {
         }
         if (!"refit".equalsIgnoreCase(verb)) {
             throw new DevCommandException("expected 'refit', 'lock', 'energize', 'abort', 'window', 'scan', 'pattern',"
-                    + " 'authorize', 'involuntary', 'release' or 'inhibitor', got '" + verb + "'");
+                    + " 'authorize', 'involuntary', 'release', 'inhibitor' or 'stats', got '" + verb + "'");
         }
         String[] words = arguments.isBlank() ? new String[0] : arguments.trim().split("\\s+");
         if (words.length != 4) {

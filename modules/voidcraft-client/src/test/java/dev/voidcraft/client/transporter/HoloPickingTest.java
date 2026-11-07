@@ -30,4 +30,30 @@ class HoloPickingTest {
         assertEquals(OptionalInt.empty(), HoloPicking.marker(150, 150, markers));
         assertEquals(OptionalInt.of(2), HoloPicking.marker(204, 204, markers));
     }
+
+    private static dev.voidcraft.model.transporter.TransporterConsoleView.ShipRow row(int bearing, int span,
+            dev.voidcraft.model.transporter.TransporterConsoleView.Relation relation) {
+        return new dev.voidcraft.model.transporter.TransporterConsoleView.ShipRow(bearing, span, -1, 3, 16, relation,
+                false, java.util.Optional.empty());
+    }
+
+    @Test
+    void aRingContactIsTheShipsRowOnItsBearing() {
+        var own = dev.voidcraft.model.transporter.TransporterConsoleView.Relation.OWN;
+        var friendly = dev.voidcraft.model.transporter.TransporterConsoleView.Relation.FRIENDLY;
+        var hostile = dev.voidcraft.model.transporter.TransporterConsoleView.Relation.HOSTILE;
+        List<dev.voidcraft.model.transporter.TransporterConsoleView.ShipRow> rows = List.of(row(-1, 0, own),
+                row(180, 0, friendly), row(90, 30, hostile), row(357, 0, friendly));
+        assertEquals(OptionalInt.of(1), HoloPicking.shipRow(182, 0, rows), "within five degrees");
+        assertEquals(OptionalInt.of(2), HoloPicking.shipRow(103, 0, rows), "within the row's own sector");
+        assertEquals(OptionalInt.of(3), HoloPicking.shipRow(2, 0, rows), "across north");
+        assertEquals(OptionalInt.empty(), HoloPicking.shipRow(270, 0, rows), "no ship on that bearing");
+        assertEquals(OptionalInt.empty(), HoloPicking.shipRow(0, 0, List.of(row(-1, 0, own))),
+                "her own ship is never a ring contact");
+        // Two ships near one bearing: the nearer bearing wins, then the earlier (nearer) row.
+        assertEquals(OptionalInt.of(1), HoloPicking.shipRow(181, 0, List.of(row(-1, 0, own), row(180, 0, friendly),
+                row(183, 0, hostile))));
+        assertEquals(OptionalInt.of(1), HoloPicking.shipRow(180, 0, List.of(row(-1, 0, own), row(180, 0, friendly),
+                row(180, 0, hostile))));
+    }
 }

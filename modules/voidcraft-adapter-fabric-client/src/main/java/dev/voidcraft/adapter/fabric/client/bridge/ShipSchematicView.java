@@ -237,6 +237,8 @@ final class ShipSchematicView implements AutoCloseable {
 
     private final ArrayDeque<LiveFlash> flashes = new ArrayDeque<>();
     private final List<Mark> marks = new ArrayList<>();
+    /** Where each contact of the last frame landed, GUI pixels, by its index in the scene's contacts. */
+    private final List<double[]> contactPoints = new ArrayList<>();
     private final List<int[]> tags = new ArrayList<>();
     private final double[][] scratch = new double[SCRATCH_SLOTS][3];
     private final double[][] capCorners = new double[4][3];
@@ -339,6 +341,7 @@ final class ShipSchematicView implements AutoCloseable {
      */
     boolean draw(GuiGraphics graphics, Minecraft client, long ship, Rect viewport, Rect stage, Scene scene) {
         marks.clear();
+        contactPoints.clear();
         tags.clear();
         ClientLevel level = client.level;
         if (level == null || stage.width() <= 0 || stage.height() <= 0) {
@@ -456,6 +459,28 @@ final class ShipSchematicView implements AutoCloseable {
     /** Forgets every mark, for a frame on which the hologram is not drawn. */
     void clear() {
         marks.clear();
+        contactPoints.clear();
+    }
+
+    /**
+     * @param x GUI x
+     * @param y GUI y
+     * @param radius how near, GUI pixels
+     * @return the index in the last frame's contacts of the one drawn nearest the point within the radius
+     */
+    java.util.OptionalInt contactAt(double x, double y, double radius) {
+        int best = -1;
+        double bestDistance = radius * radius;
+        for (double[] point : contactPoints) {
+            double dx = point[0] - x;
+            double dy = point[1] - y;
+            double distance = dx * dx + dy * dy;
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = (int) point[2];
+            }
+        }
+        return best < 0 ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(best);
     }
 
     /** Releases the view's own GPU buffers; the ship's hologram is kept for the next time it is opened. */
@@ -1157,12 +1182,15 @@ final class ShipSchematicView implements AutoCloseable {
             return;
         }
         ModelPoint centre = frame.shape().centre();
-        for (ContactMark contact : frame.scene().contacts()) {
+        List<ContactMark> contacts = frame.scene().contacts();
+        for (int index = 0; index < contacts.size(); index++) {
+            ContactMark contact = contacts.get(index);
             double heading = Math.atan2(contact.localZ(), contact.localX());
             double reach = contactReach(frame, contact);
             int argb = HoloDraw.fade(contact.argb(), weight);
             double[] at = project(frame, centre.x() + Math.cos(heading) * reach, centre.y(),
                     centre.z() + Math.sin(heading) * reach, frame.slot(AT));
+            contactPoints.add(new double[] {at[0], at[1], index});
             double beat = frame.still() ? 1.0 : 0.7 + 0.3 * Math.sin(frame.seconds() * 4.0 + heading);
             HoloDraw.glow(buffer, at, 7.0 * beat, HoloDraw.fade(argb, 0.6), HoloDraw.fade(argb, 0.0));
             HoloDraw.diamond(buffer, at, 3.0, argb);
