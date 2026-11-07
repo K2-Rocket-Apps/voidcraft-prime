@@ -99,6 +99,18 @@ the hangar shuttle) acts only through the seat you sit in.
   last carried on with. When another model takes it up, it keeps the words and drops the tool calls, so one provider's
   call data (Gemini's thought signatures) is never sent to another.
 
+### The transporter
+
+Lumen works the ship's transporter through its first installation, as a crew member at its console would.
+`transporter_status` reads the installation and the crew's communicators. `transporter_targets` lists what the console
+offers as a destination, each with a token: her own ship and the ships her sensors hold (`ship 2`), the chosen ship's
+landing sites (`marker 3`), stations and their sites (`station 1`, `site 2`) and beacons (`beacon 1`). Each comes with
+why it cannot be chosen when it cannot. `transporter_choose` takes a token and presses the console key its row is, so
+Lumen can choose only what the console offers and is refused where a click would be. `transporter_select_target`
+still pairs two pads of her own; then `transporter_lock`, `transporter_energize` and `transporter_abort`, and
+`transporter_recall_crew` by communicator number. No tool takes coordinates, and none starts an involuntary transport
+(ADR-0152 Amendments 10 and 25).
+
 ### The typed console
 
 A line starting with `/`, and every line when no model is set up, is a tool command, run with no model:

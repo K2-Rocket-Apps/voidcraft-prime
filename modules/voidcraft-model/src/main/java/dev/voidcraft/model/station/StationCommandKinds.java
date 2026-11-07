@@ -360,6 +360,36 @@ public final class StationCommandKinds {
             "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
     /**
+     * Choose open space beside the ship as the destination (plan section 8, mode 6; ADR-0152 Amendment 21): the
+     * passengers on the pads, each in a sealed suit, go 4 to 12 m outside her hull. The server decides whether it is
+     * offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_DEPLOYMENT = new StationCommandKind(
+            "voidcraft", "transporter.select_deployment", CommandDomain.TRANSPORTER,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Choose a station or derelict as the destination, and one of its landing sites (plan section 8, mode 5;
+     * ADR-0152 Amendment 22). With no site, the station alone is chosen and held realized so its sites can be offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_STATION = new StationCommandKind(
+            "voidcraft", "transporter.select_station", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Choose a transport beacon as the destination (plan section 5.9; ADR-0152 Amendment 23): the cell over it, on a
+     * ship by her rules, off one by the station rules.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_BEACON = new StationCommandKind(
+            "voidcraft", "transporter.select_beacon", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Beam up the one person standing on a beacon, when they crew this ship or the beacon's owner (plan section 5.9;
+     * the owner's decision): an action, as a remote beam-up.
+     */
+    public static final StationCommandKind TRANSPORTER_EXTRACT_BEACON = new StationCommandKind(
+            "voidcraft", "transporter.extract_beacon", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
      * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
      * against their consent by the recall service.
      */
@@ -546,6 +576,10 @@ public final class StationCommandKinds {
                 SHIELD_ANSWER_TRANSPORT_WINDOW,
                 SHIELD_SET_WINDOW_POLICY,
                 TRANSPORTER_SET_ENABLED,
-                TRANSPORTER_ACKNOWLEDGE_VACUUM);
+                TRANSPORTER_ACKNOWLEDGE_VACUUM,
+                TRANSPORTER_SELECT_DEPLOYMENT,
+                TRANSPORTER_SELECT_STATION,
+                TRANSPORTER_SELECT_BEACON,
+                TRANSPORTER_EXTRACT_BEACON);
     }
 }

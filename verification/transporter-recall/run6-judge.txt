@@ -1,0 +1,18 @@
+PASS both players joined the dedicated server
+PASS an Endeavour and a Strake were spawned
+PASS the crew member's client holds both ships: ids 4, 5
+PASS right-clicking the Endeavour's core with the communicator paired it: TSTS-PAIR player=TSOperator core=BlockPos{x=-28669946, y=130, z=12290053} result=SUCCESS; home=1 range=6 padsFree=0 verdict=NO_PAD_FREE charges=20
+PASS out in open space, the communicator offered a recall: home=1 range=32 padsFree=1 verdict=none charges=20
+PASS the recall brought the crew member home aboard the Endeavour from open space (the server committed it): server commit True faults []; aboard first none, last 4 (Endeavour 4)
+PASS the recall spent one of the cell's charges: charges 20 then 19
+PASS the Endeavour was flying while she took the crew member home: 35.6 m over the bystander's samples
+PASS aboard the Strake, the communicator named the Strake's shields as what refuses it: home=1 range=141 padsFree=1 verdict=SHIELD_BLOCKED_SOURCE charges=19
+PASS the server began no sequence for the shielded recall: commit False
+PASS the shielded recall was refused, and the crew member stayed aboard the Strake: aboard ['5'] (Strake 5)
+PASS hits collapsed the Strake's faces, and her shields no longer refused the recall: 6 hits, faces down ['AFT', 'DORSAL', 'FORWARD', 'PORT', 'STARBOARD', 'VENTRAL']; home=1 range=141 padsFree=1 verdict=SHIELD_BLOCKED_DESTINATION charges=19
+PASS with the face down, the recall brought the crew member home (the server committed it): aboard first 5, last 4
+PASS the refused recall spent nothing; the two that went spent one each: charges 20 then 18; refused at 19
+PASS the Endeavour's installation counted exactly two transports: transports=2
+PASS no transporter command was rejected
+PASS no Voidcraft exception or error on the server
+17/17 checks passed
