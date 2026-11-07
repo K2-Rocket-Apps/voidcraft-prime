@@ -850,6 +850,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/transporter-ship-to-ship-smoke.sh` is plan 18.8's dedicated-server run with two real clients (an operator
   beamed onto the moving Strake, a bystander whose client must draw it), judged by
   `scripts/transporter-ship-to-ship-judge.py`; see `verification/transporter-ship-to-ship/README.md`. Same Gradle rule.
+  `verification/transporter-hologram/capture.sh` is plan 6.11's real-client hologram captures (Physical from four
+  angles, Technical with a collapsed face, a shield-path line, Cutaway deck by deck, 1920x1080). Same Gradle rule.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or
