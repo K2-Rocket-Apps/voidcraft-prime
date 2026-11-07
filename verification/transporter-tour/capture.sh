@@ -141,12 +141,19 @@ check("a Strake was spawned off her bow and reached the client", "found Strake s
 opened = re.search(r"TRANSPORTERTOUR console opened (\S+)", tour)
 check("right-clicking the console opened the Transporter Operations screen",
       bool(opened) and opened.group(1) == "TransporterConsoleScreen", opened.group(1) if opened else "no line")
-check("her sensors put the Strake on the SHIPS tab, choosable", "reached the Strake on the SHIPS tab" in tour)
+def reached(label):
+    # Whole lines only: "not reached LOCKED" must never pass for "reached LOCKED".
+    return re.search(r"^TRANSPORTERTOUR reached " + re.escape(label) + r"$", tour, re.M) is not None
+
+check("her sensors put the Strake on the SHIPS tab, choosable", reached("the Strake on the SHIPS tab"))
 chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
 check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
       chosen.group(0) if chosen else "no view line")
-check("LOCK reached LOCKED", "reached LOCKED" in tour)
-check("ENERGIZE SELF beamed the player aboard the Strake", "reached aboard the Strake" in tour)
+locked = re.findall(r"^TRANSPORTERTOUR view locked .*$", tour, re.M)
+check("LOCK reached LOCKED", reached("LOCKED"), locked[0][:160] if locked else "no view line")
+where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)
+check("ENERGIZE SELF beamed the player aboard the Strake", reached("aboard the Strake"),
+      where[0] if where else "no arrival line")
 shots = re.findall(r"^TRANSPORTERTOUR shot (\S+)", tour, re.M)
 present = [s for s in shots if os.path.exists(os.path.join(out, s + ".png")) and os.path.getsize(os.path.join(out, s + ".png")) > 0]
 check("every frame was taken and copied", len(shots) > 0 and len(present) == len(shots), f"{len(present)}/{len(shots)}")
