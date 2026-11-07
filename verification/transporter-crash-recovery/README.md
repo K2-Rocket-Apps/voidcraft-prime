@@ -41,9 +41,25 @@ The fault points are the journal's five: `BEFORE_INTENT_ACK`, `AFTER_INTENT_ACK`
 | The passenger's inventory is what it was | the two `data get entity` replies |
 | Every point ran | the script's `KILLED` lines |
 
-## Last run (2026-11-07, run 2, 5 points, 35/35 as judged per point)
+## Last run (2026-11-07, run 2, 31/31)
 
-RESULTS-PENDING
+Every point passed, and `run2-judge.txt` is the judge's output. At every point:
+
+- the server was killed where it said it was;
+- the reboot found the operation in the journal and settled it, moving nobody;
+- one player rejoined, aboard the Endeavour 2.0 m from where they stood before the crash, and not on the Strake;
+- the inventory (7 diamonds and a compass) was what it was.
+
+| Point | Settled as |
+|---|---|
+| `BEFORE_INTENT_ACK` | `RECOVERED_UNCERTAIN` |
+| `AFTER_INTENT_ACK` | `RECOVERED_UNCERTAIN` |
+| `BEFORE_RELOCATE` | `RECOVERED_UNCERTAIN` |
+| `AFTER_RELOCATE_BEFORE_COMMITTED` | `RECOVERED_UNCERTAIN` |
+| `AFTER_COMMITTED` | `RECOVERED_COMMITTED` |
+
+At `AFTER_COMMITTED` the journal had the commit, and the passenger is still found at the source: the kill came before
+an autosave, so the world on disk held them where the last save put them (see below).
 
 Run 1 was a harness failure. Each point's client kept running after its boot: the process group the script recorded
 held only the Gradle wrapper, and it was recorded inside a pipeline's subshell. Three clients of about 3 GB each ran
