@@ -37,6 +37,10 @@ public final class TransporterIds {
 
     /** The capital transport inhibitor (plan section 5.8). */
     public static final ResourceLocation INHIBITOR_CAPITAL = id("transporter_inhibitor_capital");
+    /** The standard holographic projector table (plan section 5.7). */
+    public static final ResourceLocation PROJECTOR = id("holo_projector");
+    /** The capital holographic projector table. */
+    public static final ResourceLocation PROJECTOR_CAPITAL = id("holo_projector_capital");
 
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");

@@ -282,6 +282,8 @@ public final class BastionHull {
     public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(4, 15, -21);
     /** Her CAPITAL transporter core, against the starboard wall, facing EAST. */
     public static final BlockCell TRANSPORTER_CORE = new BlockCell(-5, 15, -28);
+    /** The capital holographic projector table (plan section 18.5, B13), two cells in front of the console. */
+    public static final BlockCell HOLO_PROJECTOR = new BlockCell(4, 15, -23);
     /** Her two CAPITAL pattern buffers, against the starboard wall, facing EAST. */
     public static final List<BlockCell> PATTERN_BUFFERS = List.of(new BlockCell(-5, 15, -26),
             new BlockCell(-5, 15, -24));
@@ -1101,6 +1103,9 @@ public final class BastionHull {
                 fit(buffer, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_CAPITAL_BLOCK, BlockFacing.EAST,
                         "pattern buffer", true);
             }
+            // Plan section 18.5, B13: the capital projector table between the console and the pads.
+            fit(HOLO_PROJECTOR, dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_CAPITAL_BLOCK,
+                    BlockFacing.SOUTH, "holo projector", true);
             for (int z = -29; z <= -25; z++) {
                 fit(new BlockCell(6, 17, z), LIGHT, null, "transporter light", false);
             }

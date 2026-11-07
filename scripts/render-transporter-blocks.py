@@ -58,6 +58,8 @@ BLOCKS = (
     ("transporter_inhibitor", design.transporter_inhibitor, design.INHIBITOR_BUDGET, HORIZONTAL),
     ("transporter_inhibitor_light", design.transporter_inhibitor_light, design.INHIBITOR_BUDGET, HORIZONTAL),
     ("transporter_inhibitor_capital", design.transporter_inhibitor_capital, design.INHIBITOR_BUDGET, HORIZONTAL),
+    ("holo_projector", design.holo_projector, design.PROJECTOR_BUDGET, HORIZONTAL),
+    ("holo_projector_capital", design.holo_projector_capital, design.PROJECTOR_BUDGET, HORIZONTAL),
 )
 
 

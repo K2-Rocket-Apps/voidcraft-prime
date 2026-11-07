@@ -120,6 +120,8 @@ class ComponentClassAssetsTest {
                 dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_GRADES);
         families.put(dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_BLOCK,
                 dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_GRADES);
+        families.put(dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_BLOCK,
+                dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_GRADES);
         return families;
     }
 
@@ -148,8 +150,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(47, expectedVariants.size(), "twenty-two families in two classes; spinal mounts, gravity "
-                + "generators and pattern buffers in one");
+        assertEquals(48, expectedVariants.size(), "twenty-two families in two classes; spinal mounts, gravity "
+                + "generators, pattern buffers and projector tables in one");
     }
 
     @Test

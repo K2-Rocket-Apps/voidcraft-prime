@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The transporter's machinery (ADR-0152) as box models: the one source of truth for the shipped block models of
 `voidcraft:transporter_core` (and `_light`, `_capital`), `voidcraft:transporter_pad`, `voidcraft:transporter_emitter`,
-`voidcraft:pattern_buffer` (and `_capital`), `voidcraft:brig_receiver` and `voidcraft:transporter_inhibitor` (and
-`_light`, `_capital`).
+`voidcraft:pattern_buffer` (and `_capital`), `voidcraft:brig_receiver`, `voidcraft:transporter_inhibitor` (and
+`_light`, `_capital`) and `voidcraft:holo_projector` (and `_capital`).
 
 `scripts/render-transporter-blocks.py` builds the Blockbench sources under art/blockbench/<block>/ from these boxes,
 painting them with the computer blocks' materials and decals (`scripts/computer_design.py` documents both, and the
@@ -201,3 +201,40 @@ def transporter_inhibitor():
 def transporter_inhibitor_capital():
     """The CAPITAL inhibitor: a tall box with heavy coils; it protects two rooms beyond its own."""
     return _inhibitor(12, 14, 2)
+
+
+# ---------------------------------------------------------------------------------- the holographic projector
+
+PROJECTOR_BUDGET = 192
+
+
+def _projector(rim, posts):
+    """Plan section 5.7: a round pedestal table (stepped boxes, as near round as a box model goes), a brushed-steel
+    rim round a glass top with a lattice of emitter pixels, a light ring under the rim, and four focusing posts at
+    the corners. The hologram floats in the three cells above it."""
+    inset = 8 - rim
+    parts = [
+        box(5, 0, 5, 11, 2, 11, FRAME, decals={"north": [decal("slot", 0.5, 0.5, 5.5, 1.5)]}),
+        box(6.5, 2, 6.5, 9.5, 9, 9.5, PANEL, decals={"north": [decal("stripe", 0.5, 1, 2.5, 6)]}),
+        box(inset + 1, 9, inset + 1, 16 - inset - 1, 10, 16 - inset - 1, GLOW),
+        box(inset, 10, inset + 1, 16 - inset, 12, 16 - inset - 1, TRIM),
+        box(inset + 1, 10, inset, 16 - inset - 1, 12, inset + 1, TRIM),
+        box(inset + 1, 10, 16 - inset - 1, 16 - inset - 1, 12, 16 - inset, TRIM),
+        box(inset + 1, 12, inset + 1, 16 - inset - 1, 12.5, 16 - inset - 1, SCREEN,
+            decals={"up": [decal("holo", 0.5, 0.5, 14 - 2 * inset - 0.5, 14 - 2 * inset - 0.5)]}),
+    ]
+    for x, z in ((inset, inset), (16 - inset - posts, inset), (inset, 16 - inset - posts),
+                 (16 - inset - posts, 16 - inset - posts)):
+        parts.append(box(x, 12, z, x + posts, 15, z + posts, FRAME))
+        parts.append(box(x, 15, z, x + posts, 15.5, z + posts, GLOW))
+    return parts
+
+
+def holo_projector():
+    """The STANDARD table: a 12 px top, its hologram 3 by 3 by 2 cells."""
+    return _projector(6, 1.5)
+
+
+def holo_projector_capital():
+    """The CAPITAL table: the full 16 px top and heavier posts, its hologram 3 by 3 by 3 cells at a finer LOD."""
+    return _projector(8, 2)

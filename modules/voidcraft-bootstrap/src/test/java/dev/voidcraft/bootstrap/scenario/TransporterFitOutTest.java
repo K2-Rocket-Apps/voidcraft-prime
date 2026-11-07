@@ -165,6 +165,10 @@ class TransporterFitOutTest {
                     ComponentOrigin.EXPLICIT, found.placement(), found.grade().freshHealth(), found.operatingState(),
                     new ComponentRevision(1L), Optional.empty(), new TickStamp(1L), ComponentCause.EXPLICIT_MUTATION,
                     found.grade());
+            if (found.typeId().equals(TransporterTypes.PROJECTOR)) {
+                // A projector table binds to a console, not to a core (plan section 5.7).
+                continue;
+            }
             (found.typeId().equals(TransporterTypes.CORE) ? cores : parts).add(record);
         }
         List<TransporterInstallations.Installation> installations = TransporterInstallations.bind(cores, parts);
@@ -173,5 +177,26 @@ class TransporterFitOutTest {
         assertEquals(parts.size(), installation.pads().size() + installation.emitters().size()
                 + installation.buffers().size(), "every transporter part is bound to the core");
         return installation;
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("the Bastion's capital table (B13) is within reach of her console, "
+            + "with three clear cells above")
+    void bastionProjectorTable() {
+        Blueprint bastion = BastionHull.blueprint();
+        Blueprint.Placement table = bastion.blocks().get(BastionHull.HOLO_PROJECTOR);
+        assertEquals(TransporterTypes.PROJECTOR_CAPITAL_BLOCK, table.type());
+        BlockCell console = bastion.blocks().entrySet().stream()
+                .filter(entry -> entry.getValue().type().equals(ScenarioHulls.TRANSPORTER_CONSOLE))
+                .map(Map.Entry::getKey).findFirst().orElseThrow();
+        ComponentRecord record = new ComponentRecord(new ComponentKey(99), SHIP, TransporterTypes.PROJECTOR,
+                ComponentOrigin.EXPLICIT, new dev.voidcraft.model.component.ComponentPlacement(
+                        BastionHull.HOLO_PROJECTOR, new dev.voidcraft.model.space.ModelVector(0, 0, 1)),
+                dev.voidcraft.model.component.ComponentGrade.CAPITAL.freshHealth(),
+                dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL, new ComponentRevision(1L),
+                Optional.empty(), new TickStamp(1L), ComponentCause.EXPLICIT_MUTATION,
+                dev.voidcraft.model.component.ComponentGrade.CAPITAL);
+        assertEquals(Map.of(console, record), dev.voidcraft.domain.transporter.ProjectorBinding.bind(List.of(console),
+                List.of(record), cell -> !bastion.blocks().containsKey(cell)), "bound to the transporter console");
     }
 }

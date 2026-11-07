@@ -239,6 +239,15 @@ public final class ComponentClassStats {
                 stat("tooltip.voidcraft.stat.watts", dev.voidcraft.model.transporter.InhibitorRatings.watts(grade)));
     }
 
+    /** A holographic projector table (plan section 5.7): its hologram volume and its draw. */
+    public static ComponentClassTooltip holoProjector(ComponentGrade grade) {
+        dev.voidcraft.model.transporter.ProjectorRatings ratings =
+                dev.voidcraft.model.transporter.ProjectorRatings.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.projector_volume", ratings.width(), ratings.width(), ratings.height()),
+                stat("tooltip.voidcraft.stat.watts", ratings.watts()));
+    }
+
     /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */
     public static ComponentClassTooltip cloakingDevice(ComponentGrade grade) {
         CloakTuning tuning = CloakTuning.forGrade(grade);

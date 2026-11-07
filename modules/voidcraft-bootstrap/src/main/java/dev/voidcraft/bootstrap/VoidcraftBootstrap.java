@@ -1927,6 +1927,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Plan section 11.2: during a LIVE match no boarder lands within 2 cells of a station, where her crew respawn.
         boardingPolicy.useStations(ship -> stations.stationsOf(ship).stream()
                 .map(dev.voidcraft.model.station.StationDescriptor::cell).toList());
+        // Plan section 5.7: each transporter console's nearest projector table draws its hologram while served.
+        dev.voidcraft.bootstrap.transporter.ProjectorTables projectorTables =
+                new dev.voidcraft.bootstrap.transporter.ProjectorTables(operations.installations(), stations,
+                        ships.directory(), ships.blocks(), () -> ships.tick().tick());
+        operations.installations().useProjectors(projectorTables::wanted);
+        transporterConsoleSource.useTables(projectorTables);
         // ADR-0136 D14, ADR-0141 D1: the operator's switches for the ship computer and whether it answers anywhere
         // aboard. Each ship's computer acts from a server seat of her own, which needs no remote role in the policy.
         dev.voidcraft.bootstrap.computer.LumenServerConfig lumenConfig =

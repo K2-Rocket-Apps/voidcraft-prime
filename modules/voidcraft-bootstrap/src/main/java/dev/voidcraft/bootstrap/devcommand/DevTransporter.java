@@ -277,6 +277,12 @@ final class DevTransporter {
                     .modeOf(inhibitor) + " working=" + fields.working(ship, inhibitor) + " rooms="
                     + fields.roomsOf(ship, inhibitor.key()));
         }
+        for (dev.voidcraft.model.component.ComponentRecord table : operations.installations().projectorsOf(ship)) {
+            // Plan section 5.7: each projector table, its class, state and whether it draws (served while bound).
+            lines.add("projector " + table.key() + " " + table.grade() + " at " + table.placement().cell() + " "
+                    + table.operatingState() + " drawing=" + operations.installations().projectorServed(ship,
+                            table.key()));
+        }
         // Plan section 13.5: an operation names its target, so it is read through the permissioned, rate-limited and
         // audited inspector, under the suite's fixed principal (DevInspections#lock has the same note).
         dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector = ctx.transporterInspector()

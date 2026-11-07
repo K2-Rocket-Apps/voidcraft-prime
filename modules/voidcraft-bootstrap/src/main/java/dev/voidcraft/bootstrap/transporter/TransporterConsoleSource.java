@@ -42,6 +42,7 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
 
     private final ShipDirectory directory;
     private final TransportOperations operations;
+    private volatile ProjectorTables tables;
     private final TransportPassengerPort passengers;
     private final Projection projection;
     private volatile dev.voidcraft.domain.transporter.PersonnelSensing sensing;
@@ -152,8 +153,24 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         Optional<Long> target = operation.destinationShip()
                 .filter(other -> !other.equals(ship) && !operations.hostile(ship, other))
                 .flatMap(projection.engineIds());
+        // Plan section 5.7: a served projector table draws it in the console's place; unserved, the console does.
+        Optional<TransporterProjectionView.Table> table = Optional.ofNullable(tables)
+                .flatMap(held -> held.tableOf(ship, console))
+                .filter(record -> operations.installations().projectorServed(ship, record.key()))
+                .map(record -> new TransporterProjectionView.Table(record.placement().cell().x(),
+                        record.placement().cell().y(), record.placement().cell().z(),
+                        record.grade() == dev.voidcraft.model.component.ComponentGrade.CAPITAL));
         return Optional.of(new TransporterProjectionView(own.orElseThrow(), console.x(), console.y(), console.z(),
-                target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage()));
+                target.orElse(own.orElseThrow()), target.isPresent(), camera, operation.stage(), table));
+    }
+
+    /**
+     * Gives the consoles their projector tables (plan section 5.7).
+     *
+     * @param bound which table draws which console's hologram
+     */
+    public void useTables(ProjectorTables bound) {
+        this.tables = Objects.requireNonNull(bound, "bound");
     }
 
     @Override

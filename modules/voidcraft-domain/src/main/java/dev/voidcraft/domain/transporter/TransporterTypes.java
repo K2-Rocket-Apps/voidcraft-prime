@@ -73,6 +73,21 @@ public final class TransporterTypes {
     /** A brig receiver's draw while it holds someone, watts (PROPOSED). */
     public static final int BRIG_HOLDING_WATTS = 300;
 
+    /**
+     * A holographic projector table (plan section 5.7): it draws the nearest transporter console's hologram larger and
+     * higher in the room, while it is served; unserved, the console's own projector draws it again.
+     */
+    public static final ComponentTypeId PROJECTOR = new ComponentTypeId("voidcraft", "transporter/projector");
+    /** What a projector table does. */
+    public static final CapabilityId PROJECTION = new CapabilityId("voidcraft", "transporter/projection");
+    /** The standard table's block; the capital table is its graded variant. */
+    public static final BlockTypeId PROJECTOR_BLOCK = new BlockTypeId("voidcraft", "holo_projector");
+    /** A table is standard or capital. */
+    public static final Set<ComponentGrade> PROJECTOR_GRADES = ComponentGrade.standardAndCapital();
+    /** The capital table's block. */
+    public static final BlockTypeId PROJECTOR_CAPITAL_BLOCK =
+            GradedBlocks.variant(PROJECTOR_BLOCK, ComponentGrade.CAPITAL);
+
     /** A core is built in every class. */
     public static final Set<ComponentGrade> CORE_GRADES = ComponentGrade.all();
     /** Pads and emitters have one class. */
@@ -98,7 +113,7 @@ public final class TransporterTypes {
     }
 
     /**
-     * Registers the four component types.
+     * Registers the transporter's component types.
      *
      * @param catalog the catalog to extend
      */
@@ -116,6 +131,8 @@ public final class TransporterTypes {
                 Optional.of(new InhibitorExtensionCodec())).withSupportedGrades(INHIBITOR_GRADES));
         catalog.register(ComponentTypeDescriptor.withoutExtension(BRIG_RECEIVER, Set.of(POWERED, BINDABLE))
                 .withSupportedGrades(OPTIC_GRADES));
+        catalog.register(ComponentTypeDescriptor.withoutExtension(PROJECTOR, Set.of(POWERED, PROJECTION))
+                .withSupportedGrades(PROJECTOR_GRADES));
     }
 
     /**
@@ -124,7 +141,7 @@ public final class TransporterTypes {
      */
     public static boolean isPoweredType(ComponentTypeId type) {
         return CORE.equals(type) || PATTERN_BUFFER.equals(type) || INHIBITOR.equals(type)
-                || BRIG_RECEIVER.equals(type);
+                || BRIG_RECEIVER.equals(type) || PROJECTOR.equals(type);
     }
 
     /**

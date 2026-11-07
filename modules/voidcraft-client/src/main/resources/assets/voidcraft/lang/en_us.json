@@ -2883,5 +2883,8 @@
   "screen.voidcraft.transporter.inhibitor_unpowered": "UNPOWERED: rooms unprotected",
   "screen.voidcraft.transporter.inhibitor_step": "STEP MODE",
   "block.voidcraft.transporter_inhibitor_light": "Light Transporter Inhibitor",
-  "block.voidcraft.transporter_inhibitor_capital": "Capital Transporter Inhibitor"
+  "block.voidcraft.transporter_inhibitor_capital": "Capital Transporter Inhibitor",
+  "block.voidcraft.holo_projector": "Holographic Projector Table",
+  "block.voidcraft.holo_projector_capital": "Capital Holographic Projector Table",
+  "tooltip.voidcraft.stat.projector_volume": "Hologram %s x %s x %s cells"
 }

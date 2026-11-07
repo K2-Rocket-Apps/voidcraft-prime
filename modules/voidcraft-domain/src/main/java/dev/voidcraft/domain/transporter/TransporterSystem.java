@@ -131,6 +131,8 @@ public final class TransporterSystem {
 
     private final ComponentRegistry components;
     private java.util.function.BiPredicate<ShipKey, ComponentKey> brigHolding = (ship, brig) -> false;
+    private java.util.function.BiPredicate<ShipKey, ComponentKey> projectorWanted = (ship, key) -> false;
+    private final Map<ShipKey, Map<ComponentKey, Integer>> projectorAsked = new HashMap<>();
     private final Map<ShipKey, Map<ComponentKey, Integer>> brigAsked = new HashMap<>();
     private final PowerPort power;
     private final InhibitorFields inhibitors;
@@ -187,6 +189,7 @@ public final class TransporterSystem {
         Objects.requireNonNull(stateOf, "stateOf");
         // An inhibitor needs no core: it reserves its own watts (ADR-0152 Amendments 9 and 15).
         inhibitors.declareDemand(ship);
+        declareProjectors(ship);
         List<ComponentRecord> cores = components.byCapability(ship.ship(), TransporterTypes.CONTROL);
         if (cores.isEmpty()) {
             ships.remove(ship.ship());
@@ -232,6 +235,55 @@ public final class TransporterSystem {
                 }
             }
         }
+    }
+
+    /** Plan section 5.7: a projector table draws its watts while it shows a console's hologram. */
+    private void declareProjectors(ShipHandle ship) {
+        Map<ComponentKey, Integer> projectors = new HashMap<>();
+        for (ComponentRecord projector : components.byCapability(ship.ship(), TransporterTypes.PROJECTION)) {
+            if (TransporterInstallations.inService(projector) && projectorWanted.test(ship.ship(), projector.key())) {
+                int watts = dev.voidcraft.model.transporter.ProjectorRatings.of(projector.grade()).watts();
+                power.reserve(ship, projector.key(), watts);
+                projectors.put(projector.key(), watts);
+            }
+        }
+        if (projectors.isEmpty()) {
+            projectorAsked.remove(ship.ship());
+        } else {
+            projectorAsked.put(ship.ship(), projectors);
+        }
+    }
+
+    /**
+     * Tells the system which projector tables are bound to a console (plan section 5.7), so they ask for their watts.
+     *
+     * @param wanted whether a ship's table is bound to one of her transporter consoles
+     */
+    public void useProjectors(java.util.function.BiPredicate<ShipKey, ComponentKey> wanted) {
+        this.projectorWanted = Objects.requireNonNull(wanted, "wanted");
+    }
+
+    /**
+     * @param ship a ship
+     * @return her projector tables, in key order
+     */
+    public List<ComponentRecord> projectorsOf(ShipKey ship) {
+        List<ComponentRecord> tables = new ArrayList<>(components.byCapability(ship, TransporterTypes.PROJECTION));
+        tables.sort(java.util.Comparator.comparingLong(record -> record.key().value()));
+        return tables;
+    }
+
+    /**
+     * Whether a projector table is in service and was served the watts it asked for in the last solve: it draws the
+     * hologram; else its console's own projector does (plan section 5.7).
+     *
+     * @param ship the ship
+     * @param projector the table
+     * @return whether it works
+     */
+    public boolean projectorServed(ShipKey ship, ComponentKey projector) {
+        Integer asked = projectorAsked.getOrDefault(ship, Map.of()).get(projector);
+        return asked != null && power.served(ship, projector).orElse(0.0) + 0.5 >= asked;
     }
 
     /**
@@ -461,6 +513,7 @@ public final class TransporterSystem {
     public void forget(ShipKey ship) {
         ships.remove(Objects.requireNonNull(ship, "ship"));
         brigAsked.remove(ship);
+        projectorAsked.remove(ship);
         inhibitors.forget(ship);
     }
 
