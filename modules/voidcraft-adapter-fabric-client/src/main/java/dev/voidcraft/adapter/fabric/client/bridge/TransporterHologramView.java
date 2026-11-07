@@ -94,7 +94,7 @@ public final class TransporterHologramView implements AutoCloseable {
             }
             Matrix4f modelView = new Matrix4f().set(camera.modelView(extent.min().x(), extent.min().y(),
                     extent.min().z()));
-            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f);
+            return physical.draw(modelView, new Matrix4f().set(camera.projection()), 1.0f, true);
         });
         ShipSchematicView.Scene scene = new ShipSchematicView.Scene(systems, shown, bubbleRgb, contacts, seconds,
                 transition, accessibility, List.of(), cut, area.bottom());
@@ -147,7 +147,7 @@ public final class TransporterHologramView implements AutoCloseable {
         boolean drawn;
         try {
             drawn = hologram.draw(new Matrix4f().set(shellView.modelView(0, 0, 0)),
-                    new Matrix4f().set(shellView.projection()), 1.0f);
+                    new Matrix4f().set(shellView.projection()), 1.0f, true);
         } finally {
             shellRenderer.end();
             graphics.disableScissor();

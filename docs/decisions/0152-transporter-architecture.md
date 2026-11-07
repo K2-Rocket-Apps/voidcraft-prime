@@ -917,3 +917,66 @@ ADR-0154 D3 and decisions D-03 and D-04 were approved with the plan. This builds
   - `ContactAppearanceTest`: shells by tier, and the attitude's locks;
   - `HullAppearanceClientTest`: assembled only once whole, and replaced by a newer revision;
   - `TransporterConsoleViewTest`: the attitude.
+
+## Amendment 20 (2026-11-07, phase T7's primary Physical technique, [#577](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/577))
+
+Plan section 6.4's primary technique is built. Amendment 7's per-cell path stays as the fallback that section 6.10
+names.
+
+- **Which path.** The primary path draws while three things hold: the core shader
+  `voidcraft:transporter_hologram_physical` loaded, no Iris shader pack is active (`SpaceVisualSettings`), and
+  nothing has failed this session. The shader is registered inside its own guard (`PhysicalShaders`). A load
+  failure, or an error while drawing, logs once on `voidcraft/transporter` and leaves the session on the fallback.
+  A mesh built for one path is rebuilt when the path changes. A resource reload drops every mesh, which is then
+  rebuilt lazily.
+- **Classification (step 1).** Each block is classified once, on the render thread:
+  - see-through when vanilla draws it translucent;
+  - a model block when its shape is not a full cube or its baked model has quads that cull against no face;
+  - emissive when it gives off light.
+
+  At LOD 0, the faces behind a model block show, since a model block does not fill its cell.
+- **Cubes (step 2).**
+  - `GreedyFaces` merges the faces into rectangles of one appearance on one plane.
+  - `PhysicalQuadGeometry` gives each corner its position and a local texture position in blocks.
+  - The vertex is `NEW_ENTITY`. UV1 and UV2 carry the face sprite's least atlas corner and its size, as shorts
+    scaled by 32,767.
+  - The shader computes `spriteMin + fract(local) * spriteSize`, so a 40-block run of plate is one quad that tiles
+    the plate's texture once a block. It samples with `textureGrad` on the unwrapped position, so the seam between
+    two blocks picks no coarser mip level.
+- **Model blocks (step 3).** A model block is drawn from its baked quads, placed in its cell, through the same
+  shader. Each ship is capped at 20,000 model quads. Past the cap, a model block is drawn as its box with its face's
+  sprite.
+- **Light (step 4).** `HologramLight` gives each face Lambert light from a key light 40 degrees above the bow-port
+  quarter, a cool fill from below and an ambient of 0.35. At LOD 0 that is multiplied by the vanilla ambient
+  occlusion rule, baked per corner by `GreedyFaces`. A face with any occluded corner is never merged, so its shading
+  stays exact. Light-emitting blocks are drawn unlit.
+- **Passes (steps 5 and 6).**
+  - An opaque pass is drawn first.
+  - A see-through pass follows, writing no depth.
+  - In the focused view only, an additive glow pass draws the light-emitting faces again: two texture taps a texel
+    apart, at 0.55.
+- **Finish (step 7).**
+  - A fresnel rim of strength 0.55.
+  - A scanline that climbs the hull every 4 s. It stops under reduced motion.
+  - A projection dither at the silhouette, where the surface turns edge-on.
+  - In the world projection only, a soft additive cone from the aperture widening to the miniature.
+- **Graphics settings.** Under Fast graphics, the level of detail is at least 1, see-through blocks are drawn solid
+  in the opaque pass, and no glow is drawn. Both paths keep `MAX_FACES` and the shared, reused builder. The primary
+  path writes its three passes in turn, 12,000 faces or model quads a frame, and keeps the old mesh on screen until
+  all three are uploaded.
+- **Interpretations recorded.**
+  - "Two-tap glow" is read as two texture taps in the glow pass, not a blur of a separate target.
+  - The see-through pass is not sorted by region centre each frame. It is drawn after the opaque pass without
+    writing depth, which keeps a window's tint whatever its order.
+  - Fast graphics' "no glass pass" is read as glass drawn solid, not left out, so a hull has no holes.
+- **Not yet, and not claimed:**
+  - the plan's X-01 measurements under vanilla, Sodium and Iris;
+  - the Endeavour recognizability review;
+  - every real-client capture.
+
+  These need a GPU and a real client (PR-G and the hardware issue).
+- **Proof in process:**
+  - `GreedyFacesTest`: merging, occlusion, model blocks never merged, and faces behind them;
+  - `PhysicalQuadGeometryTest`: corners, upright and unmirrored textures, coarse cells, the encodings;
+  - `HologramLightTest`;
+  - `PhysicalShaderResourceTest`: the shader's attributes against `NEW_ENTITY`, its uniforms, and no fixed blend.

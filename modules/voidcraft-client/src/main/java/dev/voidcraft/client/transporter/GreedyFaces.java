@@ -71,7 +71,8 @@ public final class GreedyFaces {
         for (AppearanceGrid.Quad quad : quads) {
             int[] occlusion = lod == 0 ? occlusion(grid, quad) : new int[4];
             boolean glass = grid.isSeeThrough(quad.key());
-            if (occluded(occlusion)) {
+            if (occluded(occlusion) || grid.isModel(quad.key())) {
+                // An occluded face keeps its exact shading; a model block is drawn from its own geometry.
                 (glass ? clear : opaque).add(single(quad, occlusion));
                 continue;
             }

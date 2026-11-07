@@ -829,6 +829,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   bar and systems markers for Transporter seats, and the inhibitor's wall ripple (`voidcraft:inhibitor_field`), are
   Amendment 18. A hostile contact's appearance shell (`AppearanceShellService`, `voidcraft:hull_appearance`), her
   attitude at DEEP with a lock, and the life signs drawn on her are Amendment 19.
+  Physical mode's primary technique (greedy textured quads through `transporter_hologram_physical`, baked ambient
+  occlusion, model blocks, glass and glow passes; the per-cell path under a shader pack or a failure) is Amendment 20.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

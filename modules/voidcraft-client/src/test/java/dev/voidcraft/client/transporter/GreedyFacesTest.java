@@ -77,4 +77,25 @@ class GreedyFacesTest {
         }
         assertTrue(seenGlass);
     }
+
+    @Test
+    @DisplayName("a model block is never merged, and at LOD 0 the faces behind it show")
+    void modelBlocks() {
+        AppearanceGrid grid = new AppearanceGrid(4, 1, 1);
+        for (int x = 0; x < 4; x++) {
+            grid.set(x, 0, 0, x == 1 ? 9 : 7);
+        }
+        grid.markModel(9);
+        List<AppearanceGrid.Quad> quads = grid.faces(0, 1_000);
+        assertTrue(quads.stream().anyMatch(quad -> quad.face() == AppearanceGrid.Face.EAST && quad.x() == 0),
+                "the plate's face against the console shows, since a console does not fill its cell");
+        assertTrue(quads.stream().anyMatch(quad -> quad.face() == AppearanceGrid.Face.WEST && quad.x() == 2));
+        List<GreedyFaces.Merged> merged = GreedyFaces.merge(grid, quads, 0);
+        assertTrue(merged.stream().filter(face -> face.key() == 9).allMatch(face -> face.width() == 1
+                && face.height() == 1), "every face of the model block stays its own");
+        AppearanceGrid copy = grid.copy();
+        assertTrue(copy.isModel(9), "the mark survives the worker's copy");
+        assertTrue(grid.faces(1, 1_000).stream().noneMatch(quad -> quad.face() == AppearanceGrid.Face.EAST
+                && quad.x() == 0 && quad.size() == 2 && quad.key() == 0), "no extra faces above LOD 0");
+    }
 }

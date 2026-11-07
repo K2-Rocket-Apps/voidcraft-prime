@@ -15,7 +15,7 @@ merged; each section says which phase that is. The design is the
 | T4 | #574 | Ship-to-ship between moving ships, shield paths, windows, groups (ADR-0152 Amendment 4); window requests and policy, Tactical's WINDOWS page, the MSD badge, early close, Engineering's loads, distant destinations held loaded (Amendment 16) | built; live smokes outstanding |
 | T5 | #575 | Columns, particles, hide, first-person shimmer and flash, nine cues, all from server cycle events (ADR-0152 Amendment 5); the shader dissolve, ribbons, rings, anchor disc, looks, pooled particles, settings page, equipment animations and four more cues (Amendment 17) | built; real-client capture outstanding |
 | T6 | #576 | Focused hologram view, in-world projection with per-observer entitlement, four-ship cache, rebindable keys (ADR-0152 Amendment 6); the plan's camera, pan, double-click focus, the contact ring, the list view (Amendment 16) | built; captures and budgets outstanding |
-| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the custom shader follows (PR-D4) | built; captures outstanding |
+| T7 | #577 | Physical mode from the ship's own block textures, vanilla-shader path (Amendment 7); the shield-path line, scan sweep, scale bar, systems markers and the inhibitor's wall ripple (Amendment 18); hostile contacts drawn from server-built appearance shells with her attitude at DEEP and life signs on her (Amendment 19); the primary technique: greedy textured quads through the `transporter_hologram_physical` shader, baked ambient occlusion, model blocks, see-through and glow passes, rim, scanline and projector cone (Amendment 20) | built; captures outstanding |
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; beacons (with T15's world destinations) and live smoke outstanding |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built; life-sign markers on a contact's hologram (with its appearance shell), the inhibitor's wall ripple and live smokes outstanding |
@@ -113,6 +113,13 @@ ship again. Click the hull to highlight a room and list its markers. **V** (or t
 rows instead of the hologram. Your sensors' contacts ring your own ship at their bearings. Everyone near the console
 sees the same hologram floating over it, turning as you turn it, unless they are not crew or allies, who see only your
 own ship as a still schematic.
+
+Physical mode draws her blocks' own textures, with runs of one block merged so even a large hull stays cheap, model
+blocks such as consoles and slopes in their real shapes, the shading of corners and edges, windows you can see through,
+and light strips that glow in the console's own view. A cyan rim, a scanline climbing the hull every four seconds and,
+over the console, a soft cone of light mark it as a projection. The scanline stops under reduced motion. Under Fast
+graphics the hull is drawn coarser, with solid windows and no glow. With an Iris shader pack in use, or if the shader
+cannot load, she is drawn the simpler way: one square per block face, still in her own textures.
 
 A **holographic projector table** within 8 blocks of the console, with three clear cells above it, draws that hologram
 larger over itself while it is powered (40 W standard, 90 W capital, which is also taller); the console then shows only a
