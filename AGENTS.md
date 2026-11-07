@@ -853,6 +853,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/transporter-same-ship-smoke.sh` is plan T3's live same-ship transport: one real client on a dedicated
   server beams from the Bastion's pad 1 to pad 4 with the console's keys, judged by
   `scripts/transporter-same-ship-judge.py`; see `verification/transporter-same-ship/README.md`. Same Gradle rule.
+  `scripts/transporter-recall-smoke.sh` is plan T9's live recall with two real clients: from open space onto the flying
+  Endeavour, refused aboard the shielded Strake, then home once her faces are down, judged by
+  `scripts/transporter-recall-judge.py` from the server's own stage lines; see `verification/transporter-recall/`.
   `scripts/transporter-crash-recovery-smoke.sh` is plan 19.6's live crash recovery: at each of the journal's five fault
   points (`-Dvoidcraft.transporter.faultPause=<point>`) the dedicated server is killed with `kill -KILL` mid-transport
   and booted again, judged by `scripts/transporter-crash-recovery-judge.py` (journal settled, one player, at the source
