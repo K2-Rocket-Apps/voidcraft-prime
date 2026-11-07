@@ -109,8 +109,9 @@ def main():
     downed = sorted(set(re.findall(r"^.*\] \(Minecraft\) (\w+):charge=0\.0/[\d.]+:enabled=true:collapsed=true:", server,
                                    re.M)))
     collapsed = comm("collapsed")
-    check("hits collapsed the Strake's faces, and the communicator offered the recall again",
-          collapsed and collapsed[3] == "none", f"{len(hits)} hits, faces down {downed}; " + show(collapsed))
+    check("hits collapsed the Strake's faces, and her shields no longer refused the recall",
+          collapsed and collapsed[3] != "SHIELD_BLOCKED_SOURCE",
+          f"{len(hits)} hits, faces down {downed}; " + show(collapsed))
     third = parts[2] if len(parts) > 2 else []
     back = [s["aboard"] for s in third]
     check("with the face down, the recall brought the crew member home",

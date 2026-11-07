@@ -264,16 +264,16 @@ drive() {
     fi
     sleep 3
     ask a eva 0 30 0
-    sleep 2
-    # Her own dorsal face stands between the crew member above her and home: the crew opens a window in it, as
-    # Tactical's REQUEST WINDOW does (a dev grant in place of a seat), just before the recall.
-    echo "voidcraftdev transporter ${endeavour} window dorsal 200"
-    sleep 1
+    sleep 3
     ask a cmd transporter communicator status
     sleep 2
     ask a commstatus eva
     ask b sample 300 "${name_a}"
     ask a sample 300 "${name_b}"
+    # Her own dorsal face stands between the crew member above her and home: the crew opens a window in it, as
+    # Tactical's REQUEST WINDOW does (a dev grant in place of a seat), at once before the recall, since a window
+    # lasts 10 s and the sequence must finish inside it (run 2's closed during DEMATERIALIZING: SHIELD_RESTORED).
+    echo "voidcraftdev transporter ${endeavour} window dorsal 200"
     mark "RECALL eva"
     ask a cmd transporter communicator recall
     sleep 12
@@ -300,8 +300,20 @@ drive() {
     phase_inspect
 
     mark "PHASE collapse"
-    # Which of her faces the beam leaves through depends on where both ships are now, so every face is brought down:
-    # a hit with more energy than a face holds, 150 m out from her centre along each world axis.
+    # A sequence that began heats the core and starts its cooldown (about 3.6 minutes for her LIGHT core), so wait
+    # until her installation reports none left before the last recall.
+    local waited=0
+    while [ "${waited}" -lt 300 ]; do
+        offset="$(wc -l < "${server_log}")"
+        echo "voidcraftdev inspect transporter ${endeavour}"
+        sleep 3
+        tail -n "+$((offset + 1))" "${server_log}" | grep -qE "operation core .* cooldown=0t " && break
+        sleep 10
+        waited=$((waited + 13))
+    done
+    echo "COOLDOWN_WAITED=${waited}" >> "${summary_file}"
+    # Then, at once, as an attacker's fire does: every Strake face down, the Endeavour's forward face windowed, and
+    # the recall, so neither the faces' recharge nor the 10 s window runs out first.
     ask a find
     local s
     s="$(grep -oE "TSTS-FIND player=${name_a} .* strakeAt=[-0-9.]+,[-0-9.]+,[-0-9.]+" "${client_log_a}" | tail -1 \
@@ -311,22 +323,18 @@ drive() {
         [ -n "${hit}" ] || continue
         echo "HIT=${hit}" >> "${summary_file}"
         echo "voidcraftdev shield hit ${strake} ${hit} 100000"
-        sleep 1
     done <<< "$(python3 -I -c "
 c=[float(v) for v in '${s}'.split(',')]
-for axis in range(3):
+for axis, reach in ((0, 150), (1, 60), (2, 150)):
     for sign in (1, -1):
-        p=list(c); p[axis]+=sign*150
+        p=list(c); p[axis]+=sign*reach
         print(' '.join(str(round(v, 1)) for v in p))")"
-    sleep 2
     echo "voidcraftdev inspect shield ${strake}"
-    sleep 2
     ask a cmd transporter communicator status
-    sleep 2
+    sleep 1
     ask a commstatus collapsed
     ask a sample 300 "${name_b}"
     echo "voidcraftdev transporter ${endeavour} window forward 200"
-    sleep 1
     mark "RECALL collapsed"
     ask a cmd transporter communicator recall
     sleep 12
