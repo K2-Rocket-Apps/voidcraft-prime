@@ -27,7 +27,9 @@
 #   LAUNCH_GROUND_S     seconds held down on the ground (default 10)
 #   LAUNCH_EXTRA_JVM    extra -D flags for the server (e.g. a fix's off switch)
 #   LAUNCH_TAG          name for the log (default "run")
-#   LAUNCH_MODE         "programme" (default, the fixed programme above) or "soak" (see soak below)
+#   LAUNCH_MODE         "programme" (default, the fixed programme above), "soak" or "stall" (see each below)
+#   LAUNCH_STALL_MS     how long each stall holds the server thread (default 3000)
+#   LAUNCH_FIRE_S       seconds per phase of the fire programme (default 90)
 #   LAUNCH_SOAK_MIN     soak length in minutes (default 15); LAUNCH_SEED the maneuver seed (default 599);
 #                       LAUNCH_SOAK_GAP metres between spawned hulls (default 90)
 #
@@ -251,8 +253,153 @@ soak() {
     echo "say LAUNCH ALL DONE"
 }
 
+# Stall (LAUNCH_MODE=stall): one hull at a time, and at each chosen moment the server thread is held for
+# LAUNCH_STALL_MS (default 3000) with `/voidcraftdev stall` while Valkyrien Skies' physics thread keeps stepping her
+# under the last wrench Voidcraft published: as Up is pressed, hovering, flying forward, held down on the ground,
+# and falling with her support off. Each stall is marked before and after and followed by `inspect flight`.
+stall_one() {
+    local kind="$1"
+    local offset="$2"
+    local leg="$3"
+    local ms="${LAUNCH_STALL_MS:-3000}"
+    local x=$((base_x + offset))
+    echo "forceload add $((x - 120)) $((base_z - 120)) $((x + 120)) $((base_z + 120))"
+    sleep 3
+    echo "voidcraftdev ship spawn ${kind} ${x} ${base_y} ${base_z}"
+    local spawned=""
+    local waited=0
+    while [ "${waited}" -lt 900 ] && [ -z "${spawned}" ]; do
+        sleep 2
+        waited=$((waited + 2))
+        spawned="$(grep -oE "spawned as ship#[0-9]+" "${log_file}" | sed -n "${leg}p" | grep -oE '[0-9]+$' || true)"
+    done
+    [ -z "${spawned}" ] && { echo "say LAUNCH ${kind} NOSPAWN"; return; }
+    echo "say LAUNCH ${kind} SHIP ${spawned}"
+    sleep 15
+    mark "${kind}" rest "${spawned}"
+    # As Up is pressed: the climb demand is largest before she has any speed.
+    echo "voidcraftdev helm ${spawned} up"; sleep 0.3
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-climb "${spawned}"
+    sleep 3
+    mark "${kind}" after-climb "${spawned}"
+    echo "voidcraftdev helm ${spawned} stop"; sleep 10
+    mark "${kind}" hover "${spawned}"
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-hover "${spawned}"
+    sleep 3
+    mark "${kind}" after-hover "${spawned}"
+    echo "voidcraftdev helm ${spawned} forward"; sleep 0.3
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-forward "${spawned}"
+    sleep 2
+    echo "voidcraftdev helm ${spawned} stop"; sleep 8
+    mark "${kind}" after-forward "${spawned}"
+    echo "voidcraftdev helm ${spawned} down"; sleep 20
+    mark "${kind}" grounded "${spawned}"
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-ground "${spawned}"
+    sleep 3
+    mark "${kind}" after-ground "${spawned}"
+    echo "voidcraftdev helm ${spawned} up"; sleep 8
+    echo "voidcraftdev helm ${spawned} stop"; sleep 6
+    mark "${kind}" dropheight "${spawned}"
+    echo "voidcraftdev helm ${spawned} idle"; sleep 1
+    echo "voidcraftdev stall ${ms}"
+    mark "${kind}" stall-fall "${spawned}"
+    sleep 10
+    mark "${kind}" after-fall "${spawned}"
+    echo "say LAUNCH ${kind} DONE"
+    echo "voidcraftdev ship despawn all"
+    sleep 10
+}
+
+# Fire (LAUNCH_MODE=fire): the first hull in LAUNCH_SHIPS is the target, the second the attacker. The target hovers,
+# then sits on the ground with Down held, then hovers again, while the attacker hunts her with ENGAGE ALL PURSUE and
+# nothing else touches its controls. LAUNCH_FIRE_S seconds per phase (default 90).
+spawn_at() {
+    local kind="$1"
+    local x="$2"
+    local leg="$3"
+    echo "voidcraftdev ship spawn ${kind} ${x} ${base_y} ${base_z}" >&2
+    echo "voidcraftdev ship spawn ${kind} ${x} ${base_y} ${base_z}"
+    local spawned=""
+    local waited=0
+    while [ "${waited}" -lt 900 ] && [ -z "${spawned}" ]; do
+        sleep 2
+        waited=$((waited + 2))
+        spawned="$(grep -oE "spawned as ship#[0-9]+" "${log_file}" | sed -n "${leg}p" | grep -oE '[0-9]+$' || true)"
+    done
+    printf '%s' "${spawned}" > "${report_dir}/${tag}.spawn${leg}"
+}
+
+fire_programme() {
+    local phase_s="${LAUNCH_FIRE_S:-90}"
+    local target_kind attacker_kind
+    read -r target_kind attacker_kind _ <<< "${ships}"
+    echo "forceload add $((base_x - 200)) $((base_z - 200)) $((base_x + 200)) $((base_z + 200))"
+    sleep 3
+    spawn_at "${target_kind}" "${base_x}" 1 2>/dev/null
+    spawn_at "${attacker_kind}" "$((base_x + ${LAUNCH_SOAK_GAP:-150}))" 2 2>/dev/null
+    local target attacker
+    target="$(cat "${report_dir}/${tag}.spawn1")"
+    attacker="$(cat "${report_dir}/${tag}.spawn2")"
+    if [ -z "${target}" ] || [ -z "${attacker}" ]; then
+        echo "say LAUNCH ALL NOSPAWN"
+        return
+    fi
+    echo "say LAUNCH ${target_kind} SHIP ${target}"
+    echo "say LAUNCH ${attacker_kind} SHIP ${attacker}"
+    sleep 15
+    mark "${target_kind}" rest "${target}"
+    echo "voidcraftdev helm ${target} up"; sleep 5
+    echo "voidcraftdev helm ${target} stop"; sleep 5
+    echo "voidcraftdev engage ${attacker} on pursue-${target}"
+    local i
+    for i in $(seq 1 $((phase_s / 10))); do
+        sleep 10
+        mark "${target_kind}" "hoverfire${i}" "${target}"
+    done
+    echo "voidcraftdev helm ${target} down"
+    for i in $(seq 1 $((phase_s / 10))); do
+        sleep 10
+        mark "${target_kind}" "groundfire${i}" "${target}"
+    done
+    echo "voidcraftdev helm ${target} up"; sleep 5
+    echo "voidcraftdev helm ${target} stop"
+    for i in $(seq 1 $((phase_s / 10))); do
+        sleep 10
+        mark "${target_kind}" "hoverfire2-${i}" "${target}"
+    done
+    echo "voidcraftdev engage ${attacker} off"
+    sleep 3
+    echo "voidcraftdev inspect combat ${attacker}"
+    sleep 2
+    mark "${target_kind}" soakend "${target}"
+    echo "say LAUNCH ALL DONE"
+}
+
 drive() {
     wait_for_line 'For help, type' 400 || { echo "stop"; return 0; }
+    if [ "${LAUNCH_MODE:-programme}" = "fire" ]; then
+        sleep 5
+        fire_programme
+        echo "stop"
+        return 0
+    fi
+    if [ "${LAUNCH_MODE:-programme}" = "stall" ]; then
+        sleep 5
+        local o=0
+        local l=0
+        local k
+        for k in ${ships}; do
+            l=$((l + 1))
+            stall_one "${k}" "${o}" "${l}"
+            o=$((o + 600))
+        done
+        echo "stop"
+        return 0
+    fi
     sleep 5
     if [ "${LAUNCH_MODE:-programme}" = "soak" ]; then
         soak
@@ -273,6 +420,7 @@ drive() {
 drive | ./gradlew runServer --offline \
     -Dvoidcraft.devCommands=true \
     -Dvoidcraft.flightTrace=true \
+    -Dvoidcraft.bridgeDiagnostics=true \
     "-Dvoidcraft.flightTrace.residual=${LAUNCH_RESIDUAL:-2}" \
     "-Dvoidcraft.flightTrace.speed=${LAUNCH_SPEED:-60}" \
     ${LAUNCH_EXTRA_JVM:-} \
@@ -281,7 +429,9 @@ drive | ./gradlew runServer --offline \
 status="${PIPESTATUS[1]}"
 echo "runServer exit ${status}" >> "${log_file}"
 
-if [ "${LAUNCH_MODE:-programme}" = "soak" ]; then
+if [ "${LAUNCH_MODE:-programme}" = "stall" ]; then
+    python3 scripts/ship-launch-judge.py --stall "${log_file}" ${ships}
+elif [ "${LAUNCH_MODE:-programme}" = "soak" ] || [ "${LAUNCH_MODE:-programme}" = "fire" ]; then
     python3 scripts/ship-launch-judge.py --soak "${log_file}" ${ships}
 else
     python3 scripts/ship-launch-judge.py "${log_file}" ${ships}

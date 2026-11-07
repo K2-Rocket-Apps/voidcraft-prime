@@ -108,6 +108,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
                 }
             }
         }
+        // Issue #599: the physics steps an actuator frame may be applied for before a stalled server's frame holds weight
+        // only (VsActuatorFrameExpiry); 0 restores the old unbounded hold, for a before-and-after run.
+        String frameSteps = System.getProperty("voidcraft.actuatorFrameSteps")
+        if (frameSteps != null && frameSteps.matches("[0-9]{1,4}")) {
+            it.jvmArgs("-Dvoidcraft.actuatorFrameSteps=" + frameSteps)
+        }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {
             it.jvmArgs("-Xmx" + runHeap)

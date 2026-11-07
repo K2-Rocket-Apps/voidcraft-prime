@@ -46,6 +46,8 @@ final class VsFlightRecorder {
     static final int AFTER = 90;
 
     private static final int MAX_QUEUED_INCIDENTS = 64;
+    /** A frame the game thread has not replaced for this long is applied by a stalled server. */
+    static final long STALE_FRAME_MILLIS = 500L;
     /** The longest capture a hold may keep open: a freeze renewed for as long as voxels are missing, plus margin. */
     private static final int MAX_CAPTURE = HISTORY + 20 * 60;
     private static final long COOLDOWN_STEPS = 600L;
@@ -198,10 +200,16 @@ final class VsFlightRecorder {
         if (track.capturing != null) {
             track.capturing.add(sample);
             track.capturedAfter++;
-            // A hold's capture stays open while she is held and for AFTER steps past her release, up to
-            // MAX_CAPTURE; any other capture closes AFTER steps past its trigger.
-            boolean holdOpen = "held".equals(track.triggerCause)
-                    && (held || step - track.releasedAtStep < AFTER) && track.capturing.size() < MAX_CAPTURE;
+            boolean staleNow = sample.frameAgeMillis() > STALE_FRAME_MILLIS;
+            if (track.stale && !staleNow) {
+                track.freshAgainAtStep = step;
+            }
+            track.stale = staleNow;
+            // A hold's or a stall's capture stays open while it lasts and for AFTER steps past its end, which is
+            // when what it did shows.
+            boolean holdOpen = ("held".equals(track.triggerCause) && (held || step - track.releasedAtStep < AFTER)
+                    || "stale".equals(track.triggerCause) && (staleNow || step - track.freshAgainAtStep < AFTER))
+                    && track.capturing.size() < MAX_CAPTURE;
             if (!holdOpen && track.capturedAfter >= AFTER) {
                 finish(engineId, track);
             }
@@ -211,6 +219,11 @@ final class VsFlightRecorder {
         boolean residualTrip = Double.isFinite(residualLength) && residualLength > residualThreshold;
         boolean speedTrip = speed > speedThreshold && !track.overSpeed;
         track.overSpeed = speed > speedThreshold;
+        // The game thread has not replaced the frame for STALE_FRAME_MILLIS: the server is stalled while this
+        // thread keeps applying the last wrench it was given.
+        boolean stale = sample.frameAgeMillis() > STALE_FRAME_MILLIS;
+        boolean staleTrip = stale && !track.stale;
+        track.stale = stale;
         if (track.pendingHeldTrigger) {
             // A hold starts an incident at once and captures past its release (the capture is extended below).
             track.pendingHeldTrigger = false;
@@ -219,10 +232,10 @@ final class VsFlightRecorder {
             track.capturedAfter = 0;
             return residualLength;
         }
-        if ((residualTrip || speedTrip) && step - track.lastIncidentStep > COOLDOWN_STEPS) {
+        if ((residualTrip || speedTrip || staleTrip) && step - track.lastIncidentStep > COOLDOWN_STEPS) {
             track.lastIncidentStep = step;
             track.trigger = sample;
-            track.triggerCause = residualTrip ? "residual" : "speed";
+            track.triggerCause = residualTrip ? "residual" : speedTrip ? "speed" : "stale";
             track.capturing = new ArrayList<>(List.copyOf(track.history));
             track.capturedAfter = 0;
         }
@@ -306,6 +319,8 @@ final class VsFlightRecorder {
         private boolean pendingHeldTrigger;
         private long releasedAtStep;
         private int capturedAfter;
+        private boolean stale;
+        private long freshAgainAtStep;
         private int windowSteps;
         private double windowMaxResidual;
         private long windowMaxResidualStep;

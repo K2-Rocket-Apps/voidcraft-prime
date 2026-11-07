@@ -365,6 +365,9 @@ public final class VsShipAdapter {
      */
     private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
 
+    /** Issue #599: the step limit past which an actuator frame from a stalled server holds weight only. */
+    private final VsActuatorFrameExpiry frameExpiry = VsActuatorFrameExpiry.fromSystemProperties();
+
     /** Issue #599's physics-step recorder; {@code null} unless {@code -Dvoidcraft.flightTrace=true}. */
     private final VsFlightRecorder flightRecorder =
             VsFlightRecorder.ENABLED ? VsFlightRecorder.fromSystemProperties() : null;
@@ -938,6 +941,14 @@ public final class VsShipAdapter {
         if (flightRecorder != null) {
             flightRecorder.drain(lines -> lines.forEach(FLIGHT_TRACE_LOGGER::info));
         }
+        for (VsActuatorFrameExpiry.Episode episode : frameExpiry.drainEnded()) {
+            VsShipRecord stalled = byEngineId.get(episode.engineId());
+            LOGGER.warn("Issue #599: actuator frame v{} for {} (engine ship {}) was not replaced for {} ms: the server"
+                            + " stalled while the physics thread kept stepping her. After {} physics steps it held"
+                            + " her weight only, for {} more steps; the maneuver it carried was not applied.",
+                    episode.frameVersion(), stalled == null ? "an unknown ship" : stalled.key(), episode.engineId(),
+                    episode.heldMillis(), frameExpiry.limitSteps(), episode.expiredSteps());
+        }
     }
 
     /**
@@ -1208,6 +1219,7 @@ public final class VsShipAdapter {
                 if (flightRecorder != null) {
                     flightRecorder.forget(record.engineId());
                 }
+                frameExpiry.forget(record.engineId());
             }
         }
     }
@@ -1415,9 +1427,20 @@ public final class VsShipAdapter {
             // An earlier revision skipped the whole ship when the mailbox was empty, which made
             // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
             // was not thrusting.
-            pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
+            // Issue #599: a frame the game thread has not replaced within the expiry's limit is a command from a
+            // stalled server. Past it, only the weight it was carrying is held (VsActuatorFrameExpiry).
+            ActuatorFrame frame = pending.orElse(null);
+            boolean expired = frame != null
+                    && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            if (frame != null) {
+                if (expired) {
+                    applyWeightHold(physShip, frame.wrench(), view);
+                } else {
+                    applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
+                }
+            }
             if (flightRecorder != null) {
-                recordFlightStep(physShip, view, pending.orElse(null), delta);
+                recordFlightStep(physShip, view, frame, expired, delta);
             }
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
             if (FLIGHT_PROBE_ENABLED) {
@@ -1433,7 +1456,8 @@ public final class VsShipAdapter {
      * was handed; the wrench is rotated to world axes with the step's own transform so the recorder
      * can subtract what Voidcraft commanded from what the body did.
      */
-    private void recordFlightStep(PhysShip physShip, PhysicsShipView view, ActuatorFrame frame, double delta) {
+    private void recordFlightStep(PhysShip physShip, PhysicsShipView view, ActuatorFrame frame, boolean expired,
+                                  double delta) {
         double mass = physShip.getMass();
         Vector3dc velocity = physShip.getVelocity();
         Vector3dc omega = physShip.getAngularVelocity();
@@ -1452,6 +1476,11 @@ public final class VsShipAdapter {
                     frame.wrench().torqueNewtonMetres().z());
             physShip.getTransform().getRotation().transform(force);
             physShip.getTransform().getRotation().transform(torque);
+            if (expired) {
+                force.set(0.0, VsActuatorFrameExpiry.holdWorldUp(force.y, mass,
+                        DimensionGravity.metresPerSecondSquared(view.dimension())), 0.0);
+                torque.set(0.0, 0.0, 0.0);
+            }
         }
         double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
         double[] drag = new double[3];
@@ -1476,6 +1505,25 @@ public final class VsShipAdapter {
                 frame == null ? 0L : frame.frameVersion(),
                 frame == null ? -1L : frame.sourceTick().tick(),
                 physShip.isStatic(), drag, lift);
+    }
+
+    /**
+     * Issue #599: what an expired frame still does. Its force is rotated to world axes with this step's transform,
+     * and only the part along world up that carried her weight is applied, at the centre of mass, as a world force;
+     * the rest of the frame (maneuver, climb, torque) is dropped. See {@link VsActuatorFrameExpiry}.
+     */
+    private static void applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view) {
+        Vector3d force = new Vector3d(
+                wrench.forceNewtons().x(), wrench.forceNewtons().y(), wrench.forceNewtons().z());
+        physShip.getTransform().getRotation().transform(force);
+        double up = VsActuatorFrameExpiry.holdWorldUp(force.y, physShip.getMass(),
+                DimensionGravity.metresPerSecondSquared(view.dimension()));
+        if (up <= 0.0) {
+            return;
+        }
+        ModelPoint centre = view.centreOfMassInModel();
+        physShip.applyWorldForceToModelPos(new Vector3d(0.0, up, 0.0),
+                new Vector3d(centre.x(), centre.y(), centre.z()));
     }
 
     /**

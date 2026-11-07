@@ -113,7 +113,8 @@ public final class DevCommands {
                 .then(smokeCommands())
                 .then(scenarioCommands())
                 .then(hangarCommands())
-                .then(timescaleCommands());
+                .then(timescaleCommands())
+                .then(stallCommands());
     }
 
     // -----------------------------------------------------------------
@@ -1243,6 +1244,32 @@ public final class DevCommands {
                         })
                         .executes(ctx -> runLines(ctx, () -> requireGateway().setTimescale(
                                 StringArgumentType.getString(ctx, "scale")))));
+    }
+
+    /** The longest stall {@code stall} will hold the server thread for. */
+    private static final int MAX_STALL_MILLIS = 30_000;
+
+    /**
+     * {@code stall <ms>}: Issue #599's server-lag probe. Holds the server thread asleep for that long, as a
+     * chunk-generation burst, an autosave or a garbage collection would, while Valkyrien Skies' physics thread
+     * (not synchronized to the game thread in its default configuration) keeps stepping every ship. It is how
+     * {@code scripts/ship-launch-repro.sh} makes a hitch at a chosen moment instead of waiting for one.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> stallCommands() {
+        return Commands.literal("stall")
+                .then(Commands.argument("millis", IntegerArgumentType.integer(1, MAX_STALL_MILLIS))
+                        .executes(ctx -> runLines(ctx, () -> {
+                            int millis = IntegerArgumentType.getInteger(ctx, "millis");
+                            long started = System.nanoTime();
+                            try {
+                                Thread.sleep(millis);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                            long held = (System.nanoTime() - started) / 1_000_000L;
+                            LOGGER.warn("Issue #599 stall: the server thread was held for {} ms on request", held);
+                            return List.of("held the server thread for " + held + " ms");
+                        })));
     }
 
     private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
