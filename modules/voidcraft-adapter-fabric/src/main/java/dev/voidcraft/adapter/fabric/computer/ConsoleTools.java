@@ -95,6 +95,13 @@ public final class ConsoleTools {
                                             installation.pads().get(source - 1),
                                             installation.pads().get(destination - 1)));
                         })),
+                tool("transporter_choose", "Choose the transporter's destination from what its console offers: a"
+                        + " ship, a landing site, a station or its site, or a beacon, by the token transporter_targets"
+                        + " gives (for example \"ship 2\" or \"marker 3\"). The passenger leaves from the chosen"
+                        + " source pad. Only what the console offers can be chosen.",
+                        Set.of(CommandDomain.TRANSPORTER),
+                        ToolSchema.object().string("target", "a token from transporter_targets", 16, true).build(),
+                        ConsoleTools::chooseTarget),
                 tool("transporter_lock", "Lock the transporter on its chosen target.",
                         Set.of(CommandDomain.TRANSPORTER), ToolSchema.none(),
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_LOCK,
@@ -126,6 +133,37 @@ public final class ConsoleTools {
                         c -> submit(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, CommandTarget.NONE,
                                 new CommandPayload.TransportWindowPayload(region(c),
                                         (int) longValue(c, "seconds") * 20))));
+    }
+
+    /**
+     * ADR-0152 Amendment 25: a target is chosen as the console key its row is, at the ship's first installation, so
+     * the computer is refused exactly where a crew member's click would be, and in words.
+     */
+    private static ConsoleActionTool.Plan chooseTarget(ConsoleActionTool.Context c) {
+        var source = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source();
+        var view = source.flatMap(found -> found.computerView(c.ship()));
+        if (source.isEmpty() || view.isEmpty() || !view.orElseThrow().bound()) {
+            return new ConsoleActionTool.Plan.Refuse("This ship has no transporter.");
+        }
+        String token = c.arguments().string("target").orElse("");
+        java.util.OptionalInt button = dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.button(
+                view.orElseThrow(), token);
+        if (button.isEmpty()) {
+            return new ConsoleActionTool.Plan.Refuse("The console offers nothing called \"" + token
+                    + "\". Read transporter_targets for what it offers.");
+        }
+        java.util.Optional<dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.Target> target =
+                dev.voidcraft.adapter.fabric.transporter.TransporterTargetTokens.of(view.orElseThrow()).stream()
+                        .filter(found -> found.token().equalsIgnoreCase(token.trim().replaceAll("\\s+", " ")))
+                        .findFirst();
+        if (target.isPresent() && target.orElseThrow().unavailable().isPresent()) {
+            return new ConsoleActionTool.Plan.Refuse("The " + target.orElseThrow().label() + " cannot be chosen: "
+                    + target.orElseThrow().unavailable().orElseThrow() + ".");
+        }
+        return source.orElseThrow().computerPress(c.ship(), button.getAsInt())
+                .<ConsoleActionTool.Plan>map(press -> submit(press.kind(), CommandTarget.NONE, press.payload()))
+                .orElse(new ConsoleActionTool.Plan.Refuse("The console cannot choose that now: it needs a source pad"
+                        + " in service, or the target has gone."));
     }
 
     private static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,

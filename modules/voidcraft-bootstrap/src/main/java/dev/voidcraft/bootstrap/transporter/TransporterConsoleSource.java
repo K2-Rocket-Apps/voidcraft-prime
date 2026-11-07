@@ -231,6 +231,31 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 .filter(TransporterInstallations::inService).map(pad -> pad.key().value()).toList()));
     }
 
+    /** The server tick, for the ship computer's reads (Amendment 25); 0 until the composition root gives it. */
+    private java.util.function.LongSupplier clock = () -> 0L;
+
+    /** @param now the server tick now */
+    public void useClock(java.util.function.LongSupplier now) {
+        this.clock = Objects.requireNonNull(now, "now");
+    }
+
+    /** The first installation's core cell: a console there is bound to it, which is what the computer works through. */
+    private Optional<BlockCell> anchor(ShipKey ship) {
+        return operations.installations().installationsOf(ship).stream()
+                .min(Comparator.comparingLong(view -> view.installation().core().key().value()))
+                .map(view -> view.installation().core().placement().cell());
+    }
+
+    @Override
+    public Optional<TransporterConsoleView> computerView(ShipKey ship) {
+        return anchor(ship).map(cell -> view(ship, cell, clock.getAsLong()));
+    }
+
+    @Override
+    public Optional<TransporterConsoles.Press> computerPress(ShipKey ship, int button) {
+        return anchor(ship).flatMap(cell -> press(ship, cell, button));
+    }
+
     @Override
     public Optional<TransporterConsoles.ConsolePlace> consoleWorld(ShipKey ship, BlockCell console) {
         ShipResult<ShipHandle> handle = directory.resolve(ship);

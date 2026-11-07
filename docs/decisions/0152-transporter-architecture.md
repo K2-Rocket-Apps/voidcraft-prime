@@ -1200,3 +1200,39 @@ The owner's playtest found three faults:
     - a row for a pad, a row for a site, and a row refused with its reason;
   - `TransporterConsoleViewTest`: version 11, and the whole view full within 6,144 bytes.
 - **Not yet, and not claimed:** the tab in a real client (PR-G and the hardware issue).
+
+## Amendment 25 (2026-11-07, phase T13's remaining tools, [#583](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/583))
+
+Plan section 17.2's `transporter_targets` is built, and the ship computer can now choose any destination its console
+can. Before this amendment it could pair two pads of its own ship and nothing else.
+
+- **`transporter_targets`** (READ, TRANSPORTER) lists the console's view of the ship's first installation as tokens
+  with labels (`TransporterTargetTokens`):
+  - `ship n`: Amendment 24's ships, by bearing and distance or by sector and band;
+  - `marker n`: the chosen ship's landing sites, by room and colour;
+  - `station n` and `site n`: stations and the chosen station's sites;
+  - `beacon n`: beacons.
+
+  Each entry carries why it cannot be chosen when it cannot. Never a coordinate or a ship's key.
+- **`transporter_choose`** (ACTION, TRANSPORTER) takes a token and presses the console key that row is, at the first
+  installation (`TransporterConsoles.Source.computerPress`, anchored on that installation's core). So the computer
+  can choose only what the console offers, and is refused in the same words:
+  - an unknown token names `transporter_targets`;
+  - an unavailable row gives its reason;
+  - a key that does nothing now says so.
+- **Proof in process:**
+  - `TransporterTargetTokensTest`: every kind of row, its label, its reason, its key; nothing for a token the view
+    lacks.
+  - `LumenTransporterToolsTest`: the row's own key pressed, the hostile row refused with its reason, an unknown token
+    refused, nothing pressed for either.
+  - `TransporterSensedShipsIntegrationTest`: the computer's view is the console's. Its `ship 2` key goes through the
+    station pipeline and the operation locks on the padded ship. That rig moves nobody, since it has no players.
+- The scenario harness's transport operations now hold the rig's live ships, as production's always did, so another
+  ship can be a destination there.
+- **Not yet, and not claimed:**
+  - the `lumenLiveEval` order "beam me over to the Strake's pad", which needs a model key;
+  - the `verification/lumen-live` transporter beat (PR-G and the hardware issue);
+  - the plan's in-process recall of a crew member by Lumen through a real computer seat.
+
+  The seat machinery and its consent rules are `TransporterRecallIntegrationTest`'s; the tool around them is
+  `LumenTransporterToolsTest`'s.

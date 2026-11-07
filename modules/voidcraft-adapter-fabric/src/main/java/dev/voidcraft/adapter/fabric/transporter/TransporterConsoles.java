@@ -210,6 +210,29 @@ public final class TransporterConsoles {
          * @return the installation, empty when she has none
          */
         Optional<Installation> installation(ShipKey ship);
+
+        /**
+         * The ship's first installation as a console bound to it shows it (ADR-0152 Amendment 25): what the ship
+         * computer reads its targets from.
+         *
+         * @param ship the ship
+         * @return the view, empty when she has no installation
+         */
+        default Optional<TransporterConsoleView> computerView(ShipKey ship) {
+            return Optional.empty();
+        }
+
+        /**
+         * A console key pressed at the ship's first installation (Amendment 25): the ship computer chooses a target
+         * exactly as a crew member's click does, and is refused where the click would be.
+         *
+         * @param ship the ship
+         * @param button the console key
+         * @return the command it sends, empty when the key does nothing now
+         */
+        default Optional<Press> computerPress(ShipKey ship, int button) {
+            return Optional.empty();
+        }
     }
 
     /**
