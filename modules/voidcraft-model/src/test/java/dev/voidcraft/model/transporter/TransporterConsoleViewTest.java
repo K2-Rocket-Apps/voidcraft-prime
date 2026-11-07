@@ -126,7 +126,7 @@ class TransporterConsoleViewTest {
         org.junit.jupiter.api.Assertions.assertTrue(bytes.length <= TransporterConsoleView.MAX_BYTES,
                 "a full view is " + bytes.length + " bytes");
         org.junit.jupiter.api.Assertions.assertEquals(view, TransporterConsoleView.decode(bytes));
-        // And with every later list full too: the stations, their sites and the beacons (versions 7 to 10).
+        // And with every later list full too: the stations, their sites, the beacons and the ships (versions 7 to 11).
         java.util.List<TransporterConsoleView.StationSite> sites = new java.util.ArrayList<>();
         for (int i = 0; i < TransporterConsoleView.MAX_STATION_SITES; i++) {
             sites.add(new TransporterConsoleView.StationSite(i, -30_000, 300, 30_000, LandingMarkerColour.AMBER, 7));
@@ -146,7 +146,10 @@ class TransporterConsoleViewTest {
                                 Integer.MAX_VALUE, true, true)), sites, 31),
                 java.util.Collections.nCopies(TransporterConsoleView.MAX_BEACONS,
                         new TransporterConsoleView.BeaconRow("\u2014".repeat(TransporterConsoleView.MAX_ROOM_CHARS),
-                                Integer.MAX_VALUE, BeaconState.LOW_CELL, 1000, true, 127)));
+                                Integer.MAX_VALUE, BeaconState.LOW_CELL, 1000, true, 127)),
+                java.util.Collections.nCopies(TransporterConsoleView.MAX_SHIPS, new TransporterConsoleView.ShipRow(359,
+                        360, Integer.MAX_VALUE, 254, 255, TransporterConsoleView.Relation.HOSTILE, true,
+                        java.util.Optional.of(TransportFaultCode.NOT_IN_SPACE))));
         byte[] all = everything.encode();
         org.junit.jupiter.api.Assertions.assertTrue(all.length <= TransporterConsoleView.MAX_BYTES,
                 "a view with every list full is " + all.length + " bytes");
@@ -246,5 +249,35 @@ class TransporterConsoleViewTest {
                 base.targetPads(), base.distanceMetres(), base.hologramShip(), base.rooms(), base.markers(),
                 base.selectedMarker(), base.scan(), base.tracks(), base.crew(), base.involuntary(), base.inhibitors(),
                 base.vacuumAcknowledged(), base.path(), base.attitude(), base.deployment(), base.stations(), rows);
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("version 11 carries the SHIPS tab by bearing and range, eight at most, no key")
+    void ships() {
+        TransporterConsoleView base = TransporterConsoleView.UNBOUND;
+        List<TransporterConsoleView.ShipRow> rows = List.of(
+                new TransporterConsoleView.ShipRow(-1, 0, -1, -1, 0, TransporterConsoleView.Relation.OWN, false,
+                        java.util.Optional.empty()),
+                new TransporterConsoleView.ShipRow(45, 0, 320, 1, 16, TransporterConsoleView.Relation.FRIENDLY, true,
+                        java.util.Optional.empty()),
+                new TransporterConsoleView.ShipRow(135, 90, -1, 0, 4, TransporterConsoleView.Relation.HOSTILE, false,
+                        java.util.Optional.of(TransportFaultCode.NOT_AUTHORIZED)));
+        TransporterConsoleView view = new TransporterConsoleView(base.bound(), base.core(), base.grade(),
+                base.online(), base.standby(), base.stage(), base.sequenceTick(), base.capacitorPermille(),
+                base.heatPermille(), base.alarm(), base.cooldownTicks(), base.selfCountdownTicks(),
+                base.lockPermille(), base.source(), base.destination(), base.pads(), base.lastFault(),
+                base.transports(), base.target(), base.targetPad(), base.targetPads(), base.distanceMetres(),
+                base.hologramShip(), base.rooms(), base.markers(), base.selectedMarker(), base.scan(), base.tracks(),
+                base.crew(), base.involuntary(), base.inhibitors(), base.vacuumAcknowledged(), base.path(),
+                base.attitude(), base.deployment(), base.stations(), base.beacons(), rows);
+        org.junit.jupiter.api.Assertions.assertEquals(rows, TransporterConsoleView.decode(view.encode()).ships());
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(), base.ships());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.ShipRow(360, 0, 0, -1, 0, TransporterConsoleView.Relation.OWN, false,
+                        java.util.Optional.empty()), "a bearing is 0 to 359");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new TransporterConsoleView.ShipRow(0, 90, -1, 4, 4, TransporterConsoleView.Relation.OWN, false,
+                        java.util.Optional.empty()), "a band within its scale");
+        org.junit.jupiter.api.Assertions.assertEquals(11, TransporterConsoleView.VERSION);
     }
 }

@@ -72,7 +72,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private boolean announced;
     private Optional<TransporterConsoleView> heard = Optional.empty();
     /** The left card's tab (plan sections 9.4 and 10): the pads and markers, the paired crew, or the life signs. */
-    private LeftTab leftTab = LeftTab.PADS;
+    private LeftTab leftTab = LeftTab.SHIPS;
     /** The left card's clickable regions this frame: tabs and rows, each with what a click on it does. */
     private final List<Clickable> clickables = new ArrayList<>();
     /** Plan section 6.8: the room a click on the hull highlighted, by its index in the view's rooms, or -1. */
@@ -86,6 +86,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     private dev.voidcraft.contract.sensor.ScienceProjection plottedReport;
 
     private enum LeftTab {
+        SHIPS("screen.voidcraft.transporter.tab.ships"),
         PADS("screen.voidcraft.transporter.tab.pads"),
         CREW("screen.voidcraft.transporter.tab.crew"),
         LIFE("screen.voidcraft.transporter.tab.life"),
@@ -249,6 +250,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                     padsCard.width() - 16, DIM);
         } else {
             switch (leftTab) {
+                case SHIPS -> renderShips(graphics, view.orElseThrow());
                 case PADS -> renderPads(graphics, view.orElseThrow());
                 case CREW -> renderCrew(graphics, view.orElseThrow());
                 case LIFE -> renderLifeSigns(graphics, view.orElseThrow());
@@ -271,6 +273,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
         int tabY = holoCard.y() + 16;
         text.draw(graphics, tr("screen.voidcraft.transporter.tab.ships"), holoCard.x() + 8, tabY, 60,
                 HoloChrome.argb(0xFF, TEAL));
+        clickables.add(new Clickable(holoCard.x() + 8, tabY - 1, 60, 10, () -> leftTab = LeftTab.SHIPS));
         text.draw(graphics, tr("screen.voidcraft.transporter.tab.pads"), holoCard.x() + 70, tabY, 50, DIM);
         text.draw(graphics, tr("screen.voidcraft.transporter.tab.planets"), holoCard.x() + 122, tabY,
                 holoCard.width() - 130, HoloChrome.argb(0xFF, GREY));
@@ -896,6 +899,59 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                 text.draw(graphics, tr("voidcraft.transporter.fault.beacon_offline"), x, y, w, DIM);
             }
             y += 13;
+        }
+    }
+
+    /**
+     * The SHIPS tab (plan section 7.1, step 1; ADR-0152 Amendment 24): her own ship, then every ship her sensors
+     * hold, nearest first, by bearing and distance as Tactical shows them. A ship that cannot be chosen is listed
+     * greyed with the reason; one that can is chosen with a click, which lands on her first pad or landing site.
+     */
+    private void renderShips(GuiGraphics graphics, TransporterConsoleView view) {
+        int x = padsCard.x() + 8;
+        int w = padsCard.width() - 16;
+        int y = padsCard.y() + 30;
+        int bottom = padsCard.y() + padsCard.height() - 12;
+        text.draw(graphics, tr("screen.voidcraft.transporter.ships_hint"), x, y, w, DIM);
+        y += 12;
+        for (int i = 0; i < view.ships().size() && y + 10 < bottom; i++) {
+            TransporterConsoleView.ShipRow row = view.ships().get(i);
+            StringBuilder line = new StringBuilder(row.chosen() ? "\u25b6 " : "  ");
+            line.append(tr(switch (row.relation()) {
+                case OWN -> "screen.voidcraft.transporter.ship_own";
+                case FRIENDLY -> "screen.voidcraft.transporter.ship_friendly";
+                case HOSTILE -> "screen.voidcraft.transporter.ship_hostile";
+            }));
+            if (row.bearingDegrees() >= 0) {
+                // A disclosed position gives one bearing; a sector alone, its middle and half its width.
+                String bearing = String.format(Locale.ROOT, "%03d", row.bearingDegrees())
+                        + (row.bearingSpanDegrees() > 0 ? "\u00b1" + row.bearingSpanDegrees() / 2 : "");
+                line.append("  ").append(tr("screen.voidcraft.transporter.ship_bearing", bearing));
+            }
+            if (row.distanceMetres() >= 0) {
+                line.append("  ").append(tr("screen.voidcraft.transporter.metres", row.distanceMetres()));
+            } else if (row.rangeBands() > 0) {
+                line.append("  ").append(tr("screen.voidcraft.transporter.ship_range_band", row.rangeBand() + 1,
+                        row.rangeBands()));
+            }
+            boolean available = row.unavailable().isEmpty();
+            int colour = !available ? HoloChrome.argb(0xFF, GREY) : row.chosen() ? HoloChrome.argb(0xFF, TEAL)
+                    : row.relation() == TransporterConsoleView.Relation.HOSTILE ? HoloChrome.argb(0xFF, RED)
+                            : HoloChrome.argb(0xFF, GREEN);
+            text.draw(graphics, line.toString(), x, y, w, colour);
+            if (available) {
+                int key = TransporterConsoles.BUTTON_SHIP_BASE + i;
+                clickables.add(new Clickable(x, y - 1, w, 10, () -> press(key).onPress(null)));
+            }
+            y += 10;
+            if (!available && y + 10 < bottom) {
+                text.draw(graphics, "    " + tr(row.unavailable().orElseThrow().translationKey()), x, y, w,
+                        HoloChrome.argb(0xFF, AMBER));
+                y += 10;
+            }
+        }
+        if (view.ships().size() <= 1 && y + 10 < bottom) {
+            text.draw(graphics, tr("screen.voidcraft.transporter.ships_none"), x, y + 2, w, DIM);
         }
     }
 

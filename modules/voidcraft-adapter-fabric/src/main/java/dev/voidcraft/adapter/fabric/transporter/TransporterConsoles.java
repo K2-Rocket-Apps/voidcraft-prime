@@ -63,6 +63,15 @@ public final class TransporterConsoles {
      */
     public static final int BUTTON_DEPLOY = 155;
     /**
+     * SHIPS: ship row {@code n} of the view is {@code BUTTON_SHIP_BASE + n}; a press chooses her as the destination
+     * ship, landing on her first pad in service or, with none, her first landing site (ADR-0152 Amendment 24).
+     */
+    public static final int BUTTON_SHIP_BASE = 40;
+
+    /** The last ship row's key. */
+    public static final int BUTTON_SHIP_LAST = BUTTON_SHIP_BASE + TransporterConsoleView.MAX_SHIPS - 1;
+
+    /**
      * STATIONS: station row {@code n} of the view is {@code BUTTON_STATION_BASE + n}; a press chooses it, which holds
      * it realized so its landing sites can be offered (plan section 8, mode 5; ADR-0152 Amendment 22).
      */
@@ -277,6 +286,7 @@ public final class TransporterConsoles {
                 || button >= BUTTON_BEACON_BASE && button <= BUTTON_BEACON_EXTRACT_LAST
                 || button >= BUTTON_STATION_BASE && button <= BUTTON_STATION_LAST
                 || button >= BUTTON_STATION_SITE_BASE && button <= BUTTON_STATION_SITE_LAST
+                || button >= BUTTON_SHIP_BASE && button <= BUTTON_SHIP_LAST
                 || button >= BUTTON_CREW_REVOKE_BASE
                 && button < BUTTON_CREW_REVOKE_BASE + TransporterConsoleView.MAX_CREW;
     }

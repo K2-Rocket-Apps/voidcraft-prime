@@ -1150,3 +1150,53 @@ Plan section 5.9's `voidcraft:transport_beacon` is built, with decision D-21's w
   - `FileBeaconStoreTest`: round trip, an unreadable file and a newer version;
   - `TransporterConsoleViewTest`: versions 9 and 10;
   - `TransporterButtonWireTest`: every named key is accepted.
+
+## Amendment 24 (2026-11-07, the owner's playtest: destination ships, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#576](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/576))
+
+The owner's playtest found three faults:
+- the Transporter console offered a ship Tactical did not show;
+- a destination ship needed transporter pads of her own;
+- the hologram's SHIPS tab was a label and nothing more.
+
+- **The root cause.** `TransporterConsoleSource.targets()` walked every live ship in the directory within the core's
+  reach (Amendment 4), and asked nothing of the sensors. Tactical's picture is projected from the sensor ledger. The
+  two disagreed whenever a ship was in transporter reach but not in her sensors' picture: behind her search arrays,
+  beyond their range, unpowered arrays, or nobody seated.
+- **The fix.** The console offers her own ship, then every ship her crew's sensors hold
+  (`CrewSensorPicture`, every seat aboard her, the same ledger Tactical's picture is projected from). They come nearest
+  first, at most eight in all (`TransportDestinationShips`), and nothing the engine knows of but her sensors do not.
+- **Offered is not choosable.** Each ship row carries why it cannot be chosen:
+  - out of reach: `OUT_OF_RANGE`;
+  - hostile without the boarding rules: `NOT_AUTHORIZED`;
+  - only a stale memory: `NO_TRACK`;
+  - a friendly ship whose landing is not known yet: `TARGET_NOT_READY`.
+
+  The console shows the reason under the row and sends nothing for it.
+- **No pad needed.** A friendly ship is chosen on her first pad in service, whether or not a core binds it. With none,
+  she is chosen at her first landing site (Amendment 7's catalog), and the hologram's markers choose another. The pad
+  requirement was the console's alone: `select_site` already landed anywhere the catalog offered.
+- **The view.** `transporter_view` VERSION 11 carries up to eight `ShipRow`s, never a ship's key. Each row has:
+  - the bearing from her ship (exact when her position is disclosed, else the middle and width of the disclosed
+    sector);
+  - the distance in metres when the position is disclosed, else the range band;
+  - OWN, FRIENDLY or HOSTILE, and whether it is chosen;
+  - the reason it cannot be chosen.
+
+  Nothing is disclosed past what `ContactProjector` would tell that seat: at a detection's tier that is a sector and a
+  band.
+- **The console.** SHIPS is the left card's first tab, and the one it opens on. Row `n` is key `40 + n` (40 to 47),
+  and the hologram card's SHIPS label opens the tab.
+- **Return fire, examined.** Return fire answers only contacts its own seat's sensors hold (ADR-0106). A crew member
+  who takes Tactical from it holds the same contacts, because crew knowledge is shared and roles see the same returns
+  (`EngageAllIntegrationTest.aCrewMemberWhoTakesTacticalFromReturnFireHoldsTheShipItWasAnswering`). Nothing in the
+  server's picture differs between the two. What a player does not see is the automation's seat itself: a server seat's
+  picture is never sent to a screen (ADR-0096). The owner is asked for the case they saw.
+- **Proof in process:**
+  - `TransportDestinationShipsTest`: only what her sensors hold; no pads needed; each reason; order, one row a ship,
+    and the cap;
+  - `TransporterSensedShipsIntegrationTest`, through the real sweep, ledger, discovery and power:
+    - with nobody seated, only her own ship, though a padded friend is live and in reach;
+    - seated, all three contacts, nearest first;
+    - a row for a pad, a row for a site, and a row refused with its reason;
+  - `TransporterConsoleViewTest`: version 11, and the whole view full within 6,144 bytes.
+- **Not yet, and not claimed:** the tab in a real client (PR-G and the hardware issue).

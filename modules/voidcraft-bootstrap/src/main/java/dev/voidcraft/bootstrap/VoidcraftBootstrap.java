@@ -1489,6 +1489,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                                 server.getPlayerList().getPlayer(player))
                                                 .map(found -> found.getGameProfile().getName())));
         transporterConsoleSource = consoleSource;
+        // ADR-0152 Amendment 24: the console offers only the ships its crew's sensors hold, as Tactical shows them.
+        consoleSource.usePicture(new dev.voidcraft.bootstrap.transporter.CrewSensorPicture(knowledge));
         consoleSource.useWindows(transportWindowRequests, windowLedger);
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(consoleSource);
         dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
