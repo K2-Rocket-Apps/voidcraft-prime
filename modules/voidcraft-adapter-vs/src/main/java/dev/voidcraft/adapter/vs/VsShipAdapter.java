@@ -945,7 +945,8 @@ public final class VsShipAdapter {
             VsShipRecord stalled = byEngineId.get(episode.engineId());
             LOGGER.warn("Issue #599: actuator frame v{} for {} (engine ship {}) was not replaced for {} ms: the server"
                             + " stalled while the physics thread kept stepping her. After {} physics steps it held"
-                            + " her weight only, for {} more steps; the maneuver it carried was not applied.",
+                            + " her weight and braked her spin, for {} more steps; the maneuver it carried was not"
+                            + " applied.",
                     episode.frameVersion(), stalled == null ? "an unknown ship" : stalled.key(), episode.engineId(),
                     episode.heldMillis(), frameExpiry.limitSteps(), episode.expiredSteps());
         }
@@ -1432,15 +1433,16 @@ public final class VsShipAdapter {
             ActuatorFrame frame = pending.orElse(null);
             boolean expired = frame != null
                     && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            Vector3d brake = null;
             if (frame != null) {
                 if (expired) {
-                    applyWeightHold(physShip, frame.wrench(), view);
+                    brake = applyWeightHold(physShip, frame.wrench(), view, delta);
                 } else {
                     applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
                 }
             }
             if (flightRecorder != null) {
-                recordFlightStep(physShip, view, frame, expired, delta);
+                recordFlightStep(physShip, view, frame, expired, brake, delta);
             }
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
             if (FLIGHT_PROBE_ENABLED) {
@@ -1457,7 +1459,7 @@ public final class VsShipAdapter {
      * can subtract what Voidcraft commanded from what the body did.
      */
     private void recordFlightStep(PhysShip physShip, PhysicsShipView view, ActuatorFrame frame, boolean expired,
-                                  double delta) {
+                                  Vector3d brake, double delta) {
         double mass = physShip.getMass();
         Vector3dc velocity = physShip.getVelocity();
         Vector3dc omega = physShip.getAngularVelocity();
@@ -1480,6 +1482,9 @@ public final class VsShipAdapter {
                 force.set(0.0, VsActuatorFrameExpiry.holdWorldUp(force.y, mass,
                         DimensionGravity.metresPerSecondSquared(view.dimension())), 0.0);
                 torque.set(0.0, 0.0, 0.0);
+                if (brake != null) {
+                    physShip.getTransform().getRotation().transform(torque.set(brake));
+                }
             }
         }
         double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
@@ -1510,20 +1515,46 @@ public final class VsShipAdapter {
     /**
      * Issue #599: what an expired frame still does. Its force is rotated to world axes with this step's transform,
      * and only the part along world up that carried her weight is applied, at the centre of mass, as a world force;
-     * the rest of the frame (maneuver, climb, torque) is dropped. See {@link VsActuatorFrameExpiry}.
+     * a torque against her spin, no larger than the frame's own torque, steadies her. The rest of the frame
+     * (maneuver, climb, turn) is dropped. See {@link VsActuatorFrameExpiry}.
+     *
+     * @return the brake torque applied, in model axes ({@code null} when none was)
      */
-    private static void applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view) {
+    private static Vector3d applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view, double delta) {
         Vector3d force = new Vector3d(
                 wrench.forceNewtons().x(), wrench.forceNewtons().y(), wrench.forceNewtons().z());
         physShip.getTransform().getRotation().transform(force);
         double up = VsActuatorFrameExpiry.holdWorldUp(force.y, physShip.getMass(),
                 DimensionGravity.metresPerSecondSquared(view.dimension()));
-        if (up <= 0.0) {
-            return;
+        if (up > 0.0) {
+            ModelPoint centre = view.centreOfMassInModel();
+            physShip.applyWorldForceToModelPos(new Vector3d(0.0, up, 0.0),
+                    new Vector3d(centre.x(), centre.y(), centre.z()));
         }
-        ModelPoint centre = view.centreOfMassInModel();
-        physShip.applyWorldForceToModelPos(new Vector3d(0.0, up, 0.0),
-                new Vector3d(centre.x(), centre.y(), centre.z()));
+        return applySpinBrake(physShip, wrench, delta);
+    }
+
+    private static Vector3d applySpinBrake(PhysShip physShip, Wrench wrench, double delta) {
+        Vector3dc omegaWorld = physShip.getAngularVelocity();
+        Matrix3dc tensor = physShip.getMomentOfInertia();
+        if (omegaWorld == null || tensor == null || !VsConversions.finite(omegaWorld)) {
+            return null;
+        }
+        Vector3d omega = new Vector3d(omegaWorld);
+        physShip.getTransform().getRotation().transformInverse(omega);
+        double cap = Math.sqrt(wrench.torqueNewtonMetres().x() * wrench.torqueNewtonMetres().x()
+                + wrench.torqueNewtonMetres().y() * wrench.torqueNewtonMetres().y()
+                + wrench.torqueNewtonMetres().z() * wrench.torqueNewtonMetres().z());
+        double[] brake = VsActuatorFrameExpiry.brakeSpin(new double[] {omega.x, omega.y, omega.z},
+                new double[] {tensor.m00(), tensor.m10(), tensor.m20(), tensor.m01(), tensor.m11(), tensor.m21(),
+                    tensor.m02(), tensor.m12(), tensor.m22()},
+                delta, cap);
+        if (brake[0] == 0.0 && brake[1] == 0.0 && brake[2] == 0.0) {
+            return null;
+        }
+        Vector3d torque = new Vector3d(brake[0], brake[1], brake[2]);
+        physShip.applyModelTorque(torque);
+        return torque;
     }
 
     /**

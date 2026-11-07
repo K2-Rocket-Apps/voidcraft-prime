@@ -23,9 +23,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@value #DEFAULT_LIMIT_STEPS}, a quarter of a second at 60 Hz: five game ticks, where a server keeping up replaces
  * it every three steps and the busiest live run measured a frame 103 ms old). Past that the frame has expired, and the
  * caller applies {@link #holdWorldUp} instead: the part of the frame's own force that carried her weight, straight up
- * in the world and never more than her weight, and nothing else: no maneuver, no climb, no torque. She coasts on the
- * momentum she had, held up as she was, until the game thread publishes again; the next frame is applied in full at
- * once. It invents no thrust: the hold is never more than the expired frame delivered upward.
+ * in the world and never more than her weight, and {@link #brakeSpin}: a torque against her spin, never more than the
+ * frame's own torque. No maneuver, no climb, no turn. She coasts on the momentum she had, held up and steadied, until
+ * the game thread publishes again; the next frame is applied in full at once. It invents no thrust: the hold is never
+ * more than the expired frame delivered upward, and the brake never more than it delivered in torque.
+ *
+ * <p>Why the brake: dropping the frame's torque stops a held turn command from spinning her up, but a hull caught
+ * mid-turn keeps the spin she had, and a capital hull has no aerodynamic damping (ADR-0082). Live, a Tempest pitching
+ * nose down when an 18 s stall began turned 31 degrees in 2.6 s with the limit off, her spin rising from 0.01 to
+ * 0.41 rad/s; with the limit on and no brake her spin stayed at 0.045 rad/s, 46 degrees over the stall, and at the
+ * Helm's own pitch rate (about 0.2 rad/s) an 18 s stall would still turn her over.
  *
  * <p>{@code -Dvoidcraft.actuatorFrameSteps=<n>} sets the limit; {@code 0} restores the old unbounded hold, so a run
  * can be measured with and without it. Physics thread only, except {@link #drainEnded}, which the game thread calls.
@@ -126,6 +133,38 @@ final class VsActuatorFrameExpiry {
             return 0.0;
         }
         return Math.min(frameForceWorldUp, massKg * gravity);
+    }
+
+    /**
+     * The torque an expired frame still applies: against her spin, to bring it to rest within a step if it can.
+     *
+     * @param omegaModel her angular velocity in model (ship) axes, rad/s
+     * @param inertiaRowMajor her moment of inertia about her centre of mass in model axes, kg m^2, row-major 3x3
+     * @param dt the step, seconds
+     * @param frameTorqueMagnitude the magnitude of the expired frame's own torque, N m: the cap
+     * @return the model-axis torque to apply, no larger in magnitude than the cap; zeros when anything is not finite
+     */
+    static double[] brakeSpin(double[] omegaModel, double[] inertiaRowMajor, double dt, double frameTorqueMagnitude) {
+        double[] none = {0.0, 0.0, 0.0};
+        if (omegaModel == null || omegaModel.length != 3 || inertiaRowMajor == null || inertiaRowMajor.length != 9
+                || !Double.isFinite(dt) || dt <= 0.0 || !Double.isFinite(frameTorqueMagnitude)
+                || frameTorqueMagnitude <= 0.0) {
+            return none;
+        }
+        double[] torque = new double[3];
+        for (int row = 0; row < 3; row++) {
+            double angularMomentum = 0.0;
+            for (int column = 0; column < 3; column++) {
+                angularMomentum += inertiaRowMajor[row * 3 + column] * omegaModel[column];
+            }
+            torque[row] = -angularMomentum / dt;
+        }
+        double magnitude = Math.sqrt(torque[0] * torque[0] + torque[1] * torque[1] + torque[2] * torque[2]);
+        if (!Double.isFinite(magnitude) || magnitude == 0.0) {
+            return none;
+        }
+        double scale = Math.min(1.0, frameTorqueMagnitude / magnitude);
+        return new double[] {torque[0] * scale, torque[1] * scale, torque[2] * scale};
     }
 
     /**

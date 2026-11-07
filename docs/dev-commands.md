@@ -1526,8 +1526,8 @@ at normal speed (`DURATION_2`). The design and measurements are
 Issue #599 ([ADR-0160](decisions/0160-actuator-frames-expire-on-a-stalled-server.md)). Valkyrien Skies steps ships on
 its own physics thread, which its default configuration does not tie to the server thread, so a server stall does not
 stop a ship. Before ADR-0160 the physics thread went on applying the last actuator frame for as long as the stall
-lasted; now a frame is applied in full for at most 15 physics steps, then holds her weight only until the game thread
-publishes again, and each such expiry is logged at WARN (`Issue #599: actuator frame v… was not replaced for … ms`).
+lasted; now a frame is applied in full for at most 15 physics steps, then holds her weight and brakes her spin (never
+with more force or torque than that frame gave) until the game thread publishes again, and each such expiry is logged at WARN (`Issue #599: actuator frame v… was not replaced for … ms`).
 `-Dvoidcraft.actuatorFrameSteps=<n>` sets the limit, and `0` restores the old unbounded hold for a before-and-after.
 
 Two developer instruments come with it:

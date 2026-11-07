@@ -70,18 +70,28 @@ frame is applied in full for at most `-Dvoidcraft.actuatorFrameSteps` steps, def
 a frame 103 ms old. Steps, not wall time, are counted, because steps are what integrates the command: a physics thread
 catching up after falling behind also integrates an old command.
 
-### D2. An expired frame holds her weight and nothing else
+### D2. An expired frame holds her weight, brakes her spin, and does nothing else
 
 Past the limit the physics callback applies `holdWorldUp`. That is the part of the expired frame's own force along
 world up, capped at her weight (mass × the dimension's gravity), at her centre of mass, as a world force. The maneuver,
-the climb and the torque are dropped, so she coasts on the momentum she had and does not fall. The hold is never more
+the climb and the turn are dropped, so she coasts on the momentum she had and does not fall. The hold is never more
 than the frame delivered upward, so it invents no thrust. In `voidcraft:space` there is no weight and the hold is zero.
 The next frame the game thread publishes is applied in full at once.
+
+It also applies `brakeSpin`: a torque in model axes against her angular momentum, enough to stop her spin within the
+step (−I·ω/dt) and never larger in magnitude than the expired frame's own torque. Dropping the frame's torque stops a
+held turn command from spinning her up, but a hull caught mid-turn keeps the spin she had, and a capital hull has no
+aerodynamic damping (ADR-0082). The owner's launch began as a pitch-down: "it bugged out, flipped, then it just went
+into the air". Live, on the Tempest (`LAUNCH_MODE=owner`: Up, Forward, Pitch Down, then an 18 s stall), with the
+limit off she turned 31° in the first 2.6 s of the stall with her spin rising from 0.01 to 0.41 rad/s under the held
+pitch torque (1.43×10¹¹ N·m), before Valkyrien Skies froze her at the edge of the loaded chunks; with the limit on and
+no brake her applied torque was zero and her spin held at 0.045 rad/s, still 46° over 18 s and a roll-over at the
+Helm's own pitch rate. A frame with no torque (a balanced hover) brakes nothing, and its spin is small.
 
 ### D3. It is observable and can be switched off
 
 Every expiry is logged at WARN on the game thread once the next frame arrives: `Issue #599: actuator frame v… for
-ship#… was not replaced for … ms … held her weight only, for … more steps`. `-Dvoidcraft.actuatorFrameSteps=0`
+ship#… was not replaced for … ms … held her weight and braked her spin, for … more steps`. `-Dvoidcraft.actuatorFrameSteps=0`
 restores the unbounded hold, which is how the before half of the table above was measured in the same build.
 
 ### D4. The instruments stay

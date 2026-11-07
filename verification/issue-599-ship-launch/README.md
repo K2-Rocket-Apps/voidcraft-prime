@@ -48,6 +48,29 @@ LAUNCH_TAG=stall-tempest-off LAUNCH_MODE=stall LAUNCH_SHIPS=tempest LAUNCH_STALL
 The first Tempest run with the limit on pressed Up and stalled in the same server tick (the console queue ran both), so
 no climb frame had been published before the stall: that leg proved nothing and the harness now waits 1.5 s.
 
+## The flip: a stall while she is pitching (D2's spin brake)
+
+`LAUNCH_MODE=owner` on the Tempest: Up, Forward for 3 s, Pitch Down, then an 18 s stall `LAUNCH_OWNER_GAP` seconds
+after Pitch Down. Numbers are the stalled steps before Valkyrien Skies froze her at the edge of the loaded chunks (about
+2.6 s each run), read from the recorder's `cause=stale` capture with the frozen (`held=true`) steps left out.
+
+| Run (`LAUNCH_TAG`) | Gap | Build | Turned | Spin, start → end of those steps |
+|---|---|---|---|---|
+| `owner3-off` | 0.5 s | limit off | 31.2° | 0.011 → 0.411 rad/s, under the held 1.43×10¹¹ N·m pitch torque |
+| `owner3-on2` | 0.5 s | limit on, no brake | 7.1° | 0.045 → 0.045 rad/s: no torque, the spin she had kept |
+| `owner3-brake` | 0.5 s | limit on, brake | 0.0° | 0.000 → 0.000 rad/s (braked from 0.048 within 0.3 s of expiry) |
+| `owner4-off` | 1.5 s | limit off | 16.4° | 0.053 → 0.169 rad/s |
+| `owner4-brake` | 1.5 s | limit on, brake | 0.6° | 0.032 → 0.000 rad/s |
+
+`owner3-on` (not used) was a run in which Valkyrien Skies' physics thread stopped during her build (physics step 134,
+`Too many game frames in the game frame queue` 33 times, no exception) and she never moved. The same warning, with no
+frame ever expired, ended `soak3`'s Tempest build, so it is not this change's; it is the warning the owner's log shows
+for 50 s.
+
+```bash
+LAUNCH_TAG=owner4-brake LAUNCH_MODE=owner LAUNCH_SHIPS=tempest LAUNCH_OWNER_FORWARD_S=3 LAUNCH_OWNER_GAP=1.5 scripts/ship-launch-repro.sh
+```
+
 ## What blinds the Helm: a changing actuator set (D5)
 
 `PhysicsResultIngestorTest.perTickActuatorDamageKeepsTheObservationFresh` takes a hit point off a thruster after P6

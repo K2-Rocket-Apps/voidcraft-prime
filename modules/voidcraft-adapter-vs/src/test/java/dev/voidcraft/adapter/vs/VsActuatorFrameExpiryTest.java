@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,5 +64,35 @@ class VsActuatorFrameExpiryTest {
         assertEquals(0.0, VsActuatorFrameExpiry.holdWorldUp(-1.0e6, mass, 10.0), "never pushes down");
         assertEquals(0.0, VsActuatorFrameExpiry.holdWorldUp(4.17e7, mass, 0.0), "nothing to carry in space");
         assertEquals(0.0, VsActuatorFrameExpiry.holdWorldUp(Double.NaN, mass, 10.0));
+    }
+    @Test
+    void theBrakeOpposesHerSpinAndNeverExceedsTheFramesTorque() {
+        double[] inertia = {9.3e11, 0, 0, 0, 1.2e12, 0, 0, 0, 4.0e11};
+        double dt = 1.0 / 60.0;
+        double[] capped = VsActuatorFrameExpiry.brakeSpin(new double[] {0.2, 0.0, 0.0}, inertia, dt, 1.43e11);
+        assertEquals(-1.43e11, capped[0], 1.0, "a capital spin is braked at the frame's own torque");
+        assertEquals(0.0, capped[1], 0.0);
+        assertEquals(0.0, capped[2], 0.0);
+
+        double[] stop = VsActuatorFrameExpiry.brakeSpin(new double[] {0.0, 1.0e-4, 0.0}, inertia, dt, 1.43e11);
+        assertEquals(-1.2e12 * 1.0e-4 / dt, stop[1], 1.0, "a small spin is stopped within the step");
+
+        double[] both = VsActuatorFrameExpiry.brakeSpin(new double[] {0.1, 0.0, -0.1}, inertia, dt, 1.0e9);
+        assertEquals(1.0e9, Math.hypot(both[0], both[2]), 1.0e-3, "the cap bounds the magnitude");
+        assertTrue(both[0] < 0.0 && both[2] > 0.0, "against the spin on every axis");
+    }
+
+    @Test
+    void noTorqueInTheFrameOrNothingFiniteMeansNoBrake() {
+        double[] inertia = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        double[] none = {0.0, 0.0, 0.0};
+        assertArrayEquals(none,
+                VsActuatorFrameExpiry.brakeSpin(new double[] {1, 0, 0}, inertia, 0.0167, 0.0));
+        assertArrayEquals(none,
+                VsActuatorFrameExpiry.brakeSpin(new double[] {Double.NaN, 0, 0}, inertia, 0.0167, 10.0));
+        assertArrayEquals(none,
+                VsActuatorFrameExpiry.brakeSpin(new double[] {0, 0, 0}, inertia, 0.0167, 10.0));
+        assertArrayEquals(none,
+                VsActuatorFrameExpiry.brakeSpin(new double[] {1, 0, 0}, inertia, 0.0, 10.0));
     }
 }
