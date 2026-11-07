@@ -97,6 +97,7 @@ public record VoidcraftMenuLayout(Box panel, Box header, Box nav, Box content, B
 
     /** @return one key for each section, in {@link MenuSection} order */
     public List<Box> navKeys() {
+        int gap = navGap();
         List<Box> keys = new ArrayList<>();
         int y = nav.y();
         Optional<MenuSection.Group> last = Optional.empty();
@@ -109,10 +110,31 @@ public record VoidcraftMenuLayout(Box panel, Box header, Box nav, Box content, B
             }
             int indent = group.isPresent() ? GROUP_INDENT : 0;
             keys.add(new Box(nav.x() + indent, y, nav.width() - indent, NAV_KEY_HEIGHT));
-            y += NAV_KEY_HEIGHT + NAV_GAP;
+            y += NAV_KEY_HEIGHT + gap;
             last = group;
         }
         return List.copyOf(keys);
+    }
+
+    /**
+     * The space between two navigation keys: {@link #NAV_GAP}, or less on a GUI too short for every key with it (the
+     * smallest, 320 by 240), so each key keeps its full height and the column holds them all.
+     */
+    private int navGap() {
+        MenuSection[] sections = MenuSection.values();
+        int height = sections.length * NAV_KEY_HEIGHT;
+        Optional<MenuSection.Group> last = Optional.empty();
+        for (MenuSection section : sections) {
+            Optional<MenuSection.Group> group = section.group();
+            if (group.isPresent() && !group.equals(last)) {
+                height += GROUP_HEIGHT;
+            } else if (group.isEmpty() && last.isPresent()) {
+                height += GROUP_INDENT;
+            }
+            last = group;
+        }
+        int spare = nav.height() - height;
+        return sections.length < 2 ? NAV_GAP : Math.max(0, Math.min(NAV_GAP, spare / (sections.length - 1)));
     }
 
     /** @return where each group's heading is drawn, in {@link MenuSection.Group} order */
