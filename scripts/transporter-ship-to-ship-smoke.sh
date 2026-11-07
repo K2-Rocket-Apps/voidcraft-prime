@@ -245,6 +245,16 @@ drive() {
     echo "voidcraftdev inspect transporter ${endeavour}"
     sleep 2
 
+    # Plan 6.11 item 2: a bystander 2 m from the console sees its projection while the operator works it.
+    mark "PHASE projection"
+    ask b endeavourlocal 4.5 2.0 9.5 4.0 3.6 7.5
+    sleep 4
+    ask b projection
+    ask b shot projection
+    sleep 3
+    ask b strakecam -24 10 0
+    sleep 4
+
     mark "PHASE beam"
     if [ "${strake_moves}" = "1" ]; then
         local at x y z

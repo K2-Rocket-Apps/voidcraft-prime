@@ -170,6 +170,25 @@ public final class TransporterMpWitness {
                 busy = 20;
             }
             case "strakecam" -> strakeCamera(client, numbers(parts, 2, 5));
+            case "endeavourlocal" -> {
+                // A bystander's eye on the Endeavour, in her own frame: where to stand and what to look at.
+                double[] v = numbers(parts, 2, 8);
+                Optional<Vector3d> from = shipWorld(client, v[0], v[1], v[2]);
+                Optional<Vector3d> to = shipWorld(client, v[3], v[4], v[5]);
+                if (from.isPresent() && to.isPresent()) {
+                    command(client, look(from.get(), to.get(), 1.62));
+                }
+                busy = 20;
+            }
+            case "projection" -> {
+                BlockPos console = new BlockPos(originX + CONSOLE[0], originY + CONSOLE[1], originZ + CONSOLE[2]);
+                Optional<dev.voidcraft.model.transporter.TransporterProjectionView> seen =
+                        TransporterClient.projectionAt(endeavourId, console);
+                LOGGER.info("TSTS-PROJECTION player={} held={} drawnShip={} target={} stage={}", name(client),
+                        seen.isPresent(), seen.map(view -> view.drawnShip()).orElse(0L),
+                        seen.map(view -> view.target()).orElse(false),
+                        seen.flatMap(view -> view.stage()).map(Enum::name).orElse("none"));
+            }
             case "console" -> {
                 use(client);
                 busy = 20;

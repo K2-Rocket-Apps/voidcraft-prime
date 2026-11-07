@@ -91,6 +91,12 @@ def main():
     check("REQUEST WINDOW opened every shield face the beam crosses", both_open,
           "path " + ",".join(window[-1]) if window else "no window view")
 
+    projection = re.search(r"TSTS-PROJECTION player=" + re.escape(bystander)
+                           + r" held=(\w+) drawnShip=(-?\d+) target=(\w+) stage=(\S+)$", client_b, re.M)
+    check("a bystander 2 m from the console was sent its projection (plan 6.11 item 2)",
+          projection is not None and projection.group(1) == "true",
+          projection.group(0) if projection else "no projection line")
+
     a = samples(client_a, operator)
     b = samples(client_b, bystander)
     check("both clients sampled the beam", len(a) > 20 and len(b) > 20, f"{len(a)} and {len(b)} samples")
