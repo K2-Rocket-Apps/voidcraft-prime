@@ -55,3 +55,38 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 - One player: the bystander's view, a second client and a dedicated server are not covered here.
 - Ships at rest: neither ship is flown during the beam.
 - It judges arrival from the client's own view of where the player stands, not from the server's journal.
+
+## Last run (2026-11-07, 14/14)
+
+The fifth run passed every check. The first four runs found three bugs and two gaps in the harness:
+
+1. **Judge false passes (fixed).** The first judge matched substrings, so "not reached LOCKED" passed as "reached LOCKED".
+   Judged by whole lines, that run was 9/11.
+2. **A lock that never stabilised (fixed in the mod).** It sat at LOCKING (53%) with no fault, 180 m out. Range was
+   counted twice (ADR-0152 Amendment 26), and the console now says why a lock under 75% waits.
+3. **Harness gaps (fixed in the tour).** The Strake's factory fit-out gives her pads, so the console lands on one;
+   and the server checks that the operator stands on the *source* pad, which the tour now reads from the console.
+4. **Her own raised shields blocked the beam on the way out (correct, plan section 12.3).** The console named it:
+   "Our shields block the beam", with REQUEST WINDOW beside it. One press opens one face. The Endeavour's face opened
+   at once; the next ENERGIZE was refused at the Strake's face, so the tour presses again while the hologram's
+   shield-path line shows a face shut.
+
+In the passing run the lock was 93% at 122 m, on the Strake's pad 1 of 2. The first ENERGIZE was refused
+`SHIELD_BLOCKED_SOURCE`. Two REQUEST WINDOW presses opened both faces (`path exit=0 open=true entry=1 open=true`). The
+second ENERGIZE SELF beamed the player aboard the Strake, six seconds after the press.
+
+Kept in `captures/`:
+
+- `11-ships-tab`: the SHIPS tab with her own ship and the Strake as `FRIENDLY BRG 180 110 m`;
+- `13-locked`: the Strake chosen and LOCKED;
+- `17-refused`: the shield refusal and REQUEST WINDOW;
+- `20-arrived`: standing on the Strake's pad.
+
+What the frames show is still wrong, and is not fixed by this run:
+
+- at 1280x720 the left panel's tab labels are cut to their first letters ("S… P… C… L…"), and its hint is truncated;
+- the hologram's header row overlaps itself ("PLANETS — SURFACE U…DEST1");
+- with nothing chosen the sequence card reads "To this ship, pad 0 0 m".
+
+A lone crew member learns that their own shields block the beam only after the five-second countdown. Before then,
+the only sign is the hologram's shield-path line.
