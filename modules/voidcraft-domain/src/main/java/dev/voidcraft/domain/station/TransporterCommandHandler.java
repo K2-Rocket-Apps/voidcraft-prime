@@ -36,7 +36,7 @@ public final class TransporterCommandHandler implements StationCommandHandler {
      * One handler for each transporter command.
      *
      * @param operations the authoritative transport operations
-     * @return the seven handlers
+     * @return the eight handlers
      */
     public static List<StationCommandHandler> all(TransportOperations operations) {
         return List.of(
@@ -46,7 +46,8 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ABORT, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SET_STANDBY, operations),
                 new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_SITE, operations),
-                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, operations));
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, operations),
+                new TransporterCommandHandler(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT, operations));
     }
 
     @Override
@@ -64,6 +65,9 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_SITE)) {
             return payload instanceof CommandPayload.TransporterSitePayload;
+        }
+        if (kind.equals(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT)) {
+            return payload instanceof CommandPayload.TransporterDeployPayload;
         }
         if (kind.equals(StationCommandKinds.TRANSPORTER_ENERGIZE)) {
             return payload instanceof CommandPayload.TransporterEnergizePayload;
@@ -94,6 +98,9 @@ public final class TransporterCommandHandler implements StationCommandHandler {
                     site.destinationShip() == 0 ? ship.ship()
                             : new dev.voidcraft.model.ship.ShipKey(site.destinationShip()),
                     new dev.voidcraft.model.space.BlockCell(site.floorX(), site.floorY(), site.floorZ()));
+        } else if (payload instanceof CommandPayload.TransporterDeployPayload deploy) {
+            refused = operations.selectDeployment(ship, new ComponentKey(deploy.core()),
+                    new ComponentKey(deploy.sourcePad()));
         } else if (payload instanceof CommandPayload.TransporterEnergizePayload energize) {
             refused = operations.energize(ship, new ComponentKey(energize.core()), energize.selfDelayTicks(),
                     Optional.of(command.session().actor()), tick);

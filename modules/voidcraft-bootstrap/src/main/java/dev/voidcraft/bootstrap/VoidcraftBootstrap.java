@@ -1778,6 +1778,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     return online != null && dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations
                             .isSealed(online);
                 });
+        // Plan section 8, mode 6 (ADR-0152 Amendment 21): a space deployment lands in the open space the involuntary
+        // exterior slot is judged by, and is offered only from a ship in the space dimension, where it is no fall.
+        operations.useOpenSpace((dimension, at) -> openSpace(server, ships, dimension, at),
+                dimension -> dimension.equals(dev.voidcraft.model.helm.DimensionGravity.SPACE));
         captainAuthorizations = authorizations;
         brigFields = brigFieldSystem;
         involuntaryWarnings = warningsServer;

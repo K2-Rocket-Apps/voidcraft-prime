@@ -298,7 +298,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 tracksOf(ship, core, tick), crewOf(handle.orElseThrow(), parts, tick),
                 involuntaryOf(handle.orElseThrow(), parts, tick), inhibitorsOf(ship),
                 operations.vacuumAcknowledged(ship, core), pathOf(handle.orElseThrow(), core, operation, tick),
-                attitudeOf(ship, operation));
+                attitudeOf(ship, operation), new TransporterConsoleView.Deployment(operation.deployment(),
+                        operations.deploymentOffer(handle.orElseThrow(), core, operation.sourcePad()
+                                .or(() -> pads.stream().filter(TransporterInstallations::inService)
+                                        .map(ComponentRecord::key).findFirst()))));
     }
 
     /** The hostile ship the shell and attitude are of: the chosen destination, else the scanned ship. */
@@ -839,6 +842,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
             case TransporterConsoles.BUTTON_ACKNOWLEDGE_VACUUM -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM, new CommandPayload.TransporterVacuumPayload(
                             core, !operations.vacuumAcknowledged(ship, new ComponentKey(core)))));
+            case TransporterConsoles.BUTTON_DEPLOY -> operation.sourcePad().or(() -> parts.pads().stream()
+                    .filter(TransporterInstallations::inService).map(ComponentRecord::key).findFirst())
+                    .map(pad -> new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT,
+                            new CommandPayload.TransporterDeployPayload(core, pad.value())));
             case TransporterConsoles.BUTTON_REQUEST_WINDOW -> Optional.of(new TransporterConsoles.Press(
                     StationCommandKinds.TRANSPORTER_REQUEST_WINDOW, new CommandPayload.TransporterCorePayload(core)));
             default -> Optional.empty();
@@ -1004,7 +1011,7 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         if (next.equals(ship)) {
             return choose(parts, new TransportOperations.OperationView(operation.core(), operation.standby(),
                     operation.stage(), Optional.of(source), Optional.empty(), Optional.empty(), -1, 0, 0, 0, 0,
-                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty()), false);
+                    List.of(), 0, -1, Optional.empty(), Optional.empty(), 0, Optional.empty(), false), false);
         }
         if (operations.hostile(ship, next)) {
             // Boarding lands only on a disclosed site, never on a hostile ship's pad (Amendment 9).

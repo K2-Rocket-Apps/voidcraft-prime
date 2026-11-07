@@ -56,6 +56,8 @@ import java.util.Optional;
  *     hologram's shield-path line (plan section 6.5)
  * @param attitude a hostile target's rotation in world space, disclosed only at DEEP while this installation's lock on
  *     her is held (ADR-0154 D3, decision D-04), so her appearance shell is drawn the way she lies
+ * @param deployment whether open space beside the ship is the chosen destination and what the SPACE key offers
+ *     (plan section 8, mode 6; ADR-0152 Amendment 21)
  */
 public record TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
         Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
@@ -64,13 +66,98 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
         int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
         List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
         Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
-        Optional<Attitude> attitude) {
+        Optional<Attitude> attitude, Deployment deployment) {
 
     /**
      * The wire version: 2 adds the hologram's ship, rooms and markers; 3 the scan, tracks, crew and brig; 4 the
-     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude.
+     * inhibitors; 5 the vacuum acknowledgement; 6 the shield path; 7 the target's attitude; 8 the space deployment.
      */
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
+
+    /**
+     * What the SPACE key would do now (plan section 8, mode 6): put the passengers on the pads into open space beside
+     * the ship, offered only while every one of them wears a sealed suit and helmet.
+     */
+    public enum DeploymentOffer {
+        /** Every passenger is suited and there is open space beside her: the key is lit. */
+        OFFERED,
+        /** A passenger on the pads wears no sealed suit and helmet: the key is amber, SUIT REQUIRED. */
+        SUIT_REQUIRED,
+        /** Nobody stands on the pads. */
+        NO_PASSENGER,
+        /** No place 4 to 12 m outside her hull is clear. */
+        NO_SLOT,
+        /** She is not in space, where open space would be a fall. */
+        NOT_IN_SPACE
+    }
+
+    /**
+     * The space deployment (ADR-0152 Amendment 21).
+     *
+     * @param chosen whether open space is the installation's chosen destination
+     * @param offer what the SPACE key offers
+     */
+    public record Deployment(boolean chosen, DeploymentOffer offer) {
+
+        /** Nothing chosen, nobody on the pads. */
+        public static final Deployment NONE = new Deployment(false, DeploymentOffer.NO_PASSENGER);
+
+        public Deployment {
+            Objects.requireNonNull(offer, "offer");
+        }
+    }
+
+    /**
+     * A view with no space deployment: the version 7 fields only.
+     *
+     * @param bound whether a core is in reach
+     * @param core the core
+     * @param grade its class
+     * @param online whether IDLE
+     * @param standby whether it stands by
+     * @param stage the stage
+     * @param sequenceTick ticks since ENERGIZE
+     * @param capacitorPermille the capacitor
+     * @param heatPermille the heat
+     * @param alarm the alarm
+     * @param cooldownTicks the cooldown
+     * @param selfCountdownTicks the self-energize countdown
+     * @param lockPermille the lock
+     * @param source the source pad
+     * @param destination the destination pad
+     * @param pads the pads
+     * @param lastFault the last fault
+     * @param transports passengers moved
+     * @param target the target ship
+     * @param targetPad the target's pad
+     * @param targetPads the target's pad count
+     * @param distanceMetres the beam's length
+     * @param hologramShip the hologram's ship
+     * @param rooms the room labels
+     * @param markers the markers
+     * @param selectedMarker the chosen marker
+     * @param scan the scan
+     * @param tracks the tracks
+     * @param crew the crew
+     * @param involuntary the involuntary block
+     * @param inhibitors the inhibitors
+     * @param vacuumAcknowledged the vacuum acknowledgement
+     * @param path the shield path
+     * @param attitude the target's attitude
+     */
+    public TransporterConsoleView(boolean bound, long core, ComponentGrade grade, boolean online, boolean standby,
+            Optional<TransportStage> stage, int sequenceTick, int capacitorPermille, int heatPermille,
+            ThermalAlarmLevel alarm, int cooldownTicks, int selfCountdownTicks, int lockPermille, int source,
+            int destination, List<Pad> pads, Optional<TransportFaultCode> lastFault, long transports, long target,
+            int targetPad, int targetPads, int distanceMetres, long hologramShip, List<String> rooms,
+            List<Marker> markers, int selectedMarker, Scan scan, List<Track> tracks, List<CrewSignal> crew,
+            Involuntary involuntary, List<InhibitorRow> inhibitors, boolean vacuumAcknowledged, ShieldPath path,
+            Optional<Attitude> attitude) {
+        this(bound, core, grade, online, standby, stage, sequenceTick, capacitorPermille, heatPermille, alarm,
+                cooldownTicks, selfCountdownTicks, lockPermille, source, destination, pads, lastFault, transports,
+                target, targetPad, targetPads, distanceMetres, hologramShip, rooms, markers, selectedMarker, scan,
+                tracks, crew, involuntary, inhibitors, vacuumAcknowledged, path, attitude, Deployment.NONE);
+    }
 
     /**
      * A ship's rotation in world space, a unit quaternion.
@@ -388,6 +475,7 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
     }
 
     public TransporterConsoleView {
+        Objects.requireNonNull(deployment, "deployment");
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(attitude, "attitude");
         Objects.requireNonNull(grade, "grade");
@@ -701,6 +789,8 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
                 out.writeFloat(attitude.get().z());
                 out.writeFloat(attitude.get().w());
             }
+            out.writeBoolean(deployment.chosen());
+            out.writeByte(deployment.offer().ordinal());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -820,13 +910,19 @@ public record TransporterConsoleView(boolean bound, long core, ComponentGrade gr
             Optional<Attitude> attitude = in.readBoolean()
                     ? Optional.of(new Attitude(in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat()))
                     : Optional.empty();
+            boolean deploymentChosen = in.readBoolean();
+            int offer = in.readUnsignedByte();
+            if (offer >= DeploymentOffer.values().length) {
+                throw new IllegalArgumentException("unknown deployment offer " + offer);
+            }
+            Deployment deployment = new Deployment(deploymentChosen, DeploymentOffer.values()[offer]);
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after a transporter view");
             }
             return new TransporterConsoleView(bound, core, grade, online, standby, stage, sequenceTick, capacitor,
                     heat, alarm, cooldown, countdown, lock, source, destination, pads, fault, transports, target,
                     targetPad, targetPads, distance, hologramShip, rooms, markers, selectedMarker, scan, tracks, crew,
-                    involuntary, inhibitors, vacuumAcknowledged, path, attitude);
+                    involuntary, inhibitors, vacuumAcknowledged, path, attitude, deployment);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated transporter view", truncated);
         }

@@ -235,13 +235,14 @@ public final class TransportOperations {
      * @param operation the operation in flight
      * @param lastFault the last thing refused or that cancelled an operation
      * @param transports how many passengers this installation has moved since boot
+     * @param deployment whether the chosen destination is open space beside the ship (Amendment 21)
      */
     public record OperationView(ComponentKey core, boolean standby, Optional<TransportStage> stage,
             Optional<ComponentKey> sourcePad, Optional<ShipKey> destinationShip, Optional<ComponentKey> destinationPad,
             int sequenceTick, long capacitor, long requiredEnergy, double lockQuality, double distance,
             List<UUID> passengers, long cooldownTicks, long selfCountdownTicks,
             Optional<TransportOperationId> operation, Optional<TransportFaultCode> lastFault, long transports,
-            Optional<BlockCell> destinationSite) {
+            Optional<BlockCell> destinationSite, boolean deployment) {
 
         public OperationView {
             Objects.requireNonNull(destinationSite, "destinationSite");
@@ -272,6 +273,10 @@ public final class TransportOperations {
     /** Which landing floors are in a room open to vacuum, and who wears a sealed suit (plan sections 7.2 and 7.4). */
     private java.util.function.BiPredicate<ShipKey, BlockCell> vacuumAt = (ship, floor) -> false;
     private java.util.function.Predicate<UUID> sealedSuit = actor -> false;
+    /** Which places are open space, and which dimensions are space, for a space deployment (T15). */
+    private java.util.function.BiPredicate<dev.voidcraft.model.space.DimensionKey, WorldPoint> openSpace =
+            (dimension, at) -> false;
+    private java.util.function.Predicate<dev.voidcraft.model.space.DimensionKey> spaceDimension = dimension -> false;
     private final Set<Marker> commitMarkers = new HashSet<>();
     private Consumer<TransportFaultPoint> faultHook = point -> { };
     private TransportCycleListener cycle = TransportCycleListener.NONE;
@@ -340,6 +345,20 @@ public final class TransportOperations {
             java.util.function.Predicate<UUID> suited) {
         this.vacuumAt = Objects.requireNonNull(vacuum, "vacuum");
         this.sealedSuit = Objects.requireNonNull(suited, "suited");
+    }
+
+    /**
+     * Tells the operations where open space is, for a space deployment (plan section 8, mode 6; ADR-0152 Amendment
+     * 21): a place is open when its two body cells are loaded air and no ship reaches it, and a deployment is offered
+     * only from a ship in a space dimension, where open space is not a fall.
+     *
+     * @param openSpace whether a place in a dimension is open space
+     * @param space whether a dimension is space
+     */
+    public void useOpenSpace(java.util.function.BiPredicate<dev.voidcraft.model.space.DimensionKey, WorldPoint>
+            openSpace, java.util.function.Predicate<dev.voidcraft.model.space.DimensionKey> space) {
+        this.openSpace = Objects.requireNonNull(openSpace, "openSpace");
+        this.spaceDimension = Objects.requireNonNull(space, "space");
     }
 
     /**
@@ -510,6 +529,7 @@ public final class TransportOperations {
         control.destinationShip = toBrig ? ship.ship() : null;
         control.destinationPad = null;
         control.destinationSite = null;
+        control.deployment = false;
         control.abduction = abduction;
         control.profile = TransportTimingProfile.involuntary(config.rules().get().involuntaryWarningTicks());
         control.stage = TransportStage.LOCKING;
@@ -752,6 +772,7 @@ public final class TransportOperations {
         control.destinationShip = destinationShip;
         control.destinationPad = destinationPad;
         control.destinationSite = null;
+        control.deployment = false;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -825,6 +846,7 @@ public final class TransportOperations {
         control.destinationShip = destinationShip;
         control.destinationPad = null;
         control.destinationSite = floor;
+        control.deployment = false;
         control.recall = null;
         control.stage = TransportStage.TARGETING;
         control.capacitor = 0;
@@ -832,6 +854,82 @@ public final class TransportOperations {
         control.selfDeadline = -1;
         control.lastFault = null;
         return Optional.empty();
+    }
+
+    /**
+     * Chooses open space beside the ship as an installation's destination (plan section 8, mode 6; ADR-0152
+     * Amendment 21): the passengers on its pads, the chosen source pad's first, go to places 4 to 12 m outside her
+     * hull ({@link SpaceDeployment}). Offered only from a ship in space and only while every passenger on the pads
+     * wears a sealed suit and helmet; both are checked again at ENERGIZE and at the commit.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the pad the first passenger leaves from
+     * @return why not, if refused
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public Optional<TransportFaultCode> selectDeployment(ShipHandle ship, ComponentKey core, ComponentKey sourcePad) {
+        Objects.requireNonNull(sourcePad, "sourcePad");
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        if (view.isEmpty()) {
+            return Optional.of(TransportFaultCode.CORE_OFFLINE);
+        }
+        Control control = control(ship.ship(), core);
+        if (control.inSequence() || control.abduction != null) {
+            return refuse(control, TransportFaultCode.OPERATION_IN_PROGRESS);
+        }
+        Optional<ComponentRecord> source = pad(view.orElseThrow().installation(), sourcePad);
+        if (source.isEmpty()) {
+            return refuse(control, TransportFaultCode.STALE_OPERATION);
+        }
+        Optional<TransportFaultCode> fault = deploymentFault(ship, view.orElseThrow().installation(),
+                source.orElseThrow());
+        if (fault.isPresent()) {
+            return refuse(control, fault.orElseThrow());
+        }
+        control.sourcePad = sourcePad;
+        control.destinationShip = ship.ship();
+        control.destinationPad = null;
+        control.destinationSite = null;
+        control.deployment = true;
+        control.recall = null;
+        control.stage = TransportStage.TARGETING;
+        control.capacitor = 0;
+        control.energizeRequested = false;
+        control.selfDeadline = -1;
+        control.lastFault = null;
+        return Optional.empty();
+    }
+
+    /**
+     * What the console's SPACE key offers now for a source pad (plan section 8, mode 6): lit only when the ship is in
+     * space, someone stands on the pads, every one of them is suited, and open space beside her is clear.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param sourcePad the chosen source pad, or empty
+     * @return the offer
+     */
+    public dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer deploymentOffer(ShipHandle ship,
+            ComponentKey core, Optional<ComponentKey> sourcePad) {
+        Optional<TransporterSystem.InstallationView> view = system.installationOf(ship.ship(), core);
+        Optional<ComponentRecord> source = view.flatMap(found -> sourcePad.flatMap(key -> pad(found.installation(),
+                key)));
+        if (source.isEmpty()) {
+            return dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.NO_PASSENGER;
+        }
+        Optional<TransportFaultCode> fault = deploymentFault(ship, view.orElseThrow().installation(),
+                source.orElseThrow());
+        if (fault.isEmpty()) {
+            return dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.OFFERED;
+        }
+        return switch (fault.orElseThrow()) {
+            case NOT_IN_SPACE -> dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.NOT_IN_SPACE;
+            case VACUUM_UNSUITED ->
+                    dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.SUIT_REQUIRED;
+            case NO_PASSENGER -> dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.NO_PASSENGER;
+            default -> dev.voidcraft.model.transporter.TransporterConsoleView.DeploymentOffer.NO_SLOT;
+        };
     }
 
     /**
@@ -920,6 +1018,7 @@ public final class TransportOperations {
             control.destinationShip = home.ship();
             control.destinationPad = free.orElseThrow().key();
             control.destinationSite = null;
+            control.deployment = false;
             control.recall = new Recall(holder, kind, tick);
             control.stage = TransportStage.LOCKING;
             control.capacitor = 0;
@@ -1540,6 +1639,9 @@ public final class TransportOperations {
         if (control.abduction != null) {
             return beginAbduction(ship, installation, control, tick);
         }
+        if (control.deployment) {
+            return beginDeployment(ship, installation, control, tick);
+        }
         Optional<ShipHandle> destinationShip = destinationHandle(ship, control);
         if (destinationShip.isEmpty()) {
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
@@ -1863,6 +1965,9 @@ public final class TransportOperations {
             Control control, long tick) {
         if (control.abduction != null) {
             return planAbduction(ship, installation, control, tick);
+        }
+        if (control.deployment) {
+            return planDeployment(ship, installation, control, tick);
         }
         Optional<ShipHandle> destination = destinationHandle(ship, control);
         if (destination.isEmpty() || !ports.state().frameOf(destination.orElseThrow()).isAvailable()) {
@@ -2360,6 +2465,9 @@ public final class TransportOperations {
             return config == null ? 0.0 : config.sensing().patternQuality(ship.ship(), installation.core().key(),
                     lastTick);
         }
+        if (control.deployment) {
+            return deploymentQuality(ship, installation, control);
+        }
         Optional<ComponentRecord> source = pad(installation, control.sourcePad);
         boolean toSite = control.destinationSite != null;
         Optional<ComponentRecord> destination = toSite ? Optional.empty()
@@ -2666,7 +2774,7 @@ public final class TransportOperations {
         if (control == null) {
             return new OperationView(core, false, Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), -1, 0, 0, 0.0, 0.0, List.of(), 0, -1, Optional.empty(), Optional.empty(), 0,
-                    Optional.empty());
+                    Optional.empty(), false);
         }
         return new OperationView(core, control.standby, Optional.ofNullable(control.stage),
                 Optional.ofNullable(control.sourcePad),
@@ -2677,7 +2785,7 @@ public final class TransportOperations {
                 List.copyOf(control.legs.keySet()), Math.max(0, control.cooldownUntil - tick),
                 control.selfDeadline < 0 ? -1 : Math.max(0, control.selfDeadline - tick),
                 Optional.ofNullable(control.operation), Optional.ofNullable(control.lastFault), control.transports,
-                Optional.ofNullable(control.destinationSite));
+                Optional.ofNullable(control.destinationSite), control.deployment);
     }
 
     private Control control(ShipKey ship, ComponentKey core) {
@@ -2796,6 +2904,241 @@ public final class TransportOperations {
         }
     }
 
+    // ------------------------------------------------------------------------------------- space deployment
+
+    /** The passengers a deployment from a source pad takes: one on each pad in service, the chosen one's first. */
+    private record Riders(Map<ComponentKey, TransportPassengerPort.Passenger> riders,
+            Map<ComponentKey, ComponentRecord> pads, Optional<TransportFaultCode> fault) {
+    }
+
+    private Riders deploymentRiders(ShipHandle ship, TransporterInstallations.Installation installation,
+            ComponentRecord source) {
+        List<ComponentRecord> sourcePads = new ArrayList<>();
+        sourcePads.add(source);
+        for (ComponentRecord other : installation.padsInService()) {
+            if (!other.key().equals(source.key())) {
+                sourcePads.add(other);
+            }
+        }
+        Map<ComponentKey, TransportPassengerPort.Passenger> riders = new LinkedHashMap<>();
+        Map<ComponentKey, ComponentRecord> pads = new LinkedHashMap<>();
+        for (ComponentRecord pad : sourcePads) {
+            if (riders.size() >= installation.tuning().pads()) {
+                break;
+            }
+            List<TransportPassengerPort.Passenger> aboard = ports.passengers().standingOn(ship,
+                    pad.placement().cell());
+            if (aboard.size() > 1) {
+                return new Riders(Map.of(), Map.of(), Optional.of(TransportFaultCode.PAD_OBSTRUCTED));
+            }
+            if (aboard.size() == 1) {
+                riders.put(pad.key(), aboard.get(0));
+                pads.put(pad.key(), pad);
+            }
+        }
+        if (!riders.containsKey(source.key())) {
+            return new Riders(Map.of(), Map.of(), Optional.of(TransportFaultCode.NO_PASSENGER));
+        }
+        return new Riders(riders, pads, Optional.empty());
+    }
+
+    /** Why a deployment from a source pad cannot be offered now: not in space, nobody on it, unsuited, no room. */
+    private Optional<TransportFaultCode> deploymentFault(ShipHandle ship,
+            TransporterInstallations.Installation installation, ComponentRecord source) {
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (!frame.isAvailable()) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        if (!spaceDimension.test(frame.orElseThrow().dimension())) {
+            return Optional.of(TransportFaultCode.NOT_IN_SPACE);
+        }
+        Riders riders = deploymentRiders(ship, installation, source);
+        if (riders.fault().isPresent()) {
+            return riders.fault();
+        }
+        if (!riders.riders().values().stream().map(TransportPassengerPort.Passenger::actor).allMatch(sealedSuit)) {
+            return Optional.of(TransportFaultCode.VACUUM_UNSUITED);
+        }
+        if (deploymentSlots(ship, source, riders.riders().size()).isEmpty()) {
+            return Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+        }
+        return Optional.empty();
+    }
+
+    /** The first set of {@code count} places beside her, nearest the source pad first, that are all open space. */
+    private List<WorldPoint> deploymentSlots(ShipHandle ship, ComponentRecord source, int count) {
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        ShipResult<dev.voidcraft.model.space.BlockRegion> extent = ports.blocks().extentOf(ship);
+        if (!frame.isAvailable() || !extent.isAvailable()) {
+            return List.of();
+        }
+        ShipFrame live = frame.orElseThrow();
+        for (List<ModelPoint> set : SpaceDeployment.candidates(extent.orElseThrow(), slot(source), count)) {
+            List<WorldPoint> world = new ArrayList<>(set.size());
+            for (ModelPoint feet : set) {
+                world.add(live.toWorld(feet));
+            }
+            if (world.stream().allMatch(at -> openSpace.test(live.dimension(), at))) {
+                return List.copyOf(world);
+            }
+        }
+        return List.of();
+    }
+
+    /** A deployment's lock: the source pad's slot to the first place beside her, her spin, the hardware. */
+    private double deploymentQuality(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control) {
+        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (source.isEmpty() || !TransporterInstallations.inService(source.orElseThrow()) || !frame.isAvailable()) {
+            control.distance = 0;
+            return 0.0;
+        }
+        TransporterTuning tuning = installation.tuning();
+        if (!installation.emitterOver().containsKey(source.orElseThrow().key())
+                && tuning.grade() != ComponentGrade.LIGHT) {
+            control.lastFault = TransportFaultCode.EMITTER_DAMAGED;
+            return 0.0;
+        }
+        List<WorldPoint> slots = deploymentSlots(ship, source.orElseThrow(), 1);
+        if (slots.isEmpty()) {
+            control.distance = 0;
+            control.lastFault = TransportFaultCode.DESTINATION_UNSAFE;
+            return 0.0;
+        }
+        control.distance = distance(frame.orElseThrow().toWorld(slot(source.orElseThrow())), slots.get(0));
+        double hardware = installation.core().operatingState() == ComponentOperatingState.DEGRADED ? 0.8 : 1.0;
+        if (source.orElseThrow().operatingState() == ComponentOperatingState.DEGRADED) {
+            hardware *= 0.9;
+        }
+        double reach = LockQualityMath.effectiveRange(tuning.rangeMetres(), installation.hasBuffer());
+        if (control.distance > reach) {
+            control.lastFault = TransportFaultCode.OUT_OF_RANGE;
+        }
+        // Open space has no emitter over it: the beam lands without one, as on a landing site.
+        return LockQualityMath.quality(1.0, LockQualityMath.rangeFactor(control.distance, reach),
+                LockQualityMath.motionFactor(spinOf(ship), 0.0), hardware, 1.0, LockQualityMath.NO_EMITTER_FACTOR,
+                installation.hasBuffer() ? LockQualityMath.BUFFER_FACTOR : 1.0);
+    }
+
+    /** At ENERGIZE: the suited passengers, a place in open space for each, range and the way out, the intent. */
+    private Optional<TransportFaultCode> beginDeployment(ShipHandle ship,
+            TransporterInstallations.Installation installation, Control control, long tick) {
+        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
+        if (source.isEmpty()) {
+            return Optional.of(TransportFaultCode.STALE_OPERATION);
+        }
+        Optional<TransportFaultCode> fault = deploymentFault(ship, installation, source.orElseThrow());
+        if (fault.isPresent()) {
+            return fault;
+        }
+        Riders riders = deploymentRiders(ship, installation, source.orElseThrow());
+        if (riders.riders().size() > 1 && !installation.hasBuffer()) {
+            return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
+        }
+        List<WorldPoint> slots = deploymentSlots(ship, source.orElseThrow(), riders.riders().size());
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (slots.size() < riders.riders().size() || !frame.isAvailable()) {
+            return Optional.of(TransportFaultCode.DESTINATION_UNSAFE);
+        }
+        dev.voidcraft.model.space.DimensionKey dimension = frame.orElseThrow().dimension();
+        List<Leg> legs = new ArrayList<>();
+        int index = 0;
+        for (Map.Entry<ComponentKey, TransportPassengerPort.Passenger> rider : riders.riders().entrySet()) {
+            ComponentRecord pad = riders.pads().get(rider.getKey());
+            legs.add(new Leg(rider.getValue().actor(), pad, Landing.of(pad), rider.getValue().yawDegrees(), null,
+                    new TransportAnchor.World(dimension, slots.get(index++))));
+        }
+        Optional<TransportFaultCode> reach = deploymentReach(ship, installation, legs, tick);
+        if (reach.isPresent()) {
+            return reach;
+        }
+        return startSequence(ship, installation, control, legs, TransportOperationKind.VOLUNTARY, tick);
+    }
+
+    /** Range, the buffer rule, the source room's inhibitor and the ship's own shields, for every leg into space. */
+    private Optional<TransportFaultCode> deploymentReach(ShipHandle ship,
+            TransporterInstallations.Installation installation, List<Leg> legs, long tick) {
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (!frame.isAvailable()) {
+            return Optional.of(TransportFaultCode.TARGET_NOT_READY);
+        }
+        double range = LockQualityMath.effectiveRange(installation.tuning().rangeMetres(), installation.hasBuffer());
+        for (Leg leg : legs) {
+            WorldPoint start = frame.orElseThrow().toWorld(slot(leg.source()));
+            WorldPoint end = leg.exterior().feet();
+            double distance = distance(start, end);
+            if (distance > range) {
+                return Optional.of(TransportFaultCode.OUT_OF_RANGE);
+            }
+            if (distance > BUFFER_RANGE_SHARE * installation.tuning().rangeMetres() && !installation.hasBuffer()) {
+                return Optional.of(TransportFaultCode.BUFFER_REQUIRED);
+            }
+            if (system.inhibited(ship.ship(), slot(leg.source()), true)) {
+                return Optional.of(TransportFaultCode.INHIBITED_SOURCE);
+            }
+            if (ports.shields().isPresent()) {
+                Optional<TransportFaultCode> blocked = ports.shields().orElseThrow().blockedIntoOpenSpace(ship, start,
+                        end, tick);
+                if (blocked.isPresent()) {
+                    return blocked;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * P7 for a deployment: each passenger still on their pad and suited, their place still open space, range and
+     * shields once more; then each goes there moving as her deck moves, so they stay beside her.
+     */
+    private RelocationPlan planDeployment(ShipHandle ship, TransporterInstallations.Installation installation,
+            Control control, long tick) {
+        ShipResult<ShipFrame> frame = ports.state().frameOf(ship);
+        if (!frame.isAvailable()) {
+            control.lastFault = TransportFaultCode.TARGET_NOT_READY;
+            return new RelocationPlan(control.operation, List.of(), tick);
+        }
+        ShipFrame live = frame.orElseThrow();
+        List<Leg> legs = List.copyOf(control.legs.values());
+        Optional<TransportFaultCode> reach = deploymentReach(ship, installation, legs, tick);
+        if (reach.isPresent()) {
+            TransportFaultCode fault = reach.orElseThrow();
+            control.lastFault = fault == TransportFaultCode.SHIELD_BLOCKED_SOURCE
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_DESTINATION
+                    || fault == TransportFaultCode.SHIELD_BLOCKED_PATH ? TransportFaultCode.SHIELD_RESTORED : fault;
+            return new RelocationPlan(control.operation, List.of(), tick);
+        }
+        var motion = ports.state().kinematicsOf(ship);
+        List<ActorMove> moves = new ArrayList<>();
+        for (Leg leg : legs) {
+            Optional<TransportPassengerPort.Passenger> where = ports.passengers().find(leg.actor(), ship);
+            TransportFaultCode fault = null;
+            if (where.isEmpty()) {
+                fault = TransportFaultCode.ACTOR_DISCONNECTED;
+            } else if (!standingOn(leg.source().placement().cell(), where.orElseThrow().feet())) {
+                fault = TransportFaultCode.ACTOR_INTERRUPTED;
+            } else if (!sealedSuit.test(leg.actor())) {
+                fault = TransportFaultCode.VACUUM_UNSUITED;
+            } else if (!openSpace.test(live.dimension(), leg.exterior().feet())) {
+                fault = TransportFaultCode.DESTINATION_UNSAFE;
+            }
+            if (fault != null) {
+                control.lastFault = fault;
+                control.legs.remove(leg.actor());
+                continue;
+            }
+            WorldPoint feet = leg.exterior().feet();
+            WorldVector velocity = motion.isAvailable()
+                    ? deckVelocity(motion.orElseThrow().linearVelocityMetresPerSecond(),
+                            motion.orElseThrow().angularVelocityRadiansPerSecond(), live, feet)
+                    : new WorldVector(0, 0, 0);
+            moves.add(new ActorMove(leg.actor(), new TransportAnchor.Ship(ship.ship(), where.orElseThrow().feet()),
+                    leg.exterior(), feet, velocity, live.dimension(), leg.yaw()));
+        }
+        return new RelocationPlan(control.operation, moves, tick);
+    }
+
     /**
      * Where a passenger lands: a pad, or a landing site's floor cell (Amendment 7).
      *
@@ -2856,6 +3199,8 @@ public final class TransportOperations {
         private boolean held;
         /** Whether the operator acknowledged a landing in vacuum (plan section 7.2), until the operation ends. */
         private boolean vacuumAcknowledged;
+        /** Whether the chosen destination is open space beside the ship (T15, Amendment 21). */
+        private boolean deployment;
 
         private Control(ComponentKey core) {
             this.core = core;

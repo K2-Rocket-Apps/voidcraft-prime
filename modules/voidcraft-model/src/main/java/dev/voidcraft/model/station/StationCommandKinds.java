@@ -360,6 +360,15 @@ public final class StationCommandKinds {
             "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
 
     /**
+     * Choose open space beside the ship as the destination (plan section 8, mode 6; ADR-0152 Amendment 21): the
+     * passengers on the pads, each in a sealed suit, go 4 to 12 m outside her hull. The server decides whether it is
+     * offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_DEPLOYMENT = new StationCommandKind(
+            "voidcraft", "transporter.select_deployment", CommandDomain.TRANSPORTER,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
      * against their consent by the recall service.
      */
@@ -546,6 +555,7 @@ public final class StationCommandKinds {
                 SHIELD_ANSWER_TRANSPORT_WINDOW,
                 SHIELD_SET_WINDOW_POLICY,
                 TRANSPORTER_SET_ENABLED,
-                TRANSPORTER_ACKNOWLEDGE_VACUUM);
+                TRANSPORTER_ACKNOWLEDGE_VACUUM,
+                TRANSPORTER_SELECT_DEPLOYMENT);
     }
 }
