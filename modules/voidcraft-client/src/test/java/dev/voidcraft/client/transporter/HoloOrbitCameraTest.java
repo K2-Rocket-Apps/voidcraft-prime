@@ -58,4 +58,30 @@ class HoloOrbitCameraTest {
         mirror.mirror(0, 0, 1, 1 / 60.0, true);
         assertEquals(0.0, mirror.yaw(), 1e-12);
     }
+
+    @Test
+    void aNewShipArrivesOverTheArrivalAndAnyInputEndsIt() {
+        HoloOrbitCamera camera = new HoloOrbitCamera();
+        camera.wheel(4);
+        camera.orbit(1.0, 0.2);
+        camera.advance(1.0);
+        camera.arrive();
+        assertTrue(camera.arriving());
+        assertEquals(HoloOrbitCamera.ARRIVE_FROM_ZOOM, camera.zoom(), 1e-9, "from farther out");
+        assertEquals(HoloOrbitCamera.DEFAULT_YAW - HoloOrbitCamera.ARRIVE_SWING, camera.yaw(), 1e-9, "a little round");
+        camera.advance(HoloOrbitCamera.ARRIVE_SECONDS / 2);
+        assertTrue(camera.zoom() > HoloOrbitCamera.ARRIVE_FROM_ZOOM && camera.zoom() < 1.0, "half way in");
+        camera.advance(HoloOrbitCamera.ARRIVE_SECONDS);
+        assertTrue(!camera.arriving());
+        assertEquals(1.0, camera.zoom(), 1e-9, "framed as a reset frames her");
+        assertEquals(HoloOrbitCamera.DEFAULT_YAW, camera.yaw(), 1e-9);
+        assertEquals(HoloOrbitCamera.DEFAULT_PITCH, camera.pitch(), 1e-9);
+
+        camera.arrive();
+        camera.orbit(0.1, 0.0);
+        assertTrue(!camera.arriving(), "a drag takes the view over at once");
+        camera.arrive();
+        camera.advance(1.0);
+        assertTrue(!camera.arriving(), "reduced motion advances a whole second: the arrival is instant");
+    }
 }

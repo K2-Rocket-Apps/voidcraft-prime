@@ -151,6 +151,10 @@ ring = re.search(r"^TRANSPORTERTOUR view ring stage=(\S+) target=(-?\d+)", tour,
 ring_drawn = re.search(r"^TRANSPORTERTOUR ring contacts drawn (\d+)$", tour, re.M)
 check("clicking her contact on the hologram's ring chose her", bool(ring) and ring.group(2) != "0",
       (ring_drawn.group(0) + "; " if ring_drawn else "no ring line; ") + (ring.group(0)[:120] if ring else "no view line"))
+zooms = [float(z) for z in re.findall(r"^TRANSPORTERTOUR arrival \d+ zoom ([0-9.]+)$", tour, re.M)]
+check("the chosen ship arrived in the hologram, not cut to: its zoom came in from farther out to framed",
+      len(zooms) >= 3 and min(zooms) < 0.95 and abs(zooms[-1] - 1.0) < 0.02,
+      "zoom " + " ".join(f"{z:.2f}" for z in zooms))
 chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
 check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
       chosen.group(0) if chosen else "no view line")

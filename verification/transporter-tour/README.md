@@ -42,6 +42,7 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Right-clicking the console opened `TransporterConsoleScreen` | the open line |
 | Her sensors put the Strake on the SHIPS tab, choosable | `reached the Strake on the SHIPS tab` |
 | Clicking her contact on the hologram's ring chose her | the `view ring` line's target |
+| She arrived in the hologram over 0.6 s rather than cutting to her: its zoom came in to framed | the `arrival` lines |
 | Clicking her row chose her | the `view chosen` line's target |
 | A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |

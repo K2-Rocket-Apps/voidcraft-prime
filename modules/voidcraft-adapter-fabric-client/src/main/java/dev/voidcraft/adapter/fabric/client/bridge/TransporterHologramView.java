@@ -42,6 +42,8 @@ public final class TransporterHologramView implements AutoCloseable {
     private HoloCamera shellCamera;
     private dev.voidcraft.model.transporter.HullAppearanceShell drawnShell;
     private long lastNanos;
+    /** The ship drawn last, so another ship chosen arrives in the view rather than cutting to it. */
+    private long drawnShip;
 
     /**
      * Gives the hologram the seat's contacts, drawn as a ring round the ship (plan section 7.1, step 1).
@@ -88,6 +90,12 @@ public final class TransporterHologramView implements AutoCloseable {
             transition.select(wanted);
         }
         transition.advance(elapsed, accessibility.motionReduced());
+        if (ship != drawnShip) {
+            if (drawnShip != 0L) {
+                camera.arrive();
+            }
+            drawnShip = ship;
+        }
         camera.advance(accessibility.motionReduced() ? 1.0 : elapsed);
         view.pose(new ShipSchematicView.Pose(camera.yaw(), camera.pitch(), camera.zoom(), camera.panX(),
                 camera.panY()));

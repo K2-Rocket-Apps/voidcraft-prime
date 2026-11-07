@@ -316,6 +316,16 @@ public final class TransporterTour {
             logView("ring");
             grab(client, "12-ring-click");
         });
+        // The new ship arrives in the view over 0.6 s: the hologram camera's zoom, sampled every two ticks.
+        for (int i = 0; i < 10; i++) {
+            int sample = i;
+            add("12-arrival", 2, () -> {
+                logZoom(client, sample);
+                if (sample % 3 == 0) {
+                    grab(client, "12-arrival-" + sample);
+                }
+            });
+        }
         add("12-choose-strake", 40, () -> {
             if (TransporterClient.view().map(TransporterConsoleView::target).orElse(0L) != 0L) {
                 return;
@@ -472,6 +482,20 @@ public final class TransporterTour {
 
     private static Optional<TransportStage> stage() {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
+    }
+
+    /** The console hologram's camera zoom this frame, read where the screen keeps it. */
+    private static void logZoom(Minecraft client, int sample) {
+        try {
+            Object screen = client.screen;
+            java.lang.reflect.Field holo = screen.getClass().getDeclaredField("hologram");
+            holo.setAccessible(true);
+            Object hologram = holo.get(screen);
+            double zoom = (double) hologram.getClass().getMethod("zoom").invoke(hologram);
+            LOGGER.info("{} arrival {} zoom {}", TAG, sample, String.format(Locale.ROOT, "%.3f", zoom));
+        } catch (ReflectiveOperationException | RuntimeException broken) {
+            LOGGER.info("{} arrival {} unreadable {}", TAG, sample, broken.toString());
+        }
     }
 
     /** Clicks the first contact the console's hologram drew on its ring, where the screen itself put it. */
