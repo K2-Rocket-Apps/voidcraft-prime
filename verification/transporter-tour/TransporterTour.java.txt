@@ -74,6 +74,7 @@ public final class TransporterTour {
     private static int shots;
     private static long endeavourId;
     private static long strakeId = -1;
+    private static Optional<double[]> sourcePad = Optional.empty();
     private static int originX;
     private static int originY;
     private static int originZ;
@@ -315,10 +316,19 @@ public final class TransporterTour {
             logView("chosen");
             grab(client, "12-strake-chosen");
         });
-        // She has no pad: the console chose one of her landing sites. Click the nearest green one, as a player would.
-        add("12-choose-site", 20, () -> nearestGreenMarker(client).ifPresentOrElse(
-                marker -> press(client, TransporterConsoles.BUTTON_MARKER_BASE + marker),
-                () -> LOGGER.info("{} no green landing marker", TAG)));
+        // Her own pad when she has one (her factory fit-out); otherwise the green landing site nearest our pad,
+        // clicked as a player would.
+        add("12-choose-site", 20, () -> {
+            Optional<TransporterConsoleView> seen = TransporterClient.view();
+            if (seen.isPresent() && seen.get().targetPads() > 0) {
+                LOGGER.info("{} landing on her pad {} of {}", TAG, seen.get().targetPad() + 1,
+                        seen.get().targetPads());
+                return;
+            }
+            nearestGreenMarker(client).ifPresentOrElse(
+                    marker -> press(client, TransporterConsoles.BUTTON_MARKER_BASE + marker),
+                    () -> LOGGER.info("{} no green landing marker", TAG));
+        });
         add("12-choose-site", 2, () -> {
             logView("site");
             grab(client, "12-site-chosen");
@@ -329,12 +339,16 @@ public final class TransporterTour {
             logView("locked");
             grab(client, "13-locked");
         });
-        add("14-energize-self", 4, () -> press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF));
+        add("14-energize-self", 4, () -> {
+            sourcePad = sourcePadFeet();
+            press(client, TransporterConsoles.BUTTON_ENERGIZE_SELF);
+        });
         add("14-walk-to-pad", 6, () -> {
             logView("energized");
             client.player.closeContainer();
         });
-        add("14-walk-to-pad", 40, () -> stand(client, PAD_FEET, new double[] {4.5, 2.5, 9.5}));
+        // Onto the pad the console names as the source: the server checks the operator stands on that one.
+        add("14-walk-to-pad", 40, () -> stand(client, sourcePad.orElse(PAD_FEET), new double[] {4.5, 2.5, 9.5}));
         add("15-on-the-pad", 2, () -> grab(client, "15-on-the-pad"));
         for (int i = 0; i < 6; i++) {
             int frame = i;
@@ -344,6 +358,18 @@ public final class TransporterTour {
         add("17-arrived", 40, () -> LOGGER.info("{} player aboard {} at {}", TAG,
                 aboard(client).map(String::valueOf).orElse("none"), client.player.position()));
         add("17-arrived", 2, () -> grab(client, "17-arrived"));
+        // Not aboard her: open the console again and log what it says happened.
+        add("18-console-after", 40, () -> {
+            if (aboard(client).filter(id -> id == strakeId).isEmpty()) {
+                stand(client, OPERATOR_FEET, new double[] {4.5, 2.5, 7.5});
+            }
+        });
+        add("18-console-after", 30, () -> {
+            if (aboard(client).filter(id -> id == strakeId).isEmpty()) {
+                use(client, CONSOLE, Direction.SOUTH);
+            }
+        });
+        add("18-console-after", 2, () -> logView("after"));
     }
 
     private static void waitUntil(String label, int ticks, BooleanSupplier condition) {
@@ -379,6 +405,20 @@ public final class TransporterTour {
         return TransporterClient.view().flatMap(TransporterConsoleView::stage);
     }
 
+    /** The source pad's standing place, in the Endeavour's coordinates from her origin, as the console lists it. */
+    private static Optional<double[]> sourcePadFeet() {
+        Optional<TransporterConsoleView> view = TransporterClient.view();
+        if (view.isEmpty() || view.get().source() < 0 || view.get().source() >= view.get().pads().size()) {
+            LOGGER.info("{} no source pad in the view", TAG);
+            return Optional.empty();
+        }
+        TransporterConsoleView.Pad pad = view.get().pads().get(view.get().source());
+        double[] feet = {pad.x() - originX + 0.5, pad.y() - originY + 1.0, pad.z() - originZ + 0.5};
+        LOGGER.info("{} source pad {} of {} at ({}, {}, {}) from her origin", TAG, view.get().source() + 1,
+                view.get().pads().size(), feet[0], feet[1], feet[2]);
+        return Optional.of(feet);
+    }
+
     /** The index in the view of the green landing marker nearest the Endeavour's pad, by the client's transforms. */
     private static Optional<Integer> nearestGreenMarker(Minecraft client) {
         Optional<TransporterConsoleView> view = TransporterClient.view();
@@ -392,6 +432,7 @@ public final class TransporterTour {
         double bestDistance = Double.MAX_VALUE;
         for (int i = 0; i < markers.size(); i++) {
             TransporterConsoleView.Marker marker = markers.get(i);
+            LOGGER.info("{} marker {} {} reasons {}", TAG, i, marker.colour(), marker.reasons());
             if (!"GREEN".equals(marker.colour().name())) {
                 continue;
             }
@@ -414,10 +455,11 @@ public final class TransporterTour {
             return;
         }
         TransporterConsoleView seen = view.get();
-        LOGGER.info("{} view {} stage={} target={} distance={} lock={} fault={} transports={} ships={}", TAG, when,
-                seen.stage().map(Enum::name).orElse("idle"), seen.target(), seen.distanceMetres(),
-                seen.lockPermille(), seen.lastFault().map(Enum::name).orElse("none"), seen.transports(),
-                seen.ships());
+        LOGGER.info("{} view {} stage={} target={} pad={}/{} distance={} lock={} fault={} countdown={} source={}"
+                + " transports={} ships={}", TAG, when, seen.stage().map(Enum::name).orElse("idle"), seen.target(),
+                seen.targetPad() + 1, seen.targetPads(), seen.distanceMetres(), seen.lockPermille(),
+                seen.lastFault().map(Enum::name).orElse("none"), seen.selfCountdownTicks(), seen.source(),
+                seen.transports(), seen.ships());
     }
 
     /** The ship whose world box holds the player's feet, by its Valkyrien Skies id. */

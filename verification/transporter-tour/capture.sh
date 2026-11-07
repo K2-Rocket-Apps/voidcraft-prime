@@ -83,6 +83,7 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client with the transporter tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
+    -Dvoidcraft.bridgeDiagnostics=true \
     > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
@@ -149,9 +150,11 @@ check("her sensors put the Strake on the SHIPS tab, choosable", reached("the Str
 chosen = re.search(r"TRANSPORTERTOUR view chosen stage=(\S+) target=(-?\d+)", tour)
 check("clicking her row chose her as the destination", bool(chosen) and chosen.group(2) != "0",
       chosen.group(0) if chosen else "no view line")
+own_pad = re.search(r"^TRANSPORTERTOUR landing on her pad (\d+) of (\d+)$", tour, re.M)
 site = re.search(r"^TRANSPORTERTOUR markers (\d+) nearest green (-?\d+) at (\d+) m$", tour, re.M)
-check("she has no pad: the nearest green landing marker was clicked", bool(site) and int(site.group(2)) >= 0,
-      site.group(0) if site else "no marker line")
+check("a landing place on the Strake was chosen: her pad, or the nearest green landing site",
+      bool(own_pad) or (bool(site) and int(site.group(2)) >= 0),
+      own_pad.group(0) if own_pad else site.group(0) if site else "no pad or marker line")
 locked = re.findall(r"^TRANSPORTERTOUR view locked .*$", tour, re.M)
 check("LOCK reached LOCKED", reached("LOCKED"), locked[0][:160] if locked else "no view line")
 where = re.findall(r"^TRANSPORTERTOUR player aboard .*$", tour, re.M)

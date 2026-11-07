@@ -22,9 +22,10 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
    10.5).
 3. Stands at the Endeavour's Transporter Operations console and right-clicks it.
 4. Waits for the Strake to appear on the SHIPS tab as a choosable FRIENDLY row. Her sensors must hold her first.
-5. Clicks that row, then the green landing marker nearest her pad (the Strake has no pad), presses LOCK and waits
-   for LOCKED.
-6. Presses ENERGIZE SELF, closes the console and steps onto the pad, as a lone crew member does.
+5. Clicks that row. The Strake's factory fit-out gives her pads, so the console chooses one; a ship without pads gets
+   the green landing marker nearest our pad clicked instead. Presses LOCK and waits for LOCKED.
+6. Presses ENERGIZE SELF, closes the console and steps onto the source pad the console names, as a lone crew member
+   does.
 7. Waits until the client sees the player inside the Strake's world box.
 
 ## What it checks
@@ -36,7 +37,7 @@ other tours do. Run nothing else under Gradle meanwhile: it shares the build out
 | Right-clicking the console opened `TransporterConsoleScreen` | the open line |
 | Her sensors put the Strake on the SHIPS tab, choosable | `reached the Strake on the SHIPS tab` |
 | Clicking her row chose her | the `view chosen` line's target |
-| With no pad of hers, the nearest green landing marker was clicked | the `markers` line |
+| A landing place on her was chosen: her pad (her fit-out has them), or the nearest green landing site | the `landing on her pad` or `markers` line |
 | LOCK reached LOCKED | `reached LOCKED` |
 | ENERGIZE SELF beamed the player aboard the Strake | `reached aboard the Strake` |
 | Every frame was taken, and the run was filmed | the PNGs and the MP4 |
