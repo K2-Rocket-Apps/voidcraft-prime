@@ -56,7 +56,7 @@ stop_client() {
     pids="$(client_pids)" && kill -TERM ${pids} 2>/dev/null
     while client_pids > /dev/null && [ "${waited}" -lt 20 ]; do sleep 1; waited=$((waited + 1)); done
     pids="$(client_pids)" && kill -KILL ${pids} 2>/dev/null
-    pkill -f "^Xvfb ${display} " 2>/dev/null
+    pkill -f "^Xvfb ${display} " 2>/dev/null || true
     return 0
 }
 
@@ -171,7 +171,6 @@ drive() {
         | grep -oE '[0-9]+$')"
     echo "BASTION=${bastion}" >> "${summary_file}"
     sleep 10
-    ask find
 
     # Her pads, and the Transporter console nearest the first of them, from the server's own lines.
     mark "PHASE inspect"
@@ -195,6 +194,7 @@ PY
     [ -n "${console}" ] || { echo "stop"; return 0; }
 
     mark "PHASE console"
+    ask find ${console}
     ask console ${console}
     ask use
     sleep 3

@@ -80,7 +80,9 @@ public final class TransporterSameShipWitness {
             }
             sampling--;
         }
-        if (padSource >= 0 && ticks % 8 == 0) {
+        // One key a second: each press is decided on the server's next tick and its view sent after, so pressing
+        // faster reads a view that has not caught up and presses again.
+        if (padSource >= 0 && ticks % 20 == 0) {
             choosePads(client);
         }
         if (toClose > 0 && --toClose == 0) {
@@ -137,7 +139,8 @@ public final class TransporterSameShipWitness {
 
     private static void run(Minecraft client, String[] parts) {
         switch (parts[1]) {
-            case "find" -> find(client);
+            case "find" -> find(client, new int[] {Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                    Integer.parseInt(parts[4])});
             case "console" -> {
                 // The console's shipyard cell; its operator stands one cell south of it, facing north.
                 console = new int[] {Integer.parseInt(parts[2]), Integer.parseInt(parts[3]), Integer.parseInt(parts[4])};
@@ -150,8 +153,9 @@ public final class TransporterSameShipWitness {
                 busy = 20;
             }
             case "pads" -> {
-                padSource = Integer.parseInt(parts[2]);
-                padDestination = Integer.parseInt(parts[3]);
+                // The script names pads as the console shows them, from 1; the view counts from 0.
+                padSource = Integer.parseInt(parts[2]) - 1;
+                padDestination = Integer.parseInt(parts[3]) - 1;
                 padPresses = 0;
                 busy = 10;
             }
@@ -180,18 +184,18 @@ public final class TransporterSameShipWitness {
 
     // ------------------------------------------------------------------ the Bastion
 
-    private static void find(Minecraft client) {
+    /** The Bastion is the ship whose shipyard box holds her console's cell, as the server's binding line names it. */
+    private static void find(Minecraft client, int[] cell) {
         Vec3 at = client.player.position();
-        long longest = -1;
         for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
                 new AABBd(at.x - 400, at.y - 200, at.z - 400, at.x + 400, at.y + 200, at.z + 400))) {
             AABBic box = ship.getShipAABB();
-            if (box != null && box.maxZ() - box.minZ() > longest) {
-                longest = box.maxZ() - box.minZ();
+            if (box != null && box.minX() <= cell[0] && cell[0] <= box.maxX() && box.minY() <= cell[1]
+                    && cell[1] <= box.maxY() && box.minZ() <= cell[2] && cell[2] <= box.maxZ()) {
                 bastionId = ship.getId();
             }
         }
-        LOGGER.info("TSS-FIND player={} bastion={} length={}", name(client), bastionId, longest);
+        LOGGER.info("TSS-FIND player={} bastion={}", name(client), bastionId);
     }
 
     private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {

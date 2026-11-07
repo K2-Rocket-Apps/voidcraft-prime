@@ -35,7 +35,7 @@ def main():
     check("the operator joined the dedicated server", f"{operator} joined the game" in server)
     bastion = re.search(r"^BASTION=(\d+)$", summary, re.M)
     check("the Bastion was spawned", bastion, f"ship#{bastion.group(1)}" if bastion else "no spawn line")
-    found = re.search(r"TSS-FIND player=" + who + r" bastion=(-?\d+) length=(-?\d+)$", client, re.M)
+    found = re.search(r"TSS-FIND player=" + who + r" bastion=(-?\d+)$", client, re.M)
     check("the client holds her", found and found.group(1) != "-1", found.group(0) if found else "no find line")
     console = re.search(r"^CONSOLE=(-?\d+ -?\d+ -?\d+)$", summary, re.M)
     check("her Transporter console was found in the server's binding lines", console,
