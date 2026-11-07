@@ -137,6 +137,40 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         this.projection = Objects.requireNonNull(projection, "projection");
     }
 
+    /**
+     * What each installation's console was last shown in its SHIPS, STATIONS and BEACONS rows, by core. A row key names
+     * a row of the list the operator saw, so it is resolved here and not against a list rebuilt at the press, which
+     * could have reordered or grown since (a contact closing, a beacon placed) and so chosen another ship or beamed up
+     * someone else. What a row names is then checked again against what is offered now.
+     */
+    private final Map<ComponentKey, Shown> shown = new HashMap<>();
+
+    private record Shown(List<ShipKey> ships, List<dev.voidcraft.model.celestial.CelestialKey> stations,
+            List<UUID> beacons) {
+
+        static final Shown NONE = new Shown(List.of(), List.of(), List.of());
+    }
+
+    private void remember(ComponentKey core, java.util.function.UnaryOperator<Shown> change) {
+        shown.put(core, change.apply(shown.getOrDefault(core, Shown.NONE)));
+        if (shown.size() > MAX_REMEMBERED) {
+            // Cores no longer installed on an active ship (broken, or her ship gone) are forgotten.
+            java.util.Set<ComponentKey> installed = new java.util.HashSet<>();
+            for (ShipHandle other : directory.activeShips()) {
+                operations.installations().installationsOf(other.ship())
+                        .forEach(view -> installed.add(view.installation().core().key()));
+            }
+            shown.keySet().retainAll(installed);
+        }
+    }
+
+    private static final int MAX_REMEMBERED = 64;
+
+    /** What the core's console was last shown, when it has been shown anything. */
+    private Optional<Shown> shownTo(ComponentKey core) {
+        return Optional.ofNullable(shown.get(core));
+    }
+
     /** Every contact a ship's crew's sensors hold (Amendment 24); nothing until the composition root gives it. */
     private Function<ShipKey, List<TransportDestinationShips.Sensed>> picture = ship -> List.of();
 
@@ -353,7 +387,10 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 || operation.deployment();
         ShipKey chosen = operation.destinationShip().orElse(handle.ship());
         List<TransporterConsoleView.ShipRow> rows = new ArrayList<>();
-        for (TransportDestinationShips.Candidate candidate : destinations(handle.ship(), installation)) {
+        List<TransportDestinationShips.Candidate> candidates = destinations(handle.ship(), installation);
+        List<ShipKey> keys = candidates.stream().map(TransportDestinationShips.Candidate::ship).toList();
+        remember(installation.installation().core().key(), was -> new Shown(keys, was.stations(), was.beacons()));
+        for (TransportDestinationShips.Candidate candidate : candidates) {
             int bearing = -1;
             int span = 0;
             int metres = -1;
@@ -387,9 +424,13 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
     private List<TransporterConsoleView.BeaconRow> beaconsOf(ShipHandle handle, ComponentKey core,
             TransportOperations.OperationView operation) {
         List<TransporterConsoleView.BeaconRow> rows = new ArrayList<>();
-        for (TransportOperations.BeaconInReach found : operations.beaconsInReach(handle, core)) {
+        List<TransportOperations.BeaconInReach> inReach = operations.beaconsInReach(handle, core);
+        List<UUID> ids = inReach.stream().map(found -> found.beacon().id()).toList();
+        remember(core, was -> new Shown(was.ships(), was.stations(), ids));
+        for (TransportOperations.BeaconInReach found : inReach) {
             dev.voidcraft.domain.transporter.TransportBeacons.Beacon beacon = found.beacon();
-            String label = beacon.ship().map(ship -> ship.equals(handle.ship()) ? "THIS SHIP" : "SHIP " + ship.value())
+            // Never a ship's key on the wire (Amendments 24 and 25): another ship's beacon is named only as one.
+            String label = beacon.ship().map(ship -> ship.equals(handle.ship()) ? "THIS SHIP" : "ANOTHER SHIP")
                     .orElse("WORLD");
             int occupied = 0;
             if (beacon.ship().filter(handle.ship()::equals).isPresent()) {
@@ -413,10 +454,16 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         int index = button - (extract ? TransporterConsoles.BUTTON_BEACON_EXTRACT_BASE
                 : TransporterConsoles.BUTTON_BEACON_BASE);
         List<TransportOperations.BeaconInReach> reach = operations.beaconsInReach(handle, parts.core().key());
-        if (source.isEmpty() || index < 0 || index >= reach.size()) {
+        List<UUID> rows = shownTo(parts.core().key()).map(Shown::beacons)
+                .orElseGet(() -> reach.stream().map(found -> found.beacon().id()).toList());
+        if (source.isEmpty() || index < 0 || index >= rows.size()) {
             return Optional.empty();
         }
-        UUID id = reach.get(index).beacon().id();
+        // The beacon of the row the operator saw, and only while it is still in reach.
+        UUID id = rows.get(index);
+        if (reach.stream().noneMatch(found -> found.beacon().id().equals(id))) {
+            return Optional.empty();
+        }
         return Optional.of(new TransporterConsoles.Press(extract ? StationCommandKinds.TRANSPORTER_EXTRACT_BEACON
                 : StationCommandKinds.TRANSPORTER_SELECT_BEACON, new CommandPayload.TransporterBeaconPayload(core,
                         source.orElseThrow().value(), id.getMostSignificantBits(), id.getLeastSignificantBits())));
@@ -431,7 +478,11 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         List<dev.voidcraft.domain.transporter.TransportStations.Station> reach = operations.stationsInReach(handle,
                 core);
         ShipResult<ShipFrame> frame = projection.state().frameOf(handle);
-        if (reach.isEmpty() || !frame.isAvailable()) {
+        List<dev.voidcraft.model.celestial.CelestialKey> keys = reach.isEmpty() || !frame.isAvailable() ? List.of()
+                : reach.subList(0, Math.min(reach.size(), TransporterConsoleView.MAX_STATIONS)).stream()
+                        .map(dev.voidcraft.domain.transporter.TransportStations.Station::key).toList();
+        remember(core, was -> new Shown(was.ships(), keys, was.beacons()));
+        if (keys.isEmpty()) {
             return TransporterConsoleView.Stations.NONE;
         }
         List<TransporterConsoleView.StationRow> rows = new ArrayList<>();
@@ -482,10 +533,17 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 parts.core().key());
         if (button >= TransporterConsoles.BUTTON_STATION_BASE && button <= TransporterConsoles.BUTTON_STATION_LAST) {
             int index = button - TransporterConsoles.BUTTON_STATION_BASE;
-            if (index >= reach.size()) {
+            List<dev.voidcraft.model.celestial.CelestialKey> rows = shownTo(parts.core().key()).map(Shown::stations)
+                    .orElseGet(() -> reach.stream().map(dev.voidcraft.domain.transporter.TransportStations.Station::key)
+                            .toList());
+            if (index >= rows.size()) {
                 return Optional.empty();
             }
-            dev.voidcraft.model.celestial.CelestialKey key = reach.get(index).key();
+            // The station of the row the operator saw, and only while it is still in reach.
+            dev.voidcraft.model.celestial.CelestialKey key = rows.get(index);
+            if (reach.stream().noneMatch(station -> station.key().equals(key))) {
+                return Optional.empty();
+            }
             return Optional.of(new TransporterConsoles.Press(StationCommandKinds.TRANSPORTER_SELECT_STATION,
                     new CommandPayload.TransporterStationPayload(core, source.orElseThrow().value(), key.namespace(),
                             key.path(), -1)));
@@ -1005,10 +1063,19 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
         }
         if (button >= TransporterConsoles.BUTTON_SHIP_BASE && button <= TransporterConsoles.BUTTON_SHIP_LAST) {
             // A row the console shows; one it says cannot be chosen is not, and its reason stays on the row.
+            // The ship of the row the operator saw (not of a list rebuilt now), and only while she is still offered
+            // and choosable.
             List<TransportDestinationShips.Candidate> offered = destinations(ship, bound.orElseThrow());
+            List<ShipKey> rows = shownTo(parts.core().key()).map(Shown::ships)
+                    .orElseGet(() -> offered.stream().map(TransportDestinationShips.Candidate::ship).toList());
             int row = button - TransporterConsoles.BUTTON_SHIP_BASE;
-            return row < offered.size() && offered.get(row).available()
-                    ? chooseShip(ship, bound.orElseThrow(), operation, offered.get(row).ship()) : Optional.empty();
+            if (row >= rows.size()) {
+                return Optional.empty();
+            }
+            ShipKey named = rows.get(row);
+            return offered.stream().filter(candidate -> candidate.ship().equals(named)).findFirst()
+                    .filter(TransportDestinationShips.Candidate::available)
+                    .flatMap(candidate -> chooseShip(ship, bound.orElseThrow(), operation, named));
         }
         if (button >= TransporterConsoles.BUTTON_CREW_BEAM_BASE && button < TransporterConsoles.BUTTON_TRACK_BASE
                 || button >= TransporterConsoles.BUTTON_CREW_REVOKE_BASE
@@ -1219,19 +1286,6 @@ public final class TransporterConsoleSource implements TransporterConsoles.Sourc
                 return firstPad(other).isPresent() || firstSite(other).isPresent();
             }
 
-            @Override
-            public java.util.OptionalDouble distance(ShipKey from, ShipKey to) {
-                ShipResult<ShipHandle> there = directory.resolve(to);
-                if (here.isEmpty() || !there.isAvailable()) {
-                    return java.util.OptionalDouble.empty();
-                }
-                ShipResult<ShipFrame> frame = ports.state().frameOf(there.orElseThrow());
-                if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(here.get().dimension())) {
-                    return java.util.OptionalDouble.empty();
-                }
-                return java.util.OptionalDouble.of(frame.orElseThrow().worldAnchor()
-                        .distanceTo(here.get().worldAnchor()));
-            }
         };
         return TransportDestinationShips.of(ship, here.map(ShipFrame::worldAnchor), picture.apply(ship), reach,
                 rules);

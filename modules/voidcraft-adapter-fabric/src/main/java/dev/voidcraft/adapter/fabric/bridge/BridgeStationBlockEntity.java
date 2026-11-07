@@ -2426,6 +2426,18 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
+     * A seat whose screen closed is left now when the console is unloaded before its next tick (its chunk unloading,
+     * the server stopping), so no lease or session outlives the console that held it.
+     */
+    @Override
+    public void setRemoved() {
+        if (!leavesPending.isEmpty() && level instanceof ServerLevel serverLevel) {
+            leavePendingSeats(serverLevel, true);
+        }
+        super.setRemoved();
+    }
+
+    /**
      * Unbinds this console's station when the block is broken.
      */
     public void onBlockBroken() {

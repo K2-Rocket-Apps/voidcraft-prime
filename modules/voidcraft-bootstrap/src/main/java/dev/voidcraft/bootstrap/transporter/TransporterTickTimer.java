@@ -7,7 +7,9 @@ import java.util.Locale;
  * What the transporter's own server work costs each tick (plan section 20.1, ADR-0152 Amendment 11), measured
  * live: the P3 demand, P6 step, P7 resolve and P8 commit calls of every ship, summed into one figure a tick, kept for
  * the last {@link #WINDOW} ticks. It is what {@code /voidcraftdev transporter stats} reports and
- * {@code scripts/transporter-load-measure.sh} reads.
+ * {@code scripts/transporter-load-measure.sh} reads. It is those four phases' calls and nothing else: the console views
+ * and projections, the command ingest and the work after P8 (recalls, brig fields, warnings, site walks, personnel
+ * sensing, appearance shells, saves) are not in it.
  *
  * <p>The cost of measuring is two {@link System#nanoTime()} reads around each call, on the server thread; it holds
  * no per-ship state and allocates nothing after construction. Not thread-safe: the server thread alone writes and

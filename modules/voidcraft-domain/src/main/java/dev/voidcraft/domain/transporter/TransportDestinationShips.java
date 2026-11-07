@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.transporter;
 
+import dev.voidcraft.domain.sensor.TruthReduction;
+import dev.voidcraft.model.ewar.DecoyIdentity;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.ship.ShipKey;
@@ -20,7 +22,8 @@ import java.util.OptionalDouble;
  * sensors hold, nearest first, each with why it cannot be chosen when it cannot. A ship her sensors do not hold is
  * never offered, whatever the engine knows of it: the console sees what Tactical sees. Being offered and being
  * choosable are kept apart, so a contact out of reach, hostile without the boarding rules, or not yet surveyed for a
- * landing is still listed, with its reason. A destination needs no transporter equipment of its own: a friendly ship
+ * landing is still listed, with its reason. Every reason is decided from what the crew are told (a disclosed position or
+ * range band), never from where the ship truly is, and a decoy is listed as a hostile contact. A destination needs no transporter equipment of its own: a friendly ship
  * without pads is landed on at one of her landing sites. Pure: the platform supplies the picture and the rules.
  */
 public final class TransportDestinationShips {
@@ -84,14 +87,6 @@ public final class TransportDestinationShips {
          * @return whether a landing is known on her now: a pad in service, or a landing site of her catalog
          */
         boolean hasLanding(ShipKey ship);
-
-        /**
-         * @param from the console's ship
-         * @param to another ship
-         * @return the true distance between their anchors, metres, empty when either is not live or they are in
-         *     different dimensions
-         */
-        OptionalDouble distance(ShipKey from, ShipKey to);
     }
 
     /**
@@ -158,35 +153,51 @@ public final class TransportDestinationShips {
                 .thenComparingDouble(sensed -> sensed.estimate()
                         .flatMap(at -> here.map(from -> at.distanceTo(from))).orElse(Double.MAX_VALUE))
                 .thenComparingLong(sensed -> sensed.ship().value()));
+        // A decoy wears a key nothing resolves (DecoyIdentity); it is listed as a hostile contact whose boarding rules
+        // are those of the real hostiles she holds, so the list cannot tell it from a ship.
+        boolean boardsAHostile = sorted.stream().map(Sensed::ship)
+                .filter(other -> !DecoyIdentity.isDecoy(other) && rules.hostile(own, other))
+                .anyMatch(other -> rules.mayBoard(own, other));
         for (Sensed sensed : sorted) {
             if (out.size() >= MAX_SHIPS) {
                 break;
             }
-            OptionalDouble distance = rules.distance(own, sensed.ship());
-            if (distance.isEmpty()) {
-                // Not live, or in another dimension: nothing a transporter can reach, and nothing to list.
-                continue;
-            }
-            boolean hostile = rules.hostile(own, sensed.ship());
+            boolean decoy = DecoyIdentity.isDecoy(sensed.ship());
+            boolean hostile = decoy || rules.hostile(own, sensed.ship());
+            boolean mayBoard = decoy ? boardsAHostile : hostile && rules.mayBoard(own, sensed.ship());
             out.add(new Candidate(sensed.ship(), false, hostile, sensed.estimate(), sensed.bearing(), sensed.range(),
-                    unavailable(own, sensed, hostile, distance.getAsDouble(), reachMetres, rules)));
+                    unavailable(sensed, hostile, mayBoard, believedDistance(sensed, here), reachMetres,
+                            !hostile && rules.hasLanding(sensed.ship()))));
         }
         return out;
     }
 
-    private static Optional<TransportFaultCode> unavailable(ShipKey own, Sensed sensed, boolean hostile,
-            double distance, double reachMetres, Rules rules) {
+    /**
+     * How far the crew believe a contact is: from its disclosed position, else the near edge of its disclosed range
+     * band, never from the truth (a row that said "out of range" from the true distance would tell what the sensors
+     * withhold). Empty when neither is disclosed.
+     */
+    static OptionalDouble believedDistance(Sensed sensed, Optional<WorldPoint> here) {
+        if (sensed.estimate().isPresent() && here.isPresent()) {
+            return OptionalDouble.of(sensed.estimate().orElseThrow().distanceTo(here.orElseThrow()));
+        }
+        return sensed.range().map(band -> OptionalDouble.of(
+                band.index() * TruthReduction.RANGE_SCALE_METRES / band.bucketCount())).orElse(OptionalDouble.empty());
+    }
+
+    private static Optional<TransportFaultCode> unavailable(Sensed sensed, boolean hostile, boolean mayBoard,
+            OptionalDouble distance, double reachMetres, boolean hasLanding) {
         if (sensed.state() == ContactState.STALE) {
             // Plotted as a memory: no track to lock on.
             return Optional.of(TransportFaultCode.NO_TRACK);
         }
-        if (hostile && !rules.mayBoard(own, sensed.ship())) {
+        if (hostile && !mayBoard) {
             return Optional.of(TransportFaultCode.NOT_AUTHORIZED);
         }
-        if (distance > reachMetres) {
+        if (distance.isPresent() && distance.getAsDouble() > reachMetres) {
             return Optional.of(TransportFaultCode.OUT_OF_RANGE);
         }
-        if (!hostile && !rules.hasLanding(sensed.ship())) {
+        if (!hostile && !hasLanding) {
             // Her landing sites are still being surveyed (Amendment 7): offered, not yet choosable.
             return Optional.of(TransportFaultCode.TARGET_NOT_READY);
         }

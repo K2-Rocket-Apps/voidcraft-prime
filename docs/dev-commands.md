@@ -1043,7 +1043,10 @@ once per session a second.
 
 prints the transporter's own share of the server tick over the last minute (`TransporterTickTimer`): the P3 demand,
 P6 step, P7 resolve and P8 commit calls of every ship summed each tick, as mean, p50, p95, p99 and max in ms, and how
-many ticks went over 2 ms. It is server-wide; the ship names none in particular. `reset` starts a measurement window
+many ticks went over 2 ms. It does not count the transporter's other server work: its console views and projections
+(sent from `TransporterNetworking` at the end of the tick), the inbound command ingest, or what runs after P8 (recalls,
+brig fields, the involuntary warnings, the landing-site walks, personnel sensing, the appearance shells and the
+beacons' and communicators' saves). It is server-wide; the ship names none in particular. `reset` starts a measurement window
 clean. `scripts/transporter-load-measure.sh` reads it (plan section 20.1). Every verb above may stand alone: before
 2026-11-07 the grammar wanted an argument after it, so `authorize`, `release`, `lock`, `energize` and `abort` answered
 "Unknown or incomplete command".

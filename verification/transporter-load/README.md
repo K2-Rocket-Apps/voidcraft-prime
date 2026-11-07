@@ -2,7 +2,8 @@
 
 `scripts/transporter-load-measure.sh` is plan section 20.1 and T14's live measure of what the transporter's own server
 work costs a tick. It reads `TransporterTickTimer`, which sums the P3 demand, P6 step, P7 resolve and P8 commit calls
-of every ship each tick, through `/voidcraftdev transporter <ship> stats`. No client is involved.
+of every ship each tick, through `/voidcraftdev transporter <ship> stats`. No client is involved. The console views, the
+command ingest and the work after P8 (recalls, sensing, site walks, saves) are not in that figure.
 
 ```
 scripts/transporter-load-measure.sh [ships, 1 to 6] [bastion|strake|endeavour]   # needs JDK 17

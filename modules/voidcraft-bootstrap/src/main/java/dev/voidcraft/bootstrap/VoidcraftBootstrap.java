@@ -1841,10 +1841,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
                         java.util.UUID who = placer.map(net.minecraft.server.level.ServerPlayer::getUUID)
                                 .orElse(new java.util.UUID(0L, 0L));
+                        // The placer's crew ship: one they crew by her claim or their match side before one open
+                        // to everyone only because she is unclaimed, and of those the nearest to them.
+                        Optional<dev.voidcraft.model.space.WorldPoint> at = placer.map(player ->
+                                new dev.voidcraft.model.space.WorldPoint(player.getX(), player.getY(), player.getZ()));
                         Optional<ShipKey> owner = ships.directory().activeShips().stream()
-                                .map(dev.voidcraft.model.ship.ShipHandle::ship)
-                                .sorted(java.util.Comparator.comparingLong(ShipKey::value))
-                                .filter(ship -> transportCrew.crew(who, ship)).findFirst();
+                                .filter(handle -> transportCrew.crew(who, handle.ship()))
+                                .sorted(java.util.Comparator.comparing(
+                                        (dev.voidcraft.model.ship.ShipHandle handle) ->
+                                                !transportCrew.namedCrew(who, handle.ship()))
+                                        .thenComparingDouble(handle -> {
+                                            var frame = ships.state().frameOf(handle);
+                                            return at.isPresent() && frame.isAvailable()
+                                                    && frame.orElseThrow().dimension().equals(dimension)
+                                                    ? frame.orElseThrow().worldAnchor().distanceTo(at.orElseThrow())
+                                                    : Double.MAX_VALUE;
+                                        })
+                                        .thenComparingLong(handle -> handle.ship().value()))
+                                .map(dev.voidcraft.model.ship.ShipHandle::ship).findFirst();
                         if (beaconRegistry.placeWorld(dimension, cell, who, owner, milli).isEmpty()) {
                             LOGGER.warn("A transport beacon at {} was not registered: the server already keeps {}",
                                     cell, dev.voidcraft.domain.transporter.TransportBeacons.MAX_WORLD_BEACONS);
@@ -3629,7 +3643,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 warning.tick(active.ships().tick().tick());
             }
             saveCommunicators(active.ships().tick().tick(), false);
-            saveBeacons(server.getTickCount(), false);
+            saveBeacons(active.ships().tick().tick(), false);
             saveRoomNames(active.ships().tick().tick(), false);
             dev.voidcraft.domain.transporter.TransportSiteCatalog sites = transportSites;
             if (sites != null) {

@@ -1292,3 +1292,41 @@ The owner asked for a clear workflow: detect, select, inspect, choose, give the 
 - **Proof.**
   - `TransporterWorkflowTest` covers every step and hint. With the shut face's hint removed (seeded), it fails.
   - The real-client tour logs the guide at each beat, and its judge checks the order and the named shut face.
+
+## Amendment 28 (2026-11-07, the final reviews' findings, [#574](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/574), [#579](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/579), [#585](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/585))
+
+Two independent reviews of the whole transporter stack found these. Each is fixed here and re-run by its tests.
+
+- **The SHIPS tab tells no more than the sensors do (Amendment 24).**
+  - Every reason is decided from what the crew are told. OUT OF RANGE comes from the contact's disclosed position or,
+    without one, the near edge of its disclosed range band. It never comes from the true distance, which told whether a
+    contact known only by its band was inside reach.
+  - A decoy is listed. Before, a contact whose key nothing resolves (`DecoyIdentity`) was dropped for want of a true
+    distance, so a decoy was the one contact Tactical showed and the transporter did not.
+  - A decoy is listed as a hostile contact, and boards under the rules of the real hostiles the crew hold.
+  - **What remains.** The relation on a row (OWN, FRIENDLY, HOSTILE) is the crew's own affiliation, not a sensor field:
+    the crew know their side.
+  - **Proof.** `TransportDestinationShipsTest.reasonsFromDisclosureNotTruth` and `decoysAreListedLikeShips`.
+- **A row key presses the row the operator saw.** The SHIPS, STATIONS and BEACONS keys used to name an index into a list
+  rebuilt at the press. A contact closing or a beacon placed between the view and the press could reorder that list, so
+  EXTRACT could beam up someone the operator had not chosen.
+  - The console source now keeps, for each core, the keys of the rows its last view showed, and resolves a press
+    against those.
+  - The key a row names is then checked against what is offered now; one no longer offered is refused.
+  - What is left is the one view in flight between the server and the screen.
+- **A world beacon belongs to its placer's crew ship.** That is a ship they crew by her claim or their match side, before
+  one open to everyone only because she is unclaimed (`TransportCrew.namedCrew`). Of those, it is the nearest to them.
+  Before, it was the lowest-numbered ship the placer was crew of, which could be any open unclaimed ship.
+- **A station or world beacon costs one landing's energy.** It used to cost one landing for each of the source's pads.
+- **Clocks.** The beacons' saves and the views' and statuses' stamps use the simulation tick, which windows and countdowns
+  keep (ADR-0059). Before, slow motion skewed them.
+- **Appearance shells stop with the entitlement.** When the operator is no longer entitled to a shell, the chunks still
+  queued are not sent. The client is told by an empty `voidcraft:hull_appearance` message to drop every shell it holds.
+- **Smaller fixes.**
+  - A seat left pending at a console that unloads before its next tick is left at the unload (`setRemoved`).
+  - A broken ship beacon's cell is forgotten.
+  - A broken world beacon's cell is remembered by dimension and position.
+  - The inhibitor ripple's first walk no longer overflows.
+  - Another ship's beacon is named "ANOTHER SHIP", never by her key.
+- **The tick timer's scope is written down.** `TransporterTickTimer` counts the P3, P6, P7 and P8 calls only. The console
+  views, the command ingest and the work after P8 are not in it.
