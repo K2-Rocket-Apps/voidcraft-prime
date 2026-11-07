@@ -239,10 +239,23 @@ engineering_cell() {
     echo "${x} $((y - 1)) $((z + 2))"
 }
 
+keep_down() {
+    # keep_down <seconds>: both ships' faces between them hit down again every 3 s (they recharge within seconds).
+    local until=$(( $(date +%s) + $1 ))
+    while [ "$(date +%s)" -lt "${until}" ]; do
+        hit_all "${strake}" "$(centre_of strakeAt)"
+        hit_all "${endeavour}" "$(centre_of endeavourAt)"
+        sleep 3
+    done
+}
+
 attempt() {
-    # attempt <label>: the Strake scans, holds B's pattern, is authorized, both ships' faces fall, INVOLUNTARY TO SPACE.
+    # attempt <label>: the Endeavour scans the Strake; the Strake's faces fall so the scan sees B fresh (a raised
+    # region stales every track: run 3's was LOST, shielded=true); B's pattern is locked and held; her Captain
+    # authorizes; INVOLUNTARY TO SPACE, the faces kept down through the charge and the warning.
     local label="$1" offset tries=0 sign=""
     mark "PHASE scan-${label}"
+    ask a find
     while [ "${tries}" -lt 40 ]; do
         offset="$(wc -l < "${server_log}")"
         echo "voidcraftdev transporter ${endeavour} scan ${strake}"
@@ -253,27 +266,27 @@ attempt() {
     done
     echo "SCAN_TRIES_${label}=${tries}" >> "${summary_file}"
     tries=0
-    while [ "${tries}" -lt 20 ]; do
+    while [ "${tries}" -lt 30 ]; do
+        keep_down 4
         offset="$(wc -l < "${server_log}")"
         echo "voidcraftdev inspect transporter ${endeavour}"
-        sleep 3
-        sign="$(tail -n "+$((offset + 1))" "${server_log}" | grep -oE "life sign [0-9]+ ${name_b} " | head -1 \
-            | grep -oE '[0-9]+')"
+        sleep 2
+        # A fresh track only: a LOST one cannot be locked (NO_TRACK).
+        sign="$(tail -n "+$((offset + 1))" "${server_log}" | grep -E "life sign [0-9]+ ${name_b} " | grep -v " LOST" \
+            | head -1 | grep -oE 'life sign [0-9]+' | grep -oE '[0-9]+')"
         [ -n "${sign}" ] && break
         tries=$((tries + 1))
-        sleep 3
     done
     echo "LIFE_SIGN_${label}=${sign}" >> "${summary_file}"
     echo "voidcraftdev transporter ${endeavour} pattern ${sign:-0}"
-    sleep 12
+    # PersonnelSensing.PATTERN_HOLD_TICKS (40) on a current track makes a level-4 lock; the server here may run well
+    # under 20 ticks a second, so the faces are kept down for 20 s.
+    keep_down 20
     echo "voidcraftdev inspect transporter ${endeavour}"
     echo "voidcraftdev transporter ${endeavour} authorize"
-    ask a find
-    hit_all "${endeavour}" "$(centre_of endeavourAt)"
-    hit_all "${strake}" "$(centre_of strakeAt)"
     mark "INVOLUNTARY ${label}"
     echo "voidcraftdev transporter ${endeavour} involuntary space"
-    sleep 15
+    keep_down 18
     echo "voidcraftdev inspect transporter ${endeavour}"
     sleep 3
 }
