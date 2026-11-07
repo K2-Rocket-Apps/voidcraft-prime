@@ -360,11 +360,11 @@ public final class TacticalConsolePanel {
      * title row, whose alerts stop short of the first tab. The tabs replace the one view selector that stepped
      * through the pages, so any page is one press.
      *
-     * @param index the page's ordinal
+     * @param index the page's place among {@link TacticalPage#TABBED}, which is its ordinal
      * @return its slot, relative to the panel's top-left corner
      */
     public static Slot tabSlot(int index) {
-        int count = TacticalPage.values().length;
+        int count = TacticalPage.TABBED.size();
         return new Slot(WIDTH - PAD - (count - index) * (TAB_WIDTH + 2) + 2, ALERT_LINE_Y, TAB_WIDTH);
     }
 

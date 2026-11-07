@@ -32,6 +32,18 @@ class TacticalPageTest {
     }
 
     @Test
+    @DisplayName("four pages have tabs; the Windows page shares the Banks tab and its tab order is its ordinal")
+    void theTabbedPages() {
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET),
+                TacticalPage.TABBED);
+        for (TacticalPage page : TacticalPage.TABBED) {
+            assertEquals(page.ordinal(), TacticalPage.TABBED.indexOf(page), "a tab's place is its page's ordinal");
+            assertEquals(page, page.tab());
+        }
+        assertEquals(TacticalPage.BANKS, TacticalPage.WINDOWS.tab());
+    }
+
+    @Test
     @DisplayName("from any page, one press per page visits every page once and comes back")
     void everyPageIsOneCycle() {
         int pages = TacticalPage.values().length;

@@ -471,6 +471,8 @@
   "voidcraft.tactical.page.target": "Target",
   "voidcraft.tactical.page.windows": "Windows",
   "voidcraft.tactical.window.title": "TRANSPORT WINDOWS",
+  "voidcraft.tactical.window.page_key": "WINDOWS",
+  "voidcraft.tactical.window.back": "BANKS",
   "voidcraft.tactical.window.open": "OPEN",
   "voidcraft.tactical.window.auto": "AUTO-APPROVE",
   "voidcraft.tactical.window.approve": "APPROVE",

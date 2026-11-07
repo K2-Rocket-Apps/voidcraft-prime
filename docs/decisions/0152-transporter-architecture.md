@@ -662,7 +662,10 @@ implemented as approved; the interpretations made within them are named.
   request lapses. The window opened is bound to the requesting installation, lasts at most 200 ticks, and closes early
   (`TransportWindowLedger.closeEnded`, every P3) when its transport completes, is cancelled, has nothing chosen, or
   leaves the sequence it entered. Tactical's WINDOWS page shows each region's window (OPEN keys 41 to 46), the policy
-  and the waiting request.
+  and the waiting request. It has no tab of its own: a fifth tab left ENGAGE ALL's line (ADR-0087) too little of the
+  alert band, so ADR-0119's four tabs stand as they were, number key 5 opens the page, and a WINDOWS key on the Banks
+  page (BANKS in its place on the Windows page) reaches it by mouse; the Banks tab shows as chosen on it (owner's
+  call, 2026-11-07: "just do a proper fix").
 - **The ship's transporter status** (`voidcraft:transporter_status`, `TransporterShipStatus`, every 10 ticks, to
   Tactical, Captain and Engineering seats of the ship only) carries her open windows, the waiting requests, her policy
   and each installation's load. The Captain's MSD shows a WINDOW badge for each open region in Shields mode.

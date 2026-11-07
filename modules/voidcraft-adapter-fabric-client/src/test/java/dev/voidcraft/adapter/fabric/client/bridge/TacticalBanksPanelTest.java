@@ -110,7 +110,7 @@ class TacticalBanksPanelTest {
                 TacticalBanksPanel.fireAllBearingSlot(), TacticalBanksPanel.phasersSlot(),
                 TacticalBanksPanel.torpedoSalvoSlot(),
                 TacticalBanksPanel.pointDefenseAutoSlot(), TacticalBanksPanel.pointDefenseOffSlot(),
-                TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.nullstarSlot()));
+                TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.nullstarSlot(), TacticalBanksPanel.windowsSlot()));
         for (int row = 0; row < TacticalBanksPanel.BANK_ROWS; row++) {
             slots.add(TacticalBanksPanel.bankFireSlot(row));
         }
