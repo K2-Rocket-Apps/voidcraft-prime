@@ -71,6 +71,12 @@ public final class TransporterMpWitness {
     // Ticks this client has hidden the watched player's body, counted every tick: the hide lasts only a tick or two,
     // so a sample every other tick can miss it.
     private static int hiddenTicks;
+    // The involuntary-warning witness (plan T12): when this client's banner started, the tone it heard, the ship it
+    // stood in last tick, and whether to switch the scrambler in hand on when a warning arrives.
+    private static long warnedAt;
+    private static boolean listening;
+    private static String lastAboard;
+    private static boolean scramblerOnWarning;
 
     private TransporterMpWitness() {
     }
@@ -89,6 +95,7 @@ public final class TransporterMpWitness {
             return;
         }
         ticks++;
+        involuntaryWitness(client);
         if (watched != null) {
             for (Player player : client.level.players()) {
                 if (player.getGameProfile().getName().equals(watched) && TransportEffects.hides(player.getUUID())) {
@@ -289,6 +296,11 @@ public final class TransporterMpWitness {
                 busy = 10;
             }
             case "commstatus" -> logCommunicator(client, parts.length > 2 ? parts[2] : "now");
+            case "scrambleronwarn" -> {
+                // Arm: the moment a warning reaches this client, use the scrambler in the main hand (plan T12).
+                scramblerOnWarning = true;
+                busy = 4;
+            }
             case "shot" -> {
                 client.options.hideGui = true;
                 pendingShot = parts[2];
@@ -399,6 +411,50 @@ public final class TransporterMpWitness {
                 worldOf(client, endeavourId).map(TransporterMpWitness::format).orElse("none"),
                 worldOf(client, strakeId).map(TransporterMpWitness::format).orElse("none"), TransportEffects.active(),
                 other, strakeLocal, hiddenTicks);
+    }
+
+    /**
+     * Plan T12's warning, as this client has it: the banner's start (TransporterWarningHud's commit time going from
+     * none to set), the involuntary-warning tone the sound manager played, and each change of the ship it stands in,
+     * all on this client's own clock (milliseconds of System.nanoTime).
+     */
+    private static void involuntaryWitness(Minecraft client) {
+        if (!listening) {
+            listening = true;
+            client.getSoundManager().addListener((sound, accessor) -> {
+                if (sound.getLocation().getPath().contains("involuntary_warning")) {
+                    LOGGER.info("TSTS-SOUND player={} id={} ms={}", name(client), sound.getLocation(),
+                            System.nanoTime() / 1_000_000L);
+                }
+            });
+        }
+        long commit;
+        try {
+            java.lang.reflect.Field field = TransporterWarningHud.class.getDeclaredField("commitAtNanos");
+            field.setAccessible(true);
+            commit = field.getLong(null);
+        } catch (ReflectiveOperationException failed) {
+            commit = 0L;
+        }
+        if (commit != 0L && warnedAt == 0L) {
+            warnedAt = System.nanoTime();
+            LOGGER.info("TSTS-WARN player={} ms={} leftMs={}", name(client), warnedAt / 1_000_000L,
+                    (commit - warnedAt) / 1_000_000L);
+            if (scramblerOnWarning) {
+                scramblerOnWarning = false;
+                InteractionResult used = client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+                LOGGER.info("TSTS-SCRAMBLER player={} ms={} result={}", name(client), System.nanoTime() / 1_000_000L,
+                        used);
+            }
+        } else if (commit == 0L) {
+            warnedAt = 0L;
+        }
+        String now = aboard(client, client.player.position()).map(String::valueOf).orElse("none");
+        if (lastAboard != null && !lastAboard.equals(now)) {
+            LOGGER.info("TSTS-ABOARD player={} from={} to={} ms={}", name(client), lastAboard, now,
+                    System.nanoTime() / 1_000_000L);
+        }
+        lastAboard = now;
     }
 
     /** What the server last told this client about the communicator in hand (CommunicatorScreen's own copy). */
