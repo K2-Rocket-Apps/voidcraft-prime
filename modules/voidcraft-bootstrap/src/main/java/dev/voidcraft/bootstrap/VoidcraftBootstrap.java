@@ -505,6 +505,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.weapon.personal.ArmoryChargingSystem armoryCharging;
     private volatile dev.voidcraft.domain.transporter.TransporterSystem transporters;
     private volatile dev.voidcraft.domain.transporter.TransportOperations transportOperations;
+    /** The transporter's own share of each server tick, measured live (plan section 20.1). */
+    private final dev.voidcraft.bootstrap.transporter.TransporterTickTimer transporterTickTimer =
+            new dev.voidcraft.bootstrap.transporter.TransporterTickTimer();
     private volatile dev.voidcraft.domain.transporter.TransportWindows transportWindows;
     private volatile dev.voidcraft.bootstrap.transporter.FabricTransportLoadHold transportLoadHold;
     /** Plan section 13.5: transporter commands and stage changes on {@code voidcraft/transporter}. */
@@ -3080,6 +3083,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0152: transporter installations, for `inspect transporter`.
             if (transportOperations != null) {
                 devContext.attachTransporters(transportOperations);
+                devContext.attachTransporterTickTimer(transporterTickTimer);
                 // Permissioned, like the lock and tractor inspectors: an operation names its target (plan 13.5).
                 devContext.attachTransporterInspector(
                         new dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector(transportOperations,
@@ -3320,7 +3324,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             if (demandingTransporters != null) {
                 // P3, before P5: transporter cores and pattern buffers reserve the watts their operation needs.
+                long demandStart = System.nanoTime();
                 demandingTransporters.declareDemand(ship);
+                transporterTickTimer.add(System.nanoTime() - demandStart);
             }
             // P3, before P5: life support reserves its watts so the allocation solve decides
             // whether they arrive. Declaring after the solve would read last tick's answer.
@@ -3452,7 +3458,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (steppingTransporters != null) {
                 // P6, after P5: each installation OFFLINE or IDLE by what was served, its core cooled, and each
                 // operation one tick further along its stage machine (ADR-0152).
+                long stepStart = System.nanoTime();
                 steppingTransporters.step(ship, active.ships().tick().tick());
+                transporterTickTimer.add(System.nanoTime() - stepStart);
                 dev.voidcraft.bootstrap.presentation.TransporterConditionProjection looks = transporterLooks;
                 if (looks != null) {
                     looks.project(ship, steppingTransporters.looksOf(ship.ship()));
@@ -3519,7 +3527,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (resolvingTransports != null) {
             // P7: every transport at its commit tick re-validates its passengers and destination; nothing moves yet.
             for (var ship : active.ships().directory().activeShips()) {
+                long resolveStart = System.nanoTime();
                 resolvingTransports.resolve(ship, active.ships().tick().tick());
+                transporterTickTimer.add(System.nanoTime() - resolveStart);
             }
         }
         // P7, after the locks advanced and beside the weapons: pending tractor engages are resolved and
@@ -3573,10 +3583,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (committingTransports != null) {
             // P8: each resolved transport moves its passengers, each at most once (ADR-0152, plan section 19.2).
             for (var ship : active.ships().directory().activeShips()) {
+                long commitStart = System.nanoTime();
                 committingTransports.commit(ship, active.ships().tick().tick());
                 // P8: each inhibitor mode a console asked for this tick is written onto its component (plan 5.8).
                 committingTransports.installations().inhibitors().commit(ship.ship(), active.ships().tick());
+                transporterTickTimer.add(System.nanoTime() - commitStart);
             }
+            transporterTickTimer.endTick();
             transporterDiagnostics.stages(committingTransports, active.ships().directory().activeShips(),
                     active.ships().tick().tick());
             dev.voidcraft.domain.transporter.TransportRecallService recalling = transportRecalls;
