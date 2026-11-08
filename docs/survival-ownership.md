@@ -30,8 +30,8 @@ to it. Otherwise it is the one you picked with `/shipcrew use <index>`, or the o
 | `/shipcrew role <player> <captain\|officer\|crew\|guest>` | Change a member's role. |
 | `/shipcrew leave` | Leave. The owner cannot leave. |
 | `/shipcrew transfer <player>` | Offer the ship to a member. |
-| `/shipcrew transfer-accept` | Accept the offer. You become the owner. The previous owner becomes captain. |
-| `/shipcrew transfer-decline` | Decline the offer. |
+| `/shipcrew transfer-accept` | Accept the offer on the ship you stand on / chose, or the only open offer. You become the owner. The previous owner becomes captain. |
+| `/shipcrew transfer-decline` | Decline the offer (same ship resolution as accept). |
 | `/shipcrew use <index>` | Pick one of your ships by the number `roster` listed when you are not standing on one. |
 
 A refused command changes nothing. You cannot grant a role above your own. A captain cannot transfer the ship and

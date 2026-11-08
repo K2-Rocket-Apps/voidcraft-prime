@@ -494,8 +494,8 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     }
 
     /**
-     * Picks which offered transfer the actor is answering. Prefers a display-name hint from the inbox card, then
-     * the ship they already chose, then the only open offer.
+     * Picks which offered transfer the actor is answering. Prefers a display-name hint, then the ship they already
+     * chose, then the only open offer.
      */
     private ShipKey transferShip(UUID actor, String shipHint) {
         List<ShipKey> offers = book.transfersOfferedTo(actor);
