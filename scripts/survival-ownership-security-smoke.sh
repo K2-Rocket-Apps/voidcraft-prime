@@ -163,6 +163,20 @@ ask() {
 
 mark() { echo "say $1"; sleep 1; }
 
+# A new hull falls under gravity until something holds it. Put it back on the plate and pin it.
+hold_ship() {
+    local log="$1" x="$2" y="$3" z="$4" slug attempt
+    for attempt in 1 2 3 4 5 6 7 8; do
+        slug="$(grep -oE 'Shipified to [^!]+' "${log}" | tail -1 | sed 's/^Shipified to //')"
+        if [ -n "${slug}" ]; then
+            echo "vs teleport ${slug} ${x} ${y} ${z}"
+            echo "vs set-static ${slug} true"
+            return 0
+        fi
+        sleep 0.4
+    done
+}
+
 drive() {
     wait_for "${server_log}" 'For help, type' 600 || { echo "stop"; return 0; }
     start_client a || { echo "stop"; return 0; }
@@ -177,21 +191,14 @@ drive() {
     echo "give ${name_a} valkyrienskies:ship_assembler 1"
     echo "tp ${name_a} 0.5 -59 0.5"
     sleep 4
+    mark "MARKER-assembled"
     ask a slot 0
     ask a use 0 -60 0
-    # A player inside an unloaded hull stops Valkyrien Skies loading it. Step aside, just clear of the plate.
+    hold_ship "${client_log_a}" 0.5 -59.5 0.5
     echo "tp ${name_a} 0.5 -59 8"
     sleep 2
-    mark "MARKER-assembled"
-    local attempt
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        echo "execute as ${name_a} run shipcrew roster"
-        sleep 2
-        if grep "command ${name_a} :" "${server_log}" | tail -1 | grep -q " owner" \
-                && awk 'f{print} /MARKER-assembled/{f=1}' "${server_log}" | grep -q "lifecycle ship .* ACTIVE"; then
-            break
-        fi
-    done
+    echo "execute as ${name_a} run shipcrew roster"
+    sleep 1
     echo "setblock 1 -60 0 voidcraft:transporter_core"
     echo "setblock 2 -60 0 voidcraft:helm_console"
     echo "setblock -1 -60 0 voidcraft:captain_console"
@@ -245,17 +252,10 @@ drive() {
     echo "forceload add 27 -3 33 3"
     ask b slot 0
     ask b use 30 -60 0
-    echo "tp ${name_b} 30.5 -59 8"
+    hold_ship "${client_log_b}" 30.5 -59.5 0.5
     sleep 2
-    local attempt_b
-    for attempt_b in 1 2 3 4 5 6 7 8 9 10; do
-        echo "execute as ${name_b} run shipcrew roster"
-        sleep 2
-        if grep "command ${name_b} :" "${server_log}" | tail -1 | grep -q " owner" \
-                && awk 'f{print} /MARKER-second/{f=1}' "${server_log}" | grep -q "lifecycle ship .* ACTIVE"; then
-            break
-        fi
-    done
+    echo "execute as ${name_b} run shipcrew roster"
+    sleep 1
     echo "tp ${name_b} 30.5 -59 0.5"
     ask b break 30 -60 1
     sleep 2
