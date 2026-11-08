@@ -2,6 +2,8 @@
 """Judge scripts/survival-ownership-security-smoke.sh from the server logs it kept.
 
 Each of the fifteen checks is PASS or FAIL. The process exits 0 only when every one passes.
+Removal revokes the pairing at once, so the old recall is refused as unpaired rather than as a live
+pairing whose holder is no longer crew.
 Usage: scripts/survival-ownership-security-judge.py <report-dir>
 """
 
@@ -41,7 +43,8 @@ def main() -> int:
         ("10. the next station use is refused",
             "refused station OwnB" in after(boot1, "MARKER-removed")),
         ("11. the old pairing cannot recall",
-            "pairing OwnB " in after(boot1, "MARKER-removed") and "not_crew" in after(boot1, "MARKER-removed")),
+            "pairing OwnB voidcraft.transporter.communicator.refused "
+            "voidcraft.transporter.fault.communicator_unpaired" in after(boot1, "MARKER-removed")),
         ("12. B's open station session on A's ship is closed",
             "closed session " in section(boot1, "MARKER-removed", "MARKER-second")),
         ("13. B's own ship still accepts B",
