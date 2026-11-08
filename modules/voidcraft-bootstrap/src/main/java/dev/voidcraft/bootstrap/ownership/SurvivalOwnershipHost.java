@@ -236,7 +236,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
                 || kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
             LOGGER.info("{} station {} {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
-                    ? "refused" : "allowed", player == null ? actor : nameOf(player), ship.value(), permission);
+                    ? "refused" : "allowed", who(actor), ship.value(), permission);
         }
         return kind != dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
     }
@@ -594,6 +594,20 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
             return online.getUUID();
         }
         return server.getProfileCache().get(name).map(profile -> profile.getId()).orElse(null);
+    }
+
+    /** A player who is online, including one who is not a member of any ship yet. */
+    private String who(ActorKey actor) {
+        UUID known = book.playerFor(actor).orElse(null);
+        if (known != null) {
+            return nameOf(known);
+        }
+        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            if (actor.equals(ActorKeys.fromUuid(online.getUUID()))) {
+                return online.getGameProfile().getName();
+            }
+        }
+        return String.valueOf(actor);
     }
 
     private String nameOf(UUID id) {

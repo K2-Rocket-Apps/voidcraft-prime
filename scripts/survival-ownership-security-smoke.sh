@@ -228,7 +228,8 @@ PY
     fi
     # Clicks name the shipyard cell. Valkyrien Skies skips the use-item distance check, and the player stays
     # at the hull's world position so the pairing reach test sees them beside the core.
-    echo "tp ${name_b} 0.5 -59 1.5"
+    # Feet inside the plate. Standing on its top face is outside the hull volume, so pairing says not aboard.
+    echo "tp ${name_b} 0.5 -59.2 0.5"
     echo "clear ${name_b}"
     echo "give ${name_b} voidcraft:communicator 1"
     sleep 3
@@ -244,7 +245,7 @@ PY
     sleep 2
     ask b break "${ax}" "${ay}" "$((az + 1))"
     sleep 1
-    echo "tp ${name_b} 0.5 -59 1.5"
+    echo "tp ${name_b} 0.5 -59.2 0.5"
     sleep 2
     mark "MARKER-invited"
     echo "execute as ${name_a} run shipcrew invite ${name_b} officer"
