@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.transporter;
 import dev.voidcraft.adapter.fabric.transporter.CommunicatorItem;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators;
 import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
+import dev.voidcraft.application.transporter.CommunicatorBind;
 import dev.voidcraft.application.transporter.CommunicatorPairingGate;
 import dev.voidcraft.application.transporter.CommunicatorPairingGate.Input;
 import dev.voidcraft.application.transporter.CommunicatorPairingGate.Refusal;
@@ -99,28 +100,30 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         Optional<WorldPoint> world = site.flatMap(coreWorld);
         WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
         boolean withinReach = world.isPresent() && CommunicatorReach.within(eye, world.get(),
-                CommunicatorReach.allowedMetres(player.getAbilities().instabuild));
+                CommunicatorReach.allowedMetres(player.isCreative()));
         Optional<ShipKey> homeShip = site.map(found -> found.ship().ship());
         boolean present = player.isAlive() && !player.isSpectator();
-        Optional<Refusal> refusal = CommunicatorPairingGate.refusal(new Input(coreBlock, shipyard.test(level, core),
-                homeShip, world.isPresent(), withinReach,
-                present ? carrying.apply(player) : Optional.empty(),
-                homeShip.isPresent() && recalls.mayPair(player.getUUID(), homeShip.get())));
-        if (refusal.isPresent()) {
-            return refusal.get() == Refusal.NOT_PERMITTED
-                    ? refused(TransportFaultCode.NOT_CREW)
-                    : reply(refusal.get().translationKey());
+        Optional<Refusal> structural = CommunicatorPairingGate.refusal(new Input(coreBlock,
+                shipyard.test(level, core), homeShip, world.isPresent(), withinReach,
+                present ? carrying.apply(player) : Optional.empty(), true));
+        if (structural.isPresent()) {
+            return reply(structural.get().translationKey());
         }
         ShipKey home = homeShip.orElseThrow();
-        Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
-        Optional<CommunicatorRegistry.Pairing> pairing = held.isPresent()
-                && registry.find(held.get().id()).filter(old -> old.holder().equals(player.getUUID())).isPresent()
-                ? registry.repair(held.get().id(), player.getUUID(), home)
-                : registry.pair(player.getUUID(), home);
-        if (pairing.isEmpty()) {
-            return refused(TransportFaultCode.RATE_LIMITED);
+        boolean permitted = recalls.mayPair(player.getUUID(), home);
+        if (!permitted) {
+            return reply(Refusal.NOT_PERMITTED.translationKey());
         }
-        TransportRecallService.ItemCopy copy = recalls.copyOf(pairing.get());
+        Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
+        CommunicatorBind.Result bound = CommunicatorBind.apply(registry, player.getUUID(),
+                held.map(TransportRecallService.ItemCopy::id), home, true);
+        if (bound.pairing().isEmpty()) {
+            return bound.outcome() == CommunicatorBind.Outcome.NOT_PERMITTED
+                    ? reply(Refusal.NOT_PERMITTED.translationKey())
+                    : refused(TransportFaultCode.RATE_LIMITED);
+        }
+        CommunicatorRegistry.Pairing pairing = bound.pairing().orElseThrow();
+        TransportRecallService.ItemCopy copy = recalls.copyOf(pairing);
         CompoundTag tag = stack.getOrCreateTagElement(CommunicatorItem.TAG);
         tag.putLong("id", copy.id());
         tag.putLong("epoch", copy.epoch());

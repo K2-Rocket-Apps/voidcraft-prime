@@ -30,9 +30,23 @@ class CommunicatorPairingGateTest {
     }
 
     @Test
-    @DisplayName("a moving ship is the same question: the live carrying ship, not a stored sample")
-    void movingShipUsesTheSuppliedCarryingShip() {
-        assertTrue(CommunicatorPairingGate.refusal(ready(HOME, HOME, true, true)).isEmpty());
+    @DisplayName("a ship that has moved is reached at its new world point, and the raw shipyard cell is not")
+    void movingShipUsesTheLiveFrame() {
+        DimensionKey overworld = new DimensionKey("minecraft", "overworld");
+        ModelPoint shipyard = new ModelPoint(-28_669_955.5, 64.5, 1_200.5);
+        WorldPoint firstAnchor = new WorldPoint(2_000.5, 80.5, 2_000.5);
+        WorldPoint laterAnchor = new WorldPoint(2_040.5, 80.5, 2_000.5);
+        ShipFrame before = new ShipFrame(overworld, shipyard, firstAnchor, Rotation.IDENTITY, 1.0);
+        ShipFrame after = new ShipFrame(overworld, shipyard, laterAnchor, Rotation.IDENTITY, 1.0);
+        WorldPoint eyeBefore = new WorldPoint(2_002.0, 80.5, 2_000.5);
+        WorldPoint eyeAfter = new WorldPoint(2_042.0, 80.5, 2_000.5);
+        double allowed = CommunicatorReach.allowedMetres(false);
+        assertTrue(CommunicatorReach.within(eyeBefore, before.toWorld(shipyard), allowed));
+        assertTrue(CommunicatorReach.within(eyeAfter, after.toWorld(shipyard), allowed));
+        assertEquals(false, CommunicatorReach.within(eyeAfter, before.toWorld(shipyard), allowed));
+        WorldPoint rawShipyard = new WorldPoint(shipyard.x(), shipyard.y(), shipyard.z());
+        assertEquals(false, CommunicatorReach.within(eyeBefore, rawShipyard, allowed));
+        assertEquals(false, CommunicatorReach.within(eyeAfter, rawShipyard, allowed));
     }
 
     @Test
@@ -106,13 +120,27 @@ class CommunicatorPairingGateTest {
     }
 
     @Test
-    @DisplayName("survival reach accepts a face click and rejects a core ten metres off in world space")
+    @DisplayName("reach is to the cube, so a corner click at 4.5 passes and a centre-only allowance would refuse it")
     void survivalReachBounds() {
-        WorldPoint eye = new WorldPoint(0, 64, 0);
-        double allowed = CommunicatorReach.allowedMetres(false);
-        assertTrue(CommunicatorReach.within(eye, new WorldPoint(4.5, 64, 0), allowed));
-        assertEquals(false, CommunicatorReach.within(eye, new WorldPoint(10, 64, 0), allowed));
-        assertEquals(false, CommunicatorReach.within(eye, new WorldPoint(0, 64, 0), -1));
+        WorldPoint centre = new WorldPoint(0, 64, 0);
+        double survival = CommunicatorReach.allowedMetres(false);
+        double creative = CommunicatorReach.allowedMetres(true);
+        assertEquals(4.5, survival);
+        assertEquals(5.0, creative);
+        WorldPoint face = new WorldPoint(0.5 + survival, 64, 0);
+        assertTrue(CommunicatorReach.within(face, centre, survival));
+        assertEquals(false, CommunicatorReach.within(new WorldPoint(0.5 + survival + 0.01, 64, 0), centre, survival));
+        double step = survival / Math.sqrt(3.0);
+        WorldPoint corner = new WorldPoint(0.5 + step, 64.5 + step, 0.5 + step);
+        assertTrue(corner.distanceTo(centre) > survival + 0.5);
+        assertTrue(CommunicatorReach.within(corner, centre, survival));
+        assertEquals(false, CommunicatorReach.within(new WorldPoint(corner.x() + 0.01, corner.y(), corner.z()),
+                centre, survival));
+        WorldPoint creativeCorner = new WorldPoint(0.5 + creative, 64.5, 0.5);
+        assertTrue(CommunicatorReach.within(creativeCorner, centre, creative));
+        assertEquals(false, CommunicatorReach.within(creativeCorner, centre, survival));
+        assertEquals(false, CommunicatorReach.within(centre, new WorldPoint(10, 64, 0), survival));
+        assertEquals(false, CommunicatorReach.within(centre, centre, -1));
     }
 
     private static Refusal refuse(Input input) {
