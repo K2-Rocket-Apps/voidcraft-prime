@@ -292,7 +292,8 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         var kind = book.access(ship, player.getUUID(), ShipPermission.MODIFY_HULL, engine, matches.owns(ship)).kind();
         if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
                 || kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
-            LOGGER.info("{} hull {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
+            // AttackBlockCallback hits this every tick while mining; keep allow/deny off INFO.
+            LOGGER.debug("{} hull {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
                     ? "refused" : "allowed", player.getGameProfile().getName(), ship.value());
         }
         return kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
@@ -423,8 +424,9 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         }
         text.append("Crew of this ship:\n");
         for (OwnershipBook.Member member : roster.get().members()) {
+            boolean online = server.getPlayerList().getPlayer(member.id()) != null;
             text.append(nameOf(member.id())).append(' ').append(member.role().name().toLowerCase(Locale.ROOT))
-                    .append('\n');
+                    .append(online ? " online" : " offline").append('\n');
         }
         for (Invitation invite : roster.get().invitations()) {
             text.append("Invited ").append(nameOf(invite.invitee())).append(' ')
@@ -707,7 +709,10 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
             case "transporter" -> ShipPermission.OPERATE_TRANSPORTER;
             case "damage_control" -> ShipPermission.REPAIR;
             case "automation" -> ShipPermission.ADMINISTER_CREW;
-            case "viewscreen" -> ShipPermission.PAIR_COMMUNICATOR;
+            // Officers hold SCIENCE; Crew only holds PAIR/HELM/doors/repair/cargo, so this keeps the
+            // viewscreen off Crew while still open to Officer and above (ADR-0160 D2).
+            case "viewscreen" -> ShipPermission.SCIENCE;
+            case "computer" -> ShipPermission.CAPTAIN;
             default -> ShipPermission.CAPTAIN;
         };
     }
