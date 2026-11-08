@@ -41,8 +41,10 @@ cannot grant captain. Guest can use doors and nothing else.
 
 Someone who lacks the permission cannot, on that ship only: pair or recall a communicator, use its stations, repair
 it, open its chests, barrels, and shulkers, use its Voidcraft doors, or break, place, or empty a bucket on its
-blocks. Taking the permission away drops that player's communicator pairings and closes their open station session
-on that ship. Another ship they belong to is unchanged.
+blocks. Taking the permission away drops that player's communicator pairings, closes their open station session,
+cancels their recall, and aborts a transporter cycle they requested that has not yet committed, on that ship.
+Another ship they belong to is unchanged. A cycle another member requested, and one that has already committed,
+is left to finish.
 
 A match in progress uses the match's own crew. Operator level 2 does not bypass repair on an owned ship. Level 4
 is how an operator commissions a ship, not a way past the crew list.

@@ -1436,6 +1436,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 journalPort, Optional.of(new dev.voidcraft.domain.transporter.ShieldPathEvaluator(
                                         shields.fieldLookup(), ships.state(), windowLedger, affiliation)),
                                 affiliation));
+        if (ownership != null) {
+            ownership.useTransports(operations);
+        }
         // ADR-0152 Amendment 7: where a transport may land besides pads, built only for ships a console looks at.
         dev.voidcraft.domain.transporter.TransportSiteCatalog siteCatalog =
                 new dev.voidcraft.domain.transporter.TransportSiteCatalog(atmosphere::published, ships.blocks(),

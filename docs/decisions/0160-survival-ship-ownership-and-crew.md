@@ -64,5 +64,7 @@ commissions the ship the operator is standing on. The same service is what a lat
 
 Existing unclaimed ships stay usable under today's rules until an operator commissions them. A scenario or dev ship
 marked `SYSTEM`, and a match ship marked `MATCH`, cannot be commissioned. A creation path that forgets the mark
-leaves the ship `UNKNOWN`: unclaimable by boarding, still commissionable by an operator. In-flight transporter
-cycles are not yet aborted when a member loses transporter permission; pairing and station sessions are.
+leaves the ship `UNKNOWN`: unclaimable by boarding, still commissionable by an operator. Losing recall cancels
+that member's recall before its commit. Losing transporter operation aborts the pre-commit cycle they last
+requested on that ship and leaves another member's cycle alone. A cycle that has already committed finishes.
+Pairing and open station sessions on that ship are dropped in the same mutation.

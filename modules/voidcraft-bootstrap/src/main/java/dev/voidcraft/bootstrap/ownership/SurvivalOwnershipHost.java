@@ -12,6 +12,7 @@ import dev.voidcraft.domain.ownership.ShipOrigin;
 import dev.voidcraft.domain.ownership.ShipPermission;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.transporter.CommunicatorRegistry;
+import dev.voidcraft.domain.transporter.TransportOperations;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipKey;
@@ -58,6 +59,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     private final Map<UUID, ShipKey> selected = new ConcurrentHashMap<>();
     private StationProtocol stations;
     private CommunicatorRegistry communicators;
+    private TransportOperations transports;
 
     private SurvivalOwnershipHost(MinecraftServer server, VsShipAdapter ships, MatchSides matches, OwnershipBook book,
             FileOwnershipStore store, ExecutorService writer) {
@@ -136,6 +138,13 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
      */
     public void useCommunicators(CommunicatorRegistry registry) {
         this.communicators = registry;
+    }
+
+    /**
+     * @param operations transports to abort when the member who requested one loses that permission
+     */
+    public void useTransports(TransportOperations operations) {
+        this.transports = operations;
     }
 
     /**
@@ -515,6 +524,15 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
                 if (pairing.active() && pairing.home().equals(ship) && pairing.holder().equals(player)) {
                     communicators.revoke(pairing.id());
                 }
+            }
+        }
+        if (transports != null) {
+            long tick = ships.tick().tick();
+            if (permissions.contains(ShipPermission.RECALL)) {
+                transports.cancelRecall(ship, player, tick);
+            }
+            if (permissions.contains(ShipPermission.OPERATE_TRANSPORTER)) {
+                transports.abortAttributed(ship, player, tick);
             }
         }
         StationProtocol protocol = stations;
