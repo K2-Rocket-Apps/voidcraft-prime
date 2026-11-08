@@ -380,6 +380,11 @@ public final class OwnershipBook {
         if (!knownPlayers.test(recipient) || recipient.equals(owner)) {
             return Optional.of(OwnershipRefusal.UNKNOWN_PLAYER);
         }
+        // Docs and /shipcrew transfer-accept both require the recipient already be aboard; a stranger
+        // cannot stand on the ship or /shipcrew use it, so the offer would never be accept-able.
+        if (!row.members.containsKey(recipient)) {
+            return Optional.of(OwnershipRefusal.NOT_ALLOWED);
+        }
         row.transfer = new Transfer(recipient, row.ownershipRevision + 1);
         row.ownershipRevision++;
         row.audit("transfer offered " + recipient);
@@ -703,7 +708,7 @@ public final class OwnershipBook {
     private int membershipCount(UUID player) {
         int count = 0;
         for (Row row : rows.values()) {
-            if (row.members.containsKey(player)) {
+            if (!row.tombstone && row.members.containsKey(player)) {
                 count++;
             }
         }
