@@ -225,8 +225,13 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         ShipPermission permission = permissionFor(role);
         long engine = ships.engineIdFor(ship).orElse(-1L);
         UUID player = book.playerFor(actor).orElse(null);
-        return book.access(ship, player, permission, engine, matches.owns(ship)).kind()
-                != dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
+        var kind = book.access(ship, player, permission, engine, matches.owns(ship)).kind();
+        if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
+                || kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
+            LOGGER.info("{} station {} {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
+                    ? "refused" : "allowed", player == null ? actor : nameOf(player), ship.value(), permission);
+        }
+        return kind != dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
     }
 
     /**
@@ -246,8 +251,13 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         }
         ShipKey ship = site.get().ship().ship();
         long engine = ships.engineIdFor(ship).orElse(-1L);
-        return book.access(ship, player.getUUID(), ShipPermission.MODIFY_HULL, engine, matches.owns(ship)).kind()
-                == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
+        var kind = book.access(ship, player.getUUID(), ShipPermission.MODIFY_HULL, engine, matches.owns(ship)).kind();
+        if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
+                || kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
+            LOGGER.info("{} hull {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
+                    ? "refused" : "allowed", player.getGameProfile().getName(), ship.value());
+        }
+        return kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
     }
 
     /**
@@ -528,11 +538,14 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         }
         if (transports != null) {
             long tick = ships.tick().tick();
-            if (permissions.contains(ShipPermission.RECALL)) {
-                transports.cancelRecall(ship, player, tick);
+            if (permissions.contains(ShipPermission.RECALL) && transports.cancelRecall(ship, player, tick)) {
+                LOGGER.info("cancelled recall {} {}", player, ship.value());
             }
             if (permissions.contains(ShipPermission.OPERATE_TRANSPORTER)) {
-                transports.abortAttributed(ship, player, tick);
+                int aborted = transports.abortAttributed(ship, player, tick);
+                if (aborted > 0) {
+                    LOGGER.info("aborted transport {} {} {}", player, ship.value(), aborted);
+                }
             }
         }
         StationProtocol protocol = stations;
@@ -544,6 +557,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
             StationSession session = protocol.session(key).orElse(null);
             if (session != null && ship.equals(session.ship())) {
                 protocol.release(key, ships.tick());
+                LOGGER.info("closed session {} {}", player, ship.value());
             }
         }
     }

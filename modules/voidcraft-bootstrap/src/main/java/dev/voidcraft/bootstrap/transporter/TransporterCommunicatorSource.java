@@ -30,6 +30,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The server's side of the communicator (ADR-0152 Amendment 8): pairing at a core of the ship the holder is aboard,
@@ -40,6 +42,8 @@ import net.minecraft.world.item.ItemStack;
  * position from the ship's frame. It does not read hull-field occupancy, which waits on compartment classification.
  */
 public final class TransporterCommunicatorSource implements TransporterCommunicators.Source {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/transporter");
 
     private final CommunicatorRegistry registry;
     private final TransportRecallService recalls;
@@ -107,20 +111,20 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
                 shipyard.test(level, core), homeShip, world.isPresent(), withinReach,
                 present ? carrying.apply(player) : Optional.empty(), true));
         if (structural.isPresent()) {
-            return reply(structural.get().translationKey());
+            return told(player, reply(structural.get().translationKey()));
         }
         ShipKey home = homeShip.orElseThrow();
         boolean permitted = recalls.mayPair(player.getUUID(), home);
         if (!permitted) {
-            return reply(Refusal.NOT_PERMITTED.translationKey());
+            return told(player, reply(Refusal.NOT_PERMITTED.translationKey()));
         }
         Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
         CommunicatorBind.Result bound = CommunicatorBind.apply(registry, player.getUUID(),
                 held.map(TransportRecallService.ItemCopy::id), home, true);
         if (bound.pairing().isEmpty()) {
-            return bound.outcome() == CommunicatorBind.Outcome.NOT_PERMITTED
+            return told(player, bound.outcome() == CommunicatorBind.Outcome.NOT_PERMITTED
                     ? reply(Refusal.NOT_PERMITTED.translationKey())
-                    : refused(TransportFaultCode.RATE_LIMITED);
+                    : refused(TransportFaultCode.RATE_LIMITED));
         }
         CommunicatorRegistry.Pairing pairing = bound.pairing().orElseThrow();
         TransportRecallService.ItemCopy copy = recalls.copyOf(pairing);
@@ -129,7 +133,7 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         tag.putLong("epoch", copy.epoch());
         tag.putLong("home", copy.home());
         tag.putString("seal", copy.seal());
-        return reply("voidcraft.transporter.communicator.paired");
+        return told(player, reply("voidcraft.transporter.communicator.paired"));
     }
 
     @Override
@@ -155,11 +159,11 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
                 Optional<TransportFaultCode> refused = distress ? recalls.distress(holder, copy.get(), now)
                         : recalls.recall(holder, copy.get(), now);
                 if (refused.isPresent()) {
-                    return refused(refused.get());
+                    return told(player, refused(refused.get()));
                 }
                 CommunicatorItem.spend(stack);
-                return reply(distress ? "voidcraft.transporter.communicator.distress"
-                        : "voidcraft.transporter.communicator.recalling");
+                return told(player, reply(distress ? "voidcraft.transporter.communicator.distress"
+                        : "voidcraft.transporter.communicator.recalling"));
             }
             case CANCEL -> {
                 return recalls.cancel(holder, copy.get(), now).map(TransporterCommunicatorSource::refused)
@@ -235,6 +239,13 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
 
     private static TransporterCommunicators.Reply reply(String key) {
         return new TransporterCommunicators.Reply(key, null, false);
+    }
+
+    /** The server's own line for a pairing or recall answer, so a live run can judge it. */
+    private static TransporterCommunicators.Reply told(ServerPlayer player, TransporterCommunicators.Reply answer) {
+        LOGGER.info("pairing {} {}", player.getGameProfile().getName(),
+                answer.argument() == null ? answer.key() : answer.key() + " " + answer.argument());
+        return answer;
     }
 
     private static Optional<TransportRecallService.ItemCopy> copyIn(ItemStack stack) {

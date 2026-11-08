@@ -777,8 +777,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   match ship with `/voidcraft ownership commission <player>` while standing on it. `/shipcrew` is the player command
   for invite, role, leave, and transfer. An owned ship enforces those permissions on stations, repair, hull edits,
   cargo, Voidcraft doors, and communicator pair and recall. Files are `<world>/voidcraft/ownership/ship-<id>.dat`.
-  Fleet Battle does not read the record. The two-client check `scripts/survival-ownership-security-smoke.sh` is not
-  written into this change's live run yet.
+  Fleet Battle does not read the record. `scripts/survival-ownership-security-smoke.sh` is the two-client check,
+  judged by `scripts/survival-ownership-security-judge.py`. A run counts only when that judge exits 0.
 - `scripts/space-hold-smoke.sh` is the live check that a ship in `voidcraft:space` stops where the pilot lets
   go: a dedicated server and one real client under Xvfb, the Endeavour and the Strake (and the Tempest with
   `SPACE_HOLD_TEMPEST=1`) built in space and flown Up, All Stop, Down, All Stop through the Helm, judged by
