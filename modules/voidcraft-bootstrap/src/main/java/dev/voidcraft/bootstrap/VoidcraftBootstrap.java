@@ -1406,7 +1406,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.adapter.vs.AssemblerAttribution.Watch() {
             @Override
             public java.util.Set<Long> engineIds() {
-                return ships.loadedEngineIds();
+                return ships.knownEngineIds();
             }
 
             @Override

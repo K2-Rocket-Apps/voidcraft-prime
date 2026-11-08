@@ -126,6 +126,7 @@ import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.ships.ServerShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.core.api.ships.properties.IShipActiveChunksSet;
 import org.valkyrienskies.core.api.world.PhysLevel;
@@ -580,6 +581,24 @@ public final class VsShipAdapter {
         Objects.requireNonNull(ship, "ship");
         VsShipRecord record = byKey.get(ship);
         return record == null ? Optional.empty() : Optional.of(record.engineId());
+    }
+
+    /**
+     * Every engine id the world has, loaded or not. A ship the assembler just created is in this set before it is
+     * loaded, which is the set {@link #loadedEngineIds()} reads.
+     *
+     * @return those ids
+     */
+    public Set<Long> knownEngineIds() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return Set.of();
+        }
+        Set<Long> ids = new java.util.HashSet<>();
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            ids.add(ship.getId());
+        }
+        return Set.copyOf(ids);
     }
 
     /** @return the engine ids Valkyrien Skies currently has loaded */

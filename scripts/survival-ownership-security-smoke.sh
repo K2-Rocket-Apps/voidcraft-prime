@@ -177,6 +177,8 @@ drive() {
     sleep 4
     ask a slot 0
     ask a use 0 -60 0
+    # Standing inside a ship that is not loaded yet keeps Valkyrien Skies from loading it.
+    echo "tp ${name_a} 0.5 80 40"
     sleep 4
     mark "MARKER-assembled"
     local attempt
@@ -239,6 +241,7 @@ drive() {
     sleep 3
     ask b slot 0
     ask b use 30 -60 0
+    echo "tp ${name_b} 30.5 80 40"
     sleep 4
     local attempt_b
     for attempt_b in 1 2 3 4 5 6; do

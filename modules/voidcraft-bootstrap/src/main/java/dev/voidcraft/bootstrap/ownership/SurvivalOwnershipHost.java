@@ -179,7 +179,8 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
                 }
             });
         } else {
-            LOGGER.info("assembler use by {} created {} ship(s)", player, created.size());
+            LOGGER.info("assembler use by {} created {} ship(s), before {}, after {}",
+                    player, created.size(), before.size(), after.size());
         }
     }
 
