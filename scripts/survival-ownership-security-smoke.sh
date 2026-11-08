@@ -170,6 +170,8 @@ drive() {
     echo "gamerule doDaylightCycle false"
     echo "gamemode creative ${name_a}"
     echo "gamemode creative ${name_b}"
+    echo "tp ${name_b} 80 100 80"
+    echo "forceload add -3 -3 3 3"
     echo "fill -3 -60 -3 3 -60 3 minecraft:stone"
     echo "clear ${name_a}"
     echo "give ${name_a} valkyrienskies:ship_assembler 1"
@@ -177,15 +179,16 @@ drive() {
     sleep 4
     ask a slot 0
     ask a use 0 -60 0
-    # Standing inside a ship that is not loaded yet keeps Valkyrien Skies from loading it.
-    echo "tp ${name_a} 0.5 80 40"
-    sleep 4
+    # A player inside an unloaded hull stops Valkyrien Skies loading it. Step aside, just clear of the plate.
+    echo "tp ${name_a} 0.5 -59 8"
+    sleep 2
     mark "MARKER-assembled"
     local attempt
-    for attempt in 1 2 3 4 5 6 7 8; do
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
         echo "execute as ${name_a} run shipcrew roster"
         sleep 2
-        if grep "command ${name_a} :" "${server_log}" | tail -1 | grep -q " owner"; then
+        if grep "command ${name_a} :" "${server_log}" | tail -1 | grep -q " owner" \
+                && awk 'f{print} /MARKER-assembled/{f=1}' "${server_log}" | grep -q "lifecycle ship .* ACTIVE"; then
             break
         fi
     done
@@ -239,18 +242,21 @@ drive() {
     echo "give ${name_b} valkyrienskies:ship_assembler 1"
     echo "tp ${name_b} 30.5 -59 0.5"
     sleep 3
+    echo "forceload add 27 -3 33 3"
     ask b slot 0
     ask b use 30 -60 0
-    echo "tp ${name_b} 30.5 80 40"
-    sleep 4
+    echo "tp ${name_b} 30.5 -59 8"
+    sleep 2
     local attempt_b
-    for attempt_b in 1 2 3 4 5 6; do
+    for attempt_b in 1 2 3 4 5 6 7 8 9 10; do
         echo "execute as ${name_b} run shipcrew roster"
         sleep 2
-        if grep "command ${name_b} :" "${server_log}" | tail -1 | grep -q " owner"; then
+        if grep "command ${name_b} :" "${server_log}" | tail -1 | grep -q " owner" \
+                && awk 'f{print} /MARKER-second/{f=1}' "${server_log}" | grep -q "lifecycle ship .* ACTIVE"; then
             break
         fi
     done
+    echo "tp ${name_b} 30.5 -59 0.5"
     ask b break 30 -60 1
     sleep 2
     echo "stop"

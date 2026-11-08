@@ -190,6 +190,9 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     public void onLifecycle(ShipLifecycleTransition transition) {
         ShipKey ship = transition.after().ship();
         long engine = ships.engineIdFor(ship).orElse(-1L);
+        if (transition.to() == ShipLifecycleState.DISCOVERED || transition.to() == ShipLifecycleState.ACTIVE) {
+            LOGGER.info("lifecycle ship {} {}", ship.value(), transition.to());
+        }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             book.tombstone(ship);
             persist();
