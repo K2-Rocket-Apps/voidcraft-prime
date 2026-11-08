@@ -495,6 +495,21 @@ public final class OwnershipBook {
     }
 
     /**
+     * @param player the offered recipient
+     * @return live ships that currently offer ownership to them
+     */
+    public List<ShipKey> transfersOfferedTo(UUID player) {
+        List<ShipKey> open = new ArrayList<>();
+        for (Row row : rows.values()) {
+            if (row.tombstone || row.transfer == null || !row.transfer.recipient().equals(player)) {
+                continue;
+            }
+            open.add(row.ship);
+        }
+        return List.copyOf(open);
+    }
+
+    /**
      * @param ship a ship
      * @param viewer a member
      * @return the roster they may see, or empty when they are not a member
