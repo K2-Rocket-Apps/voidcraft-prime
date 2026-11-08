@@ -2,9 +2,11 @@ package dev.voidcraft.adapter.vs;
 
 import java.util.Set;
 import java.util.UUID;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 
@@ -29,6 +31,7 @@ public final class AssemblerAttribution {
 
     private static volatile Watch watch;
     private static final ThreadLocal<Set<Long>> BEFORE = new ThreadLocal<>();
+    private static boolean hooked;
 
     private AssemblerAttribution() {
     }
@@ -37,6 +40,15 @@ public final class AssemblerAttribution {
     public static void install(Watch installed) {
         watch = installed;
         BEFORE.remove();
+        // ShipAssemblerItem creates the ship before it calls Item.useOn, so a snapshot taken at the head of
+        // Item.useOn already contains the new id and the diff is empty. The interaction callback runs first.
+        if (installed != null && !hooked) {
+            hooked = true;
+            UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+                begin(player, player.getItemInHand(hand).getItem());
+                return InteractionResult.PASS;
+            });
+        }
     }
 
     /**

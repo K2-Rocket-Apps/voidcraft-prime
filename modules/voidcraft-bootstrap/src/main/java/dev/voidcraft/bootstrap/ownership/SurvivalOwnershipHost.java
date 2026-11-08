@@ -172,11 +172,14 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         if (created.size() == 1) {
             long engine = created.iterator().next();
             book.noteAssembly(engine, player);
+            LOGGER.info("assembler attributed engine {} to {}", engine, player);
             ships.shipKeyForEngine(engine).ifPresent(ship -> {
                 if (book.adoptAssembled(ship, engine)) {
                     persist();
                 }
             });
+        } else {
+            LOGGER.info("assembler use by {} created {} ship(s)", player, created.size());
         }
     }
 

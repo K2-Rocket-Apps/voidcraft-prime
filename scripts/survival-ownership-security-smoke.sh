@@ -177,10 +177,16 @@ drive() {
     sleep 4
     ask a slot 0
     ask a use 0 -60 0
-    sleep 6
+    sleep 4
     mark "MARKER-assembled"
-    echo "execute as ${name_a} run shipcrew roster"
-    sleep 2
+    local attempt
+    for attempt in 1 2 3 4 5 6 7 8; do
+        echo "execute as ${name_a} run shipcrew roster"
+        sleep 2
+        if grep "command ${name_a} :" "${server_log}" | tail -1 | grep -q " owner"; then
+            break
+        fi
+    done
     echo "setblock 1 -60 0 voidcraft:transporter_core"
     echo "setblock 2 -60 0 voidcraft:helm_console"
     echo "setblock -1 -60 0 voidcraft:captain_console"
@@ -233,9 +239,15 @@ drive() {
     sleep 3
     ask b slot 0
     ask b use 30 -60 0
-    sleep 6
-    echo "execute as ${name_b} run shipcrew roster"
-    sleep 2
+    sleep 4
+    local attempt_b
+    for attempt_b in 1 2 3 4 5 6; do
+        echo "execute as ${name_b} run shipcrew roster"
+        sleep 2
+        if grep "command ${name_b} :" "${server_log}" | tail -1 | grep -q " owner"; then
+            break
+        fi
+    done
     ask b break 30 -60 1
     sleep 2
     echo "stop"
@@ -253,7 +265,7 @@ echo "BOOT1=${PIPESTATUS[1]}" >> "${summary_file}"
 set -e
 stop_clients
 
-ship_a="$(grep -oE 'ship [0-9]+ owner' "${server_log}" | head -1 | awk '{print $2}')"
+ship_a="$(grep -oE 'ship [0-9]+ owner' "${server_log}" | head -1 | awk '{print $2}' || true)"
 echo "SHIP_A=${ship_a}" >> "${summary_file}"
 ownership_dir="${run_dir}/${world}/voidcraft/ownership"
 if [ -n "${ship_a}" ] && [ -f "${ownership_dir}/ship-${ship_a}.dat" ]; then

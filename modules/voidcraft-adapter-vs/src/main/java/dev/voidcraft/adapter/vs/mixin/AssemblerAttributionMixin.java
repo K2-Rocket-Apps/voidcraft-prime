@@ -9,14 +9,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Brackets {@code valkyrienskies:ship_assembler} so a player's use can be told from every other ship creation. */
+/**
+ * Closes the assembler bracket. The id snapshot is taken earlier, in the block-use callback, because the
+ * assembler creates its ship before this method runs.
+ */
 @Mixin(Item.class)
 abstract class AssemblerAttributionMixin {
-
-    @Inject(method = "useOn", at = @At("HEAD"))
-    private void voidcraft$beforeAssembler(UseOnContext context, CallbackInfoReturnable<InteractionResult> callback) {
-        AssemblerAttribution.begin(context.getPlayer(), (Item) (Object) this);
-    }
 
     @Inject(method = "useOn", at = @At("RETURN"))
     private void voidcraft$afterAssembler(UseOnContext context, CallbackInfoReturnable<InteractionResult> callback) {
