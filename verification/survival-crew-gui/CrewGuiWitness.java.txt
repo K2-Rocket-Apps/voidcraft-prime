@@ -1,0 +1,165 @@
+package dev.voidcraft.adapter.fabric.client.ownership;
+
+import dev.voidcraft.adapter.fabric.client.bridge.CaptainConsoleScreen;
+import dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuScreen;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The client half of {@code scripts/survival-crew-gui-smoke.sh}. Copied in for one run and removed afterwards.
+ * It presses the Captain crew page and the invitation inbox; the server decides every permission.
+ */
+public final class CrewGuiWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ownership-smoke");
+
+    private static long sequence;
+    private static int ticks;
+    private static int busy;
+    private static int misses;
+
+    private CrewGuiWitness() {
+    }
+
+    /** Registers the tick that reads {@code own-requests.txt}. */
+    public static void register() {
+        LOGGER.info("CREW harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(CrewGuiWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.level == null || client.player == null || client.gameMode == null) {
+            return;
+        }
+        ticks++;
+        if (busy > 0) {
+            busy--;
+        } else if (ticks % 4 == 0) {
+            request(client);
+        }
+    }
+
+    private static void request(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("own-requests.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        String name = client.player.getGameProfile().getName();
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length < 2) {
+                continue;
+            }
+            long at;
+            try {
+                at = Long.parseLong(parts[0]);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (at <= sequence) {
+                continue;
+            }
+            String verb = parts[1];
+            if (!act(client, name, at, verb, parts)) {
+                return;
+            }
+            sequence = at;
+            misses = 0;
+            LOGGER.info("CREW-REQUEST player={} {} {}", name, at, verb);
+            busy = 4;
+            return;
+        }
+    }
+
+    /** @return false when the screen is not ready yet and the same line should be tried again */
+    private static boolean act(Minecraft client, String name, long at, String verb, String[] parts) {
+        if ("slot".equals(verb) && parts.length >= 3) {
+            client.player.getInventory().selected = Integer.parseInt(parts[2]);
+            return true;
+        }
+        if ("use".equals(verb) && parts.length >= 5) {
+            use(client, Integer.parseInt(parts[2]), Integer.parseInt(parts[3]), Integer.parseInt(parts[4]));
+            return true;
+        }
+        if ("crew".equals(verb)) {
+            if (client.screen instanceof CaptainConsoleScreen captain) {
+                captain.showCrew();
+                LOGGER.info("CREW-OPEN {}", name);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
+        if ("invite".equals(verb) && parts.length >= 4) {
+            if (client.screen instanceof CaptainConsoleScreen captain) {
+                captain.showCrew();
+                captain.inviteFromCrewPage(parts[2], parts[3]);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
+        if ("remove".equals(verb) && parts.length >= 3) {
+            if (client.screen instanceof CaptainConsoleScreen captain) {
+                captain.showCrew();
+                captain.removeFromCrewPage(parts[2]);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
+        if ("inbox".equals(verb)) {
+            VoidcraftMenuScreen menu = new VoidcraftMenuScreen(client.screen);
+            client.setScreen(menu);
+            menu.openCrewInvitations();
+            LOGGER.info("CREW-INBOX {}", name);
+            return true;
+        }
+        if ("accept".equals(verb)) {
+            if (client.screen instanceof VoidcraftMenuScreen menu) {
+                menu.acceptFirstInvitation();
+                LOGGER.info("CREW-ACCEPT {}", name);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
+        if ("close".equals(verb)) {
+            client.setScreen(null);
+            return true;
+        }
+        if ("mark".equals(verb) && parts.length >= 3) {
+            LOGGER.info("CREW-MARKER {} {}", name, parts[2]);
+            return true;
+        }
+        LOGGER.info("CREW-SKIP player={} {} {}", name, at, verb);
+        return true;
+    }
+
+    private static boolean wait(String name, long at, String verb) {
+        misses++;
+        if (misses > 40) {
+            LOGGER.info("CREW-MISS player={} {} {}", name, at, verb);
+            return true;
+        }
+        busy = 2;
+        return false;
+    }
+
+    private static void use(Minecraft client, int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        Vec3 hit = new Vec3(x + 0.5, y + 1.0, z + 0.5);
+        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, Direction.UP, pos, false));
+    }
+}

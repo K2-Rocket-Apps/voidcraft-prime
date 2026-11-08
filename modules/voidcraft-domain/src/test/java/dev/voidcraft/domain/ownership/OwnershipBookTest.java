@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -233,6 +234,34 @@ class OwnershipBookTest {
         assertTrue(book.adoptAssembled(new ShipKey(12), 99));
         assertEquals(Kind.DENY, book.access(new ShipKey(12), owner, ShipPermission.HELM, 99, false).kind());
         assertEquals(Kind.ALLOW, book.access(new ShipKey(12), friend, ShipPermission.HELM, 99, false).kind());
+    }
+
+    @Test
+    @DisplayName("only the owner changes switches, and turning Crew's Helm off takes that permission")
+    void policySwitchRevokesCrewHelm() {
+        own(SHIP, ENGINE);
+        assertTrue(book.invite(owner, SHIP, friend, CrewRole.CREW, "hull", 0).isEmpty());
+        OwnershipBook.Invitation invite = book.invitations(friend).get(0);
+        assertTrue(book.accept(friend, invite.id(), invite.revision()).isEmpty());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        AtomicReference<Set<ShipPermission>> lost = new AtomicReference<>();
+        book.setListener((ship, player, permissions) -> {
+            if (player.equals(friend)) {
+                lost.set(permissions);
+            }
+        });
+        assertTrue(book.configure(friend, SHIP, new CrewPolicy(false, false, true)).isPresent());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, false, true)).isEmpty());
+        assertEquals(Kind.DENY, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        assertTrue(lost.get().contains(ShipPermission.HELM));
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, true, true)).isEmpty());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.MODIFY_HULL, ENGINE, false).kind());
+        lost.set(null);
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, false, true)).isEmpty());
+        assertEquals(Kind.DENY, book.access(SHIP, friend, ShipPermission.MODIFY_HULL, ENGINE, false).kind());
+        assertTrue(lost.get().contains(ShipPermission.MODIFY_HULL));
+        assertFalse(lost.get().contains(ShipPermission.HELM));
     }
 
     private void own(ShipKey ship, long engine) {

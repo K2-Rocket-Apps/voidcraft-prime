@@ -2,7 +2,10 @@ package dev.voidcraft.bootstrap.ownership;
 
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.ownership.CrewCommandPort;
+import dev.voidcraft.application.ownership.CrewDesk;
+import dev.voidcraft.application.ownership.CrewInviteView;
 import dev.voidcraft.domain.match.MatchSides;
+import dev.voidcraft.domain.ownership.CrewPolicy;
 import dev.voidcraft.domain.ownership.CrewRole;
 import dev.voidcraft.domain.ownership.OwnershipBook;
 import dev.voidcraft.domain.ownership.OwnershipBook.Invitation;
@@ -24,6 +27,7 @@ import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.persistence.ownership.FileOwnershipStore;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -541,6 +545,46 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         }
         long engine = ships.engineIdFor(carried.get()).orElse(-1L);
         return done(book.commission(carried.get(), engine, owner), "Commissioned this ship to " + player + ".");
+    }
+
+    @Override
+    public String policy(UUID actor, String which, boolean on) {
+        ShipKey ship = chosen(actor);
+        if (ship == null) {
+            return "Stand on your ship, or pick one with /shipcrew use.";
+        }
+        CrewPolicy now = book.policy(ship).orElse(CrewPolicy.defaults());
+        String key = which == null ? "" : which.toLowerCase(Locale.ROOT);
+        CrewPolicy next = switch (key) {
+            case "helm" -> new CrewPolicy(on, now.crewHull(), now.captainGrantsOfficer());
+            case "hull" -> new CrewPolicy(now.crewHelm(), on, now.captainGrantsOfficer());
+            case "officer" -> new CrewPolicy(now.crewHelm(), now.crewHull(), on);
+            default -> null;
+        };
+        if (next == null) {
+            return "That switch is not one of this ship's.";
+        }
+        return done(book.configure(actor, ship, next), (on ? "On: " : "Off: ") + key + ".");
+    }
+
+    @Override
+    public CrewDesk desk(UUID actor) {
+        ShipKey ship = chosen(actor);
+        if (ship == null) {
+            return new CrewDesk("You are not a member of a ship here.", false, false, false);
+        }
+        CrewPolicy policy = book.policy(ship).orElse(CrewPolicy.defaults());
+        return new CrewDesk(roster(actor), policy.crewHelm(), policy.crewHull(), policy.captainGrantsOfficer());
+    }
+
+    @Override
+    public List<CrewInviteView> inbox(UUID actor) {
+        List<CrewInviteView> open = new ArrayList<>();
+        for (Invitation invite : book.invitations(actor)) {
+            open.add(new CrewInviteView(invite.id(), invite.shipName(),
+                    invite.role().name().toLowerCase(Locale.ROOT), nameOf(invite.inviter())));
+        }
+        return List.copyOf(open);
     }
 
     private String change(UUID actor, String player, CrewRole replacement) {

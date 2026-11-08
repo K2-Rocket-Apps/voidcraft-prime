@@ -122,6 +122,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     /** Whether the Viewer page was last open, kept for as long as the client runs, as the mode is. */
     private static boolean lastViewerPage;
     private boolean viewerPage = lastViewerPage;
+    /** The crew page. It starts closed; the Viewer page keeps its own remembered state. */
+    private boolean crewPage;
+    private final CrewCaptainPage crew = new CrewCaptainPage();
     /** Whether the interior cutaway was last open, and at which deck (lowest 0), kept as the mode is. */
     private static boolean lastCutaway;
     private static int lastCutDeck = -1;
@@ -159,6 +162,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         this.topPos = layout.panel().y();
         Rect page = dev.voidcraft.client.viewscreen.ViewerPanelLayout.pageArea(layout.viewport());
         viewer.layout(page.x(), page.y(), page.width(), page.height());
+        if (crewPage) {
+            addRenderableWidget(crew.field(font));
+        }
     }
 
     /** @return whether the Viewer page is showing */
@@ -174,6 +180,55 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     public void setViewerPage(boolean show) {
         viewerPage = show;
         lastViewerPage = show;
+        if (show) {
+            setCrewPage(false);
+        }
+    }
+
+    /** Shows the crew page and asks the server for the roster. The invite button uses {@link #inviteFromCrewPage}. */
+    public void showCrew() {
+        setCrewPage(true);
+    }
+
+    /**
+     * The crew page's invite press.
+     *
+     * @param player the player to invite
+     * @param role the rank
+     */
+    public void inviteFromCrewPage(String player, String role) {
+        if (crewPage) {
+            crew.invite(player, role);
+        }
+    }
+
+    /**
+     * The crew page's remove press.
+     *
+     * @param player the player to remove
+     */
+    public void removeFromCrewPage(String player) {
+        if (crewPage) {
+            crew.remove(player);
+        }
+    }
+
+    private void setCrewPage(boolean show) {
+        if (crewPage == show) {
+            if (show) {
+                crew.request();
+            }
+            return;
+        }
+        crewPage = show;
+        if (show) {
+            viewerPage = false;
+            lastViewerPage = false;
+            addRenderableWidget(crew.field(font));
+            crew.request();
+        } else {
+            removeWidget(crew.field(font));
+        }
     }
 
     private Optional<dev.voidcraft.model.viewscreen.ViewerStatus> viewerStatus() {
@@ -212,6 +267,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
         drawAuthorizeChip(graphics);
+        if (crewPage) {
+            crew.render(graphics, font, layout.viewport(), mouseX, mouseY);
+            drawTabs(graphics, mouseX, mouseY, bubbleRgb);
+            return;
+        }
         if (viewerPage) {
             viewer.render(graphics, font, mouseX, mouseY, viewerStatus(), ship, accessibility);
             drawTabs(graphics, mouseX, mouseY, bubbleRgb);
@@ -267,7 +327,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
-        if (!viewerPage && inHologram(mouseX, mouseY)) {
+        if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             schematic.hoverAt(mouseX, mouseY)
                     .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
         }
@@ -275,7 +335,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (!viewerPage && inHologram(mouseX, mouseY)) {
+        if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             view.drag(-dragX * 0.012, dragY * 0.012);
             return true;
         }
@@ -284,7 +344,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (!viewerPage && inHologram(mouseX, mouseY)) {
+        if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             view.zoom(Math.pow(1.12, delta));
             return true;
         }
@@ -297,8 +357,15 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             send(dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY);
             return true;
         }
+        if (layout.crewTab().contains(mouseX, mouseY)) {
+            setCrewPage(true);
+            return true;
+        }
         if (layout.viewerTab().contains(mouseX, mouseY)) {
             setViewerPage(true);
+            return true;
+        }
+        if (crewPage && button == 0 && crew.mouseClicked(mouseX, mouseY)) {
             return true;
         }
         for (int index = 0; index < layout.tabs().size(); index++) {
@@ -306,6 +373,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 select(SystemsDisplayMode.values()[index]);
                 return true;
             }
+        }
+        if (crewPage) {
+            return super.mouseClicked(mouseX, mouseY, button);
         }
         if (viewerPage) {
             if (button == 0 && viewer.mouseClicked(mouseX, mouseY, viewerStatus(), this::send)) {
@@ -328,6 +398,15 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        boolean typing = crewPage && getFocused() == crew.field(font);
+        if (!typing && (keyCode == GLFW.GLFW_KEY_0 || keyCode == GLFW.GLFW_KEY_KP_0)) {
+            setCrewPage(!crewPage);
+            return true;
+        }
+        if (crewPage && (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_LEFT)) {
+            setCrewPage(false);
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_V || keyCode == GLFW.GLFW_KEY_1 + SystemsDisplayMode.values().length) {
             setViewerPage(!viewerPage);
             return true;
@@ -378,6 +457,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     private void select(SystemsDisplayMode mode) {
         setViewerPage(false);
+        setCrewPage(false);
         view.select(mode);
         lastMode = mode;
     }
@@ -425,8 +505,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
             AccessibilityConfig accessibility) {
         Rect bar = layout.titleBar();
-        int accent = viewerPage ? 0xFF40C8E0 : 0xFF000000 | accentOf(view.mode(), bubbleRgb);
-        Component mode = viewerPage
+        int accent = crewPage ? 0xFF7CE0A8 : viewerPage ? 0xFF40C8E0 : 0xFF000000 | accentOf(view.mode(), bubbleRgb);
+        Component mode = crewPage
+                ? Component.translatable("voidcraft.systems.crew")
+                : viewerPage
                 ? Component.translatable(ViewerKeys.CAPTAIN_TAB)
                 : Component.translatable(view.mode().key());
         int modeWidth = (int) Math.ceil(font.width(mode) * 1.25);
@@ -792,7 +874,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 continue;
             }
             SystemsDisplayMode mode = modes[index];
-            boolean active = !viewerPage && mode == view.mode();
+            boolean active = !viewerPage && !crewPage && mode == view.mode();
             boolean hover = tab.contains(mouseX, mouseY);
             int accent = 0xFF000000 | accentOf(mode, bubbleRgb);
             graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(),
@@ -809,7 +891,8 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                     active ? ConsolePalette.TEXT_PRIMARY : hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
         }
         drawViewerTab(graphics, mouseX, mouseY);
-        if (viewerPage) {
+        drawCrewTab(graphics, mouseX, mouseY);
+        if (viewerPage || crewPage) {
             return;
         }
         // The underline slides from the tab it was under to the tab chosen.
@@ -847,6 +930,29 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         graphics.drawString(font, number, textX, textY, viewerPage ? accent : DIM_TEXT, false);
         graphics.drawString(font, name, textX + font.width(number) + 4, textY,
                 viewerPage || hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
+    }
+
+    /** The crew page's tab, after the Viewer's. Its key is 0. */
+    private void drawCrewTab(GuiGraphics graphics, int mouseX, int mouseY) {
+        Rect tab = layout.crewTab();
+        if (tab.width() <= 0 || tab.height() <= 0) {
+            return;
+        }
+        boolean hover = tab.contains(mouseX, mouseY);
+        int accent = 0xFF7CE0A8;
+        graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(),
+                crewPage ? HoloDraw.fade(accent, 0.22) : hover ? 0x30FFFFFF : 0x2A7890A8);
+        graphics.fill(tab.x(), tab.bottom() - (crewPage ? 2 : 1), tab.right(), tab.bottom(),
+                crewPage ? accent : HoloDraw.fade(accent, 0.35));
+        Component number = Component.literal("0");
+        Component name = ShipSchematicView.fit(font, Component.translatable("voidcraft.systems.crew"),
+                Math.max(0, tab.width() - font.width(number) - 8));
+        int textWidth = font.width(number) + 4 + font.width(name);
+        int textX = tab.x() + Math.max(1, (tab.width() - textWidth) / 2);
+        int textY = tab.y() + (tab.height() - 8) / 2;
+        graphics.drawString(font, number, textX, textY, crewPage ? accent : DIM_TEXT, false);
+        graphics.drawString(font, name, textX + font.width(number) + 4, textY,
+                crewPage || hover ? ConsolePalette.TEXT_PRIMARY : DIM_TEXT, false);
     }
 
     /**
