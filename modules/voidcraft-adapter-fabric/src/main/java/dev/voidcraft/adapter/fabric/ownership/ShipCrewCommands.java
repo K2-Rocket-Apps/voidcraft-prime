@@ -15,6 +15,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * {@code /shipcrew} for every player, and {@code /voidcraft ownership commission} for a level-4 operator.
@@ -24,6 +26,7 @@ public final class ShipCrewCommands {
 
     private static final int COMMISSION_LEVEL = 4;
     private static final String[] ROLES = {"captain", "officer", "crew", "guest"};
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ownership");
 
     private ShipCrewCommands() {
     }
@@ -107,6 +110,7 @@ public final class ShipCrewCommands {
         context.getSource().getPlayerOrException();
         CrewCommandPort crew = port.get();
         String message = crew == null ? "Voidcraft is not ready." : action.apply(crew);
+        LOGGER.info("command {} : {}", context.getSource().getTextName(), message);
         context.getSource().sendSuccess(() -> Component.literal(message), false);
         return 1;
     }
