@@ -195,7 +195,10 @@ a **pattern buffer** in the installation. A beacon that has run dry or been brok
 ## Getting back to your ship (T9)
 
 Craft a **communicator** (a copper ingot over three iron ingots round a redstone dust) and right-click a transporter
-core of your ship with it: it is paired. Use it and its **overlay** opens: the ship it is paired with, a status line
+core of your ship with it: it is paired. The server checks that the block is a core of an active ship, that your eye
+is within ordinary reach of that core's world position (the ship's frame, not the shipyard cell), and that the ship
+carrying you is that ship. It does not wait for rooms to be classified. A click that names some other block, or a core
+you are not standing at, is refused with the reason. Use it and its **overlay** opens: the ship it is paired with, a status line
 (how far you are, how many of her pads are free and whether the path is clear, or what would refuse you), its cell, and
 RECALL, DISTRESS, CANCEL, your two consents and UNPAIR. RECALL beams you home onto the first free pad; hold still for the
 three seconds the beam takes. DISTRESS tells your crew that for a minute they may extract you without asking. The

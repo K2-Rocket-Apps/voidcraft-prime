@@ -2,6 +2,11 @@ package dev.voidcraft.bootstrap.transporter;
 
 import dev.voidcraft.adapter.fabric.transporter.CommunicatorItem;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators;
+import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
+import dev.voidcraft.application.transporter.CommunicatorPairingGate;
+import dev.voidcraft.application.transporter.CommunicatorPairingGate.Input;
+import dev.voidcraft.application.transporter.CommunicatorPairingGate.Refusal;
+import dev.voidcraft.application.transporter.CommunicatorReach;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.transporter.CommunicatorRegistry;
 import dev.voidcraft.domain.transporter.TransportRecallService;
@@ -9,10 +14,12 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipBlockSite;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transporter.TransportFaultCode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import net.minecraft.core.BlockPos;
@@ -27,13 +34,18 @@ import net.minecraft.world.item.ItemStack;
  * The server's side of the communicator (ADR-0152 Amendment 8): pairing at a core of the ship the holder is aboard,
  * recall and distress from the item, and the answers to beam-up prompts, each through {@link TransportRecallService}.
  * The item's tag is only a sealed copy of its pairing, rewritten at every pairing.
+ *
+ * <p>Pairing asks {@link CommunicatorPairingGate} with the live ship that carries the player and the core's world
+ * position from the ship's frame. It does not read hull-field occupancy, which waits on compartment classification.
  */
 public final class TransporterCommunicatorSource implements TransporterCommunicators.Source {
 
     private final CommunicatorRegistry registry;
     private final TransportRecallService recalls;
     private final ShipLocatorPort locator;
-    private final Function<UUID, Optional<ShipKey>> aboard;
+    private final Function<ServerPlayer, Optional<ShipKey>> carrying;
+    private final BiPredicate<ServerLevel, BlockPos> shipyard;
+    private final Function<ShipBlockSite, Optional<WorldPoint>> coreWorld;
     private final LongSupplier tick;
     private dev.voidcraft.domain.transporter.TransportRequestLimits limits =
             new dev.voidcraft.domain.transporter.TransportRequestLimits();
@@ -44,15 +56,21 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
      * @param registry the pairings
      * @param recalls the recall service
      * @param locator which ship owns a placed block
-     * @param aboard the ship a player is aboard
+     * @param carrying the active ship carrying the player, from the live transform
+     * @param shipyard whether a stored block position is in a shipyard chunk
+     * @param coreWorld the core cell's centre in world metres, empty when the frame is not ready
      * @param tick the server tick now
      */
     public TransporterCommunicatorSource(CommunicatorRegistry registry, TransportRecallService recalls,
-            ShipLocatorPort locator, Function<UUID, Optional<ShipKey>> aboard, LongSupplier tick) {
+            ShipLocatorPort locator, Function<ServerPlayer, Optional<ShipKey>> carrying,
+            BiPredicate<ServerLevel, BlockPos> shipyard, Function<ShipBlockSite, Optional<WorldPoint>> coreWorld,
+            LongSupplier tick) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.recalls = Objects.requireNonNull(recalls, "recalls");
         this.locator = Objects.requireNonNull(locator, "locator");
-        this.aboard = Objects.requireNonNull(aboard, "aboard");
+        this.carrying = Objects.requireNonNull(carrying, "carrying");
+        this.shipyard = Objects.requireNonNull(shipyard, "shipyard");
+        this.coreWorld = Objects.requireNonNull(coreWorld, "coreWorld");
         this.tick = Objects.requireNonNull(tick, "tick");
     }
 
@@ -74,16 +92,26 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     @Override
     public TransporterCommunicators.Reply pair(ServerPlayer player, ItemStack stack, ServerLevel level, BlockPos core) {
         ResourceLocation location = level.dimension().location();
+        boolean coreBlock = TransporterIds.isCore(level.getBlockState(core).getBlock());
         Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
                 new DimensionKey(location.getNamespace(), location.getPath()),
                 new BlockCell(core.getX(), core.getY(), core.getZ()));
-        if (site.isEmpty() || !aboard.apply(player.getUUID()).equals(Optional.of(site.get().ship().ship()))) {
-            return reply("voidcraft.transporter.communicator.not_aboard");
+        Optional<WorldPoint> world = site.flatMap(coreWorld);
+        WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
+        boolean withinReach = world.isPresent() && CommunicatorReach.within(eye, world.get(),
+                CommunicatorReach.allowedMetres(player.getAbilities().instabuild));
+        Optional<ShipKey> homeShip = site.map(found -> found.ship().ship());
+        boolean present = player.isAlive() && !player.isSpectator();
+        Optional<Refusal> refusal = CommunicatorPairingGate.refusal(new Input(coreBlock, shipyard.test(level, core),
+                homeShip, world.isPresent(), withinReach,
+                present ? carrying.apply(player) : Optional.empty(),
+                homeShip.isPresent() && recalls.mayPair(player.getUUID(), homeShip.get())));
+        if (refusal.isPresent()) {
+            return refusal.get() == Refusal.NOT_PERMITTED
+                    ? refused(TransportFaultCode.NOT_CREW)
+                    : reply(refusal.get().translationKey());
         }
-        if (!recalls.mayPair(player.getUUID(), site.get().ship().ship())) {
-            return refused(TransportFaultCode.NOT_CREW);
-        }
-        ShipKey home = site.get().ship().ship();
+        ShipKey home = homeShip.orElseThrow();
         Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
         Optional<CommunicatorRegistry.Pairing> pairing = held.isPresent()
                 && registry.find(held.get().id()).filter(old -> old.holder().equals(player.getUUID())).isPresent()
