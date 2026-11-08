@@ -8,8 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Writes a pairing only after the click has already been allowed. A player who is not permitted, and a player
- * holding someone else's communicator, leave the registry as it was, so the seal on that entry is not rewritten.
+ * Writes a pairing only after the click has already been allowed. A player who is not permitted writes nothing.
+ * An item that names someone else's pairing leaves that entry and its seal alone and is given a new pairing.
  */
 public final class CommunicatorBind {
 
@@ -19,7 +19,7 @@ public final class CommunicatorBind {
         CREATED,
         /** The holder's own pairing was repaired. */
         REPAIRED,
-        /** Nothing was written: the player is not allowed, or the item names another holder's pairing. */
+        /** Nothing was written: the player is not allowed to pair. */
         NOT_PERMITTED,
         /** Nothing was written: the player is already at the pairing cap, or the id cannot be repaired. */
         UNAVAILABLE
@@ -58,10 +58,7 @@ public final class CommunicatorBind {
         }
         if (heldId.isPresent()) {
             Optional<Pairing> existing = registry.find(heldId.get());
-            if (existing.isPresent()) {
-                if (!existing.get().holder().equals(player)) {
-                    return new Result(Outcome.NOT_PERMITTED, Optional.empty());
-                }
+            if (existing.isPresent() && existing.get().holder().equals(player)) {
                 Optional<Pairing> repaired = registry.repair(heldId.get(), player, home);
                 return repaired.isPresent()
                         ? new Result(Outcome.REPAIRED, repaired)
