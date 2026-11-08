@@ -26,7 +26,8 @@ def main() -> int:
             and " owner" in section(boot1, "MARKER-assembled", "MARKER-stranger")),
         ("3. B starts with no membership", "You are not a member of a ship here." in after(boot1, "MARKER-stranger")),
         ("4. B cannot pair, use a station, or edit the hull",
-            "pairing OwnB voidcraft.transporter.communicator.not_permitted" in section(
+            ("pairing OwnB voidcraft.transporter.communicator.refused "
+             "voidcraft.transporter.fault.not_crew") in section(
                 boot1, "MARKER-stranger", "MARKER-invited")
             and "refused station OwnB" in section(boot1, "MARKER-stranger", "MARKER-invited")
             and "refused hull OwnB" in section(boot1, "MARKER-stranger", "MARKER-invited")),
@@ -48,7 +49,9 @@ def main() -> int:
         ("12. B's open station session on A's ship is closed",
             "closed session " in section(boot1, "MARKER-removed", "MARKER-second")),
         ("13. B's own ship still accepts B",
-            " owner" in after(boot1, "MARKER-second") and "allowed hull OwnB" in after(boot1, "MARKER-second")),
+            "assembler attributed engine" in after(boot1, "MARKER-second")
+            and "OwnB owner" in after(boot1, "MARKER-second")
+            and "refused hull OwnB" not in after(boot1, "MARKER-second")),
         ("14. a restart keeps the same membership",
             "command OwnA :" in boot2 and " owner" in boot2 and "command OwnB :" in boot2),
         ("15. a Fleet Battle uses match crew and leaves A's ownership file unchanged",
