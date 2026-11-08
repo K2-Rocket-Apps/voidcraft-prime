@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.ownership;
 
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -97,6 +99,14 @@ public final class OwnershipBook {
     }
 
     /**
+     * @param engineId an engine id
+     * @return the player waiting to own it, removing that wait
+     */
+    public Optional<UUID> claimAssembly(long engineId) {
+        return Optional.ofNullable(pendingAssembly.remove(engineId));
+    }
+
+    /**
      * Binds a newly minted key to a pending assembly. A key that already has a row is a reload and is not granted.
      *
      * @param ship the new key
@@ -105,15 +115,19 @@ public final class OwnershipBook {
      */
     public boolean adoptAssembled(ShipKey ship, long engineId) {
         UUID player = pendingAssembly.remove(engineId);
-        if (rows.containsKey(require(ship).value()) || player == null) {
-            if (!rows.containsKey(ship.value())) {
-                observe(ship, engineId);
-            }
+        if (player == null) {
             return false;
         }
-        Row row = Row.create(ship, engineId, ShipOrigin.PLAYER_ASSEMBLED);
+        Row existing = rows.get(require(ship).value());
+        if (existing != null && (existing.owner != null || existing.tombstone
+                || (existing.origin != ShipOrigin.UNKNOWN && existing.origin != ShipOrigin.PLAYER_ASSEMBLED))) {
+            return false;
+        }
+        Row row = existing == null ? Row.create(ship, engineId, ShipOrigin.PLAYER_ASSEMBLED) : existing;
+        row.origin = ShipOrigin.PLAYER_ASSEMBLED;
         row.owner = player;
         row.members.put(player, CrewRole.OWNER);
+        row.noteEngine(engineId);
         row.audit("assembled by " + player);
         rows.put(ship.value(), row);
         return true;
@@ -172,7 +186,7 @@ public final class OwnershipBook {
         if (row.engineId != engineId) {
             return Optional.of(OwnershipRefusal.ENGINE_MISMATCH);
         }
-        if (shipsOf(player) >= MAX_SHIPS_PER_PLAYER) {
+        if (membershipCount(player) >= MAX_SHIPS_PER_PLAYER) {
             return Optional.of(OwnershipRefusal.FULL);
         }
         row.origin = ShipOrigin.OPERATOR_COMMISSION;
@@ -275,7 +289,7 @@ public final class OwnershipBook {
             located.row.invites.remove(inviteId);
             return Optional.of(OwnershipRefusal.ALREADY_MEMBER);
         }
-        if (located.row.members.size() >= MAX_MEMBERS || shipsOf(player) >= MAX_SHIPS_PER_PLAYER) {
+        if (located.row.members.size() >= MAX_MEMBERS || membershipCount(player) >= MAX_SHIPS_PER_PLAYER) {
             return Optional.of(OwnershipRefusal.FULL);
         }
         located.row.invites.remove(inviteId);
@@ -383,7 +397,7 @@ public final class OwnershipBook {
                 || row.transfer.revision() != seenRevision) {
             return Optional.of(OwnershipRefusal.NOT_FOUND);
         }
-        if (shipsOf(player) >= MAX_SHIPS_PER_PLAYER && !row.members.containsKey(player)) {
+        if (membershipCount(player) >= MAX_SHIPS_PER_PLAYER && !row.members.containsKey(player)) {
             return Optional.of(OwnershipRefusal.FULL);
         }
         UUID previous = row.owner;
@@ -521,6 +535,50 @@ public final class OwnershipBook {
         return row == null ? Optional.empty() : Optional.of(row.ownershipRevision);
     }
 
+    /**
+     * @param ship a ship
+     * @param player a player
+     * @return their rank, or empty when they are not a member
+     */
+    public Optional<CrewRole> role(ShipKey ship, UUID player) {
+        Row row = rows.get(require(ship).value());
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(row.members.get(player));
+    }
+
+    /**
+     * @param player a player
+     * @return the ships they belong to, in key order
+     */
+    public List<ShipKey> shipsOf(UUID player) {
+        List<ShipKey> ships = new ArrayList<>();
+        for (Row row : rows.values()) {
+            if (row.members.containsKey(player) && !row.tombstone) {
+                ships.add(row.ship);
+            }
+        }
+        ships.sort((left, right) -> Long.compare(left.value(), right.value()));
+        return List.copyOf(ships);
+    }
+
+    /**
+     * @param actor a station actor
+     * @return the player UUID that actor was minted from, when they are a member of some ship
+     */
+    public Optional<UUID> playerFor(ActorKey actor) {
+        Objects.requireNonNull(actor, "actor");
+        for (Row row : rows.values()) {
+            for (UUID player : row.members.keySet()) {
+                if (ActorKeys.fromUuid(player).equals(actor)) {
+                    return Optional.of(player);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     private Optional<OwnershipRefusal> changeMember(UUID actor, ShipKey ship, UUID member, long seenRevision,
             CrewRole replacement) {
         Probe probed = writable(ship, actor, seenRevision);
@@ -570,13 +628,19 @@ public final class OwnershipBook {
             rows.put(ship.value(), Row.create(ship, engineId, origin));
             return;
         }
-        if (row.owner == null && (row.origin == ShipOrigin.UNKNOWN || row.origin == origin)) {
+        if (row.owner != null || row.tombstone) {
+            return;
+        }
+        boolean matchTakesSystem = origin == ShipOrigin.MATCH
+                && (row.origin == ShipOrigin.UNKNOWN || row.origin == ShipOrigin.SYSTEM
+                        || row.origin == ShipOrigin.MATCH);
+        if (matchTakesSystem || row.origin == ShipOrigin.UNKNOWN || row.origin == origin) {
             row.origin = origin;
             row.noteEngine(engineId);
         }
     }
 
-    private int shipsOf(UUID player) {
+    private int membershipCount(UUID player) {
         int count = 0;
         for (Row row : rows.values()) {
             if (row.members.containsKey(player)) {

@@ -45,6 +45,11 @@ class OwnershipBookTest {
         assertFalse(book.adoptAssembled(new ShipKey(5), ENGINE));
         book.noteAssembly(81, owner);
         assertTrue(book.adoptAssembled(new ShipKey(6), 81));
+        book.observe(new ShipKey(7), 82);
+        book.noteAssembly(82, owner);
+        assertTrue(book.adoptAssembled(new ShipKey(7), 82));
+        assertEquals(Kind.ALLOW,
+                book.access(new ShipKey(7), owner, ShipPermission.CONFIGURE_SHIP, 82, false).kind());
         OwnershipBook reloaded = new OwnershipBook(clock::get, known::contains);
         reloaded.restore(book.snapshot());
         reloaded.noteAssembly(81, friend);

@@ -582,6 +582,28 @@ public final class VsShipAdapter {
         return record == null ? Optional.empty() : Optional.of(record.engineId());
     }
 
+    /** @return the engine ids Valkyrien Skies currently has loaded */
+    public Set<Long> loadedEngineIds() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return Set.of();
+        }
+        Set<Long> ids = new java.util.HashSet<>();
+        for (LoadedServerShip ship : shipWorld.getLoadedShips()) {
+            ids.add(ship.getId());
+        }
+        return Set.copyOf(ids);
+    }
+
+    /**
+     * @param engineId a Valkyrien Skies id
+     * @return the ship key bound to it, when this adapter is tracking that ship
+     */
+    public Optional<ShipKey> shipKeyForEngine(long engineId) {
+        VsShipRecord record = byEngineId.get(engineId);
+        return record == null ? Optional.empty() : Optional.of(record.key());
+    }
+
     /**
      * The name the engine keeps for a loaded ship (its slug), for the ship computer to say which ship it is
      * (ADR-0141). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel

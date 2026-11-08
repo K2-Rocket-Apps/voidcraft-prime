@@ -58,6 +58,7 @@ public final class CrewDoorHook {
     private final VsShipAdapter ships;
     private final CrewDoorSystem doors;
     private final Map<UUID, PendingUse> pending = new LinkedHashMap<>();
+    private java.util.function.BiPredicate<UUID, ShipKey> doorsAllowed = (player, ship) -> true;
 
     /**
      * @param ships the Valkyrien Skies adapter, for the aboard lookup, frames and block ownership
@@ -66,6 +67,13 @@ public final class CrewDoorHook {
     public CrewDoorHook(VsShipAdapter ships, CrewDoorSystem doors) {
         this.ships = Objects.requireNonNull(ships, "ships");
         this.doors = Objects.requireNonNull(doors, "doors");
+    }
+
+    /**
+     * @param allowed false when an owned ship refuses this player its doors; unset, every door works as before
+     */
+    public void useOwnership(java.util.function.BiPredicate<UUID, ShipKey> allowed) {
+        this.doorsAllowed = Objects.requireNonNull(allowed, "allowed");
     }
 
     /**
@@ -145,6 +153,10 @@ public final class CrewDoorHook {
         Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(use.dimension(), use.placement());
         if (site.isEmpty()) {
             tell(player, new CrewDoorSystem.Notice(player.getUUID(), CrewDoorSystem.NoticeKind.UNAVAILABLE, 0.0));
+            return;
+        }
+        if (!doorsAllowed.test(player.getUUID(), site.orElseThrow().ship().ship())) {
+            AtmosphereDoorBlock.tell(player, "voidcraft.door.not_permitted", "");
             return;
         }
         Optional<ModelPoint> feet = feetOf(player, site.orElseThrow().ship());

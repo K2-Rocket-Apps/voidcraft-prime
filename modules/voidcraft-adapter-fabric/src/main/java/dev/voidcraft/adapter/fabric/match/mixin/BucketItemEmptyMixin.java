@@ -24,6 +24,11 @@ abstract class BucketItemEmptyMixin {
         if (MatchBlockGuard.guarded(level, pos)) {
             MatchBlockGuard.tell(player);
             callback.setReturnValue(false);
+            return;
+        }
+        if (dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.refuses(player, level, pos)) {
+            dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.tell(player);
+            callback.setReturnValue(false);
         }
     }
 }

@@ -447,6 +447,8 @@ public final class ScenarioBuild {
                             plateExtent.min().y(),
                                     plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
                     ScenarioShip built = new ScenarioShip(name, ship, centre);
+                    dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                            dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
@@ -927,6 +929,8 @@ public final class ScenarioBuild {
                 plateExtent.min().y(),
                 plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
         ScenarioShip built = new ScenarioShip(name, ship, centre);
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
         built.ticket(ticket);
         ctx.addShip(built);
         ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + ScenarioShip.keyOf(name));

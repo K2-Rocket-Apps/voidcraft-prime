@@ -9,7 +9,8 @@
     "VsActiveChunksSerializationMixin",
     "MinecraftPlayerIdentityMixin",
     "ServerPlayerVsIdentityMixin",
-    "VsShipDeltaFanOutMixin"
+    "VsShipDeltaFanOutMixin",
+    "AssemblerAttributionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

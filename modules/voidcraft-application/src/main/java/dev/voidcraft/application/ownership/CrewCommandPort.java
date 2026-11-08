@@ -1,0 +1,60 @@
+package dev.voidcraft.application.ownership;
+
+import java.util.UUID;
+
+/**
+ * The player commands for one world's crew. The server resolves every ship; a caller cannot name a ship id.
+ */
+public interface CrewCommandPort {
+
+    /**
+     * @param actor the player who typed it
+     * @param player the invited player's name
+     * @param role the rank
+     * @return what to tell them
+     */
+    String invite(UUID actor, String player, String role);
+
+    /** @return what to tell them */
+    String cancel(UUID actor, String player);
+
+    /** @return what to tell them */
+    String roster(UUID actor);
+
+    /** @return what to tell them */
+    String remove(UUID actor, String player);
+
+    /** @return what to tell them */
+    String role(UUID actor, String player, String role);
+
+    /** @return what to tell them */
+    String leave(UUID actor);
+
+    /** @return what to tell them */
+    String transfer(UUID actor, String player);
+
+    /** @return what to tell them */
+    String transferAccept(UUID actor);
+
+    /** @return what to tell them */
+    String transferDecline(UUID actor);
+
+    /** @return what to tell them */
+    String invites(UUID actor);
+
+    /** @return what to tell them */
+    String accept(UUID actor, long invitation);
+
+    /** @return what to tell them */
+    String decline(UUID actor, long invitation);
+
+    /** @return what to tell them */
+    String use(UUID actor, int index);
+
+    /**
+     * @param operator a permission-level-4 player, already checked by the command
+     * @param player who becomes the owner
+     * @return what to tell them
+     */
+    String commission(UUID operator, String player);
+}
