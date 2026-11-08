@@ -169,7 +169,8 @@ hold_ship() {
     for attempt in 1 2 3 4 5 6 7 8; do
         slug="$(grep -oE 'Shipified to [^!]+' "${log}" | tail -1 | sed 's/^Shipified to //')"
         if [ -n "${slug}" ]; then
-            echo "vs teleport ${slug} ${x} ${y} ${z}"
+            # Leave the hull where it is. Teleporting it updates the frame and not the intersection index, so a
+            # player at the new spot is within reach of the core and still not aboard.
             echo "vs set-static ${slug} true"
             return 0
         fi
@@ -186,16 +187,21 @@ drive() {
     echo "gamemode creative ${name_b}"
     echo "tp ${name_b} 80 100 80"
     echo "forceload add -3 -3 3 3"
-    echo "fill -3 -60 -3 3 -60 3 minecraft:stone"
+    # A hollow 5x5x5, up in the air. The centre shaft is air so a player at the centre of mass is
+    # inside the hull volume and not inside a block. A plate at the void falls out from under them.
+    echo "fill -2 100 -2 2 104 2 minecraft:stone"
+    echo "setblock 0 101 0 minecraft:air"
+    echo "setblock 0 102 0 minecraft:air"
+    echo "setblock 0 103 0 minecraft:air"
     echo "clear ${name_a}"
     echo "give ${name_a} valkyrienskies:ship_assembler 1"
-    echo "tp ${name_a} 0.5 -59 0.5"
+    echo "tp ${name_a} 0.5 102 0.5"
     sleep 4
     mark "MARKER-assembled"
     ask a slot 0
-    ask a use 0 -60 0
-    hold_ship "${client_log_a}" 0.5 -59.5 0.5
-    echo "tp ${name_a} 0.5 -59 8"
+    ask a use 0 100 0
+    hold_ship "${client_log_a}" 0.5 102.5 0.5
+    echo "tp ${name_a} 0.5 102 8"
     sleep 2
     echo "execute as ${name_a} run shipcrew roster"
     sleep 1
@@ -215,29 +221,38 @@ if not matches:
     print("NONE")
 else:
     x, y, z = (float(v) for v in matches[-1])
-    print(f"{math.floor(x)} {math.floor(y)} {math.floor(z)}")
+    worlds = re.findall(
+        r"worldAnchor=WorldPoint\[x=(-?[0-9.eE+]+), y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]",
+        log)
+    wx, wy, wz = worlds[-1] if worlds else ("0.5", "102", "0.5")
+    print(f"{math.floor(x)} {math.floor(y)} {math.floor(z)} {wx} {wy} {wz}")
 PY
 )"
+    local wx=0.5 wy=102 wz=0.5
     if [ "${anchor}" != "NONE" ]; then
-        read -r ax ay az <<< "${anchor}"
+        read -r ax ay az wx wy wz <<< "${anchor}"
         echo "forceload add $((ax - 8)) $((az - 8)) $((ax + 8)) $((az + 8))"
         sleep 2
-        echo "setblock ${ax} ${ay} ${az} voidcraft:transporter_core"
+        # The centre cell stays air: that is where the player stands. The core is two blocks over,
+        # still inside a 4.5 m reach.
+        echo "setblock $((ax + 2)) ${ay} ${az} voidcraft:transporter_core"
         echo "setblock $((ax + 1)) ${ay} ${az} voidcraft:helm_console"
         echo "setblock $((ax - 1)) ${ay} ${az} voidcraft:captain_console"
     fi
     # Clicks name the shipyard cell. Valkyrien Skies skips the use-item distance check, and the player stays
     # at the hull's world position so the pairing reach test sees them beside the core.
     # Feet inside the plate. Standing on its top face is outside the hull volume, so pairing says not aboard.
-    echo "tp ${name_b} 0.5 -59.2 0.5"
+    echo "tp ${name_b} ${wx} ${wy} ${wz}"
     echo "clear ${name_b}"
     echo "give ${name_b} voidcraft:communicator 1"
     sleep 3
     mark "MARKER-stranger"
     echo "execute as ${name_b} run shipcrew roster"
     sleep 1
+    echo "tp ${name_b} ${wx} ${wy} ${wz}"
+    sleep 1
     ask b slot 0
-    ask b use "${ax}" "${ay}" "${az}"
+    ask b use "$((ax + 2))" "${ay}" "${az}"
     sleep 2
     ask b use "$((ax + 1))" "${ay}" "${az}"
     sleep 2
@@ -245,7 +260,7 @@ PY
     sleep 2
     ask b break "${ax}" "${ay}" "$((az + 1))"
     sleep 1
-    echo "tp ${name_b} 0.5 -59.2 0.5"
+    echo "tp ${name_b} ${wx} ${wy} ${wz}"
     sleep 2
     mark "MARKER-invited"
     echo "execute as ${name_a} run shipcrew invite ${name_b} officer"
@@ -265,7 +280,9 @@ PY
     sleep 2
     ask b use "$((ax + 1))" "${ay}" "${az}"
     sleep 2
-    ask b use "${ax}" "${ay}" "${az}"
+    echo "tp ${name_b} ${wx} ${wy} ${wz}"
+    sleep 1
+    ask b use "$((ax + 2))" "${ay}" "${az}"
     sleep 2
     mark "MARKER-removed"
     echo "execute as ${name_a} run shipcrew remove ${name_b}"
@@ -275,14 +292,14 @@ PY
     echo "execute as ${name_b} run transporter communicator recall"
     sleep 2
     mark "MARKER-second"
-    echo "fill 27 -60 -3 33 -60 3 minecraft:stone"
+    echo "fill 28 100 -2 32 100 2 minecraft:stone"
     echo "clear ${name_b}"
     echo "give ${name_b} valkyrienskies:ship_assembler 1"
-    echo "tp ${name_b} 30.5 -59 0.5"
+    echo "tp ${name_b} 30.5 101 0.5"
     sleep 3
     echo "forceload add 27 -3 33 3"
     ask b slot 0
-    ask b use 30 -60 0
+    ask b use 30 100 0
     hold_ship "${client_log_b}" 30.5 -59.5 0.5
     sleep 2
     echo "execute as ${name_b} run shipcrew roster"
@@ -343,8 +360,8 @@ drive_restart() {
     start_client b || { echo "stop"; return 0; }
     echo "gamemode creative ${name_a}"
     echo "gamemode creative ${name_b}"
-    echo "tp ${name_a} 0.5 -59 0.5"
-    echo "tp ${name_b} 30.5 -59 0.5"
+    echo "tp ${name_a} 0.5 120 0.5"
+    echo "tp ${name_b} 30.5 120 0.5"
     sleep 3
     echo "execute as ${name_a} run shipcrew roster"
     echo "execute as ${name_b} run shipcrew roster"
