@@ -2,6 +2,7 @@ package dev.voidcraft.application.transporter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.application.transporter.CommunicatorBind.Outcome;
@@ -24,8 +25,8 @@ class CommunicatorBindTest {
     private final UUID other = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     @Test
-    @DisplayName("the holder's own item repairs, and another player's id does not rewrite the seal")
-    void holderRepairsAndAStrangerDoesNot() {
+    @DisplayName("the holder's own item repairs; someone else's item gets a new pairing and the old seal stays")
+    void holderRepairsAndAStrangerGetsANewPairing() {
         Pairing paired = registry.pair(holder, home).orElseThrow();
         String original = seal.seal(paired.id(), paired.epoch(), holder, home.value());
         assertEquals(Outcome.REPAIRED, CommunicatorBind.apply(registry, holder, Optional.of(paired.id()), home, true)
@@ -37,8 +38,11 @@ class CommunicatorBindTest {
         assertTrue(seal.verify(paired.id(), paired.epoch(), holder, home.value(), original));
 
         String afterRepair = seal.seal(repaired.id(), repaired.epoch(), holder, home.value());
-        assertEquals(Outcome.NOT_PERMITTED,
-                CommunicatorBind.apply(registry, other, Optional.of(paired.id()), home, true).outcome());
+        CommunicatorBind.Result claimed = CommunicatorBind.apply(registry, other, Optional.of(paired.id()), home, true);
+        assertEquals(Outcome.CREATED, claimed.outcome());
+        Pairing created = claimed.pairing().orElseThrow();
+        assertEquals(other, created.holder());
+        assertNotEquals(paired.id(), created.id());
         assertEquals(repaired, registry.find(paired.id()).orElseThrow());
         assertTrue(seal.verify(repaired.id(), repaired.epoch(), holder, home.value(), afterRepair));
     }
