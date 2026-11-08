@@ -67,4 +67,5 @@ marked `SYSTEM`, and a match ship marked `MATCH`, cannot be commissioned. A crea
 leaves the ship `UNKNOWN`: unclaimable by boarding, still commissionable by an operator. Losing recall cancels
 that member's recall before its commit. Losing transporter operation aborts the pre-commit cycle they last
 requested on that ship and leaves another member's cycle alone. A cycle that has already committed finishes.
-Pairing and open station sessions on that ship are dropped in the same mutation.
+Pairing is dropped when pair is lost. Open station sessions on that ship are dropped only when their
+station permission was lost in the same mutation (losing only `CONFIGURE_SHIP` leaves them open).
