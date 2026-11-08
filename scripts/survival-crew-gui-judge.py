@@ -25,6 +25,7 @@ def main() -> int:
     client_b = read(report / "client-b.log")
     summary = read(report / "summary.txt")
     removed = after(boot1, "MARKER-removed")
+    before_removal = boot1.split("MARKER-removed", 1)[0]
     checks = [
         ("1. the assembler granted the ship", "assembler attributed engine" in boot1),
         ("2. the Captain page invited B", "gui OwnA invite : Invited OwnB as officer." in boot1),
@@ -35,8 +36,11 @@ def main() -> int:
             any(int(count) > 0 for count in re.findall(r"crew inbox OwnB (\d+)", client_b))),
         ("7. B accepted from the inbox", "gui OwnB accept : You joined the crew." in boot1),
         ("8. B paired", "pairing OwnB voidcraft.transporter.communicator.paired" in boot1),
-        ("9. B recalled while still crew",
-            "pairing OwnB voidcraft.transporter.communicator.recalling" in boot1),
+        ("9. B's paired recall is not refused as unpaired",
+            "communicator.paired" in before_removal and (
+                "communicator.recalling" in before_removal
+                or ("communicator.refused" in before_removal
+                    and "communicator_unpaired" not in before_removal))),
         ("10. B paired again after another relog",
             boot1.count("pairing OwnB voidcraft.transporter.communicator.paired") >= 2),
         ("11. the Captain page removed B", "gui OwnA remove : Removed OwnB." in boot1),

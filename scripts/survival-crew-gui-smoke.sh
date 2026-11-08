@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # The Captain crew page and the invitation inbox, with two real clients on one dedicated server.
-# A invites B from the Captain page. B is told, rejoins, accepts from the inbox, pairs, recalls,
-# rejoins and pairs again. A removes B from the page and the old recall is unpaired. A match then
-# leaves A's ownership file unchanged.
+# A invites B from the Captain page. B is told, rejoins, accepts from the inbox, pairs, and asks to
+# be recalled. A plate with one core has no bound installation, so that recall is refused as offline
+# rather than unpaired. B rejoins and pairs again. A removes B from the page and the old recall is
+# unpaired. A match then leaves A's ownership file unchanged.
 #
 # Judged by scripts/survival-crew-gui-judge.py. Exit 0 only when that judge exits 0.
 # Run nothing else under Gradle meanwhile: the witness is compiled into the shared build outputs.
@@ -295,7 +296,7 @@ echo "BOOT1=${PIPESTATUS[1]}" >> "${summary_file}"
 set -e
 stop_clients
 
-ship_a="$(grep -oE 'ship [0-9]+ owner' "${server_log}" | head -1 | awk '{print $2}' || true)"
+ship_a="$(grep -oE 'lifecycle ship [0-9]+ DISCOVERED' "${server_log}" | head -1 | awk '{print $3}' || true)"
 echo "SHIP_A=${ship_a}" >> "${summary_file}"
 ownership_dir="${run_dir}/${world}/voidcraft/ownership"
 if [ -n "${ship_a}" ] && [ -f "${ownership_dir}/ship-${ship_a}.dat" ]; then
@@ -303,6 +304,10 @@ if [ -n "${ship_a}" ] && [ -f "${ownership_dir}/ship-${ship_a}.dat" ]; then
 fi
 
 echo "==> boot 2" >&2
+# A fresh client replays every request still in the file. Empty them so joining for the match does not
+# invite or remove anyone, which would change the ownership file the match is supposed to leave alone.
+: > "${run_dir}/own-a/own-requests.txt"
+: > "${run_dir}/own-b/own-requests.txt"
 server_log="${restart_log}"
 drive_restart() {
     wait_for "${restart_log}" 'For help, type' 600 || { echo "stop"; return 0; }
