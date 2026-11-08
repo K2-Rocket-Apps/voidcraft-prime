@@ -203,7 +203,7 @@ drive() {
     # shipyard, which is the frame's model anchor.
     echo "voidcraftdev inspect ship 1"
     sleep 3
-    local anchor ax ay az
+    local anchor ax=0 ay=0 az=0
     anchor="$(python3 - "${server_log}" <<'PY'
 import math, re, sys
 log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
@@ -226,6 +226,8 @@ PY
         echo "setblock $((ax + 1)) ${ay} ${az} voidcraft:helm_console"
         echo "setblock $((ax - 1)) ${ay} ${az} voidcraft:captain_console"
     fi
+    # Clicks name the shipyard cell. Valkyrien Skies skips the use-item distance check, and the player stays
+    # at the hull's world position so the pairing reach test sees them beside the core.
     echo "tp ${name_b} 0.5 -59 1.5"
     echo "clear ${name_b}"
     echo "give ${name_b} voidcraft:communicator 1"
@@ -234,11 +236,15 @@ PY
     echo "execute as ${name_b} run shipcrew roster"
     sleep 1
     ask b slot 0
-    ask b use 0 -60 0
+    ask b use "${ax}" "${ay}" "${az}"
     sleep 2
-    ask b use 1 -60 0
+    ask b use "$((ax + 1))" "${ay}" "${az}"
     sleep 2
-    ask b break 0 -60 1
+    echo "tp ${name_b} ${ax}.5 $((ay + 1)) $((az + 2)).5"
+    sleep 2
+    ask b break "${ax}" "${ay}" "$((az + 1))"
+    sleep 1
+    echo "tp ${name_b} 0.5 -59 1.5"
     sleep 2
     mark "MARKER-invited"
     echo "execute as ${name_a} run shipcrew invite ${name_b} officer"
@@ -254,16 +260,16 @@ PY
     sleep 2
     mark "MARKER-joined"
     echo "execute as ${name_b} run shipcrew roster"
-    ask b use -1 -60 0
+    ask b use "$((ax - 1))" "${ay}" "${az}"
     sleep 2
-    ask b use 1 -60 0
+    ask b use "$((ax + 1))" "${ay}" "${az}"
     sleep 2
-    ask b use 0 -60 0
+    ask b use "${ax}" "${ay}" "${az}"
     sleep 2
     mark "MARKER-removed"
     echo "execute as ${name_a} run shipcrew remove ${name_b}"
     sleep 2
-    ask b use 1 -60 0
+    ask b use "$((ax + 1))" "${ay}" "${az}"
     sleep 2
     echo "execute as ${name_b} run transporter communicator recall"
     sleep 2
@@ -280,8 +286,30 @@ PY
     sleep 2
     echo "execute as ${name_b} run shipcrew roster"
     sleep 1
-    echo "tp ${name_b} 30.5 -59 0.5"
-    ask b break 30 -60 1
+    echo "voidcraftdev inspect ship 2"
+    sleep 3
+    local second
+    second="$(python3 - "${server_log}" <<'PY'
+import math, re, sys
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+matches = re.findall(
+    r"frame: ShipFrame\[.*?modelAnchor=ModelPoint\[x=(-?[0-9.eE+]+), "
+    r"y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]",
+    log)
+if not matches:
+    print("NONE")
+else:
+    x, y, z = (float(v) for v in matches[-1])
+    print(f"{math.floor(x)} {math.floor(y)} {math.floor(z)}")
+PY
+)"
+    if [ "${second}" != "NONE" ]; then
+        local bx by bz
+        read -r bx by bz <<< "${second}"
+        echo "tp ${name_b} ${bx}.5 $((by + 1)) $((bz + 2)).5"
+        sleep 2
+        ask b break "${bx}" "${by}" "$((bz + 1))"
+    fi
     sleep 2
     echo "stop"
 }
