@@ -1,5 +1,6 @@
 package dev.voidcraft.application.ownership;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -66,4 +67,32 @@ public interface CrewCommandPort {
      * @return what to tell them
      */
     String commission(UUID operator, String player);
+
+    /**
+     * Turns one of the owner's switches. The book decides whether this player may.
+     *
+     * @param actor the player
+     * @param which {@code helm}, {@code hull} or {@code officer}
+     * @param on the new state
+     * @return what to tell them
+     */
+    String policy(UUID actor, String which, boolean on);
+
+    /**
+     * @param actor the player
+     * @return the crew page for the ship the server chose, or an empty desk when they are on none
+     */
+    CrewDesk desk(UUID actor);
+
+    /**
+     * @param actor the player
+     * @return invitations still open for them
+     */
+    List<CrewInviteView> inbox(UUID actor);
+
+    /**
+     * @param actor the player
+     * @return ownership offers still waiting for them to accept or decline
+     */
+    List<CrewTransferOffer> transfers(UUID actor);
 }

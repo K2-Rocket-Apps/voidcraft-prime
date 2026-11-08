@@ -740,6 +740,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.ownership.ShipCrewCommands.register(dispatcher,
                         () -> survivalOwnership));
+        dev.voidcraft.adapter.fabric.ownership.CrewNetworking.register(() -> survivalOwnership);
         // Issue #316: /crew and /crew role <seat>, every player's own, at no operator level.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.registerCrew(dispatcher,

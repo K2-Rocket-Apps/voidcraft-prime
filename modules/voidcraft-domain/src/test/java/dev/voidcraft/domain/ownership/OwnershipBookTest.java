@@ -265,6 +265,34 @@ class OwnershipBookTest {
         assertFalse(book.adoptAssembled(new ShipKey(500), 500));
     }
 
+    @Test
+    @DisplayName("only the owner changes switches, and turning Crew's Helm off takes that permission")
+    void policySwitchRevokesCrewHelm() {
+        own(SHIP, ENGINE);
+        assertTrue(book.invite(owner, SHIP, friend, CrewRole.CREW, "hull", 0).isEmpty());
+        OwnershipBook.Invitation invite = book.invitations(friend).get(0);
+        assertTrue(book.accept(friend, invite.id(), invite.revision()).isEmpty());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        AtomicReference<Set<ShipPermission>> lost = new AtomicReference<>();
+        book.setListener((ship, player, permissions) -> {
+            if (player.equals(friend)) {
+                lost.set(permissions);
+            }
+        });
+        assertTrue(book.configure(friend, SHIP, new CrewPolicy(false, false, true)).isPresent());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, false, true)).isEmpty());
+        assertEquals(Kind.DENY, book.access(SHIP, friend, ShipPermission.HELM, ENGINE, false).kind());
+        assertTrue(lost.get().contains(ShipPermission.HELM));
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, true, true)).isEmpty());
+        assertEquals(Kind.ALLOW, book.access(SHIP, friend, ShipPermission.MODIFY_HULL, ENGINE, false).kind());
+        lost.set(null);
+        assertTrue(book.configure(owner, SHIP, new CrewPolicy(false, false, true)).isEmpty());
+        assertEquals(Kind.DENY, book.access(SHIP, friend, ShipPermission.MODIFY_HULL, ENGINE, false).kind());
+        assertTrue(lost.get().contains(ShipPermission.MODIFY_HULL));
+        assertFalse(lost.get().contains(ShipPermission.HELM));
+    }
+
     private void own(ShipKey ship, long engine) {
         book.noteAssembly(engine, owner);
         assertTrue(book.adoptAssembled(ship, engine));

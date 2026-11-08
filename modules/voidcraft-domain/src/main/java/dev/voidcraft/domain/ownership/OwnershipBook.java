@@ -444,6 +444,55 @@ public final class OwnershipBook {
     }
 
     /**
+     * Changes the owner's switches. Only a member who holds {@link ShipPermission#CONFIGURE_SHIP} may do it. Crew who
+     * lose a permission because a switch turned off are reported to the listener, on this ship only.
+     *
+     * @param actor the player
+     * @param ship their ship
+     * @param next the switches to store
+     * @return why it was refused, or empty
+     */
+    public Optional<OwnershipRefusal> configure(UUID actor, ShipKey ship, CrewPolicy next) {
+        Objects.requireNonNull(next, "policy");
+        Row row = rows.get(require(ship).value());
+        if (row == null || row.tombstone || row.owner == null) {
+            return Optional.of(OwnershipRefusal.WRONG_SHIP);
+        }
+        CrewRole role = row.members.get(actor);
+        if (role == null || !ShipAccessPolicy.grants(role, ShipPermission.CONFIGURE_SHIP, row.policy)) {
+            return Optional.of(OwnershipRefusal.NOT_ALLOWED);
+        }
+        if (next.equals(row.policy)) {
+            return Optional.empty();
+        }
+        Map<UUID, Set<ShipPermission>> before = new LinkedHashMap<>();
+        row.members.forEach((id, rank) -> before.put(id, ShipAccessPolicy.held(rank, row.policy)));
+        row.policy = next;
+        row.bumpMembership();
+        row.audit("policy");
+        before.forEach((id, held) -> {
+            EnumSet<ShipPermission> lost = EnumSet.copyOf(held);
+            lost.removeAll(ShipAccessPolicy.held(row.members.get(id), next));
+            if (!lost.isEmpty()) {
+                listener.permissionsLost(ship, id, Set.copyOf(lost));
+            }
+        });
+        return Optional.empty();
+    }
+
+    /**
+     * @param ship a ship
+     * @return its switches, when it has an owner
+     */
+    public Optional<CrewPolicy> policy(ShipKey ship) {
+        Row row = rows.get(require(ship).value());
+        if (row == null || row.owner == null) {
+            return Optional.empty();
+        }
+        return Optional.of(row.policy);
+    }
+
+    /**
      * @param ship the ship
      * @param player the player, or null when asking what an outsider would get
      * @param permission the action
@@ -576,6 +625,18 @@ public final class OwnershipBook {
             return Optional.empty();
         }
         return Optional.ofNullable(row.members.get(player));
+    }
+
+    /**
+     * @param ship a ship
+     * @return the current owner, when the row has one
+     */
+    public Optional<UUID> ownerOf(ShipKey ship) {
+        Row row = rows.get(require(ship).value());
+        if (row == null || row.owner == null || row.tombstone) {
+            return Optional.empty();
+        }
+        return Optional.of(row.owner);
     }
 
     /**

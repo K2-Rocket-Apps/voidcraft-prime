@@ -39,6 +39,7 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     private final @Nullable Screen parent;
     private final Map<MenuSection, MenuPage> pages = new EnumMap<>(MenuSection.class);
+    private final CrewInvitationsPage invitations;
     private final List<MenuForm.Placed> content = new ArrayList<>();
     private final List<HoloDropdown> dropdowns = new ArrayList<>();
     private MenuSection section;
@@ -73,7 +74,28 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         pages.put(MenuSection.ACCESSIBILITY, new AccessibilityPage());
         pages.put(MenuSection.TRANSPORTER, new TransporterPage());
         pages.put(MenuSection.CONTROLS, new ControlsPage(this));
+        invitations = new CrewInvitationsPage(this);
+        pages.put(MenuSection.CREW, invitations);
         pages.put(MenuSection.ABOUT, new AboutPage(this));
+    }
+
+    /** @return whether this client is in a world */
+    boolean inWorld() {
+        return minecraft != null && minecraft.level != null;
+    }
+
+    /** Opens the crew invitations page. */
+    public void openCrewInvitations() {
+        show(MenuSection.CREW);
+    }
+
+    /**
+     * Accepts the first invitation on the crew page. The page's Accept key uses the same call.
+     */
+    public void acceptFirstInvitation() {
+        if (section == MenuSection.CREW) {
+            invitations.acceptFirst();
+        }
     }
 
     /** @return the page showing */

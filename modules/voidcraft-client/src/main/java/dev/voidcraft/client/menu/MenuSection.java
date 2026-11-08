@@ -24,6 +24,8 @@ public enum MenuSection {
     TRANSPORTER(null),
     /** Voidcraft's key bindings. */
     CONTROLS(null),
+    /** Crew invitations waiting for this player. */
+    CREW(null),
     /** The mod's version, and where Lumen keeps its files. */
     ABOUT(null);
 

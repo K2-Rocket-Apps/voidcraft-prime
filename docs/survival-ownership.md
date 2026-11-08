@@ -37,6 +37,28 @@ to it. Otherwise it is the one you picked with `/shipcrew use <index>`, or the o
 A refused command changes nothing. You cannot grant a role above your own. A captain cannot transfer the ship and
 cannot grant captain. Guest can use doors and nothing else.
 
+## The crew page
+
+The Captain console's Crew tab (key 0, after the Viewer tab) and the Voidcraft menu's Crew invitations page call
+`/shipcrew`'s service. They do not decide permissions. The server picks the ship. An invitation accept sends the
+invitation id only.
+
+The Captain tab can invite (using the selected role), set a member's role, withdraw a pending invitation, remove a
+member, leave, and offer an ownership transfer. Remove and transfer each take a second confirm click (`Sure?`) on
+the same name; Withdraw next to Transfer aborts an armed transfer confirm. The roster marks each member online or
+offline. The inbox shows each invitation's remaining time and any ownership offer waiting for the player; Accept
+ownership / Decline name that ship's display name so the server matches the offer without a client ship id.
+
+The owner's switches are on that tab: Crew Helm, Crew hull, and whether a Captain may grant Officer. Turning a
+switch off takes that permission from the crew who had it, on that ship, through the same path as removing them.
+
+`voidcraft:crew_notice` is one line. It waits while a screen is open and does not take the mouse. Joining with
+invitations waiting sends that line and the inbox. `voidcraft:crew_query`, `voidcraft:crew_action` and
+`voidcraft:crew_snapshot` carry the page's asks, presses and answers.
+
+`scripts/survival-crew-gui-smoke.sh` is the two-client check of that page and the inbox. It counts only when
+`scripts/survival-crew-gui-judge.py` exits 0.
+
 ## What an owned ship refuses
 
 Someone who lacks the permission cannot, on that ship only: pair or recall a communicator, use its stations, repair
