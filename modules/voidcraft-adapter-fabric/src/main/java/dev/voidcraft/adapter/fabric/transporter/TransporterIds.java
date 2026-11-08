@@ -62,8 +62,14 @@ public final class TransporterIds {
      * @return whether it is a transporter core of any class
      */
     public static boolean isCore(net.minecraft.world.level.block.Block block) {
-        net.minecraft.resources.ResourceLocation key =
-                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+        return isCore(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block));
+    }
+
+    /**
+     * @param key a block id
+     * @return whether it is a transporter core of any class
+     */
+    public static boolean isCore(ResourceLocation key) {
         return CORE.equals(key) || CORE_LIGHT.equals(key) || CORE_CAPITAL.equals(key);
     }
 
