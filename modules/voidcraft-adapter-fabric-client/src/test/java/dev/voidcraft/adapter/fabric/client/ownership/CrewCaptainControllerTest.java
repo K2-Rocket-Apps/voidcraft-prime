@@ -67,6 +67,17 @@ class CrewCaptainControllerTest {
     }
 
     @Test
+    @DisplayName("Withdraw clears an armed Transfer instead of sending CANCEL")
+    void withdrawClearsTransferConfirm() {
+        long now = 5_000L;
+        assertTrue(controls.transfer("OwnB", now).isEmpty());
+        assertTrue(controls.transferConfirming("OwnB", now + 10));
+        assertTrue(controls.withdrawOrClearTransfer("OwnB", now + 20).isEmpty());
+        assertFalse(controls.transferConfirming("OwnB", now + 30));
+        assertEquals(CrewChannels.CANCEL, controls.withdrawOrClearTransfer("OwnB", now + 40).orElseThrow().verb());
+    }
+
+    @Test
     @DisplayName("the page never pretends to know permissions: every verb is still a server action")
     void clientDoesNotEncodePermissions() {
         controls.cycleRole();

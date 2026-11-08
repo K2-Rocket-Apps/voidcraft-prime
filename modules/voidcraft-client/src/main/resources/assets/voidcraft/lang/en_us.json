@@ -1954,7 +1954,7 @@
   "screen.voidcraft.menu.crew.decline": "Decline",
   "screen.voidcraft.menu.crew.leave": "Leave this crew",
   "screen.voidcraft.menu.crew.transfer.title": "Ownership of %s",
-  "screen.voidcraft.menu.crew.transfer.row": "Offered by %s. Stand on that ship, then accept.",
+  "screen.voidcraft.menu.crew.transfer.row": "Offered by %s.",
   "screen.voidcraft.menu.crew.transfer.accept": "Accept ownership",
   "screen.voidcraft.menu.crew.transfer.decline": "Decline",
   "screen.voidcraft.menu.source.local": "a local model (%s)",

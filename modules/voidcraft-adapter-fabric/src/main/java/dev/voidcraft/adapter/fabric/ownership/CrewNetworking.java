@@ -45,7 +45,10 @@ public final class CrewNetworking {
                 return;
             }
             sendInbox(player, inbox, transfers);
-            if (!inbox.isEmpty()) {
+            if (!inbox.isEmpty() && !transfers.isEmpty()) {
+                String word = inbox.size() == 1 ? " crew invitation" : " crew invitations";
+                notice(player, "You have " + inbox.size() + word + " and a ship ownership offer waiting.");
+            } else if (!inbox.isEmpty()) {
                 String word = inbox.size() == 1 ? " crew invitation." : " crew invitations.";
                 notice(player, "You have " + inbox.size() + word);
             } else if (!transfers.isEmpty()) {
@@ -109,8 +112,8 @@ public final class CrewNetworking {
             case CrewChannels.ROLE -> port.role(actor, name, role);
             case CrewChannels.LEAVE -> port.leave(actor);
             case CrewChannels.TRANSFER -> port.transfer(actor, name);
-            case CrewChannels.TRANSFER_ACCEPT -> port.transferAccept(actor);
-            case CrewChannels.TRANSFER_DECLINE -> port.transferDecline(actor);
+            case CrewChannels.TRANSFER_ACCEPT -> port.transferAccept(actor, name);
+            case CrewChannels.TRANSFER_DECLINE -> port.transferDecline(actor, name);
             case CrewChannels.ACCEPT -> port.accept(actor, id);
             case CrewChannels.DECLINE -> port.decline(actor, id);
             case CrewChannels.POLICY -> port.policy(actor, name, "on".equals(role));

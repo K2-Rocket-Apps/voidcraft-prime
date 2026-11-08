@@ -111,6 +111,22 @@ public final class CrewGuiWitness {
             }
             return wait(name, at, verb);
         }
+        if ("cancel".equals(verb) && parts.length >= 3) {
+            if (client.screen instanceof CaptainConsoleScreen captain) {
+                captain.showCrew();
+                captain.cancelFromCrewPage(parts[2]);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
+        if ("role".equals(verb) && parts.length >= 4) {
+            if (client.screen instanceof CaptainConsoleScreen captain) {
+                captain.showCrew();
+                captain.setRoleFromCrewPage(parts[2], parts[3]);
+                return true;
+            }
+            return wait(name, at, verb);
+        }
         if ("remove".equals(verb) && parts.length >= 3) {
             if (client.screen instanceof CaptainConsoleScreen captain) {
                 captain.showCrew();

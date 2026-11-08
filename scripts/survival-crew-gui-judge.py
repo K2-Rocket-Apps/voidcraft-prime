@@ -29,26 +29,29 @@ def main() -> int:
     checks = [
         ("1. the assembler granted the ship", "assembler attributed engine" in boot1),
         ("2. the Captain page invited B", "gui OwnA invite : Invited OwnB as officer." in boot1),
-        ("3. B was told about the invitation", "crew notice OwnB " in client_b),
-        ("4. the toast was drawn for B", "crew toast OwnB " in client_b),
-        ("5. B was told again after rejoining", client_b.count("crew notice OwnB ") >= 2),
-        ("6. the inbox listed an invitation",
+        ("3. the Captain page withdrew B's invite",
+            "gui OwnA cancel : Cancelled the invitation for OwnB." in boot1),
+        ("4. B was told about the invitation", "crew notice OwnB " in client_b),
+        ("5. the toast was drawn for B", "crew toast OwnB " in client_b),
+        ("6. B was told again after rejoining", client_b.count("crew notice OwnB ") >= 2),
+        ("7. the inbox listed an invitation",
             any(int(count) > 0 for count in re.findall(r"crew inbox OwnB (\d+)", client_b))),
-        ("7. B accepted from the inbox", "gui OwnB accept : You joined the crew." in boot1),
-        ("8. B paired", "pairing OwnB voidcraft.transporter.communicator.paired" in boot1),
-        ("9. B's paired recall is not refused as unpaired",
+        ("8. B accepted from the inbox", "gui OwnB accept : You joined the crew." in boot1),
+        ("9. the Captain page set B's role", "gui OwnA role : Set OwnB to crew." in boot1),
+        ("10. B paired", "pairing OwnB voidcraft.transporter.communicator.paired" in boot1),
+        ("11. B's paired recall is not refused as unpaired",
             "communicator.paired" in before_removal and (
                 "communicator.recalling" in before_removal
                 or ("communicator.refused" in before_removal
                     and "communicator_unpaired" not in before_removal))),
-        ("10. B paired again after another relog",
+        ("12. B paired again after another relog",
             boot1.count("pairing OwnB voidcraft.transporter.communicator.paired") >= 2),
-        ("11. the Captain page removed B", "gui OwnA remove : Removed OwnB." in boot1),
-        ("12. the old pairing cannot recall",
+        ("13. the Captain page removed B", "gui OwnA remove : Removed OwnB." in boot1),
+        ("14. the old pairing cannot recall",
             "pairing OwnB voidcraft.transporter.communicator.refused "
             "voidcraft.transporter.fault.communicator_unpaired" in removed),
-        ("13. a match left A's ownership file unchanged", "OWNERSHIP_UNCHANGED=yes" in summary),
-        ("14. the match reached staging", "IDLE -> STAGING" in boot2),
+        ("15. a match left A's ownership file unchanged", "OWNERSHIP_UNCHANGED=yes" in summary),
+        ("16. the match reached staging", "IDLE -> STAGING" in boot2),
     ]
     failed = 0
     for name, ok in checks:

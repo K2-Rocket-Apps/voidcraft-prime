@@ -203,6 +203,31 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     }
 
     /**
+     * The crew page's withdraw-invitation press.
+     *
+     * @param player the invitee
+     */
+    public void cancelFromCrewPage(String player) {
+        if (crewPage) {
+            crew.controls().cancel(player).ifPresent(
+                    action -> dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking.act(action));
+        }
+    }
+
+    /**
+     * The crew page's role press for a named rank (harness path; skips the Role cycle widget).
+     *
+     * @param player the member
+     * @param role the rank
+     */
+    public void setRoleFromCrewPage(String player, String role) {
+        if (crewPage) {
+            dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking.act(
+                    dev.voidcraft.adapter.fabric.ownership.CrewChannels.ROLE, player, role, 0L);
+        }
+    }
+
+    /**
      * The crew page's remove press.
      *
      * @param player the player to remove

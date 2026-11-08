@@ -46,9 +46,9 @@ public final class ShipCrewCommands {
                 .then(Commands.literal("leave")
                         .executes(context -> run(context, port, crew -> crew.leave(id(context)))))
                 .then(Commands.literal("transfer-accept")
-                        .executes(context -> run(context, port, crew -> crew.transferAccept(id(context)))))
+                        .executes(context -> run(context, port, crew -> crew.transferAccept(id(context), ""))))
                 .then(Commands.literal("transfer-decline")
-                        .executes(context -> run(context, port, crew -> crew.transferDecline(id(context)))))
+                        .executes(context -> run(context, port, crew -> crew.transferDecline(id(context), ""))))
                 .then(Commands.literal("use")
                         .then(Commands.argument("index", IntegerArgumentType.integer(1))
                                 .executes(context -> run(context, port, crew -> crew.use(id(context),

@@ -143,6 +143,27 @@ public final class CrewCaptainController {
         return !name.isEmpty() && name.equals(transferArmed) && nowMillis - transferArmedAt < CONFIRM_MILLIS;
     }
 
+    /** Clears an armed Transfer confirm without sending. */
+    public void clearTransfer() {
+        transferArmed = "";
+        transferArmedAt = 0L;
+    }
+
+    /**
+     * Withdraw invitation, or clear an armed Transfer when that confirm is showing.
+     *
+     * @param player the typed name
+     * @param nowMillis wall clock
+     * @return empty when only the transfer arm was cleared
+     */
+    public Optional<Action> withdrawOrClearTransfer(String player, long nowMillis) {
+        if (transferConfirming(player, nowMillis)) {
+            clearTransfer();
+            return Optional.empty();
+        }
+        return cancel(player);
+    }
+
     /** @return leave-ship action */
     public Action leave() {
         return new Action(CrewChannels.LEAVE, "", "", 0L);

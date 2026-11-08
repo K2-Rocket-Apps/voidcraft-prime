@@ -58,9 +58,9 @@ final class CrewCaptainPage {
         controls.remove(player, System.currentTimeMillis()).ifPresent(CrewClientNetworking::act);
     }
 
-    /** @param player the name in the field */
-    void cancel(String player) {
-        controls.cancel(player).ifPresent(CrewClientNetworking::act);
+    /** Withdraw invite, or clear an armed Transfer confirm. */
+    void withdraw(String player) {
+        controls.withdrawOrClearTransfer(player, System.currentTimeMillis()).ifPresent(CrewClientNetworking::act);
     }
 
     /** @param player the name in the field */
@@ -97,45 +97,46 @@ final class CrewCaptainPage {
             y += 12;
         }
         for (String line : CrewClientState.roster().split("\n")) {
-            // Stop above the policy switches and the second action row.
-            if (y > view.bottom() - 92) {
+            // Stop above the policy switches and the action rows.
+            if (y > view.bottom() - 78) {
                 break;
             }
             graphics.drawString(font, ShipSchematicView.fit(font, Component.literal(line), width), x, y, 0xFFD7E6F0,
                     false);
             y += 10;
         }
-        int fieldY = view.bottom() - 40;
+        int fieldY = view.bottom() - 36;
         if (name != null) {
             name.setX(x);
             name.setY(fieldY);
-            name.setWidth(Math.min(160, width));
+            name.setWidth(Math.min(140, Math.max(72, width - 8)));
         }
         long now = System.currentTimeMillis();
         boolean transferConfirm = controls.transferConfirming(typed(), now);
         boolean removeConfirm = controls.removeConfirming(typed(), now);
-        int manage = view.bottom() - 58;
-        add(x, manage, 54, "Role:" + controls.selectedRole(), controls::cycleRole);
-        add(x + 58, manage, 36, "Set", () -> setRole(typed()));
-        add(x + 98, manage, 48, "Cancel", () -> cancel(typed()));
-        add(x + 150, manage, transferConfirm ? 52 : 48, transferConfirm ? "Sure?" : "Transfer",
-                () -> transfer(typed()));
-        int by = view.bottom() - 20;
-        add(x, by, 52, "Invite", () -> invite(typed(), controls.selectedRole()));
-        add(x + 56, by, removeConfirm ? 52 : 48, removeConfirm ? "Sure?" : "Remove",
-                () -> removeClick(typed()));
-        add(x + 112, by, 40, "Leave", () -> CrewClientNetworking.act(controls.leave()));
-        int switches = view.bottom() - 76;
-        add(x, switches, 70, CrewClientState.crewHelm() ? "Helm on" : "Helm off",
+        int right = view.right() - 4;
+        int switches = view.bottom() - 70;
+        int manage = view.bottom() - 52;
+        int by = view.bottom() - 18;
+        int cursor = x;
+        cursor = place(cursor, switches, 54, right, CrewClientState.crewHelm() ? "Helm on" : "Helm off",
                 () -> CrewClientNetworking.act(controls.policy("helm", !CrewClientState.crewHelm())));
-        add(x + 74, switches, 70, CrewClientState.crewHull() ? "Hull on" : "Hull off",
+        cursor = place(cursor, switches, 54, right, CrewClientState.crewHull() ? "Hull on" : "Hull off",
                 () -> CrewClientNetworking.act(controls.policy("hull", !CrewClientState.crewHull())));
-        add(x + 148, switches, 78, CrewClientState.captainGrantsOfficer() ? "Officer on" : "Officer off",
+        place(cursor, switches, 60, right, CrewClientState.captainGrantsOfficer() ? "Officer on" : "Officer off",
                 () -> CrewClientNetworking.act(controls.policy("officer", !CrewClientState.captainGrantsOfficer())));
+        cursor = x;
+        cursor = place(cursor, manage, 50, right, "Role:" + controls.selectedRole(), controls::cycleRole);
+        cursor = place(cursor, manage, 28, right, "Set", () -> setRole(typed()));
+        cursor = place(cursor, manage, 52, right, transferConfirm ? "Abort" : "Withdraw", () -> withdraw(typed()));
+        place(cursor, manage, transferConfirm ? 44 : 48, right, transferConfirm ? "Sure?" : "Transfer",
+                () -> transfer(typed()));
+        cursor = x;
+        cursor = place(cursor, by, 44, right, "Invite", () -> invite(typed(), controls.selectedRole()));
+        cursor = place(cursor, by, removeConfirm ? 44 : 44, right, removeConfirm ? "Sure?" : "Remove",
+                () -> removeClick(typed()));
+        place(cursor, by, 36, right, "Leave", () -> CrewClientNetworking.act(controls.leave()));
         for (Button button : buttons) {
-            if (button.x + button.width > view.right() - 4) {
-                continue;
-            }
             boolean hover = button.contains(mouseX, mouseY);
             int fill = "Sure?".equals(button.label) ? 0x5548A0FF : (hover ? 0x5538E1FF : 0x33203848);
             graphics.fill(button.x, button.y, button.x + button.width, button.y + 14, fill);
@@ -161,8 +162,19 @@ final class CrewCaptainPage {
         return name == null ? "" : name.getValue().trim();
     }
 
-    private void add(int x, int y, int width, String label, Runnable press) {
-        buttons.add(new Button(x, y, width, label, press));
+    /**
+     * Places a button, shrinking it to the remaining row width so controls stay visible instead of vanishing.
+     *
+     * @return the x after this button
+     */
+    private int place(int at, int y, int width, int right, String label, Runnable press) {
+        int room = right - at;
+        if (room < 28) {
+            return at;
+        }
+        int used = Math.min(width, room);
+        buttons.add(new Button(at, y, used, label, press));
+        return at + used + 2;
     }
 
     private record Button(int x, int y, int width, String label, Runnable press) {

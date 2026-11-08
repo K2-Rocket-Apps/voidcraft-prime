@@ -249,6 +249,10 @@ PY
     ask a crew
     sleep 1
     ask a invite "${name_b}" officer
+    sleep 2
+    ask a cancel "${name_b}"
+    sleep 2
+    ask a invite "${name_b}" officer
     sleep 3
     restart_client b || true
     echo "gamemode creative ${name_b}"
@@ -262,6 +266,8 @@ PY
     sleep 2
     ask b close
     sleep 1
+    ask a role "${name_b}" crew
+    sleep 2
     ask b slot 0
     ask b use "$((ax + 2))" "${ay}" "${az}"
     sleep 2

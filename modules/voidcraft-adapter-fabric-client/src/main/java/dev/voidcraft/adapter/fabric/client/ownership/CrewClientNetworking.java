@@ -91,7 +91,7 @@ public final class CrewClientNetworking {
         String who = client.getUser().getName();
         if (snapshot.kind == CrewChannels.INBOX) {
             CrewClientState.inbox(snapshot.inbox, snapshot.transfers);
-            LOG.info("crew inbox {} {}", who, snapshot.inbox.size());
+            LOG.info("crew inbox {} {} offers {}", who, snapshot.inbox.size(), snapshot.transfers.size());
         } else if (snapshot.kind == CrewChannels.DESK) {
             CrewClientState.desk(snapshot.roster, snapshot.helm, snapshot.hull, snapshot.officer);
         } else if (snapshot.kind == CrewChannels.REPLY) {

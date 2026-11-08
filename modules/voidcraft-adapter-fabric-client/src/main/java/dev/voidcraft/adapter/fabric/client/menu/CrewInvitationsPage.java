@@ -50,14 +50,15 @@ final class CrewInvitationsPage implements MenuPage {
         }
         List<CrewClientState.TransferOffer> offers = CrewClientState.transfers();
         for (CrewClientState.TransferOffer offer : offers) {
-            form.card(Component.translatable("screen.voidcraft.menu.crew.transfer.title", offer.ship()), () -> {
+            String ship = offer.ship();
+            form.card(Component.translatable("screen.voidcraft.menu.crew.transfer.title", ship), () -> {
                 form.paragraph(Component.translatable("screen.voidcraft.menu.crew.transfer.row", offer.from()),
                         MenuForm.TEXT);
                 form.keys(null,
                         box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.transfer.accept"),
-                                button -> transferAccept()),
+                                button -> transferAccept(ship)),
                         box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.transfer.decline"),
-                                button -> transferDecline()));
+                                button -> transferDecline(ship)));
             });
         }
         List<CrewClientState.Invite> rows = CrewClientState.inbox();
@@ -67,16 +68,19 @@ final class CrewInvitationsPage implements MenuPage {
         long now = System.currentTimeMillis();
         for (CrewClientState.Invite invite : rows) {
             long id = invite.id();
+            boolean open = invite.expiresAtMillis() > now;
             form.card(Component.literal(invite.ship()), () -> {
                 form.paragraph(Component.translatable("screen.voidcraft.menu.crew.row", invite.role(),
                         invite.inviter()), MenuForm.TEXT);
                 form.paragraph(Component.literal(CrewInviteTexts.expiry(invite.expiresAtMillis(), now)),
                         MenuForm.NOTE);
-                form.keys(null,
-                        box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.accept"),
-                                button -> accept(id)),
-                        box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.decline"),
-                                button -> decline(id)));
+                if (open) {
+                    form.keys(null,
+                            box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.accept"),
+                                    button -> accept(id)),
+                            box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.decline"),
+                                    button -> decline(id)));
+                }
             });
         }
         form.keys(null, box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.leave"),
@@ -101,12 +105,12 @@ final class CrewInvitationsPage implements MenuPage {
         CrewClientNetworking.act(CrewChannels.DECLINE, "", "", id);
     }
 
-    void transferAccept() {
-        CrewClientNetworking.act(CrewChannels.TRANSFER_ACCEPT, "", "", 0L);
+    void transferAccept(String ship) {
+        CrewClientNetworking.act(CrewChannels.TRANSFER_ACCEPT, ship == null ? "" : ship, "", 0L);
     }
 
-    void transferDecline() {
-        CrewClientNetworking.act(CrewChannels.TRANSFER_DECLINE, "", "", 0L);
+    void transferDecline(String ship) {
+        CrewClientNetworking.act(CrewChannels.TRANSFER_DECLINE, ship == null ? "" : ship, "", 0L);
     }
 
     /** The Leave key. The book refuses the owner. */

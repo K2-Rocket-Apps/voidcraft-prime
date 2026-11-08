@@ -43,10 +43,11 @@ The Captain console's Crew tab (key 0, after the Viewer tab) and the Voidcraft m
 `/shipcrew`'s service. They do not decide permissions. The server picks the ship. An invitation accept sends the
 invitation id only.
 
-The Captain tab can invite (using the selected role), set a member's role, cancel a pending invitation, remove a
+The Captain tab can invite (using the selected role), set a member's role, withdraw a pending invitation, remove a
 member, leave, and offer an ownership transfer. Remove and transfer each take a second confirm click (`Sure?`) on
-the same name. The roster marks each member online or offline. The inbox shows each invitation's remaining time and
-any ownership offer waiting for the player, with Accept ownership / Decline.
+the same name; Withdraw next to Transfer aborts an armed transfer confirm. The roster marks each member online or
+offline. The inbox shows each invitation's remaining time and any ownership offer waiting for the player; Accept
+ownership / Decline name that ship's display name so the server matches the offer without a client ship id.
 
 The owner's switches are on that tab: Crew Helm, Crew hull, and whether a Captain may grant Officer. Turning a
 switch off takes that permission from the crew who had it, on that ship, through the same path as removing them.

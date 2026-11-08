@@ -475,22 +475,51 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     }
 
     @Override
-    public String transferAccept(UUID actor) {
-        ShipKey ship = chosen(actor);
+    public String transferAccept(UUID actor, String shipHint) {
+        ShipKey ship = transferShip(actor, shipHint);
         if (ship == null) {
-            return "Stand on the ship, or pick it with /shipcrew use.";
+            return "You have no ownership offer waiting, or several — name the ship or /shipcrew use it.";
         }
         return done(book.acceptTransfer(actor, ship, book.ownershipRevision(ship).orElse(0L)),
                 "You own this ship now.");
     }
 
     @Override
-    public String transferDecline(UUID actor) {
-        ShipKey ship = chosen(actor);
+    public String transferDecline(UUID actor, String shipHint) {
+        ShipKey ship = transferShip(actor, shipHint);
         if (ship == null) {
-            return "Stand on the ship, or pick it with /shipcrew use.";
+            return "You have no ownership offer waiting, or several — name the ship or /shipcrew use it.";
         }
         return done(book.declineTransfer(actor, ship), "You declined the transfer.");
+    }
+
+    /**
+     * Picks which offered transfer the actor is answering. Prefers a display-name hint from the inbox card, then
+     * the ship they already chose, then the only open offer.
+     */
+    private ShipKey transferShip(UUID actor, String shipHint) {
+        List<ShipKey> offers = book.transfersOfferedTo(actor);
+        if (offers.isEmpty()) {
+            return null;
+        }
+        String wanted = shipHint == null ? "" : shipHint.trim();
+        if (!wanted.isEmpty()) {
+            for (ShipKey ship : offers) {
+                if (wanted.equalsIgnoreCase(nameOf(ship))) {
+                    return ship;
+                }
+            }
+            return null;
+        }
+        ShipKey standing = chosen(actor);
+        if (standing != null) {
+            for (ShipKey ship : offers) {
+                if (ship.equals(standing)) {
+                    return standing;
+                }
+            }
+        }
+        return offers.size() == 1 ? offers.get(0) : null;
     }
 
     @Override
