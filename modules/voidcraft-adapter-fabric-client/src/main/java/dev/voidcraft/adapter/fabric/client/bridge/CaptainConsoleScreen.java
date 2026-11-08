@@ -398,8 +398,12 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        boolean typing = crewPage && getFocused() == crew.field(font);
-        if (!typing && (keyCode == GLFW.GLFW_KEY_0 || keyCode == GLFW.GLFW_KEY_KP_0)) {
+        // The invite field owns every key while it has focus, including digits and letters that are
+        // otherwise page shortcuts (V, 1-8, arrows). Without this, typing a name like Player2 leaves Crew.
+        if (crewPage && getFocused() == crew.field(font)) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (keyCode == GLFW.GLFW_KEY_0 || keyCode == GLFW.GLFW_KEY_KP_0) {
             setCrewPage(!crewPage);
             return true;
         }

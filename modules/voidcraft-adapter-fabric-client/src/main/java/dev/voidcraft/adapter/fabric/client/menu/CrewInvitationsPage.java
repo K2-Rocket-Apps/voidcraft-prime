@@ -42,6 +42,10 @@ final class CrewInvitationsPage implements MenuPage {
             form.paragraph(Component.translatable("screen.voidcraft.menu.crew.offline"), MenuForm.NOTE);
             return;
         }
+        String reply = CrewClientState.reply();
+        if (!reply.isEmpty()) {
+            form.paragraph(Component.literal(reply), MenuForm.NOTE);
+        }
         List<CrewClientState.Invite> rows = CrewClientState.inbox();
         if (rows.isEmpty()) {
             form.paragraph(Component.translatable("screen.voidcraft.menu.crew.empty"), MenuForm.NOTE);

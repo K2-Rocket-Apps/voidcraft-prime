@@ -46,7 +46,10 @@ public final class CrewClientNetworking {
             }
             client.execute(() -> apply(client, snapshot));
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CrewClientState::clear));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            CrewClientState.clear();
+            CrewNoticeHud.clear();
+        }));
     }
 
     /** @param kind {@link CrewChannels#INBOX} or {@link CrewChannels#DESK} */

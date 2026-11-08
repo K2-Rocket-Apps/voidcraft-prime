@@ -27,6 +27,13 @@ public final class CrewNoticeHud {
         HudRenderCallback.EVENT.register(CrewNoticeHud::render);
     }
 
+    /** Drops a queued or showing line when this client leaves a server. */
+    public static void clear() {
+        WAITING.clear();
+        showing = null;
+        until = 0L;
+    }
+
     /**
      * @param text what the server said
      */

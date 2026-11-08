@@ -121,7 +121,8 @@ public final class CrewNetworking {
             ServerPlayer invitee = player.server.getPlayerList().getPlayerByName(name);
             if (invitee != null) {
                 sendInbox(invitee, port.inbox(invitee.getUUID()));
-                notice(invitee, message);
+                notice(invitee, player.getGameProfile().getName() + " invited you as "
+                        + (role.isEmpty() ? "crew" : role) + ".");
             }
         }
     }

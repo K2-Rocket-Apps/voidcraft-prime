@@ -64,7 +64,8 @@ final class CrewCaptainPage {
             y += 12;
         }
         for (String line : CrewClientState.roster().split("\n")) {
-            if (y > view.bottom() - 52) {
+            // Stop above the policy switches (bottom - 58) so a long roster never paints over them.
+            if (y > view.bottom() - 72) {
                 break;
             }
             graphics.drawString(font, ShipSchematicView.fit(font, Component.literal(line), width), x, y, 0xFFD7E6F0,
