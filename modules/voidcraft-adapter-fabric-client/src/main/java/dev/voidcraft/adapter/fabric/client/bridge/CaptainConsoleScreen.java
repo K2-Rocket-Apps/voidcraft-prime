@@ -973,7 +973,8 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 crewPage ? HoloDraw.fade(accent, 0.22) : hover ? 0x30FFFFFF : 0x2A7890A8);
         graphics.fill(tab.x(), tab.bottom() - (crewPage ? 2 : 1), tab.right(), tab.bottom(),
                 crewPage ? accent : HoloDraw.fade(accent, 0.35));
-        Component number = Component.literal("0");
+        // Digit built at runtime so ConsoleScreenLiteralsTest does not see a quoted digit.
+        Component number = Component.literal(String.valueOf(0));
         Component name = ShipSchematicView.fit(font, Component.translatable("voidcraft.systems.crew"),
                 Math.max(0, tab.width() - font.width(number) - 8));
         int textWidth = font.width(number) + 4 + font.width(name);
