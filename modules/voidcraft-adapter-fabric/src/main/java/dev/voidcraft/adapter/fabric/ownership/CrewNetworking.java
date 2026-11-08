@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.ownership;
 import dev.voidcraft.application.ownership.CrewCommandPort;
 import dev.voidcraft.application.ownership.CrewDesk;
 import dev.voidcraft.application.ownership.CrewInviteView;
+import dev.voidcraft.application.ownership.CrewTransferOffer;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,12 +40,17 @@ public final class CrewNetworking {
             }
             ServerPlayer player = handler.getPlayer();
             List<CrewInviteView> inbox = port.inbox(player.getUUID());
-            if (inbox.isEmpty()) {
+            List<CrewTransferOffer> transfers = port.transfers(player.getUUID());
+            if (inbox.isEmpty() && transfers.isEmpty()) {
                 return;
             }
-            sendInbox(player, inbox);
-            String word = inbox.size() == 1 ? " crew invitation." : " crew invitations.";
-            notice(player, "You have " + inbox.size() + word);
+            sendInbox(player, inbox, transfers);
+            if (!inbox.isEmpty()) {
+                String word = inbox.size() == 1 ? " crew invitation." : " crew invitations.";
+                notice(player, "You have " + inbox.size() + word);
+            } else if (!transfers.isEmpty()) {
+                notice(player, "You have a ship ownership offer waiting.");
+            }
         }));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> LAST.remove(handler.getPlayer().getUUID()));
         ServerPlayNetworking.registerGlobalReceiver(CrewChannels.QUERY, (server, player, handler, buf, sender) -> {
@@ -78,7 +84,7 @@ public final class CrewNetworking {
             return;
         }
         if (kind == CrewChannels.INBOX) {
-            sendInbox(player, port.inbox(player.getUUID()));
+            sendInbox(player, port.inbox(player.getUUID()), port.transfers(player.getUUID()));
         } else if (kind == CrewChannels.DESK) {
             sendDesk(player, port.desk(player.getUUID()));
         }
@@ -112,17 +118,25 @@ public final class CrewNetworking {
         };
         LOG.info("gui {} {} : {}", player.getGameProfile().getName(), verbName(verb), message);
         reply(player, message);
-        if (verb == CrewChannels.ACCEPT || verb == CrewChannels.DECLINE) {
-            sendInbox(player, port.inbox(actor));
+        if (verb == CrewChannels.ACCEPT || verb == CrewChannels.DECLINE || verb == CrewChannels.TRANSFER_ACCEPT
+                || verb == CrewChannels.TRANSFER_DECLINE) {
+            sendInbox(player, port.inbox(actor), port.transfers(actor));
         } else {
             sendDesk(player, port.desk(actor));
         }
         if (verb == CrewChannels.INVITE && message.startsWith("Invited ")) {
             ServerPlayer invitee = player.server.getPlayerList().getPlayerByName(name);
             if (invitee != null) {
-                sendInbox(invitee, port.inbox(invitee.getUUID()));
+                sendInbox(invitee, port.inbox(invitee.getUUID()), port.transfers(invitee.getUUID()));
                 notice(invitee, player.getGameProfile().getName() + " invited you as "
                         + (role.isEmpty() ? "crew" : role) + ".");
+            }
+        }
+        if (verb == CrewChannels.TRANSFER && message.startsWith("Offered ownership")) {
+            ServerPlayer recipient = player.server.getPlayerList().getPlayerByName(name);
+            if (recipient != null) {
+                sendInbox(recipient, port.inbox(recipient.getUUID()), port.transfers(recipient.getUUID()));
+                notice(recipient, player.getGameProfile().getName() + " offered you ownership of their ship.");
             }
         }
     }
@@ -144,9 +158,12 @@ public final class CrewNetworking {
         ServerPlayNetworking.send(player, CrewChannels.SNAPSHOT, buf);
     }
 
-    private static void sendInbox(ServerPlayer player, List<CrewInviteView> inbox) {
+    private static void sendInbox(ServerPlayer player, List<CrewInviteView> inbox,
+            List<CrewTransferOffer> transfers) {
         List<CrewInviteView> shown = inbox.size() > CrewChannels.MAX_INVITES
                 ? inbox.subList(0, CrewChannels.MAX_INVITES) : inbox;
+        List<CrewTransferOffer> offered = transfers.size() > CrewChannels.MAX_INVITES
+                ? transfers.subList(0, CrewChannels.MAX_INVITES) : transfers;
         FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         buf.writeByte(CrewChannels.INBOX);
         buf.writeVarInt(shown.size());
@@ -155,6 +172,12 @@ public final class CrewNetworking {
             buf.writeUtf(clip(invite.ship(), CrewChannels.MAX_NAME), CrewChannels.MAX_NAME);
             buf.writeUtf(clip(invite.role(), CrewChannels.MAX_ROLE), CrewChannels.MAX_ROLE);
             buf.writeUtf(clip(invite.inviter(), CrewChannels.MAX_NAME), CrewChannels.MAX_NAME);
+            buf.writeLong(invite.expiresAtMillis());
+        }
+        buf.writeVarInt(offered.size());
+        for (CrewTransferOffer offer : offered) {
+            buf.writeUtf(clip(offer.ship(), CrewChannels.MAX_NAME), CrewChannels.MAX_NAME);
+            buf.writeUtf(clip(offer.from(), CrewChannels.MAX_NAME), CrewChannels.MAX_NAME);
         }
         ServerPlayNetworking.send(player, CrewChannels.SNAPSHOT, buf);
     }

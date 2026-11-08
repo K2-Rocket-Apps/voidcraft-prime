@@ -1,11 +1,13 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.ownership.CrewCaptainController;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientState;
 import dev.voidcraft.adapter.fabric.ownership.CrewChannels;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,6 +20,7 @@ import net.minecraft.network.chat.Component;
 final class CrewCaptainPage {
 
     private final List<Button> buttons = new ArrayList<>();
+    private final CrewCaptainController controls = new CrewCaptainController();
     private EditBox name;
 
     /** @return the name field, created once */
@@ -42,12 +45,37 @@ final class CrewCaptainPage {
      * @param role the rank
      */
     void invite(String player, String role) {
-        CrewClientNetworking.act(CrewChannels.INVITE, player, role, 0L);
+        controls.invite(player, role).ifPresent(CrewClientNetworking::act);
     }
 
     /** @param player the name in the field */
     void remove(String player) {
-        CrewClientNetworking.act(CrewChannels.REMOVE, player, "", 0L);
+        controls.remove(player).ifPresent(CrewClientNetworking::act);
+    }
+
+    /** @param player the name in the field */
+    void cancel(String player) {
+        controls.cancel(player).ifPresent(CrewClientNetworking::act);
+    }
+
+    /** @param player the name in the field */
+    void setRole(String player) {
+        controls.setRole(player).ifPresent(CrewClientNetworking::act);
+    }
+
+    /**
+     * Arms or confirms a transfer offer for the typed member.
+     *
+     * @param player the name in the field
+     */
+    void transfer(String player) {
+        Optional<CrewCaptainController.Action> action = controls.transfer(player, System.currentTimeMillis());
+        action.ifPresent(CrewClientNetworking::act);
+    }
+
+    /** @return the controller the page draws and the harness can drive */
+    CrewCaptainController controls() {
+        return controls;
     }
 
     void render(GuiGraphics graphics, Font font, Rect view, int mouseX, int mouseY) {
@@ -64,8 +92,8 @@ final class CrewCaptainPage {
             y += 12;
         }
         for (String line : CrewClientState.roster().split("\n")) {
-            // Stop above the policy switches (bottom - 58) so a long roster never paints over them.
-            if (y > view.bottom() - 72) {
+            // Stop above the policy switches and the second action row.
+            if (y > view.bottom() - 92) {
                 break;
             }
             graphics.drawString(font, ShipSchematicView.fit(font, Component.literal(line), width), x, y, 0xFFD7E6F0,
@@ -78,24 +106,32 @@ final class CrewCaptainPage {
             name.setY(fieldY);
             name.setWidth(Math.min(160, width));
         }
+        long now = System.currentTimeMillis();
+        boolean confirming = controls.transferConfirming(typed(), now);
+        int manage = view.bottom() - 58;
+        add(x, manage, 54, "Role:" + controls.selectedRole(), controls::cycleRole);
+        add(x + 58, manage, 36, "Set", () -> setRole(typed()));
+        add(x + 98, manage, 48, "Cancel", () -> cancel(typed()));
+        add(x + 150, manage, confirming ? 52 : 48, confirming ? "Sure?" : "Transfer", () -> transfer(typed()));
         int by = view.bottom() - 20;
         add(x, by, 52, "Invite", () -> invite(typed(), "officer"));
         add(x + 56, by, 44, "Crew", () -> invite(typed(), "crew"));
         add(x + 104, by, 52, "Remove", () -> remove(typed()));
-        add(x + 160, by, 40, "Leave", () -> CrewClientNetworking.act(CrewChannels.LEAVE, "", "", 0L));
-        int switches = view.bottom() - 58;
+        add(x + 160, by, 40, "Leave", () -> CrewClientNetworking.act(controls.leave()));
+        int switches = view.bottom() - 76;
         add(x, switches, 70, CrewClientState.crewHelm() ? "Helm on" : "Helm off",
-                () -> policy("helm", !CrewClientState.crewHelm()));
+                () -> CrewClientNetworking.act(controls.policy("helm", !CrewClientState.crewHelm())));
         add(x + 74, switches, 70, CrewClientState.crewHull() ? "Hull on" : "Hull off",
-                () -> policy("hull", !CrewClientState.crewHull()));
+                () -> CrewClientNetworking.act(controls.policy("hull", !CrewClientState.crewHull())));
         add(x + 148, switches, 78, CrewClientState.captainGrantsOfficer() ? "Officer on" : "Officer off",
-                () -> policy("officer", !CrewClientState.captainGrantsOfficer()));
+                () -> CrewClientNetworking.act(controls.policy("officer", !CrewClientState.captainGrantsOfficer())));
         for (Button button : buttons) {
             if (button.x + button.width > view.right() - 4) {
                 continue;
             }
             boolean hover = button.contains(mouseX, mouseY);
-            graphics.fill(button.x, button.y, button.x + button.width, button.y + 14, hover ? 0x5538E1FF : 0x33203848);
+            int fill = "Sure?".equals(button.label) ? 0x5548A0FF : (hover ? 0x5538E1FF : 0x33203848);
+            graphics.fill(button.x, button.y, button.x + button.width, button.y + 14, fill);
             graphics.drawString(font, ShipSchematicView.fit(font, Component.literal(button.label), button.width - 4),
                     button.x + 3, button.y + 3, 0xFFE7F6FF, false);
         }
@@ -112,10 +148,6 @@ final class CrewCaptainPage {
             }
         }
         return false;
-    }
-
-    private void policy(String which, boolean on) {
-        CrewClientNetworking.act(CrewChannels.POLICY, which, on ? "on" : "off", 0L);
     }
 
     private String typed() {

@@ -230,6 +230,22 @@ class OwnershipBookTest {
     }
 
     @Test
+    @DisplayName("a transfer offer is listed for the recipient until accepted or declined")
+    void transferOfferIsVisibleToRecipient() {
+        own(SHIP, ENGINE);
+        long membership = book.membershipRevision(SHIP).orElseThrow();
+        assertTrue(book.invite(owner, SHIP, friend, CrewRole.OFFICER, "Hawk", membership).isEmpty());
+        OwnershipBook.Invitation invite = book.invitations(friend).get(0);
+        assertTrue(book.accept(friend, invite.id(), invite.revision()).isEmpty());
+        assertTrue(book.transfersOfferedTo(friend).isEmpty());
+        long ownership = book.ownershipRevision(SHIP).orElseThrow();
+        assertTrue(book.requestTransfer(owner, SHIP, friend, ownership).isEmpty());
+        assertEquals(List.of(SHIP), book.transfersOfferedTo(friend));
+        assertTrue(book.declineTransfer(friend, SHIP).isEmpty());
+        assertTrue(book.transfersOfferedTo(friend).isEmpty());
+    }
+
+    @Test
     @DisplayName("a retired key grants nothing, and a new key does not inherit the old crew")
     void retiredKey() {
         own(SHIP, ENGINE);

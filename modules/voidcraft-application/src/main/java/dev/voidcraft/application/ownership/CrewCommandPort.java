@@ -80,4 +80,10 @@ public interface CrewCommandPort {
      * @return invitations still open for them
      */
     List<CrewInviteView> inbox(UUID actor);
+
+    /**
+     * @param actor the player
+     * @return ownership offers still waiting for them to accept or decline
+     */
+    List<CrewTransferOffer> transfers(UUID actor);
 }

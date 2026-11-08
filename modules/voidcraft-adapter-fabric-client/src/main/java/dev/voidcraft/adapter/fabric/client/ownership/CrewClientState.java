@@ -12,11 +12,20 @@ public final class CrewClientState {
      * @param ship the ship's name
      * @param role the offered rank
      * @param inviter who offered it
+     * @param expiresAtMillis when the invitation ends
      */
-    public record Invite(long id, String ship, String role, String inviter) {
+    public record Invite(long id, String ship, String role, String inviter, long expiresAtMillis) {
+    }
+
+    /**
+     * @param ship the ship's name
+     * @param from who offered ownership
+     */
+    public record TransferOffer(String ship, String from) {
     }
 
     private static List<Invite> inbox = List.of();
+    private static List<TransferOffer> transfers = List.of();
     private static String roster = "";
     private static boolean crewHelm;
     private static boolean crewHull;
@@ -30,6 +39,7 @@ public final class CrewClientState {
     /** Drops a previous server's rows when this client disconnects. */
     public static synchronized void clear() {
         inbox = List.of();
+        transfers = List.of();
         roster = "";
         crewHelm = false;
         crewHull = false;
@@ -40,13 +50,16 @@ public final class CrewClientState {
 
     /**
      * @param rows the invitations just received
+     * @param offers ownership offers just received
      */
-    public static synchronized void inbox(List<Invite> rows) {
+    public static synchronized void inbox(List<Invite> rows, List<TransferOffer> offers) {
         List<Invite> copy = List.copyOf(rows);
-        if (copy.equals(inbox)) {
+        List<TransferOffer> offered = List.copyOf(offers);
+        if (copy.equals(inbox) && offered.equals(transfers)) {
             return;
         }
         inbox = copy;
+        transfers = offered;
         generation++;
     }
 
@@ -76,6 +89,11 @@ public final class CrewClientState {
     /** @return invitations still open */
     public static synchronized List<Invite> inbox() {
         return inbox;
+    }
+
+    /** @return ownership offers still waiting */
+    public static synchronized List<TransferOffer> transfers() {
+        return transfers;
     }
 
     /** @return the roster text */

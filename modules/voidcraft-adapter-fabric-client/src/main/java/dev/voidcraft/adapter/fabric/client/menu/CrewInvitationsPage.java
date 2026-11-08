@@ -2,12 +2,14 @@ package dev.voidcraft.adapter.fabric.client.menu;
 
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientState;
+import dev.voidcraft.adapter.fabric.client.ownership.CrewInviteTexts;
 import dev.voidcraft.adapter.fabric.ownership.CrewChannels;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * The pause menu's crew invitations. Accept and decline send the invitation id and nothing else.
+ * The pause menu's crew invitations and ownership offers. Accept and decline send the invitation id, or the
+ * transfer verbs, and nothing else that names a ship.
  */
 final class CrewInvitationsPage implements MenuPage {
 
@@ -46,15 +48,30 @@ final class CrewInvitationsPage implements MenuPage {
         if (!reply.isEmpty()) {
             form.paragraph(Component.literal(reply), MenuForm.NOTE);
         }
+        List<CrewClientState.TransferOffer> offers = CrewClientState.transfers();
+        for (CrewClientState.TransferOffer offer : offers) {
+            form.card(Component.translatable("screen.voidcraft.menu.crew.transfer.title", offer.ship()), () -> {
+                form.paragraph(Component.translatable("screen.voidcraft.menu.crew.transfer.row", offer.from()),
+                        MenuForm.TEXT);
+                form.keys(null,
+                        box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.transfer.accept"),
+                                button -> transferAccept()),
+                        box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.transfer.decline"),
+                                button -> transferDecline()));
+            });
+        }
         List<CrewClientState.Invite> rows = CrewClientState.inbox();
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && offers.isEmpty()) {
             form.paragraph(Component.translatable("screen.voidcraft.menu.crew.empty"), MenuForm.NOTE);
         }
+        long now = System.currentTimeMillis();
         for (CrewClientState.Invite invite : rows) {
             long id = invite.id();
             form.card(Component.literal(invite.ship()), () -> {
                 form.paragraph(Component.translatable("screen.voidcraft.menu.crew.row", invite.role(),
                         invite.inviter()), MenuForm.TEXT);
+                form.paragraph(Component.literal(CrewInviteTexts.expiry(invite.expiresAtMillis(), now)),
+                        MenuForm.NOTE);
                 form.keys(null,
                         box -> MenuPage.key(box, Component.translatable("screen.voidcraft.menu.crew.accept"),
                                 button -> accept(id)),
@@ -82,6 +99,14 @@ final class CrewInvitationsPage implements MenuPage {
 
     private void decline(long id) {
         CrewClientNetworking.act(CrewChannels.DECLINE, "", "", id);
+    }
+
+    void transferAccept() {
+        CrewClientNetworking.act(CrewChannels.TRANSFER_ACCEPT, "", "", 0L);
+    }
+
+    void transferDecline() {
+        CrewClientNetworking.act(CrewChannels.TRANSFER_DECLINE, "", "", 0L);
     }
 
     /** The Leave key. The book refuses the owner. */

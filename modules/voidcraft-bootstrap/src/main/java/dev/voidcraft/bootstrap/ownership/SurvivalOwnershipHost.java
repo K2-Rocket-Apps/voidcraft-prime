@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.ownership.CrewCommandPort;
 import dev.voidcraft.application.ownership.CrewDesk;
 import dev.voidcraft.application.ownership.CrewInviteView;
+import dev.voidcraft.application.ownership.CrewTransferOffer;
 import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.ownership.CrewPolicy;
 import dev.voidcraft.domain.ownership.CrewRole;
@@ -582,7 +583,16 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         List<CrewInviteView> open = new ArrayList<>();
         for (Invitation invite : book.invitations(actor)) {
             open.add(new CrewInviteView(invite.id(), invite.shipName(),
-                    invite.role().name().toLowerCase(Locale.ROOT), nameOf(invite.inviter())));
+                    invite.role().name().toLowerCase(Locale.ROOT), nameOf(invite.inviter()), invite.expiresAt()));
+        }
+        return List.copyOf(open);
+    }
+
+    @Override
+    public List<CrewTransferOffer> transfers(UUID actor) {
+        List<CrewTransferOffer> open = new ArrayList<>();
+        for (ShipKey ship : book.transfersOfferedTo(actor)) {
+            open.add(new CrewTransferOffer(nameOf(ship), book.ownerOf(ship).map(this::nameOf).orElse("owner")));
         }
         return List.copyOf(open);
     }

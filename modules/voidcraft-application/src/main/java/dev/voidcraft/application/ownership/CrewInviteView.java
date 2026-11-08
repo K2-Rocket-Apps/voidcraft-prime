@@ -7,6 +7,7 @@ package dev.voidcraft.application.ownership;
  * @param ship the ship's name when it was offered
  * @param role the offered rank
  * @param inviter who offered it
+ * @param expiresAtMillis when the invitation ends, epoch millis
  */
-public record CrewInviteView(long id, String ship, String role, String inviter) {
+public record CrewInviteView(long id, String ship, String role, String inviter, long expiresAtMillis) {
 }

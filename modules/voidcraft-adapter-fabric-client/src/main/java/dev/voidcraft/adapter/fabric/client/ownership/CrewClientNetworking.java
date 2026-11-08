@@ -82,10 +82,15 @@ public final class CrewClientNetworking {
         ClientPlayNetworking.send(CrewChannels.ACTION, buf);
     }
 
+    /** @param action a page press */
+    public static void act(CrewCaptainController.Action action) {
+        act(action.verb(), action.name(), action.role(), action.id());
+    }
+
     private static void apply(Minecraft client, Snapshot snapshot) {
         String who = client.getUser().getName();
         if (snapshot.kind == CrewChannels.INBOX) {
-            CrewClientState.inbox(snapshot.inbox);
+            CrewClientState.inbox(snapshot.inbox, snapshot.transfers);
             LOG.info("crew inbox {} {}", who, snapshot.inbox.size());
         } else if (snapshot.kind == CrewChannels.DESK) {
             CrewClientState.desk(snapshot.roster, snapshot.helm, snapshot.hull, snapshot.officer);
@@ -118,9 +123,19 @@ public final class CrewClientNetworking {
         List<CrewClientState.Invite> rows = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             rows.add(new CrewClientState.Invite(buf.readLong(), buf.readUtf(CrewChannels.MAX_NAME),
-                    buf.readUtf(CrewChannels.MAX_ROLE), buf.readUtf(CrewChannels.MAX_NAME)));
+                    buf.readUtf(CrewChannels.MAX_ROLE), buf.readUtf(CrewChannels.MAX_NAME), buf.readLong()));
+        }
+        int offers = buf.readVarInt();
+        if (offers < 0 || offers > CrewChannels.MAX_INVITES) {
+            return null;
+        }
+        List<CrewClientState.TransferOffer> transfers = new ArrayList<>();
+        for (int index = 0; index < offers; index++) {
+            transfers.add(new CrewClientState.TransferOffer(buf.readUtf(CrewChannels.MAX_NAME),
+                    buf.readUtf(CrewChannels.MAX_NAME)));
         }
         snapshot.inbox = rows;
+        snapshot.transfers = transfers;
         return snapshot;
     }
 
@@ -131,5 +146,6 @@ public final class CrewClientNetworking {
         private boolean hull;
         private boolean officer;
         private List<CrewClientState.Invite> inbox = List.of();
+        private List<CrewClientState.TransferOffer> transfers = List.of();
     }
 }
