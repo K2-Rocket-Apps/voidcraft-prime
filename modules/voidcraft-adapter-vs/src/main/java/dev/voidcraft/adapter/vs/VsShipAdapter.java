@@ -654,6 +654,11 @@ public final class VsShipAdapter {
      * is the answer, as it is on the client: an Endeavour beside the USS Cosco stands inside the
      * Cosco's bound, and a player on the Endeavour's deck is aboard the Endeavour.
      *
+     * <p>Valkyrien Skies' own collision code says that box is sometimes too small on a ship that was
+     * just created, so a player standing at the transform is not in it. When the box misses, ships
+     * in the same dimension are tested from the transform and the voxel bound. That read is one
+     * position per ship, and the voxel test runs only for a ship the player could actually reach.
+     *
      * @param player the player
      * @return the ship's key, empty when the player is aboard no active ship
      */
@@ -668,15 +673,70 @@ public final class VsShipAdapter {
         }
         Ship tightest = null;
         double smallest = Double.POSITIVE_INFINITY;
-        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
-                player.level(), player.getX(), player.getY(), player.getZ())) {
+        net.minecraft.world.phys.AABB body = player.getBoundingBox().inflate(ABOARD_MARGIN_METRES);
+        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
+                new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
             double volume = aboardVolume(intersecting, position);
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = intersecting;
             }
         }
+        if (tightest == null) {
+            tightest = aboardByTransform(player.serverLevel(), position);
+        }
         return tightest == null ? Optional.empty() : Optional.of(byEngineId.get(tightest.getId()).handle().ship());
+    }
+
+    /**
+     * A ship the spatial index missed whose transform still puts this point inside its voxel bound.
+     *
+     * @param level the player's level
+     * @param position the player's feet
+     * @return the tightest such ship, or null
+     */
+    private Ship aboardByTransform(ServerLevel level, WorldPoint position) {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return null;
+        }
+        String dimension = ValkyrienSkies.api().getDimensionId(level);
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (!dimension.equals(ship.getChunkClaimDimension()) || !nearTransform(ship, position)) {
+                continue;
+            }
+            double volume = aboardVolume(ship, position);
+            if (volume >= 0.0 && volume < smallest) {
+                smallest = volume;
+                tightest = ship;
+            }
+        }
+        return tightest;
+    }
+
+    /**
+     * Whether the point is inside the sphere that contains the voxel bound after the ship's rotation.
+     * A ship farther away cannot pass {@link #aboardVolume}.
+     */
+    private static boolean nearTransform(Ship ship, WorldPoint position) {
+        AABBic voxels = ship.getShipAABB();
+        Vector3dc world = ship.getTransform().getPosition();
+        Vector3dc model = ship.getTransform().getPositionInModel();
+        if (voxels == null || world == null || model == null) {
+            return false;
+        }
+        double reachX = Math.max(Math.abs(model.x() - voxels.minX()),
+                Math.abs(model.x() - (voxels.maxX() + 1))) + ABOARD_MARGIN_METRES;
+        double reachY = Math.max(Math.abs(model.y() - voxels.minY()),
+                Math.abs(model.y() - (voxels.maxY() + 1))) + ABOARD_MARGIN_METRES;
+        double reachZ = Math.max(Math.abs(model.z() - voxels.minZ()),
+                Math.abs(model.z() - (voxels.maxZ() + 1))) + ABOARD_MARGIN_METRES;
+        double dx = world.x() - position.x();
+        double dy = world.y() - position.y();
+        double dz = world.z() - position.z();
+        return dx * dx + dy * dy + dz * dz <= reachX * reachX + reachY * reachY + reachZ * reachZ;
     }
 
     /**
