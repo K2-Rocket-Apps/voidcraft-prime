@@ -101,6 +101,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #526: the Voidcraft key on the title screen and the pause menu, which opens the Voidcraft menu: Lumen's
         // setup, before any world, and the client's accessibility switches and controls.
         dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.ownership.CrewNoticeHud.registerAll();
         // Issue #37: the sky the server projects for this player in the space dimension.
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
         // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.

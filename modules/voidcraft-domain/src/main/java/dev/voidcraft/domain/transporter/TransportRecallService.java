@@ -64,6 +64,8 @@ public final class TransportRecallService {
     private final TransportPassengerPort passengers;
     private final Consumer<Prompt> prompts;
     private TransportCrew crew = TransportCrew.EVERYONE;
+    private TransportCrew pairingCrew;
+    private TransportCrew recallCrew;
     private CommunicatorCells cells = CommunicatorCells.ALWAYS;
     /** How often pairings whose holder is no longer crew are revoked, ticks (plan section 9.1). */
     public static final long CREW_CHECK_TICKS = 20;
@@ -101,6 +103,28 @@ public final class TransportRecallService {
     }
 
     /**
+     * Who may pair a communicator. Owned ships use this instead of {@link #useCrew}. Unset, pairing uses the crew rule.
+     *
+     * @param rule the pairing rule
+     * @return this service
+     */
+    public TransportRecallService usePairing(TransportCrew rule) {
+        this.pairingCrew = Objects.requireNonNull(rule, "rule");
+        return this;
+    }
+
+    /**
+     * Who may still recall. Owned ships use this instead of {@link #useCrew}. Unset, recall uses the crew rule.
+     *
+     * @param rule the recall rule
+     * @return this service
+     */
+    public TransportRecallService useRecall(TransportCrew rule) {
+        this.recallCrew = Objects.requireNonNull(rule, "rule");
+        return this;
+    }
+
+    /**
      * Whether each paired crew member carries their communicator with charge (plan section 5.10).
      *
      * @param read the cells
@@ -117,7 +141,7 @@ public final class TransportRecallService {
      * @return whether they may pair a communicator to her
      */
     public boolean mayPair(UUID player, ShipKey ship) {
-        return crew.crew(player, ship);
+        return (pairingCrew == null ? crew : pairingCrew).crew(player, ship);
     }
 
     /**
@@ -287,7 +311,8 @@ public final class TransportRecallService {
         distressUntil.values().removeIf(until -> until < tick);
         if (tick % CREW_CHECK_TICKS == 0) {
             for (CommunicatorRegistry.Pairing pairing : java.util.List.copyOf(registry.entries())) {
-                if (pairing.active() && !pairing.orphaned() && !crew.crew(pairing.holder(), pairing.home())) {
+                if (pairing.active() && !pairing.orphaned()
+                        && !(pairingCrew == null ? crew : pairingCrew).crew(pairing.holder(), pairing.home())) {
                     registry.revoke(pairing.id());
                     pending.values().removeIf(prompt -> prompt.communicator() == pairing.id());
                 }
@@ -405,7 +430,7 @@ public final class TransportRecallService {
         if (pairing.orphaned()) {
             return Optional.of(TransportFaultCode.TARGET_DESTROYED);
         }
-        if (!crew.crew(pairing.holder(), pairing.home())) {
+        if (!(recallCrew == null ? crew : recallCrew).crew(pairing.holder(), pairing.home())) {
             // No longer her crew: a pairing is not a standing way aboard (plan section 9.1).
             return Optional.of(TransportFaultCode.NOT_CREW);
         }

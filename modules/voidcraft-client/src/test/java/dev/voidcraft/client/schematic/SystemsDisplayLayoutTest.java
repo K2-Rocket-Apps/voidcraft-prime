@@ -52,6 +52,14 @@ class SystemsDisplayLayoutTest {
                         assertFalse(viewerTab.overlaps(layout.viewport()), at + " viewer tab over the hologram");
                     }
                 }
+                Rect crewTab = layout.crewTab();
+                if (crewTab.width() > 0 && crewTab.height() > 0) {
+                    assertTrue(crewTab.within(panel), at + " crew tab " + crewTab);
+                    assertTrue(crewTab.x() >= viewerTab.right(), at + " crew tab after the viewer");
+                    if (layout.viewport().height() > 1) {
+                        assertFalse(crewTab.overlaps(layout.viewport()), at + " crew tab over the hologram");
+                    }
+                }
                 for (Rect chip : layout.chips()) {
                     assertTrue(chip.within(layout.viewport()), at + " chip " + chip);
                     layout.card().ifPresent(card -> assertFalse(chip.overlaps(card), at + " chip over card"));

@@ -10,6 +10,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.ControlSharing;
@@ -78,6 +79,7 @@ public final class StationProtocol implements StationBindingListener {
     private final ShipProximityPort proximity;
     private final Optional<BoundedCausalJournal> journal;
     private final MatchSides crew;
+    private OwnedConsoles ownedConsoles = (ship, actor, role) -> true;
 
     private final Map<SessionKey, StationSession> sessions = new LinkedHashMap<>();
     private final Map<Long, SessionKey> liveIncarnation = new LinkedHashMap<>();
@@ -143,6 +145,53 @@ public final class StationProtocol implements StationBindingListener {
         this.proximity = Objects.requireNonNull(proximity, "proximity");
         this.journal = Objects.requireNonNull(journal, "journal");
         stations.addListener(this);
+    }
+
+    /**
+     * Consoles on an owned ship also require that ship's permission. The default allows every role, which is the
+     * rule for a ship nobody owns.
+     *
+     * @param consoles the ownership check
+     */
+    public void useOwnedConsoles(OwnedConsoles consoles) {
+        this.ownedConsoles = Objects.requireNonNull(consoles, "consoles");
+    }
+
+    /** Whether an actor may open one role on an owned ship. True keeps today's rule. */
+    @FunctionalInterface
+    public interface OwnedConsoles {
+        /**
+         * @param ship the ship
+         * @param actor who is asking
+         * @param role the console's role
+         * @return false to refuse
+         */
+        boolean allows(ShipKey ship, ActorKey actor, StationRole role);
+
+        /**
+         * Whether this actor may issue one domain from that role. The default is the role check, so a Conn seat is
+         * not a grant of every domain the chair can reach.
+         *
+         * @param ship the ship
+         * @param actor who is asking
+         * @param role the console's role
+         * @param domain the command's domain
+         * @return false to refuse
+         */
+        default boolean allows(ShipKey ship, ActorKey actor, StationRole role, CommandDomain domain) {
+            return allows(ship, actor, role);
+        }
+    }
+
+    /**
+     * @param ship the ship
+     * @param actor who is asking
+     * @param role the console
+     * @param domain the command's domain
+     * @return false when an owned ship refuses that command
+     */
+    public boolean allowsOwnedCommand(ShipKey ship, ActorKey actor, StationRole role, CommandDomain domain) {
+        return ownedConsoles.allows(ship, actor, role, domain);
     }
 
     /**
@@ -936,6 +985,10 @@ public final class StationProtocol implements StationBindingListener {
         // press, not on their next sitting down. A server seat has no actor of its own; it acts for the ship it sits
         // on, so it is that ship's crew and on her side. Outside a match this admits everyone, as before.
         if (access != StationAccessMode.SERVER && !crew.admits(ship.ship(), actor)) {
+            return StationResult.unavailable(
+                    StationFault.of(StationFaultCode.NOT_CREW, ship.ship(), station.id()));
+        }
+        if (access != StationAccessMode.SERVER && !ownedConsoles.allows(ship.ship(), actor, station.role())) {
             return StationResult.unavailable(
                     StationFault.of(StationFaultCode.NOT_CREW, ship.ship(), station.id()));
         }

@@ -97,41 +97,53 @@ public final class TransporterCommandHandler implements StationCommandHandler {
         CommandPayload payload = command.envelope().payload();
         long tick = command.tick().tick();
         Optional<TransportFaultCode> refused;
+        ComponentKey acted = null;
         if (payload instanceof CommandPayload.TransporterTargetPayload target) {
-            refused = operations.selectTarget(ship, new ComponentKey(target.core()),
+            acted = new ComponentKey(target.core());
+            refused = operations.selectTarget(ship, acted,
                     new ComponentKey(target.sourcePad()),
                     target.destinationShip() == 0 ? ship.ship()
                             : new dev.voidcraft.model.ship.ShipKey(target.destinationShip()),
                     new ComponentKey(target.destinationPad()));
         } else if (payload instanceof CommandPayload.TransporterSitePayload site) {
-            refused = operations.selectSite(ship, new ComponentKey(site.core()), new ComponentKey(site.sourcePad()),
+            acted = new ComponentKey(site.core());
+            refused = operations.selectSite(ship, acted, new ComponentKey(site.sourcePad()),
                     site.destinationShip() == 0 ? ship.ship()
                             : new dev.voidcraft.model.ship.ShipKey(site.destinationShip()),
                     new dev.voidcraft.model.space.BlockCell(site.floorX(), site.floorY(), site.floorZ()));
         } else if (payload instanceof CommandPayload.TransporterDeployPayload deploy) {
-            refused = operations.selectDeployment(ship, new ComponentKey(deploy.core()),
+            acted = new ComponentKey(deploy.core());
+            refused = operations.selectDeployment(ship, acted,
                     new ComponentKey(deploy.sourcePad()));
         } else if (payload instanceof CommandPayload.TransporterStationPayload station) {
-            refused = operations.selectStation(ship, new ComponentKey(station.core()),
+            acted = new ComponentKey(station.core());
+            refused = operations.selectStation(ship, acted,
                     new ComponentKey(station.sourcePad()), new dev.voidcraft.model.celestial.CelestialKey(
                             station.stationNamespace(), station.stationPath()), station.site());
         } else if (payload instanceof CommandPayload.TransporterBeaconPayload beacon) {
+            acted = new ComponentKey(beacon.core());
             refused = kind.equals(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON)
-                    ? operations.extractAtBeacon(ship, new ComponentKey(beacon.core()), beacon.beacon(), tick)
-                    : operations.selectBeacon(ship, new ComponentKey(beacon.core()),
+                    ? operations.extractAtBeacon(ship, acted, beacon.beacon(), tick)
+                    : operations.selectBeacon(ship, acted,
                             new ComponentKey(beacon.sourcePad()), beacon.beacon());
         } else if (payload instanceof CommandPayload.TransporterEnergizePayload energize) {
-            refused = operations.energize(ship, new ComponentKey(energize.core()), energize.selfDelayTicks(),
+            acted = new ComponentKey(energize.core());
+            refused = operations.energize(ship, acted, energize.selfDelayTicks(),
                     Optional.of(command.session().actor()), tick);
         } else if (payload instanceof CommandPayload.TransporterStandbyPayload standby) {
             refused = operations.setStandby(ship, new ComponentKey(standby.core()), standby.standby(), tick);
         } else if (payload instanceof CommandPayload.TransporterVacuumPayload vacuum) {
-            refused = operations.acknowledgeVacuum(ship, new ComponentKey(vacuum.core()), vacuum.acknowledged());
+            acted = new ComponentKey(vacuum.core());
+            refused = operations.acknowledgeVacuum(ship, acted, vacuum.acknowledged());
         } else if (kind.equals(StationCommandKinds.TRANSPORTER_LOCK)) {
-            refused = operations.lock(ship, new ComponentKey(((CommandPayload.TransporterCorePayload) payload).core()));
+            acted = new ComponentKey(((CommandPayload.TransporterCorePayload) payload).core());
+            refused = operations.lock(ship, acted);
         } else {
             refused = operations.abort(ship, new ComponentKey(((CommandPayload.TransporterCorePayload) payload).core()),
                     tick);
+        }
+        if (refused.isEmpty() && acted != null) {
+            operations.attribute(ship.ship(), acted, command.session().actor());
         }
         return refused.map(fault -> StationFault.of(translate(fault), command.session().ship(),
                 command.session().station()));

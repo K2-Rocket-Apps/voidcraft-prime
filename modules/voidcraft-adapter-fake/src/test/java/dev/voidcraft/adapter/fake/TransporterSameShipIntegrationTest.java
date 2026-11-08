@@ -456,6 +456,28 @@ class TransporterSameShipIntegrationTest {
         assertEquals(Optional.empty(), operations.lock(handle(), core()));
     }
 
+    @Test
+    @DisplayName("revoking the requester aborts their pre-commit cycle and leaves another officer's lock")
+    void revocationAbortsOnlyTheRequestersCycle() {
+        stand(PAD_A);
+        select(PAD_A, PAD_B);
+        UUID officer = UUID.randomUUID();
+        operations.attribute(ship, core(), ActorKeys.fromUuid(officer));
+        assertEquals(Optional.empty(), operations.lock(handle(), core()));
+        assertEquals(1, operations.abortAttributed(ship, officer, now()));
+        assertEquals(TransportStage.TARGETING, view().stage().orElseThrow());
+        UUID other = UUID.randomUUID();
+        operations.attribute(ship, core(), ActorKeys.fromUuid(other));
+        assertEquals(Optional.empty(), operations.lock(handle(), core()));
+        assertEquals(0, operations.abortAttributed(ship, officer, now()));
+        assertEquals(TransportStage.LOCKING, view().stage().orElseThrow());
+        operations.energize(handle(), core(), 0, Optional.empty(), now());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.ENERGIZING, 400);
+        assertEquals(1, operations.abortAttributed(ship, other, now()));
+        assertEquals(TransportStage.TARGETING, view().stage().orElseThrow());
+        assertTrue(moved.isEmpty(), "nobody moves after the requester loses permission");
+    }
+
     // ----------------------------------------------------------------------------------------------- helpers
 
     private void start() {

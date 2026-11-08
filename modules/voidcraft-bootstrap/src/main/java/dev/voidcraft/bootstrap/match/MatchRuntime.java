@@ -889,6 +889,7 @@ public final class MatchRuntime implements MatchControl {
         // judged by a match that no longer holds the ship.
         guard(current, "clear the match's sides and crew", () -> systems.sides().clear());
         current.sided.clear();
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.matchEnded();
         guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
         guard(current, "revoke scoped claims", () -> systems.protection().scoped().revokeScope(ctx.scope()));
         current.problems.addAll(ctx.resources().releaseAll());
@@ -1783,6 +1784,8 @@ public final class MatchRuntime implements MatchControl {
                 continue;
             }
             systems.sides().assignShip(ship.key(), sideId(slot.side()));
+            dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship.key(),
+                    dev.voidcraft.domain.ownership.ShipOrigin.MATCH);
             resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
             ledger.key(ship.key());
