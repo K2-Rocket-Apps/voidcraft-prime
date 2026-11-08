@@ -1533,9 +1533,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .useCells(new dev.voidcraft.bootstrap.transporter.FabricCommunicatorCells(server));
         dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource communicatorSource =
                 new dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource(communicators, recallService,
-                        ships.locator(), player -> {
-                            dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
-                            return occupancy == null ? Optional.empty() : occupancy.aboard(player);
+                        ships.locator(), ships::shipCarrying, ships::inShipyard, site -> {
+                            dev.voidcraft.model.fault.ShipResult<dev.voidcraft.model.space.ShipFrame> frame =
+                                    ships.state().frameOf(site.ship());
+                            return frame.isAvailable()
+                                    ? Optional.of(frame.orElseThrow().toWorld(site.cell().centreInModel()))
+                                    : Optional.empty();
                         }, () -> ships.tick().tick());
         // Plan section 9.4: the communicator overlay's status line, computed as the CREW SIGNALS tab's row is.
         communicatorSource.useLimits(operations.requestLimits());
