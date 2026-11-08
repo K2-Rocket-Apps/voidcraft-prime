@@ -551,6 +551,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.presentation.TransporterConditionProjection transporterLooks;
     /** ADR-0148: who is told what about hull fields, and who the server counts aboard which ship. */
     private volatile dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
+    /** Survival ownership for this world. Null before the runtime starts and after it stops. */
+    private volatile dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost survivalOwnership;
     /** ADR-0152 Amendment 18: who stands in a room an inhibitor holds, for its wall ripple. */
     private volatile dev.voidcraft.bootstrap.transporter.InhibitorFieldNotices inhibitorFieldNotices;
     /** ADR-0154 D3: hostile contacts' appearance shells, built on an operator's demand. */
@@ -735,6 +737,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.register(dispatcher,
                         () -> Optional.ofNullable(matchRuntime)));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.ownership.ShipCrewCommands.register(dispatcher,
+                        () -> survivalOwnership));
         // Issue #316: /crew and /crew role <seat>, every player's own, at no operator level.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.registerCrew(dispatcher,
@@ -1206,7 +1211,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // Issue #316: a match ship's own crew repair her by crew membership, not operator level; everyone else
                 // is refused on her, and every other ship is judged by the operator rule as before (ADR-0143 D5).
                 scenarioCrew.accessBefore(dev.voidcraft.bootstrap.match.MatchRepairAccess.of(matchSides,
-                        repairAccess::validateCrew, repairAccess::validate)),
+                        repairAccess::validateCrew, (action, task) -> {
+                            dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost host = survivalOwnership;
+                            if (host != null) {
+                                dev.voidcraft.domain.ownership.AccessAnswer.Kind kind =
+                                        host.repairKind(action.actor(), task.ship().ship());
+                                if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY) {
+                                    return Optional.of(
+                                            dev.voidcraft.model.repair.RepairFaultCode.ACTOR_UNAUTHORIZED);
+                                }
+                                if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
+                                    return repairAccess.validateCrew(action, task);
+                                }
+                            }
+                            return repairAccess.validate(action, task);
+                        })),
                 scenarioCrew.inventoryBefore(inventoryPort(repairInventory)),
                 Optional.of(new RepairHazardPort() {
                     @Override
@@ -1379,6 +1398,27 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.transporter.TransportAffiliation affiliation =
                 new dev.voidcraft.application.transporter.ClaimTransportAffiliation(matchSides,
                         protection::fileClaims, protection.unclaimed());
+        survivalOwnership = dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.open(server, ships, matchSides,
+                server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("ownership"));
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost ownership = survivalOwnership;
+        ships.lifecycle().addLifecycleListener(ownership::onLifecycle);
+        dev.voidcraft.adapter.vs.AssemblerAttribution.install(
+                new dev.voidcraft.adapter.vs.AssemblerAttribution.Watch() {
+            @Override
+            public java.util.Set<Long> engineIds() {
+                return ships.knownEngineIds();
+            }
+
+            @Override
+            public void assembled(java.util.Set<Long> before, java.util.Set<Long> after, java.util.UUID player) {
+                ownership.assembled(before, after, player);
+            }
+        });
+        dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.install(ownership::refusesHull);
+        dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.installCargo(ownership::refusesCargo);
+        if (crewDoors != null) {
+            crewDoors.useOwnership(ownership::allowsDoor);
+        }
         // ADR-0155 D3: which rooms of a ship each side knows: its own crew's visits, deep scans and recon beacons.
         dev.voidcraft.domain.transporter.TransportCrew transportCrew =
                 new dev.voidcraft.application.transporter.ClaimTransportCrew(matchSides, protection::fileClaims,
@@ -1396,6 +1436,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 journalPort, Optional.of(new dev.voidcraft.domain.transporter.ShieldPathEvaluator(
                                         shields.fieldLookup(), ships.state(), windowLedger, affiliation)),
                                 affiliation));
+        if (ownership != null) {
+            ownership.useTransports(operations);
+        }
         // ADR-0152 Amendment 7: where a transport may land besides pads, built only for ships a console looks at.
         dev.voidcraft.domain.transporter.TransportSiteCatalog siteCatalog =
                 new dev.voidcraft.domain.transporter.TransportSiteCatalog(atmosphere::published, ships.blocks(),
@@ -1530,6 +1573,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.directory(), transportPassengers,
                         prompt -> dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource.prompt(server,
                                 prompt)).useCrew(transportCrew)
+                        .usePairing(new dev.voidcraft.application.ownership.OwnedTransportCrew(ownership.book(),
+                                dev.voidcraft.domain.ownership.ShipPermission.PAIR_COMMUNICATOR, transportCrew,
+                                key -> ships.engineIdFor(new dev.voidcraft.model.ship.ShipKey(key)).orElse(-1L),
+                                matchSides::owns))
+                        .useRecall(new dev.voidcraft.application.ownership.OwnedTransportCrew(ownership.book(),
+                                dev.voidcraft.domain.ownership.ShipPermission.RECALL, transportCrew,
+                                key -> ships.engineIdFor(new dev.voidcraft.model.ship.ShipKey(key)).orElse(-1L),
+                                matchSides::owns))
                         .useCells(new dev.voidcraft.bootstrap.transporter.FabricCommunicatorCells(server));
         dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource communicatorSource =
                 new dev.voidcraft.bootstrap.transporter.TransporterCommunicatorSource(communicators, recallService,
@@ -1550,6 +1601,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.bootstrap.transporter.TransporterLumenStatus(operations, communicators,
                         recallService, () -> ships.tick().tick()));
         communicatorRegistry = communicators;
+        if (survivalOwnership != null) {
+            survivalOwnership.useCommunicators(communicators);
+        }
         this.communicatorStore = communicatorsReadable ? communicatorStore : null;
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
@@ -2066,6 +2120,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         StationProtocol stationProtocol = new StationProtocol(
                 stations, stationPolicy, StationPermissions.standard(), ships.proximity(),
                 Optional.empty(), matchSides);
+        if (survivalOwnership != null) {
+            stationProtocol.useOwnedConsoles(new dev.voidcraft.bootstrap.ownership.OwnedConsoleAdapter(
+                    survivalOwnership));
+            survivalOwnership.useStations(stationProtocol);
+        }
         // Issue #158: a committed hull hit reaches a client as a located spark/flash, coarse enough
         // that a hidden receiver learns nothing beyond what a visible one could already see, plus a
         // system name sent only to a seat holding DAMAGE_CONTROL on the struck ship. It changes
@@ -3812,6 +3871,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
                 }
             }
+            dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost stoppingOwnership = survivalOwnership;
+            survivalOwnership = null;
+            dev.voidcraft.adapter.vs.AssemblerAttribution.install(null);
+            dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.install(null);
+            if (stoppingOwnership != null) {
+                try {
+                    stoppingOwnership.flush();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft ownership did not flush during shutdown", failure);
+                }
+            }
             dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();
             crewDoors = null;
             courseKeepers = null;
@@ -4056,6 +4126,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     stoppingLifeSupport.flushAll();
                 } catch (RuntimeException failure) {
                     LOGGER.error("Voidcraft life support did not flush suit tanks during shutdown", failure);
+                }
+            }
+            dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost stoppingOwnership = survivalOwnership;
+            survivalOwnership = null;
+            dev.voidcraft.adapter.vs.AssemblerAttribution.install(null);
+            dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.install(null);
+            if (stoppingOwnership != null) {
+                try {
+                    stoppingOwnership.flush();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft ownership did not flush during shutdown", failure);
                 }
             }
             dev.voidcraft.adapter.fabric.space.SpaceWeightless.clear();

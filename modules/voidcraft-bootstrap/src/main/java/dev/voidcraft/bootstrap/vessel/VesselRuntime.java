@@ -81,6 +81,12 @@ public final class VesselRuntime {
         VesselSpawner spawner = new VesselSpawner(new VesselSpawner.Deps(ports.directory(), ports.state(),
                 ports.blocks(), yard, ledger, bindings, new RegionSiteTickets(server), arrival,
                 () -> saveWorld(server), new Log()));
+        spawner.aroundAssemble(
+                () -> dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.expect(
+                        dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM),
+                dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost::clearExpected);
+        spawner.whenShipBound(ship -> dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM));
         return new VesselRuntime(server, spawner, ledger);
     }
 
