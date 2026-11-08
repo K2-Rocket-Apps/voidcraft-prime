@@ -41,8 +41,9 @@ cannot grant captain. Guest can use doors and nothing else.
 
 Someone who lacks the permission cannot, on that ship only: pair or recall a communicator, use its stations, repair
 it, open its chests, barrels, and shulkers, use its Voidcraft doors, or break, place, or empty a bucket on its
-blocks. Taking the permission away drops that player's communicator pairings, closes their open station session,
-cancels their recall, and aborts a transporter cycle they requested that has not yet committed, on that ship.
+blocks. Taking a permission away drops that player's communicator pairings when pair is lost, closes each open
+station session whose station permission was lost (transfer Owner→Captain keeps Helm), cancels their recall
+when recall is lost, and aborts a transporter cycle they requested that has not yet committed, on that ship.
 Another ship they belong to is unchanged. A cycle another member requested, and one that has already committed,
 is left to finish.
 

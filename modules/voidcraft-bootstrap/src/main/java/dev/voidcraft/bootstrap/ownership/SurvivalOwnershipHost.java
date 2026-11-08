@@ -8,6 +8,7 @@ import dev.voidcraft.domain.ownership.OwnershipBook;
 import dev.voidcraft.domain.ownership.OwnershipBook.Invitation;
 import dev.voidcraft.domain.ownership.OwnershipBook.Roster;
 import dev.voidcraft.domain.ownership.OwnershipRefusal;
+import dev.voidcraft.domain.ownership.OwnershipSessionRevocation;
 import dev.voidcraft.domain.ownership.ShipOrigin;
 import dev.voidcraft.domain.ownership.ShipPermission;
 import dev.voidcraft.domain.station.StationProtocol;
@@ -624,7 +625,10 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         ActorKey actor = ActorKeys.fromUuid(player);
         for (SessionKey key : protocol.sessionKeysOf(actor)) {
             StationSession session = protocol.session(key).orElse(null);
-            if (session != null && ship.equals(session.ship())) {
+            // ADR-0160 D3: only the sessions whose station permission was lost. Transfer Owner→Captain
+            // drops CONFIGURE_SHIP alone and must leave Helm (and every other still-held console) open.
+            if (session != null && ship.equals(session.ship())
+                    && OwnershipSessionRevocation.shouldRelease(permissions, session.role())) {
                 protocol.release(key, ships.tick());
                 LOGGER.info("closed session {} {}", player, ship.value());
             }
@@ -726,24 +730,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     }
 
     private static ShipPermission permissionFor(StationRole role) {
-        if (!"voidcraft".equals(role.namespace())) {
-            return ShipPermission.CAPTAIN;
-        }
-        return switch (role.path()) {
-            case "helm", "conn" -> ShipPermission.HELM;
-            case "tactical", "operations" -> ShipPermission.TACTICAL;
-            case "engineering" -> ShipPermission.ENGINEERING;
-            case "science" -> ShipPermission.SCIENCE;
-            case "captain", "defense" -> ShipPermission.CAPTAIN;
-            case "transporter" -> ShipPermission.OPERATE_TRANSPORTER;
-            case "damage_control" -> ShipPermission.REPAIR;
-            case "automation" -> ShipPermission.ADMINISTER_CREW;
-            // Officers hold SCIENCE; Crew only holds PAIR/HELM/doors/repair/cargo, so this keeps the
-            // viewscreen off Crew while still open to Officer and above (ADR-0160 D2).
-            case "viewscreen" -> ShipPermission.SCIENCE;
-            case "computer" -> ShipPermission.CAPTAIN;
-            default -> ShipPermission.CAPTAIN;
-        };
+        return OwnershipSessionRevocation.required(role);
     }
 
     /** A command is judged by its domain. The viewscreen follows the console the actor is already sitting at. */

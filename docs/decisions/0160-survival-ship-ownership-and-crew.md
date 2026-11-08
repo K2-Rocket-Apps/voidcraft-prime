@@ -41,9 +41,9 @@ cannot grant Owner or Captain, and can grant Officer only while that switch is o
 On an owned ship, a denial refuses hull break, place, and bucket use, cargo containers (chest, barrel, shulker),
 voidcraft interior doors, repair (including a level-2 operator who is not a member; level 4 is the commission path),
 and station use after the match check and before proximity. Server seats are unchanged. Losing pair drops that
-player's pairings on that ship. Losing a station permission releases that player's open session on that ship.
-Another ship they belong to is left alone. Vanilla doors, pistons, fluids, other mods' containers, and `/vs delete`
-are not covered.
+player's pairings on that ship. Losing a station permission releases that player's open session on that ship;
+losing only `CONFIGURE_SHIP` (Owner becoming Captain after a transfer) does not. Another ship they belong to is
+left alone. Vanilla doors, pistons, fluids, other mods' containers, and `/vs delete` are not covered.
 
 ### D4. Files
 
