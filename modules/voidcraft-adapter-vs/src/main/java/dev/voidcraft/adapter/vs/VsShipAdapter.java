@@ -682,8 +682,14 @@ public final class VsShipAdapter {
                 tightest = intersecting;
             }
         }
-        if (tightest == null) {
-            tightest = aboardByTransform(player.serverLevel(), position);
+        // Always compare the transform fallback: a just-created shuttle the spatial index missed
+        // must still beat a neighbouring capital whose inflated world box already hit.
+        Ship byTransform = aboardByTransform(player.serverLevel(), position);
+        if (byTransform != null) {
+            double transformVolume = aboardVolume(byTransform, position);
+            if (AboardCandidate.tighter(smallest, tightest != null, transformVolume)) {
+                tightest = byTransform;
+            }
         }
         return tightest == null ? Optional.empty() : Optional.of(byEngineId.get(tightest.getId()).handle().ship());
     }
