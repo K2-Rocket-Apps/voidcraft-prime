@@ -295,11 +295,11 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         ShipKey ship = site.get().ship().ship();
         long engine = ships.engineIdFor(ship).orElse(-1L);
         var kind = book.access(ship, player.getUUID(), ShipPermission.MODIFY_HULL, engine, matches.owns(ship)).kind();
-        if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
-                || kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
-            // AttackBlockCallback hits this every tick while mining; keep allow/deny off INFO.
-            LOGGER.debug("{} hull {} {}", kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY
-                    ? "refused" : "allowed", player.getGameProfile().getName(), ship.value());
+        if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY) {
+            // AttackBlockCallback hits this every tick while mining; keep allows on DEBUG only.
+            LOGGER.info("refused hull {} {}", player.getGameProfile().getName(), ship.value());
+        } else if (kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.ALLOW) {
+            LOGGER.debug("allowed hull {} {}", player.getGameProfile().getName(), ship.value());
         }
         return kind == dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
     }
