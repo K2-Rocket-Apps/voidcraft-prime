@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.ownership.AccessAnswer.Kind;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -177,6 +180,61 @@ class OwnershipBookTest {
     }
 
     @Test
+    @DisplayName("assembly stops at 32 ships, and an invitation number is the invitee's rather than the first row")
+    void capAndInvitationIdentity() {
+        for (int index = 0; index < OwnershipBook.MAX_SHIPS_PER_PLAYER; index++) {
+            book.noteAssembly(1_000L + index, owner);
+            assertTrue(book.adoptAssembled(new ShipKey(1_000L + index), 1_000L + index));
+        }
+        book.noteAssembly(2_000, owner);
+        assertFalse(book.adoptAssembled(new ShipKey(2_000), 2_000));
+        assertEquals(Kind.LEGACY, book.access(new ShipKey(2_000), owner, ShipPermission.HELM, 2_000, false).kind());
+        UUID second = known("second");
+        OwnershipBook fresh = new OwnershipBook(clock::get, known::contains);
+        fresh.restore(List.of(
+                ownedRow(SHIP, ENGINE, new OwnershipBook.Invitation(1, SHIP, friend, CrewRole.CREW, owner, "Hawk",
+                        9_000, 0)),
+                ownedRow(OTHER, 8, new OwnershipBook.Invitation(1, OTHER, second, CrewRole.CREW, owner, "Other",
+                        9_000, 0))));
+        assertTrue(fresh.accept(friend, 1, 0).isEmpty());
+        assertEquals(Kind.DENY, fresh.access(OTHER, friend, ShipPermission.RECALL, 8, false).kind());
+        assertEquals(Kind.ALLOW, fresh.access(SHIP, friend, ShipPermission.RECALL, ENGINE, false).kind());
+        assertTrue(fresh.accept(second, 1, 0).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a captain cannot remove or demote another captain")
+    void captainsDoNotDismissEachOther() {
+        own(SHIP, ENGINE);
+        UUID captain = known("captain");
+        UUID other = known("other-captain");
+        long revision = book.membershipRevision(SHIP).orElseThrow();
+        assertTrue(book.invite(owner, SHIP, captain, CrewRole.CAPTAIN, "Hawk", revision).isEmpty());
+        OwnershipBook.Invitation first = book.invitations(captain).get(0);
+        assertTrue(book.accept(captain, first.id(), first.revision()).isEmpty());
+        long next = book.membershipRevision(SHIP).orElseThrow();
+        assertTrue(book.invite(owner, SHIP, other, CrewRole.CAPTAIN, "Hawk", next).isEmpty());
+        OwnershipBook.Invitation second = book.invitations(other).get(0);
+        assertTrue(book.accept(other, second.id(), second.revision()).isEmpty());
+        long seen = book.membershipRevision(SHIP).orElseThrow();
+        assertEquals(OwnershipRefusal.NOT_ALLOWED, book.remove(captain, SHIP, other, seen).orElseThrow());
+        assertEquals(OwnershipRefusal.NOT_ALLOWED,
+                book.setRole(captain, SHIP, other, CrewRole.CREW, seen).orElseThrow());
+        assertTrue(book.remove(owner, SHIP, other, seen).isEmpty());
+    }
+
+    @Test
+    @DisplayName("an assembly still waiting at the next tick is dropped, and one noted during the tick is kept")
+    void pendingAssembliesLastOnePass() {
+        book.noteAssembly(81, owner);
+        book.beginAssemblyPass();
+        book.noteAssembly(82, owner);
+        book.endAssemblyPass();
+        assertFalse(book.adoptAssembled(new ShipKey(6), 81));
+        assertTrue(book.adoptAssembled(new ShipKey(7), 82));
+    }
+
+    @Test
     @DisplayName("a retired key grants nothing, and a new key does not inherit the old crew")
     void retiredKey() {
         own(SHIP, ENGINE);
@@ -191,6 +249,13 @@ class OwnershipBookTest {
     private void own(ShipKey ship, long engine) {
         book.noteAssembly(engine, owner);
         assertTrue(book.adoptAssembled(ship, engine));
+    }
+
+    private OwnershipBook.ShipOwnership ownedRow(ShipKey ship, long engine, OwnershipBook.Invitation invite) {
+        Map<UUID, CrewRole> members = new LinkedHashMap<>();
+        members.put(owner, CrewRole.OWNER);
+        return new OwnershipBook.ShipOwnership(ship, engine, ShipOrigin.PLAYER_ASSEMBLED, owner, members,
+                CrewPolicy.defaults(), List.of(invite), null, 0, 0, invite.id(), false, false, List.of());
     }
 
     private UUID known(String name) {

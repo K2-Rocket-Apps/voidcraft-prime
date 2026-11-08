@@ -33,7 +33,7 @@ class OwnershipCodecTest {
         members.put(guest, CrewRole.GUEST);
         ShipOwnership row = new ShipOwnership(new ShipKey(4), 70, ShipOrigin.PLAYER_ASSEMBLED, owner, members,
                 CrewPolicy.defaults(),
-                List.of(new Invitation(3, new ShipKey(4), guest, CrewRole.CREW, owner, "Hawk One", 90, 2)),
+                List.of(new Invitation(3, new ShipKey(4), guest, CrewRole.CREW, owner, "Hawk \\ One", 90, 2)),
                 new Transfer(guest, 8), 8, 2, 4, false, false, List.of("assembled by " + owner));
         ShipOwnership back = OwnershipCodec.decode(OwnershipCodec.encode(row));
         assertEquals(row.ship(), back.ship());

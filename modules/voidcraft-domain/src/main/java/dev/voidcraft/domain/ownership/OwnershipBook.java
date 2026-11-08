@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,9 @@ public final class OwnershipBook {
     private final Predicate<UUID> knownPlayers;
     private final Map<Long, Row> rows = new LinkedHashMap<>();
     private final Map<Long, UUID> pendingAssembly = new LinkedHashMap<>();
+    private final Set<Long> assemblyDue = new LinkedHashSet<>();
+    private boolean assemblyPass;
+    private long nextInviteId;
     private ChangeListener listener = (ship, player, lost) -> { };
 
     /**
@@ -96,6 +100,25 @@ public final class OwnershipBook {
     /** Drops a pending assembly that the lifecycle pass did not adopt. */
     public void dropPendingAssemblies() {
         pendingAssembly.clear();
+        assemblyDue.clear();
+        assemblyPass = false;
+    }
+
+    /** Remembers which assemblies were already waiting when this server tick began. */
+    public void beginAssemblyPass() {
+        assemblyDue.clear();
+        assemblyDue.addAll(pendingAssembly.keySet());
+        assemblyPass = true;
+    }
+
+    /** Drops an assembly that was waiting at the start of the tick and was not adopted during it. */
+    public void endAssemblyPass() {
+        if (!assemblyPass) {
+            return;
+        }
+        assemblyPass = false;
+        pendingAssembly.keySet().removeAll(assemblyDue);
+        assemblyDue.clear();
     }
 
     /**
@@ -121,6 +144,9 @@ public final class OwnershipBook {
         Row existing = rows.get(require(ship).value());
         if (existing != null && (existing.owner != null || existing.tombstone
                 || (existing.origin != ShipOrigin.UNKNOWN && existing.origin != ShipOrigin.PLAYER_ASSEMBLED))) {
+            return false;
+        }
+        if (membershipCount(player) >= MAX_SHIPS_PER_PLAYER) {
             return false;
         }
         Row row = existing == null ? Row.create(ship, engineId, ShipOrigin.PLAYER_ASSEMBLED) : existing;
@@ -226,7 +252,8 @@ public final class OwnershipBook {
             return Optional.of(OwnershipRefusal.FULL);
         }
         owned.row.bumpMembership();
-        long id = ++owned.row.nextInviteId;
+        long id = ++nextInviteId;
+        owned.row.nextInviteId = Math.max(owned.row.nextInviteId, id);
         owned.row.invites.put(id, new Invitation(id, ship, invitee, role, actor,
                 shipName == null ? "ship-" + ship.value() : shipName, clock.getAsLong() + INVITE_MILLIS,
                 owned.row.membershipRevision));
@@ -266,14 +293,11 @@ public final class OwnershipBook {
      * @return why it was refused, or empty
      */
     public Optional<OwnershipRefusal> accept(UUID player, long inviteId, long seenRevision) {
-        Located located = findInvite(inviteId);
+        Located located = findInvite(player, inviteId);
         if (located == null) {
             return Optional.of(OwnershipRefusal.NOT_FOUND);
         }
         Invitation invite = located.invite;
-        if (!invite.invitee().equals(player)) {
-            return Optional.of(OwnershipRefusal.WRONG_SHIP);
-        }
         if (invite.revision() != seenRevision) {
             return Optional.of(OwnershipRefusal.STALE);
         }
@@ -305,8 +329,8 @@ public final class OwnershipBook {
      * @return why it was refused, or empty
      */
     public Optional<OwnershipRefusal> decline(UUID player, long inviteId) {
-        Located located = findInvite(inviteId);
-        if (located == null || !located.invite.invitee().equals(player)) {
+        Located located = findInvite(player, inviteId);
+        if (located == null) {
             return Optional.of(OwnershipRefusal.NOT_FOUND);
         }
         located.row.invites.remove(inviteId);
@@ -518,8 +542,14 @@ public final class OwnershipBook {
     public void restore(List<ShipOwnership> saved) {
         rows.clear();
         pendingAssembly.clear();
+        assemblyDue.clear();
+        nextInviteId = 0;
         for (ShipOwnership ship : saved) {
             rows.put(ship.ship().value(), Row.from(ship));
+            nextInviteId = Math.max(nextInviteId, ship.nextInviteId());
+            for (Invitation invite : ship.invitations()) {
+                nextInviteId = Math.max(nextInviteId, invite.id());
+            }
         }
     }
 
@@ -590,7 +620,8 @@ public final class OwnershipBook {
         if (targetNow == null) {
             return Optional.of(OwnershipRefusal.NOT_FOUND);
         }
-        if (targetNow == CrewRole.OWNER) {
+        if (targetNow == CrewRole.OWNER
+                || (owned.role == CrewRole.CAPTAIN && targetNow == CrewRole.CAPTAIN)) {
             return Optional.of(OwnershipRefusal.NOT_ALLOWED);
         }
         if (replacement == null) {
@@ -681,14 +712,19 @@ public final class OwnershipBook {
         return Optional.empty();
     }
 
-    private Located findInvite(long inviteId) {
+    private Located findInvite(UUID player, long inviteId) {
+        Located found = null;
         for (Row row : rows.values()) {
             Invitation invite = row.invites.get(inviteId);
-            if (invite != null) {
-                return new Located(row, invite);
+            if (invite == null || !invite.invitee().equals(player)) {
+                continue;
             }
+            if (found != null) {
+                return null;
+            }
+            found = new Located(row, invite);
         }
-        return null;
+        return found;
     }
 
     private static ShipKey require(ShipKey ship) {

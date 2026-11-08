@@ -10,6 +10,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.ControlSharing;
@@ -166,6 +167,31 @@ public final class StationProtocol implements StationBindingListener {
          * @return false to refuse
          */
         boolean allows(ShipKey ship, ActorKey actor, StationRole role);
+
+        /**
+         * Whether this actor may issue one domain from that role. The default is the role check, so a Conn seat is
+         * not a grant of every domain the chair can reach.
+         *
+         * @param ship the ship
+         * @param actor who is asking
+         * @param role the console's role
+         * @param domain the command's domain
+         * @return false to refuse
+         */
+        default boolean allows(ShipKey ship, ActorKey actor, StationRole role, CommandDomain domain) {
+            return allows(ship, actor, role);
+        }
+    }
+
+    /**
+     * @param ship the ship
+     * @param actor who is asking
+     * @param role the console
+     * @param domain the command's domain
+     * @return false when an owned ship refuses that command
+     */
+    public boolean allowsOwnedCommand(ShipKey ship, ActorKey actor, StationRole role, CommandDomain domain) {
+        return ownedConsoles.allows(ship, actor, role, domain);
     }
 
     /**

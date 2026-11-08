@@ -121,7 +121,7 @@ public final class CrewDoorHook {
                 continue;
             }
             Optional<ShipKey> ship = ships.shipCarrying(player);
-            if (ship.isEmpty()) {
+            if (ship.isEmpty() || !doorsAllowed.test(player.getUUID(), ship.get())) {
                 continue;
             }
             ShipResult<ShipHandle> handle = ships.directory().resolve(ship.get());

@@ -68,6 +68,16 @@ public final class OwnedHullGuard {
                 (player, level, hand, pos, direction) -> refuses(player, level, pos)
                         ? refuse(player) : net.minecraft.world.InteractionResult.PASS);
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            net.minecraft.world.item.Item held = player.getItemInHand(hand).getItem();
+            if (held instanceof net.minecraft.world.item.FlintAndSteelItem
+                    || held instanceof net.minecraft.world.item.FireChargeItem) {
+                BlockPos clicked = hit.getBlockPos();
+                if (refuses(player, world, clicked)
+                        || refuses(player, world, clicked.relative(hit.getDirection()))) {
+                    tell(player);
+                    return net.minecraft.world.InteractionResult.FAIL;
+                }
+            }
             BlockPos pos = hit.getBlockPos();
             net.minecraft.world.level.block.Block block = world.getBlockState(pos).getBlock();
             boolean container = block instanceof net.minecraft.world.level.block.ChestBlock
@@ -91,6 +101,34 @@ public final class OwnedHullGuard {
     private static net.minecraft.world.InteractionResult refuse(Player player) {
         tell(player);
         return net.minecraft.world.InteractionResult.FAIL;
+    }
+
+    /**
+     * Whether placing this item would put any part of it on an owned hull the player may not edit: the cell itself,
+     * a door's upper half, or a bed's other half.
+     *
+     * @param player the player
+     * @param level the level
+     * @param pos where the block would go
+     * @param item the block item
+     * @return true to refuse
+     */
+    public static boolean refusesPlacement(Player player, Level level, BlockPos pos,
+            net.minecraft.world.item.Item item) {
+        if (refuses(player, level, pos)) {
+            return true;
+        }
+        if (item instanceof net.minecraft.world.item.DoubleHighBlockItem) {
+            return refuses(player, level, pos.above());
+        }
+        if (item instanceof net.minecraft.world.item.BedItem) {
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                if (refuses(player, level, pos.relative(side))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

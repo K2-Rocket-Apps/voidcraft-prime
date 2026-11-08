@@ -200,7 +200,17 @@ public final class OwnershipCodec {
     }
 
     private static String unescape(String text) {
-        return text.replace("\\s", " ").replace("\\\\", "\\");
+        StringBuilder out = new StringBuilder(text.length());
+        for (int index = 0; index < text.length(); index++) {
+            char current = text.charAt(index);
+            if (current != '\\' || index + 1 >= text.length()) {
+                out.append(current);
+                continue;
+            }
+            char next = text.charAt(++index);
+            out.append(next == 's' ? ' ' : next);
+        }
+        return out.toString();
     }
 
     private static int flag(boolean value) {

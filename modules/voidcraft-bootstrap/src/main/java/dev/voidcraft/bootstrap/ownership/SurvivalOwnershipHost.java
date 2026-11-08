@@ -18,6 +18,7 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationSession;
@@ -174,9 +175,10 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
             book.noteAssembly(engine, player);
             LOGGER.info("assembler attributed engine {} to {}", engine, player);
             ships.shipKeyForEngine(engine).ifPresent(ship -> {
-                if (book.adoptAssembled(ship, engine)) {
-                    persist();
+                if (!book.adoptAssembled(ship, engine)) {
+                    book.observe(ship, engine);
                 }
+                persist();
             });
         } else {
             LOGGER.info("assembler use by {} created {} ship(s), before {}, after {}",
@@ -211,7 +213,9 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         Optional<UUID> assembler = book.claimAssembly(engine);
         if (assembler.isPresent()) {
             book.noteAssembly(engine, assembler.get());
-            book.adoptAssembled(ship, engine);
+            if (!book.adoptAssembled(ship, engine)) {
+                book.observe(ship, engine);
+            }
         } else if (EXPECTED.get() == ShipOrigin.SYSTEM) {
             book.markSystem(ship, engine);
         } else if (EXPECTED.get() == ShipOrigin.MATCH) {
@@ -229,7 +233,34 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
      * @return false when an owned ship refuses that role
      */
     public boolean allowsStation(ShipKey ship, ActorKey actor, StationRole role) {
-        ShipPermission permission = permissionFor(role);
+        if (computer(role)) {
+            return allowsAny(ship, actor, COMPUTER_OPEN);
+        }
+        return allows(ship, actor, permissionFor(role));
+    }
+
+    /**
+     * @param ship the ship
+     * @param actor the actor
+     * @param role the console they are sitting at
+     * @param domain the command
+     * @return false when an owned ship refuses that command
+     */
+    public boolean allowsCommand(ShipKey ship, ActorKey actor, StationRole role, CommandDomain domain) {
+        return allows(ship, actor, permissionFor(domain, role));
+    }
+
+    /** Opens the window in which an assembly from the previous tick must be adopted or dropped. */
+    public void beginAssemblyPass() {
+        book.beginAssemblyPass();
+    }
+
+    /** Drops an assembly the lifecycle pass did not adopt. */
+    public void endAssemblyPass() {
+        book.endAssemblyPass();
+    }
+
+    private boolean allows(ShipKey ship, ActorKey actor, ShipPermission permission) {
         long engine = ships.engineIdFor(ship).orElse(-1L);
         UUID player = book.playerFor(actor).orElse(null);
         var kind = book.access(ship, player, permission, engine, matches.owns(ship)).kind();
@@ -239,6 +270,16 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
                     ? "refused" : "allowed", who(actor), ship.value(), permission);
         }
         return kind != dev.voidcraft.domain.ownership.AccessAnswer.Kind.DENY;
+    }
+
+    /** The computer's yielding claim can take unattended stations, so pairing or Helm alone does not open it. */
+    private boolean allowsAny(ShipKey ship, ActorKey actor, ShipPermission[] permissions) {
+        for (ShipPermission permission : permissions) {
+            if (allows(ship, actor, permission)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -654,21 +695,45 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         };
     }
 
+    private static final ShipPermission[] COMPUTER_OPEN = {
+            ShipPermission.TACTICAL, ShipPermission.ENGINEERING, ShipPermission.SCIENCE,
+            ShipPermission.CAPTAIN, ShipPermission.OPERATE_TRANSPORTER
+    };
+
+    private static boolean computer(StationRole role) {
+        return "voidcraft".equals(role.namespace()) && "computer".equals(role.path());
+    }
+
     private static ShipPermission permissionFor(StationRole role) {
         if (!"voidcraft".equals(role.namespace())) {
             return ShipPermission.CAPTAIN;
         }
         return switch (role.path()) {
             case "helm", "conn" -> ShipPermission.HELM;
-            case "tactical" -> ShipPermission.TACTICAL;
+            case "tactical", "operations" -> ShipPermission.TACTICAL;
             case "engineering" -> ShipPermission.ENGINEERING;
             case "science" -> ShipPermission.SCIENCE;
             case "captain", "defense" -> ShipPermission.CAPTAIN;
             case "transporter" -> ShipPermission.OPERATE_TRANSPORTER;
             case "damage_control" -> ShipPermission.REPAIR;
             case "automation" -> ShipPermission.ADMINISTER_CREW;
-            case "computer", "viewscreen", "operations" -> ShipPermission.PAIR_COMMUNICATOR;
+            case "viewscreen" -> ShipPermission.PAIR_COMMUNICATOR;
             default -> ShipPermission.CAPTAIN;
+        };
+    }
+
+    /** A command is judged by its domain. The viewscreen follows the console the actor is already sitting at. */
+    private static ShipPermission permissionFor(CommandDomain domain, StationRole role) {
+        return switch (domain) {
+            case FLIGHT, NAVIGATION -> ShipPermission.HELM;
+            case WEAPONS, SHIELDS, TRACTOR -> ShipPermission.TACTICAL;
+            case POWER -> ShipPermission.ENGINEERING;
+            case SENSORS -> ShipPermission.SCIENCE;
+            case COMMAND, DEFENSE -> ShipPermission.CAPTAIN;
+            case TRANSPORTER -> ShipPermission.OPERATE_TRANSPORTER;
+            case DAMAGE_CONTROL -> ShipPermission.REPAIR;
+            case AUTOMATION -> ShipPermission.ADMINISTER_CREW;
+            case VIEWSCREEN -> permissionFor(role);
         };
     }
 

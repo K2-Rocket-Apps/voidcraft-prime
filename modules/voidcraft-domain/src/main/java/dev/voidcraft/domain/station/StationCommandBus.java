@@ -333,6 +333,10 @@ public final class StationCommandBus {
                 && !claims.holds(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
         }
+        if (!session.serverSeat() && !protocol.allowsOwnedCommand(
+                session.ship(), session.actor(), session.role(), domain)) {
+            return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
+        }
         if (claims.claimedByOther(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.DOMAIN_CLAIMED, 0L);
         }

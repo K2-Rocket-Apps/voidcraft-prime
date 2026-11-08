@@ -26,8 +26,8 @@ abstract class BlockItemPlaceMixin {
         BlockItem item = (BlockItem) (Object) this;
         BlockPlaceContext actual = item.updatePlacementContext(context);
         if (actual != null && (MatchBlockGuard.refusesPlacement(actual.getLevel(), actual.getClickedPos(), item)
-                || dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.refuses(context.getPlayer(),
-                        actual.getLevel(), actual.getClickedPos()))) {
+                || dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.refusesPlacement(context.getPlayer(),
+                        actual.getLevel(), actual.getClickedPos(), item))) {
             if (MatchBlockGuard.refusesPlacement(actual.getLevel(), actual.getClickedPos(), item)) {
                 MatchBlockGuard.tell(context.getPlayer());
             } else {
