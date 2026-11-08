@@ -116,14 +116,14 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
         ShipKey home = homeShip.orElseThrow();
         boolean permitted = recalls.mayPair(player.getUUID(), home);
         if (!permitted) {
-            return told(player, reply(Refusal.NOT_PERMITTED.translationKey()));
+            return told(player, refused(TransportFaultCode.NOT_CREW));
         }
         Optional<TransportRecallService.ItemCopy> held = copyIn(stack);
         CommunicatorBind.Result bound = CommunicatorBind.apply(registry, player.getUUID(),
                 held.map(TransportRecallService.ItemCopy::id), home, true);
         if (bound.pairing().isEmpty()) {
             return told(player, bound.outcome() == CommunicatorBind.Outcome.NOT_PERMITTED
-                    ? reply(Refusal.NOT_PERMITTED.translationKey())
+                    ? refused(TransportFaultCode.NOT_CREW)
                     : refused(TransportFaultCode.RATE_LIMITED));
         }
         CommunicatorRegistry.Pairing pairing = bound.pairing().orElseThrow();
