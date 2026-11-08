@@ -48,9 +48,14 @@ final class CrewCaptainPage {
         controls.invite(player, role).ifPresent(CrewClientNetworking::act);
     }
 
-    /** @param player the name in the field */
+    /** Harness / programmatic remove. The on-screen Remove key uses {@link #removeClick}. */
     void remove(String player) {
-        controls.remove(player).ifPresent(CrewClientNetworking::act);
+        controls.removeNow(player).ifPresent(CrewClientNetworking::act);
+    }
+
+    /** @param player the name in the field */
+    void removeClick(String player) {
+        controls.remove(player, System.currentTimeMillis()).ifPresent(CrewClientNetworking::act);
     }
 
     /** @param player the name in the field */
@@ -107,17 +112,19 @@ final class CrewCaptainPage {
             name.setWidth(Math.min(160, width));
         }
         long now = System.currentTimeMillis();
-        boolean confirming = controls.transferConfirming(typed(), now);
+        boolean transferConfirm = controls.transferConfirming(typed(), now);
+        boolean removeConfirm = controls.removeConfirming(typed(), now);
         int manage = view.bottom() - 58;
         add(x, manage, 54, "Role:" + controls.selectedRole(), controls::cycleRole);
         add(x + 58, manage, 36, "Set", () -> setRole(typed()));
         add(x + 98, manage, 48, "Cancel", () -> cancel(typed()));
-        add(x + 150, manage, confirming ? 52 : 48, confirming ? "Sure?" : "Transfer", () -> transfer(typed()));
+        add(x + 150, manage, transferConfirm ? 52 : 48, transferConfirm ? "Sure?" : "Transfer",
+                () -> transfer(typed()));
         int by = view.bottom() - 20;
-        add(x, by, 52, "Invite", () -> invite(typed(), "officer"));
-        add(x + 56, by, 44, "Crew", () -> invite(typed(), "crew"));
-        add(x + 104, by, 52, "Remove", () -> remove(typed()));
-        add(x + 160, by, 40, "Leave", () -> CrewClientNetworking.act(controls.leave()));
+        add(x, by, 52, "Invite", () -> invite(typed(), controls.selectedRole()));
+        add(x + 56, by, removeConfirm ? 52 : 48, removeConfirm ? "Sure?" : "Remove",
+                () -> removeClick(typed()));
+        add(x + 112, by, 40, "Leave", () -> CrewClientNetworking.act(controls.leave()));
         int switches = view.bottom() - 76;
         add(x, switches, 70, CrewClientState.crewHelm() ? "Helm on" : "Helm off",
                 () -> CrewClientNetworking.act(controls.policy("helm", !CrewClientState.crewHelm())));

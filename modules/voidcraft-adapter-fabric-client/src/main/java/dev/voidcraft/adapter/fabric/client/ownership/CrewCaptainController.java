@@ -19,6 +19,8 @@ public final class CrewCaptainController {
     private String role = "crew";
     private String transferArmed = "";
     private long transferArmedAt;
+    private String removeArmed = "";
+    private long removeArmedAt;
 
     /** @return the role a Set press would send */
     public String selectedRole() {
@@ -46,15 +48,47 @@ public final class CrewCaptainController {
     }
 
     /**
+     * First press arms a confirm for {@link #CONFIRM_MILLIS}; the second press within that window removes.
+     *
+     * @param player the typed name
+     * @param nowMillis wall clock
+     * @return empty while armed, or the remove action once confirmed
+     */
+    public Optional<Action> remove(String player, long nowMillis) {
+        String name = clean(player);
+        if (name.isEmpty()) {
+            removeArmed = "";
+            return Optional.empty();
+        }
+        if (name.equals(removeArmed) && nowMillis - removeArmedAt < CONFIRM_MILLIS) {
+            removeArmed = "";
+            return Optional.of(new Action(CrewChannels.REMOVE, name, "", 0L));
+        }
+        removeArmed = name;
+        removeArmedAt = nowMillis;
+        return Optional.empty();
+    }
+
+    /**
+     * Sends remove immediately. The live harness and `/shipcrew` already confirm out of band; the page button uses
+     * {@link #remove(String, long)} instead.
+     *
      * @param player the typed name
      * @return the remove action
      */
-    public Optional<Action> remove(String player) {
+    public Optional<Action> removeNow(String player) {
         String name = clean(player);
         if (name.isEmpty()) {
             return Optional.empty();
         }
+        removeArmed = "";
         return Optional.of(new Action(CrewChannels.REMOVE, name, "", 0L));
+    }
+
+    /** @return whether Remove is waiting for a second click for this name */
+    public boolean removeConfirming(String player, long nowMillis) {
+        String name = clean(player);
+        return !name.isEmpty() && name.equals(removeArmed) && nowMillis - removeArmedAt < CONFIRM_MILLIS;
     }
 
     /**

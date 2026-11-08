@@ -30,14 +30,25 @@ class CrewCaptainControllerTest {
     }
 
     @Test
-    @DisplayName("cancel and remove send their verbs; blank names are refused locally")
-    void cancelAndRemove() {
+    @DisplayName("cancel sends its verb; blank names are refused locally")
+    void cancel() {
         CrewCaptainController.Action cancel = controls.cancel("OwnB").orElseThrow();
         assertEquals(CrewChannels.CANCEL, cancel.verb());
         assertEquals("OwnB", cancel.name());
         assertTrue(controls.cancel("").isEmpty());
-        CrewCaptainController.Action remove = controls.remove("OwnB").orElseThrow();
-        assertEquals(CrewChannels.REMOVE, remove.verb());
+    }
+
+    @Test
+    @DisplayName("remove arms on the first press and only sends after a second confirm for the same name")
+    void removeNeedsConfirmation() {
+        long now = 2_000L;
+        assertTrue(controls.remove("OwnB", now).isEmpty());
+        assertTrue(controls.removeConfirming("OwnB", now + 10));
+        assertFalse(controls.removeConfirming("OwnC", now + 10));
+        CrewCaptainController.Action sent = controls.remove("OwnB", now + 20).orElseThrow();
+        assertEquals(CrewChannels.REMOVE, sent.verb());
+        assertEquals("OwnB", sent.name());
+        assertEquals(CrewChannels.REMOVE, controls.removeNow("OwnB").orElseThrow().verb());
     }
 
     @Test
