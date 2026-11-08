@@ -199,9 +199,33 @@ drive() {
     sleep 2
     echo "execute as ${name_a} run shipcrew roster"
     sleep 1
-    echo "setblock 1 -60 0 voidcraft:transporter_core"
-    echo "setblock 2 -60 0 voidcraft:helm_console"
-    echo "setblock -1 -60 0 voidcraft:captain_console"
+    # setblock at a world coordinate writes the ordinary world. The consoles have to be placed in the
+    # shipyard, which is the frame's model anchor.
+    echo "voidcraftdev inspect ship 1"
+    sleep 3
+    local anchor ax ay az
+    anchor="$(python3 - "${server_log}" <<'PY'
+import math, re, sys
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+matches = re.findall(
+    r"frame: ShipFrame\[.*?modelAnchor=ModelPoint\[x=(-?[0-9.eE+]+), "
+    r"y=(-?[0-9.eE+]+), z=(-?[0-9.eE+]+)\]",
+    log)
+if not matches:
+    print("NONE")
+else:
+    x, y, z = (float(v) for v in matches[-1])
+    print(f"{math.floor(x)} {math.floor(y)} {math.floor(z)}")
+PY
+)"
+    if [ "${anchor}" != "NONE" ]; then
+        read -r ax ay az <<< "${anchor}"
+        echo "forceload add $((ax - 8)) $((az - 8)) $((ax + 8)) $((az + 8))"
+        sleep 2
+        echo "setblock ${ax} ${ay} ${az} voidcraft:transporter_core"
+        echo "setblock $((ax + 1)) ${ay} ${az} voidcraft:helm_console"
+        echo "setblock $((ax - 1)) ${ay} ${az} voidcraft:captain_console"
+    fi
     echo "tp ${name_b} 0.5 -59 1.5"
     echo "clear ${name_b}"
     echo "give ${name_b} voidcraft:communicator 1"
@@ -210,9 +234,9 @@ drive() {
     echo "execute as ${name_b} run shipcrew roster"
     sleep 1
     ask b slot 0
-    ask b use 1 -60 0
+    ask b use 0 -60 0
     sleep 2
-    ask b use 2 -60 0
+    ask b use 1 -60 0
     sleep 2
     ask b break 0 -60 1
     sleep 2
@@ -232,14 +256,14 @@ drive() {
     echo "execute as ${name_b} run shipcrew roster"
     ask b use -1 -60 0
     sleep 2
-    ask b use 2 -60 0
-    sleep 2
     ask b use 1 -60 0
+    sleep 2
+    ask b use 0 -60 0
     sleep 2
     mark "MARKER-removed"
     echo "execute as ${name_a} run shipcrew remove ${name_b}"
     sleep 2
-    ask b use 2 -60 0
+    ask b use 1 -60 0
     sleep 2
     echo "execute as ${name_b} run transporter communicator recall"
     sleep 2
