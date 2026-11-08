@@ -3232,9 +3232,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private long tickStartedNanos;
 
     private void startTick(MinecraftServer server) {
-        if (survivalOwnership != null) {
-            survivalOwnership.beginAssemblyPass();
-        }
         tickStartedNanos = System.nanoTime();
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
@@ -3453,9 +3450,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * times before this event, so only this measure includes what Voidcraft does here (ADR-0109 D12).
      */
     private void endTick(MinecraftServer server) {
-        if (survivalOwnership != null) {
-            survivalOwnership.endAssemblyPass();
-        }
         try {
             runEndTick(server);
         } finally {

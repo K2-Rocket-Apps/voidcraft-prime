@@ -250,16 +250,6 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
         return allows(ship, actor, permissionFor(domain, role));
     }
 
-    /** Opens the window in which an assembly from the previous tick must be adopted or dropped. */
-    public void beginAssemblyPass() {
-        book.beginAssemblyPass();
-    }
-
-    /** Drops an assembly the lifecycle pass did not adopt. */
-    public void endAssemblyPass() {
-        book.endAssemblyPass();
-    }
-
     private boolean allows(ShipKey ship, ActorKey actor, ShipPermission permission) {
         long engine = ships.engineIdFor(ship).orElse(-1L);
         UUID player = book.playerFor(actor).orElse(null);

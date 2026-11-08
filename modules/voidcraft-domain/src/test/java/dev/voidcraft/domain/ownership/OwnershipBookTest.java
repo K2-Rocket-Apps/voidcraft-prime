@@ -224,17 +224,6 @@ class OwnershipBookTest {
     }
 
     @Test
-    @DisplayName("an assembly still waiting at the next tick is dropped, and one noted during the tick is kept")
-    void pendingAssembliesLastOnePass() {
-        book.noteAssembly(81, owner);
-        book.beginAssemblyPass();
-        book.noteAssembly(82, owner);
-        book.endAssemblyPass();
-        assertFalse(book.adoptAssembled(new ShipKey(6), 81));
-        assertTrue(book.adoptAssembled(new ShipKey(7), 82));
-    }
-
-    @Test
     @DisplayName("a retired key grants nothing, and a new key does not inherit the old crew")
     void retiredKey() {
         own(SHIP, ENGINE);

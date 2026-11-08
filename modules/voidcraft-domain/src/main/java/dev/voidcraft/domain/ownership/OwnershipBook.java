@@ -7,7 +7,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,8 +36,6 @@ public final class OwnershipBook {
     private final Predicate<UUID> knownPlayers;
     private final Map<Long, Row> rows = new LinkedHashMap<>();
     private final Map<Long, UUID> pendingAssembly = new LinkedHashMap<>();
-    private final Set<Long> assemblyDue = new LinkedHashSet<>();
-    private boolean assemblyPass;
     private long nextInviteId;
     private ChangeListener listener = (ship, player, lost) -> { };
 
@@ -97,28 +94,12 @@ public final class OwnershipBook {
         pendingAssembly.put(engineId, Objects.requireNonNull(player, "player"));
     }
 
-    /** Drops a pending assembly that the lifecycle pass did not adopt. */
+    /**
+     * Drops every assembly still waiting. A note stays until its ship is discovered: engine ids are not reused, and
+     * dropping one on the next server tick loses the owner when discovery takes more than a tick.
+     */
     public void dropPendingAssemblies() {
         pendingAssembly.clear();
-        assemblyDue.clear();
-        assemblyPass = false;
-    }
-
-    /** Remembers which assemblies were already waiting when this server tick began. */
-    public void beginAssemblyPass() {
-        assemblyDue.clear();
-        assemblyDue.addAll(pendingAssembly.keySet());
-        assemblyPass = true;
-    }
-
-    /** Drops an assembly that was waiting at the start of the tick and was not adopted during it. */
-    public void endAssemblyPass() {
-        if (!assemblyPass) {
-            return;
-        }
-        assemblyPass = false;
-        pendingAssembly.keySet().removeAll(assemblyDue);
-        assemblyDue.clear();
     }
 
     /**
@@ -542,7 +523,6 @@ public final class OwnershipBook {
     public void restore(List<ShipOwnership> saved) {
         rows.clear();
         pendingAssembly.clear();
-        assemblyDue.clear();
         nextInviteId = 0;
         for (ShipOwnership ship : saved) {
             rows.put(ship.ship().value(), Row.from(ship));
