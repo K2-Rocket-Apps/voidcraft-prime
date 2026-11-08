@@ -33,11 +33,20 @@ public interface CrewCommandPort {
     /** @return what to tell them */
     String transfer(UUID actor, String player);
 
-    /** @return what to tell them */
-    String transferAccept(UUID actor);
+    /**
+     * Accepts a pending ownership offer. {@code shipHint} is a display name from the inbox, or empty when the
+     * server should pick the only offer / the ship the actor already chose.
+     *
+     * @return what to tell them
+     */
+    String transferAccept(UUID actor, String shipHint);
 
-    /** @return what to tell them */
-    String transferDecline(UUID actor);
+    /**
+     * Declines a pending ownership offer. See {@link #transferAccept(UUID, String)}.
+     *
+     * @return what to tell them
+     */
+    String transferDecline(UUID actor, String shipHint);
 
     /** @return what to tell them */
     String invites(UUID actor);
