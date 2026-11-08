@@ -143,7 +143,13 @@ class OwnershipBookTest {
     @DisplayName("transfer waits for acceptance, then the previous owner is no longer the owner")
     void transfer() {
         own(SHIP, ENGINE);
+        long membership = book.membershipRevision(SHIP).orElseThrow();
+        assertTrue(book.invite(owner, SHIP, friend, CrewRole.OFFICER, "Hawk", membership).isEmpty());
+        OwnershipBook.Invitation invite = book.invitations(friend).get(0);
+        assertTrue(book.accept(friend, invite.id(), invite.revision()).isEmpty());
         long ownership = book.ownershipRevision(SHIP).orElseThrow();
+        assertEquals(OwnershipRefusal.NOT_ALLOWED,
+                book.requestTransfer(owner, SHIP, known("stranger"), ownership).orElseThrow());
         assertTrue(book.requestTransfer(owner, SHIP, friend, ownership).isEmpty());
         assertEquals(Kind.ALLOW, book.access(SHIP, owner, ShipPermission.CONFIGURE_SHIP, ENGINE, false).kind());
         long offered = book.ownershipRevision(SHIP).orElseThrow();
@@ -233,6 +239,14 @@ class OwnershipBookTest {
         assertTrue(book.adoptAssembled(new ShipKey(12), 99));
         assertEquals(Kind.DENY, book.access(new ShipKey(12), owner, ShipPermission.HELM, 99, false).kind());
         assertEquals(Kind.ALLOW, book.access(new ShipKey(12), friend, ShipPermission.HELM, 99, false).kind());
+        // The retired hull must not keep counting against the 32-ship assembly/accept cap.
+        for (int index = 0; index < OwnershipBook.MAX_SHIPS_PER_PLAYER - 1; index++) {
+            long engine = 200L + index;
+            book.noteAssembly(engine, friend);
+            assertTrue(book.adoptAssembled(new ShipKey(100 + index), engine), "slot " + index);
+        }
+        book.noteAssembly(500, friend);
+        assertFalse(book.adoptAssembled(new ShipKey(500), 500));
     }
 
     private void own(ShipKey ship, long engine) {
