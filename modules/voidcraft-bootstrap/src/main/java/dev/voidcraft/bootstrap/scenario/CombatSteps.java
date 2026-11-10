@@ -182,7 +182,8 @@ public final class CombatSteps {
      * cool — done the way Issue #241 says a crew would: from the Engineering console, through
      * {@code reactor.set_target} and {@code reactor.restart}. One key per tick, as a person would.
      * Only standard cores are capped: a light or capital core is coolable at its whole declared output
-     * (Issue #271), so a ship refitted with one keeps all of it.
+     * (Issue #271), so a ship refitted with one keeps all of it. A ship with no standard core at all
+     * (Endeavour 2) has nothing to cap, and the step is done as soon as her cores are discovered.
      *
      * @param phase setup or running
      * @param label the step label
@@ -203,12 +204,24 @@ public final class CombatSteps {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    List<ComponentRecord> cores = read.generators(ship).stream()
-                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
-                    Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
-                    if (cores.isEmpty()) {
+                    List<ComponentRecord> generators = read.generators(ship);
+                    if (generators.isEmpty()) {
+                        // Discovery has not authored her cores yet.
                         return StepOutcome.CONTINUE;
                     }
+                    List<ComponentRecord> cores = generators.stream()
+                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
+                    if (cores.isEmpty()) {
+                        // Every core is light or capital, coolable at its whole rating (Issue #271): nothing
+                        // to cap. Waiting for a standard core here would only run out the watchdog and roll
+                        // the whole build back (Endeavour 2, whose capital refit leaves her none).
+                        side.starvedAtStart.clear();
+                        side.starvedAtStart.addAll(read.starved(ship));
+                        run.beat(side + ": engineer left " + generators.size() + " warp cores at their full rating;"
+                                + " none is a standard core that needs a cap (#241, #271)");
+                        return StepOutcome.DONE;
+                    }
+                    Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
                     boolean settled = true;
                     for (ComponentRecord core : cores) {
                         ReactorStatus status = reactors.get(PowerNodeId.ofComponent(core.key()));

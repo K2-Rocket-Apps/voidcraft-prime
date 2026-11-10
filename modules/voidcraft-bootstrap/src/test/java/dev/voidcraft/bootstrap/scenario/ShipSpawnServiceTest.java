@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.devcommand.DevCommandException;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.WorldPoint;
@@ -137,6 +138,35 @@ class ShipSpawnServiceTest {
                 assertEquals(ReactorMode.RUNNING, status.state().mode(), "light cores run uncapped"));
         assertTrue(rig.transcript().contains("[SPAWN] Halcyon spawned as ship#" + halcyon.key().value()),
                 rig.transcript());
+        List<String> lines = rig.spawns.despawn(Integer.toString(number));
+        assertTrue(lines.get(0).contains("given back"), lines.toString());
+    }
+
+    /**
+     * Endeavour 2's warp cores are all CAPITAL (her refit), coolable at their whole rating (Issue #271), so her setup
+     * engineer has no standard core to cap. The cap step used to wait for one until its 1,200-tick watchdog fired and
+     * rolled the whole ship back about a minute after she was spawned.
+     */
+    @Test
+    void anEndeavourTwoIsSpawnedAndStandsWithHerCapitalCoresRunningUncapped() {
+        Rig rig = new Rig();
+        int number = rig.spawn("endeavour2");
+        rig.runUntilBuilt(number);
+        ScenarioShip spawned = rig.spawns.ship(number).orElseThrow();
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertFalse(read.generators(spawned.key()).isEmpty(), "her warp cores were discovered");
+        read.generators(spawned.key()).forEach(core -> assertEquals(ComponentGrade.CAPITAL, core.grade(),
+                "every core on her is capital: " + core));
+        assertFalse(read.reactors(spawned.key()).isEmpty(), "her reactors report");
+        read.reactors(spawned.key()).values().forEach(status ->
+                assertEquals(ReactorMode.RUNNING, status.state().mode(), "capital cores run uncapped"));
+        assertTrue(rig.transcript().contains("Endeavour 2 spawned as ship#" + spawned.key().value()),
+                rig.transcript());
+        assertFalse(rig.transcript().contains("timed out"), rig.transcript());
+
+        // She stays standing past the minute the cap step's watchdog used to take her away in.
+        rig.harness.runUntil(rig.manager, ShipSpawnService.HOLD_TICKS + 40, () -> false);
+        assertTrue(rig.spawns.built(number), "she stays standing: " + rig.spawns.spawned());
         List<String> lines = rig.spawns.despawn(Integer.toString(number));
         assertTrue(lines.get(0).contains("given back"), lines.toString());
     }
