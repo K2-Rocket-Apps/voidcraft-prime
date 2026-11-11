@@ -53,13 +53,21 @@ public final class SpaceVisualSettings {
 
     /** @return whether ships and blocks are lit by the star */
     public static boolean sunlight() {
-        return SUNLIGHT && !shaderPackActive();
+        boolean enabled = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective().sunlight();
+        return enabled && dev.voidcraft.client.graphics.EffectiveGraphicsProfile.sunlightAllowedNow(true,
+                shaderPackActive());
     }
 
     /** @return whether dust drifts past the camera */
     public static boolean motes() {
-        return MOTES;
+        return dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective().motes();
     }
+
+    /** @return whether the startup property permits dust */
+    public static boolean motesPropertyEnabled() { return MOTES; }
+
+    /** @return whether the startup property permits directional sunlight */
+    public static boolean sunlightPropertyEnabled() { return SUNLIGHT; }
 
     /** @return whether Iris is loaded with a shader pack in use */
     public static boolean shaderPackActive() {

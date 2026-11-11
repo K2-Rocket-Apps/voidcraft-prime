@@ -37,8 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WITNESS = "dev.voidcraft.adapter.fabric.client.menu.LumenUiWitness"
 OWNER = (1920, 1080, 4)
 MATRIX = ((1920, 1080, 4), (1920, 1080, 3), (1920, 1080, 2), (1280, 720, 2))
-SECTIONS = ("LUMEN_GENERAL", "LUMEN_AI", "LUMEN_CLOUD", "LUMEN_LOCAL", "LUMEN_VOICE", "ACCESSIBILITY", "CONTROLS",
-            "ABOUT")
+SECTIONS = ("LUMEN_GENERAL", "LUMEN_AI", "LUMEN_CLOUD", "LUMEN_LOCAL", "LUMEN_VOICE", "ACCESSIBILITY", "GRAPHICS",
+            "TRANSPORTER", "CONTROLS", "CREW", "ABOUT")
 
 
 def quote_java(value):
@@ -131,6 +131,7 @@ def main():
     parser.add_argument("--sizes", default=",".join(tag(size) for size in MATRIX),
                         help="window sizes and GUI scales, such as 1920x1080@4,1280x720@2")
     parser.add_argument("--sections", default=",".join(SECTIONS), help="menu pages, such as LUMEN_VOICE,LUMEN_LOCAL")
+    parser.add_argument("--fullscreen-check", action="store_true", help="toggle fullscreen during the Graphics audit")
     args = parser.parse_args()
     sizes = [tuple(int(part) for part in re.split(r"[x@]", size)) for size in args.sizes.split(",")]
     sections = args.sections.split(",")
@@ -222,6 +223,9 @@ def main():
                 start = client.control("press-voidcraft", 1.0)
                 check("the Voidcraft key opens the menu at " + tag(size),
                       "screen=VoidcraftMenuScreen" in text(client.log)[start:])
+                start = client.control("check navigation", 0.3)
+                check("navigation focus and clicks at " + tag(size),
+                      "CHECK navigation PASS" in text(client.log)[start:])
                 for section in sections:
                     client.control("page " + section, 0.6)
                     name = "menu-" + section.lower() + "-" + tag(size)
@@ -233,6 +237,21 @@ def main():
                             client.control("scroll 180", 0.5)
                             captured(client, f"{name}-{step}")
                         client.control("scroll -100000", 0.3)
+            if "GRAPHICS" in sections and args.fullscreen_check:
+                client.control("page GRAPHICS", 0.5)
+                start = client.control("fullscreen", 2.0)
+                check("entered fullscreen", "FULLSCREEN true" in text(client.log)[start:])
+                audited(client, "menu-graphics-fullscreen")
+                captured(client, "menu-graphics-fullscreen")
+                start = client.control("fullscreen", 2.0)
+                check("returned to windowed mode", "FULLSCREEN false" in text(client.log)[start:])
+                audited(client, "menu-graphics-windowed-again")
+            if "GRAPHICS" in sections:
+                start = client.control("check graphics", 0.5)
+                check("graphics preset and custom controls", "CHECK graphics-change PASS" in text(client.log)[start:])
+                start = client.control("check graphics-controls", 0.5)
+                check("every graphics detail control changes its own setting",
+                      "CHECK graphics-controls PASS" in text(client.log)[start:])
             if "LUMEN_GENERAL" not in sections:
                 client.stop()
                 check("menu client exits", client.process.poll() is not None)
@@ -290,6 +309,10 @@ def main():
 
         if "world" in phases:
             client = launch("world")
+            if "menu" in args.phases.split(",") and "GRAPHICS" in sections:
+                start = client.control("check graphics-loaded", 0.2)
+                check("graphics custom profile survives client restart",
+                      "CHECK graphics-loaded PASS" in text(client.log)[start:])
             settings = re.search(r"LUMENUI SETTINGS file=(\S+) name=(\S+)", text(client.log))
             if typed_name:
                 check("the next launch, a fresh offline profile, carries the settings over",
@@ -331,6 +354,9 @@ def main():
                       is not None)
                 client.control("press-voidcraft", 1.0)
                 captured(client, "pause-menu-" + tag(size))
+                client.control("page GRAPHICS", 0.5)
+                audited(client, "pause-graphics-" + tag(size))
+                captured(client, "pause-graphics-" + tag(size))
                 client.control("close", 1.0)
                 client.control("close", 1.0)
             client.stop()

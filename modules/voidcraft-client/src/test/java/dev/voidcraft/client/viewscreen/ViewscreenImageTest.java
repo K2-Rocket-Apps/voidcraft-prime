@@ -55,6 +55,33 @@ class ViewscreenImageTest {
     }
 
     @Test
+    void targetSizeGrowsAsNeededAndShrinksWhenTheQualityCapFalls() {
+        assertEquals(new ViewscreenTargetSize(1280, 720),
+                ViewscreenTargetSize.choose(0, 0, 1280, 720, 3840, 2160));
+        assertEquals(new ViewscreenTargetSize(1280, 720),
+                ViewscreenTargetSize.choose(1280, 720, 512, 288, 3840, 2160));
+        assertEquals(new ViewscreenTargetSize(512, 288),
+                ViewscreenTargetSize.choose(1280, 720, 512, 288, 512, 288));
+    }
+
+    @Test
+    void configuredCapsBoundEveryPanelAndPermitLargerPictures() {
+        int[][] caps = {{512, 288}, {768, 432}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
+        for (int[] cap : caps) {
+            for (int width = 1; width <= ViewscreenPanel.MAX_WIDTH; width++) {
+                for (int height = 1; height <= ViewscreenPanel.MAX_HEIGHT; height++) {
+                    ViewscreenImage image = ViewscreenImage.forPanel(width, height, cap[0], cap[1], 80);
+                    assertTrue(image.width() <= cap[0] && image.height() <= cap[1]);
+                    assertEquals(image.width() * 9, image.height() * 16);
+                }
+            }
+        }
+        ViewscreenImage cinematic = ViewscreenImage.forPanel(48, 27, 3840, 2160, 80);
+        assertTrue(cinematic.width() > 1280);
+        assertEquals(3840, cinematic.width());
+    }
+
+    @Test
     @DisplayName("the overlay's layout grows with the panel's height, so a header line stays a readable size")
     void theOverlayScalesWithThePanel() {
         assertEquals(ViewscreenImage.Layout.SMALL, ViewscreenImage.forPanel(8, 5).layout());
@@ -116,7 +143,7 @@ class ViewscreenImageTest {
         assertEquals(1280L * 720L, largest, "no legal panel needs more than 1280×720");
         long bytes = ViewscreenRenderPlan.MAX_TARGETS * largest * (4 + 4);
         assertEquals(14_745_600L, bytes);
-        assertThrows(IllegalArgumentException.class, () -> new ViewscreenImage(ViewscreenImage.Layout.LARGE, 4));
+        assertThrows(IllegalArgumentException.class, () -> new ViewscreenImage(ViewscreenImage.Layout.LARGE, 11));
         assertThrows(IllegalArgumentException.class, () -> new ViewscreenImage(ViewscreenImage.Layout.SMALL, 1));
     }
 

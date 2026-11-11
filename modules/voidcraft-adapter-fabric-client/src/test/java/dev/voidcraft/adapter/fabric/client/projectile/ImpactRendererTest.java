@@ -49,6 +49,27 @@ class ImpactRendererTest {
     }
 
     @Test
+    void combatBudgetReducesDecorativeSparksButKeepsEveryExplosion() {
+        ImpactEffects effects = new ImpactEffects();
+        for (int i = 0; i < 3; i++) {
+            effects.accept(i, ImpactPresentationKind.IMPACT, -1, CAMERA.x + 5 + i * 4, CAMERA.y, CAMERA.z, 0L);
+        }
+        List<ImpactRenderer.Prepared> out = new ArrayList<>();
+        ImpactRenderer.prepare(effects, 3L, 0.0, CAMERA, out, 1);
+        assertEquals(3 * 2 + ImpactEffectStyle.SPARK_COUNT, out.size());
+    }
+
+    @Test
+    void missDoesNotConsumeTheImpactSparkBudget() {
+        ImpactEffects effects = new ImpactEffects();
+        effects.accept(1L, ImpactPresentationKind.MISS, -1, CAMERA.x + 5, CAMERA.y, CAMERA.z, 0L);
+        effects.accept(2L, ImpactPresentationKind.IMPACT, -1, CAMERA.x + 10, CAMERA.y, CAMERA.z, 0L);
+        List<ImpactRenderer.Prepared> out = new ArrayList<>();
+        ImpactRenderer.prepare(effects, 3L, 0.0, CAMERA, out, 1);
+        assertEquals(1 + 2 + ImpactEffectStyle.SPARK_COUNT, out.size());
+    }
+
+    @Test
     @DisplayName("a MISS never draws a spark burst or an explosion ring, only its flash and its residue")
     void aMissNeverDrawsSparksOrExplosion() {
         ImpactEffects effects = new ImpactEffects();

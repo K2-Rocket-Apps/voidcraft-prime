@@ -257,6 +257,18 @@ class ShieldBubbleGeometryTest {
     }
 
     @Test
+    void flareBudgetCountsOnlyVisibleSources() {
+        ShieldBubbleSpec low = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.VENTRAL,
+                SHAPE.surface(0, -1, 0), 0.1, 0.3, 1.0, 1.0, 1.0, ORIGIN, FIELD);
+        ShieldBubbleSpec high = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, ShieldRegion.DORSAL,
+                SHAPE.surface(0, 1, 0), 0.1, 0.3, 1.0, 1.0, 1.0, ORIGIN, FIELD);
+        var result = ShieldBubbleGeometry.flares(new Matrix4d(), SHAPE, List.of(collapse(1.0), low, high, high),
+                new Vector3d(), new Vector3d(1, 0, 0), new Vector3d(0, 1, 0), 61.0, 1);
+        assertEquals(1, result.sources());
+        assertEquals(4 * ShieldBubbleGeometry.FLARE_QUADS, result.vertices().size());
+    }
+
+    @Test
     @DisplayName("six live events on one ship never cost more than one shell's budget")
     void boundedByOneShell() {
         List<ShieldBubbleSpec> specs = new ArrayList<>();

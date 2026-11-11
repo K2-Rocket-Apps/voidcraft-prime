@@ -46,9 +46,24 @@ class VoidcraftMenuLayoutTest {
             List<Box> all = new ArrayList<>(keys);
             all.addAll(layout.navHeadings());
             assertEquals(MenuSection.groupHeadings(), layout.navHeadings().size());
-            all.forEach(box -> assertTrue(layout.nav().contains(box), box + " leaves the navigation at " + gui[0]));
+            assertTrue(layout.navMaxScroll() >= 0);
+            all.forEach(box -> assertTrue(box.y() >= layout.nav().y()
+                    && box.bottom() <= layout.nav().bottom() + layout.navMaxScroll(), box.toString()));
             assertApart(all);
             keys.forEach(key -> assertTrue(key.height() >= 16 && key.width() >= 88, key.toString()));
+        }
+    }
+
+    @Test
+    void graphicsAndAllOtherKeysCanBeScrolledIntoView() {
+        assertTrue(List.of(MenuSection.values()).contains(MenuSection.GRAPHICS));
+        for (int[] gui : GUIS) {
+            VoidcraftMenuLayout layout = VoidcraftMenuLayout.of(gui[0], gui[1]);
+            for (Box key : layout.navKeys()) {
+                int offset = Math.min(layout.navMaxScroll(), Math.max(0, key.bottom() - layout.nav().bottom()));
+                assertTrue(key.y() - offset >= layout.nav().y());
+                assertTrue(key.bottom() - offset <= layout.nav().bottom());
+            }
         }
     }
 

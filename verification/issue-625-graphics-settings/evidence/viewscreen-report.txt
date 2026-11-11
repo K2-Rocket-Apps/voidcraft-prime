@@ -1,0 +1,9 @@
+[22:58:56] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW framebuffer restoration PASS create destroy bound-delete and failed allocation
+[22:58:56] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW cockpit density and repaint recovery PASS
+[22:58:56] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=low_pc nanos=65400
+[22:59:02] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW low cap=512x288 slots=[[512, 288, 512, 288], [0, 0, 0, 0]] allocations=2
+[22:59:02] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=cinematic nanos=41500
+[22:59:08] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW cinematic cap=3840x2160 slots=[[768, 432, 768, 432], [0, 0, 0, 0]] allocations=3
+[22:59:08] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=low_pc nanos=65800
+[22:59:14] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW low-again cap=512x288 slots=[[512, 288, 512, 288], [0, 0, 0, 0]] allocations=4
+[22:59:14] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW PASS allocations-before=1 allocations-after=4

@@ -139,6 +139,12 @@ public record VoidcraftMenuLayout(Box panel, Box header, Box nav, Box content, B
         return sections.length < 2 ? NAV_GAP : Math.max(0, Math.min(NAV_GAP, spare / (sections.length - 1)));
     }
 
+    /** @return the overflow of the navigation column, in GUI pixels */
+    public int navMaxScroll() {
+        List<Box> keys = navKeys();
+        return Math.max(0, keys.get(keys.size() - 1).bottom() - nav.bottom());
+    }
+
     /** @return where each group's heading is drawn, in {@link MenuSection.Group} order */
     public List<Box> navHeadings() {
         List<Box> headings = new ArrayList<>();
