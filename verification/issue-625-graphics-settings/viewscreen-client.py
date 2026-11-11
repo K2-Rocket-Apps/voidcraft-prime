@@ -39,11 +39,13 @@ def main():
         temp = Path(temp)
         tour = temp / "ViewerTour.java"
         witness = temp / "GraphicsViewWitness.java"
+        seat = temp / "GraphicsSeatWitness.java"
+        seat.write_bytes((ROOT / "verification/issue-625-graphics-settings/GraphicsSeatWitness.java.txt").read_bytes())
         tour.write_bytes((ROOT / "verification/issue-286-viewscreen/ViewerTour.java.txt").read_bytes())
         witness.write_bytes((ROOT / "verification/issue-625-graphics-settings/GraphicsViewWitness.java.txt").read_bytes())
         args = temp / "compile.args"
         args.write_text("\n".join(smoke.quote_java(v) for v in
-                                  ["-proc:none", "-cp", classpath, "-d", classes, tour, witness]), encoding="utf-8")
+                                  ["-proc:none", "-cp", classpath, "-d", classes, tour, witness, seat]), encoding="utf-8")
         compiled = subprocess.run([javac, "@" + str(args)], cwd=ROOT, capture_output=True, text=True)
         (out / "witness-compile.log").write_text(compiled.stdout + compiled.stderr, encoding="utf-8")
         if compiled.returncode:

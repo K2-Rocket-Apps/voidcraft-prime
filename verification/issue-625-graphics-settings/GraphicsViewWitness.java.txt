@@ -45,6 +45,8 @@ public final class GraphicsViewWitness implements ClientModInitializer {
         }
         if (stage == 0) {
             verifyFramebufferRestoration(client);
+            dev.voidcraft.adapter.fabric.client.seat.holo.GraphicsSeatWitness.verify();
+            LOGGER.info("GFXVIEW cockpit density and repaint recovery PASS");
             beforeAllocations = ViewscreenRenderer.allocations();
             Screenshot.grab(client.gameDirectory, "graphics-view-before.png", client.getMainRenderTarget(), ignored -> { });
             apply(GraphicsPreset.LOW_PC);

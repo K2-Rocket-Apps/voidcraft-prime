@@ -27,13 +27,15 @@ not prove packet-by-packet equality for every combat event.
 `python verification/issue-625-graphics-settings/viewscreen-client.py` used the existing ViewerTour in an isolated
 native client. It changed Medium → Low PC → Cinematic → Low PC while a real 9×4 viewscreen was active. The measured
 pooled target changed from 512×288 to 768×432 and back to 512×288, with allocations increasing from 1 to 4 across the
-three transitions. Setting-publication times for that run were 501,000 ns, 256,300 ns, and 39,200 ns respectively;
+three transitions. Setting-publication times for that run were 65,400 ns, 41,500 ns, and 65,800 ns respectively;
 they do not include subsequent GPU rendering or constitute a benchmark. The same client checked preservation of a
 non-main framebuffer and viewport during allocation, deletion, and rejection of an oversized target, including deletion
-of a bound target. This does not inject a mid-allocation GPU failure. See [the measured lines](evidence/viewscreen-report.txt)
+of a bound target. A real-GL seat panel test checked Low PC and Cinematic texture dimensions, pending and ready
+status, and recovery from a deliberately thrown in-place paint error. It exercised the panel texture class directly,
+not an occupied cockpit. This does not inject a mid-allocation GPU failure. See [the measured lines](evidence/viewscreen-report.txt)
 and the before, Low PC, and Cinematic frames in `evidence/`. This small panel did not require a 4K target; an actual
-large-panel 1440p/4K allocation, allocation-failure recovery, cockpit density changes, and full performance matrix
-remain unverified in a real client.
+large-panel 1440p/4K allocation, recovery from a mid-allocation GPU failure, an occupied cockpit density change,
+and the full performance matrix remain unverified in a real client.
 
 ## Local gates and known host limitations
 

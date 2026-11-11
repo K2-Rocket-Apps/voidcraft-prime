@@ -1,0 +1,64 @@
+package dev.voidcraft.adapter.fabric.client.seat.holo;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.client.graphics.GraphicsPreset;
+import dev.voidcraft.client.graphics.GraphicsResourceReloads;
+import dev.voidcraft.client.graphics.GraphicsSettings;
+import dev.voidcraft.client.graphics.HologramTextureSize;
+import dev.voidcraft.client.seat.holo.RigPanel;
+import org.lwjgl.opengl.GL11;
+
+/** Real-GL witness for seat panel density changes and failed in-place repaint recovery. */
+public final class GraphicsSeatWitness {
+    private GraphicsSeatWitness() { }
+
+    public static void verify() {
+        GraphicsSettings old = GraphicsSettingsHolder.get();
+        SeatPanelTextures textures = new SeatPanelTextures();
+        RigPanel panel = RigPanel.STATUS;
+        try {
+            GraphicsSettingsHolder.set(GraphicsSettings.forPreset(GraphicsPreset.LOW_PC));
+            textures.beginFrame();
+            textures.paintIfDue(panel, 1, false, 1000, graphics -> graphics.fill(0, 0, 10, 10, 0xFFFFFFFF));
+            assertSize(textures.texture(panel), HologramTextureSize.forPanel(panel, 600));
+            textures.beginFrame();
+            textures.paintIfDue(panel, 2, false, 2000, graphics -> { throw new IllegalStateException("witness"); });
+            if (GraphicsSettingsHolder.hologramReloads().status() != GraphicsResourceReloads.Status.FAILED) {
+                throw new IllegalStateException("paint failure not reported");
+            }
+            textures.beginFrame();
+            textures.paintIfDue(panel, 1, false, 3100, graphics -> graphics.fill(0, 0, 10, 10, 0xFFFFFFFF));
+            if (GraphicsSettingsHolder.hologramReloads().status() != GraphicsResourceReloads.Status.READY) {
+                throw new IllegalStateException("paint did not recover after content reverted");
+            }
+            GraphicsSettingsHolder.set(GraphicsSettings.forPreset(GraphicsPreset.CINEMATIC));
+            if (GraphicsSettingsHolder.hologramReloads().status() != GraphicsResourceReloads.Status.PENDING) {
+                throw new IllegalStateException("density change was not pending");
+            }
+            textures.beginFrame();
+            textures.paintIfDue(panel, 1, false, 4200, graphics -> graphics.fill(0, 0, 10, 10, 0xFFFFFFFF));
+            assertSize(textures.texture(panel), HologramTextureSize.forPanel(panel, 1200));
+            if (GraphicsSettingsHolder.hologramReloads().status() != GraphicsResourceReloads.Status.READY) {
+                throw new IllegalStateException("density change did not complete");
+            }
+        } finally {
+            textures.close();
+            GraphicsSettingsHolder.set(old);
+        }
+    }
+
+    private static void assertSize(int texture, HologramTextureSize expected) {
+        int old = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            GlStateManager._bindTexture(texture);
+            int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            if (width != expected.width() || height != expected.height()) {
+                throw new IllegalStateException("unexpected cockpit texture size " + width + "x" + height);
+            }
+        } finally {
+            GlStateManager._bindTexture(old);
+        }
+    }
+}
