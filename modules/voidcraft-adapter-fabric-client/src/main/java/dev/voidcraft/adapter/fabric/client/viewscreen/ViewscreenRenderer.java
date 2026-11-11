@@ -197,8 +197,12 @@ public final class ViewscreenRenderer {
             return Optional.empty();
         }
         long panelId = panelId(shipId.get(), viewKey, panel);
-        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height());
-        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance));
+        var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        var targets = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets();
+        int density = graphics.viewscreenWidth() >= 3840 ? 80 : ViewscreenImage.PIXELS_PER_TILE;
+        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height(),
+                graphics.viewscreenWidth(), graphics.viewscreenHeight(), density);
+        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance) * targets.coveragePercent() / 100.0);
         TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
                 screen.zoom(), view, framed.get().track(), panelImage, seen);
         return TARGETS.pictureFor(panelId);

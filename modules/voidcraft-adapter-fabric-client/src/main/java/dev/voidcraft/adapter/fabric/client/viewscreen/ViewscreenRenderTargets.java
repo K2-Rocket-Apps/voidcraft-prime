@@ -9,6 +9,7 @@ import dev.voidcraft.client.viewscreen.ViewscreenPassScheduler;
 import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
+import dev.voidcraft.client.viewscreen.ViewscreenTargetSize;
 import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Locale;
@@ -43,11 +44,9 @@ import org.slf4j.LoggerFactory;
  *       off altogether, so a frame-time problem can be put on it or cleared of it: every panel then shows
  *       its status field.</li>
  *   <li><b>D3, allocated once and reused.</b> A slot's framebuffer is created the first time the slot is
- *       leased and kept until the level changes. It only ever grows — to the largest picture any panel it
- *       has held needs ({@link ViewscreenImage#forPanel}), at most 1280×720 — and a smaller or more
- *       distant picture is rendered into its lower-left corner by narrowing the target's view rectangle,
- *       which is what {@code RenderTarget.bindWrite} sets the viewport from. Walking up to a screen never
- *       allocates. Worst case, two 1280×720 colour and depth buffers: about 14.7 MB.</li>
+ *       leased and retained until it must grow or the selected cap falls. A replacement is rendered before the
+ *       old target is released; a failed allocation or pass retains the last valid picture. The smaller picture
+ *       rectangle uses the lower-left corner of the target, so distance changes do not themselves reallocate.</li>
  * </ul>
  */
 public final class ViewscreenRenderTargets {
@@ -194,6 +193,14 @@ public final class ViewscreenRenderTargets {
         }
         lease(first);
         lease(second);
+        var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        for (Slot each : slots) {
+            if (each.panelId == 0L && each.target != null
+                    && (each.target.width > cap.viewscreenWidth() || each.target.height > cap.viewscreenHeight())) {
+                each.target.destroyBuffers();
+                each.target = null;
+            }
+        }
         if (!passesEnabled) {
             return;
         }
@@ -201,6 +208,8 @@ public final class ViewscreenRenderTargets {
         long now = System.nanoTime();
         Candidate zero = candidateIn(0, first, second);
         Candidate one = candidateIn(1, first, second);
+        scheduler.setSharePercent(dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective()
+                .workSharePercent());
         int slot = scheduler.pick(frame, now, zero != null, zero == null ? 0.0 : zero.distanceMetres,
                 one != null, one == null ? 0.0 : one.distanceMetres);
         if (slot != ViewscreenPassScheduler.NONE) {
@@ -234,14 +243,25 @@ public final class ViewscreenRenderTargets {
     private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
         Slot slot = slots[index];
         ViewscreenImage image = candidate.seenImage;
-        if (slot.ensureTarget(candidate.panelImage)) {
+        TextureTarget previous = slot.target;
+        var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        TextureTarget working = slot.prepareTarget(candidate.seenImage, graphics.viewscreenWidth(),
+                graphics.viewscreenHeight());
+        if (working == null) {
+            return;
+        }
+        boolean replacement = working != previous;
+        if (replacement) {
             allocations++;
+        }
+        if (image.width() > working.width || image.height() > working.height) {
+            image = ViewscreenImage.SMALLEST;
         }
         int zoom = zoomFor(candidate.viewKey, candidate.zoom);
         double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
         // The picture fills the target's lower-left corner; bindWrite(true) sets the viewport from these.
-        slot.target.viewWidth = image.width();
-        slot.target.viewHeight = image.height();
+        working.viewWidth = image.width();
+        working.viewHeight = image.height();
         if (syncTiming) {
             GL11.glFinish();
         }
@@ -251,12 +271,15 @@ public final class ViewscreenRenderTargets {
         breakdown.begin(now);
         ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
         profiler.push(ViewscreenPassBreakdown.SECTION);
+        boolean completed = false;
         try {
-            if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
+            if (!ViewscreenWorldRenderer.render(working, candidate.pose, fov, partialTick)) {
                 // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
                 // than an image left over from before. The attempt still counts, so it is not retried every
                 // frame.
-                slot.ready = false;
+                if (!replacement) {
+                    slot.ready = false;
+                }
                 scheduler.rendered(index, frame, now, 0L);
                 return;
             }
@@ -265,21 +288,41 @@ public final class ViewscreenRenderTargets {
                 // ship in the image wherever and however large the image is shown (ADR-0066 D3).
                 profiler.push("overlay");
                 if (!candidate.visual) {
-                    ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
+                    ViewscreenTacticalOverlay.draw(working, slot.overlay, candidate.pose, fov, zoom,
                             candidate.shipId, candidate.view, candidate.track, image);
                 }
             } finally {
                 profiler.popPush("finish");
-                ViewscreenWorldRenderer.finish(slot.target);
+                ViewscreenWorldRenderer.finish(working);
                 if (syncTiming) {
                     GL11.glFinish();
                 }
                 profiler.pop();
             }
             passNanos = System.nanoTime() - start;
+            completed = true;
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            if (!replacement) {
+                throw failure;
+            }
+            slot.failedWidth = working.width;
+            slot.failedHeight = working.height;
+            LOGGER.warn("could not render a replacement viewscreen target; keeping the previous picture", failure);
+            scheduler.rendered(index, frame, now, 0L);
+            return;
         } finally {
             profiler.pop();
             breakdown.end(passNanos);
+            if (replacement) {
+                if (completed) {
+                    slot.target = working;
+                    if (previous != null) {
+                        previous.destroyBuffers();
+                    }
+                } else {
+                    working.destroyBuffers();
+                }
+            }
         }
         timings.record(passNanos);
         if (scheduler.rendered(index, frame, now, passNanos)
@@ -297,14 +340,14 @@ public final class ViewscreenRenderTargets {
     private void report(long now, ViewscreenImage image) {
         lastSummaryNanos = now;
         String message = "viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last window's passes took"
-                + " mean {} ms, p50 {} ms, p95 {} ms, held to {}% of the time; this picture {}x{}";
+                + " mean {} ms, p50 {} ms, p95 {} ms, targeting {}% of the time; this picture {}x{}";
         Object[] args = {
             String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
             String.format(Locale.ROOT, "%.1f", scheduler.distantHz()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastMeanMs()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
-            ViewscreenPassScheduler.SHARE_PERCENT,
+            scheduler.sharePercent(),
             image.width(),
             image.height(),
         };
@@ -640,6 +683,8 @@ public final class ViewscreenRenderTargets {
         private long viewKey;
         private long shipId;
         private TextureTarget target;
+        private int failedWidth;
+        private int failedHeight;
         private ViewscreenPose pose;
         private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private int zoom = ViewZoom.minimum();
@@ -668,24 +713,36 @@ public final class ViewscreenRenderTargets {
             ready = false;
         }
 
-        /**
-         * Makes sure the framebuffer holds a panel's largest picture: created on first use, grown only when a
-         * larger panel is leased, never shrunk or re-created for a smaller one or a change of distance.
-         *
-         * @return whether a framebuffer was created or grown
-         */
-        private boolean ensureTarget(ViewscreenImage largest) {
-            if (target == null) {
-                target = new TextureTarget(largest.width(), largest.height(), true, Minecraft.ON_OSX);
-                target.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
-                return true;
+        /** Builds a replacement without discarding the last completed picture. */
+        private TextureTarget prepareTarget(ViewscreenImage largest, int capWidth, int capHeight) {
+            ViewscreenTargetSize size = ViewscreenTargetSize.choose(target == null ? 0 : target.width,
+                    target == null ? 0 : target.height, largest.width(), largest.height(), capWidth, capHeight);
+            if (target != null && target.width == size.width() && target.height == size.height()) {
+                failedWidth = 0;
+                failedHeight = 0;
+                return target;
             }
-            if (target.width < largest.width() || target.height < largest.height()) {
-                target.resize(Math.max(target.width, largest.width()), Math.max(target.height, largest.height()),
-                        Minecraft.ON_OSX);
-                return true;
+            if (failedWidth == size.width() && failedHeight == size.height()) {
+                return target;
             }
-            return false;
+            TextureTarget next = null;
+            try {
+                next = new TextureTarget(size.width(), size.height(), true, Minecraft.ON_OSX);
+                next.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
+                failedWidth = 0;
+                failedHeight = 0;
+                return next;
+            } catch (RuntimeException | OutOfMemoryError failed) {
+                if (next != null) {
+                    next.destroyBuffers();
+                }
+                failedWidth = size.width();
+                failedHeight = size.height();
+                LOGGER.warn("could not allocate viewscreen target {}x{}; retaining the old target",
+                        size.width(), size.height(), failed);
+                Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+                return target;
+            }
         }
 
         private Picture picture() {

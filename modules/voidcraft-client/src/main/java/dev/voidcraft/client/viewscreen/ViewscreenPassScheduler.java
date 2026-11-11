@@ -80,6 +80,8 @@ public final class ViewscreenPassScheduler {
     /** The interval the pass's cost asks for, zero while it asks for nothing longer than the full rate's. */
     private long costInterval;
     private int leasedSlots = 1;
+    private int sharePercent = SHARE_PERCENT;
+    private long lastMeanNanos;
     private int lastSlot = NONE;
     private long lastPassFrame = Long.MIN_VALUE;
     private double lastP50Ms;
@@ -145,7 +147,11 @@ public final class ViewscreenPassScheduler {
      * @return the slot, or {@link #NONE}
      */
     public int pick(long frame, long nowNanos, boolean leased0, double distance0, boolean leased1, double distance1) {
-        leasedSlots = Math.max(1, (leased0 ? 1 : 0) + (leased1 ? 1 : 0));
+        int newLeasedSlots = Math.max(1, (leased0 ? 1 : 0) + (leased1 ? 1 : 0));
+        if (newLeasedSlots != leasedSlots) {
+            leasedSlots = newLeasedSlots;
+            updateCostInterval();
+        }
         boolean due0 = leased0 && due(0, frame, nowNanos, distance0);
         boolean due1 = leased1 && due(1, frame, nowNanos, distance1);
         boolean fresh0 = due0 && lastPass[0] == NEVER;
@@ -205,13 +211,32 @@ public final class ViewscreenPassScheduler {
         lastP50Ms = sorted[(int) Math.ceil(0.50 * size) - 1] / 1_000_000.0;
         lastP95Ms = sorted[(int) Math.ceil(0.95 * size) - 1] / 1_000_000.0;
         lastMeanMs = mean / 1_000_000.0;
+        lastMeanNanos = mean;
         windowSize = 0;
         long before = interval(0.0);
         // Each leased picture refreshes once an interval, so the passes take mean * slots / interval of
         // the time: the interval that holds that to the share, and no longer.
-        long wanted = mean * leasedSlots * 100L / SHARE_PERCENT;
-        costInterval = wanted <= NEAR_INTERVAL_NANOS ? 0L : Math.min(FLOOR_INTERVAL_NANOS, wanted);
+        updateCostInterval();
         return interval(0.0) != before;
+    }
+
+    /** Sets the adaptive target; the two-per-second floor can exceed it for very costly passes. */
+    public void setSharePercent(int percent) {
+        if (percent < 1 || percent > SHARE_PERCENT) {
+            throw new IllegalArgumentException("share must be between 1 and " + SHARE_PERCENT);
+        }
+        if (sharePercent != percent) {
+            sharePercent = percent;
+            updateCostInterval();
+        }
+    }
+
+    /** @return the current adaptive target, as a percentage */
+    public int sharePercent() { return sharePercent; }
+
+    private void updateCostInterval() {
+        long wanted = lastMeanNanos * leasedSlots * 100L / sharePercent;
+        costInterval = wanted <= NEAR_INTERVAL_NANOS ? 0L : Math.min(FLOOR_INTERVAL_NANOS, wanted);
     }
 
     /** Forgets every slot and the rate, as a change of level does. */
@@ -221,6 +246,7 @@ public final class ViewscreenPassScheduler {
         costInterval = 0L;
         leasedSlots = 1;
         lastMeanMs = 0.0;
+        lastMeanNanos = 0L;
         lastSlot = NONE;
         lastPassFrame = Long.MIN_VALUE;
         lastP50Ms = 0.0;

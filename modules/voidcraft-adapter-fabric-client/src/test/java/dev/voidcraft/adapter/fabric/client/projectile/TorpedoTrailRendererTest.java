@@ -45,6 +45,19 @@ class TorpedoTrailRendererTest {
     }
 
     @Test
+    void particleBudgetLimitsTrailPointsButRetainsLaunchFlashes() {
+        TorpedoTrailEffects trails = new TorpedoTrailEffects();
+        LaunchFlashEffects flashes = new LaunchFlashEffects();
+        for (int i = 0; i < 3; i++) {
+            trails.observeTick(1L, 0, CAMERA.x + 10 + i, CAMERA.y, CAMERA.z, 10.0, CULL_BEYOND, i * 2L);
+        }
+        flashes.accept(2L, 0, CAMERA.x + 5, CAMERA.y, CAMERA.z, 4L);
+        List<TorpedoTrailRenderer.Prepared> out = new ArrayList<>();
+        TorpedoTrailRenderer.prepare(trails, flashes, 4L, 0.0, CAMERA, out, 2);
+        assertEquals(1 + LaunchFlashStyle.QUADS_PER_FLASH, out.size());
+    }
+
+    @Test
     @DisplayName("a round with only one point draws nothing yet, since it has no segment")
     void aRoundWithOnePointDrawsNothing() {
         TorpedoTrailEffects trails = new TorpedoTrailEffects();

@@ -18,6 +18,13 @@ import org.junit.jupiter.api.Test;
 class ShieldFieldRendererScaleTest {
 
     @Test
+    void flareBudgetLimitsOnlyDecorativeFlaresAcrossShips() {
+        assertTrue(ShieldFieldRenderer.flareCount(4, 6) == 4);
+        assertTrue(ShieldFieldRenderer.flareCount(4, 2) == 2);
+        assertTrue(ShieldFieldRenderer.flareCount(4, 0) == 0);
+    }
+
+    @Test
     void tempestUsesTheSameFullBubbleAsServerCollision() {
         BlockRegion tempest = BlockRegion.between(
                 new BlockCell(-67, 1, -84), new BlockCell(66, 85, 174));

@@ -67,7 +67,8 @@ public final class ImpactRenderer {
                 ProjectileClientState.tick(),
                 ProjectileClientState.partialTick(clampUnit(context.tickDelta())),
                 new Vector3d(camera.x, camera.y, camera.z),
-                prepared);
+                prepared, dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets()
+                        .impactSequences());
         if (prepared.isEmpty()) {
             return;
         }
@@ -119,7 +120,14 @@ public final class ImpactRenderer {
             double partialTick,
             Vector3dc viewpoint,
             List<Prepared> out) {
+        prepare(effects, tick, partialTick, viewpoint, out, ImpactEffectStyle.MAX_ACTIVE_SEQUENCES);
+    }
+
+    /** Limits decorative spark bursts while preserving the core cue for every accepted impact. */
+    static void prepare(ImpactEffects effects, long tick, double partialTick, Vector3dc viewpoint, List<Prepared> out,
+            int detailedSequences) {
         out.clear();
+        int sparksRemaining = Math.max(0, detailedSequences);
         for (ImpactEffects.Sequence sequence : effects.sequences(tick)) {
             Vector3d centre = new Vector3d(
                     sequence.worldX() - viewpoint.x(),
@@ -134,8 +142,10 @@ public final class ImpactRenderer {
             double elapsed = sequence.elapsedTicks(tick, partialTick);
             double scale = sequence.effectiveScale();
             appendFlash(sequence, centre, elapsed, scale, out);
-            if (detail.drawsSparks()) {
+            if (detail.drawsSparks() && sparksRemaining > 0
+                    && ImpactEffectStyle.sparkWindow(sequence.kind()).isActive(elapsed)) {
                 appendSparks(sequence, centre, elapsed, scale, out);
+                sparksRemaining--;
             }
             appendExplosion(sequence, centre, elapsed, scale, out);
             appendResidue(sequence, centre, elapsed, scale, out);

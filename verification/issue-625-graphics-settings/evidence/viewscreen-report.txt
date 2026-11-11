@@ -1,0 +1,7 @@
+[18:12:40] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=low_pc nanos=820500
+[18:12:46] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW low cap=512x288 slots=[[512, 288, 512, 288], [0, 0, 0, 0]] allocations=2
+[18:12:46] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=cinematic nanos=61900
+[18:12:52] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW cinematic cap=3840x2160 slots=[[768, 432, 768, 432], [0, 0, 0, 0]] allocations=3
+[18:12:52] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW apply preset=low_pc nanos=39200
+[18:12:58] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW low-again cap=512x288 slots=[[512, 288, 512, 288], [0, 0, 0, 0]] allocations=4
+[18:12:58] [Render thread/INFO] (voidcraft/graphics-witness) GFXVIEW PASS allocations-before=1 allocations-after=4

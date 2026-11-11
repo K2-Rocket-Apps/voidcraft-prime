@@ -194,6 +194,15 @@ public final class LumenUiWitness implements ClientModInitializer {
                     phase = Phase.CREATE;
                     wait = 0;
                 }
+                case "publish" -> {
+                    net.minecraft.client.server.IntegratedServer server = client.getSingleplayerServer();
+                    if (server == null) {
+                        throw new IllegalStateException("no integrated server");
+                    }
+                    server.setUsesAuthentication(false);
+                    boolean published = server.publishServer(GameType.CREATIVE, true, Integer.parseInt(argument));
+                    verdict("lan-published", published, "port " + argument);
+                }
                 case "station" -> station(client);
                 case "type" -> type(client, argument);
                 case "click-text" -> clickText(client, argument);
@@ -319,8 +328,141 @@ public final class LumenUiWitness implements ClientModInitializer {
                         .getClass().getSimpleName() + " " + client.screen.width + "x" + client.screen.height);
             }
             case "slider" -> checkSlider(client);
+            case "navigation" -> checkNavigation(client);
+            case "profile" -> verdict("profile-" + value,
+                    client.level != null && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get()
+                            .selected().id().equals(value), "connected and selected " + value);
+            case "shared-block" -> verdict("shared-block", client.level != null
+                    && client.level.getBlockState(new BlockPos(0, 100, 0))
+                            .is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK),
+                    "diamond block at 0 100 0");
+            case "graphics" -> checkGraphics(client);
+            case "graphics-controls" -> checkGraphicsControls(client);
+            case "graphics-loaded" -> verdict("graphics-loaded",
+                    dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                            == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM, "custom profile loaded");
             default -> throw new IllegalArgumentException("unknown check " + words[0]);
         }
+    }
+
+    private static void checkGraphicsControls(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("graphics-controls", false, "not on menu");
+            return;
+        }
+        menu.show(MenuSection.GRAPHICS);
+        boolean ok = true;
+        int changed = 0;
+        for (int index = 1; index <= 8; index++) {
+            List<dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown> choices = new ArrayList<>();
+            for (GuiEventListener child : menu.children()) {
+                if (child instanceof dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown choice) {
+                    choices.add(choice);
+                }
+            }
+            if (choices.size() <= index) {
+                ok = false;
+                break;
+            }
+            var before = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile();
+            var choice = choices.get(index);
+            menu.setFocused(choice);
+            int key = choice.selected() == 0 ? GLFW.GLFW_KEY_DOWN : GLFW.GLFW_KEY_UP;
+            menu.keyPressed(key, 0, 0);
+            var after = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile();
+            boolean oneChanged = switch (index) {
+                case 1 -> before.viewscreenWidth() != after.viewscreenWidth();
+                case 2 -> before.targets().coveragePercent() != after.targets().coveragePercent();
+                case 3 -> before.workSharePercent() != after.workSharePercent();
+                case 4 -> before.targets().hologramPixelsPerMetre() != after.targets().hologramPixelsPerMetre();
+                case 5 -> before.targets().impactSequences() != after.targets().impactSequences();
+                case 6 -> before.targets().trailPoints() != after.targets().trailPoints();
+                case 7 -> before.targets().shieldEffects() != after.targets().shieldEffects();
+                case 8 -> before.targets().hullSparksPerTick() != after.targets().hullSparksPerTick();
+                default -> false;
+            };
+            ok &= oneChanged && menu.children().contains(menu.getFocused());
+            if (oneChanged) {
+                changed++;
+            }
+        }
+        verdict("graphics-controls", ok && changed == 8, "changed " + changed + "/8 controls with focus");
+    }
+
+    private static void checkGraphics(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("graphics-change", false, "not on menu");
+            return;
+        }
+        menu.show(MenuSection.GRAPHICS);
+        dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown dropdown = null;
+        for (GuiEventListener child : menu.children()) {
+            if (child instanceof dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown choice) {
+                dropdown = choice;
+                break;
+            }
+        }
+        if (dropdown == null) {
+            verdict("graphics-change", false, "no preset control");
+            return;
+        }
+        int before = dropdown.selected();
+        int direction = before == 0 ? GLFW.GLFW_KEY_DOWN : GLFW.GLFW_KEY_UP;
+        menu.setFocused(dropdown);
+        menu.keyPressed(direction, 0, 0);
+        boolean presetChanged = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get()
+                .selected().ordinal() != before;
+        HoloToggle toggle = null;
+        for (GuiEventListener child : menu.children()) {
+            if (child instanceof HoloToggle found) {
+                toggle = found;
+                break;
+            }
+        }
+        if (toggle == null) {
+            verdict("graphics-change", false, "no custom toggle");
+            return;
+        }
+        menu.setFocused(toggle);
+        menu.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        boolean custom = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM;
+        boolean focusValid = menu.children().contains(menu.getFocused());
+        menu.show(MenuSection.ABOUT);
+        menu.show(MenuSection.GRAPHICS);
+        verdict("graphics-change", presetChanged && custom && focusValid
+                && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                        == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM,
+                "preset, custom toggle, focus and reopening");
+    }
+
+    private static void checkNavigation(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("navigation", false, "not on menu");
+            return;
+        }
+        menu.setFocused(null);
+        java.util.Set<Integer> reached = new java.util.HashSet<>();
+        int count = MenuSection.values().length;
+        for (int attempt = 0; attempt < count + 8; attempt++) {
+            menu.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
+            int index = menu.children().indexOf(menu.getFocused());
+            if (index >= 0 && index < count) {
+                reached.add(index);
+            }
+        }
+        boolean ok = reached.size() == count;
+        Box nav = menu.navigationColumn();
+        for (int index = 0; index < count; index++) {
+            AbstractWidget button = (AbstractWidget) menu.children().get(index);
+            menu.setFocused(button);
+            int x = button.getX() + button.getWidth() / 2;
+            int y = button.getY() + button.getHeight() / 2;
+            boolean inside = nav.contains(x, y);
+            boolean clicked = menu.mouseClicked(x, y, 0);
+            ok &= inside && clicked && menu.section() == MenuSection.values()[index];
+        }
+        verdict("navigation", ok, "tab reached " + reached.size() + "/" + count + "; all keys clicked");
     }
 
     private static void verdict(String name, boolean ok, String detail) {

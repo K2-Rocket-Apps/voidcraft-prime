@@ -78,6 +78,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionVentingRenderer.registerAll();
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
+        dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderClient.registerAll();

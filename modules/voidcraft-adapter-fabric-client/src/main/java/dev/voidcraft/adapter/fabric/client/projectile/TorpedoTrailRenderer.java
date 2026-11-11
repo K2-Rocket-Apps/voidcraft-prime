@@ -75,7 +75,8 @@ public final class TorpedoTrailRenderer {
                 ProjectileClientState.tick(),
                 ProjectileClientState.partialTick(clampUnit(context.tickDelta())),
                 new Vector3d(camera.x, camera.y, camera.z),
-                prepared);
+                prepared, dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets()
+                        .trailPoints());
         if (prepared.isEmpty()) {
             return;
         }
@@ -129,16 +130,27 @@ public final class TorpedoTrailRenderer {
             double partialTick,
             Vector3dc viewpoint,
             List<Prepared> out) {
+        prepare(trails, flashes, tick, partialTick, viewpoint, out, TorpedoTrailStyle.MAX_ACTIVE_POINTS);
+    }
+
+    /** Limits decorative trail geometry without suppressing projectile or launch-flash cues. */
+    static void prepare(TorpedoTrailEffects trails, LaunchFlashEffects flashes, long tick, double partialTick,
+            Vector3dc viewpoint, List<Prepared> out, int pointBudget) {
         out.clear();
+        int remainingPoints = Math.max(0, pointBudget);
         for (Map.Entry<Long, List<TorpedoTrailEffects.Point>> round : trails.pointsByRound(tick).entrySet()) {
-            List<TorpedoTrailEffects.Point> points = round.getValue();
-            if (points.size() < 2) {
+            List<TorpedoTrailEffects.Point> all = round.getValue();
+            int count = Math.min(remainingPoints, all.size());
+            int start = all.size() - count;
+            remainingPoints -= count;
+            if (count < 2) {
                 // A single point has no segment to widen yet; the next emission gives it one.
                 continue;
             }
-            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(points.get(0).munitionKindOrdinal());
-            List<TorpedoTrailGeometry.Vertex> vertices = new ArrayList<>(points.size());
-            for (TorpedoTrailEffects.Point point : points) {
+            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(all.get(start).munitionKindOrdinal());
+            List<TorpedoTrailGeometry.Vertex> vertices = new ArrayList<>(count);
+            for (int index = start; index < all.size(); index++) {
+                TorpedoTrailEffects.Point point = all.get(index);
                 double fraction = point.remainingFraction(tick, partialTick);
                 vertices.add(new TorpedoTrailGeometry.Vertex(
                         new Vector3d(
