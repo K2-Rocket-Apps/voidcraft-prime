@@ -44,7 +44,7 @@ PASS frame overlay-1920x1080@4: LumenOverlayScreen gui 480x270 scale 4.0 cut 0 f
 PASS frame pause-1920x1080@4: PauseScreen gui 480x270 scale 4.0 cut 0 failures 0
 PASS Voidcraft key on the pause menu at 1920x1080@4
 PASS frame pause-menu-1920x1080@4: VoidcraftMenuScreen gui 480x270 scale 4.0 cut 0 failures 0
-PASS audit pause-graphics-1920x1080@4: VoidcraftMenuScreen gui 480x270 frames 4 cut 0 failures 0
+PASS audit pause-graphics-1920x1080@4: VoidcraftMenuScreen gui 480x270 frames 5 cut 0 failures 0
 PASS frame pause-graphics-1920x1080@4: VoidcraftMenuScreen gui 480x270 scale 4.0 cut 0 failures 0
 PASS the Computer Station opens at 1920x1080@3: LUMENUI STATION use BlockPos{x=-28669947, y=130, z=12290059} -> SUCCESS screen=ComputerStationScreen
 PASS frame station-1920x1080@3: ComputerStationScreen gui 640x360 scale 3.0 cut 0 failures 0

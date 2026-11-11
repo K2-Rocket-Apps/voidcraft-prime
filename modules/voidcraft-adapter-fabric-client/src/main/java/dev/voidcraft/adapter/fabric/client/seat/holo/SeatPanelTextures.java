@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import dev.voidcraft.adapter.fabric.client.graphics.RecoverableRenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.client.graphics.HologramTextureSize;
 import dev.voidcraft.client.seat.holo.RigPanel;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -41,7 +42,10 @@ final class SeatPanelTextures implements AutoCloseable {
     private final Map<RigPanel, Long> painted = new EnumMap<>(RigPanel.class);
     private final Map<RigPanel, Integer> hashes = new EnumMap<>(RigPanel.class);
     private final Map<RigPanel, Integer> failedDensity = new EnumMap<>(RigPanel.class);
+    private final EnumSet<RigPanel> failedPaint = EnumSet.noneOf(RigPanel.class);
     private int paintedThisFrame;
+    private int cachedDensity = -1;
+    private final Map<RigPanel, HologramTextureSize> sizes = new EnumMap<>(RigPanel.class);
 
     /** Starts a frame's painting budget. */
     void beginFrame() {
@@ -59,13 +63,26 @@ final class SeatPanelTextures implements AutoCloseable {
      */
     void paintIfDue(RigPanel panel, int contentHash, boolean animating, long nowMs, Consumer<GuiGraphics> painter) {
         int density = GraphicsSettingsHolder.get().profile().targets().hologramPixelsPerMetre();
-        HologramTextureSize size = HologramTextureSize.forPanel(panel, density);
+        if (density != cachedDensity) {
+            sizes.clear();
+            for (RigPanel sheet : RigPanel.values()) {
+                if (sheet.sheet()) {
+                    sizes.put(sheet, HologramTextureSize.forPanel(sheet, density));
+                }
+            }
+            cachedDensity = density;
+        }
+        HologramTextureSize size = sizes.get(panel);
         RenderTarget previous = targets.get(panel);
         boolean replacement = previous == null || previous.width != size.width() || previous.height != size.height();
         if (!replacement) {
             failedDensity.remove(panel);
+            if (previous != null && !failedPaint.contains(panel)) {
+                GraphicsSettingsHolder.hologramReloads().applied(panel.ordinal());
+            }
         }
         if (replacement && java.util.Objects.equals(failedDensity.get(panel), density)) {
+            GraphicsSettingsHolder.hologramReloads().failed(panel.ordinal());
             if (previous == null) {
                 return;
             }
@@ -74,8 +91,10 @@ final class SeatPanelTextures implements AutoCloseable {
         }
         Long last = painted.get(panel);
         Integer hash = hashes.get(panel);
-        boolean changed = replacement || hash == null || hash != contentHash || animating;
-        boolean due = last == null || nowMs - last >= 1000L / MAX_HZ;
+        boolean changed = replacement || hash == null || hash != contentHash || animating
+                || failedPaint.contains(panel);
+        long interval = failedPaint.contains(panel) ? 1000L : 1000L / MAX_HZ;
+        boolean due = last == null || nowMs - last >= interval;
         if (!changed || !due || (last != null && paintedThisFrame >= PER_FRAME)) {
             return;
         }
@@ -83,9 +102,10 @@ final class SeatPanelTextures implements AutoCloseable {
         RenderTarget target = previous;
         if (replacement) {
             try {
-                target = new TextureTarget(size.width(), size.height(), true, Minecraft.ON_OSX);
+                target = RecoverableRenderTarget.create(size.width(), size.height());
             } catch (RuntimeException | OutOfMemoryError failed) {
                 failedDensity.put(panel, density);
+                GraphicsSettingsHolder.hologramReloads().failed(panel.ordinal());
                 LOGGER.warn("could not allocate seat panel at density {}; keeping the previous texture", density,
                         failed);
                 return;
@@ -99,20 +119,30 @@ final class SeatPanelTextures implements AutoCloseable {
             if (replacement) {
                 failedDensity.put(panel, density);
             }
-            LOGGER.warn("could not paint seat panel; keeping the previous texture where possible", failed);
+            boolean firstFailure = failedPaint.add(panel);
+            painted.put(panel, nowMs);
+            GraphicsSettingsHolder.hologramReloads().failed(panel.ordinal());
+            if (firstFailure) {
+                LOGGER.warn("could not paint seat panel; keeping the previous texture where possible", failed);
+            }
         } finally {
             if (replacement) {
                 if (success) {
                     targets.put(panel, target);
                     failedDensity.remove(panel);
+                    GraphicsSettingsHolder.hologramReloads().applied(panel.ordinal());
                     if (previous != null) {
-                        previous.destroyBuffers();
+                        RecoverableRenderTarget.destroy(previous);
                     }
                 } else {
-                    target.destroyBuffers();
+                    RecoverableRenderTarget.destroy(target);
                 }
             }
             if (success) {
+                failedPaint.remove(panel);
+                if (!failedDensity.containsKey(panel)) {
+                    GraphicsSettingsHolder.hologramReloads().applied(panel.ordinal());
+                }
                 painted.put(panel, nowMs);
                 hashes.put(panel, contentHash);
             }
@@ -200,12 +230,16 @@ final class SeatPanelTextures implements AutoCloseable {
         painted.clear();
         hashes.clear();
         failedDensity.clear();
+        failedPaint.clear();
     }
 
     @Override
     public void close() {
         for (RenderTarget target : targets.values()) {
-            target.destroyBuffers();
+            RecoverableRenderTarget.destroy(target);
+        }
+        for (RigPanel panel : RigPanel.values()) {
+            GraphicsSettingsHolder.hologramReloads().removed(panel.ordinal());
         }
         targets.clear();
         invalidate();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run two isolated development clients against one LAN world with distinct local graphics profiles."""
+"""Run isolated clients with distinct profiles across two independently hosted LAN worlds."""
 import importlib.util
 import json
 import os
@@ -21,8 +21,8 @@ def main():
     out = ROOT / "build/reports/issue-625-two-clients"
     out.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="run-", dir=out))
-    host_dir, guest_dir = run / "host", run / "guest"
-    for directory in (host_dir, guest_dir):
+    host_dir, host2_dir, guest_dir = run / "host", run / "host2", run / "guest"
+    for directory in (host_dir, host2_dir, guest_dir):
         (directory / "config").mkdir(parents=True)
         (directory / "options.txt").write_text(
             "guiScale:4\nonboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\n"
@@ -34,6 +34,7 @@ def main():
                         shieldEffects=24, hullSparksPerTick=36)
     for directory, name, width, height, enabled, share, targets in (
             (host_dir, "low_pc", 512, 288, False, 5, targets_low),
+            (host2_dir, "low_pc", 512, 288, False, 5, targets_low),
             (guest_dir, "cinematic", 3840, 2160, True, 10, targets_high)):
         profile = dict(viewscreenWidth=width, viewscreenHeight=height, motes=enabled, sunlight=enabled,
                        workSharePercent=share, targets=targets)
@@ -99,7 +100,7 @@ def main():
             return client
 
         host = launch("GraphicsHost", host_dir, [])
-        host.control("world")
+        host.control("world-basic")
         host.wait("LUMENUI WORLD-READY", 900)
         start = host.control("publish " + str(port), 1)
         check("host publishes LAN world", "CHECK lan-published PASS" in smoke.text(host.log)[start:])
@@ -107,8 +108,12 @@ def main():
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
             start = guest.control("check profile cinematic", 1)
-            if "CHECK profile-cinematic PASS" in smoke.text(guest.log)[start:]:
+            recent = smoke.text(guest.log)[start:]
+            if "CHECK profile-cinematic PASS" in recent:
                 break
+            if "screen=DisconnectedScreen" in recent:
+                guest.shot("connection-failure")
+                raise RuntimeError("guest reached the disconnected screen; see the client screenshot")
             time.sleep(2)
         else:
             raise RuntimeError("guest did not connect")
@@ -129,12 +134,42 @@ def main():
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
             start = guest.control("check profile cinematic", 1)
-            if "CHECK profile-cinematic PASS" in smoke.text(guest.log)[start:]:
+            recent = smoke.text(guest.log)[start:]
+            if "CHECK profile-cinematic PASS" in recent:
                 break
+            if "screen=DisconnectedScreen" in recent:
+                guest.shot("connection-failure")
+                raise RuntimeError("guest reached the disconnected screen; see the client screenshot")
             time.sleep(2)
         else:
             raise RuntimeError("guest did not reconnect")
         check("guest reconnect keeps its profile", True)
+        guest.stop()
+        host.stop()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            second_port = sock.getsockname()[1]
+        host2 = launch("GraphicsHost2", host2_dir, [])
+        host2.control("world-basic")
+        host2.wait("LUMENUI WORLD-READY", 900)
+        start = host2.control("publish " + str(second_port), 1)
+        check("second host publishes an independent LAN world",
+              "CHECK lan-published PASS" in smoke.text(host2.log)[start:])
+        guest2 = launch("GraphicsGuestSecondServer", guest_dir,
+                        ["--quickPlayMultiplayer", "127.0.0.1:" + str(second_port)], username="GraphicsGuest")
+        deadline = time.monotonic() + 300
+        while time.monotonic() < deadline:
+            start = guest2.control("check profile cinematic", 1)
+            recent = smoke.text(guest2.log)[start:]
+            if "CHECK profile-cinematic PASS" in recent:
+                break
+            if "screen=DisconnectedScreen" in recent:
+                guest2.shot("second-connection-failure")
+                raise RuntimeError("second guest reached the disconnected screen; see the client screenshot")
+            time.sleep(2)
+        else:
+            raise RuntimeError("guest did not connect to the second host")
+        check("profile survives connection to a second server", True)
     except Exception as failure:
         result.append("FAIL " + str(failure).splitlines()[0])
         print(result[-1], flush=True)

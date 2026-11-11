@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.graphics;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.client.graphics.EffectiveGraphicsProfile;
 import dev.voidcraft.client.graphics.GraphicsProfile;
+import dev.voidcraft.client.graphics.GraphicsResourceReloads;
 import dev.voidcraft.client.graphics.GraphicsSettings;
 import dev.voidcraft.client.graphics.GraphicsSettingsService;
 import java.io.IOException;
@@ -15,6 +16,8 @@ import org.slf4j.LoggerFactory;
 public final class GraphicsSettingsHolder {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/graphics");
     private static GraphicsSettingsService service;
+    private static final GraphicsResourceReloads VIEW_RELOADS = new GraphicsResourceReloads();
+    private static final GraphicsResourceReloads HOLO_RELOADS = new GraphicsResourceReloads();
     private static volatile EffectiveGraphicsProfile effective = EffectiveGraphicsProfile.resolve(
             GraphicsSettings.defaults().profile(), true, true, false);
     private static GraphicsProfile resolvedProfile;
@@ -52,9 +55,23 @@ public final class GraphicsSettingsHolder {
 
     public static EffectiveGraphicsProfile effective() { return effective; }
 
+    public static GraphicsResourceReloads viewReloads() { return VIEW_RELOADS; }
+
+    public static GraphicsResourceReloads hologramReloads() { return HOLO_RELOADS; }
+
     public static void set(GraphicsSettings updated) {
         if (!net.minecraft.client.Minecraft.getInstance().isSameThread()) {
             throw new IllegalStateException("graphics settings must be changed on the client thread");
+        }
+        GraphicsProfile previous = get().profile();
+        GraphicsProfile next = updated.profile();
+        if (previous.viewscreenWidth() != next.viewscreenWidth()
+                || previous.viewscreenHeight() != next.viewscreenHeight()
+                || previous.targets().coveragePercent() != next.targets().coveragePercent()) {
+            VIEW_RELOADS.changed();
+        }
+        if (previous.targets().hologramPixelsPerMetre() != next.targets().hologramPixelsPerMetre()) {
+            HOLO_RELOADS.changed();
         }
         service.set(updated);
         refresh();

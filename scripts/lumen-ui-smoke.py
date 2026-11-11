@@ -131,6 +131,7 @@ def main():
     parser.add_argument("--sizes", default=",".join(tag(size) for size in MATRIX),
                         help="window sizes and GUI scales, such as 1920x1080@4,1280x720@2")
     parser.add_argument("--sections", default=",".join(SECTIONS), help="menu pages, such as LUMEN_VOICE,LUMEN_LOCAL")
+    parser.add_argument("--fullscreen-check", action="store_true", help="toggle fullscreen during the Graphics audit")
     args = parser.parse_args()
     sizes = [tuple(int(part) for part in re.split(r"[x@]", size)) for size in args.sizes.split(",")]
     sections = args.sections.split(",")
@@ -236,6 +237,15 @@ def main():
                             client.control("scroll 180", 0.5)
                             captured(client, f"{name}-{step}")
                         client.control("scroll -100000", 0.3)
+            if "GRAPHICS" in sections and args.fullscreen_check:
+                client.control("page GRAPHICS", 0.5)
+                start = client.control("fullscreen", 2.0)
+                check("entered fullscreen", "FULLSCREEN true" in text(client.log)[start:])
+                audited(client, "menu-graphics-fullscreen")
+                captured(client, "menu-graphics-fullscreen")
+                start = client.control("fullscreen", 2.0)
+                check("returned to windowed mode", "FULLSCREEN false" in text(client.log)[start:])
+                audited(client, "menu-graphics-windowed-again")
             if "GRAPHICS" in sections:
                 start = client.control("check graphics", 0.5)
                 check("graphics preset and custom controls", "CHECK graphics-change PASS" in text(client.log)[start:])

@@ -1,0 +1,17 @@
+PASS Java 17 runtime: openjdk version "17.0.20.1" 2026-08-18
+PASS pinned Loom launch classpath exists
+PASS temporary witness compiles against the real client
+PASS frame title-1280x720@2: TitleScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS Voidcraft key on the title screen at 1280x720@2
+PASS the Voidcraft key opens the menu at 1280x720@2
+PASS navigation focus and clicks at 1280x720@2
+PASS audit menu-graphics-1280x720@2: VoidcraftMenuScreen gui 640x360 frames 3 cut 0 failures 0
+PASS frame menu-graphics-1280x720@2: VoidcraftMenuScreen gui 640x360 scale 2.0 cut 0 failures 0
+PASS entered fullscreen
+PASS audit menu-graphics-fullscreen: VoidcraftMenuScreen gui 1280x720 frames 2 cut 0 failures 0
+PASS frame menu-graphics-fullscreen: VoidcraftMenuScreen gui 1280x720 scale 2.0 cut 0 failures 0
+PASS returned to windowed mode
+PASS audit menu-graphics-windowed-again: VoidcraftMenuScreen gui 640x360 frames 3 cut 0 failures 0
+PASS graphics preset and custom controls
+PASS every graphics detail control changes its own setting
+PASS menu client exits

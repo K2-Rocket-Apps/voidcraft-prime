@@ -138,13 +138,27 @@ public final class TorpedoTrailRenderer {
             Vector3dc viewpoint, List<Prepared> out, int pointBudget) {
         out.clear();
         int remainingPoints = Math.max(0, pointBudget);
-        for (Map.Entry<Long, List<TorpedoTrailEffects.Point>> round : trails.pointsByRound(tick).entrySet()) {
+        Map<Long, List<TorpedoTrailEffects.Point>> rounds = trails.pointsByRound(tick);
+        int remainingRounds = 0;
+        int requestedPoints = 0;
+        for (List<TorpedoTrailEffects.Point> points : rounds.values()) {
+            if (points.size() >= 2) {
+                remainingRounds++;
+                requestedPoints += points.size();
+            }
+        }
+        boolean constrained = requestedPoints > remainingPoints;
+        for (Map.Entry<Long, List<TorpedoTrailEffects.Point>> round : rounds.entrySet()) {
             List<TorpedoTrailEffects.Point> all = round.getValue();
-            int count = Math.min(remainingPoints, all.size());
+            if (all.size() < 2) {
+                continue;
+            }
+            int share = constrained ? Math.max(2, remainingPoints / remainingRounds) : all.size();
+            remainingRounds--;
+            int count = Math.min(Math.min(share, remainingPoints), all.size());
             int start = all.size() - count;
             remainingPoints -= count;
             if (count < 2) {
-                // A single point has no segment to widen yet; the next emission gives it one.
                 continue;
             }
             MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(all.get(start).munitionKindOrdinal());

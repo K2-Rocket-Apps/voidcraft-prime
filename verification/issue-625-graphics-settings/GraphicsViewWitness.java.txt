@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.adapter.fabric.client.graphics.RecoverableRenderTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.voidcraft.client.graphics.GraphicsPreset;
 import dev.voidcraft.client.graphics.GraphicsSettings;
 import java.util.Arrays;
@@ -9,6 +11,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +44,7 @@ public final class GraphicsViewWitness implements ClientModInitializer {
             return;
         }
         if (stage == 0) {
+            verifyFramebufferRestoration(client);
             beforeAllocations = ViewscreenRenderer.allocations();
             Screenshot.grab(client.gameDirectory, "graphics-view-before.png", client.getMainRenderTarget(), ignored -> { });
             apply(GraphicsPreset.LOW_PC);
@@ -69,6 +74,52 @@ public final class GraphicsViewWitness implements ClientModInitializer {
                     ViewscreenRenderer.allocations());
             stage = 4;
             client.stop();
+        }
+    }
+
+    private static void verifyFramebufferRestoration(Minecraft client) {
+        RenderTarget outer = RecoverableRenderTarget.create(64, 64);
+        try {
+            outer.bindWrite(true);
+            int framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+            GL11.glViewport(2, 3, 40, 41);
+            RenderTarget replacement = RecoverableRenderTarget.create(32, 32);
+            assertFramebuffer(framebuffer);
+            RecoverableRenderTarget.destroy(replacement);
+            assertFramebuffer(framebuffer);
+            RenderTarget bound = RecoverableRenderTarget.create(16, 16);
+            bound.bindWrite(true);
+            int deleted = bound.frameBufferId;
+            RecoverableRenderTarget.destroy(bound);
+            if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) == deleted) {
+                throw new IllegalStateException("deleted framebuffer was rebound");
+            }
+            outer.bindWrite(true);
+            GL11.glViewport(2, 3, 40, 41);
+            boolean failed = false;
+            try {
+                RecoverableRenderTarget.create(GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE) + 1, 32);
+            } catch (RuntimeException expected) {
+                failed = true;
+            }
+            if (!failed) throw new IllegalStateException("oversized target unexpectedly allocated");
+            assertFramebuffer(framebuffer);
+            LOGGER.info("GFXVIEW framebuffer restoration PASS create destroy bound-delete and failed allocation");
+        } finally {
+            client.getMainRenderTarget().bindWrite(true);
+            RecoverableRenderTarget.destroy(outer);
+        }
+    }
+
+    private static void assertFramebuffer(int expected) {
+        int actual = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            java.nio.IntBuffer viewport = stack.mallocInt(4);
+            GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+            if (actual != expected || viewport.get(0) != 2 || viewport.get(1) != 3
+                    || viewport.get(2) != 40 || viewport.get(3) != 41) {
+                throw new IllegalStateException("framebuffer or viewport changed during target replacement");
+            }
         }
     }
 

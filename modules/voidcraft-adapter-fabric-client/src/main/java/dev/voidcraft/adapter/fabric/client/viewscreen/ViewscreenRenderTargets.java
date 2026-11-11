@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import dev.voidcraft.adapter.fabric.client.graphics.RecoverableRenderTarget;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
@@ -123,7 +124,7 @@ public final class ViewscreenRenderTargets {
         }
         for (Slot slot : slots) {
             if (slot.panelId == Long.MAX_VALUE) {
-                slot.release();
+                releaseSlot(slot);
             }
         }
     }
@@ -188,7 +189,7 @@ public final class ViewscreenRenderTargets {
         for (Slot slot : slots) {
             boolean retained = slot.panelId == panelIdOf(first) || slot.panelId == panelIdOf(second);
             if (!retained) {
-                slot.release();
+                releaseSlot(slot);
             }
         }
         lease(first);
@@ -197,7 +198,7 @@ public final class ViewscreenRenderTargets {
         for (Slot each : slots) {
             if (each.panelId == 0L && each.target != null
                     && (each.target.width > cap.viewscreenWidth() || each.target.height > cap.viewscreenHeight())) {
-                each.target.destroyBuffers();
+                RecoverableRenderTarget.destroy(each.target);
                 each.target = null;
             }
         }
@@ -215,6 +216,12 @@ public final class ViewscreenRenderTargets {
         if (slot != ViewscreenPassScheduler.NONE) {
             renderCandidate(slot, slot == 0 ? zero : one, partialTick, now);
         }
+    }
+
+    private void releaseSlot(Slot slot) {
+        dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads()
+                .removed(slot == slots[0] ? 0 : 1);
+        slot.release();
     }
 
     /** Binds a slot to a candidate; a slot bound to a new panel has no picture and is due at once. */
@@ -243,10 +250,13 @@ public final class ViewscreenRenderTargets {
     private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
         Slot slot = slots[index];
         ViewscreenImage image = candidate.seenImage;
-        TextureTarget previous = slot.target;
+        RenderTarget previous = slot.target;
         var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
-        TextureTarget working = slot.prepareTarget(candidate.seenImage, graphics.viewscreenWidth(),
+        RenderTarget working = slot.prepareTarget(candidate.seenImage, graphics.viewscreenWidth(),
                 graphics.viewscreenHeight());
+        if (slot.failedWidth != 0) {
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
+        }
         if (working == null) {
             return;
         }
@@ -307,6 +317,7 @@ public final class ViewscreenRenderTargets {
             }
             slot.failedWidth = working.width;
             slot.failedHeight = working.height;
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
             LOGGER.warn("could not render a replacement viewscreen target; keeping the previous picture", failure);
             scheduler.rendered(index, frame, now, 0L);
             return;
@@ -317,12 +328,15 @@ public final class ViewscreenRenderTargets {
                 if (completed) {
                     slot.target = working;
                     if (previous != null) {
-                        previous.destroyBuffers();
+                        RecoverableRenderTarget.destroy(previous);
                     }
                 } else {
-                    working.destroyBuffers();
+                    RecoverableRenderTarget.destroy(working);
                 }
             }
+        }
+        if (slot.failedWidth == 0) {
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().applied(index);
         }
         timings.record(passNanos);
         if (scheduler.rendered(index, frame, now, passNanos)
@@ -554,10 +568,10 @@ public final class ViewscreenRenderTargets {
         }
         for (Slot slot : slots) {
             if (slot.target != null) {
-                slot.target.destroyBuffers();
+                RecoverableRenderTarget.destroy(slot.target);
                 slot.target = null;
             }
-            slot.release();
+            releaseSlot(slot);
         }
         lastEligibleCandidateCount = 0;
         frame = -1L;
@@ -682,7 +696,7 @@ public final class ViewscreenRenderTargets {
         private long panelId;
         private long viewKey;
         private long shipId;
-        private TextureTarget target;
+        private RenderTarget target;
         private int failedWidth;
         private int failedHeight;
         private ViewscreenPose pose;
@@ -714,7 +728,7 @@ public final class ViewscreenRenderTargets {
         }
 
         /** Builds a replacement without discarding the last completed picture. */
-        private TextureTarget prepareTarget(ViewscreenImage largest, int capWidth, int capHeight) {
+        private RenderTarget prepareTarget(ViewscreenImage largest, int capWidth, int capHeight) {
             ViewscreenTargetSize size = ViewscreenTargetSize.choose(target == null ? 0 : target.width,
                     target == null ? 0 : target.height, largest.width(), largest.height(), capWidth, capHeight);
             if (target != null && target.width == size.width() && target.height == size.height()) {
@@ -725,22 +739,21 @@ public final class ViewscreenRenderTargets {
             if (failedWidth == size.width() && failedHeight == size.height()) {
                 return target;
             }
-            TextureTarget next = null;
+            RenderTarget next = null;
             try {
-                next = new TextureTarget(size.width(), size.height(), true, Minecraft.ON_OSX);
+                next = RecoverableRenderTarget.create(size.width(), size.height());
                 next.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
                 failedWidth = 0;
                 failedHeight = 0;
                 return next;
             } catch (RuntimeException | OutOfMemoryError failed) {
                 if (next != null) {
-                    next.destroyBuffers();
+                    RecoverableRenderTarget.destroy(next);
                 }
                 failedWidth = size.width();
                 failedHeight = size.height();
                 LOGGER.warn("could not allocate viewscreen target {}x{}; retaining the old target",
                         size.width(), size.height(), failed);
-                Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
                 return target;
             }
         }

@@ -70,6 +70,7 @@ public final class LumenUiWitness implements ClientModInitializer {
     private static boolean hidden;
     private static boolean settingsLogged;
     private static int resizeAgain;
+    private static boolean basicWorld;
     private static int pendingScale;
     private static String shot;
     private static String audit;
@@ -161,6 +162,11 @@ public final class LumenUiWitness implements ClientModInitializer {
                             client.getWindow().getHeight(), client.getWindow().getGuiScaledWidth(),
                             client.getWindow().getGuiScaledHeight(), client.getWindow().getGuiScale());
                 }
+                case "fullscreen" -> {
+                    client.getWindow().toggleFullScreen();
+                    client.resizeDisplay();
+                    LOGGER.info("{} FULLSCREEN {}", TAG, client.getWindow().isFullscreen());
+                }
                 case "title" -> client.setScreen(new TitleScreen());
                 case "press-voidcraft" -> pressVoidcraft(client);
                 case "menu" -> {
@@ -190,7 +196,8 @@ public final class LumenUiWitness implements ClientModInitializer {
                         menu.scrollPage(-100_000);
                     }
                 }
-                case "world" -> {
+                case "world", "world-basic" -> {
+                    basicWorld = parts[1].equals("world-basic");
                     phase = Phase.CREATE;
                     wait = 0;
                 }
@@ -743,8 +750,13 @@ public final class LumenUiWitness implements ClientModInitializer {
                 }
                 LOGGER.info("{} JOINED name={} uuid={}", TAG, client.player.getGameProfile().getName(),
                         client.player.getUUID());
-                phase = Phase.SPACE;
-                wait = 60;
+                if (basicWorld) {
+                    LOGGER.info("{} WORLD-READY basic world", TAG);
+                    phase = Phase.IDLE;
+                } else {
+                    phase = Phase.SPACE;
+                    wait = 60;
+                }
             }
             case SPACE -> {
                 client.player.connection.sendCommand("voidcraftdev space go");

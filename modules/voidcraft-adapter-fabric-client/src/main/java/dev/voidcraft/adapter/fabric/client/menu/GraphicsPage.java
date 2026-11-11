@@ -93,11 +93,19 @@ final class GraphicsPage implements MenuPage {
                     text(GraphicsSettingsHolder.effective().sunlight() ? "on" : "off")), () -> MenuForm.NOTE);
             form.liveParagraph(2, () -> text(GraphicsSettingsHolder.effective().shaderFallback()
                     ? "shader.active" : "shader.inactive"), () -> MenuForm.NOTE);
+            form.liveParagraph(2, () -> Component.translatable("screen.voidcraft.menu.graphics.reload.status",
+                    reloadStatus(GraphicsSettingsHolder.viewReloads()),
+                    reloadStatus(GraphicsSettingsHolder.hologramReloads())),
+                    () -> MenuForm.NOTE);
             form.liveParagraph(2, () -> text(GraphicsSettingsHolder.saveFailed() ? "save.failed"
                     : GraphicsSettingsHolder.isSaving() ? "save.pending" : "save.ok"),
                     () -> GraphicsSettingsHolder.saveFailed() ? MenuForm.BAD : MenuForm.NOTE);
         });
     }
+    private static Component reloadStatus(dev.voidcraft.client.graphics.GraphicsResourceReloads reloads) {
+        return text("reload." + reloads.status().name().toLowerCase(java.util.Locale.ROOT));
+    }
+
     private static GraphicsTargets currentTargets() {
         return GraphicsSettingsHolder.get().profile().targets();
     }

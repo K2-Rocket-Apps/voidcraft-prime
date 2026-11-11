@@ -182,20 +182,21 @@ public final class ShieldFieldRenderer {
                     shells.addAll(ShieldBubbleGeometry.build(
                             bubble.shipToWorld(), dome, one, viewpoint, bubble.ground()));
                     if (flareRemaining > 0) {
-                        flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), dome, one, viewpoint, right, up,
-                                bubble.ground()));
-                        flareRemaining--;
+                        var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), dome, one, viewpoint, right, up,
+                                bubble.ground(), flareRemaining);
+                        flares.addAll(batch.vertices());
+                        flareRemaining -= batch.sources();
                     }
                 }
                 continue;
             }
             shells.addAll(ShieldBubbleGeometry.build(
                     bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
-            int allowed = flareCount(bubble.ship().bubbles().size(), flareRemaining);
-            if (allowed > 0) {
-                flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(),
-                        bubble.ship().bubbles().subList(0, allowed), viewpoint, right, up, bubble.ground()));
-                flareRemaining -= allowed;
+            if (flareRemaining > 0) {
+                var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(),
+                        bubble.ship().bubbles(), viewpoint, right, up, bubble.ground(), flareRemaining);
+                flares.addAll(batch.vertices());
+                flareRemaining -= batch.sources();
             }
         }
         if (shells.isEmpty() && flares.isEmpty()) {

@@ -1,7 +1,9 @@
 PASS witness compiles
 PASS host publishes LAN world
-PASS 41060 connected with low_pc
-PASS 33156 connected with cinematic
-PASS 41060 observed the same server block
-PASS 33156 observed the same server block
+PASS 29888 connected with low_pc
+PASS 39656 connected with cinematic
+PASS 29888 observed the same server block
+PASS 39656 observed the same server block
 PASS guest reconnect keeps its profile
+PASS second host publishes an independent LAN world
+PASS profile survives connection to a second server
