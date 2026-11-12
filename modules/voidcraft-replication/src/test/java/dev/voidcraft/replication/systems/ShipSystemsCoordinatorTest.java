@@ -37,6 +37,13 @@ class ShipSystemsCoordinatorTest {
     }
 
     @Test
+    @DisplayName("ADR-0152 Amendment 18: a transporter seat receives its ship's display for the hologram's markers")
+    void aTransporterSeatReceives() {
+        coordinator.publish(fixture.sources(), frame(transporter(3), tactical(2)), new TickStamp(100), sink);
+        assertEquals(List.of("send 3"), sink.events, "TRANSPORTER entitles; the other domains still do not");
+    }
+
+    @Test
     @DisplayName("two Captains on one hull cost one projection; a hull with no Captain costs none")
     void projectedOncePerHull() {
         fixture.allocationReads = 0;
@@ -132,7 +139,13 @@ class ShipSystemsCoordinatorTest {
                 id, new StationId(id), ObserverRelation.OWNER, false, false, false, false, false, false, true);
     }
 
-    /** Every domain but COMMAND, so the test proves it is COMMAND and nothing else that entitles. */
+    /** TRANSPORTER alone. */
+    private static BridgeReadoutCoordinator.Observer transporter(long id) {
+        return new BridgeReadoutCoordinator.Observer(id, new StationId(id), ObserverRelation.OWNER, false, false,
+                false, false, false, false, false, false, true);
+    }
+
+    /** Every domain but COMMAND and TRANSPORTER, so the test proves it is they and nothing else that entitle. */
     private static BridgeReadoutCoordinator.Observer tactical(long id) {
         return new BridgeReadoutCoordinator.Observer(
                 id, new StationId(id), ObserverRelation.OWNER, true, true, true, true, true, true, false);

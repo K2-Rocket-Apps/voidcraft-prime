@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -8,7 +9,6 @@ import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.client.tactical.TacticalTractorView;
-import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.network.chat.Component;
@@ -34,8 +34,8 @@ public final class TacticalTractorPanel {
     /** The height of the page's keys, as the Banks page's. */
     public static final int KEY_HEIGHT = TacticalBanksPanel.BIG_BUTTON_HEIGHT;
 
-    /** Emitter blocks a page shows: the rows a readiness report carries. */
-    public static final int EMITTERS = TacticalReadinessProjection.MAXIMUM_TRACTORS;
+    /** Two emitter blocks per page, including when Operations receives six rows in its report. */
+    public static final int EMITTERS = TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS;
 
     static final int ROW = TacticalConsolePanel.ROW;
     static final int GAP = 4;
@@ -59,6 +59,17 @@ public final class TacticalTractorPanel {
     static final int[] KEY_X = {10, 56, 102, 148, 206, 246, 292, 332, 382, 422};
     static final int[] KEY_WIDTH = {42, 42, 42, 54, 36, 36, 36, 40, 36, 36};
 
+    /**
+     * The Operations console's master row (ADR-0119 Amendment 1), under the page line and its Next Emitters key:
+     * a label, then one key per master mode, each ordering every emitter aboard at once.
+     */
+    public static final int MASTER_Y = MORE_Y + TacticalConsolePanel.BUTTON_HEIGHT + 4;
+    /** How many master keys the row has. */
+    public static final int MASTER_KEYS = 6;
+    /** Where the first master key starts, relative to the page, leaving room for the row's label. */
+    public static final int MASTER_KEY_X = 96;
+    static final int MASTER_KEY_WIDTH = 54;
+
     private TacticalTractorPanel() {
     }
 
@@ -76,6 +87,18 @@ public final class TacticalTractorPanel {
         Objects.requireNonNull(kind, "kind");
         return new TacticalConsolePanel.Slot(X + KEY_X[kind.ordinal()],
                 BLOCKS_Y + emitter * BLOCK_HEIGHT + KEYS_DY, KEY_WIDTH[kind.ordinal()]);
+    }
+
+    /**
+     * One of the Operations console's master keys.
+     *
+     * @param index the key, from 0 (Hold), in {@code OperationsMasterButtons.MODES} order
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot masterKeySlot(int index) {
+        Objects.checkIndex(index, MASTER_KEYS);
+        return new TacticalConsolePanel.Slot(X + MASTER_KEY_X + index * (MASTER_KEY_WIDTH + GAP), MASTER_Y,
+                MASTER_KEY_WIDTH);
     }
 
     // -------------------------------------------------------------------------------- render

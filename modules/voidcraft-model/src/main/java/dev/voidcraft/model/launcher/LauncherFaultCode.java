@@ -32,5 +32,19 @@ public enum LauncherFaultCode {
      * every other code here. Appended last so every ordinal a readiness codec already carries
      * keeps its meaning.
      */
-    MUNITION_UNSUPPORTED
+    MUNITION_UNSUPPORTED,
+
+    /**
+     * The tube was not served its whole launch power by the last committed allocation (Issue #239):
+     * its network has no generation, a breaker isolates it, or its plant is destroyed. Refused
+     * before anything is spent. Appended last so every ordinal a readiness codec already carries
+     * keeps its meaning.
+     */
+    UNPOWERED,
+
+    /** The ship is under a full cloak (ADR-0148). Refused before anything is spent. Appended. */
+    CLOAKED,
+
+    /** A stealth field has just dropped and the hull is settling (ADR-0148). Appended. */
+    STEALTH_RECOVERY
 }

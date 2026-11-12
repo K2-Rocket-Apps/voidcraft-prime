@@ -294,6 +294,19 @@ final class CascadeHarness {
     private static final List<BlockCell> BOAT_GENERATOR_CELLS = List.of(
             new BlockCell(1, -1, -1));
 
+    /**
+     * The tube's own plant (Issue #239): a generator face-adjacent to the launcher on the side away
+     * from its {@link #PORT} bearing, so the round leaves clear of it.
+     *
+     * <p>Before #239 a tube launched whether or not anything served it, and this boat's tube touched no
+     * conduit at all. It is now served its launch power by a plant of its own. A separate plant, not a
+     * conduit spur off the array's trunk, because that trunk's six conduits are rated for the array's
+     * draw (see {@link #BOAT_CONDUIT_CELLS}) and the tube's would overload it; a lone generator is a
+     * trunkless network, which ADR-0017 D5 exempts from overload. {@link #killBoatGenerator} leaves it
+     * alone: it blinds the boat's array, which is what those tests take away.
+     */
+    private static final BlockCell TUBE_GENERATOR_CELL = new BlockCell(-1, 0, 0);
+
     /** Declared generation capacity for the boat's plant, above {@code warpCoreThresholdWatts}. */
     private static final int BOAT_PLANT_CAPACITY_WATTS = 1_024;
 
@@ -895,6 +908,7 @@ final class CascadeHarness {
         for (BlockCell cell : BOAT_GENERATOR_CELLS) {
             blocks.put(cell, PowerTypes.GENERATOR_BLOCK);
         }
+        blocks.put(TUBE_GENERATOR_CELL, PowerTypes.GENERATOR_BLOCK);
         return blocks;
     }
 
@@ -1060,6 +1074,24 @@ final class CascadeHarness {
     double clearOfFieldOffsetMetres(BlockCell aimCell) {
         BlockRegion extent = world.blocks().extentOf(handle()).orElseThrow();
         return (extent.max().z() + 1 - aimCell.z()) + FIELD_STANDOFF_METRES + 1.0;
+    }
+
+    /**
+     * Runs until the boat's tube has been served its launch power (Issue #239), as a crew waits for the
+     * console to read ARMED; bounded, so a tube nothing can serve fails the launch that follows by name.
+     */
+    void armTorpedoTube() {
+        for (int i = 0; i < 40 && !torpedoTubePowered(); i++) {
+            run(1);
+        }
+    }
+
+    private boolean torpedoTubePowered() {
+        return registry.get(torpedoLauncher, attacker).value()
+                .flatMap(ComponentRecord::extension)
+                .filter(LauncherExtension.class::isInstance)
+                .map(extension -> ((LauncherExtension) extension).state().powered())
+                .orElse(false);
     }
 
     /**

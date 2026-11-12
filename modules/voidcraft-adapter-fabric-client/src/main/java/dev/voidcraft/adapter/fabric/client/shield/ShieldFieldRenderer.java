@@ -126,6 +126,11 @@ public final class ShieldFieldRenderer {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ShieldFieldRenderer::render);
     }
 
+    /** Limits decorative flare sources without removing any shield shell. */
+    static int flareCount(int available, int remaining) {
+        return Math.max(0, Math.min(available, remaining));
+    }
+
     private static void render(WorldRenderContext context) {
         if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
             return;
@@ -167,6 +172,8 @@ public final class ShieldFieldRenderer {
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
         List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
+        int flareRemaining = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile()
+                .targets().shieldEffects();
         for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
             if (usesLocalDomes(bubble.shape())) {
                 for (ShieldBubbleSpec spec : bubble.ship().bubbles()) {
@@ -174,15 +181,23 @@ public final class ShieldFieldRenderer {
                     List<ShieldBubbleSpec> one = List.of(spec);
                     shells.addAll(ShieldBubbleGeometry.build(
                             bubble.shipToWorld(), dome, one, viewpoint, bubble.ground()));
-                    flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), dome, one, viewpoint, right, up,
-                            bubble.ground()));
+                    if (flareRemaining > 0) {
+                        var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), dome, one, viewpoint, right, up,
+                                bubble.ground(), flareRemaining);
+                        flares.addAll(batch.vertices());
+                        flareRemaining -= batch.sources();
+                    }
                 }
                 continue;
             }
             shells.addAll(ShieldBubbleGeometry.build(
                     bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
-            flares.addAll(ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(),
-                    viewpoint, right, up, bubble.ground()));
+            if (flareRemaining > 0) {
+                var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(),
+                        bubble.ship().bubbles(), viewpoint, right, up, bubble.ground(), flareRemaining);
+                flares.addAll(batch.vertices());
+                flareRemaining -= batch.sources();
+            }
         }
         if (shells.isEmpty() && flares.isEmpty()) {
             return;

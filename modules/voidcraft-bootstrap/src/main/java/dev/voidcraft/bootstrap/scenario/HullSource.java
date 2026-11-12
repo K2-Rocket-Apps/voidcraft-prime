@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
@@ -58,6 +59,16 @@ public interface HullSource {
      */
     long blockCount();
 
+    /**
+     * The rooms the hull's generator named, by a cell of each room's air relative to the hull's origin (plan section
+     * 7.3, step 4).
+     *
+     * @return the named rooms, none by default
+     */
+    default java.util.Map<dev.voidcraft.model.space.BlockCell, String> rooms() {
+        return java.util.Map.of();
+    }
+
     /** Receives one block of a section. */
     @FunctionalInterface
     interface Sink {
@@ -72,6 +83,23 @@ public interface HullSource {
          * @param facing which way it faces, when it has a front
          */
         void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing);
+
+        /**
+         * One block with the state properties it was put down with (ADR-0144), which a hull copied from a ship
+         * carries and a designed one does not. A sink that has no use for properties drops them, and the block is
+         * placed in its default state.
+         *
+         * @param x x relative to the hull origin
+         * @param y y relative to the hull origin
+         * @param z z relative to the hull origin
+         * @param type the block
+         * @param facing which way it faces, when it has a front
+         * @param properties its other state properties, none for the type's defaults
+         */
+        default void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                BlockProperties properties) {
+            place(x, y, z, type, facing);
+        }
     }
 
     /**

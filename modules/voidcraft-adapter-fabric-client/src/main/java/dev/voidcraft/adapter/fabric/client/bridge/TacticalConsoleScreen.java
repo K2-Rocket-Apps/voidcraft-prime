@@ -11,15 +11,19 @@ import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
+import dev.voidcraft.adapter.fabric.client.seat.holo.TargetProjector;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalReading;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.seat.holo.RadarProjector;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsoleAccent;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleText;
+import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.tactical.TargetStatus;
@@ -28,11 +32,16 @@ import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
 import dev.voidcraft.client.lock.LockTracker;
 import dev.voidcraft.client.tactical.ShieldColourControl;
+import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.TacticalBanksPresentation;
 import dev.voidcraft.client.tactical.TacticalBanksView;
 import dev.voidcraft.client.tactical.TacticalConsolePresentation;
 import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.PlotRadar;
 import dev.voidcraft.client.tactical.TacticalPage;
+import dev.voidcraft.client.tactical.TargetHoloMotion;
+import dev.voidcraft.client.tactical.TargetPageModel;
+import dev.voidcraft.client.tactical.TargetViewportCaption;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
@@ -116,6 +125,21 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public final class TacticalConsoleScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
 
+    /** The Target page's projector's share of the page's width, in percent (ADR-0135 Amendment 1). */
+    private static final int TARGET_VIEWPORT_PERCENT = 65;
+
+    /** The Plot radar's row pitch, GUI pixels. */
+    private static final int PLOT_ROW_STEP = 11;
+
+    /**
+     * A report older than this many ticks (two seconds) dims the radar and its corner says so. The 2D plot does not dim
+     * on a report's age; it fades each contact by its own observation's age, as the radar does too.
+     */
+    private static final int RADAR_STALE_TICKS = 40;
+
+    /** The Target page's projector boot-in: restarted whenever what it draws changes. */
+    private final TargetHoloMotion targetMotion = new TargetHoloMotion();
+
     private final ConsoleAlertStrip alertStrip = new ConsoleAlertStrip();
     /**
      * The overlay view's foot as last laid out: its command row and the read-out standing on it
@@ -151,6 +175,30 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The view's magnification, applied to the player's own field of view while the view shows. */
     private int zoom = ViewZoom.minimum();
     private Button zoomButton;
+    /**
+     * The Plot page's 2D/3D key (ADR-0135 Amendment 1), in the zoom's place, which only the View shows: the plot
+     * page is never open under the View, so the two never show together.
+     */
+    private Button radarButton;
+    /** Whether the Plot page draws the radar instead of the 2D plot; local to this screen, sent nowhere. */
+    private boolean plotRadar;
+    /**
+     * How many contacts the last frame's radar drew, 0 for an empty sky, or -1 when no radar was drawn or it had no
+     * report (NO FEED); read by the live harness.
+     */
+    private int radarDrawn = -1;
+    /** What was up the last frame's radar ({@code HEADING} or {@code NORTH}), or empty; read by the live harness. */
+    private String radarUp = "";
+    /** The heading up the last frame's radar, degrees; read by the live harness. */
+    private double radarHeading = Double.NaN;
+    /** Whose ship turned the last frame's radar; read by the live harness. */
+    private RadarShip radarShip = RadarShip.NONE;
+    /** What is up the radar from frame to frame: her heading, held over a frame without her transform. */
+    private final PlotRadar.Keeper radarKeeper = new PlotRadar.Keeper();
+    /** The radar's last picture, made again only when the report, the frame or the eye's block changes. */
+    private final PlotRadar.Cache radarCache = new PlotRadar.Cache();
+    /** The console's own ship, from the block it was opened at; null until looked for, empty when not found. */
+    private Optional<Long> consoleShip;
     private final OverlayLineOfSight lineOfSight = new OverlayLineOfSight();
 
     /** Whether the left button went down on the view itself, not on a button: a drag then looks around. */
@@ -167,6 +215,15 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     /** The shield colour control and what it last showed; see {@link #refreshShieldColour}. */
     private Button shieldColourButton;
     private ShieldColourControl shieldColour;
+
+    /** The shield ON/OFF control and what it last showed; see {@link #refreshShieldPower}. */
+    private Button shieldPowerButton;
+    /** The Windows page's keys (plan section 12.3): OPEN a region, AUTO, APPROVE and DENY. */
+    private final List<Button> windowKeys = new ArrayList<>();
+    /** WINDOWS on the Banks page, and BANKS in its place on the Windows page. */
+    private Button windowsKey;
+    private Button banksKey;
+    private ShieldPowerControl shieldPower;
 
     /**
      * @param menu the synced menu
@@ -240,6 +297,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                         TacticalConsolePanel.BUTTON_HEIGHT)
                 .accent(HoloChrome.CONSOLE_TACTICAL).build());
         coveredByOverlay.add(shieldColourButton);
+        TacticalConsolePanel.Slot powerSlot = TacticalConsolePanel.shieldPowerSlot();
+        shieldPowerButton = addRenderableWidget(ConsoleButton.command(Component.empty(),
+                        button -> requestShieldPower())
+                .bounds(leftPos + powerSlot.x(), topPos + powerSlot.y(), powerSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
+        coveredByPage.add(shieldPowerButton);
         TacticalConsolePanel.Slot engageSlot = TacticalConsolePanel.engageSlot();
         engageButton = addRenderableWidget(ConsoleButton.command(Component.translatable(ENGAGE_KEY),
                         button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL))
@@ -251,8 +315,45 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         refreshEngage();
         shieldColour = null;
         refreshShieldColour(currentShip().flatMap(BridgeReadoutClientState::readout));
+        shieldPower = null;
+        refreshShieldPower(currentShip().flatMap(BridgeReadoutClientState::readout));
+        windowKeys.clear();
+        TacticalConsolePanel.PlotRegion windowArea = TacticalConsolePanel.plotRegion();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            // Plan section 12.3: OPEN stands that region down for a transport for 200 ticks.
+            int id = BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_BASE + region.ordinal();
+            windowKeys.add(addRenderableWidget(HoloButton.holo(
+                            Component.translatable("voidcraft.tactical.window.open"), button -> send(id))
+                    .bounds(leftPos + windowArea.x() + windowArea.width() - 70,
+                            topPos + windowArea.y() + 22 + region.ordinal() * 14, 60, 12)
+                    .build()));
+        }
+        int windowKeyY = topPos + windowArea.y() + 22 + ShieldRegion.values().length * 14 + 10;
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.auto"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_AUTO))
+                .bounds(leftPos + windowArea.x() + 10, windowKeyY, 90, 12).build()));
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.approve"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_APPROVE))
+                .bounds(leftPos + windowArea.x() + 106, windowKeyY, 70, 12).build()));
+        windowKeys.add(addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.deny"),
+                        button -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY))
+                .bounds(leftPos + windowArea.x() + 182, windowKeyY, 70, 12).build()));
+        // ADR-0152 Amendment 16: the Windows page has no tab; WINDOWS on the Banks page opens it, BANKS comes back.
+        TacticalConsolePanel.Slot windowsSlot = TacticalBanksPanel.windowsSlot();
+        windowsKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.page_key"),
+                        button -> showPage(TacticalPage.WINDOWS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable(TacticalPage.TAB_TOOLTIP_KEY,
+                        Component.translatable(TacticalPage.WINDOWS.nameKey()), TacticalPage.WINDOWS.ordinal() + 1)))
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
+        banksKey = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.tactical.window.back"),
+                        button -> showPage(TacticalPage.BANKS))
+                .bounds(leftPos + windowsSlot.x(), topPos + windowsSlot.y(), windowsSlot.width(),
+                        TacticalConsolePanel.BUTTON_HEIGHT)
+                .accent(HoloChrome.CONSOLE_TACTICAL).build());
         tabs.clear();
-        for (TacticalPage each : TacticalPage.values()) {
+        for (TacticalPage each : TacticalPage.TABBED) {
             TacticalConsolePanel.Slot slot = TacticalConsolePanel.tabSlot(each.ordinal());
             HoloButton tab = HoloButton.holo(Component.translatable(each.nameKey()), button -> showPage(each))
                     .bounds(leftPos + slot.x(), topPos + slot.y(), slot.width(), TacticalConsolePanel.BUTTON_HEIGHT)
@@ -272,6 +373,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         zoomButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), zoomLabel(),
                 Component.translatable("voidcraft.tactical.view.zoom.tooltip"),
                 button -> setZoom(ViewZoom.cycle(zoom))));
+        radarButton = addRenderableWidget(localButton(TacticalConsolePanel.plotSlot(), radarLabel(),
+                Component.translatable("voidcraft.tactical.radar.tooltip"), button -> {
+                    plotRadar = !plotRadar;
+                    button.setMessage(radarLabel());
+                }));
         banks.create(leftPos, topPos, this::addRenderableWidget, this::send);
         viewRowKeys.addAll(List.of(designateButton, releaseButton, zoomButton, viewButton, fireButton,
                 weaponCycleButton, fireAllButton, launchButton, launcherCycleButton));
@@ -432,7 +538,10 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         pageButton.visible = false;
         for (HoloButton tab : tabs) {
             tab.visible = !overlayView;
-            tab.selected(TacticalPage.values()[tabs.indexOf(tab)] == page);
+            tab.selected(TacticalPage.TABBED.get(tabs.indexOf(tab)) == page.tab());
+        }
+        if (radarButton != null) {
+            radarButton.visible = page == TacticalPage.PLOT && !overlayView;
         }
         if (zoomButton != null) {
             zoomButton.visible = overlayView;
@@ -443,6 +552,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         for (Button key : banks.buttons()) {
             key.visible = page == TacticalPage.BANKS && !overlayView;
+        }
+        for (Button key : windowKeys) {
+            key.visible = page == TacticalPage.WINDOWS && !overlayView;
+        }
+        if (windowsKey != null) {
+            windowsKey.visible = page == TacticalPage.BANKS && !overlayView;
+            banksKey.visible = page == TacticalPage.WINDOWS && !overlayView;
         }
         for (Button covered : coveredByOverlay) {
             covered.visible = !overlayView;
@@ -537,6 +653,21 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 : Component.translatable("voidcraft.tactical.engage.engaging_unknown", done, held);
     }
 
+    /**
+     * Shows whether this seat's readout reports the shield raised and what a press would ask for.
+     * Re-derived only when the control would say something different.
+     */
+    private void refreshShieldPower(Optional<BridgeReadoutProjection> readout) {
+        ShieldPowerControl control = ShieldPowerControl.of(readout);
+        if (control.equals(shieldPower)) {
+            return;
+        }
+        shieldPower = control;
+        shieldPowerButton.setMessage(TacticalConsolePanel.componentOf(control.label()));
+        shieldPowerButton.setTooltip(Tooltip.create(TacticalConsolePanel.componentOf(control.tooltip())));
+        shieldPowerButton.active = control.offered().isPresent();
+    }
+
     static String endKey(EngagementEnd end) {
         return keyOf("voidcraft.engage.end", end.name());
     }
@@ -548,6 +679,17 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         }
         shieldColour.offered().ifPresent(next -> minecraft.gameMode.handleInventoryButtonClick(
                 menu.containerId, BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_COLOUR_BASE + next.wireId()));
+    }
+
+    /** Asks the server to stand the shield down, or raise it again, by the button id of the state offered. */
+    private void requestShieldPower() {
+        if (shieldPower == null || minecraft == null || minecraft.gameMode == null) {
+            return;
+        }
+        shieldPower.offered().ifPresent(raise -> minecraft.gameMode.handleInventoryButtonClick(
+                menu.containerId, raise
+                        ? BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_ON
+                        : BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_OFF));
     }
 
     private static String keyOf(String prefix, String constant) {
@@ -597,6 +739,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             lastView = TacticalConsolePresentation.viewOf(
                     inputs.science(), inputs.locks(), inputs.readout(), inputs.readiness());
             refreshShieldColour(inputs.readout());
+            refreshShieldPower(inputs.readout());
         }
         TacticalConsoleView view = lastView;
         refreshEngage();
@@ -615,11 +758,23 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 engageLine(engageShown));
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
-        if (page == TacticalPage.PLOT && present) {
+        radarDrawn = -1;
+        radarUp = "";
+        radarHeading = Double.NaN;
+        if (page == TacticalPage.PLOT && present && plotRadar) {
+            pageButton.visible = false;
+            drawRadar(graphics, accessibility);
+        } else if (page == TacticalPage.PLOT && present) {
             drawPlot(graphics, locks, accessibility);
         } else if (page == TacticalPage.BANKS && present) {
             pageButton.visible = false;
             drawBanks(graphics, accessibility);
+        } else if (page == TacticalPage.TARGET && present) {
+            pageButton.visible = false;
+            drawTarget(graphics, locks, readouts, accessibility);
+        } else if (page == TacticalPage.WINDOWS && present) {
+            pageButton.visible = false;
+            drawWindows(graphics);
         } else {
             pageButton.visible = false;
             if (menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
@@ -655,11 +810,91 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         return lastBanks;
     }
 
+    /**
+     * The Windows page (plan section 12.3, D-07): each region of her shield and whether a transport window holds it
+     * down, with an OPEN key; her policy (AUTO approves a friendly request at once, by default outside a match); and
+     * the oldest request waiting on this console, which APPROVE or DENY answers. All of it is the server's status.
+     */
+    private void drawWindows(GuiGraphics graphics) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x() + 10;
+        int y = topPos + region.y() + 8;
+        int heading = ConsoleAccent.TACTICAL.headingArgb();
+        int warning = ConsolePalette.stateArgb(ConsoleState.WARNING, AccessibilityHolder.get());
+        graphics.drawString(font, Component.translatable("voidcraft.tactical.window.title"), x0, y, heading, false);
+        java.util.Optional<dev.voidcraft.model.transporter.TransporterShipStatus> status =
+                dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient.status();
+        for (ShieldRegion each : ShieldRegion.values()) {
+            int rowY = topPos + region.y() + 24 + each.ordinal() * 14;
+            java.util.Optional<dev.voidcraft.model.transporter.TransporterShipStatus.Window> open = status
+                    .flatMap(found -> found.windows().stream().filter(window -> window.region() == each).findFirst());
+            Component name = Component.translatable(keyOf("voidcraft.shields.region", each.name()));
+            Component state = open.map(window -> Component.translatable(window.forTransport()
+                    ? "voidcraft.tactical.window.open_for_transport" : "voidcraft.tactical.window.open_for",
+                    (window.ticksLeft() + 19) / 20))
+                    .orElse(Component.translatable("voidcraft.tactical.window.closed"));
+            graphics.drawString(font, name, x0, rowY, ConsolePalette.TEXT_PRIMARY, false);
+            graphics.drawString(font, state, x0 + 70, rowY, open.isPresent() ? warning : ConsolePalette.TEXT_UNIT,
+                    false);
+        }
+        int textY = topPos + region.y() + 24 + ShieldRegion.values().length * 14 + 26;
+        boolean auto = status.map(dev.voidcraft.model.transporter.TransporterShipStatus::autoApprove).orElse(false);
+        graphics.drawString(font, Component.translatable(auto ? "voidcraft.tactical.window.policy_auto"
+                : "voidcraft.tactical.window.policy_ask"), x0, textY, ConsolePalette.TEXT_UNIT, false);
+        java.util.List<dev.voidcraft.model.transporter.TransporterShipStatus.Request> requests =
+                status.map(dev.voidcraft.model.transporter.TransporterShipStatus::requests)
+                        .orElse(java.util.List.of());
+        Component waiting = requests.isEmpty() ? Component.translatable("voidcraft.tactical.window.no_request")
+                : Component.translatable(requests.get(0).fromOwnShip() ? "voidcraft.tactical.window.request_own"
+                        : "voidcraft.tactical.window.request_friend",
+                        Component.translatable(keyOf("voidcraft.shields.region", requests.get(0).region().name())),
+                        (requests.get(0).ticksLeft() + 19) / 20, requests.size());
+        graphics.drawString(font, waiting, x0, textY + 12, requests.isEmpty() ? ConsolePalette.TEXT_UNIT : warning,
+                false);
+    }
+
     /** The Banks page over the section boxes, opaque, as the plot view is. */
     private void drawBanks(GuiGraphics graphics, AccessibilityConfig accessibility) {
         TacticalPlotView.cover(graphics, leftPos, topPos);
         TacticalBanksPanel.render(new TacticalConsoleSurface(graphics, font), leftPos, topPos, lastBanks,
                 banks.bankPage(), banks.mountPage(), accessibility);
+    }
+
+    /**
+     * The Target page (plan Phase 4b, Tactical v3; ADR-0135 Amendment 1): the designated contact as a turning hologram
+     * across most of the page, and beside it the lock, range and closing rate in large type over the target's
+     * shields, hull and damage, with the full read-out under them. Everything is this seat's own report, locks and eye,
+     * folded once by {@link TargetPageModel}; the hologram is its disclosed shell or, until one is disclosed, its class
+     * shape, labelled so.
+     */
+    private void drawTarget(GuiGraphics graphics, LockTracker locks, List<Readout> readouts,
+            AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x();
+        int y0 = topPos + region.y();
+        int bottom = y0 + region.height();
+        int split = x0 + region.width() * TARGET_VIEWPORT_PERCENT / 100;
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        // Range and closing rate are measured from the operator's own eye, as the overlay view's read-out is.
+        Optional<TargetStatus.Viewpoint> eye = minecraft == null ? Optional.empty()
+                : CameraViewPose.of(minecraft, width, height).map(pose -> new TargetStatus.Viewpoint(pose.eyeX(),
+                        pose.eyeY(), pose.eyeZ(), pose.observerVelocityKnown(), pose.observerVelocityX(),
+                        pose.observerVelocityY(), pose.observerVelocityZ()));
+        TargetPageModel model = TargetPageModel.of(report, readouts, eye, ScienceClientState.ticksSinceReport());
+        if (minecraft != null) {
+            TargetViewportCaption caption = TargetProjector.draw(graphics, font, minecraft.getWindow(), x0 + 2, y0 + 2,
+                    split - 4, bottom - 6, report, model, ScienceClientState.ticksSinceReport() > 40, accessibility,
+                    net.minecraft.Util.getMillis(), targetMotion);
+            Component text = ConsoleChrome.fit(font, Component.translatable(caption.key()), split - x0 - 24);
+            graphics.drawString(font, text, x0 + 12, y0 + 7, ConsoleAccent.TACTICAL.headingArgb(), false);
+        }
+        int x = split + 4;
+        // The column stops above the command bar, which reaches under the page's right side.
+        int columnBottom = Math.min(bottom, topPos + TacticalConsolePanel.fireSlot().y() - 2);
+        TargetPagePanel.render(graphics, font, x, y0 + 4, x0 + region.width() - x, columnBottom, model, locks,
+                ScienceClientState.tick(), accessibility);
     }
 
     /**
@@ -858,6 +1093,184 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         return screen instanceof TacticalConsoleScreen tactical && tactical.overlayView;
     }
 
+    /** The radar/2D key's label: what a press shows. */
+    private Component radarLabel() {
+        return Component.translatable(plotRadar ? "voidcraft.tactical.radar.flat" : "voidcraft.tactical.radar.show");
+    }
+
+    /**
+     * The Plot page as a radar (ADR-0135 Amendment 2): this seat's own report on a flat disc about the operator, her
+     * heading up, on the left, and its contacts as rows on the right, the designated and the locked first. It is the
+     * same report the 2D plot draws, placed only where its disclosed fields put each contact. Her heading is read off
+     * the transform this client renders her with, as the Helm reads it ({@link PlotRadar.Keeper}); without one the disc
+     * is north up and its caption says so.
+     */
+    private void drawRadar(GuiGraphics graphics, AccessibilityConfig accessibility) {
+        TacticalPlotView.cover(graphics, leftPos, topPos);
+        if (minecraft == null || minecraft.player == null || minecraft.level == null) {
+            return;
+        }
+        TacticalConsolePanel.PlotRegion region = TacticalConsolePanel.plotRegion();
+        int x0 = leftPos + region.x();
+        int y0 = topPos + region.y();
+        int bottom = y0 + region.height();
+        int split = x0 + region.width() * 3 / 5;
+        TacticalConsoleSurface surface = new TacticalConsoleSurface(graphics, font);
+        Optional<ScienceProjection> report = ScienceClientState.current();
+        net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        Optional<Long> ship = radarShip();
+        PlotRadar.Frame frame = radarKeeper.frame(ship,
+                ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(minecraft.level, id)));
+        // No report is NO FEED, never an empty sky.
+        Optional<PlotRadar.Picture> picture = report.map(r -> radarCache.picture(r,
+                () -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts(), eye.x, eye.y, eye.z, frame));
+        List<dev.voidcraft.client.hud.OverlayContact> contacts = report.isPresent() ? radarCache.contacts()
+                : List.of();
+        boolean stale = ScienceClientState.ticksSinceReport() > RADAR_STALE_TICKS;
+        int captionY = bottom - PLOT_ROW_STEP;
+        RadarProjector.Disc disc = RadarProjector.draw(graphics, font, minecraft.getWindow(), x0 + 2, y0 + 2,
+                split - 4, captionY - 2, picture, stale, accessibility, net.minecraft.Util.getMillis());
+        radarDrawn = picture.map(p -> p.marks().size()).orElse(-1);
+        radarUp = frame.up().name();
+        radarHeading = frame.headingDegrees();
+        radarWords(surface, disc, picture, stale, accessibility, x0, y0, split, captionY);
+        int x = split + 4;
+        int width = x0 + region.width() - x;
+        int y = y0 + 4;
+        surface.text(ConsoleTypography.LABEL, Component.translatable("voidcraft.tactical.radar.contacts",
+                contacts.size()), x, y, ConsoleAccent.TACTICAL.headingArgb());
+        y += PLOT_ROW_STEP + 2;
+        List<dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow> rows =
+                dev.voidcraft.client.seat.holo.SeatHudModel.contacts(contacts, eye.x, eye.y, eye.z);
+        // Every row is drawn whole or not at all, and the rest are counted, as on the Target page.
+        int index = 0;
+        for (; index < rows.size(); index++) {
+            int room = bottom - y - (index + 1 < contacts.size() ? PLOT_ROW_STEP : 0);
+            if (PLOT_ROW_STEP > room) {
+                break;
+            }
+            dev.voidcraft.client.seat.holo.SeatHudModel.ContactRow row = rows.get(index);
+            ConsoleState state = row.selected() ? ConsoleState.SELECTED
+                    : dev.voidcraft.client.hud.TacticalOverlay.colourStateOf(row.relation().orElse(null));
+            Component range = row.rangeMetres().isPresent()
+                    ? Component.translatable("voidcraft.seat.holo.range", row.rangeMetres().getAsInt())
+                    : row.rangeBand().map(band -> Component.translatable("voidcraft.seat.holo.band",
+                            band.bucket() + 1, band.count()))
+                            .orElse(Component.translatable("voidcraft.target_status.range.unknown"));
+            // The lock's own state, by name: an acquisition or a broken lock never reads as a lock made.
+            Component lock = row.lock().filter(state1 -> state1 != dev.voidcraft.model.lock.LockState.RELEASED)
+                    .<Component>map(state1 -> Component.translatable(keyOf("voidcraft.tactical.radar.lock",
+                            state1.name()), row.lockPermille() / 10))
+                    .orElse(Component.empty());
+            Component text = Component.translatable("voidcraft.tactical.radar.row", row.selected() ? ">" : " ",
+                    row.token(), Component.translatable(row.relation()
+                            .map(r -> keyOf("voidcraft.overlay.relation", r.name()))
+                            .orElse("voidcraft.overlay.relation.unknown")), range, lock);
+            surface.text(ConsoleTypography.VALUE, surface.clip(text, width), x, y,
+                    ConsolePalette.stateArgb(state, accessibility));
+            y += PLOT_ROW_STEP;
+        }
+        if (index < contacts.size()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable(TacticalConsolePanel.MORE_ROWS_KEY,
+                    contacts.size() - index), x, y, ConsolePalette.textArgb(ConsoleTypography.UNIT));
+        }
+    }
+
+    /**
+     * The ship whose heading turns the radar: the console's own, found once from the block the console was opened at
+     * (the block under the crosshair, when it is a bridge station), or the ship carrying the player, which is how every
+     * other value on this screen finds her, when that block could not be read.
+     */
+    private Optional<Long> radarShip() {
+        if (consoleShip == null && minecraft != null && minecraft.level != null) {
+            consoleShip = Optional.empty();
+            if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                    && minecraft.level.getBlockEntity(hit.getBlockPos()) instanceof BridgeStationBlockEntity) {
+                consoleShip = VsClientShipTransforms.shipOwningPlacedBlock(minecraft.level, hit.getBlockPos());
+            }
+        }
+        if (consoleShip != null && consoleShip.isPresent()) {
+            radarShip = RadarShip.CONSOLE;
+            return consoleShip;
+        }
+        Optional<Long> carrying = currentShip();
+        radarShip = carrying.isPresent() ? RadarShip.CARRYING : RadarShip.NONE;
+        return carrying;
+    }
+
+    /** Where the radar's ship came from. */
+    private enum RadarShip {
+        /** The ship owning the console block it was opened at. */
+        CONSOLE,
+        /** The ship carrying the player, as the screen's other values find her. */
+        CARRYING,
+        /** Neither: the disc is north up. */
+        NONE
+    }
+
+    /** The radar's words, in the console's own type: north, the two labelled rings, NO FEED, and the caption. */
+    private void radarWords(TacticalConsoleSurface surface, RadarProjector.Disc disc,
+            Optional<PlotRadar.Picture> picture, boolean stale, AccessibilityConfig accessibility, int x0, int y0,
+            int split, int captionY) {
+        int heading = ConsoleAccent.TACTICAL.headingArgb();
+        int unit = ConsolePalette.textArgb(ConsoleTypography.UNIT);
+        int half = font.lineHeight / 2;
+        if (picture.isEmpty()) {
+            Component none = Component.translatable("voidcraft.tactical.radar.no_feed");
+            surface.text(ConsoleTypography.HEADING, none, (int) Math.round(disc.cx() - surface.width(none) / 2.0),
+                    (int) Math.round(disc.cy() + disc.radius() * 0.3), ConsolePalette.stateArgb(
+                            ConsoleState.CRITICAL, accessibility));
+            Component caption = surface.clip(Component.translatable("voidcraft.tactical.radar.caption.no_feed"),
+                    split - x0 - 8);
+            surface.text(ConsoleTypography.LABEL, caption, (x0 + split - surface.width(caption)) / 2, captionY,
+                    heading);
+            return;
+        }
+        PlotRadar.Picture radar = picture.get();
+        double[] north = radar.north();
+        Component northMark = Component.translatable("voidcraft.plot.north");
+        // Just outside the triangle, clear of the rim, whichever way north lies.
+        double out = disc.radius() * 1.09 + font.lineHeight * 0.7;
+        surface.text(ConsoleTypography.LABEL, northMark,
+                (int) Math.round(disc.cx() + north[0] * out - surface.width(northMark) / 2.0),
+                (int) Math.round(disc.cy() + north[1] * out) - half, heading);
+        // The half-range and full-range rings are labelled down and right of her, where ahead is not.
+        double diagonal = Math.sqrt(0.5);
+        for (int ring : new int[] {2, 4}) {
+            Component label = Component.literal(PlotRadar.rangeLabel(radar.rangeMetres() * ring / 4.0));
+            double rr = disc.radius() * ring / 4.0;
+            surface.text(ConsoleTypography.UNIT, label, (int) Math.round(disc.cx() + rr * diagonal + 2),
+                    (int) Math.round(disc.cy() + rr * diagonal - 2), unit);
+        }
+        // Notes stand in the frame's top left corner, which the round disc leaves clear.
+        int noteY = y0 + 6;
+        int noteX = x0 + 6;
+        if (radar.strobes()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.strobes"),
+                    noteX, noteY, unit);
+            noteY += PLOT_ROW_STEP - 2;
+        }
+        // What the disc leaves off is counted, never silently dropped; the designated one is named.
+        if (radar.targetOffDisc()) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.target_off"),
+                    noteX, noteY, ConsolePalette.stateArgb(ConsoleState.SELECTED, accessibility));
+            noteY += PLOT_ROW_STEP - 2;
+        }
+        if (radar.notOnDisc() > 0) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.off_disc",
+                    radar.notOnDisc()), noteX, noteY, unit);
+            noteY += PLOT_ROW_STEP - 2;
+        }
+        if (stale) {
+            surface.text(ConsoleTypography.UNIT, Component.translatable("voidcraft.tactical.radar.note.stale"),
+                    noteX, noteY, ConsolePalette.stateArgb(ConsoleState.STALE, accessibility));
+        }
+        Component caption = surface.clip(Component.translatable(keyOf("voidcraft.tactical.radar.caption",
+                radar.up().name()), PlotRadar.rangeLabel(radar.rangeMetres())), split - x0 - 8);
+        surface.text(ConsoleTypography.LABEL, caption, (x0 + split - surface.width(caption)) / 2, captionY,
+                stale ? ConsolePalette.stateArgb(ConsoleState.STALE, accessibility) : heading);
+    }
+
     private void drawPlot(GuiGraphics graphics, LockTracker locks, AccessibilityConfig accessibility) {
         plotDrawer.render(graphics, font, leftPos, topPos, ScienceClientState.current(), locks,
                 ScienceClientState.tick(), accessibility, ContactPlotPaging.page());
@@ -869,7 +1282,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // The game turns key presses into key-mapping clicks only while no screen is open, so the page
         // key the legend names would do nothing here unless this screen answers it itself.
-        if (page == TacticalPage.PLOT && !overlayView && ContactPlotPaging.matches(keyCode, scanCode)) {
+        if (page == TacticalPage.PLOT && !overlayView && !plotRadar && ContactPlotPaging.matches(keyCode, scanCode)) {
             ContactPlotPaging.next();
             return true;
         }

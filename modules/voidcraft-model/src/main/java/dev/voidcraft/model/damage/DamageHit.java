@@ -3,6 +3,7 @@ package dev.voidcraft.model.damage;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,6 +26,11 @@ import java.util.Optional;
  * @param maxTravelCells ray range; zero for a blast
  * @param causeRef compact provenance, 1..256 characters
  * @param sequence per-ship strictly increasing hit sequence
+ * @param provenance the authoritative attacker, when one is known
+ * @param fieldAbsorbCap the most a hull field takes after the shield (ADR-0148): a polarized hull
+ *     section's charge or a breach field's integrity, planned before the walk
+ * @param bodies living bodies on a ray's walk, sampled when the hit resolved (ADR-0149); each body's entry is its
+ *     distance along the walk as a share of {@code maxTravelCells}. Always empty for a blast.
  */
 public record DamageHit(
         ShipHandle ship,
@@ -39,9 +45,15 @@ public record DamageHit(
         int maxTravelCells,
         String causeRef,
         long sequence,
-        Optional<DamageProvenance> provenance) {
+        Optional<DamageProvenance> provenance,
+        int fieldAbsorbCap,
+        List<BodyInterception.Body> bodies) {
 
     public DamageHit {
+        bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
+        if (Objects.requireNonNull(kind, "kind").enumeratesVolume() && !bodies.isEmpty()) {
+            throw new IllegalArgumentException("a blast carries no bodies on a walk");
+        }
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(impact, "impact");
         Objects.requireNonNull(incoming, "incoming");
@@ -87,6 +99,45 @@ public record DamageHit(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("hit sequence must be positive, got " + sequence);
         }
+        if (fieldAbsorbCap < 0) {
+            throw new IllegalArgumentException("field absorb cap must not be negative, got " + fieldAbsorbCap);
+        }
+    }
+
+    /**
+     * A hit that meets no hull field: the shape every hit had before ADR-0148.
+     *
+     * @param ship the incarnation the hit is aimed at
+     * @param frameVersion the P1-bound frame this resolution must use
+     * @param impact world-space impact
+     * @param incoming world-space incoming vector
+     * @param energy incoming damage energy
+     * @param shieldAbsorbCap maximum the shield region may absorb
+     * @param bypassPermille thousandths that skip the shield
+     * @param kind ray or blast
+     * @param blastRadiusCells integer Euclidean radius
+     * @param maxTravelCells ray range
+     * @param causeRef compact provenance
+     * @param sequence per-ship strictly increasing hit sequence
+     * @param provenance the authoritative attacker
+     */
+    /** A hit with no bodies on its walk: every hit before ADR-0149. */
+    public DamageHit(
+            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            int energy, int shieldAbsorbCap, int bypassPermille, DamageKind kind,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, int fieldAbsorbCap) {
+        this(ship, frameVersion, impact, incoming, energy, shieldAbsorbCap, bypassPermille,
+                kind, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, fieldAbsorbCap, List.of());
+    }
+
+    public DamageHit(
+            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            int energy, int shieldAbsorbCap, int bypassPermille, DamageKind kind,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance) {
+        this(ship, frameVersion, impact, incoming, energy, shieldAbsorbCap, bypassPermille,
+                kind, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, 0);
     }
 
     /** Earlier fixture shape has no authoritative attacker and remains unknown to production. */

@@ -71,6 +71,9 @@ public record ShieldRegionState(
     /** The absolute structural ceiling; a server's tuned maximum may sit below this. */
     public static final int MAX_REINFORCEMENT_PERMILLE = 1000;
 
+    /** The commanded overcharge target that commands no overcharge: nominal capacity. */
+    public static final int NOMINAL_OVERCHARGE_PERMILLE = 1000;
+
     /**
      * The frequency a fresh region radiates, in GHz: a quarter of the way up the design band.
      *
@@ -234,6 +237,27 @@ public record ShieldRegionState(
                 newEmitters, heat, overcharge, overchargeStress, tripTicksRemaining,
                 recoveryTicksRemaining, overchargeTargetPermille, targetFrequencyDeciGhz,
                 modulationPhaseTicks, reinforcementPermille);
+    }
+
+    /**
+     * This state with the region switched on or off.
+     *
+     * <p>Standing a region down vents what it holds above nominal: its overcharge and overcharge stress go
+     * to zero and its commanded overcharge target returns to nominal, because a stood-down region holds no
+     * field and the power simulation would otherwise keep heating and stressing it, and could collapse it,
+     * while it is off. Base charge, collapse state and the other commanded levels are kept, so raising the
+     * region again resumes from them at nominal.
+     *
+     * @param newEnabled whether the region is intended to operate
+     * @return the updated state
+     */
+    public ShieldRegionState withEnabled(boolean newEnabled) {
+        boolean standDown = !newEnabled;
+        return new ShieldRegionState(region, capacity, charge, newEnabled, collapsed, frequency,
+                emitters, heat, standDown ? 0 : overcharge, standDown ? 0 : overchargeStress,
+                tripTicksRemaining, recoveryTicksRemaining,
+                standDown ? NOMINAL_OVERCHARGE_PERMILLE : overchargeTargetPermille,
+                targetFrequencyDeciGhz, modulationPhaseTicks, reinforcementPermille);
     }
 
     /**

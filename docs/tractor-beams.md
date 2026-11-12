@@ -129,8 +129,9 @@ future crew.
 
 At the console, a beam is operated from the **Operations console** ([ADR-0119](decisions/0119-operations-console.md);
 until then it was the Tactical console's Tractor page, Tractor T4, Issue #276). Its **Next target** and **Release**
-keys set that seat's own designation, which is what an engage key aims at. It shows the hull's first
-two emitters, T1 and T2, each with its state, what it holds (by this seat's own contact token, or
+keys set that seat's own designation, which is what an engage key aims at. It shows
+two emitters per page (initially T1 and T2, then T3/T4 and T5/T6 through NEXT EMITTERS),
+each with its state, what it holds (by this seat's own contact token, or
 `UNKNOWN (no contact)`), the beam's length, strain, strength, power, heat and the reason it last
 refused or let go, and ten keys each: **Hold**, **Pull**, **Push**, **Release**, **-10%**, **+10%**,
 and (Issue #289) **Tow**, **Dock**, **-5 m** and **+5 m**. The engage keys aim at the seat's own
@@ -139,6 +140,32 @@ press, which the page reads from the server rather than guessing — and the pag
 press. A towing emitter reads `TOW n m`, a docking one `DOCK n m` and then `DOCKED`. The Helm's own console has a **Tow** row: `TOWING`,
 `HELD`, both, or `—`. See [`tactical-console.md`](tactical-console.md) ("Tractor beams") and
 [`helm-console.md`](helm-console.md).
+
+**Operations emitter pages.** NEXT EMITTERS below the first two rows cycles through
+T1-T2, T3-T4 and T5-T6, wrapping to the first pair. The page label shows the real emitter
+slot and total. The server synchronizes each player's open menu page and maps the existing
+two tractor key IDs to the selected slots, so Hold, Pull, Push, Release, Tow, Dock, strength
+and length work on the displayed pair. Tactical's original two-row report and IDs are
+unchanged. Operations receives at most six detailed rows; use the developer command below
+for any emitter after T6.
+
+**Operations master keys** ([ADR-0119](decisions/0119-operations-console.md) Amendment 1). Under the emitter
+pages, the **ALL EMITTERS** row orders every emitter aboard at once: **Hold**, **Pull**, **Push**, **Tow**, **Dock**
+and **Release**. It sends one `tractor.set_mode_all` command (TRACTOR domain), aimed at the seat's own designation
+when it has one and down each emitter's axis when it has none. The server, not the console, decides which emitters
+take part (`TractorSystem.requestModeAll`):
+
+- an emitter already holding the designated hull (any hull, for a boresight order) changes mode on that link; one
+  holding some other hull is left alone;
+- an idle emitter is given an engage exactly as its own key would give it. One whose aim turns out to be out of
+  range, outside its cone or blocked (`OUT_OF_RANGE`, `OUT_OF_ARC`, `NO_HULL_ON_LINE`, `OWN_HULL_OCCLUDED`,
+  `LINE_OCCLUDED`, or the ship's link cap reached) **stands by**: no fault on its row and no refusal event, as long as another emitter of the same
+  order latched. When none of them latches, each says why, as a single press would;
+- **Release** lets go of everything the ship holds.
+
+A designated order whose designation does not resolve is refused as a whole by name (`NO_DESIGNATION`, `NO_LOCK`)
+and queues nothing. An order considers at most 64 emitters; the per-ship link cap still bounds what latches. A
+DOCK order leads the craft to the same dock point from every emitter that latched.
 
 The developer command uses the same pipeline from a server seat at the ship's Tactical console, and
 reaches any emitter, not only T1 and T2:

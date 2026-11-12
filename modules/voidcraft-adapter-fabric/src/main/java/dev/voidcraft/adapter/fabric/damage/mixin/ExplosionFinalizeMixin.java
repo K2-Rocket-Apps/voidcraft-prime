@@ -25,6 +25,8 @@ abstract class ExplosionFinalizeMixin {
             if (!explosion.interactsWithBlocks()) {
                 return;
             }
+            // Issue #314: a match's arena keeps its world blocks whoever set the blast off outside it.
+            dev.voidcraft.adapter.fabric.match.MatchBlockGuard.spare(level, explosion.getToBlow());
             VanillaExplosionIngressBridge.intercept(
                     level,
                     explosion.getDirectSourceEntity(),

@@ -16,6 +16,10 @@
   bar this repository's earlier issues met. See
   [`verification/issue-18-station-protocol/review/`](../../verification/issue-18-station-protocol/review/README.md)
   for exactly what was and was not examined.
+- **Amended by:** [ADR-0123](0123-match-sides-crew-gated-consoles-and-side-claims.md) D3 (Issue #314): stage 7's
+  context check also asks for membership. A match ship's stations admit only her crew and `SERVER` seats, refused
+  as the added `StationFaultCode.NOT_CREW` on open, acquire, takeover, transfer and every command. Outside a match
+  it admits everyone, as before.
 - **Decision date:** 2026-08-15
 - **Owner:** [Issue #18](https://github.com/CrazyMan28/voidcraft-prime/issues/18)
 - **Prerequisites:** [ADR-0002](0002-boundaries-authority-tick-thread-model.md),

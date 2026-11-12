@@ -58,7 +58,9 @@ public final class HullImpactRenderer {
                 new Vector3d(local.x(), local.y(), local.z()));
         HullImpactSparkBudget budget = HullImpactClientState.sparkBudget();
         int requested = requestedParticleCount(intensity, budget.maxPerImpact());
-        int granted = budget.grant(requested, HullImpactClientState.tick());
+        int cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets()
+                .hullSparksPerTick();
+        int granted = budget.grant(requested, HullImpactClientState.tick(), cap);
         if (granted <= 0) {
             return;
         }

@@ -18,6 +18,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.damage.BodyInterception;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -26,8 +27,10 @@ import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.PenetrationMath;
+import dev.voidcraft.model.damage.PersonnelEffect;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerFamily;
@@ -42,6 +45,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.weapon.EntityImpactPort;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFault;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -78,6 +82,7 @@ import java.util.Optional;
 public final class WeaponSystem {
 
     private final ComponentRegistry components;
+    private FireGate fireGate = FireGate.OPEN;
     private final PowerAllocationSystem allocation;
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
     private final DamageEngine damage;
@@ -88,10 +93,13 @@ public final class WeaponSystem {
     private final ServerAutomationActors automationActors;
     private final ShieldFieldLookup fields;
     private WorldBlockImpactPort worldBlocks = WorldBlockImpactPort.none();
+    private EntityImpactPort entities = EntityImpactPort.none();
+    private long entityFailures;
     private final MaterialCatalog worldMaterials = ProductionMaterialCatalog.create();
     private final Map<ShipKey, List<PendingFire>> pendingFires = new LinkedHashMap<>();
     private final List<WeaponShotObserver> shotObservers = new ArrayList<>();
     private long fireHookFailures;
+    private Optional<NullstarLaunch> nullstarLaunch = Optional.empty();
     private long shotObserverFailures;
 
     /**
@@ -165,6 +173,37 @@ public final class WeaponSystem {
      */
     public void useDistribution(PowerDistributionLookup lookup) {
         this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
+     * Installs ADR-0148's fire gate: a cloaked or settling ship's fire requests are refused before anything is
+     * spent, and every shot is reported to it. A composition-root activity; without it nothing is gated.
+     *
+     * @param gate the gate
+     */
+    public void useFireGate(FireGate gate) {
+        this.fireGate = Objects.requireNonNull(gate, "gate");
+    }
+
+    /**
+     * Installs the authoritative living-body adapter before the first tick (ADR-0149): a shot is shared with the
+     * bodies on its line before whatever stops it. Without it, as before, a shot passes every body.
+     *
+     * @param port the adapter
+     */
+    public void useEntities(EntityImpactPort port) {
+        this.entities = Objects.requireNonNull(port, "port");
+    }
+
+    /**
+     * Wires Nullstar mounts to the projectile registry (ADR-0151). Until called, a Nullstar mount
+     * refuses every fire with {@link WeaponFaultCode#WEAPON_UNKNOWN} rather than spending its
+     * capacitor on a round nothing can launch.
+     *
+     * @param launch the Nullstar launch wiring
+     */
+    public void useNullstarLaunch(NullstarLaunch launch) {
+        this.nullstarLaunch = Optional.of(Objects.requireNonNull(launch, "launch"));
     }
 
     /** Installs the authoritative ordinary-world collision adapter before the first tick. */
@@ -364,6 +403,11 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.WEAPON_UNKNOWN, "attacker source ship mismatch"));
         }
+        Optional<FireGate.Refusal> gated = fireGate.refusal(ship.ship());
+        if (gated.isPresent()) {
+            return WeaponResult.unavailable(new WeaponFault(gated.orElseThrow() == FireGate.Refusal.CLOAKED
+                    ? WeaponFaultCode.CLOAKED : WeaponFaultCode.STEALTH_RECOVERY, weapon.toString()));
+        }
         ComponentResult<ComponentRecord> lookup = components.get(weapon, ship.ship());
         if (!lookup.isAvailable()) {
             return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, weapon.toString()));
@@ -381,14 +425,32 @@ public final class WeaponSystem {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.OUT_OF_ARC, angleMilliDegrees + "/" + tuning.arcToleranceMilliDegrees()));
         }
+        boolean nullstar = extension.kind() == WeaponKind.NULLSTAR;
+        if (nullstar && nullstarLaunch.isEmpty()) {
+            return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "NULLSTAR_UNWIRED"));
+        }
         WeaponResult<WeaponState> fired = WeaponPowerHeatMath.fire(extension.state(), tuning);
         if (!fired.isAvailable()) {
             return WeaponResult.unavailable(fired.fault().orElseThrow());
         }
+        // ADR-0151: one Nullstar in flight per launcher, and never one locked onto its own hull.
+        Optional<TargetRef> lock = Optional.empty();
+        if (nullstar) {
+            NullstarLaunch launch = nullstarLaunch.orElseThrow();
+            if (launch.inFlight(ship.ship(), weapon)) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.ON_COOLDOWN, "NULLSTAR_IN_FLIGHT"));
+            }
+            lock = launch.lockFor(ship.ship());
+            if (lock.filter(target -> target.ship().equals(ship.ship())).isPresent()) {
+                return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.OWN_HULL_IN_LINE, "SELF_LOCK"));
+            }
+        }
         // Issue #272: a phaser array is always interlocked, whatever the caller asked for; a turret
         // or spinal mount only when the caller asks (a bank fire). Traced last, after every cheaper
         // refusal, so a cooling mount is never traced at all.
-        OwnHullInterlock interlock = extension.kind() == WeaponKind.PHASER_ARRAY && requested == OwnHullInterlock.OFF
+        // A Nullstar is interlocked the same way: its round must leave through open space.
+        OwnHullInterlock interlock = (extension.kind() == WeaponKind.PHASER_ARRAY || nullstar)
+                && requested == OwnHullInterlock.OFF
                 ? OwnHullInterlock.ENFORCED
                 : requested;
         if (interlock == OwnHullInterlock.ENFORCED) {
@@ -403,7 +465,8 @@ public final class WeaponSystem {
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
-                        provenance, interlock.guarded()));
+                        provenance, interlock.guarded(), lock));
+        fireGate.fired(ship.ship(), weapon);
         return WeaponResult.available(null);
     }
 
@@ -471,6 +534,15 @@ public final class WeaponSystem {
                 continue;
             }
             WeaponExtension extension = extensionOf(record);
+            if (extension.kind() == WeaponKind.NULLSTAR) {
+                // No instant ray: the shot EU paid at request time rides the round, and its
+                // contact hands it to the Nullstar detonation (ProjectileSystem's contact hook).
+                nullstarLaunch.ifPresent(launch -> launch.launch(
+                        ship.ship(), fire.weapon(), record.grade(), frame.dimension(),
+                        record.placement().toWorld(frame), frame.toWorld(fire.aimDirectionModel()),
+                        fire.lock(), fire.sequence(), fire.provenance(), tick));
+                continue;
+            }
             ModelPoint originModel = record.placement().cell().centreInModel();
             // The own-hull walk and the sweep of every other ship end at the same metre, so an
             // oblique shot cannot stop looking for its own hull before it stops looking for others.
@@ -513,16 +585,55 @@ public final class WeaponSystem {
             Optional<WorldBlockImpactPort.Hit> world = own.readable()
                     ? worldBlocks.firstHit(frame.dimension(), pathFrom, pathTo)
                     : Optional.empty();
-            if (world.isPresent()
+            boolean worldFirst = world.isPresent()
                     && world.orElseThrow().entry() < ownBoundaryEntry
                     && field.map(contact -> world.orElseThrow().entry() < contact.entry()).orElse(true)
-                    && foreign.map(contact -> world.orElseThrow().entry() < contact.entry()).orElse(true)) {
+                    && foreign.map(contact -> world.orElseThrow().entry() < contact.entry()).orElse(true);
+            Optional<WorldPoint> muzzle = Optional.of(pathFrom);
+            Optional<dev.voidcraft.model.space.WorldVector> axis =
+                    Optional.of(frame.toWorld(record.placement().forward()));
+            if (!worldFirst && field.isEmpty() && foreign.isEmpty() && ownHit.isPresent() && fire.interlocked()) {
+                // Issue #272's guard: an interlocked shot whose line meets its own hull first strikes
+                // nothing. Its queue-time trace was clear, so only a block placed between then and
+                // now can land here; it was paid for, and it is reported refused, not fired.
+                notifyShot(new WeaponShotObserver.Shot(
+                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
+                        WeaponShotObserver.End.INTERLOCKED, Optional.empty(), Optional.empty(),
+                        Optional.of(frame.toWorld(originModel)),
+                        Optional.of(frame.toWorld(record.placement().forward())), fire.maxRangeCells(), tick));
+                continue;
+            }
+            // ADR-0149: every living body on the line before whatever stops the shot (a field, a hull, a block)
+            // takes its share of the energy first, in path order, and only what they do not stop goes on. A body
+            // stops at most what would kill it, so a beam kills an exposed crewman and still strikes the hull behind
+            // him with the rest.
+            double stopEntry = worldFirst ? world.orElseThrow().entry()
+                    : field.isPresent() ? field.orElseThrow().entry()
+                    : foreign.isPresent() ? foreign.orElseThrow().entry()
+                    : ownHit.isPresent() ? ownBoundaryEntry : Double.POSITIVE_INFINITY;
+            int energy = fire.shotEnergyCost();
+            if (own.readable()) {
+                BodyInterception.Result bodies = interceptBodies(
+                        frame.dimension(), pathFrom, pathTo, energy, stopEntry, fire.provenance());
+                energy = bodies.remaining();
+                if (bodies.stopped()) {
+                    notifyFire(new WeaponFireEvent(
+                            ship.ship(), fire.weapon(), extension.kind(), originModel,
+                            lerp(originModel, ownEndpointModel, bodies.stoppedAt()), true, tick, fire.sequence()));
+                    notifyShot(new WeaponShotObserver.Shot(
+                            ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
+                            WeaponShotObserver.End.PERSONNEL, Optional.empty(), Optional.empty(), muzzle, axis,
+                            fire.maxRangeCells(), tick));
+                    continue;
+                }
+            }
+            if (worldFirst) {
                 WorldBlockImpactPort.Hit hit = world.orElseThrow();
                 // Terrain has no persistent integrity. One packet either defeats a fresh material
                 // profile or stops here; the adapter rechecks breakability and world protection.
                 if (hit.breakable() && hit.blockType().isPresent()
                         && PenetrationMath.strike(
-                                fire.shotEnergyCost(), worldMaterials.profileOf(hit.blockType().orElseThrow()))
+                                energy, worldMaterials.profileOf(hit.blockType().orElseThrow()))
                                 .destroyed()) {
                     worldBlocks.breakBlock(frame.dimension(), hit, fire.provenance());
                 }
@@ -557,16 +668,6 @@ public final class WeaponSystem {
                 // swept segment is the shooter's own segment carried rigidly into world space, so
                 // its parameter means the same thing here.
                 endpointModel = lerp(originModel, ownEndpointModel, contact.entry());
-            } else if (ownHit.isPresent() && fire.interlocked()) {
-                // Issue #272's guard: an interlocked shot whose line meets its own hull first strikes
-                // nothing. Its queue-time trace was clear, so only a block placed between then and
-                // now can land here; it was paid for, and it is reported refused, not fired.
-                notifyShot(new WeaponShotObserver.Shot(
-                        ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(),
-                        WeaponShotObserver.End.INTERLOCKED, Optional.empty(), Optional.empty(),
-                        Optional.of(frame.toWorld(originModel)),
-                        Optional.of(frame.toWorld(record.placement().forward())), fire.maxRangeCells(), tick));
-                continue;
             } else {
                 end = ownHit.isPresent() ? WeaponShotObserver.End.OWN_HULL : WeaponShotObserver.End.MISS;
                 strike = ownHit.map(hit -> new Strike(ship, frameVersion, hit.worldImpact()));
@@ -575,9 +676,6 @@ public final class WeaponSystem {
             notifyFire(new WeaponFireEvent(
                     ship.ship(), fire.weapon(), extension.kind(), originModel, endpointModel,
                     strike.isPresent(), tick, fire.sequence()));
-            Optional<WorldPoint> muzzle = Optional.of(pathFrom);
-            Optional<dev.voidcraft.model.space.WorldVector> axis =
-                    Optional.of(frame.toWorld(record.placement().forward()));
             if (strike.isEmpty() || strike.orElseThrow().frameVersion().isEmpty()) {
                 notifyShot(new WeaponShotObserver.Shot(
                         ship.ship(), fire.weapon(), fire.sequence(), fire.provenance(), end,
@@ -590,7 +688,7 @@ public final class WeaponSystem {
                     resolved.ship(), resolved.frameVersion().orElseThrow(), resolved.worldImpact(),
                     pathFrom,
                     Optional.of(frame.toWorld(fire.aimDirectionModel())),
-                    fire.shotEnergyCost(), fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.PRIMARY,
+                    energy, fire.frequencyDeciGhz(), DamageKind.RAY, DamageIngress.PRIMARY,
                     0, fire.maxRangeCells(), "weapon:" + fire.weapon(),
                     // Minted against the struck ship rather than the fire command's sequence; see
                     // DamageState.mintRequestSequence.
@@ -604,6 +702,48 @@ public final class WeaponSystem {
                     fire.maxRangeCells(), tick));
         }
         return submitted;
+    }
+
+    /**
+     * Shares a shot's energy with the living bodies on its line before {@code cutoff} and applies each share
+     * (ADR-0149). A port that throws is counted and treated as finding no one, so a broken adapter can never stop a
+     * ship's fire.
+     */
+    private BodyInterception.Result interceptBodies(dev.voidcraft.model.space.DimensionKey dimension,
+            WorldPoint from, WorldPoint to, int energy, double cutoff, Optional<DamageProvenance> provenance) {
+        BodyInterception.Result none = new BodyInterception.Result(List.of(), energy, Double.NaN);
+        List<EntityImpactPort.BodyHit> hits;
+        try {
+            hits = entities.bodiesOn(dimension, from, to, PersonnelEffect.LETHAL, Optional.empty(), provenance);
+        } catch (RuntimeException failed) {
+            recordEntityFailure();
+            return none;
+        }
+        if (hits.isEmpty()) {
+            return none;
+        }
+        BodyInterception.Result result = BodyInterception.distribute(
+                energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(), cutoff);
+        for (BodyInterception.Share share : result.shares()) {
+            try {
+                entities.strike(dimension, share.body().id(), share.absorbed(), PersonnelEffect.LETHAL, from,
+                        provenance, true);
+            } catch (RuntimeException failed) {
+                recordEntityFailure();
+            }
+        }
+        return result;
+    }
+
+    private void recordEntityFailure() {
+        if (entityFailures < Long.MAX_VALUE) {
+            entityFailures++;
+        }
+    }
+
+    /** @return how many times the entity port threw, saturating */
+    public long entityFailures() {
+        return entityFailures;
     }
 
     private void notifyLost(ShipHandle ship, PendingFire fire, TickStamp tick) {
@@ -702,6 +842,6 @@ public final class WeaponSystem {
     private record PendingFire(
             ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
             int frequencyDeciGhz, int shotEnergyCost, long sequence,
-            Optional<DamageProvenance> provenance, boolean interlocked) {
+            Optional<DamageProvenance> provenance, boolean interlocked, Optional<TargetRef> lock) {
     }
 }

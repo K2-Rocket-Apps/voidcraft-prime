@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
  * in between and at her design length. They pin the generator after the deliberate all-around capital armour
  * change on main (commit {@code 9239ac01}, Issue #406). Before that change, commit {@code 0b7291f} provided
  * the baseline for proving that the Tempest's compact plan did not alter the Cosco. A further change that moves
- * one block of the Cosco at these lengths fails here, whatever else still passes.
+ * one block of the Cosco at these lengths fails here, whatever else still passes. They were re-taken for the Lumen
+ * computer fit-out (ADR-0136): a Computer Station on each bridge where its carpet was, and two computer cores in
+ * the saucer's Computer Core room at the lengths that have one (520 and the Tempest; 200 and 230 have none).
  *
  * <p>The digest feeds every coordinate, the type's hash and the facing as whole integers; an earlier version fed
  * {@code CRC32.update(int)}, which keeps only the low byte, so two coordinates 256 apart looked the same.
@@ -51,7 +53,8 @@ class CoscoOutputPinTest {
     void theCoscoAtTheTestLengthIsBlockForBlockWhatItWas() {
         long[] d = digest(CoscoSpec.TEST_LENGTH);
         assertEquals(124_543L, d[0], "blocks at length 200");
-        assertEquals(0x25be37e7L, d[1], "digest at length 200");
+        // 0x25be37e7 until the Lumen computer fit-out put a Computer Station on her main bridge.
+        assertEquals(0x4d589fc6L, d[1], "digest at length 200");
     }
 
     @Test
@@ -60,14 +63,16 @@ class CoscoOutputPinTest {
         // change to where a unit stands moved the Cosco's output here while 200 and 520 held.
         long[] d = digest(230);
         assertEquals(164_579L, d[0], "blocks at length 230");
-        assertEquals(0xad657dcfL, d[1], "digest at length 230");
+        // 0xad657dcf until the Lumen computer fit-out put a Computer Station on her main bridge.
+        assertEquals(0x167d1a0fL, d[1], "digest at length 230");
     }
 
     @Test
     void theCoscoAtHerDesignLengthIsBlockForBlockWhatItWas() {
         long[] d = digest(CoscoSpec.LENGTH);
-        assertEquals(1_180_242L, d[0], "blocks at length 520");
-        assertEquals(0x9ad3c7a4L, d[1], "digest at length 520");
+        // 1,180,242 and 0x9ad3c7a4 until the Lumen computer fit-out: two cores and a Computer Station on each bridge.
+        assertEquals(1_180_244L, d[0], "blocks at length 520");
+        assertEquals(0x96d9c75bL, d[1], "digest at length 520");
     }
 
     @Test
@@ -87,7 +92,8 @@ class CoscoOutputPinTest {
     @Test
     void theTempestIsBlockForBlockWhatTheDocumentsDescribe() {
         long[] d = digest(new CoscoHull(HullProfile.TEMPEST));
-        assertEquals(243_707L, d[0], "blocks at her design length");
-        assertEquals(0xe7a5ad13L, d[1], "digest at her design length");
+        // 243,707 and 0xe7a5ad13 until the Lumen computer fit-out: two cores and a Computer Station on each bridge.
+        assertEquals(243_709L, d[0], "blocks at her design length");
+        assertEquals(0xb4ac51c1L, d[1], "digest at her design length");
     }
 }

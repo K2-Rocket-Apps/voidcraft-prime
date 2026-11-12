@@ -11,21 +11,40 @@ package dev.voidcraft.model.sensor;
  * @param reactorPermille what a reactor at full output contributes, 0 to 1000
  * @param speedPermille what a drive at rated speed contributes, 0 to 1000
  * @param activeSensorPermille what fully illuminating sensors contribute, 0 to 1000
+ * @param polarizedPermille what a fully energised polarized hull contributes, 0 to 1000 (ADR-0148)
+ * @param recentFirePermille what a shot just fired contributes, 0 to 1000 (ADR-0148)
  */
 public record EmissionTuning(
         int shieldsRaisedPermille,
         int reactorPermille,
         int speedPermille,
-        int activeSensorPermille) {
+        int activeSensorPermille,
+        int polarizedPermille,
+        int recentFirePermille) {
 
     /** The balance this issue ships: nothing alone gives a ship away, and everything together does. */
-    public static final EmissionTuning DEFAULT = new EmissionTuning(250, 400, 250, 300);
+    public static final EmissionTuning DEFAULT = new EmissionTuning(250, 400, 250, 300, 200, 350);
 
     public EmissionTuning {
         requirePermille(shieldsRaisedPermille, "shieldsRaisedPermille");
         requirePermille(reactorPermille, "reactorPermille");
         requirePermille(speedPermille, "speedPermille");
         requirePermille(activeSensorPermille, "activeSensorPermille");
+        requirePermille(polarizedPermille, "polarizedPermille");
+        requirePermille(recentFirePermille, "recentFirePermille");
+    }
+
+    /**
+     * The four weights every tuning had before ADR-0148; a polarized hull and a recent shot weigh nothing.
+     *
+     * @param shieldsRaisedPermille what raised shields contribute
+     * @param reactorPermille what a reactor at full output contributes
+     * @param speedPermille what a drive at rated speed contributes
+     * @param activeSensorPermille what fully illuminating sensors contribute
+     */
+    public EmissionTuning(int shieldsRaisedPermille, int reactorPermille, int speedPermille,
+            int activeSensorPermille) {
+        this(shieldsRaisedPermille, reactorPermille, speedPermille, activeSensorPermille, 0, 0);
     }
 
     private static void requirePermille(int value, String name) {

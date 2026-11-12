@@ -197,8 +197,12 @@ public final class ViewscreenRenderer {
             return Optional.empty();
         }
         long panelId = panelId(shipId.get(), viewKey, panel);
-        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height());
-        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance));
+        var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        var targets = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets();
+        int density = graphics.viewscreenWidth() >= 3840 ? 80 : ViewscreenImage.PIXELS_PER_TILE;
+        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height(),
+                graphics.viewscreenWidth(), graphics.viewscreenHeight(), density);
+        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance) * targets.coveragePercent() / 100.0);
         TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
                 screen.zoom(), view, framed.get().track(), panelImage, seen);
         return TARGETS.pictureFor(panelId);
@@ -282,6 +286,35 @@ public final class ViewscreenRenderer {
     /** @return an active exterior picture of one ship's main viewer, for a console preview */
     public static Optional<ViewscreenRenderTargets.Picture> pictureForShip(long shipId) {
         return TARGETS.pictureForShip(shipId);
+    }
+
+    /** One client-local exterior observer; never requests world data or supplies a tactical picture. */
+    public static void submitSeatView(ViewscreenPose pose) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitVisual(pose);
+        }
+    }
+
+    /** @return the local exterior image, separate from every ship's authoritative viewer */
+    public static Optional<ViewscreenRenderTargets.Picture> seatPicture() {
+        return TARGETS.pictureFor(Long.MAX_VALUE);
+    }
+
+    /** @return where the retained local exterior image was rendered, for camera diagnostics */
+    public static Optional<ViewscreenPose> seatPose() {
+        return TARGETS.visualPose();
+    }
+
+    /** Drops only the local exterior image, preserving ordinary viewscreens. */
+    public static void clearSeatView() {
+        TARGETS.clearVisual();
+    }
+
+    /** Samples a retained image into a HUD or a hologram texture; it schedules no render. */
+    public static void drawPicture(net.minecraft.client.gui.GuiGraphics graphics, int x, int y, int width,
+            int height, ViewscreenRenderTargets.Picture picture) {
+        graphics.flush();
+        ViewscreenFullscreenScreen.drawTarget(graphics, x, y, width, height, picture);
     }
 
     /** @return where the full-screen view's current image of a view was taken from */
@@ -453,7 +486,7 @@ public final class ViewscreenRenderer {
         hash = mix(hash, panel.width());
         hash = mix(hash, panel.height());
         long positive = hash & Long.MAX_VALUE;
-        return positive == 0L ? 1L : positive;
+        return positive == 0L ? 1L : positive == Long.MAX_VALUE ? Long.MAX_VALUE - 1 : positive;
     }
 
     private static long mix(long current, long value) {

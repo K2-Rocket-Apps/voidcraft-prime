@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandDisposition;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
@@ -70,6 +71,7 @@ public final class StationCommandBus {
     private final Map<StationCommandKind, StationCommandHandler> handlers = new LinkedHashMap<>();
     private final Map<SessionKey, SessionQueue> queues = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequence = new LinkedHashMap<>();
+    private ConsoleClaims claims = new ConsoleClaims();
     private boolean started;
 
     /**
@@ -92,6 +94,19 @@ public final class StationCommandBus {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.declared = List.copyOf(Objects.requireNonNull(declared, "declared"));
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * Uses the server's console claims at stage 6 (ADR-0132), once, before {@link #start()}. Without it the bus has an
+     * empty set of claims of its own, so every rig that does not compose claims behaves exactly as before.
+     *
+     * @param composed the claims
+     */
+    public void useClaims(ConsoleClaims composed) {
+        if (started) {
+            throw new IllegalStateException("claims must be composed before start()");
+        }
+        this.claims = Objects.requireNonNull(composed, "composed");
     }
 
     /**
@@ -311,8 +326,19 @@ public final class StationCommandBus {
         if (!live.isAvailable()) {
             return reject(envelope, tick, live.fault().orElseThrow().code(), 0L);
         }
-        if (!protocol.permissions().allows(session.role(), envelope.kind().domain())) {
+        CommandDomain domain = envelope.kind().domain();
+        // ADR-0132: a session may also use a domain its role lacks while it holds the Captain's claim on it, and no
+        // other session on the ship may use a claimed domain until it is handed back.
+        if (!protocol.permissions().allows(session.role(), domain)
+                && !claims.holds(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
+        }
+        if (!session.serverSeat() && !protocol.allowsOwnedCommand(
+                session.ship(), session.actor(), session.role(), domain)) {
+            return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
+        }
+        if (claims.claimedByOther(envelope.session(), envelope.ship().ship(), domain)) {
+            return reject(envelope, tick, StationFaultCode.DOMAIN_CLAIMED, 0L);
         }
         Optional<ControlLease> lease = protocol.leaseOf(envelope.session())
                 .filter(held -> held.station().equals(envelope.station()))

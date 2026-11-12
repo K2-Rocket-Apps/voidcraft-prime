@@ -107,6 +107,23 @@ class ViewscreenPassSchedulerTest {
     }
 
     @Test
+    void changingWorkTargetRecalculatesTheCurrentRate() {
+        ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+        window(scheduler, 8 * MS);
+        assertEquals(12.5, scheduler.nearHz(), 1e-9);
+        scheduler.pick(1, clock, true, NEAR, true, NEAR);
+        assertEquals(6.25, scheduler.nearHz(), 1e-9);
+        scheduler.setSharePercent(5);
+        assertEquals(3.125, scheduler.nearHz(), 1e-9);
+        scheduler.pick(2, clock, true, NEAR, false, 0);
+        assertEquals(6.25, scheduler.nearHz(), 1e-9);
+        scheduler.setSharePercent(10);
+        assertEquals(12.5, scheduler.nearHz(), 1e-9);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> scheduler.setSharePercent(0));
+    }
+
+    @Test
     @DisplayName("the owner's case: a 6 ms pass keeps the picture at 16 a second, where a 4 ms p95 rule gave 2")
     void aPassDearerThanFourMillisecondsIsNotSentToTheFloor() {
         ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();

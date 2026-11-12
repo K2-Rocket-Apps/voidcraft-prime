@@ -6,6 +6,7 @@ import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.BodyInterception;
 import dev.voidcraft.model.damage.CellStrike;
 import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.ComponentStrike;
@@ -104,6 +105,7 @@ public final class DamagePipeline {
     private final Map<DamagePlan, DamageHit> admittedHits = new IdentityHashMap<>();
     private Optional<BoundView> bound = Optional.empty();
     private Optional<DamageCommit> lastCommit = Optional.empty();
+    private List<BodyInterception.Share> lastPersonnel = List.of();
     private long invalidationVersion;
     private long publicationFailures;
 
@@ -150,6 +152,50 @@ public final class DamagePipeline {
         this.admission = new DamageAdmission(
                 config.budget(), config.maxResolvesPerShipPerTick(), this.server);
         this.journal = Objects.requireNonNull(journal, "journal");
+    }
+
+    /**
+     * The bodies inside the walk of the plan this pipeline resolved last, and what each stopped (ADR-0149). Read by
+     * the engine immediately after {@link #resolve}; empty for every blast and for a ray that crossed no body.
+     *
+     * @return the shares
+     */
+    public List<BodyInterception.Share> lastPersonnelShares() {
+        return lastPersonnel;
+    }
+
+    /** Where a ray from {@code origin} along unit {@code unit} leaves a cell's box, in model metres. */
+    static double cellExitMetres(ModelPoint origin, ModelVector unit, BlockCell cell) {
+        double[] o = {origin.x(), origin.y(), origin.z()};
+        double[] d = {unit.x(), unit.y(), unit.z()};
+        double[] low = {cell.x(), cell.y(), cell.z()};
+        double exit = Double.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(d[axis]) < 1.0e-12) {
+                continue;
+            }
+            double t1 = (low[axis] - o[axis]) / d[axis];
+            double t2 = (low[axis] + 1.0 - o[axis]) / d[axis];
+            exit = Math.min(exit, Math.max(t1, t2));
+        }
+        return Double.isFinite(exit) ? exit : 0.0;
+    }
+
+    /** Where a ray from {@code origin} along unit {@code unit} enters a cell's box, in model metres. */
+    static double cellEntryMetres(ModelPoint origin, ModelVector unit, BlockCell cell) {
+        double[] o = {origin.x(), origin.y(), origin.z()};
+        double[] d = {unit.x(), unit.y(), unit.z()};
+        double[] low = {cell.x(), cell.y(), cell.z()};
+        double enter = 0.0;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(d[axis]) < 1.0e-12) {
+                continue;
+            }
+            double t1 = (low[axis] - o[axis]) / d[axis];
+            double t2 = (low[axis] + 1.0 - o[axis]) / d[axis];
+            enter = Math.max(enter, Math.min(t1, t2));
+        }
+        return enter;
     }
 
     public DamageHull hull() {
@@ -244,6 +290,7 @@ public final class DamagePipeline {
      */
     @CalledIn({TickPhase.P7_RESOLVE_INTERACTIONS, TickPhase.P8_COMMIT})
     public DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit) {
+        lastPersonnel = List.of();
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(hit, "hit");
         if (origin != DamageOrigin.SERVER) {
@@ -487,8 +534,9 @@ public final class DamagePipeline {
             geometryClipped = !direction.equals(ModelVector.ZERO)
                     && hit.maxTravelCells() > scanLimit;
         }
+        // ADR-0148: a hull field takes its planned share after the shield and before the blocks.
         EnergyAccount shield = EnergyAccount.afterShield(
-                hit.energy(), hit.shieldAbsorbCap(), hit.bypassPermille());
+                hit.energy(), hit.shieldAbsorbCap(), hit.bypassPermille()).withField(hit.fieldAbsorbCap());
         if (shield.residual() == 0) {
             return DamageResult.of(emptyPlan(hit, shield));
         }
@@ -507,18 +555,47 @@ public final class DamagePipeline {
         LinkedHashSet<BlockCell> dirty = new LinkedHashSet<>();
         LinkedHashSet<BlockCell> emptied = new LinkedHashSet<>();
         boolean spentAllEnergy = false;
+        // ADR-0149: bodies inside the walk, nearest first, each stopping at most what it can before the next solid
+        // cell is reached. A body's entry is a share of the ray's travel; cells are measured in the same model metres.
+        List<BodyInterception.Body> bodies = new ArrayList<>(hit.bodies());
+        bodies.sort(java.util.Comparator.comparingDouble(BodyInterception.Body::entry));
+        int nextBody = 0;
+        int personnel = 0;
+        List<BodyInterception.Share> shares = new ArrayList<>();
+        double unitLength = direction.length();
+        ModelVector unit = unitLength > 0.0 ? direction.scaled(1.0 / unitLength) : ModelVector.ZERO;
+        BlockCell lastVisited = null;
         for (BlockCell cell : cells) {
             if (remaining <= 0) {
                 spentAllEnergy = true;
                 break;
             }
+            lastVisited = cell;
             DamageResult<BlockSample> sample = sampleWithPending(cell);
             if (!sample.isAvailable()) {
                 return DamageResult.unavailable(sample.fault().orElseThrow());
             }
             BlockSample occupied = sample.orElseThrow();
-            if (!occupied.solid() || occupied.type().equals(BlockTypeId.AIR)) {
+            if (!occupied.solid() || occupied.type().equals(BlockTypeId.AIR)
+                    || catalog.passesThrough(occupied.type())) {
+                // ADR-0148: a breach field's cells are the hole they seal. What the field took was
+                // already taken from its own integrity (the hit's field cap); the rest goes on.
                 continue;
+            }
+            if (nextBody < bodies.size()) {
+                double cellEntry = cellEntryMetres(origin, unit, cell);
+                while (nextBody < bodies.size() && remaining > 0
+                        && bodies.get(nextBody).entry() * hit.maxTravelCells() < cellEntry) {
+                    BodyInterception.Body body = bodies.get(nextBody++);
+                    int absorbed = Math.min(remaining, body.capacity());
+                    shares.add(new BodyInterception.Share(body, absorbed));
+                    personnel = Math.addExact(personnel, absorbed);
+                    remaining -= absorbed;
+                }
+                if (remaining <= 0) {
+                    spentAllEnergy = true;
+                    break;
+                }
             }
             MaterialProfile profile = catalog.profileOf(occupied.type());
             int integrityBefore = remainingIntegrity(cell, occupied.type(), profile);
@@ -572,6 +649,19 @@ public final class DamagePipeline {
                 dirty.add(cell);
             }
         }
+        // Bodies past the last solid cell the walk struck take what got through, but only as far as the walk really
+        // looked: the far side of the last cell it visited, which a diagonal ray reaches well short of its cell count.
+        truncated = truncated || (remaining > 0 && geometryClipped);
+        double walked = lastVisited == null ? 0.0 : cellExitMetres(origin, unit, lastVisited);
+        while (!truncated && nextBody < bodies.size() && remaining > 0
+                && bodies.get(nextBody).entry() * hit.maxTravelCells() <= walked) {
+            BodyInterception.Body body = bodies.get(nextBody++);
+            int absorbed = Math.min(remaining, body.capacity());
+            shares.add(new BodyInterception.Share(body, absorbed));
+            personnel = Math.addExact(personnel, absorbed);
+            remaining -= absorbed;
+        }
+        lastPersonnel = List.copyOf(shares);
         if (remaining <= 0) {
             spentAllEnergy = true;
         }
@@ -580,7 +670,7 @@ public final class DamagePipeline {
         // complete resolve would have done, and an operator cannot tell them from a clean stop
         // unless the plan records it.
         truncated = truncated || (!spentAllEnergy && geometryClipped);
-        EnergyAccount energy = shield.withHull(armorSpent, toughnessSpent, remaining, stopped);
+        EnergyAccount energy = shield.withHull(armorSpent, toughnessSpent, remaining, stopped, personnel);
         SplitObservation split;
         if (emptied.isEmpty()) {
             split = uncut();

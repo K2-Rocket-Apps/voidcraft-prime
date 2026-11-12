@@ -78,18 +78,50 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionVentingRenderer.registerAll();
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
+        dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
+        dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderClient.registerAll();
         dev.voidcraft.adapter.fabric.client.orientation.OrientationClientRegistrations.registerAll();
+        // The appearance tool: its panel, corners, outline, and the chunk mesher's restyled cells.
+        dev.voidcraft.adapter.fabric.client.appearance.AppearanceClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.scenario.DevSettingsNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.transit.TurboliftClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
+        // ADR-0147: the Automation Console's screen and its view channel.
+        dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
+        dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
+        dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();
+        // Issue #526: the Voidcraft key on the title screen and the pause menu, which opens the Voidcraft menu: Lumen's
+        // setup, before any world, and the client's accessibility switches and controls.
+        dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.ownership.CrewNoticeHud.registerAll();
         // Issue #37: the sky the server projects for this player in the space dimension.
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
         // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.
         dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer.registerAll();
+        // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
+        dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
+        dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();
+        dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass.registerAll();
+        dev.voidcraft.adapter.fabric.client.space.SpaceMotesRenderer.registerAll();
         net.minecraft.client.gui.screens.MenuScreens.register(
                 dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.menuType(),
                 dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen::new);
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.menuType(),
+                dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen::new);
         ViewscreenRenderer.registerAll();
         // Issue #110's bridge readout channel. The alert list and the station detail a seat is
         // entitled to now arrive as server-scoped bytes rather than being derived here; the
@@ -103,6 +135,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.tactical.FireResultClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
         ShipSystemsClientNetworking.registerAll();
@@ -115,6 +148,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         HullImpactClientNetworking.registerAll();
         WeaponFireClientNetworking.registerAll();
         WeaponBeamRenderer.registerAll();
+        // ADR-0149: handheld phasers: trigger and keys, beams, impacts, HUD, settings, the armory rack's screen.
+        dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponClient.registerAll();
         // Issue #157's exhaust channel. The receiver holds the authoritative per-actuator set and
         // the renderer draws it; neither derives a burn from this client's own velocity or input.
         ThrusterPlumeClientNetworking.registerAll();
@@ -140,6 +175,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
         // only the draw side, exactly like the trail renderer above it.
         ImpactRenderer.registerAll();
+        // ADR-0151: Nullstar flash, shockwave ring and sampled break particles.
+        dev.voidcraft.adapter.fabric.client.projectile.NullstarClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.projectile.NullstarRenderer.registerAll();
         // Issue #156's point-defense fire channel and the renderer that draws its tracers and the
         // kill flash a committed interception leaves. Same rule as the channels above: the server
         // sends only to a client that has declared a receiver, so this is what makes a mount's fire
@@ -164,6 +202,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         CombatAudioClient.registerAll();
         ThrusterLoopClient.registerAll();
         TractorLoopClient.registerAll();
+        // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
+        dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null) {
                 ViewscreenRenderer.close();

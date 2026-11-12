@@ -2,9 +2,11 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import org.joml.Quaterniond;
@@ -24,7 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * a player mounted on a ship, applied to a player standing in a field.
  *
  * <p>Task #34 (ADR-0099): while the Helm's flight view is up, the camera is its chase camera instead, behind and
- * above the ship, and detached, so the pilot's own hand is not drawn across it.
+ * above the ship, and detached, so the pilot's own hand is not drawn across it. ADR-0129 Amendment 2: so is a seated
+ * pilot's chase view, whose pose {@code GameRendererSeatChaseMixin} puts back after the ship mount.
  */
 @Mixin(Camera.class)
 public abstract class CameraGravityMixin {
@@ -58,12 +61,18 @@ public abstract class CameraGravityMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void voidcraft$standOnTheDeck(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
             float partialTick, CallbackInfo callback) {
-        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera();
-        HelmFlightView.chasing(chase.isPresent());
+        // Hull viewscreens also call Camera.setup. They must not resample or replace the main chase frame.
+        if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return;
+        }
+        // The Helm's flight view, or a seated pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
+        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera().or(SeatChaseView::camera);
+        HelmFlightView.resolvedCamera(chase);
         if (chase.isPresent()) {
             ChaseCamera.Pose pose = chase.get();
             this.detached = true;
             setRotation(pose.yaw(), pose.pitch());
+            SeatChaseView.applyRoll((Camera) (Object) this, pose.roll());
             setPosition(pose.x(), pose.y(), pose.z());
             return;
         }

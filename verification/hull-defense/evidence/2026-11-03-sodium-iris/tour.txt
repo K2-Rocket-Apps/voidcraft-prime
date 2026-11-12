@@ -1,0 +1,519 @@
+ADR-0148 render diagnostics on: vanilla hide path registered, Sodium path pending
+HDTOUR harness installed
+HDTOUR creating a superflat creative world
+ADR-0148: hiding stealthed ships through Valkyrien Skies' Sodium render lists
+HDTOUR reply: Gamerule doDaylightCycle is now set to: false
+HDTOUR reply: Gamerule doMobSpawning is now set to: false
+HDTOUR reply: Set the time to 6000
+HDTOUR command /voidcraftdev space go
+HDTOUR reply: Player651 is in voidcraft:space at (150000.5, 128.5, 3000.5), weightless (back: /execute in minecraft:overworld run tp @s <x> <y> <z>)
+HDTOUR in voidcraft:space at (150000.5, 128.5, 3000.5)
+HDTOUR command /voidcraftdev ship spawn strake
+HDTOUR reply: Spawning the USS Strake as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+HDTOUR reply: [SPAWN] Arena: x=150000 y=129 z=2920 (49 x 113 blocks, pads at y=128; 32 chunks kept loaded)
+HDTOUR reply: [SPAWN] USS Strake built: 10786 blocks, 704 components discovered, 11 consoles bound
+HDTOUR reply: [SPAWN] USS Strake: crew at engineering
+HDTOUR reply: [SPAWN] USS Strake: engineer set 6 warp cores to 450 W so none overheats (#241)
+HDTOUR reply: [SPAWN] USS Strake: the setup engineer stood down; every console is free
+HDTOUR reply: [SPAWN] USS Strake spawned as ship#1 at cell(150000, 129, 2920): 704 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 1 takes her away.
+HDTOUR reply: [SPAWN] Crews at stations. Phase: RUNNING
+HDTOUR spawned ship key 1
+HDTOUR found Strake engine id 4 aabb=(-28669972,128,12290000)..(-28669931,142,12290100) origin=(-28669952,128,12290047)
+HDTOUR starboard surface at local (-17,4,8)
+HDTOUR starboard surface at local (-19,3,-14)
+HDTOUR step inspect-start
+HDTOUR reply: defense ship#1: polarize=off power=3 containment=always demand=0W served=0W shell=5382 cells
+HDTOUR reply:   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+HDTOUR reply:   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+HDTOUR reply:   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+HDTOUR reply:   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=866/866
+HDTOUR reply:   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+HDTOUR reply:   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=0/0W covers=3627 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=0/0W covers=3523 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=0/0W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=0 orphans removed=0
+HDTOUR reply:   player Player651 outside hidden=false
+HDTOUR reply:   hull field replication bytes sent=1101 state=1089 event=0 stealth=6 occupancy=6 tick=608
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step 00-strake-normal
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+HDTOUR step 00-strake-normal
+HDTOUR shot 00-strake-normal mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 00-strake-normal 295 270 1280 720
+HDTOUR step creative
+HDTOUR reply: Set own game mode to Creative Mode
+HDTOUR step creative
+HDTOUR step 01-tactical
+HDTOUR reply: Teleported Player651 to 150002.500000, 131.000000, 2950.200000
+HDTOUR step 01-tactical
+HDTOUR use BlockPos{x=-28669950, y=130, z=12290078} -> SUCCESS
+HDTOUR step 01-tactical
+HDTOUR 01-tactical opened TacticalConsoleScreen
+HDTOUR shot 01-tactical mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 01-tactical 0 0 1280 720 (behind)
+HDTOUR step 01-tactical-press-74
+HDTOUR press 74 on TacticalConsoleMenu
+HDTOUR step 01-tactical-pressed
+HDTOUR shot 01-tactical-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 01-tactical-pressed 0 0 1280 720 (behind)
+HDTOUR step creative
+HDTOUR step 02-defense-console
+HDTOUR reply: Teleported Player651 to 149997.000000, 131.000000, 2950.500000
+HDTOUR step 02-defense-console
+HDTOUR use BlockPos{x=-28669956, y=130, z=12290077} -> SUCCESS
+HDTOUR step 02-defense-console
+HDTOUR 02-defense-console opened DefenseConsoleScreen
+HDTOUR shot 02-defense-console mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 02-defense-console 0 0 1280 720 (behind)
+HDTOUR step 02-defense-console-press-61
+HDTOUR press 61 on DefenseConsoleMenu
+ADR-0148 skin for ship 4: 8290 faces in 152 ms
+HDTOUR step 02-defense-console-pressed
+HDTOUR shot 02-defense-console-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 02-defense-console-pressed 0 0 1280 720 (behind)
+HDTOUR step defense-console-after
+HDTOUR shot 03-defense-console-polarized mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 03-defense-console-polarized 0 0 1280 720 (behind)
+HDTOUR step close
+HDTOUR step 03-defense-console-face-stand
+HDTOUR reply: Teleported Player651 to 149998.600000, 131.000000, 2950.500000
+HDTOUR step 03-defense-console-face
+HDTOUR shot 03-defense-console-face mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 03-defense-console-face 0 0 1280 720 (behind)
+HDTOUR step 03-defense-console-face-gui
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step spread-camera
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+HDTOUR step 04-spread-1
+HDTOUR shot 04-spread-1 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-1 295 270 1280 720
+HDTOUR step 04-spread-2
+HDTOUR shot 04-spread-2 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-2 295 270 1280 720
+HDTOUR step 04-spread-3
+HDTOUR shot 04-spread-3 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-3 295 270 1280 720
+HDTOUR step 04-spread-4
+HDTOUR shot 04-spread-4 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-4 295 270 1280 720
+HDTOUR step 04-spread-5
+HDTOUR shot 04-spread-5 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-5 295 270 1280 720
+HDTOUR step 04-spread-6
+HDTOUR shot 04-spread-6 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 04-spread-6 295 270 1280 720
+HDTOUR step idle-wait
+HDTOUR step 05-polarized-idle
+HDTOUR shot 05-polarized-idle mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 05-polarized-idle 295 270 1280 720
+HDTOUR step inspect-polarized
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=30W served=30W shell=5382 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=719/719 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=736/736 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=708/708 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=719/719 regen=2.40/t covered=866/866
+HDTOUR reply:   section DORSAL    ACTIVE    charge=301/301 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=1403/1403 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=10/10W covers=3627 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=10/10W covers=3523 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=10/10W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=0 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=2913 state=2871 event=0 stealth=6 occupancy=36 tick=1180
+HDTOUR step impact-camera
+HDTOUR reply: Teleported Player651 to 149968.700000, 137.500000, 2934.500000
+ADR-0148 skin for ship 4: 8290 faces in 30 ms
+HDTOUR step impact
+HDTOUR strike 300 at local (-17.3,4.5,8.5)
+HDTOUR reply: damage hit at WorldPoint[x=149982.7, y=133.5, z=2928.5]: queued 1 at local cell(-28669970, 132, 12290055) for the next P7/P8 damage resolve
+HDTOUR step 06-impact-1
+HDTOUR shot 06-impact-1 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 06-impact-1 0 0 1280 720 (behind)
+HDTOUR step 06-impact-2
+HDTOUR shot 06-impact-2 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 06-impact-2 0 0 1280 720 (behind)
+HDTOUR step 06-impact-3
+HDTOUR shot 06-impact-3 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 06-impact-3 0 0 1280 720 (behind)
+HDTOUR step 06-impact-4
+HDTOUR shot 06-impact-4 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 06-impact-4 0 0 1280 720 (behind)
+HDTOUR step inspect-impact
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=30W served=30W shell=5382 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=719/719 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=736/736 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=708/708 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=419/719 regen=0.00/t PAUSED covered=866/866
+HDTOUR reply:   section DORSAL    ACTIVE    charge=301/301 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=1403/1403 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=10/10W covers=3627 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=10/10W covers=3523 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=10/10W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=0 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=3044 state=2970 event=32 stealth=6 occupancy=36 tick=1230
+HDTOUR step breach-camera
+HDTOUR reply: Teleported Player651 to 149971.700000, 135.500000, 2910.500000
+HDTOUR step breach
+HDTOUR strike 6000 at local (-19.3,3.5,-13.5)
+HDTOUR reply: damage hit at WorldPoint[x=149980.7, y=132.5, z=2906.5]: queued 2 at local cell(-28669972, 131, 12290033) for the next P7/P8 damage resolve
+HDTOUR step 07-breach-01
+HDTOUR shot 07-breach-01 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-01 0 0 1280 720 (behind)
+HDTOUR step 07-breach-02
+HDTOUR shot 07-breach-02 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-02 0 0 1280 720 (behind)
+HDTOUR step 07-breach-03
+HDTOUR shot 07-breach-03 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-03 0 0 1280 720 (behind)
+ADR-0148 skin for ship 4: 8294 faces in 43 ms
+HDTOUR step 07-breach-04
+HDTOUR shot 07-breach-04 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-04 0 0 1280 720 (behind)
+HDTOUR step 07-breach-05
+HDTOUR shot 07-breach-05 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-05 0 0 1280 720 (behind)
+HDTOUR step 07-breach-06
+HDTOUR shot 07-breach-06 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-06 0 0 1280 720 (behind)
+HDTOUR step 07-breach-07
+HDTOUR shot 07-breach-07 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-07 0 0 1280 720 (behind)
+HDTOUR step 07-breach-08
+HDTOUR shot 07-breach-08 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-08 0 0 1280 720 (behind)
+ADR-0148 skin for ship 4: 8294 faces in 25 ms
+HDTOUR step 07-breach-09
+HDTOUR shot 07-breach-09 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-09 0 0 1280 720 (behind)
+HDTOUR step 07-breach-10
+HDTOUR shot 07-breach-10 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-10 0 0 1280 720 (behind)
+HDTOUR step 07-breach-11
+HDTOUR shot 07-breach-11 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-11 0 0 1280 720 (behind)
+HDTOUR step 07-breach-12
+HDTOUR shot 07-breach-12 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 07-breach-12 0 0 1280 720 (behind)
+HDTOUR step breach-settle
+HDTOUR step 08-breach-sealed
+HDTOUR shot 08-breach-sealed mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 08-breach-sealed 0 0 1280 720 (behind)
+HDTOUR step inspect-sealed
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=227W served=227W shell=5380 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=719/719 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=737/737 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=708/708 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=103/717 regen=2.39/t covered=864/864
+HDTOUR reply:   section DORSAL    ACTIVE    charge=301/301 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=1404/1404 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=81/81W covers=3625 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=81/81W covers=3521 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=65/65W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+HDTOUR reply:   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=4 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=4250 state=4144 event=64 stealth=6 occupancy=36 tick=1375
+HDTOUR step field-hit
+HDTOUR strike 300 at local (-19.3,3.5,-13.5)
+HDTOUR reply: damage hit at WorldPoint[x=149980.7, y=132.5, z=2906.5]: queued 3 at local cell(-28669972, 131, 12290033) for the next P7/P8 damage resolve
+HDTOUR step 09-field-hit
+HDTOUR shot 09-field-hit mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 09-field-hit 0 0 1280 720 (behind)
+HDTOUR step field-hit-settle
+HDTOUR shot 09-field-hit-after mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 09-field-hit-after 0 0 1280 720 (behind)
+HDTOUR step field-collapse
+HDTOUR strike 4000 at local (-19.3,3.5,-13.5)
+HDTOUR reply: damage hit at WorldPoint[x=149980.7, y=132.5, z=2906.5]: queued 4 at local cell(-28669972, 131, 12290033) for the next P7/P8 damage resolve
+HDTOUR step 10-field-collapse-1
+HDTOUR shot 10-field-collapse-1 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 10-field-collapse-1 0 0 1280 720 (behind)
+ADR-0148 skin for ship 4: 8294 faces in 18 ms
+HDTOUR step 10-field-collapse-2
+HDTOUR shot 10-field-collapse-2 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 10-field-collapse-2 0 0 1280 720 (behind)
+HDTOUR step inspect-collapsed
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=211W served=211W shell=5382 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=719/719 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=736/736 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=708/708 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=251/719 regen=2.40/t covered=866/866
+HDTOUR reply:   section DORSAL    ACTIVE    charge=301/301 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=1403/1403 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=81/81W covers=3627 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=65/65W covers=3523 fields=0
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=65/65W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 COLLAPSED cells=1 integrity=0/900 emitter=cell(-28669951, 129, 12290017) recover-in=146 last=INTEGRITY_EXHAUSTED
+HDTOUR reply:   stealth mode=OFF phase=OFF progress=0/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=5 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=4718 state=4516 event=160 stealth=6 occupancy=36 tick=1437
+HDTOUR reply:   warning: breach field 2 collapsed: INTEGRITY_EXHAUSTED
+HDTOUR step recover-wait
+HDTOUR shot 11-field-recovered mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 11-field-recovered 0 0 1280 720 (behind)
+ADR-0148 skin for ship 4: 8294 faces in 10 ms
+ADR-0148 skin for ship 4: 8294 faces in 39 ms
+HDTOUR step creative
+HDTOUR reply: Set own game mode to Creative Mode
+HDTOUR step creative
+HDTOUR step 12-defense-camouflage
+HDTOUR reply: Teleported Player651 to 149997.000000, 131.000000, 2950.500000
+HDTOUR step 12-defense-camouflage
+HDTOUR use BlockPos{x=-28669956, y=130, z=12290077} -> SUCCESS
+HDTOUR step 12-defense-camouflage
+HDTOUR 12-defense-camouflage opened DefenseConsoleScreen
+HDTOUR shot 12-defense-camouflage mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 12-defense-camouflage 0 0 1280 720 (behind)
+HDTOUR step 12-defense-camouflage-press-69
+HDTOUR press 69 on DefenseConsoleMenu
+HDTOUR step 12-defense-camouflage-pressed
+HDTOUR shot 12-defense-camouflage-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 12-defense-camouflage-pressed 0 0 1280 720 (behind)
+HDTOUR step close
+HDTOUR step 12-defense-console-face-camo-stand
+HDTOUR reply: Teleported Player651 to 149998.600000, 131.000000, 2950.500000
+HDTOUR step 12-defense-console-face-camo
+HDTOUR shot 12-defense-console-face-camo mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 12-defense-console-face-camo 0 0 1280 720 (behind)
+HDTOUR step 12-defense-console-face-camo-gui
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step camo-camera
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+ADR-0148 ship 4 GHOST for this player (Sodium path: sodium render lists)
+ADR-0148 skin for ship 4: 8294 faces in 7 ms
+HDTOUR step 13-camouflage-a
+HDTOUR shot 13-camouflage-a mode=GHOST aboard=OptionalLong.empty
+HDTOUR rect 13-camouflage-a 295 270 1280 720
+HDTOUR step 13-camouflage-b
+HDTOUR shot 13-camouflage-b mode=GHOST aboard=OptionalLong.empty
+HDTOUR rect 13-camouflage-b 295 270 1280 720
+HDTOUR step inspect-camouflage
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=222W served=222W shell=5380 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=359/359 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=368/368 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=354/354 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=358/358 regen=2.39/t covered=864/864
+HDTOUR reply:   section DORSAL    ACTIVE    charge=150/150 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=702/702 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=26/26W covers=3625 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=26/26W covers=3521 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=10/10W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=80/80W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=80/80W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+HDTOUR reply:   stealth mode=CAMOUFLAGE phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=650/1000 rating=12000000N weapons=free
+HDTOUR reply:   field blocks written=7 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=true
+HDTOUR reply:   hull field replication bytes sent=7259 state=6985 event=160 stealth=48 occupancy=66 tick=1940
+HDTOUR reply:   warning: breach field 2 collapsed: INTEGRITY_EXHAUSTED
+HDTOUR step creative
+HDTOUR reply: Set own game mode to Creative Mode
+HDTOUR step creative
+HDTOUR step 14-defense-off
+HDTOUR reply: Teleported Player651 to 149997.000000, 131.000000, 2950.500000
+ADR-0148 ship 4 drawn again for this player
+ADR-0148 skin for ship 4: 8294 faces in 11 ms
+HDTOUR step 14-defense-off
+HDTOUR use BlockPos{x=-28669956, y=130, z=12290077} -> SUCCESS
+HDTOUR step 14-defense-off
+HDTOUR 14-defense-off opened DefenseConsoleScreen
+HDTOUR shot 14-defense-off mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 14-defense-off 0 0 1280 720 (behind)
+HDTOUR step 14-defense-off-press-68
+HDTOUR press 68 on DefenseConsoleMenu
+HDTOUR step 14-defense-off-pressed
+HDTOUR shot 14-defense-off-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 14-defense-off-pressed 0 0 1280 720 (behind)
+HDTOUR step close
+HDTOUR step recovery-wait
+HDTOUR step creative
+HDTOUR step 15-defense-cloak
+HDTOUR reply: Teleported Player651 to 149997.000000, 131.000000, 2950.500000
+ADR-0148 skin for ship 4: 8294 faces in 14 ms
+HDTOUR step 15-defense-cloak
+HDTOUR use BlockPos{x=-28669956, y=130, z=12290077} -> SUCCESS
+HDTOUR step 15-defense-cloak
+HDTOUR 15-defense-cloak opened DefenseConsoleScreen
+HDTOUR shot 15-defense-cloak mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 15-defense-cloak 0 0 1280 720 (behind)
+HDTOUR step 15-defense-cloak-press-70
+HDTOUR press 70 on DefenseConsoleMenu
+HDTOUR step 15-defense-cloak-pressed
+HDTOUR shot 15-defense-cloak-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 15-defense-cloak-pressed 0 0 1280 720 (behind)
+HDTOUR step close
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step cloak-camera
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+HDTOUR step 16-cloak-engaging-1
+HDTOUR shot 16-cloak-engaging-1 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 16-cloak-engaging-1 295 270 1280 720
+ADR-0148 skin for ship 4: 8294 faces in 5 ms
+HDTOUR step 16-cloak-engaging-2
+HDTOUR shot 16-cloak-engaging-2 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 16-cloak-engaging-2 295 270 1280 720
+ADR-0148 ship 4 HIDDEN for this player (Sodium path: sodium render lists)
+HDTOUR step 16-cloak-engaging-3
+HDTOUR shot 16-cloak-engaging-3 mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 16-cloak-engaging-3 295 270 1280 720
+HDTOUR step 16-cloak-engaging-4
+HDTOUR shot 16-cloak-engaging-4 mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 16-cloak-engaging-4 295 270 1280 720
+HDTOUR step 16-cloak-engaging-5
+HDTOUR shot 16-cloak-engaging-5 mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 16-cloak-engaging-5 295 270 1280 720
+HDTOUR step cloak-settle
+HDTOUR step 17-cloaked-outside
+HDTOUR shot 17-cloaked-outside mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 17-cloaked-outside 295 270 1280 720
+HDTOUR step inspect-cloaked
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=352W served=352W shell=5380 cells
+HDTOUR reply:   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+HDTOUR reply:   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+HDTOUR reply:   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+HDTOUR reply:   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=864/864
+HDTOUR reply:   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+HDTOUR reply:   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=16/16W covers=3625 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=16/16W covers=3521 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=0/0W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=160/160W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=160/160W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+HDTOUR reply:   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+HDTOUR reply:   field blocks written=7 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=true
+HDTOUR reply:   hull field replication bytes sent=10449 state=10079 event=160 stealth=114 occupancy=96 tick=2477
+HDTOUR reply:   warning: breach field 2 collapsed: INTEGRITY_EXHAUSTED
+HDTOUR step creative
+HDTOUR reply: Set own game mode to Creative Mode
+HDTOUR step aboard
+HDTOUR reply: Teleported Player651 to 150000.500000, 131.000000, 2946.500000
+ADR-0148 ship 4 drawn again for this player
+ADR-0148 skin for ship 4: 8294 faces in 13 ms
+HDTOUR step 18-cloaked-aboard
+HDTOUR shot 18-cloaked-aboard mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 18-cloaked-aboard 0 0 1280 720 (behind)
+HDTOUR step inspect-aboard
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=352W served=352W shell=5380 cells
+HDTOUR reply:   section FORWARD   OFF       charge=0/0 regen=0.00/t covered=698/698
+HDTOUR reply:   section AFT       OFF       charge=0/0 regen=0.00/t covered=1332/1332
+HDTOUR reply:   section PORT      OFF       charge=0/0 regen=0.00/t covered=852/852
+HDTOUR reply:   section STARBOARD OFF       charge=0/0 regen=0.00/t covered=864/864
+HDTOUR reply:   section DORSAL    OFF       charge=0/0 regen=0.00/t covered=268/268
+HDTOUR reply:   section VENTRAL   OFF       charge=0/0 regen=0.00/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=16/16W covers=3625 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=16/16W covers=3521 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=0/0W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=160/160W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=160/160W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+HDTOUR reply:   stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED
+HDTOUR reply:   field blocks written=7 orphans removed=0
+HDTOUR reply:   player Player651 ABOARD ROOM room=2 outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=10898 state=10509 event=160 stealth=114 occupancy=115 tick=2537
+HDTOUR reply:   warning: breach field 2 collapsed: INTEGRITY_EXHAUSTED
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step outside-again
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+ADR-0148 ship 4 HIDDEN for this player (Sodium path: sodium render lists)
+ADR-0148 skin for ship 4: 8294 faces in 2 ms
+HDTOUR step 19-cloaked-outside-again
+HDTOUR shot 19-cloaked-outside-again mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 19-cloaked-outside-again 295 270 1280 720
+HDTOUR step cloaked-hit-camera
+HDTOUR reply: Teleported Player651 to 149968.700000, 137.500000, 2934.500000
+HDTOUR step cloaked-hit
+HDTOUR strike 200 at local (-17.3,4.5,8.5)
+HDTOUR reply: damage hit at WorldPoint[x=149982.7, y=133.5, z=2928.5]: queued 5 at local cell(-28669970, 132, 12290055) for the next P7/P8 damage resolve
+HDTOUR step 20-cloaked-hit
+HDTOUR shot 20-cloaked-hit mode=HIDDEN aboard=OptionalLong.empty
+HDTOUR rect 20-cloaked-hit 0 0 1280 720 (behind)
+HDTOUR step creative
+HDTOUR reply: Set own game mode to Creative Mode
+HDTOUR step creative
+HDTOUR step 21-defense-decloak
+HDTOUR reply: Teleported Player651 to 149997.000000, 131.000000, 2950.500000
+ADR-0148 ship 4 drawn again for this player
+ADR-0148 skin for ship 4: 8294 faces in 20 ms
+HDTOUR step 21-defense-decloak
+HDTOUR use BlockPos{x=-28669956, y=130, z=12290077} -> SUCCESS
+HDTOUR step 21-defense-decloak
+HDTOUR 21-defense-decloak opened DefenseConsoleScreen
+HDTOUR shot 21-defense-decloak mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 21-defense-decloak 0 0 1280 720 (behind)
+HDTOUR step 21-defense-decloak-press-68
+HDTOUR press 68 on DefenseConsoleMenu
+HDTOUR step 21-defense-decloak-pressed
+HDTOUR shot 21-defense-decloak-pressed mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 21-defense-decloak-pressed 0 0 1280 720 (behind)
+HDTOUR step close
+HDTOUR step spectate
+HDTOUR reply: Set own game mode to Spectator Mode
+HDTOUR step decloak-camera
+HDTOUR reply: Teleported Player651 to 149954.000000, 151.000000, 2960.000000
+HDTOUR step 22-decloak-1
+HDTOUR shot 22-decloak-1 mode=NORMAL aboard=OptionalLong[4]
+HDTOUR rect 22-decloak-1 295 270 1280 720
+ADR-0148 skin for ship 4: 8294 faces in 4 ms
+ADR-0148 skin for ship 4: 8294 faces in 8 ms
+HDTOUR step 22-decloak-2
+HDTOUR shot 22-decloak-2 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 22-decloak-2 295 270 1280 720
+HDTOUR step 22-decloak-3
+HDTOUR shot 22-decloak-3 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 22-decloak-3 295 270 1280 720
+HDTOUR step 22-decloak-4
+HDTOUR shot 22-decloak-4 mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 22-decloak-4 295 270 1280 720
+HDTOUR step decloak-settle
+HDTOUR shot 23-visible-again mode=NORMAL aboard=OptionalLong.empty
+HDTOUR rect 23-visible-again 295 270 1280 720
+HDTOUR step inspect-end
+HDTOUR reply: defense ship#1: polarize=on power=3 containment=always demand=227W served=227W shell=5380 cells
+HDTOUR reply:   section FORWARD   ACTIVE    charge=218/719 regen=2.40/t covered=698/698
+HDTOUR reply:   section AFT       ACTIVE    charge=223/737 regen=2.46/t covered=1332/1332
+HDTOUR reply:   section PORT      ACTIVE    charge=215/708 regen=2.36/t covered=852/852
+HDTOUR reply:   section STARBOARD ACTIVE    charge=217/717 regen=2.39/t covered=864/864
+HDTOUR reply:   section DORSAL    ACTIVE    charge=91/301 regen=1.01/t covered=268/268
+HDTOUR reply:   section VENTRAL   ACTIVE    charge=425/1404 regen=4.68/t covered=1366/1366
+HDTOUR reply:   emitter cell(-28669953, 129, 12290049) STANDARD ONLINE heat=0 served=81/81W covers=3625 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290017) STANDARD ONLINE heat=0 served=81/81W covers=3521 fields=1
+HDTOUR reply:   emitter cell(-28669951, 129, 12290077) STANDARD ONLINE heat=0 served=65/65W covers=1838 fields=0
+HDTOUR reply:   device cell(-28669953, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   device cell(-28669951, 129, 12290027) STANDARD ONLINE heat=0 served=0/0W
+HDTOUR reply:   field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)
+HDTOUR reply:   field 2 STABLE cells=1 integrity=900/900 emitter=cell(-28669951, 129, 12290017)
+HDTOUR reply:   stealth mode=CLOAK phase=RECOVERY progress=910/1000 load=0/1000 stability=1000/1000 concealment=0/1000 rating=12000000N weapons=LOCKED
+HDTOUR reply:   field blocks written=7 orphans removed=0
+HDTOUR reply:   player Player651 outside outline hidden=false
+HDTOUR reply:   hull field replication bytes sent=12563 state=12077 event=192 stealth=138 occupancy=156 tick=2831
+HDTOUR reply:   warning: breach field 2 collapsed: INTEGRITY_EXHAUSTED
+HDTOUR DONE 61 shots

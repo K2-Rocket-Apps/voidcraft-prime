@@ -1,0 +1,76 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileClientJava UP-TO-DATE
+> Task :processClientResources UP-TO-DATE
+> Task :clientClasses UP-TO-DATE
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+
+> Task :test
+
+CameraCollisionGeometryTest > aPistonMovingAWallAlsoCarriesTheWallsExistingOverhang() FAILED
+    org.opentest4j.AssertionFailedError: expected: <0.45> but was: <1.0>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:86)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:81)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1014)
+        at app//dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometryTest.aPistonMovingAWallAlsoCarriesTheWallsExistingOverhang(CameraCollisionGeometryTest.java:75)
+
+10 tests completed, 1 failed
+
+> Task :test FAILED
+> Task :jacocoTestReport
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///C:/Users/kihi2024/.codex/worktrees/5084/voidcraft-prime/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 44s
+23 actionable tasks: 3 executed, 20 up-to-date

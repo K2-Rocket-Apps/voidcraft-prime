@@ -78,7 +78,8 @@ class ViewscreenOverlayProjectionTest {
         ViewscreenPose pose = ViewscreenPose.from(shipToWorld, new BlockCell(2, 3, -7), ViewscreenPanel.Facing.NORTH);
         int checked = 0;
         for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
-            for (int scale = ViewscreenImage.MIN_SCALE; scale <= layout.maxScale(); scale++) {
+            int maxScale = layout.maxScaleWithin(ViewscreenImage.HARD_MAX_WIDTH, ViewscreenImage.HARD_MAX_HEIGHT);
+            for (int scale = ViewscreenImage.MIN_SCALE; scale <= maxScale; scale++) {
                 ViewscreenImage image = new ViewscreenImage(layout, scale);
                 for (int zoom = ViewZoom.minimum(); zoom <= ViewZoom.maximum(); zoom *= 2) {
                     double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
@@ -98,7 +99,8 @@ class ViewscreenOverlayProjectionTest {
         }
         int images = 0;
         for (ViewscreenImage.Layout layout : ViewscreenImage.Layout.values()) {
-            images += layout.maxScale() - ViewscreenImage.MIN_SCALE + 1;
+            images += layout.maxScaleWithin(ViewscreenImage.HARD_MAX_WIDTH, ViewscreenImage.HARD_MAX_HEIGHT)
+                    - ViewscreenImage.MIN_SCALE + 1;
         }
         assertEquals(images * 4 * 3, checked, "every image, zoom and point");
         assertTrue(images >= 9, "images " + images);

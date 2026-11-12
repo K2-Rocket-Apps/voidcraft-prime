@@ -1,0 +1,74 @@
+{
+  "source_commit": "bd74dee12ce55658c2806e6e181b874c771b6c4d",
+  "command": "./gradlew build --no-daemon --console=plain",
+  "result": "BUILD SUCCESSFUL in 9m 32s",
+  "environment": "Temurin 17.0.21+9; Gradle 8.12; Linux container, two CPUs, 8 GiB; local subreaper launcher for upstream process tests",
+  "total": {
+    "tests": 9076,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 4
+  },
+  "modules": {
+    "root": {
+      "tests": 3393,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-persistence": {
+      "tests": 306,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 4
+    },
+    "voidcraft-contract": {
+      "tests": 159,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-replication": {
+      "tests": 472,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-adapter-fake": {
+      "tests": 381,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-application": {
+      "tests": 295,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-model": {
+      "tests": 1511,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-build-tools": {
+      "tests": 246,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-diagnostics": {
+      "tests": 66,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "voidcraft-domain": {
+      "tests": 2247,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  }
+}

@@ -1,0 +1,84 @@
+[05:33:22] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHIP endeavour 1
+[05:33:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour settle1
+[05:33:50] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:33:50] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.57, 110.60, -5948.53) heading -0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (+0.000, +1.091, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 2492800 kg
+[05:33:54] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SETTLED endeavour after 1
+[05:34:00] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour rest
+[05:34:01] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:34:01] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.57, 111.91, -5948.53) heading -0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (-0.000, +0.012, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 2492800 kg
+[05:34:08] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour climbing
+[05:34:09] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:34:09] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.57, 147.77, -5948.53) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +9.817, -0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 2492800 kg
+[05:34:25] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour held1
+[05:34:26] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:34:26] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.57, 182.53, -5948.54) heading -0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (-0.000, +0.012, -0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 2492800 kg
+[05:34:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour held2
+[05:34:33] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:34:33] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.57, 182.61, -5948.54) heading -0.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, +0.012, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 2492800 kg
+[05:34:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT endeavour-held
+[05:34:43] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour sinking
+[05:34:44] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:34:44] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.56, 158.90, -5948.54) heading -0.0 pitch +0.00 roll +0.01 deg (up.y 1.0000) | v (+0.000, -9.435, -0.001) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0003) rad/s | mass 2492800 kg
+[05:35:00] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour lowheld1
+[05:35:01] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:35:01] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.56, 127.53, -5948.54) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, -0.000, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 2492800 kg
+[05:35:07] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD endeavour lowheld2
+[05:35:08] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:35:08] [Server thread/INFO] (Minecraft) 9 pose: at (-5999.56, 127.53, -5948.54) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, -0.000, -0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 2492800 kg
+[05:35:15] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT endeavour-low-held
+[05:35:32] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHIP strake 2
+[05:35:59] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake settle1
+[05:36:00] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:00] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 112.44, -5927.17) heading -0.0 pitch -0.00 roll -0.11 deg (up.y 1.0000) | v (+0.001, +3.983, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0004) rad/s | mass 10970500 kg
+[05:36:04] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SETTLED strake after 1
+[05:36:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake rest
+[05:36:11] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:11] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 118.78, -5927.17) heading -0.0 pitch -0.01 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.008, -0.000) m/s | omega ship (pitch -0.0000, yaw -0.0000, roll +0.0000) rad/s | mass 10970500 kg
+[05:36:18] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake climbing
+[05:36:19] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:19] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 152.67, -5927.17) heading -0.0 pitch -0.01 roll -0.08 deg (up.y 1.0000) | v (+0.001, +9.719, +0.001) m/s | omega ship (pitch -0.0002, yaw +0.0000, roll +0.0020) rad/s | mass 10970500 kg
+[05:36:35] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake held1
+[05:36:36] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:36] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 201.50, -5927.17) heading -0.0 pitch -0.01 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.008, +0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 10970500 kg
+[05:36:42] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake held2
+[05:36:43] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:43] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 201.54, -5927.17) heading -0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.004, +0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 10970500 kg
+[05:36:50] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT strake-held
+[05:36:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake sinking
+[05:36:54] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:36:54] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.53, 187.99, -5927.17) heading -0.0 pitch -0.02 roll +0.00 deg (up.y 1.0000) | v (-0.000, -6.960, -0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 10970500 kg
+[05:37:10] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake lowheld1
+[05:37:11] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:37:11] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.52, 156.98, -5927.16) heading -0.0 pitch -0.00 roll +0.01 deg (up.y 1.0000) | v (-0.000, +0.004, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll +0.0001) rad/s | mass 10970500 kg
+[05:37:17] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD strake lowheld2
+[05:37:18] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:37:18] [Server thread/INFO] (Minecraft) 9 pose: at (-5599.52, 157.00, -5927.16) heading -0.0 pitch -0.00 roll -0.00 deg (up.y 1.0000) | v (+0.000, +0.002, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 10970500 kg
+[05:37:24] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT strake-low-held
+[05:38:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHIP tempest 3
+[05:38:55] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest settle1
+[05:38:56] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:38:56] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.10, 158.01, -5807.01) heading -0.0 pitch +0.00 roll -0.00 deg (up.y 1.0000) | v (-0.000, +2.286, +0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 250902065 kg
+[05:39:00] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SETTLED tempest after 1
+[05:39:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest rest
+[05:39:07] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:39:07] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.10, 160.69, -5807.01) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.001, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll -0.0000) rad/s | mass 250902065 kg
+[05:39:14] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest climbing
+[05:39:15] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:39:15] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.10, 197.97, -5807.01) heading -0.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, +9.843, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 250902065 kg
+[05:39:31] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest held1
+[05:39:32] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:39:32] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.11, 233.59, -5807.00) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll +0.0000) rad/s | mass 250902065 kg
+[05:39:38] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest held2
+[05:39:39] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:39:39] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.11, 233.60, -5807.00) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw -0.0000, roll -0.0000) rad/s | mass 250902065 kg
+[05:39:46] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT tempest-held
+[05:39:49] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest sinking
+[05:39:50] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:39:50] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.11, 210.33, -5807.00) heading -0.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -9.410, +0.000) m/s | omega ship (pitch +0.0002, yaw +0.0000, roll +0.0000) rad/s | mass 250902065 kg
+[05:40:06] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest lowheld1
+[05:40:07] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:40:07] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.11, 178.77, -5807.00) heading -0.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -0.000, -0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 250902065 kg
+[05:40:13] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD tempest lowheld2
+[05:40:14] [Server thread/INFO] (Minecraft) 1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 env=SPACE
+[05:40:14] [Server thread/INFO] (Minecraft) 9 pose: at (-5200.11, 178.77, -5807.00) heading -0.0 pitch -0.00 roll +0.00 deg (up.y 1.0000) | v (-0.000, -0.000, -0.000) m/s | omega ship (pitch -0.0000, yaw +0.0000, roll -0.0000) rad/s | mass 250902065 kg
+[05:40:21] [Server thread/INFO] (Minecraft) [Not Secure] [Server] SPACEHOLD SHOT tempest-low-held

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.devcommand.DevCommandException;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.space.WorldPoint;
@@ -124,6 +125,53 @@ class ShipSpawnServiceTest {
     }
 
     @Test
+    void aHalcyonIsSpawnedWithHerOneConnSeatAndNothingElseToCrew() {
+        Rig rig = new Rig();
+        int number = rig.spawn("halcyon");
+        rig.runUntilBuilt(number);
+        ScenarioShip halcyon = rig.spawns.ship(number).orElseThrow();
+        assertEquals(1, rig.harness.systems.stations().stationsOf(halcyon.key(), StationRoles.CONN).size());
+        assertTrue(rig.harness.systems.stations().stationsOf(halcyon.key(), StationRoles.HELM).isEmpty());
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertEquals(HalcyonHull.REACTORS.size(), read.reactors(halcyon.key()).size());
+        read.reactors(halcyon.key()).values().forEach(status ->
+                assertEquals(ReactorMode.RUNNING, status.state().mode(), "light cores run uncapped"));
+        assertTrue(rig.transcript().contains("[SPAWN] Halcyon spawned as ship#" + halcyon.key().value()),
+                rig.transcript());
+        List<String> lines = rig.spawns.despawn(Integer.toString(number));
+        assertTrue(lines.get(0).contains("given back"), lines.toString());
+    }
+
+    /**
+     * Endeavour 2's warp cores are all CAPITAL (her refit), coolable at their whole rating (Issue #271), so her setup
+     * engineer has no standard core to cap. The cap step used to wait for one until its 1,200-tick watchdog fired and
+     * rolled the whole ship back about a minute after she was spawned.
+     */
+    @Test
+    void anEndeavourTwoIsSpawnedAndStandsWithHerCapitalCoresRunningUncapped() {
+        Rig rig = new Rig();
+        int number = rig.spawn("endeavour2");
+        rig.runUntilBuilt(number);
+        ScenarioShip spawned = rig.spawns.ship(number).orElseThrow();
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertFalse(read.generators(spawned.key()).isEmpty(), "her warp cores were discovered");
+        read.generators(spawned.key()).forEach(core -> assertEquals(ComponentGrade.CAPITAL, core.grade(),
+                "every core on her is capital: " + core));
+        assertFalse(read.reactors(spawned.key()).isEmpty(), "her reactors report");
+        read.reactors(spawned.key()).values().forEach(status ->
+                assertEquals(ReactorMode.RUNNING, status.state().mode(), "capital cores run uncapped"));
+        assertTrue(rig.transcript().contains("Endeavour 2 spawned as ship#" + spawned.key().value()),
+                rig.transcript());
+        assertFalse(rig.transcript().contains("timed out"), rig.transcript());
+
+        // She stays standing past the minute the cap step's watchdog used to take her away in.
+        rig.harness.runUntil(rig.manager, ShipSpawnService.HOLD_TICKS + 40, () -> false);
+        assertTrue(rig.spawns.built(number), "she stays standing: " + rig.spawns.spawned());
+        List<String> lines = rig.spawns.despawn(Integer.toString(number));
+        assertTrue(lines.get(0).contains("given back"), lines.toString());
+    }
+
+    @Test
     void aDroneIsSpawnedAndALostOneGivesBackWhatItHeld() {
         Rig rig = new Rig();
         int pads = rig.stage.padsStanding();
@@ -152,8 +200,12 @@ class ShipSpawnServiceTest {
     void everyKindIsBuiltByItsOwnSteps() {
         java.util.Map<ShipSpawnService.Kind, String> marker = new java.util.EnumMap<>(ShipSpawnService.Kind.class);
         marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
+        marker.put(ShipSpawnService.Kind.ENDEAVOUR_2, "e2--endeavour-pad");
         marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
+        marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
+        marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
+        marker.put(ShipSpawnService.Kind.BASTION, "bastion-pad");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
                 "a build marker for every kind the service spawns");
         assertEquals(java.util.Set.copyOf(marker.values()).size(), marker.size(), "the markers tell kinds apart");
@@ -163,7 +215,9 @@ class ShipSpawnServiceTest {
         ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
         harness.spawns = spawns;
         harness.step(null);
-        assertEquals(List.of("endeavour", "drone", "tempest"), spawns.kinds());
+        assertEquals(
+                List.of("endeavour", "endeavour2", "drone", "strake", "halcyon", "tempest", "bastion"),
+                spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
             int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
@@ -212,7 +266,9 @@ class ShipSpawnServiceTest {
 
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
-        assertTrue(unknown.getMessage().contains("endeavour, drone, tempest"), unknown.getMessage());
+        assertTrue(
+                unknown.getMessage().contains("endeavour, endeavour2, drone, strake, halcyon, tempest"),
+                unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
         DevCommandException busy = assertThrows(DevCommandException.class,

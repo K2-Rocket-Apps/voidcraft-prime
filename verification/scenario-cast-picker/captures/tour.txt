@@ -1,0 +1,84 @@
+CASTTOUR harness installed
+CASTTOUR creating a superflat creative world
+CASTTOUR /gamerule doDaylightCycle false
+CASTTOUR /gamerule doWeatherCycle false
+CASTTOUR /gamerule doMobSpawning false
+CASTTOUR /time set noon
+CASTTOUR /tp @s 0 -60 0 0 0
+CASTTOUR reply: Gamerule doDaylightCycle is now set to: false
+CASTTOUR reply: Gamerule doWeatherCycle is now set to: false
+CASTTOUR reply: Gamerule doMobSpawning is now set to: false
+CASTTOUR reply: Set the time to 6000
+CASTTOUR reply: Teleported Player743 to 0.500000, -60.000000, 0.500000
+CASTTOUR step open the tow's picker
+CASTTOUR /voidcraftdev scenario tow
+CASTTOUR reply: Choose the ship for each part, or name them: /voidcraftdev scenario tow cast tower=<tug|endeavour> towed=<drone> runner=<corvette|endeavour> shielded=<bastion|halcyon|endeavour|strake>
+CASTTOUR step the tow's picker is open
+CASTTOUR PICKER tow title=TOW roles tower=2 towed=1 runner=2 shielded=4
+CASTTOUR shot 01-cast-picker-tow
+CASTTOUR step open the Tower list
+CASTTOUR step photograph the Tower list
+CASTTOUR LIST tower open=true
+CASTTOUR shot 02-tower-list-open
+CASTTOUR step choose the Endeavour
+CASTTOUR step the server holds the choice
+CASTTOUR CHOSEN tower local=1 server=1 message=Endeavour
+CASTTOUR shot 03-tower-endeavour
+CASTTOUR step press Launch
+CASTTOUR reply: Starting scenario: TOW
+CASTTOUR reply: a tug's tractor beams: refused by a raised shield, torn off by a fleeing corvette, then a dead drone held, reeled in, towed under Helm and pushed clear
+CASTTOUR reply: Cast: tower Endeavour, towed Drone (default), runner Corvette (default), shielded Bastion (default)
+CASTTOUR reply: Phase: SETUP. Progress is announced as it happens; /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.
+CASTTOUR reply: [TOW] Arena: x=-15 y=-59 z=145 (69 x 258 blocks, pads at y=-60; 102 chunks kept loaded)
+CASTTOUR reply: [TOW] Endeavour built: 2365 blocks, 317 components discovered, 9 consoles bound
+CASTTOUR reply: [TOW] Endeavour: crew at engineering
+CASTTOUR reply: [TOW] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+CASTTOUR reply: [TOW] Endeavour: the setup engineer stood down; every console is free
+CASTTOUR step photograph the tow being built
+CASTTOUR shot 04-tow-launched
+CASTTOUR reply: [TOW] Endeavour built with three tractor emitters (astern, ahead, to port); Drone dead astern, Corvette ahead, Bastion to port
+CASTTOUR reply: [TOW] Endeavour: crew at helm, tactical, engineering
+CASTTOUR reply: [TOW] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+CASTTOUR reply: [TOW] Corvette: crew at helm
+CASTTOUR reply: [TOW] Endeavour is at -15 -55 148. Watch from about 15 -30 128, above her port quarter.
+CASTTOUR reply: [TOW] Crews at stations. Phase: RUNNING
+CASTTOUR reply: [TOW] Endeavour: gunner presses HOLD on T4 (port) at Bastion
+CASTTOUR reply: [TOW] Endeavour: port beam REFUSED TARGET_SHIELDED (37 m)
+CASTTOUR reply: [TOW] Endeavour: gunner sets the forward beam to 10 % strength
+CASTTOUR reply: [TOW] Endeavour: gunner presses HOLD on T2 (forward) at Corvette
+CASTTOUR reply: [TOW] Endeavour: forward beam LATCHED Corvette - latched, beam 20.0 m
+CASTTOUR reply: [TOW] Corvette: pilot presses FORWARD and runs
+CASTTOUR reply: [TOW] Endeavour: forward beam BROKE OVERSTRAINED - Corvette tore free at 47 m; pilot presses ALL STOP
+CASTTOUR reply: [TOW] Endeavour: TRACTOR BEAM LOST on the bridge board
+CASTTOUR reply: [TOW] Endeavour: gunner presses HOLD on T1 (stern) at Drone
+CASTTOUR reply: [TOW] Endeavour: stern beam LATCHED Drone - latched, beam 22.0 m
+CASTTOUR reply: [TOW] Endeavour: gunner presses PULL on T1 (stern) at Drone
+CASTTOUR reply: [TOW] Endeavour: stern beam HOLD Drone - reeled in to the standoff, beam 12.9 m
+CASTTOUR reply: [TOW] Endeavour: pilot presses FORWARD
+CASTTOUR reply: [TOW] Endeavour: pilot presses ALL STOP (8.1 m travelled, 7.8 m/s)
+CASTTOUR step stop the tow
+CASTTOUR /voidcraftdev scenario stop
+CASTTOUR reply: Stopping scenario TOW (RUNNING)
+CASTTOUR reply: Crew stood down: 4 seats closed; 3 scoped damage claims revoked
+CASTTOUR reply: Cleanup complete: ships, pads, force-loads and the observer were returned.
+CASTTOUR step open the dogfight's picker
+CASTTOUR /voidcraftdev scenario dogfight
+CASTTOUR reply: Choose the ship for each part, or name them: /voidcraftdev scenario dogfight cast fighter=<resolute|endeavour|strake|tempest> opponent=<raider|resolute|endeavour|strake>
+CASTTOUR step the dogfight's picker is open
+CASTTOUR PICKER dogfight title=DOGFIGHT roles=2
+CASTTOUR shot 05-cast-picker-dogfight
+CASTTOUR step open the Opponent list
+CASTTOUR step photograph the Opponent list
+CASTTOUR LIST opponent open=true
+CASTTOUR shot 06-opponent-list-open
+CASTTOUR step close the list
+CASTTOUR step press Cancel
+CASTTOUR LIST opponent open after Escape=false screen=ScenarioCastScreen
+CASTTOUR step nothing started
+CASTTOUR AFTER CANCEL screen=none
+CASTTOUR /voidcraftdev scenario status
+CASTTOUR reply: no scenario is running; /voidcraftdev scenario list
+CASTTOUR step a typed cast with a ship no role offers
+CASTTOUR /voidcraftdev scenario dogfight cast fighter=strake opponent=bogus
+CASTTOUR DONE
+CASTTOUR reply: refused: no ship called bogus for dogfight's opponent; choose raider or resolute or endeavour or strake

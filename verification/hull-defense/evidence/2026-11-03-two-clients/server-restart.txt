@@ -1,0 +1,1 @@
+[03:20:29] [main/INFO] (voidcraft) Voidcraft Prime baseline initialised on the common entry point. Shield emitter type and physical bridge stations are registered.

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "voidcraft:block/phaser_armory"
+    },
+    "facing=east": {
+      "model": "voidcraft:block/phaser_armory",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "voidcraft:block/phaser_armory",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "voidcraft:block/phaser_armory",
+      "y": 270
+    }
+  }
+}

@@ -854,6 +854,11 @@ public final class ContactPlotPanel {
                     ? "voidcraft.tactical.target.motion.holding"
                     : "voidcraft.tactical.target.motion.under_way");
         }
+        if (fact.field() == KnowledgeField.COMBAT_STATUS && value instanceof DisclosedValue.Bucket bucket) {
+            // Issue #312: one bit, worded as what it means rather than as a band.
+            return Component.translatable(bucket.index() == 0
+                    ? "voidcraft.plot.fact.combat_status.in" : "voidcraft.plot.fact.combat_status.out");
+        }
         Object shown;
         if (value instanceof DisclosedValue.Bucket bucket) {
             shown = Component.translatable("voidcraft.tactical.band", bucket.index() + 1, bucket.bucketCount());

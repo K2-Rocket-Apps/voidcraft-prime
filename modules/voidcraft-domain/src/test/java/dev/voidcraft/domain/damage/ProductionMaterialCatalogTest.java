@@ -43,4 +43,30 @@ class ProductionMaterialCatalogTest {
         assertEquals("voidcraft:structural", catalog.profileOf(
                 new BlockTypeId("thirdparty", "unknown_hull")).id().toString());
     }
+
+    @Test
+    void ordinaryTerrainFallsToTheHandheldSettingsTheOwnerExpects() {
+        var catalog = ProductionMaterialCatalog.create();
+        // ADR-0149 Amendment 3: the pistol's low (3 EU), standard (6) and maximum (12) settings against terrain.
+        int low = 3;
+        int standard = 6;
+        int maximum = 12;
+        for (String soil : new String[] {"dirt", "grass_block", "sand", "gravel", "oak_leaves", "snow_block"}) {
+            assertTrue(breaks(catalog, soil, low), soil + " falls to any shot");
+        }
+        for (String block : new String[] {"oak_log", "spruce_log", "netherrack", "oak_planks"}) {
+            assertTrue(breaks(catalog, block, standard), block + " falls to a pistol's standard setting");
+            assertFalse(block.equals("oak_log") && breaks(catalog, block, low), "a log stands a low shot");
+        }
+        for (String block : new String[] {"stone", "white_concrete", "red_terracotta", "sandstone"}) {
+            assertTrue(breaks(catalog, block, maximum), block + " falls to a pistol's maximum");
+            assertFalse(breaks(catalog, block, standard), block + " stands a pistol's standard");
+        }
+        assertFalse(breaks(catalog, "obsidian", 22), "obsidian stands even the rifle's maximum");
+    }
+
+    private static boolean breaks(dev.voidcraft.model.damage.MaterialCatalog catalog, String path, int energy) {
+        return dev.voidcraft.model.damage.PenetrationMath.strike(energy,
+                catalog.profileOf(new BlockTypeId("minecraft", path))).destroyed();
+    }
 }

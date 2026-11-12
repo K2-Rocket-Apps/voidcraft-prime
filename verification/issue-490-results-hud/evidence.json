@@ -1,0 +1,50 @@
+{
+  "executed": "2026-10-14",
+  "root_tests": {
+    "tests": 2846,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "all_test_executions": {
+    "tests": 8360,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "runtime_checks": 59,
+  "screenshots": {
+    "defeat-320x240.png": "09594cb94169de3b39dececda2f78f8913dea2459632ac13302117c40b0043d4",
+    "defeat-640x360.png": "5ce3e209908482ee79345b32caf0db9a79ceabee80dc4ca6c24b8fc24c559bf2",
+    "draw-320x240.png": "57789b0691d886ca95d2943819d861d7a277ce11d26a1ee565c6d42498280017",
+    "draw-640x360.png": "89eca238db4e48556949da7311d8216804bfd024f638b9d9b5b348b8d50cb337",
+    "maximum-320x240-crew-detail-first.png": "00ebedd708ec411101cbb31d61e017cff779b315e4dc7aecd328da01c5f967a9",
+    "maximum-320x240-crew-detail-last.png": "fc0abb93428d263f403b26ad54129caee7481865962ea6e754b14b672afb6a6e",
+    "maximum-320x240-crew-last.png": "414a361100f152aea46ce66dbc19e43aca79fd35c69541647c764cbc54ed3fe4",
+    "maximum-320x240-crew.png": "67ac9c38fa78c933e71924489fdb376f4fe52d132bd23f35053e2de8f221bc77",
+    "maximum-320x240-ships-detail-first.png": "f51687cf9895a2c5d01e975c05e1bfb665ffcaabd36b6153c710e94aae664fa6",
+    "maximum-320x240-ships.png": "59177972948ca9398d741e456bdc2cce10941520bcadfac45aa2c1a07ca7aa0d",
+    "maximum-320x240-summary.png": "58322bb4c65f6bea0ce9c56ffba998b86c1d52fd63c097986f59d2bca070ecbc",
+    "maximum-640x360-crew-detail-first.png": "596b408387ae7b298b52e82b7425207ce23e102c766b83315a35dba1fe19e548",
+    "maximum-640x360-crew-detail-last.png": "c219be02912b6c584f4f5711c80bb8322ad943ca190578116a5017e020e4bb61",
+    "maximum-640x360-crew-last.png": "2705d7f661bbf5d8f5ce2dc815cd8dbac69390949b433a86ee329c113cea04da",
+    "maximum-640x360-crew.png": "07e86bff63e93925ba821934088e885d67813e2ae48b8cf053d161404158b4f2",
+    "maximum-640x360-ships-detail-first.png": "cf0c455dd723b867e4b6a40b1f5f117617511bb31e14d31a33f6de7bac8f50fe",
+    "maximum-640x360-ships.png": "329bb7830cd8b76d7eb7344c942fff62b0fb3081c79033f8535472cc20b170d7",
+    "maximum-640x360-summary.png": "93339cc2eb51b3f57bd7103af14bd9160deab6e6ad3476de410568eecc7323b1",
+    "maximum-gui-scale-3-crew-detail-last.png": "1537b9b11e36dd4674d54bacec679311193b0488e6d628064e256ca09f8179b9",
+    "maximum-gui-scale-3-crew-last.png": "1f8962f169ace16e4e60c9f670b58ed393ce807a98a5d5e9ff3f384cfab8ae6c",
+    "maximum-gui-scale-3-crew.png": "e5f379e90ed6bb90f441759e6baa8f1e4ddbb4b4d7e1084e42993a4835841f76",
+    "maximum-gui-scale-3-ship-detail-last.png": "eaf94fa3392c41f0f34e44f55458506e8213c3bf77a4106a901d1deeb3985e4a",
+    "maximum-gui-scale-3-ships.png": "501b63fc4878abedab5b777fbb6ce6ea1e623ec673504975599f9a49df8ce539",
+    "maximum-gui-scale-3-summary.png": "febc76d0fdfb4ed92e29da67cfc04254e72b770fed504a63003785d55e083428",
+    "received-results-client-b.png": "06a765065e235ae8b87ed1933d13d3a264c7ebac25d8d1058c3a9c803f39f589",
+    "received-results.png": "6f876657ee7ac0edacca477ced16939a0287ed9557b9e84f77d412bea1e512f0",
+    "transition-640x308-maximum.png": "7fc306ff87c30dc27cbba8ca4f875d53aa09b7440e3200e3089c8932d7441e1e",
+    "transition-640x308-victory.png": "899bc6dd4c2db11c5c20120f0400f1024cb8485d9dc65336cc01d0b2c0a8fdaa",
+    "transition-640x332-maximum.png": "e5cc8b7c67c840534c81b51bdc5cf541bd3623cd60b428ad17dbcf7639e8df15",
+    "transition-640x332-victory.png": "d68e93f8a049f48973d91315fdd7c9a7b0c89f0d22d100957f0fddc9cde703c6",
+    "victory-320x240.png": "8fe13454faf6aead48825b0ccd3737b54afe8fd5c57be554a81a77a45bcfbe03",
+    "victory-640x360.png": "0adbe47cec226675a82a04a3066d492a96c29d70c3e6e8c81c90643a62583b4e"
+  }
+}

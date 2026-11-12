@@ -126,6 +126,13 @@ public final class WeaponDiscoveryRules {
                 WeaponTypes.PHASER_ARRAY,
                 TOPICS,
                 (sample, grade) -> discover(sample, WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                WeaponTypes.NULLSTAR_LAUNCHER_BLOCK,
+                WeaponTypes.NULLSTAR_GRADES,
+                WeaponTypes.NULLSTAR_MOUNT,
+                TOPICS,
+                (sample, grade) -> discover(sample, WeaponTypes.NULLSTAR_MOUNT, WeaponKind.NULLSTAR, grade));
     }
 
     /**
@@ -180,6 +187,7 @@ public final class WeaponDiscoveryRules {
     public static boolean isWeaponMountBlock(BlockTypeId block) {
         return GradedBlocks.isVariantOf(block, WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES)
                 || GradedBlocks.isVariantOf(block, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES)
-                || GradedBlocks.isVariantOf(block, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
+                || GradedBlocks.isVariantOf(block, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES)
+                || GradedBlocks.isVariantOf(block, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
     }
 }

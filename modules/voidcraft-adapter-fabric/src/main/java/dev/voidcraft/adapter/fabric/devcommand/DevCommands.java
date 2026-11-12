@@ -12,6 +12,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
+import dev.voidcraft.application.devcommand.ScenarioRoleOption;
 import dev.voidcraft.application.devcommand.ScenarioShipOption;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
@@ -87,6 +88,8 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("voidcraftdev")
                 .requires(source -> source.hasPermission(REQUIRED_PERMISSION_LEVEL))
+                .then(settingsCommands("setting"))
+                .then(settingsCommands("settings"))
                 .then(shipCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
@@ -100,13 +103,34 @@ public final class DevCommands {
                 .then(fireCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
+                .then(automationCommands())
+                .then(defenseCommands())
+                .then(transporterCommands())
                 .then(crewCommands())
+                .then(statusCommands())
                 .then(doorCommands())
                 .then(airlockCommands())
                 .then(smokeCommands())
                 .then(scenarioCommands())
                 .then(hangarCommands())
                 .then(timescaleCommands());
+    }
+
+    // -----------------------------------------------------------------
+    // developer settings
+    // -----------------------------------------------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> settingsCommands(String name) {
+        return Commands.literal(name).executes(ctx -> {
+            try {
+                ServerPlayer player = ctx.getSource().getPlayerOrException();
+                player.openMenu(DevSettingsMenu.factory(player));
+                return 1;
+            } catch (CommandSyntaxException notPlayer) {
+                ctx.getSource().sendFailure(Component.literal("Open developer settings in-game."));
+                return 0;
+            }
+        });
     }
 
     // -----------------------------------------------------------------
@@ -120,6 +144,8 @@ public final class DevCommands {
                         "you are on " + resolveHere(ctx, requireGateway()))))
                 .then(spawnFixtureCommand())
                 .then(spawnCommand())
+                .then(selectCommand())
+                .then(copyCommand())
                 .then(Commands.literal("spawned").executes(ctx -> runLines(ctx,
                         () -> requireGateway().shipSpawned())))
                 .then(Commands.literal("despawn").then(Commands.argument("which", StringArgumentType.word())
@@ -129,6 +155,53 @@ public final class DevCommands {
                         })
                         .executes(ctx -> runLines(ctx, () -> requireGateway().shipDespawn(
                                 StringArgumentType.getString(ctx, "which"))))));
+    }
+
+    /**
+     * {@code ship select [here|<id>]}: the ship {@code ship copy} will copy. With no argument it says what is
+     * selected. The selection is the operator's own, so two operators do not take each other's.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> selectCommand() {
+        return Commands.literal("select")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().shipSelection(actorFor(ctx))))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shipSelect(actorFor(ctx), resolveShipArgument(ctx, gateway, "ship"));
+                        })));
+    }
+
+    /**
+     * {@code ship copy [here|<id>]}: a second ship built from the blocks a ship holds now, beside her. Bare, it
+     * copies the selected ship ({@code ship select}); named, it copies that one. An ordinary spawn: {@code ship
+     * spawned} lists it and {@code ship despawn} takes it away. From the console it works the same, as the copy is
+     * sited from the source ship, not from a player.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> copyCommand() {
+        return Commands.literal("copy")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().shipCopy(actorFor(ctx), Optional.empty(),
+                        yawOf(ctx), Optional.ofNullable(ctx.getSource().getPlayer()).map(ServerPlayer::getUUID))))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shipCopy(actorFor(ctx), Optional.of(resolveShipArgument(ctx, gateway,
+                                    "ship")), yawOf(ctx), Optional.ofNullable(ctx.getSource().getPlayer())
+                                    .map(ServerPlayer::getUUID));
+                        })));
+    }
+
+    /** Which way the command's player faces, or south from the console. */
+    private static float yawOf(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        return player == null ? 0.0f : player.getYRot();
     }
 
     /**
@@ -247,6 +320,7 @@ public final class DevCommands {
                 .then(inspectNode("airlock"))
                 .then(inspectNode("hazard"))
                 .then(inspectNode("condition"))
+                .then(inspectNode("status"))
                 .then(inspectNode("power"))
                 .then(inspectNode("reactor"))
                 .then(inspectNode("shield"))
@@ -257,7 +331,10 @@ public final class DevCommands {
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
                 .then(inspectNode("combat"))
-                .then(inspectNode("crew"));
+                .then(inspectNode("crew"))
+                .then(inspectNode("automation"))
+                .then(inspectNode("defense"))
+                .then(inspectNode("transporter"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
@@ -461,6 +538,86 @@ public final class DevCommands {
     }
 
     /**
+     * {@code defense <ship> <verb> [arguments]} (ADR-0148): one ship's hull polarization and stealth
+     * field, set as her Defense Console sets them; {@code inspect defense <ship>} shows all of it.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> defenseCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.defense(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("polarize").suggest("power")
+                                .suggest("stealth").suggest("strike").suggest("fields").buildFuture())
+                        .then(argumentsArg);
+        return Commands.literal("defense").then(shipArgument("ship", verbArg));
+    }
+
+    /**
+     * {@code transporter <ship> refit <class> <ox> <oy> <oz>} (ADR-0157): the non-destructive transporter refit of a
+     * ship built before her class's fit-out.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> transporterCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.transporter(handle, actorFor(ctx),
+                                    StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        // A verb may stand alone: authorize, release, lock, energize, abort and stats take no arguments (or only
+        // optional ones), and before this they answered "Unknown or incomplete command".
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("refit").suggest("window").suggest("scan")
+                                .suggest("pattern").suggest("authorize").suggest("involuntary").suggest("inhibitor")
+                                .suggest("release").suggest("lock").suggest("energize").suggest("abort")
+                                .suggest("stats").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.transporter(handle, actorFor(ctx),
+                                    StringArgumentType.getString(ctx, "verb"), "");
+                        }))
+                        .then(argumentsArg);
+        return Commands.literal("transporter").then(shipArgument("ship", verbArg));
+    }
+
+    /**
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): one ship's automation rules and switches, as her
+     * Automation Console reads and changes them; {@code inspect automation <ship>} shows where each rule stands.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> automationCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.automation(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("list").suggest("add").suggest("enable")
+                                .suggest("disable").suggest("run").suggest("delete").suggest("switch").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.automation(handle, actorFor(ctx), StringArgumentType.getString(ctx, "verb"),
+                                    "");
+                        }))
+                        .then(argumentsArg);
+        return Commands.literal("automation").then(shipArgument("ship", verbArg));
+    }
+
+    /**
      * {@code engage <ship> on|off [hostile|all|pursue-<ship id>]} (ADR-0087, ADR-0106): ENGAGE ALL, or PURSUE &amp;
      * DESTROY one ship, as the Tactical console's keys order them but from no seat. The automation seats itself at
      * the ship's own Helm and Tactical consoles on the next tick and fights through the station pipeline;
@@ -503,6 +660,15 @@ public final class DevCommands {
                             ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
                             return gateway.crew(handle, StringArgumentType.getString(ctx, "request"));
                         }))));
+    }
+
+    /**
+     * {@code status reset <ship>}: returns a ship's ADR-0121 combat status to a fresh, operational record.
+     * {@code inspect status} reads it.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> statusCommands() {
+        return Commands.literal("status").then(Commands.literal("reset").then(shipTerminal((ctx, gateway, handle) ->
+                gateway.combatStatusReset(handle))));
     }
 
     /**
@@ -853,11 +1019,13 @@ public final class DevCommands {
 
     /**
      * {@code scenario list|status|stop|<name> [ship <id>] [<count>]|<name> [ship <id>] <x> <y> <z> [<count>]|<name>
-     * start|status|stop}.
+     * cast [<role>=<ship> ...] [at <x> <y> <z>]|<name> start|status|stop}.
      *
      * <p>A scenario that gives the player a ship to command ({@code sandbox}, {@code fleet}) asks a
      * player who names none which one is theirs, in a picker, and starts when they choose
-     * (ADR-0074); {@code ship <id>} names it and skips the picker. The console gets the default.
+     * (ADR-0074); {@code ship <id>} names it and skips the picker. A scenario that casts its ships in roles
+     * ({@code tow}, {@code capture}, {@code dogfight}) asks which ship plays each in the cast picker instead
+     * (ADR-0138), and {@code cast} names them and skips it. The console gets the defaults.
      *
      * <p>A player's {@code scenario <name>} is the one-command experience: the arena is surveyed
      * beside them and they become its observer. From the console the arena is surveyed beside the
@@ -898,7 +1066,25 @@ public final class DevCommands {
                                 .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)))
                         // ADR-0074: "scenario sandbox ship endeavour [...]" names the ship to command and
                         // skips the picker, for scripts and for a console that has nobody to ask.
-                        .then(Commands.literal("ship").then(shipArgument()));
+                        .then(Commands.literal("ship").then(shipArgument()))
+                        // ADR-0138: "scenario tow cast tower=endeavour [...] [at x y z]" names the cast and skips
+                        // the cast picker; a bare "cast" is every role's default.
+                        .then(Commands.literal("cast")
+                                .executes(ctx -> runLines(ctx, () -> startCast(ctx, "")))
+                                .then(Commands.argument("assignments", StringArgumentType.greedyString())
+                                        .suggests((ctx, builder) -> castSuggestions(
+                                                StringArgumentType.getString(ctx, "name"), builder))
+                                        .executes(ctx -> runLines(ctx, () -> startCast(ctx,
+                                                StringArgumentType.getString(ctx, "assignments"))))));
+        name.then(Commands.literal("board").then(Commands.argument("number", IntegerArgumentType.integer(1, 6))
+                .executes(ctx -> runLines(ctx, () -> {
+                    ServerPlayer player = ctx.getSource().getPlayer();
+                    if (player == null || player.isPassenger()) {
+                        throw new DevCommandGatewayException("stand up first and run board as a player");
+                    }
+                    return requireGateway().scenarioBoard(StringArgumentType.getString(ctx, "name"),
+                            player.getUUID(), IntegerArgumentType.getInteger(ctx, "number"));
+                }))));
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
                 .then(Commands.literal("status").executes(ctx -> runLines(ctx,
@@ -941,6 +1127,75 @@ public final class DevCommands {
                                 OptionalInt.of(IntegerArgumentType.getInteger(ctx, "sx")),
                                 Optional.of(StringArgumentType.getString(ctx, "ship")))))
                         .then(Commands.argument("sy", IntegerArgumentType.integer()).then(z)));
+    }
+
+    /**
+     * {@code scenario <name> cast [<role>=<ship> ...] [at <x> <y> <z>]} (ADR-0138): the start with its cast named,
+     * every role left out at its default. A player stages it where they stand unless {@code at} says otherwise; the
+     * console must say {@code at}.
+     */
+    private static List<String> startCast(CommandContext<CommandSourceStack> ctx, String assignments) {
+        String scenario = StringArgumentType.getString(ctx, "name");
+        ScenarioCastArguments.Parsed parsed = ScenarioCastArguments.parse(assignments);
+        ServerPlayer player = ctx.getSource().getPlayer();
+        DevCommandGateway gateway = requireGateway();
+        if (parsed.at().isPresent()) {
+            int[] at = parsed.at().orElseThrow();
+            return gateway.scenarioStart(scenario, dimensionOf(ctx), new WorldPoint(at[0] + 0.5, at[1], at[2] + 0.5),
+                    0.0f, Optional.ofNullable(player).map(ServerPlayer::getUUID), OptionalInt.empty(),
+                    Optional.empty(), parsed.cast());
+        }
+        if (player == null) {
+            throw new DevCommandGatewayException("from the console, name where to stage it: /voidcraftdev scenario "
+                    + scenario + " cast [<role>=<ship> ...] at <x> <y> <z>");
+        }
+        Vec3 position = player.position();
+        return gateway.scenarioStart(scenario, dimensionOf(ctx), new WorldPoint(position.x, position.y, position.z),
+                player.getYRot(), Optional.of(player.getUUID()), OptionalInt.empty(), Optional.empty(),
+                parsed.cast());
+    }
+
+    /**
+     * Completes the token being typed after {@code cast}: {@code <role>=} for each role not yet cast, then that
+     * role's {@code <role>=<ship>}, and {@code at}.
+     */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>
+            castSuggestions(String scenario, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        Optional<DevCommandGateway> gateway = DevCommandBridge.gateway();
+        if (gateway.isEmpty()) {
+            return builder.buildFuture();
+        }
+        String typed = builder.getRemaining();
+        int last = typed.lastIndexOf(' ');
+        String done = last < 0 ? "" : typed.substring(0, last);
+        String current = last < 0 ? typed : typed.substring(last + 1);
+        com.mojang.brigadier.suggestion.SuggestionsBuilder token = builder.createOffset(builder.getStart() + last + 1);
+        java.util.Set<String> cast = new java.util.HashSet<>();
+        for (String each : done.split("\\s+")) {
+            int equals = each.indexOf('=');
+            if (equals > 0) {
+                cast.add(each.substring(0, equals));
+            }
+        }
+        for (ScenarioRoleOption role : gateway.orElseThrow().scenarioRoles(scenario)) {
+            if (cast.contains(role.id())) {
+                continue;
+            }
+            String prefix = role.id() + "=";
+            if (current.startsWith(prefix)) {
+                for (ScenarioShipOption ship : role.options()) {
+                    if ((prefix + ship.id()).startsWith(current)) {
+                        token.suggest(prefix + ship.id());
+                    }
+                }
+            } else if (prefix.startsWith(current)) {
+                token.suggest(prefix);
+            }
+        }
+        if (!done.contains("at") && "at".startsWith(current)) {
+            token.suggest("at");
+        }
+        return token.buildFuture();
     }
 
     private static List<String> startShipAt(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
@@ -1022,6 +1277,21 @@ public final class DevCommands {
         WorldPoint origin = new WorldPoint(position.x, position.y, position.z);
         DevCommandGateway gateway = requireGateway();
         if (ship.isEmpty()) {
+            // ADR-0138: a scenario that casts its ships asks which ship plays each part.
+            List<ScenarioRoleOption> roles = gateway.scenarioRoles(scenario);
+            if (!roles.isEmpty()) {
+                List<ScenarioRoleOption> shown = roles.subList(0, Math.min(roles.size(),
+                        ScenarioCastSession.MAX_ROLES)).stream()
+                        .map(role -> new ScenarioRoleOption(role.id(), role.label(), role.options().subList(0,
+                                Math.min(role.options().size(), ScenarioCastSession.MAX_OPTIONS))))
+                        .toList();
+                player.openMenu(ScenarioCastMenu.factory(new ScenarioCastSession(scenario,
+                        scenario.toUpperCase(java.util.Locale.ROOT), dimensionOf(ctx), origin, player.getYRot(), size,
+                        shown, player.getServer().getTickCount())));
+                return List.of("Choose the ship for each part, or name them: /voidcraftdev scenario " + scenario
+                        + " cast " + String.join(" ", shown.stream().map(role -> role.id() + "=<" + String.join("|",
+                                role.options().stream().map(ScenarioShipOption::id).toList()) + ">").toList()));
+            }
             List<ScenarioShipOption> offered = gateway.scenarioShips(scenario);
             if (!offered.isEmpty()) {
                 List<ScenarioShipOption> shown = offered.subList(0,

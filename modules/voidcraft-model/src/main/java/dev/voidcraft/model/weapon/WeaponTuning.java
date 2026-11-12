@@ -105,6 +105,7 @@ public record WeaponTuning(
             case BEAM -> beamDefaults();
             case SPINAL -> spinalDefaults();
             case PHASER_ARRAY -> phaserArrayDefaults();
+            case NULLSTAR -> nullstarDefaults();
         };
     }
 
@@ -196,6 +197,41 @@ public record WeaponTuning(
     }
 
     /**
+     * A light Nullstar launcher: 20_000 EU locked into one warhead, a 120-tick cycle, and a short
+     * reach suited to a light hull. Heat per shot (200) sits below WARNING (300), so one shot reads
+     * NOMINAL; passive cooling of 4 over the cooldown sheds most of the heat before the next fire.
+     *
+     * @return the light Nullstar tuning
+     */
+    public static WeaponTuning lightNullstar() {
+        return new WeaponTuning(
+                WeaponKind.NULLSTAR, 20_000, 400, 20_000, 120, 200, 4, 300, 500, 700, 256, 5000, 4);
+    }
+
+    /**
+     * A standard Nullstar launcher: 60_000 EU, a 200-tick cycle, and a mid reach. Heat 250 against
+     * WARNING 400 keeps one shot NOMINAL.
+     *
+     * @return the standard Nullstar tuning
+     */
+    public static WeaponTuning nullstarDefaults() {
+        return new WeaponTuning(
+                WeaponKind.NULLSTAR, 60_000, 750, 60_000, 200, 250, 4, 400, 650, 900, 384, 3000, 4);
+    }
+
+    /**
+     * A capital Nullstar launcher: 250_000 EU (capacitor equals the shot), a 350-tick cycle, and a
+     * long reach. Heat 400 against WARNING 500 keeps one shot NOMINAL; cooling of 8 over the long
+     * cycle sheds the heat before the next fire is legal.
+     *
+     * @return the capital Nullstar tuning
+     */
+    public static WeaponTuning capitalNullstar() {
+        return new WeaponTuning(
+                WeaponKind.NULLSTAR, 250_000, 2_500, 250_000, 350, 400, 8, 500, 800, 1100, 576, 2000, 4);
+    }
+
+    /**
      * Whether a mount of this kind is built in this class. A spinal mount is too large for a
      * light hull, so it has no light class.
      *
@@ -229,11 +265,18 @@ public record WeaponTuning(
         }
         return switch (grade) {
             case STANDARD -> forKind(kind);
-            case LIGHT -> kind == WeaponKind.PHASER_ARRAY ? lightPhaserArray() : lightBeam();
+            case LIGHT -> switch (kind) {
+                case PHASER_ARRAY -> lightPhaserArray();
+                case BEAM -> lightBeam();
+                case NULLSTAR -> lightNullstar();
+                case SPINAL -> throw new IllegalArgumentException(
+                        "no " + grade + " class of " + kind + " mount exists");
+            };
             case CAPITAL -> switch (kind) {
                 case BEAM -> capitalBeam();
                 case SPINAL -> capitalSpinal();
                 case PHASER_ARRAY -> capitalPhaserArray();
+                case NULLSTAR -> capitalNullstar();
             };
         };
     }

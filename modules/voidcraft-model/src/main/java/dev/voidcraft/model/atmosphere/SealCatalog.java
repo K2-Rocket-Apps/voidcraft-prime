@@ -37,6 +37,7 @@ public final class SealCatalog {
 
     private final CellState unknownSolid;
     private final Map<BlockTypeId, CellState> registered = new LinkedHashMap<>();
+    private final java.util.Set<BlockTypeId> retainBreach = new java.util.LinkedHashSet<>();
 
     /**
      * @param unknownSolid the state an unregistered solid block produces; must not be a member
@@ -84,6 +85,28 @@ public final class SealCatalog {
      */
     public Optional<CellState> registrationOf(BlockTypeId type) {
         return Optional.ofNullable(registered.get(Objects.requireNonNull(type, "type")));
+    }
+
+    /**
+     * Registers a block that seals its cell like a solid but does not repair the breach there (ADR-0148): an
+     * emergency breach field. The cell keeps its durable breach identity while the field holds it, so when the field
+     * goes down the room vents through the breach again rather than merging with the exterior as authored air.
+     *
+     * @param type the block type
+     */
+    public void registerBreachSeal(BlockTypeId type) {
+        register(type, CellState.SOLID);
+        retainBreach.add(type);
+    }
+
+    /**
+     * Whether a block seals a breach without repairing it.
+     *
+     * @param type the block type
+     * @return true for a type registered with {@link #registerBreachSeal}
+     */
+    public boolean retainsBreach(BlockTypeId type) {
+        return retainBreach.contains(java.util.Objects.requireNonNull(type, "type"));
     }
 
     /** How many block types are registered. */

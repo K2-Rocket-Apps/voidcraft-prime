@@ -156,11 +156,15 @@ class SandboxCoscoIntegrationTest {
 
         // Both bridges bound every console, and nobody is aboard.
         for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
-                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {
+                StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
+                StationRoles.COMPUTER)) {
             assertTrue(ctx.systems().stations().stationsOf(ship, role).size() >= 2,
                     role + " on both bridges: " + ctx.systems().stations().stationsOf(ship, role));
         }
         assertTrue(ctx.crew().seats().isEmpty(), "nobody is aboard once setup is done: " + ctx.crew().seats());
+        // ADR-0136 (the Lumen computer fit-out): both cores in her Computer Core room are served, one on each bus,
+        // with her buses run apart by her engineer, and a Computer Station is bound on each bridge.
+        ShipComputerFit.assertFitted(harness, ship, profile.toString(), 2, 2);
 
         // Every interior door rests shut on its automatic policy; her airlocks' doors stay shut.
         int automatic = 0;

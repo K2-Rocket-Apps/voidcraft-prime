@@ -31,6 +31,9 @@ public final class ScenarioRun {
     /** How many steps may finish in one tick, so a script of instant steps cannot stall a tick. */
     static final int MAX_TRANSITIONS_PER_TICK = 16;
 
+    /** A tick of the run's own work this long is logged with the steps it ran, so a stall can be named. */
+    static final long SLOW_TICK_NANOS = 100_000_000L;
+
     /** How many beat lines are kept for status. */
     static final int MAX_BEATS = 256;
 
@@ -50,8 +53,9 @@ public final class ScenarioRun {
     private String outcome = "";
     private String failure = "";
     private boolean startRequested;
+    private final List<String> enteredThisTick = new ArrayList<>();
 
-    ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
+    public ScenarioRun(ScenarioDefinition definition, ScenarioContext context, long startTick) {
         this.definition = Objects.requireNonNull(definition, "definition");
         this.context = Objects.requireNonNull(context, "context");
         this.startTick = startTick;
@@ -59,7 +63,7 @@ public final class ScenarioRun {
     }
 
     /** Asks the definition for this run's script and checks its shape. */
-    void begin() {
+    public void begin() {
         List<ScenarioStep> script = List.copyOf(definition.script(this));
         boolean running = false;
         java.util.Set<String> labels = new java.util.HashSet<>();
@@ -132,7 +136,7 @@ public final class ScenarioRun {
     }
 
     /**
-     * Announces a significant moment to whoever started the run, and records it.
+     * Announces a significant moment to the run's audience ({@link ScenarioContext#announce}), and records it.
      *
      * @param text the moment, in a watcher's words
      */
@@ -142,7 +146,7 @@ public final class ScenarioRun {
         if (beats.size() > MAX_BEATS) {
             beats.remove(0);
         }
-        context.stage().announce(context.request().player(), line);
+        context.announce(line);
     }
 
     /**
@@ -187,7 +191,7 @@ public final class ScenarioRun {
     }
 
     /** Gives the active scenario its frame before the physics bridge receives it. */
-    void observeActuatorFrame(ActuatorFrame frame) {
+    public void observeActuatorFrame(ActuatorFrame frame) {
         if (lifecycle.advancing() || lifecycle.ended()) {
             for (var observer : List.copyOf(actuatorObservers)) {
                 observer.accept(frame);
@@ -209,7 +213,7 @@ public final class ScenarioRun {
      *
      * @param tick the server tick
      */
-    void tick(long tick) {
+    public void tick(long tick) {
         lastTick = tick;
         if (!lifecycle.advancing()) {
             // An ended run keeps its battlefield for inspection, seats and locks included, so its
@@ -219,7 +223,9 @@ public final class ScenarioRun {
             }
             return;
         }
+        enteredThisTick.clear();
         long began = System.nanoTime();
+        String stepAtStart = currentStep().map(ScenarioStep::label).orElse("-");
         boolean staging = currentStep().map(ScenarioStep::staging).orElse(false);
         try {
             context.crew().maintain(context.now());
@@ -234,6 +240,11 @@ public final class ScenarioRun {
             advance(tick);
         } finally {
             long spent = System.nanoTime() - began;
+            if (spent >= SLOW_TICK_NANOS) {
+                LOGGER.info("[{}] slow tick: {} ms from step {} to {}", definition.title(),
+                        String.format(Locale.ROOT, "%.1f", spent / 1e6), stepAtStart,
+                        currentStep().map(ScenarioStep::label).orElse(lifecycle.name()));
+            }
             if (staging || currentStep().map(ScenarioStep::staging).orElse(false)) {
                 metrics.staging(spent);
             } else {
@@ -257,6 +268,7 @@ public final class ScenarioRun {
             }
             if (!entered) {
                 entered = true;
+                enteredThisTick.add(step.label());
                 stepStartTick = tick;
                 note("step " + step.label() + ": " + step.description());
                 try {
@@ -328,6 +340,9 @@ public final class ScenarioRun {
             }
             entered = false;
             transitions++;
+            if (step.staging() && definition.oneStagingStepPerTick()) {
+                return;
+            }
         }
         if (lifecycle.advancing() && index >= steps.size()) {
             lifecycle = ScenarioLifecycle.COMPLETED;
@@ -366,7 +381,7 @@ public final class ScenarioRun {
      *
      * @param reason what
      */
-    void broke(String reason) {
+    public void broke(String reason) {
         if (lifecycle.advancing()) {
             failWith(reason);
         }
@@ -377,7 +392,7 @@ public final class ScenarioRun {
      *
      * @param reason why
      */
-    void cancel(String reason) {
+    public void cancel(String reason) {
         if (lifecycle.advancing()) {
             lifecycle = ScenarioLifecycle.CANCELLED;
             failure = reason;
@@ -403,12 +418,17 @@ public final class ScenarioRun {
         return true;
     }
 
-    void cleaningUp() {
+    public void cleaningUp() {
         lifecycle = ScenarioLifecycle.CLEANUP;
     }
 
-    void cleaned() {
+    public void cleaned() {
         lifecycle = ScenarioLifecycle.CLEANED;
+    }
+
+    /** @return the labels of the steps entered on the last tick the run advanced, in order */
+    public List<String> enteredLastTick() {
+        return List.copyOf(enteredThisTick);
     }
 
     /** @return the labels of every step, in order, for tests */

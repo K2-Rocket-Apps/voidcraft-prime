@@ -57,8 +57,14 @@ public final class TractorBeamBroadcast {
                     || !ServerPlayNetworking.canSend(player, TractorBeamPacket.CHANNEL)) {
                 continue;
             }
+            // ADR-0148: the beams of a ship hidden from this player (cloaked or camouflaged, and the player not
+            // aboard) are not told to them: they are sent her empty set, which cuts a beam they already draw and
+            // carries no position.
+            boolean hidden = dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.hiddenFrom(payload.sourceId(),
+                    player);
             FriendlyByteBuf buf = PacketByteBufs.create();
-            TractorBeamPacket.write(buf, payload);
+            TractorBeamPacket.write(buf, hidden ? new TractorBeamPacket.Payload(payload.sourceId(), java.util.List.of())
+                    : payload);
             ServerPlayNetworking.send(player, TractorBeamPacket.CHANNEL, buf);
             sent++;
         }

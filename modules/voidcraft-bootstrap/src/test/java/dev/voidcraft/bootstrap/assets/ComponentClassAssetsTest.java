@@ -84,13 +84,16 @@ class ComponentClassAssetsTest {
     /** The Fabric id classes that declare a class variant. */
     private static final List<Class<?>> ID_CLASSES = List.of(WeaponIds.class, LauncherIds.class,
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
-            AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class);
+            AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class,
+            dev.voidcraft.adapter.fabric.defense.DefenseIds.class,
+            dev.voidcraft.adapter.fabric.transporter.TransporterIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
         families.put(WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES);
         families.put(WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
         families.put(WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
+        families.put(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
         families.put(LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         families.put(LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         families.put(PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -107,6 +110,18 @@ class ComponentClassAssetsTest {
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
+        families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
+                dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
+        families.put(dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE_BLOCK,
+                dev.voidcraft.domain.hullfield.CloakingDeviceTypes.GRADES);
+        families.put(dev.voidcraft.domain.transporter.TransporterTypes.CORE_BLOCK,
+                dev.voidcraft.domain.transporter.TransporterTypes.CORE_GRADES);
+        families.put(dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_BLOCK,
+                dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_GRADES);
+        families.put(dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_BLOCK,
+                dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_GRADES);
+        families.put(dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_BLOCK,
+                dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_GRADES);
         return families;
     }
 
@@ -135,8 +150,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(36, expectedVariants.size(),
-                "seventeen families in two classes, spinal mounts and gravity generators in one");
+        assertEquals(48, expectedVariants.size(), "twenty-two families in two classes; spinal mounts, gravity "
+                + "generators, pattern buffers and projector tables in one");
     }
 
     @Test
@@ -154,6 +169,8 @@ class ComponentClassAssetsTest {
         PointDefenseDiscoveryRules.registerInto(discovery);
         GravityGeneratorDiscoveryRules.registerInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discovery);
         MaterialCatalog materials = ProductionMaterialCatalog.create();
         for (Map.Entry<BlockTypeId, Set<ComponentGrade>> family : FAMILIES.entrySet()) {
             BlockTypeId standard = family.getKey();

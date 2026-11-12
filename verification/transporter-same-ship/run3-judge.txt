@@ -1,0 +1,17 @@
+PASS the operator joined the dedicated server
+PASS the Bastion was spawned: ship#1
+PASS the client holds her: TSS-FIND player=TSSOperator bastion=4
+PASS her Transporter console was found in the server's binding lines: -28669948 143 12290026
+PASS right-clicking the console opened it: TSS-PRESS player=TSSOperator button=140 menu=TransporterConsoleMenu
+PASS the console's keys chose pad 1 as the source and pad 4 as the destination: TSS-PADS player=TSSOperator source=1 destination=4 pads=4 presses=3
+PASS she has four pads: pads=4
+PASS LOCK reached LOCKED: TSS-VIEW player=TSSOperator when=locked stage=LOCKED source=1 destination=4 pads=4 lock=1000 fault=none countdown=-1 transports=0
+PASS the client sampled where the operator stood: 200 samples
+PASS the operator stood on pad 1 and ended on pad 4: pads stood on, in order: ['1', '4']
+PASS the operator arrived on pad 4 once and was never sent back: ['1', '4']
+PASS the server counted exactly one transport: transports=1
+PASS no transporter command was rejected
+PASS no transport fault on the server: faults ['none', 'none', 'none']
+PASS no Voidcraft exception or error on the server
+PASS the frame after the transport was taken: tss-after.png
+16/16 checks passed

@@ -1,0 +1,256 @@
+{
+  "renderer_b": "vanilla",
+  "checks": [
+    {
+      "name": "the server exited cleanly",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "both players joined",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the Strake was spawned",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "the server applied `defense stealth camouflage`",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the server applied `defense stealth cloak`",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the server applied `defense stealth off`",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "HDAboard's client found her",
+      "ok": true,
+      "detail": "HDMP-SHIP player=HDAboard id=4"
+    },
+    {
+      "name": "HDOutside's client found her",
+      "ok": true,
+      "detail": "HDMP-SHIP player=HDOutside id=4"
+    },
+    {
+      "name": "HDAboard at 'before' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDOutside at 'before' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDOutside at 'camouflage-1' draws her GHOST",
+      "ok": true,
+      "detail": "GHOST"
+    },
+    {
+      "name": "HDAboard at 'camouflage' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDOutside at 'cloak' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDAboard at 'cloak' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDAboard at 'airlock' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDAboard at 'outside' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDAboard at 'back-aboard' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDOutside at 'side' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDOutside at 'open-air' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDOutside at 'aboard' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDOutside at 'cloak-again' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDOutside at 'late-join' draws her HIDDEN",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "HDOutside at 'after' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "HDAboard at 'after' draws her NORMAL",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "the server counted A aboard on her bridge and hid nothing from A there",
+      "ok": true,
+      "detail": "[('HDAboard', 'ABOARD ROOM', 'false'), ('HDAboard', 'ABOARD ROOM', 'false'), ('HDAboard', 'ABOARD ROOM', 'false')]"
+    },
+    {
+      "name": "the server counted A outside, and hid her, once A stepped out of her hatch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the server never counted B aboard from her side or her bounding box's open air, and hid her from B",
+      "ok": true,
+      "detail": "10 outside-and-hidden answers"
+    },
+    {
+      "name": "the server counted B aboard once B was on her bridge",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B's client kept A's body (and nametag) out of its frame while A was aboard her cloaked",
+      "ok": true,
+      "detail": "137 of 244 samples hidden"
+    },
+    {
+      "name": "and A's client never hid B (B was never inside a ship A cannot see)",
+      "ok": true,
+      "detail": "71 samples"
+    },
+    {
+      "name": "after rejoining, the first frame in which B's client held her already hid her",
+      "ok": true,
+      "detail": "[('4', '2', 'HIDDEN/hide', 'true')]"
+    },
+    {
+      "name": "and B's second client never drew her before the decloak",
+      "ok": true,
+      "detail": "['HIDDEN/hide']"
+    },
+    {
+      "name": "while she was cloaked B was sent no hull-field event but the cloaked-hit ripple",
+      "ok": true,
+      "detail": "['CLOAKED_HIT']"
+    },
+    {
+      "name": "A, aboard, was told her breach field",
+      "ok": true,
+      "detail": "max 2"
+    },
+    {
+      "name": "B, outside, was told nothing of her sections, emitters or fields while she was cloaked",
+      "ok": true,
+      "detail": "38 samples"
+    },
+    {
+      "name": "the server sealed the breach while she was cloaked",
+      "ok": true,
+      "detail": "['STABLE']"
+    },
+    {
+      "name": "B's frame of her before the cloak has her in it",
+      "ok": true,
+      "detail": "0.075 of the frame"
+    },
+    {
+      "name": "B's two cloaked frames, minutes apart, agree where she would be drawn (nothing of her drawn)",
+      "ok": true,
+      "detail": "0.0053 of the pixels in her box (295, 270, 1280, 720) differ (0.0212 of the whole frame, where the sky's bodies move)"
+    },
+    {
+      "name": "B sees a ghost under camouflage: something of her, not her hull as it is",
+      "ok": true,
+      "detail": "0.281 vs background, 0.704 vs her hull"
+    },
+    {
+      "name": "B sees her again after the decloak",
+      "ok": true,
+      "detail": "0.835 of her pixels differ from cloaked"
+    },
+    {
+      "name": "B's camouflage ghost moves between two frames",
+      "ok": true,
+      "detail": "0.0172"
+    },
+    {
+      "name": "A's bridge looks the same under the cloak as before it",
+      "ok": true,
+      "detail": "0.002 differ"
+    },
+    {
+      "name": "hull-field payload stayed under 2 KB per client per second",
+      "ok": true,
+      "detail": "43 B/s (state 42, event 0, stealth 1, occupancy 0) over 284 s"
+    },
+    {
+      "name": "no hull-field exception or error in any log",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the second boot exited cleanly",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "the hull-field file written at shutdown was read back at the next boot",
+      "ok": true,
+      "detail": "Voidcraft hull fields: 1 ship(s) read from"
+    }
+  ],
+  "metrics": {
+    "hull_fraction_b": 0.0749,
+    "cloak_vs_cloak_again_b": 0.0053,
+    "cloak_rect_b": [
+      295,
+      270,
+      1280,
+      720
+    ],
+    "camouflage_vs_background_b": 0.2812,
+    "camouflage_vs_normal_b": 0.704,
+    "bridge_before_vs_cloak_a": 0.0017,
+    "bytes_per_client_per_second": {
+      "all": 43.5,
+      "state": 42.4,
+      "event": 0.3,
+      "stealth": 0.6,
+      "occupancy": 0.1,
+      "seconds": 283.85
+    }
+  }
+}

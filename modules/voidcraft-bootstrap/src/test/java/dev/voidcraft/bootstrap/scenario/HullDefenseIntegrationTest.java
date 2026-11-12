@@ -1,0 +1,591 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.hullfield.ExteriorShell;
+import dev.voidcraft.domain.hullfield.HullFieldSystem;
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
+import dev.voidcraft.domain.shield.ShieldCommandOrigin;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.HullFieldReport;
+import dev.voidcraft.model.hullfield.SectionState;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.hullfield.StealthPhase;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0148 in process, on production systems and a real spawned USS Strake: her three emitters polarize her hull;
+ * a hit is taken by the shield, then the polarized section, then the plating, with an exact ledger; a torpedo-sized
+ * breach is sealed by a breach field that absorbs a second hit and collapses under a third, the excess reaching the
+ * interior; the plating put back shrinks it away; and the cloak drops her shields, refuses her guns and, when her crew
+ * raise shields, decloaks first.
+ */
+class HullDefenseIntegrationTest {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000548");
+    private static final WorldPoint ASIDE = new WorldPoint(-600.5, FakeScenarioStage.SURFACE_Y + 1, 0.5);
+    private static final BlockTypeId PLATING = ScenarioHulls.PLATING;
+    private static final java.util.Set<BlockTypeId> SKIN =
+            java.util.Set.of(StrakeSkin.PLATING, StrakeSkin.PLATE, StrakeSkin.ARMOUR);
+
+    /** The in-process server with one spawned Strake standing. */
+    private static final class Rig {
+        final ScenarioHarness harness =
+                new ScenarioHarness(dev.voidcraft.application.damage.UnclaimedShips.OPEN);
+        final FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        final ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        final List<DamagePlan> plans = new ArrayList<>();
+        final List<String> outcomes = new ArrayList<>();
+        final ShipKey ship;
+
+        Rig(String kind) {
+            harness.spawns = spawns;
+            harness.step(null);
+            List<String> told = spawns.spawn(kind, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+            int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+            run(8_000, () -> spawns.built(number));
+            assertTrue(spawns.built(number), kind + " was built: " + spawns.spawned());
+            ship = spawns.ship(number).orElseThrow().key();
+            harness.damage.addOutcomeObserver(outcome -> {
+                outcome.plan().ifPresent(plans::add);
+                outcomes.add(outcome.plan().isPresent() ? "committed" : "refused " + outcome.fault());
+            });
+        }
+
+        void run(int ticks, BooleanSupplier until) {
+            for (int i = 0; i < ticks && !until.getAsBoolean(); i++) {
+                harness.step(null);
+            }
+        }
+
+        HullFieldSystem fields() {
+            return harness.hullFields;
+        }
+
+        ShipHandle handle() {
+            return harness.world.handleOf(ship);
+        }
+
+        HullFieldReport report() {
+            return fields().report(ship).orElseThrow();
+        }
+
+        ExteriorShell shell() {
+            return harness.hullShells.shell(ship).orElseThrow();
+        }
+
+        void lowerShields() {
+            harness.shieldPower.setEnabled(ShieldCommandOrigin.SERVER, handle(), false);
+            harness.step(null);
+        }
+
+        /** A ray fired straight into one exterior cell along a section's inward axis. */
+        void ray(BlockCell cell, ShieldRegion from, int energy) {
+            fire(cell, from, energy, DamageKind.RAY, 0);
+        }
+
+        /** A torpedo-sized blast set off at one exterior cell. */
+        void blast(BlockCell cell, ShieldRegion from, int energy, int radius) {
+            fire(cell, from, energy, DamageKind.SECONDARY_BLAST, radius);
+        }
+
+        private void fire(BlockCell cell, ShieldRegion from, int energy, DamageKind kind, int radius) {
+            ShipHandle handle = handle();
+            ShipFrame frame = harness.world.frameOf(ship);
+            ModelVector out = from.outwardAxis();
+            ModelPoint local = new ModelPoint(cell.x() + 0.5 + out.x() * 0.49, cell.y() + 0.5 + out.y() * 0.49,
+                    cell.z() + 0.5 + out.z() * 0.49);
+            WorldPoint impact = frame.toWorld(local);
+            WorldPoint origin = frame.toWorld(new ModelPoint(local.x() + out.x() * 30, local.y() + out.y() * 30,
+                    local.z() + out.z() * 30));
+            WorldVector incoming = frame.toWorld(new ModelVector(-out.x(), -out.y(), -out.z()));
+            long version = harness.damageDriver.boundFrameVersion(handle).orElseThrow();
+            DamageRequest request = new DamageRequest(handle, version, impact, origin,
+                    kind.enumeratesVolume() ? Optional.empty() : Optional.of(incoming), energy, 500, kind,
+                    DamageIngress.PRIMARY, radius, kind.enumeratesVolume() ? 0 : 16, "test:issue-548",
+                    harness.damageDriver.state().mintRequestSequence(ship),
+                    Optional.of(DamageProvenance.automation(ActorKeys.fromUuid(PLAYER), ship)), Optional.empty());
+            assertTrue(harness.damageDriver.submit(DamageOrigin.SERVER, request).isAvailable(), "submitted");
+            for (int i = 0; i < 6; i++) {
+                harness.step(null);
+            }
+        }
+
+        BlockTypeId at(BlockCell cell) {
+            BlockTypeId type = harness.world.placedBlocks(ship).get(cell);
+            return type == null ? BlockTypeId.AIR : type;
+        }
+
+        /** The outermost exterior cell of a section, on the centre of its face. */
+        BlockCell faceCell(ShieldRegion region) {
+            ExteriorShell shell = shell();
+            ModelVector out = region.outwardAxis();
+            return shell.cells().stream()
+                    .filter(cell -> shell.sectionOf(cell) == region)
+                    .filter(cell -> SKIN.contains(at(cell)))
+                    .max(Comparator.comparingDouble((BlockCell cell) -> cell.x() * out.x() + cell.y() * out.y()
+                            + cell.z() * out.z())
+                            .thenComparingDouble(cell -> -Math.abs(cell.y() - 6) - Math.abs(cell.x())))
+                    .orElseThrow();
+        }
+    }
+
+    private static BreachFieldPhase phaseOf(Rig rig, int id) {
+        return rig.report().fields().stream().filter(f -> f.id() == id).map(HullFieldReport.Field::phase).findFirst()
+                .orElse(null);
+    }
+
+    /** A destroyed cell: open to space, or held shut by a breach field. */
+    private static boolean hole(BlockTypeId type) {
+        return type.equals(BlockTypeId.AIR) || type.equals(HullFieldTypes.BREACH_FIELD_BLOCK);
+    }
+
+    /**
+     * 2026-11-03: a blast that takes plating deeper than her skin is sealed at the fewest cells that hold the air in,
+     * and the field then patches every other cell it took, not only the outer layer.
+     */
+    @Test
+    void aDeepBreachIsSealedFirstAndThenPatchedWhole() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        java.util.Set<BlockCell> skin = new java.util.HashSet<>(rig.shell().cells());
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
+        rig.blast(aim, ShieldRegion.STARBOARD, 20_000, 2);
+        List<BlockCell> taken = built.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertTrue(taken.stream().anyMatch(cell -> !skin.contains(cell)),
+                "the blast went deeper than her skin: " + taken.size() + " cells");
+        rig.run(80, () -> !rig.report().fields().isEmpty() && rig.report().fields().stream()
+                .allMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        assertTrue(rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE),
+                "a field holds: " + rig.report().fields() + " warnings " + rig.report().warnings());
+        List<BlockCell> open = taken.stream().filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList();
+        assertTrue(open.isEmpty(), "every cell the blast took holds a field (" + taken.size() + " taken): " + open
+                + " fields " + rig.report().fields() + " warnings " + rig.report().warnings());
+    }
+
+    /**
+     * ADR-0158: the Captain's systems feed carries the Strake's defenses as her systems hold them, through the same
+     * wiring the server composes: polarized, a field holding a breach, then cloaked, and the codec carries it.
+     */
+    @Test
+    void theCaptainsFeedCarriesHerDefenses() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        ScenarioHarness h = rig.harness;
+        dev.voidcraft.replication.systems.ShipSystemsSources sources =
+                dev.voidcraft.bootstrap.bridge.ShipSystemsWiring.sources(h.registry, h.shields, h.power, h.allocation,
+                        h.reactors, h.gas, h.atmosphere, h.world.directory(), h.world.blocks(), h.damageState,
+                        ship -> 0, dev.voidcraft.bootstrap.bridge.ShipSystemsWiring.defense(() -> h.hullFields));
+        dev.voidcraft.replication.systems.ShipSystemsProjector projector =
+                new dev.voidcraft.replication.systems.ShipSystemsProjector();
+        java.util.function.Supplier<dev.voidcraft.contract.systems.SystemsHullDefense> feed = () -> projector
+                .project(sources, rig.ship, h.tick().tick()).defense().orElseThrow();
+
+        dev.voidcraft.contract.systems.SystemsHullDefense standing = feed.get();
+        assertFalse(standing.polarized());
+        assertEquals(3, standing.emitters().size(), "her three emitters");
+        assertEquals(2, standing.devices().size(), "her two cloaking devices");
+        assertTrue(standing.emitters().stream().allMatch(e -> e.reach() > 0), "each with its reach");
+
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, h.tick()).applied());
+        rig.run(400, () -> rig.report().sections().values().stream()
+                .allMatch(s -> s.state() == SectionState.ACTIVE && s.charge() >= s.capacity()));
+        rig.lowerShields();
+        rig.blast(rig.faceCell(ShieldRegion.STARBOARD), ShieldRegion.STARBOARD, 20_000, 2);
+        rig.run(80, () -> rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        dev.voidcraft.contract.systems.SystemsHullDefense fighting = feed.get();
+        assertTrue(fighting.polarized());
+        assertEquals(rig.report().powerLevel(), fighting.powerLevel());
+        assertTrue(fighting.fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE
+                && f.bounds().isPresent() && f.cells() > 0), "the field holding her breach, with its box: "
+                + fighting.fields());
+        assertTrue(fighting.lowestCharge().orElseThrow() < 1_000, "the blast drained a section");
+
+        assertTrue(rig.fields().setStealth(rig.handle(), StealthMode.CLOAK, h.tick()).applied());
+        rig.run(200, () -> rig.report().stealth().phase() == StealthPhase.ACTIVE);
+        dev.voidcraft.contract.systems.SystemsHullDefense cloaked = feed.get();
+        assertEquals(StealthMode.CLOAK, cloaked.stealth().mode());
+        assertEquals(StealthPhase.ACTIVE, cloaked.stealth().phase());
+        assertTrue(cloaked.stealth().weaponsLocked());
+        assertTrue(cloaked.stealth().concealmentPermille() > 0);
+
+        dev.voidcraft.contract.systems.ShipSystemsProjection whole =
+                projector.project(sources, rig.ship, h.tick().tick());
+        dev.voidcraft.contract.systems.ShipSystemsCodec codec = new dev.voidcraft.contract.systems.ShipSystemsCodec();
+        byte[] encoded = codec.encode(whole);
+        assertEquals(whole, codec.decode(encoded));
+        assertTrue(encoded.length < 8 * 1024, "the Strake's whole feed is " + encoded.length + " bytes");
+    }
+
+    @Test
+    void theStrakeIsPolarizedAndAHitIsTakenByShieldThenPolarizationThenPlating() {
+        Rig rig = new Rig("strake");
+        assertEquals(3, rig.report().emitters().size(), "her three emitters: " + rig.report().emitters());
+        assertEquals(2, rig.report().devices().size(), "her two cloaking devices");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(1_200, () -> rig.report().sections().values().stream()
+                .allMatch(section -> section.state() == SectionState.ACTIVE
+                        && section.charge() >= section.capacity() - 1));
+        HullFieldReport charged = rig.report();
+        for (ShieldRegion region : ShieldRegion.values()) {
+            HullFieldReport.Section section = charged.sections().get(region);
+            assertEquals(SectionState.ACTIVE, section.state(),
+                    region + " " + section + " warnings " + charged.warnings());
+            assertTrue(section.capacity() > 0, region + " has capacity");
+            assertEquals(section.exteriorCells(), section.coveredCells(),
+                    region + ": every exterior cell is covered: " + section);
+        }
+
+        // Shields down: the polarized PORT section takes the hit; the plating is untouched.
+        rig.lowerShields();
+        BlockCell port = rig.faceCell(ShieldRegion.PORT);
+        BlockTypeId plate = rig.at(port);
+        int before = rig.report().sections().get(ShieldRegion.PORT).charge();
+        rig.plans.clear();
+        rig.ray(port, ShieldRegion.PORT, 300);
+        DamagePlan plan = rig.plans.get(rig.plans.size() - 1);
+        assertEquals(0, plan.energy().shieldAbsorbed(), "shields were down");
+        assertEquals(300, plan.energy().fieldAbsorbed(), "polarization took it all: " + plan.energy());
+        assertEquals(0, plan.energy().residual());
+        assertEquals(plate, rig.at(port), "the plate is still there");
+        assertTrue(rig.report().sections().get(ShieldRegion.PORT).charge() <= before - 300 + 6,
+                "the section paid for it: " + before + " -> " + rig.report().sections().get(ShieldRegion.PORT));
+
+        // A hit larger than what the section holds: polarization takes the rest of its charge, the plate the excess.
+        int left = rig.report().sections().get(ShieldRegion.PORT).charge();
+        rig.ray(port, ShieldRegion.PORT, left + 4_000);
+        DamagePlan big = rig.plans.get(rig.plans.size() - 1);
+        assertTrue(Math.abs(big.energy().fieldAbsorbed() - left) <= 6, "the section gave what it had: " + big.energy());
+        assertTrue(big.energy().residual() > 0, "the rest reached the hull");
+        assertTrue(hole(rig.at(port)), "and destroyed the plate (its hole is open or sealed): " + rig.at(port));
+        assertEquals(SectionState.DEPLETED, rig.report().sections().get(ShieldRegion.PORT).state());
+    }
+
+    @Test
+    void aHitLargerThanHerShieldAndHerPlatingIsPaidForInThatOrderToTheUnit() {
+        Rig rig = new Rig("strake");
+        assertTrue(rig.harness.shieldPower.setEnabled(ShieldCommandOrigin.SERVER, rig.handle(), true).isAvailable());
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(1_200, () -> rig.report().sections().values().stream()
+                .allMatch(section -> section.state() == SectionState.ACTIVE
+                        && section.charge() >= section.capacity() - 1));
+        rig.run(200, () -> rig.harness.shields.snapshot(rig.ship).orElseThrow().regionList().stream()
+                .allMatch(region -> region.enabled()));
+        BlockCell port = rig.faceCell(ShieldRegion.PORT);
+        int section = rig.report().sections().get(ShieldRegion.PORT).charge();
+
+        // A small hit with shields up: the shield takes all of it and the polarized plating none.
+        rig.ray(port, ShieldRegion.PORT, 50);
+        DamagePlan small = rig.plans.get(rig.plans.size() - 1);
+        assertEquals(50, small.energy().shieldAbsorbed(), "the shield took it: " + small.energy());
+        assertEquals(0, small.energy().fieldAbsorbed());
+        assertTrue(rig.report().sections().get(ShieldRegion.PORT).charge() >= section - 1, "polarization untouched");
+
+        // A hit larger than the shield face and the section together: each pays in turn, and the ledger balances.
+        rig.ray(port, ShieldRegion.PORT, 60_000);
+        DamagePlan big = rig.plans.get(rig.plans.size() - 1);
+        var energy = big.energy();
+        assertTrue(energy.shieldAbsorbed() > 0, "the shield paid first: " + energy);
+        assertTrue(energy.fieldAbsorbed() > 0, "then the polarized section: " + energy);
+        assertTrue(energy.residual() > 0, "then the plating: " + energy);
+        assertEquals(energy.incoming(), energy.shieldAbsorbed() + energy.bypassed() + energy.fieldAbsorbed()
+                + energy.residual(), "and not a unit was lost or made: " + energy);
+        assertTrue(Math.abs(energy.fieldAbsorbed() - section) <= 6, "the section gave all it had: " + energy
+                + " of " + section);
+    }
+
+    @Test
+    void aBreachIsSealedHoldsOnceCollapsesUnderTheNextAndShrinksAwayAsItIsRepaired() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        List<BlockCell> skin = new ArrayList<>(rig.shell().cells());
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
+        rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
+        List<BlockCell> holed = skin.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertFalse(holed.isEmpty(), "the blast holed her skin: " + rig.outcomes);
+        rig.run(60, () -> rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        HullFieldReport.Field field = rig.report().fields().stream()
+                .filter(f -> f.phase() == BreachFieldPhase.STABLE).findFirst()
+                .orElseThrow(() -> new AssertionError("no stable field: " + rig.report().fields()
+                        + " warnings " + rig.report().warnings()));
+        assertTrue(holed.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "every holed skin cell holds a field block");
+        long fieldBlocks = rig.harness.world.placedBlocks(rig.ship).values().stream()
+                .filter(HullFieldTypes.BREACH_FIELD_BLOCK::equals).count();
+        int standing = rig.report().fields().stream().filter(f -> f.phase().hasBlocks())
+                .mapToInt(HullFieldReport.Field::cells).sum();
+        assertEquals(standing, fieldBlocks, "every cell the fields hold is a field block, and no more");
+        assertTrue(standing >= holed.size(), "the seal and the rest of the hole: " + rig.report().fields());
+        List<BlockCell> taken = built.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertTrue(taken.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "every cell the blast took holds a field: " + taken.stream()
+                        .filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList());
+        rig.run(100, () -> rig.harness.atmosphere.breachCells(rig.ship).stream().anyMatch(holed::contains));
+        assertTrue(rig.harness.atmosphere.breachCells(rig.ship).stream().anyMatch(holed::contains),
+                "the sealed hole stays a breach on record: " + rig.harness.atmosphere.breachCells(rig.ship));
+
+        // A second hit: the field takes it, and nothing behind it is touched.
+        BlockCell fieldCell = holed.stream()
+                .filter(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)).findFirst().orElseThrow();
+        int blocksBefore = rig.harness.world.placedBlocks(rig.ship).size();
+        rig.plans.clear();
+        rig.ray(fieldCell, ShieldRegion.STARBOARD, 300);
+        DamagePlan held = rig.plans.get(rig.plans.size() - 1);
+        assertEquals(300, held.energy().fieldAbsorbed(), "the field absorbed the second hit: " + held.energy());
+        assertEquals(blocksBefore, rig.harness.world.placedBlocks(rig.ship).size(), "nothing behind it broke");
+
+        // A third, larger than what it has left: it collapses, and the excess goes on into her.
+        int integrity = rig.report().fields().stream().filter(f -> f.id() == field.id()).findFirst().orElseThrow()
+                .integrity();
+        rig.ray(fieldCell, ShieldRegion.STARBOARD, integrity + 3_000);
+        DamagePlan broke = rig.plans.get(rig.plans.size() - 1);
+        assertEquals(integrity, broke.energy().fieldAbsorbed(), "it gave what it had: " + broke.energy());
+        assertTrue(broke.energy().residual() > 0, "and the rest went on");
+        rig.run(10, () -> false);
+        assertEquals(BreachFieldPhase.COLLAPSED, rig.report().fields().stream().filter(f -> f.id() == field.id())
+                .findFirst().orElseThrow().phase());
+        assertTrue(holed.stream().noneMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "a collapsed field leaves no block");
+        assertTrue(rig.harness.world.placedBlocks(rig.ship).size() < blocksBefore, "the excess broke what lay behind");
+
+        // It recovers after its delay, over the same cells.
+        rig.run(400, () -> phaseOf(rig, field.id()) == BreachFieldPhase.STABLE);
+        assertEquals(BreachFieldPhase.STABLE, phaseOf(rig, field.id()),
+                "the field re-formed: " + rig.report().fields());
+        assertTrue(holed.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "over the whole first hole");
+
+        // The excess holed more of her skin behind the first hole (her belt is two plates deep there), and those
+        // holes were sealed too. The ledger and the world agree cell for cell; then every cell put back is given up.
+        List<BlockCell> sealed = rig.harness.world.placedBlocks(rig.ship).entrySet().stream()
+                .filter(entry -> entry.getValue().equals(HullFieldTypes.BREACH_FIELD_BLOCK))
+                .map(java.util.Map.Entry::getKey).toList();
+        int ledger = rig.report().fields().stream().filter(f -> f.phase().hasBlocks())
+                .mapToInt(HullFieldReport.Field::cells).sum();
+        assertEquals(ledger, sealed.size(), "every cell the ledger holds is a field block, and no more: "
+                + rig.report().fields() + " " + sealed);
+        for (BlockCell cell : sealed) {
+            rig.harness.world.authorBlockChange(rig.ship, new BlockMutation.SetBlock(cell, PLATING));
+            rig.harness.step(null);
+        }
+        rig.run(20, () -> false);
+        assertTrue(rig.report().fields().stream().noneMatch(f -> f.phase().hasBlocks()),
+                "every cell repaired, no field left: " + rig.report().fields());
+        assertTrue(rig.harness.world.placedBlocks(rig.ship).values().stream()
+                .noneMatch(HullFieldTypes.BREACH_FIELD_BLOCK::equals), "and no field block anywhere");
+    }
+
+    @Test
+    void theCloakDropsHerShieldsRefusesHerGunsAndRaisingShieldsDecloaksFirst() {
+        Rig rig = new Rig("strake");
+        assertTrue(rig.harness.shieldPower.setEnabled(ShieldCommandOrigin.SERVER, rig.handle(), true).isAvailable());
+        rig.run(5, () -> false);
+        assertTrue(rig.fields().setStealth(rig.handle(), StealthMode.CLOAK, rig.harness.tick()).applied());
+        rig.run(200, () -> rig.report().stealth().phase() == StealthPhase.ACTIVE);
+        assertEquals(StealthPhase.ACTIVE, rig.report().stealth().phase(), rig.report().stealth().toString());
+        assertTrue(rig.harness.shields.snapshot(rig.ship).orElseThrow().regionList().stream()
+                .noneMatch(region -> region.enabled()), "her shields are down");
+        assertTrue(rig.fields().refusal(rig.ship).isPresent(), "her guns are refused");
+        assertTrue(rig.report().stealth().concealmentPermille() > 800, "she is hard to see");
+        assertFalse(rig.fields().setStealth(rig.handle(), StealthMode.CAMOUFLAGE, rig.harness.tick()).applied(),
+                "camouflage and the cloak are exclusive");
+
+        assertTrue(rig.fields().deferRaise(rig.ship), "raising shields is taken over by a decloak");
+        assertEquals(StealthPhase.DISENGAGING, rig.report().stealth().phase());
+        rig.run(400, () -> rig.report().stealth().phase() == StealthPhase.OFF);
+        assertEquals(StealthPhase.OFF, rig.report().stealth().phase());
+        assertTrue(rig.fields().refusal(rig.ship).isEmpty(), "her guns are back");
+        rig.run(5, () -> false);
+        assertTrue(rig.harness.shields.snapshot(rig.ship).orElseThrow().regionList().stream()
+                .anyMatch(region -> region.enabled()), "and her shields came back up after the recovery");
+    }
+
+    /**
+     * ADR-0148 D6 on the real Strake: an unpolarized hull resists no tractor; polarized and fully charged her STANDARD
+     * emitters take off their class's share of a beam and never all of it; resisting a beam drains the struck section,
+     * so the share falls with it; and the camouflage's half charge halves it.
+     */
+    @Test
+    void herPolarizedHullResistsATractorButNeverEntirelyAndPaysForIt() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        BlockCell port = rig.faceCell(ShieldRegion.PORT);
+        assertEquals(0.0, rig.fields().resistance(rig.ship, port), "an unpolarized hull resists nothing");
+
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(1_200, () -> rig.report().sections().values().stream()
+                .allMatch(section -> section.state() == SectionState.ACTIVE
+                        && section.charge() >= section.capacity() - 1));
+        double full = rig.fields().resistance(rig.ship, port);
+        double expected = dev.voidcraft.model.hullfield.TractorResistanceMath.resistance(
+                dev.voidcraft.model.hullfield.HullFieldTuning.STANDARD, 1.0, rig.report().powerLevel());
+        assertEquals(expected, full, 0.01, "a full STANDARD section resists its class's share");
+        assertTrue(full > 0.2 && full < 1.0, "reduced, never immune: " + full);
+
+        // Ten seconds of a 40 MN beam held on her port side: the section pays for every newton it took off.
+        int before = rig.report().sections().get(ShieldRegion.PORT).charge();
+        for (int tick = 0; tick < 200; tick++) {
+            double share = rig.fields().resistance(rig.ship, port);
+            rig.fields().resisted(rig.ship, port, 40.0e6 * share);
+        }
+        int after = rig.report().sections().get(ShieldRegion.PORT).charge();
+        assertTrue(after < before, "resisting drained the section: " + before + " -> " + after);
+        double drained = rig.fields().resistance(rig.ship, port);
+        assertTrue(drained < full, "a drained section resists less: " + full + " -> " + drained);
+        rig.harness.step(null);
+        assertTrue(rig.report().emitters().stream().anyMatch(emitter -> emitter.heat() > 0),
+                "and her emitters heated: " + rig.report().emitters());
+    }
+
+
+    /**
+     * Review finding (ADR-0148, Issue #548): a field restored from disk carried no arrival cell, and the first
+     * presentation built after its emitter took it on threw, which stopped replication for every ship and player. A
+     * second hull field system over the same world stands in for the restarted server: it is handed the stored state,
+     * takes one tick, and must present the field (with an arrival among its cells).
+     */
+    @Test
+    void aBreachFieldRestoredFromDiskIsPresentedOnItsFirstTick() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell port = rig.faceCell(ShieldRegion.PORT);
+        rig.ray(port, ShieldRegion.PORT, 4_000);
+        rig.run(200, () -> rig.report().fields().stream().anyMatch(f -> f.phase() == BreachFieldPhase.STABLE));
+        // Cloaked too, so the stealth field's restore is decided with it.
+        assertTrue(rig.fields().setStealth(rig.handle(), StealthMode.CLOAK, rig.harness.tick()).applied());
+        rig.run(400, () -> rig.report().stealth().phase() == StealthPhase.ACTIVE);
+        assertEquals(StealthPhase.ACTIVE, rig.report().stealth().phase(), "cloaked: " + rig.report().stealth());
+        dev.voidcraft.model.hullfield.HullFieldSnapshot stored = rig.fields().snapshot(rig.ship).orElseThrow();
+        assertFalse(stored.fields().isEmpty(), "a sealed hole to store: " + rig.report().fields());
+
+        ScenarioHarness h = rig.harness;
+        HullFieldSystem restarted = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(h.world.directory(),
+                h.world.blocks(), h.registry, h.hullShells, h.allocation, h.helm, h.shields, h.shieldPower,
+                h.propulsion, h.atmosphere);
+        restarted.install(stored);
+        dev.voidcraft.model.time.TickStamp tick = h.tick();
+        restarted.declareDemand(rig.handle(), tick);
+        restarted.step(rig.handle(), tick);
+        dev.voidcraft.model.hullfield.HullFieldPresentation shown =
+                restarted.presentation(rig.ship).orElseThrow();
+        assertFalse(shown.fields().isEmpty(), "the restored field is presented");
+        assertEquals(StealthMode.CLOAK, shown.stealthMode(), "and she is still cloaked");
+        assertEquals(StealthPhase.ACTIVE, shown.stealthPhase(), "her cloak still up");
+        assertTrue(shown.hidesHull(), "and hidden from outsiders");
+        for (var field : shown.fields()) {
+            assertTrue(field.arrival() != null, "an arrival cell: " + field);
+        }
+        restarted.commit(tick);
+        assertTrue(restarted.presentation(rig.ship).isPresent(), "and presented again after its commit");
+    }
+
+
+    /**
+     * Review finding: a blast in one of her rooms was taken by the exterior polarization of the wall beside it. Like
+     * TNT inside a shield's bubble, it now passes her exterior layers by.
+     */
+    @Test
+    void aBlastInsideOneOfHerRoomsIsNotTakenByHerPolarization() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(1_200, () -> rig.report().sections().values().stream()
+                .allMatch(section -> section.state() == SectionState.ACTIVE
+                        && section.charge() >= section.capacity() - 1));
+        rig.lowerShields();
+        ExteriorShell shell = rig.shell();
+        BlockCell room = null;
+        ShieldRegion side = null;
+        for (BlockCell cell : shell.cells()) {
+            ShieldRegion region = shell.sectionOf(cell);
+            if (region != ShieldRegion.PORT && region != ShieldRegion.STARBOARD) {
+                continue;
+            }
+            ModelVector out = region.outwardAxis();
+            for (int step = 1; step <= 3 && room == null; step++) {
+                BlockCell inward = cell.offset((int) Math.round(-out.x() * step), (int) Math.round(-out.y() * step),
+                        (int) Math.round(-out.z() * step));
+                if (shell.isInterior(inward)) {
+                    room = inward;
+                    side = region;
+                }
+            }
+            if (room != null) {
+                break;
+            }
+        }
+        assertTrue(room != null, "a room just inside her side");
+        int before = rig.report().sections().get(side).charge();
+        rig.plans.clear();
+        rig.blast(room, side, 400, 1);
+        DamagePlan plan = rig.plans.get(rig.plans.size() - 1);
+        assertEquals(0, plan.energy().fieldAbsorbed(), "her exterior layers took none of it: " + plan.energy());
+        assertTrue(rig.report().sections().get(side).charge() >= before - 1,
+                "the section was not drained: " + before + " -> " + rig.report().sections().get(side));
+    }
+
+    /**
+     * Review finding: a hole no field could take when it opened was never sealed. Here her shell is forgotten just
+     * before the blast, so the hole opens before her next scan; it is sealed once the scan is back.
+     */
+    @Test
+    void aHoleThatCouldNotBeSealedWhenItOpenedIsSealedOnceAFieldCanTakeIt() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        List<BlockCell> skin = new ArrayList<>(rig.shell().cells());
+        rig.harness.hullShells.forget(rig.ship);
+        rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
+        List<BlockCell> holed = skin.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertFalse(holed.isEmpty(), "the blast holed her skin: " + rig.outcomes);
+        assertTrue(holed.stream().allMatch(cell -> rig.at(cell).equals(BlockTypeId.AIR)),
+                "with no shell to judge it by, no field took it yet");
+        rig.run(600, () -> holed.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)));
+        assertTrue(holed.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK)),
+                "sealed once her shell was back: " + rig.report().fields() + " warnings " + rig.report().warnings());
+
+        // An operator's fields clear takes every field down for good: nothing re-forms, nothing waiting is sealed.
+        rig.fields().clearFields(rig.ship, rig.harness.tick());
+        rig.run(200, () -> false);
+        assertTrue(rig.report().fields().stream().noneMatch(f -> f.phase().hasBlocks()),
+                "no field stands after a clear: " + rig.report().fields());
+        assertTrue(rig.harness.world.placedBlocks(rig.ship).values().stream()
+                .noneMatch(HullFieldTypes.BREACH_FIELD_BLOCK::equals), "and no field block anywhere");
+    }
+
+}

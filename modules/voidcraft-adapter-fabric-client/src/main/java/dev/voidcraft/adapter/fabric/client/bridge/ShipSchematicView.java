@@ -25,7 +25,12 @@ import dev.voidcraft.client.schematic.hologram.HullScan;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsCompartmentRow;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
+import dev.voidcraft.client.schematic.HullDefensePresentation;
 import dev.voidcraft.contract.systems.SystemsHullDamage;
+import dev.voidcraft.contract.systems.SystemsHullDefense;
+import dev.voidcraft.model.hullfield.BreachFieldPhase;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.hullfield.StealthPhase;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
 import dev.voidcraft.model.power.ReactorMode;
@@ -149,6 +154,81 @@ final class ShipSchematicView implements AutoCloseable {
 
     private final HologramRenderer renderer = new HologramRenderer();
     private ShipHologram hologram;
+    private final java.util.function.LongFunction<ShipHologram> holograms;
+    private HullOverride hullOverride;
+
+    /** Draws the hull in place of the schematic mesh: the transporter's Physical mode (ADR-0152 Amendment 7). */
+    @FunctionalInterface
+    interface HullOverride {
+        /**
+         * @param level the client level
+         * @param camera the frame's camera
+         * @return whether it drew the hull; false falls back to the schematic mesh
+         */
+        boolean draw(ClientLevel level, HoloCamera camera);
+    }
+
+    /** The last frame's camera and cut, for a caller that draws marks of its own (ADR-0152 Amendment 7). */
+    private HoloCamera lastCamera;
+    private double lastReach;
+    private Pose pose;
+
+    /**
+     * A camera the caller drives in place of the display transition's (plan section 6.8): the transporter's focused
+     * view, with its own tilt either side of level, zoom and pan.
+     *
+     * @param yaw the turn, radians
+     * @param pitch the tilt, radians, positive above her
+     * @param zoom how much nearer than the fitted framing
+     * @param panX the pan across, in the bubble's horizontal radii
+     * @param panY the pan up, in the same
+     */
+    record Pose(double yaw, double pitch, double zoom, double panX, double panY) {
+    }
+
+    /** @param drive the caller's camera, or null for the display transition's */
+    void pose(Pose drive) {
+        this.pose = drive;
+    }
+
+    /** @return the bubble's horizontal radius in the last frame, blocks */
+    double lastReach() {
+        return lastReach;
+    }
+    private BlockRegion lastExtent;
+    private double lastCutY = Double.POSITIVE_INFINITY;
+
+    /** @return the camera the last frame was drawn with, null before the first */
+    HoloCamera lastCamera() {
+        return lastCamera;
+    }
+
+    /** @return the extent the last frame was drawn from, null before the first */
+    BlockRegion lastExtent() {
+        return lastExtent;
+    }
+
+    /** @return the ship-local height above which the last frame's cutaway hid the hull, infinity for none */
+    double lastCutY() {
+        return lastCutY;
+    }
+
+    /** @param override what draws the hull instead of the schematic mesh, or null for the mesh */
+    void hullOverride(HullOverride override) {
+        this.hullOverride = override;
+    }
+
+    /** The Master Systems Display's view: its one kept ship ({@link ShipHologram#of}). */
+    ShipSchematicView() {
+        this(ShipHologram::of);
+    }
+
+    /**
+     * @param holograms where each ship's hologram comes from: the transporter's own cache (ADR-0152 Amendment 6)
+     */
+    ShipSchematicView(java.util.function.LongFunction<ShipHologram> holograms) {
+        this.holograms = java.util.Objects.requireNonNull(holograms, "holograms");
+    }
     private BlockRegion wireExtent;
     private List<ShieldWireframe.Segment> wire = List.of();
     private ShipSystemsProjection indexed;
@@ -157,10 +237,19 @@ final class ShipSchematicView implements AutoCloseable {
 
     private final ArrayDeque<LiveFlash> flashes = new ArrayDeque<>();
     private final List<Mark> marks = new ArrayList<>();
+    /** Where each contact of the last frame landed, GUI pixels, by its index in the scene's contacts. */
+    private final List<double[]> contactPoints = new ArrayList<>();
     private final List<int[]> tags = new ArrayList<>();
     private final double[][] scratch = new double[SCRATCH_SLOTS][3];
     private final double[][] capCorners = new double[4][3];
     private final double[] capFacing = new double[4];
+    /** ADR-0158: the stealth veil the hull is drawn under this frame, and its tint and clock; reused. */
+    private final float[] veilUniform = new float[4];
+    private final float[] veilTint = new float[4];
+    /** The plating's box this frame, low and high corners, and a point on one of its faces; reused. */
+    private final double[] platingLo = new double[3];
+    private final double[] platingHi = new double[3];
+    private final double[] facePoint = new double[3];
 
     private record LiveFlash(SystemsDisplayChanges.Flash flash, double started) {
     }
@@ -252,12 +341,13 @@ final class ShipSchematicView implements AutoCloseable {
      */
     boolean draw(GuiGraphics graphics, Minecraft client, long ship, Rect viewport, Rect stage, Scene scene) {
         marks.clear();
+        contactPoints.clear();
         tags.clear();
         ClientLevel level = client.level;
         if (level == null || stage.width() <= 0 || stage.height() <= 0) {
             return false;
         }
-        hologram = ShipHologram.of(ship);
+        hologram = holograms.apply(ship);
         hologram.update(level);
         BlockRegion extent = hologram.extent();
         if (extent == null) {
@@ -268,9 +358,29 @@ final class ShipSchematicView implements AutoCloseable {
         ShieldBubbleShape shape = ShieldBubbleShape.around(field);
         ModelVector radii = shape.radii();
         double reach = Math.max(radii.x(), radii.z());
-        HoloCamera camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
-                scene.view().yaw(), scene.view().pitch(), viewport, stage);
+        HoloCamera camera;
+        if (pose == null) {
+            camera = new HoloCamera(shape.centre(), reach, radii.y(), scene.view().fitRadius(),
+                    scene.view().yaw(), scene.view().pitch(), viewport, stage);
+        } else {
+            // The pan moves the point at the stage's centre along the view's own right and up.
+            double cy = Math.cos(pose.yaw());
+            double sy = Math.sin(pose.yaw());
+            double cp = Math.cos(pose.pitch());
+            double sp = Math.sin(pose.pitch());
+            double px = pose.panX() * reach;
+            double py = pose.panY() * reach;
+            ModelPoint centre = shape.centre();
+            ModelPoint panned = new ModelPoint(centre.x() + px * cy - py * sp * sy, centre.y() - py * cp,
+                    centre.z() - px * sy - py * sp * cy);
+            camera = new HoloCamera(panned, reach, radii.y(), scene.view().fitRadius() / Math.max(1.0e-3,
+                    pose.zoom()), pose.yaw(), pose.pitch(), viewport, stage);
+        }
+        lastReach = reach;
         double cut = cutHeight(scene.cutDeck(), extent);
+        lastCamera = camera;
+        lastExtent = extent;
+        lastCutY = extent.min().y() + cut;
         Frame frame = new Frame(graphics.pose().last().pose(), camera, shape, reach, scene, stage, scratch, extent,
                 extent.min().y() + cut);
         index(scene.systems());
@@ -286,8 +396,12 @@ final class ShipSchematicView implements AutoCloseable {
             renderer.begin(viewport);
             try {
                 int height = extent.max().y() - extent.min().y() + 1;
-                hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
-                        scene.accessibility(), scene.seconds(), height, cut));
+                Optional<SystemsHullDefense> defense = scene.systems().flatMap(ShipSystemsProjection::defense);
+                float[] veil = veilOf(frame, defense);
+                if (hullOverride == null || !hullOverride.draw(level, camera)) {
+                    hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
+                            scene.accessibility(), scene.seconds(), height, cut, veil, veilTint));
+                }
                 BufferBuilder fields = HoloDraw.beginDepth();
                 drawProjector(frame, fields);
                 drawRing(frame, fields);
@@ -297,6 +411,11 @@ final class ShipSchematicView implements AutoCloseable {
                     drawFlow(frame, projection, fields);
                     drawRooms(frame, projection, fields);
                     drawAims(frame, fields);
+                }
+                if (defense.isPresent()) {
+                    drawPlating(frame, defense.get(), fields);
+                    drawReach(frame, defense.get(), fields);
+                    drawSignature(frame, defense.get(), fields);
                 }
                 renderer.drawOverlay(finish(), false, camera, scene.view());
                 BufferBuilder points = HoloDraw.beginDepth();
@@ -308,6 +427,11 @@ final class ShipSchematicView implements AutoCloseable {
                     drawReactors(frame, projection, points);
                     drawBreaches(frame, projection, points);
                 }
+                if (defense.isPresent()) {
+                    drawBreachFields(frame, defense.get(), points);
+                    drawEmitters(frame, defense.get(), points);
+                    drawDevices(frame, defense.get(), points);
+                }
                 drawFlashes(frame, scene.systems(), points);
                 renderer.drawOverlay(finish(), true, camera, scene.view());
             } finally {
@@ -317,6 +441,8 @@ final class ShipSchematicView implements AutoCloseable {
             Font font = client.font;
             List<CalloutBox> callouts = layoutCallouts(font, frame);
             scene.systems().ifPresent(projection -> drawLabels(graphics, font, frame, projection));
+            scene.systems().flatMap(ShipSystemsProjection::defense)
+                    .ifPresent(defense -> drawDefenseLabels(graphics, font, frame, defense));
             drawContactLabels(graphics, font, frame);
             drawCallouts(graphics, font, frame, callouts);
         } finally {
@@ -333,6 +459,28 @@ final class ShipSchematicView implements AutoCloseable {
     /** Forgets every mark, for a frame on which the hologram is not drawn. */
     void clear() {
         marks.clear();
+        contactPoints.clear();
+    }
+
+    /**
+     * @param x GUI x
+     * @param y GUI y
+     * @param radius how near, GUI pixels
+     * @return the index in the last frame's contacts of the one drawn nearest the point within the radius
+     */
+    java.util.OptionalInt contactAt(double x, double y, double radius) {
+        int best = -1;
+        double bestDistance = radius * radius;
+        for (double[] point : contactPoints) {
+            double dx = point[0] - x;
+            double dy = point[1] - y;
+            double distance = dx * dx + dy * dy;
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = (int) point[2];
+            }
+        }
+        return best < 0 ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(best);
     }
 
     /** Releases the view's own GPU buffers; the ship's hologram is kept for the next time it is opened. */
@@ -933,6 +1081,12 @@ final class ShipSchematicView implements AutoCloseable {
             double fade = (1.0 - t) * (1.0 - t);
             SystemsDisplayChanges.Flash flash = live.flash();
             int rgb = ConsolePalette.stateArgb(flash.state(), frame.scene().accessibility()) & 0xFFFFFF;
+            if (flash.face().isPresent() && flash.plating()) {
+                // A section of plating lights its own side of the hull, not the bubble.
+                platingBox(frame);
+                platingFill(buffer, frame, flash.face().get(), HoloDraw.argb(0.5 * fade, rgb));
+                continue;
+            }
             if (flash.face().isPresent()) {
                 if (systems.isPresent() && !systems.get().shields().isEmpty()) {
                     cap(buffer, frame, flash.face().get(), HoloDraw.argb(0.4 * fade, rgb));
@@ -1028,12 +1182,15 @@ final class ShipSchematicView implements AutoCloseable {
             return;
         }
         ModelPoint centre = frame.shape().centre();
-        for (ContactMark contact : frame.scene().contacts()) {
+        List<ContactMark> contacts = frame.scene().contacts();
+        for (int index = 0; index < contacts.size(); index++) {
+            ContactMark contact = contacts.get(index);
             double heading = Math.atan2(contact.localZ(), contact.localX());
             double reach = contactReach(frame, contact);
             int argb = HoloDraw.fade(contact.argb(), weight);
             double[] at = project(frame, centre.x() + Math.cos(heading) * reach, centre.y(),
                     centre.z() + Math.sin(heading) * reach, frame.slot(AT));
+            contactPoints.add(new double[] {at[0], at[1], index});
             double beat = frame.still() ? 1.0 : 0.7 + 0.3 * Math.sin(frame.seconds() * 4.0 + heading);
             HoloDraw.glow(buffer, at, 7.0 * beat, HoloDraw.fade(argb, 0.6), HoloDraw.fade(argb, 0.0));
             HoloDraw.diamond(buffer, at, 3.0, argb);
@@ -1044,6 +1201,470 @@ final class ShipSchematicView implements AutoCloseable {
     private static double contactReach(Frame frame, ContactMark contact) {
         return frame.reach() * (RING_INNER + (RING_OUTER - RING_INNER) * Math.max(0.0, Math.min(1.0,
                 contact.range())));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The hull's defenses (ADR-0158): the plating, the emitters, the breach fields, the cloaking devices,
+    // the signature ring and the veil over the hull.
+
+    /**
+     * How the stealth field veils the hull this frame, in the hull shader's terms: in full on the Defense mode, faintly
+     * on every other, so a Captain never mistakes a hiding ship for one in plain sight.
+     */
+    private float[] veilOf(Frame frame, Optional<SystemsHullDefense> defense) {
+        HullDefensePresentation.Veil veil = HullDefensePresentation.veilOf(defense, frame.scene().accessibility())
+                .scaled(0.4 + 0.6 * frame.weight(Overlay.STEALTH));
+        veilUniform[0] = (float) veil.amount();
+        veilUniform[1] = veil.mode() == StealthMode.CLOAK ? 1.0f : 0.0f;
+        veilUniform[2] = frame.still() ? 0.0f : (float) veil.ripple();
+        veilUniform[3] = (float) veil.glitch();
+        veilTint[0] = ((HullDefensePresentation.CAMO_RGB >> 16) & 0xFF) / 255.0f;
+        veilTint[1] = ((HullDefensePresentation.CAMO_RGB >> 8) & 0xFF) / 255.0f;
+        veilTint[2] = (HullDefensePresentation.CAMO_RGB & 0xFF) / 255.0f;
+        veilTint[3] = frame.still() ? 0.0f : (float) (frame.seconds() % 3600.0);
+        return veilUniform;
+    }
+
+    /** The plating's box: her extent a little proud of her skin, and no higher than the cutaway. */
+    private void platingBox(Frame frame) {
+        BlockRegion extent = frame.extent();
+        double pad = 0.35;
+        platingLo[0] = extent.min().x() - pad;
+        platingLo[1] = extent.min().y() - pad;
+        platingLo[2] = extent.min().z() - pad;
+        platingHi[0] = extent.max().x() + 1 + pad;
+        platingHi[1] = Math.min(extent.max().y() + 1 + pad, frame.cutY());
+        platingHi[2] = extent.max().z() + 1 + pad;
+    }
+
+    /** The axis a section's side of the box faces along: 0 for x, 1 for y, 2 for z. */
+    private static int axisOf(ShieldRegion region) {
+        ModelVector axis = region.outwardAxis();
+        return Math.abs(axis.x()) > 0.5 ? 0 : Math.abs(axis.y()) > 0.5 ? 1 : 2;
+    }
+
+    private static boolean outward(ShieldRegion region) {
+        ModelVector axis = region.outwardAxis();
+        return axis.x() + axis.y() + axis.z() > 0.0;
+    }
+
+    /** Whether a section's side is drawn at all this frame: the top is gone under an open cutaway. */
+    private boolean platingShown(Frame frame, ShieldRegion region) {
+        return !(axisOf(region) == 1 && outward(region) && frame.cutY() < frame.extent().max().y() + 1);
+    }
+
+    /** Projects a point on one side of the plating box, given by its two in-plane coordinates. */
+    private double[] onFace(Frame frame, ShieldRegion region, double a, double b, double[] out) {
+        int n = axisOf(region);
+        int u = (n + 1) % 3;
+        int v = (n + 2) % 3;
+        facePoint[n] = outward(region) ? platingHi[n] : platingLo[n];
+        facePoint[u] = a;
+        facePoint[v] = b;
+        return project(frame, facePoint[0], facePoint[1], facePoint[2], out);
+    }
+
+    /** One side of the plating box as a lit sheet. */
+    private void platingFill(BufferBuilder buffer, Frame frame, ShieldRegion region, int argb) {
+        if (!platingShown(frame, region)) {
+            return;
+        }
+        int n = axisOf(region);
+        int u = (n + 1) % 3;
+        int v = (n + 2) % 3;
+        HoloDraw.vertex(buffer, onFace(frame, region, platingLo[u], platingLo[v], frame.slot(RECT)), argb);
+        HoloDraw.vertex(buffer, onFace(frame, region, platingHi[u], platingLo[v], frame.slot(RECT + 1)), argb);
+        HoloDraw.vertex(buffer, onFace(frame, region, platingHi[u], platingHi[v], frame.slot(RECT + 2)), argb);
+        HoloDraw.vertex(buffer, onFace(frame, region, platingLo[u], platingHi[v], frame.slot(RECT + 3)), argb);
+    }
+
+    /** Where a section's callout points: the middle of its side of the hull. */
+    private double[] platingAnchor(Frame frame, ShieldRegion region) {
+        platingBox(frame);
+        int n = axisOf(region);
+        int u = (n + 1) % 3;
+        int v = (n + 2) % 3;
+        return onFace(frame, region, (platingLo[u] + platingHi[u]) / 2.0, (platingLo[v] + platingHi[v]) / 2.0,
+                new double[3]);
+    }
+
+    /**
+     * The polarized plating: each section of the hull as a woven lattice of light hugging her side, as bright as the
+     * section is charged; a sweep while the emitters spread over it, an amber beat while a hit holds its restoring, a
+     * broken red when it has nothing left. A section switched off is not drawn.
+     */
+    private void drawPlating(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = frame.weight(Overlay.POLARIZATION);
+        if (weight < 0.01) {
+            return;
+        }
+        platingBox(frame);
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        for (SystemsHullDefense.Section section : defense.sections()) {
+            ShieldRegion region = section.region();
+            if (!HullDefensePresentation.lit(section) || !platingShown(frame, region)) {
+                continue;
+            }
+            ModelVector axis = region.outwardAxis();
+            double facing = frame.camera().facing(axis.x(), axis.y(), axis.z());
+            double light = facing >= 0.0 ? 0.6 + 0.4 * (1.0 - facing) : 0.32;
+            int n = axisOf(region);
+            int u = (n + 1) % 3;
+            int v = (n + 2) % 3;
+            double u0 = platingLo[u];
+            double v0 = platingLo[v];
+            double spanU = platingHi[u] - u0;
+            double spanV = platingHi[v] - v0;
+            if (spanU <= 0.0 || spanV <= 0.0) {
+                continue;
+            }
+            int sheet = HullDefensePresentation.platingArgb(section, 0.0, frame.seconds(), accessibility);
+            platingFill(buffer, frame, region, HoloDraw.fade(sheet, 0.14 * weight * light));
+            // Two families of diagonals: a woven lattice, whose step keeps a large hull from turning to a solid sheet.
+            double step = Math.max(1.5, Math.max(spanU, spanV) / 14.0);
+            double scroll = frame.still() || section.state() != dev.voidcraft.model.hullfield.SectionState.SPREADING
+                    ? 0.0 : (frame.seconds() * 2.0) % step;
+            for (double c = -spanV + scroll; c < spanU; c += step) {
+                double from = Math.max(0.0, -c);
+                double to = Math.min(spanV, spanU - c);
+                if (from >= to) {
+                    continue;
+                }
+                int argb = HullDefensePresentation.platingArgb(section, c / step, frame.seconds(), accessibility);
+                double[] p = onFace(frame, region, u0 + c + from, v0 + from, frame.slot(P));
+                double[] q = onFace(frame, region, u0 + c + to, v0 + to, frame.slot(Q));
+                HoloDraw.line(buffer, p, q, 0.4, HoloDraw.fade(argb, weight * light));
+            }
+            for (double c = scroll; c < spanU + spanV; c += step) {
+                double from = Math.max(0.0, c - spanU);
+                double to = Math.min(spanV, c);
+                if (from >= to) {
+                    continue;
+                }
+                int argb = HullDefensePresentation.platingArgb(section, c / step + 0.5, frame.seconds(),
+                        accessibility);
+                double[] p = onFace(frame, region, u0 + c - from, v0 + from, frame.slot(P));
+                double[] q = onFace(frame, region, u0 + c - to, v0 + to, frame.slot(Q));
+                HoloDraw.line(buffer, p, q, 0.4, HoloDraw.fade(argb, weight * light));
+            }
+            // Its rim, so each section reads as its own plate.
+            int rim = HoloDraw.fade(sheet | 0xFF000000, 0.55 * weight * light);
+            double[] a = onFace(frame, region, u0, v0, frame.slot(RECT));
+            double[] b = onFace(frame, region, u0 + spanU, v0, frame.slot(RECT + 1));
+            double[] c = onFace(frame, region, u0 + spanU, v0 + spanV, frame.slot(RECT + 2));
+            double[] d = onFace(frame, region, u0, v0 + spanV, frame.slot(RECT + 3));
+            HoloDraw.line(buffer, a, b, 0.5, rim);
+            HoloDraw.line(buffer, b, c, 0.5, rim);
+            HoloDraw.line(buffer, c, d, 0.5, rim);
+            HoloDraw.line(buffer, d, a, 0.5, rim);
+            double[] centre = onFace(frame, region, u0 + spanU / 2.0, v0 + spanV / 2.0, frame.slot(AT));
+            marks.add(new Mark(centre[0], centre[1], 1, () -> List.of(
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.plating",
+                            HullDefensePresentation.sectionName(region), section.chargePermille() / 10)),
+                    TacticalConsolePanel.componentOf(ConsoleText.of(SystemsDisplayPresentation.keyOf(
+                            "voidcraft.systems.defense.section_state", section.state()))))));
+        }
+    }
+
+    /** Each working emitter's reach: a ring round it as wide as it reaches, and a pulse running out to it. */
+    private void drawReach(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = frame.weight(Overlay.HULL_FIELDS) * frame.weight(Overlay.POLARIZATION);
+        if (weight < 0.01) {
+            return;
+        }
+        int index = 0;
+        for (SystemsHullDefense.Emitter emitter : defense.emitters()) {
+            index++;
+            if (!emitter.online() || emitter.reach() <= 0 || frame.cutAway(emitter.cell().y() + 0.5)) {
+                continue;
+            }
+            double x = emitter.cell().x() + 0.5;
+            double y = emitter.cell().y() + 0.5;
+            double z = emitter.cell().z() + 0.5;
+            ellipse(buffer, frame, x, y, z, emitter.reach(), 0.35,
+                    HoloDraw.argb(0.22 * weight, HullDefensePresentation.EMITTER_RGB), 48);
+            if (!frame.still() && defense.polarized()) {
+                double phase = (frame.seconds() * 0.45 + index * 0.37) % 1.0;
+                ellipse(buffer, frame, x, y, z, emitter.reach() * phase, 0.6,
+                        HoloDraw.argb(0.5 * (1.0 - phase) * weight, HullDefensePresentation.EMITTER_RGB), 40);
+            }
+        }
+    }
+
+    /**
+     * The stealth field's signature ring on the projector's floor: the concealment it buys as an arc closing round her,
+     * the engines' load on it against the devices' rating on an outer ring (half way round is the rating), its
+     * stability in lit segments, and while it engages or drops, the field's ripple washing out across the floor.
+     */
+    private void drawSignature(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = frame.weight(Overlay.STEALTH);
+        if (weight < 0.01 || defense.devices().isEmpty() && defense.omittedDevices() == 0) {
+            return;
+        }
+        SystemsHullDefense.Stealth stealth = defense.stealth();
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        ModelPoint centre = frame.shape().centre();
+        double floor = frame.extent().min().y() - 1.5;
+        double radius = frame.reach();
+        int rgb = stealth.mode() == StealthMode.CAMOUFLAGE ? HullDefensePresentation.CAMO_RGB
+                : HullDefensePresentation.STEALTH_RGB;
+        double bow = Math.PI / 2.0;
+        ellipse(buffer, frame, centre.x(), floor, centre.z(), radius * 1.04, 0.4, HoloDraw.argb(0.25 * weight, rgb),
+                72);
+        if (stealth.engaged()) {
+            double conceal = stealth.concealmentPermille() / 1_000.0;
+            groundArc(buffer, frame, centre.x(), floor, centre.z(), radius * 1.04, bow, bow + 2.0 * Math.PI * conceal,
+                    1.4, HoloDraw.argb(0.85 * weight, rgb));
+            // Load against the rating: the outer ring, its rating at the half-way tick.
+            double load = Math.min(2.0, stealth.loadPermille() / 1_000.0);
+            int loadRgb = ConsolePalette.stateArgb(HullDefensePresentation.loadState(stealth.loadPermille()),
+                    accessibility) & 0xFFFFFF;
+            ellipse(buffer, frame, centre.x(), floor, centre.z(), radius * 1.13, 0.3,
+                    HoloDraw.argb(0.18 * weight, loadRgb), 72);
+            groundArc(buffer, frame, centre.x(), floor, centre.z(), radius * 1.13, bow, bow + Math.PI * load, 0.9,
+                    HoloDraw.argb(0.75 * weight, loadRgb));
+            double[] p = project(frame, centre.x() + Math.cos(bow + Math.PI) * radius * 1.09, floor,
+                    centre.z() + Math.sin(bow + Math.PI) * radius * 1.09, frame.slot(P));
+            double[] q = project(frame, centre.x() + Math.cos(bow + Math.PI) * radius * 1.17, floor,
+                    centre.z() + Math.sin(bow + Math.PI) * radius * 1.17, frame.slot(Q));
+            HoloDraw.line(buffer, p, q, 0.7, HoloDraw.argb(0.8 * weight, 0xFFFFFF));
+            // Stability as lit segments just inside the concealment arc.
+            int segments = 24;
+            int lit = (int) Math.round(segments * stealth.stabilityPermille() / 1_000.0);
+            int stabilityRgb = ConsolePalette.stateArgb(HullDefensePresentation.stabilityState(
+                    stealth.stabilityPermille()), accessibility) & 0xFFFFFF;
+            for (int segment = 0; segment < segments; segment++) {
+                double a0 = bow + 2.0 * Math.PI * segment / segments + 0.03;
+                double a1 = bow + 2.0 * Math.PI * (segment + 1) / segments - 0.03;
+                groundArc(buffer, frame, centre.x(), floor, centre.z(), radius * 0.97, a0, a1, 0.8,
+                        HoloDraw.argb((segment < lit ? 0.7 : 0.08) * weight, stabilityRgb));
+            }
+        }
+        boolean moving = stealth.phase() == StealthPhase.ENGAGING || stealth.phase() == StealthPhase.DISENGAGING
+                || stealth.phase() == StealthPhase.SHIELDS_DROPPING;
+        if (moving && !frame.still()) {
+            for (int wave = 0; wave < 3; wave++) {
+                double phase = (frame.seconds() * 0.7 + wave / 3.0) % 1.0;
+                double r = radius * (stealth.phase() == StealthPhase.DISENGAGING ? 1.2 - phase : 0.2 + phase);
+                ellipse(buffer, frame, centre.x(), centre.y(), centre.z(), Math.max(0.5, r), 0.6,
+                        HoloDraw.argb(0.45 * (1.0 - phase) * weight, rgb), 64);
+            }
+        }
+    }
+
+    /** Every breach field: a glowing pane over the hole it holds, as bright as it is whole; red when shot down. */
+    private void drawBreachFields(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = frame.weight(Overlay.HULL_FIELDS);
+        if (weight < 0.01) {
+            return;
+        }
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        for (SystemsHullDefense.Field field : defense.fields()) {
+            if (field.bounds().isEmpty() || frame.cutAway(field.bounds().get().min().y())) {
+                continue;
+            }
+            BlockRegion box = field.bounds().get();
+            int argb = HullDefensePresentation.fieldArgb(field, frame.seconds(), accessibility);
+            double inset = -0.08;
+            double x0 = box.min().x() + inset;
+            double y0 = box.min().y() + inset;
+            double z0 = box.min().z() + inset;
+            double x1 = box.max().x() + 1 - inset;
+            double y1 = Math.min(box.max().y() + 1 - inset, frame.cutY());
+            double z1 = box.max().z() + 1 - inset;
+            if (field.phase() != BreachFieldPhase.COLLAPSED) {
+                boxFaces(buffer, frame, x0, y0, z0, x1, y1, z1, HoloDraw.fade(argb, 0.3 * weight));
+            }
+            boxEdges(buffer, frame, x0, y0, z0, x1, y1, z1, HoloDraw.fade(argb | 0xFF000000, 0.9 * weight));
+            double[] at = project(frame, (x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0, frame.slot(AT));
+            if (field.phase() != BreachFieldPhase.COLLAPSED) {
+                double beat = frame.still() ? 1.0 : 0.8 + 0.2 * Math.sin(frame.seconds() * 4.0 + field.id());
+                HoloDraw.glow(buffer, at, 6.0 * beat, HoloDraw.fade(argb, 0.5 * weight), HoloDraw.fade(argb, 0.0));
+            }
+            marks.add(new Mark(at[0], at[1], 3, () -> List.of(
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.field", field.id(),
+                            HullDefensePresentation.fieldPhaseName(field.phase()), field.cells())),
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.field_integrity",
+                            field.integrityPermille() / 10)))));
+        }
+    }
+
+    /** Each emitter: a bright core with rings turning round it, heat closing a gauge, red and crossed when tripped. */
+    private void drawEmitters(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = Math.max(frame.weight(Overlay.HULL_FIELDS), 0.0);
+        if (weight < 0.01) {
+            return;
+        }
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        double size = Math.max(2.5, Math.min(6.0, frame.camera().scale() * 0.7));
+        for (SystemsHullDefense.Emitter emitter : defense.emitters()) {
+            if (frame.cutAway(emitter.cell().y() + 0.5)) {
+                continue;
+            }
+            double[] at = project(frame, emitter.cell().x() + 0.5, emitter.cell().y() + 0.5,
+                    emitter.cell().z() + 0.5, frame.slot(AT));
+            ConsoleState state = HullDefensePresentation.emitterState(emitter);
+            int rgb = state == ConsoleState.NORMAL ? HullDefensePresentation.EMITTER_RGB
+                    : ConsolePalette.stateArgb(state, accessibility) & 0xFFFFFF;
+            double heat = Math.min(1.0, emitter.heatPermille() / 1_000.0);
+            if (emitter.online()) {
+                double spin = frame.still() ? 0.0 : frame.seconds() * (defense.polarized() ? 2.4 : 0.8);
+                HoloDraw.glow(buffer, at, size * 2.6, HoloDraw.argb(0.45 * weight, rgb), HoloDraw.argb(0.0, rgb));
+                HoloDraw.arc(buffer, at, size * 1.9, spin, spin + 2.2, 0.55, HoloDraw.argb(0.85 * weight, rgb));
+                HoloDraw.arc(buffer, at, size * 1.9, spin + Math.PI, spin + Math.PI + 2.2, 0.55,
+                        HoloDraw.argb(0.85 * weight, rgb));
+                HoloDraw.arc(buffer, at, size * 2.7, -spin * 0.7, -spin * 0.7 + 1.2, 0.45,
+                        HoloDraw.argb(0.55 * weight, rgb));
+            } else {
+                double flash = !emitter.tripped() || frame.steady() || frame.still() ? 1.0
+                        : 0.5 + 0.5 * Math.sin(frame.seconds() * 7.0);
+                HoloDraw.circle(buffer, at, size * 1.9, 0.6, HoloDraw.argb(0.8 * flash * weight, rgb));
+                if (emitter.tripped()) {
+                    int cross = HoloDraw.argb(0.9 * flash * weight, rgb);
+                    double s = size * 1.2;
+                    HoloDraw.line(buffer, at[0] - s, at[1] - s, at[2], at[0] + s, at[1] + s, at[2], 0.6, cross,
+                            cross);
+                    HoloDraw.line(buffer, at[0] - s, at[1] + s, at[2], at[0] + s, at[1] - s, at[2], 0.6, cross,
+                            cross);
+                }
+            }
+            if (heat > 0.0) {
+                HoloDraw.arc(buffer, at, size * 3.4, -Math.PI / 2.0, -Math.PI / 2.0 + 2.0 * Math.PI * heat, 0.6,
+                        HoloDraw.argb(0.6 * weight, heat >= 0.6 ? 0xFFB030 : rgb));
+            }
+            HoloDraw.diamond(buffer, at, size * 0.9, HoloDraw.argb(weight, rgb));
+            marks.add(new Mark(at[0], at[1], 3, () -> List.of(
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.emitter",
+                            HullDefensePresentation.gradeName(emitter.grade()))),
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.emitter_state",
+                            HullDefensePresentation.emitterWord(emitter), Math.min(999, emitter.heatPermille() / 10),
+                            emitter.reach(), emitter.fields())))));
+        }
+    }
+
+    /** Each cloaking device: a violet core whose halo opens out while the field hides her. */
+    private void drawDevices(Frame frame, SystemsHullDefense defense, BufferBuilder buffer) {
+        double weight = Math.max(frame.weight(Overlay.HULL_FIELDS), frame.weight(Overlay.STEALTH));
+        if (weight < 0.01) {
+            return;
+        }
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        SystemsHullDefense.Stealth stealth = defense.stealth();
+        double size = Math.max(2.5, Math.min(6.0, frame.camera().scale() * 0.7));
+        for (SystemsHullDefense.Device device : defense.devices()) {
+            if (frame.cutAway(device.cell().y() + 0.5)) {
+                continue;
+            }
+            double[] at = project(frame, device.cell().x() + 0.5, device.cell().y() + 0.5, device.cell().z() + 0.5,
+                    frame.slot(AT));
+            int rgb = device.tripped() ? ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility) & 0xFFFFFF
+                    : !device.online() ? 0x707884
+                    : stealth.mode() == StealthMode.CAMOUFLAGE ? HullDefensePresentation.CAMO_RGB
+                    : HullDefensePresentation.STEALTH_RGB;
+            double spin = frame.still() ? 0.0 : frame.seconds() * (stealth.engaged() ? 3.0 : 0.6);
+            if (device.online() && stealth.engaged()) {
+                double breathe = frame.still() ? 1.0 : 0.8 + 0.2 * Math.sin(frame.seconds() * 2.5);
+                HoloDraw.glow(buffer, at, size * 4.2 * breathe, HoloDraw.argb(0.4 * weight, rgb),
+                        HoloDraw.argb(0.0, rgb));
+            }
+            for (int dash = 0; dash < 3; dash++) {
+                double a = spin + dash * 2.0 * Math.PI / 3.0;
+                HoloDraw.arc(buffer, at, size * 2.0, a, a + 1.2, 0.5, HoloDraw.argb(0.8 * weight, rgb));
+                HoloDraw.arc(buffer, at, size * 2.8, -a, -a + 0.6, 0.4, HoloDraw.argb(0.5 * weight, rgb));
+            }
+            HoloDraw.diamond(buffer, at, size * 0.9, HoloDraw.argb(weight, rgb));
+            marks.add(new Mark(at[0], at[1], 3, () -> List.of(
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.device",
+                            HullDefensePresentation.gradeName(device.grade()))),
+                    TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.tooltip.device_state",
+                            ConsoleText.of(device.tripped() ? "screen.voidcraft.defense.emitter.tripped"
+                                    : device.online() ? "screen.voidcraft.defense.emitter.online"
+                                            : "screen.voidcraft.defense.emitter.offline"),
+                            Math.min(999, device.heatPermille() / 10))))));
+        }
+    }
+
+    /** An arc on a horizontal circle, from one angle to another, in segments. */
+    private static void groundArc(BufferBuilder buffer, Frame frame, double cx, double y, double cz, double radius,
+            double from, double to, double halfWidth, int argb) {
+        if (to <= from) {
+            return;
+        }
+        int steps = Math.max(2, (int) Math.ceil((to - from) / 0.08));
+        double[] p = frame.slot(P);
+        double[] q = frame.slot(Q);
+        for (int i = 0; i < steps; i++) {
+            double a0 = from + (to - from) * i / steps;
+            double a1 = from + (to - from) * (i + 1) / steps;
+            project(frame, cx + Math.cos(a0) * radius, y, cz + Math.sin(a0) * radius, p);
+            project(frame, cx + Math.cos(a1) * radius, y, cz + Math.sin(a1) * radius, q);
+            HoloDraw.line(buffer, p, q, halfWidth, argb);
+        }
+    }
+
+    /** Each section's charge on its side, a downed field's countdown by it, and the signature ring's reading. */
+    private void drawDefenseLabels(GuiGraphics graphics, Font font, Frame frame, SystemsHullDefense defense) {
+        AccessibilityConfig accessibility = frame.scene().accessibility();
+        double plating = frame.weight(Overlay.POLARIZATION);
+        if (plating > 0.5) {
+            platingBox(frame);
+            for (SystemsHullDefense.Section section : defense.sections()) {
+                if (!HullDefensePresentation.lit(section) || !platingShown(frame, section.region())
+                        || platingCalledOut(frame, section.region())) {
+                    continue;
+                }
+                double[] at = platingAnchor(frame, section.region());
+                ConsoleState state = HullDefensePresentation.sectionState(section);
+                int colour = state == ConsoleState.NORMAL ? 0xFF000000 | HullDefensePresentation.PLATING_RGB
+                        : ConsolePalette.stateArgb(state, accessibility);
+                tag(graphics, font, TacticalConsolePanel.componentOf(ConsoleText.of(
+                        "voidcraft.systems.defense.section_label", HullDefensePresentation.sectionName(
+                                section.region()), section.chargePermille() / 10)), at[0], at[1], colour,
+                        (plating - 0.5) / 0.5, frame);
+            }
+        }
+        double fields = frame.weight(Overlay.HULL_FIELDS);
+        if (fields > 0.5) {
+            for (SystemsHullDefense.Field field : defense.fields()) {
+                if (field.phase() != BreachFieldPhase.COLLAPSED || field.recoverSeconds() <= 0
+                        || field.bounds().isEmpty()) {
+                    continue;
+                }
+                BlockRegion box = field.bounds().get();
+                double[] at = project(frame, (box.min().x() + box.max().x() + 1) / 2.0, box.max().y() + 1.5,
+                        (box.min().z() + box.max().z() + 1) / 2.0, frame.slot(AT));
+                tag(graphics, font, Component.translatable("voidcraft.systems.defense.field_back",
+                        field.recoverSeconds()), at[0], at[1] - 10.0,
+                        ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility), (fields - 0.5) / 0.5, frame);
+            }
+        }
+        double stealth = frame.weight(Overlay.STEALTH);
+        if (stealth > 0.6 && (!defense.devices().isEmpty() || defense.omittedDevices() > 0)) {
+            ModelPoint centre = frame.shape().centre();
+            double[] at = project(frame, centre.x(), frame.extent().min().y() - 1.5,
+                    centre.z() - frame.reach() * 1.24, frame.slot(AT));
+            SystemsHullDefense.Stealth field = defense.stealth();
+            Component text = field.engaged()
+                    ? TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.defense.ring",
+                            HullDefensePresentation.modeName(field.mode()), field.concealmentPermille() / 10,
+                            field.stabilityPermille() / 10))
+                    : TacticalConsolePanel.componentOf(ConsoleText.of("voidcraft.systems.defense.ring_idle"));
+            int colour = field.engaged() && HullDefensePresentation.stealthState(field) != ConsoleState.NORMAL
+                    ? ConsolePalette.stateArgb(HullDefensePresentation.stealthState(field), accessibility)
+                    : 0xFF000000 | (field.mode() == StealthMode.CAMOUFLAGE ? HullDefensePresentation.CAMO_RGB
+                            : HullDefensePresentation.STEALTH_RGB);
+            tag(graphics, font, text, at[0], at[1], colour, (stealth - 0.6) / 0.4, frame);
+        }
+    }
+
+    private static boolean platingCalledOut(Frame frame, ShieldRegion region) {
+        for (SystemsDisplayCallouts.Callout callout : frame.scene().callouts()) {
+            if (callout.face().isPresent() && callout.face().get() == region
+                    && SystemsDisplayCallouts.isPlating(callout.kind())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1130,7 +1751,8 @@ final class ShipSchematicView implements AutoCloseable {
 
     private static boolean calledOut(Frame frame, ShieldRegion region) {
         for (SystemsDisplayCallouts.Callout callout : frame.scene().callouts()) {
-            if (callout.face().isPresent() && callout.face().get() == region) {
+            if (callout.face().isPresent() && callout.face().get() == region
+                    && !SystemsDisplayCallouts.isPlating(callout.kind())) {
                 return true;
             }
         }
@@ -1180,7 +1802,9 @@ final class ShipSchematicView implements AutoCloseable {
         List<CalloutLayout.Anchor> anchors = new ArrayList<>();
         List<double[]> points = new ArrayList<>();
         for (SystemsDisplayCallouts.Callout callout : callouts) {
-            double[] at = callout.face().isPresent() ? anchorOf(frame, callout.face().get())
+            double[] at = callout.face().isPresent()
+                    ? SystemsDisplayCallouts.isPlating(callout.kind()) ? platingAnchor(frame, callout.face().get())
+                            : anchorOf(frame, callout.face().get())
                     : project(frame, callout.x(), callout.y(), callout.z(), new double[3]);
             points.add(at);
             anchors.add(new CalloutLayout.Anchor(at[0], at[1]));

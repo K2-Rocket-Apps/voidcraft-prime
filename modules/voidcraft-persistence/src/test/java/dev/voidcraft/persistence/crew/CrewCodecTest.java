@@ -44,14 +44,29 @@ import org.junit.jupiter.api.Test;
 class CrewCodecTest {
 
     /**
-     * The shape version 1 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
+     * The shape version 3 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
      * station command payload included. When it changes, decide which kind of change it was before updating it.
      * A new enum constant or a new sealed variant is additive — no old file names it — so only this value changes.
      * A record component added, removed, retyped or reordered, or a constant or variant renamed or removed, makes
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
-    private static final String FORMAT_V1 =
-            "fe02b9a210f8c2913c77e8178c750faaf1a92964f6763a9293cc75e548b8722b";
+    private static final String FORMAT_V3 =
+            // ADR-0140 adds explicit Helm handling. Frozen v1/v2 frames retain their original flags and default
+            // to LEGACY handling; the versioned reader must not consume their following task bytes.
+            // ADR-0147 appends CommandDomain.AUTOMATION and adds the AutomationEditPayload variant: both additive
+            // (no old file names either), so only this pin moved.
+            // ADR-0148 appends CommandDomain.DEFENSE and adds the four Defense payload variants: additive in the
+            // same way (variants and constants are written by name, and no old file names them).
+            // ADR-0152 appends CommandDomain.TRANSPORTER and adds the five transporter payload variants and the
+            // transport window payload: additive in the same way. Its Amendment 7 adds the landing-site payload
+            // variant, and Amendment 8 the crew-recall payload variant, each additive in the same way. ADR-0155 adds
+            // the transporter scan and pattern-lock payload variants, additive in the same way. ADR-0156 D5 adds the
+            // involuntary-transport and Captain's-authorization payload variants, additive in the same way. ADR-0152
+            // Amendment 15 adds the inhibitor-mode payload variant, and Amendment 16 the window-answer,
+            // window-policy, transporters-enabled and vacuum-acknowledgement payload variants, each additive in the
+            // same way. Amendment 21 adds the space-deployment payload variant, Amendment 22 the station payload
+            // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
+            "28b9fa7c5bae6225c490d09ce468e6887d0cc0da25e8f26967aab2fd53dc2080";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -91,7 +106,7 @@ class CrewCodecTest {
         describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(FORMAT_V1, digest,
+        assertEquals(FORMAT_V3, digest,
                 "the crew model shape changed; review byte compatibility before updating the schema pin:\n" + shape);
     }
 
@@ -108,12 +123,15 @@ class CrewCodecTest {
                         CommandDisposition.ACTION, new CommandPayload.TractorLengthPayload(100, false)));
         CrewShipSnapshot legacy = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), tasks);
 
-        CrewShipSnapshot restored = codec.decode(codec.encode(legacy));
+        byte[] legacyBytes = codec.encode(legacy);
+        // These tractor payload shapes are unchanged from v1; no Helm assist record is present in this frame.
+        ByteBuffer.wrap(legacyBytes).putInt(Long.BYTES, 1);
+        reframe(legacyBytes);
+        CrewShipSnapshot restored = codec.decode(legacyBytes);
 
         assertEquals(List.of(StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
                 StationCommandKinds.TRACTOR_SET_LENGTH), restored.tasks().stream()
                 .map(task -> ((CrewWork.StationOrder) task.work()).kind()).toList());
-        assertEquals(1, CrewCodec.VERSION, "the name-encoded v1 data remains readable without a schema bump");
     }
 
     private static CrewTask legacyTractorTask(

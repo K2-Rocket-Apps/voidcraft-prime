@@ -5,7 +5,12 @@
   "mixins": [
     "LevelBlockChangeMixin",
     "ServerLevelEntityGetterAccessor",
-    "VsPacketServerThreadMixin"
+    "VsPacketServerThreadMixin",
+    "VsActiveChunksSerializationMixin",
+    "MinecraftPlayerIdentityMixin",
+    "ServerPlayerVsIdentityMixin",
+    "VsShipDeltaFanOutMixin",
+    "AssemblerAttributionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

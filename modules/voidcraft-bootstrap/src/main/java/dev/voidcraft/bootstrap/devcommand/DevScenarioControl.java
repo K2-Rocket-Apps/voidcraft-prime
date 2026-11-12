@@ -73,6 +73,40 @@ public interface DevScenarioControl {
         return List.of();
     }
 
+    /**
+     * Starts a scenario with the ship cast in each of its roles (ADR-0138).
+     *
+     * @param id the scenario
+     * @param dimension where
+     * @param origin the asker's position
+     * @param yaw the asker's facing
+     * @param player the asker, if a player
+     * @param size the number typed after the scenario's name, if any
+     * @param ship the ship to command; empty for the scenario's default
+     * @param cast the ship named for each role, by role id; empty for every default
+     * @return the lines to show
+     */
+    default List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw,
+            Optional<UUID> player, OptionalInt size, Optional<String> ship, java.util.Map<String, String> cast) {
+        if (!cast.isEmpty()) {
+            throw new DevCommandException(id + " has no cast to choose");
+        }
+        return start(id, dimension, origin, yaw, player, size, ship);
+    }
+
+    /**
+     * @param id the scenario
+     * @return the roles it casts, each with its ships, the default first; empty when none or unknown
+     */
+    default List<dev.voidcraft.application.devcommand.ScenarioRoleOption> roles(String id) {
+        return List.of();
+    }
+
+    /** Developer-only access to a numbered comparison ship, preserving normal chair admission. */
+    default List<String> board(String id, UUID player, int number) {
+        throw new DevCommandException("scenario boarding is unavailable");
+    }
+
     /** @return one line per scenario */
     List<String> list();
 

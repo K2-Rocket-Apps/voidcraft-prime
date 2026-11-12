@@ -31,6 +31,22 @@ import java.util.Set;
 public enum ShipAlertKind {
 
     /**
+     * The ship is destroyed (Issue #312, ADR-0121): every generator she carried is lost, or her hull is
+     * broken past the structural threshold. Terminal, so it outranks everything, and announced to
+     * everyone aboard: there is no seat a destroyed ship's crew can fight from.
+     */
+    SHIP_DESTROYED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * The ship is out of the fight (Issue #312, ADR-0121): her weapons, propulsion or power are lost.
+     * Each occurrence names one lost core component, or none when only power is lost; what to repair to
+     * bring her back is Damage Control's and Engineering's, and it is announced to everyone aboard.
+     */
+    MISSION_KILLED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.COMPONENT, 0, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.WEAPONS, CommandDomain.POWER, CommandDomain.DAMAGE_CONTROL),
+
+    /**
      * The hull has been opened by committed damage: raised as an event when a plan removes hull, and
      * held as a condition for as long as the ship carries a durable breach cell.
      */
@@ -155,7 +171,51 @@ public enum ShipAlertKind {
 
     /** Point defense has fired at an inbound munition. */
     POINT_DEFENSE_ENGAGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 40, Visibility.ANNOUNCED,
-            CommandDomain.WEAPONS);
+            CommandDomain.WEAPONS),
+
+    /**
+     * The ship is near the edge of a match arena's play volume (CAUTION) or outside it (CRITICAL), Issue #315: outside
+     * for ten seconds, she counts as out of the fight until she is back. Raised on this ship only, so only her own crew
+     * are told, and announced to everyone aboard: the Helm can act on it, and everyone else should know why.
+     * Declared last so no existing kind's wire number moves.
+     */
+    ARENA_BOUNDARY(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 40, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT),
+
+    /**
+     * A hostile transport committed aboard this ship (ADR-0152 Amendment 9, plan section 11.5): her own crew know her
+     * interior, so they are told someone was beamed aboard, announced to everyone aboard and routed to the Captain and
+     * Tactical, naming no one. It names the cell they arrived in (plan section 11.5's room) when her security sensing
+     * saw it: a working inhibitor in that room or a working sensor array of her own; otherwise she is raised
+     * {@link #UNAUTHORIZED_TRANSPORT_SIGNATURE} instead (ADR-0152 Amendment 15).
+     */
+    INTRUDER_ALERT(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE),
+
+    /**
+     * A hostile transporter holds a pattern lock on someone aboard and is beaming them out against their will (ADR-0156
+     * D5, plan section 11.4): her crew have the warning's seconds to raise a shield, switch on an inhibitor or jam.
+     * Announced, as the intruder alert is, naming no one. Declared last so no existing kind's wire number moves.
+     */
+    HOSTILE_TRANSPORTER_LOCK(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 190, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE),
+
+    /**
+     * A transport inhibitor that was on stopped working: unserved, inoperative or destroyed (plan section 5.8). It
+     * names the inhibitor, and its rooms are no longer protected.
+     */
+    TRANSPORT_INHIBITOR_OFFLINE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.COMPONENT, 200,
+            Visibility.SEATED, CommandDomain.TRANSPORTER, CommandDomain.DEFENSE, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * A hostile transport committed aboard, but nothing of hers saw where (plan section 11.5): no working inhibitor
+     * in the room and no working sensor array of her own. Names no room.
+     */
+    UNAUTHORIZED_TRANSPORT_SIGNATURE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
+            Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
+            CommandDomain.DEFENSE);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

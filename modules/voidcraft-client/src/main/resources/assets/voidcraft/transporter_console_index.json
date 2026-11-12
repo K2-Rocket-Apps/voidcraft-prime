@@ -1,0 +1,9 @@
+{
+  "generated": {
+    "models/block/transporter_console.json": "91bd3fa8040fa425d25adf43ba8289c4ed68849e33be31d9376ede2c79d67363",
+    "models/block/transporter_console_alert_1.json": "aa4b00b0d621f94c6c4c307c47b4110588b5bd1f68fe54a3307badcd289274ca",
+    "models/block/transporter_console_alert_2.json": "4dda63181cb49a41eed15b49fda88b3350410b1b3d9d12182ff54fed19da38c9",
+    "models/block/transporter_console_alert_3.json": "0102c5eb1b19bf4b6c87d3db2bb8138376a8b4be0572d5dc262a5a168691d6d1",
+    "models/item/transporter_console.json": "91bd3fa8040fa425d25adf43ba8289c4ed68849e33be31d9376ede2c79d67363"
+  }
+}

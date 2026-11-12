@@ -11,7 +11,8 @@ import java.util.Optional;
  * Which policy plans each role's work (ADR-0112 D6).
  *
  * <p>{@link #standard()} gives every built-in console role its baseline: Damage Control its repair hand, and
- * Captain, Helm, Tactical, Engineering and Science the order-carrying hand. A role behaviour (Issue #45) or an
+ * Captain, Helm, Tactical, Engineering and Science the order-carrying hand, as does a single-seat ship's Conn
+ * (ADR-0130), so a crew member can be ordered to her one seat. A role behaviour (Issue #45) or an
  * enemy command (Issue #46) {@link #with replaces} one; nothing else about the framework changes.
  */
 public final class CrewRolePolicies {
@@ -27,7 +28,7 @@ public final class CrewRolePolicies {
         Map<StationRole, CrewRolePolicy> policies = new LinkedHashMap<>();
         for (StationRole role : new StationRole[] {
             StationRoles.CAPTAIN, StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
-            StationRoles.SCIENCE}) {
+            StationRoles.SCIENCE, StationRoles.CONN}) {
             policies.put(role, new StationOrderPolicy(role));
         }
         policies.put(StationRoles.DAMAGE_CONTROL, new DamageControlPolicy());

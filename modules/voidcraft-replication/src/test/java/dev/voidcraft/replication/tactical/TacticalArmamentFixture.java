@@ -175,8 +175,9 @@ final class TacticalArmamentFixture {
         return new WeaponState(charge, heat, cooldown, alarm);
     }
 
+    /** A tube in this state that the last allocation served its launch power (Issue #239). */
     static LauncherState launcherState(int heat, int cooldown, ThermalAlarmLevel alarm) {
-        return new LauncherState(heat, cooldown, alarm);
+        return new LauncherState(heat, cooldown, alarm, true);
     }
 
     private ComponentRecord register(

@@ -153,6 +153,41 @@ public final class HelmConsolePresentation {
             Optional<ControlLeaseProjection> control,
             int shipAlertOrdinal,
             HelmNavReadings nav) {
+        return viewOf(present, status, tokenHeld, velocityXMetresPerSecond, velocityYMetresPerSecond,
+                velocityZMetresPerSecond, attitude, allocatorFault, requestedXNewtons, requestedYNewtons,
+                requestedZNewtons, achievedPermille, exclusions, feasibleCount, excludedCount, degradedCount,
+                dampingArmed, headingHoldArmed, velocityMatchArmed, hoverArmed, false, false, false,
+                control, shipAlertOrdinal, nav);
+    }
+
+    /** Derives the same view with independent fighter stabilization, damping and weight support. */
+    public static HelmConsoleView viewOf(
+            boolean present,
+            HelmStatus status,
+            boolean tokenHeld,
+            double velocityXMetresPerSecond,
+            double velocityYMetresPerSecond,
+            double velocityZMetresPerSecond,
+            Optional<ShipAttitude> attitude,
+            Optional<PropulsionFaultCode> allocatorFault,
+            double requestedXNewtons,
+            double requestedYNewtons,
+            double requestedZNewtons,
+            int achievedPermille,
+            ActuatorExclusionSummary exclusions,
+            int feasibleCount,
+            int excludedCount,
+            int degradedCount,
+            boolean dampingArmed,
+            boolean headingHoldArmed,
+            boolean velocityMatchArmed,
+            boolean hoverArmed,
+            boolean angularDampingArmed,
+            boolean linearDampingArmed,
+            boolean weightSupportArmed,
+            Optional<ControlLeaseProjection> control,
+            int shipAlertOrdinal,
+            HelmNavReadings nav) {
         Objects.requireNonNull(nav, "nav");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(attitude, "attitude");
@@ -186,6 +221,9 @@ public final class HelmConsolePresentation {
                 headingHoldArmed,
                 velocityMatchArmed,
                 hoverArmed,
+                angularDampingArmed,
+                linearDampingArmed,
+                weightSupportArmed,
                 control,
                 alertText(shipAlertOrdinal),
                 clampAlert(shipAlertOrdinal),

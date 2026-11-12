@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -14,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * ({@link ViewerButtons}, ADR-0078), from its Viewer page. The Captain's operational overview travels
  * the {@code voidcraft:bridge_readout} channel; this {@link ContainerData} carries the viewer's words.
  */
-public final class CaptainConsoleMenu extends AbstractContainerMenu {
+public final class CaptainConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -47,6 +48,11 @@ public final class CaptainConsoleMenu extends AbstractContainerMenu {
      */
     public int status(int index) {
         return data.get(index);
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

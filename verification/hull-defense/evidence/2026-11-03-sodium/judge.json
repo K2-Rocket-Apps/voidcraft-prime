@@ -1,0 +1,171 @@
+{
+  "renderer": "sodium-0.5.13",
+  "checks": [
+    {
+      "name": "the harness finished",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the Strake was spawned and found",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "02-defense-console opened DefenseConsoleScreen",
+      "ok": true,
+      "detail": "HDTOUR 02-defense-console opened DefenseConsoleScreen"
+    },
+    {
+      "name": "01-tactical opened TacticalConsoleScreen",
+      "ok": true,
+      "detail": "HDTOUR 01-tactical opened TacticalConsoleScreen"
+    },
+    {
+      "name": "the server reports her polarized after POLARIZE",
+      "ok": true,
+      "detail": "defense ship#1: polarize=on power=3 containment=always demand=30W served=30W shell=5382 cells"
+    },
+    {
+      "name": "her sections charged ACTIVE",
+      "ok": true,
+      "detail": "section FORWARD   ACTIVE    charge=719/719 regen=2.40/t covered=698/698"
+    },
+    {
+      "name": "a breach field held her hole",
+      "ok": true,
+      "detail": "field 1 STABLE cells=1 integrity=900/900 emitter=cell(-28669953, 129, 12290049)"
+    },
+    {
+      "name": "the field collapsed under the larger hit",
+      "ok": true,
+      "detail": "field 2 COLLAPSED cells=1 integrity=0/900 emitter=cell(-28669951, 129, 12290017) recover-in=147 last=INTEGRITY_EXHAUSTED"
+    },
+    {
+      "name": "camouflage went ACTIVE",
+      "ok": true,
+      "detail": "stealth mode=CAMOUFLAGE phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=650/1000 rating=12000000N weapons=free"
+    },
+    {
+      "name": "the cloak went ACTIVE with her weapons locked",
+      "ok": true,
+      "detail": "stealth mode=CLOAK phase=ACTIVE progress=0/1000 load=0/1000 stability=1000/1000 concealment=930/1000 rating=12000000N weapons=LOCKED"
+    },
+    {
+      "name": "the server counted the player aboard on her bridge",
+      "ok": true,
+      "detail": "player Player736 ABOARD ROOM room=2 outline hidden=false"
+    },
+    {
+      "name": "and hidden from the same player outside her",
+      "ok": true,
+      "detail": "player Player736 outside outline hidden=true"
+    },
+    {
+      "name": "the client drew her normally before stealth",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "the client ghosted her under camouflage",
+      "ok": true,
+      "detail": "GHOST"
+    },
+    {
+      "name": "the client hid her under the cloak from outside",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "and drew her for the player aboard",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "and hid her again once they stepped out",
+      "ok": true,
+      "detail": "HIDDEN"
+    },
+    {
+      "name": "she was drawn again after the decloak",
+      "ok": true,
+      "detail": "NORMAL"
+    },
+    {
+      "name": "the uncloaked hull covers a real part of the frame",
+      "ok": true,
+      "detail": "0.091"
+    },
+    {
+      "name": "two cloaked frames from the same camera agree where she would be drawn (nothing of her drawn)",
+      "ok": true,
+      "detail": "0.0001 of the pixels in her box (295, 270, 1280, 720) differ (0.0191 of the whole frame, where the sky's bodies move)"
+    },
+    {
+      "name": "camouflage shows something of her: more than the cloak",
+      "ok": true,
+      "detail": "0.265 of her pixels differ from the background"
+    },
+    {
+      "name": "and is not her hull as it is",
+      "ok": true,
+      "detail": "0.723 of her pixels differ from her uncloaked"
+    },
+    {
+      "name": "after the decloak she looks as she did before it",
+      "ok": true,
+      "detail": "0.130 of her pixels differ from her polarized frame, 0.721 from the cloaked one"
+    },
+    {
+      "name": "the Defense Console's own screen follows her state",
+      "ok": true,
+      "detail": "0.6716 of pixels changed between POLARIZE and CAMO"
+    },
+    {
+      "name": "the camouflage skin moves between two frames",
+      "ok": true,
+      "detail": "0.0109 of pixels changed"
+    },
+    {
+      "name": "polarization changes how her hull looks",
+      "ok": true,
+      "detail": "0.053 of pixels changed"
+    },
+    {
+      "name": "the breach sequence animates frame to frame",
+      "ok": true,
+      "detail": "largest step 0.0947"
+    },
+    {
+      "name": "every frame was taken and copied",
+      "ok": true,
+      "detail": "61/61"
+    },
+    {
+      "name": "the run was filmed",
+      "ok": true,
+      "detail": "5306807 bytes"
+    }
+  ],
+  "metrics": {
+    "hull_fraction_of_frame": 0.091,
+    "cloaked_rect": [
+      295,
+      270,
+      1280,
+      720
+    ],
+    "cloaked_vs_cloaked_again": 0.0001,
+    "cloaked_vs_cloaked_again_whole_frame": 0.0191,
+    "camouflage_hull_change": 0.2648,
+    "normal_hull_change": 1.0,
+    "camouflage_vs_normal": 0.7231,
+    "visible_again_vs_polarized": 0.13,
+    "visible_again_vs_cloaked": 0.7211,
+    "console_face_change": 0.6716,
+    "camouflage_motion": 0.0109,
+    "polarization_change": 0.053,
+    "breach_sequence_motion": 0.0947,
+    "hide_path": "vanilla hide path registered, Sodium path pending"
+  }
+}

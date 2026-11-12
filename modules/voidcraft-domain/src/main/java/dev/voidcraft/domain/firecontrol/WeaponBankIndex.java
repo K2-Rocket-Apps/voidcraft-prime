@@ -103,6 +103,12 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
         if (record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return Optional.of(BankFamily.LAUNCHER);
         }
+        // ADR-0151 Task 7: Nullstar mounts are fireable from the mount list, but must not join the
+        // spinal bank (that would dual-fire). BankFamily.NULLSTAR is deferred ? appending a family
+        // grows WeaponBank.COUNT past the Tactical button-id budget (-109..-128 are tractor keys).
+        if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT)) {
+            return Optional.empty();
+        }
         Optional<WeaponKind> kind = WeaponTypes.kindOf(record.typeId());
         return kind.map(BankFamily::of);
     }

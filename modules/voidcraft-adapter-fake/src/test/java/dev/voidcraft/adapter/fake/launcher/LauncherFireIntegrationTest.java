@@ -11,9 +11,11 @@ import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
@@ -24,6 +26,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentRevision;
+import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFaultCode;
 import dev.voidcraft.model.launcher.LauncherResult;
@@ -40,6 +43,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -51,16 +55,12 @@ import org.junit.jupiter.api.Test;
  * in isolation, sourced from a real {@link FakeShipWorld} ship and a real {@link ProjectileRegistry}
  * instead of {@code LauncherSystemTest}'s minimal hand-rolled single-method {@code ShipStatePort}.
  *
- * <p>Mirrors {@code WeaponFireIntegrationTest}'s fixture idiom, scoped down: a launch's readiness is
- * heat/cooldown only ({@code LauncherPowerHeatMath.demand}'s own javadoc), so unlike a capacitor
- * weapon there is no charge-up loop to drive through {@code topology}/{@code allocation} before a
- * launcher is ready to fire — {@link LauncherSystem#requestLaunch}/{@link
- * LauncherSystem#resolveLaunches} never read delivered power at all. This fixture therefore omits
- * the {@code registry.addListener(topology/allocation)}/{@code world.suspend}/{@code world.reload}
- * dance {@code WeaponFireIntegrationTest} needs to let those systems notice the ship before a
- * capacitor can charge: nothing here depends on them noticing it. {@code PowerAllocationSystem} is
- * still constructed because {@link LauncherSystem}'s constructor requires one, exactly as {@code
- * LauncherSystemTest}'s own fixture does.
+ * <p>Mirrors {@code WeaponFireIntegrationTest}'s fixture idiom. Since Issue #239 a tube launches
+ * only once an allocation has served it its launch power, so the topology and allocation are
+ * subscribed to the registry and to the ship's lifecycle exactly as in that test. Most tests here
+ * register a tube already served ({@link LauncherState#powered()}), because what they prove is the
+ * magazine and heat bookkeeping; {@link #aTubeIsolatedByAnOpenBreakerCannotLaunchUntilItIsClosed}
+ * drives the whole chain from a generator through a breaker instead.
  */
 class LauncherFireIntegrationTest {
 
@@ -220,24 +220,77 @@ class LauncherFireIntegrationTest {
                 "the round the launch consumed must come back after one full reload interval");
     }
 
+    /**
+     * Issue #239: a tube cut off from its generator by an open breaker is served nothing and is
+     * refused {@link LauncherFaultCode#UNPOWERED}, with nothing spent; closing the breaker serves it
+     * again and the same tube launches.
+     */
+    @Test
+    void aTubeIsolatedByAnOpenBreakerCannotLaunchUntilItIsClosed() {
+        Fixture fixture = fixture();
+        LauncherTuning tuning = LauncherTuning.missileRackDefaults();
+        // generator - breaker - conduit - tube, in a line along -Z; the tube touches only the conduit.
+        fixture.registerPower(PowerTypes.GENERATOR, new BlockCell(-10, 8, 3), tuning.launchPowerWatts() * 4);
+        ComponentRecord breaker = fixture.registerPower(PowerTypes.BREAKER, new BlockCell(-10, 8, 2), 0);
+        fixture.registerPower(PowerTypes.CONDUIT, new BlockCell(-10, 8, 1), 0);
+        ComponentRecord launcher = fixture.registerLauncher(
+                MunitionKind.MISSILE, new BlockCell(-10, 8, 0), LauncherState.initial());
+        ComponentRecord magazine = fixture.registerMagazine(launcher.key(), 3);
+
+        LauncherResult<Void> fresh = fixture.requestLaunch(launcher.key(), Optional.of(fixture.target()), 1L);
+        assertEquals(LauncherFaultCode.UNPOWERED, fresh.fault().orElseThrow().code(),
+                "a tube no allocation has served yet does not launch");
+
+        fixture.topology.setBreaker(fixture.handle(), breaker.key(), false, fixture.world.tick()).orElseThrow();
+        for (int tick = 0; tick < 4; tick++) {
+            fixture.tick();
+        }
+        assertFalse(fixture.launcherExtensionOf(launcher.key()).state().powered());
+        LauncherResult<Void> isolated = fixture.requestLaunch(launcher.key(), Optional.of(fixture.target()), 2L);
+        assertFalse(isolated.isAvailable(), "an isolated tube must not launch");
+        assertEquals(LauncherFaultCode.UNPOWERED, isolated.fault().orElseThrow().code());
+        assertEquals(3, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded(),
+                "a refused launch spends no round");
+        assertEquals(0, fixture.launcherExtensionOf(launcher.key()).state().heat(), "and no heat");
+
+        fixture.topology.setBreaker(fixture.handle(), breaker.key(), true, fixture.world.tick()).orElseThrow();
+        for (int tick = 0; tick < 4; tick++) {
+            fixture.tick();
+        }
+        assertTrue(fixture.launcherExtensionOf(launcher.key()).state().powered(),
+                "closing the breaker serves the tube its launch power again");
+        LauncherResult<Void> restored = fixture.requestLaunch(launcher.key(), Optional.of(fixture.target()), 3L);
+        assertTrue(restored.isAvailable(), () -> "the repowered tube launches: " + restored);
+        assertEquals(2, fixture.magazineExtensionOf(magazine.key()).state().roundsLoaded());
+    }
+
     private static Fixture fixture() {
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipKey ship = world.directory().activeShips().iterator().next().ship();
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         LauncherTypes.registerInto(types);
+        PowerTypes.registerInto(types);
         ComponentRegistry registry = new ComponentRegistry(types);
         PowerNetworkSystem topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology);
         ProjectileRegistry projectiles = new ProjectileRegistry();
         LauncherSystem launchers = new LauncherSystem(registry, allocation, projectiles, world.state());
-        return new Fixture(world, ship, registry, projectiles, launchers);
+        registry.addListener(topology);
+        registry.addListener(allocation);
+        world.lifecycle().addLifecycleListener(topology);
+        world.lifecycle().addLifecycleListener(allocation);
+        world.suspend(ship);
+        world.reload(ship);
+        return new Fixture(world, ship, registry, topology, allocation, projectiles, launchers);
     }
 
     private record Fixture(
             FakeShipWorld world,
             ShipKey ship,
             ComponentRegistry registry,
+            PowerNetworkSystem topology,
+            PowerAllocationSystem allocation,
             ProjectileRegistry projectiles,
             LauncherSystem launchers) {
 
@@ -249,19 +302,44 @@ class LauncherFireIntegrationTest {
             return new TargetRef(new ShipKey(99L));
         }
 
+        /** A cold tube off cooldown that the last allocation served its launch power. */
         ComponentRecord registerLauncher(MunitionKind chamberedKind) {
-            LauncherExtension extension = new LauncherExtension(
-                    LauncherTypes.LAUNCHER_MOUNT, chamberedKind,
-                    new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL));
+            return registerLauncher(chamberedKind, new BlockCell(-10, 8, 0),
+                    new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true));
+        }
+
+        ComponentRecord registerLauncher(MunitionKind chamberedKind, BlockCell cell, LauncherState state) {
+            LauncherExtension extension = new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, chamberedKind, state);
             return registry.register(
                     ship,
                     LauncherTypes.LAUNCHER_MOUNT,
-                    new ComponentPlacement(new BlockCell(-10, 8, 0), FORWARD),
+                    new ComponentPlacement(cell, FORWARD),
                     new ComponentHealth(100, 100),
                     ComponentOperatingState.OPERATIONAL,
                     Optional.of(extension),
                     ComponentCause.FIXTURE,
                     world.tick()).orElseThrow();
+        }
+
+        ComponentRecord registerPower(ComponentTypeId type, BlockCell cell, int declaredWatts) {
+            return registry.register(
+                    ship,
+                    type,
+                    new ComponentPlacement(cell, UP),
+                    new ComponentHealth(100, 100),
+                    ComponentOperatingState.OPERATIONAL,
+                    Optional.of(new PowerLinkExtension(type, declaredWatts, 1_024, true)),
+                    ComponentCause.FIXTURE,
+                    world.tick()).orElseThrow();
+        }
+
+        /** One tick of the power chain as the tick driver runs it: P3 demand, P5 allocation, P6 solve. */
+        void tick() {
+            TickStamp stamp = world.tick();
+            launchers.declareDemand(handle(), stamp);
+            topology.pumpTopology();
+            allocation.solve(handle(), stamp);
+            launchers.solve(handle(), stamp);
         }
 
         ComponentRecord registerMagazine(ComponentKey feedsLauncher, int rounds) {

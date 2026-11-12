@@ -1,0 +1,47 @@
+PASS the server exited cleanly: 0
+PASS both players joined
+PASS the Strake was spawned: 1
+PASS the server applied `defense stealth camouflage`
+PASS the server applied `defense stealth cloak`
+PASS the server applied `defense stealth off`
+PASS HDAboard's client found her: HDMP-SHIP player=HDAboard id=4
+PASS HDOutside's client found her: HDMP-SHIP player=HDOutside id=4
+PASS HDAboard at 'before' draws her NORMAL: NORMAL
+PASS HDOutside at 'before' draws her NORMAL: NORMAL
+PASS HDOutside at 'camouflage-1' draws her GHOST: GHOST
+PASS HDAboard at 'camouflage' draws her NORMAL: NORMAL
+PASS HDOutside at 'cloak' draws her HIDDEN: HIDDEN
+PASS HDAboard at 'cloak' draws her NORMAL: NORMAL
+PASS HDAboard at 'airlock' draws her NORMAL: NORMAL
+PASS HDAboard at 'outside' draws her HIDDEN: HIDDEN
+PASS HDAboard at 'back-aboard' draws her NORMAL: NORMAL
+PASS HDOutside at 'side' draws her HIDDEN: HIDDEN
+PASS HDOutside at 'open-air' draws her HIDDEN: HIDDEN
+PASS HDOutside at 'aboard' draws her NORMAL: NORMAL
+PASS HDOutside at 'cloak-again' draws her HIDDEN: HIDDEN
+PASS HDOutside at 'late-join' draws her HIDDEN: HIDDEN
+PASS HDOutside at 'after' draws her NORMAL: NORMAL
+PASS HDAboard at 'after' draws her NORMAL: NORMAL
+PASS the server counted A aboard on her bridge and hid nothing from A there: [('HDAboard', 'ABOARD ROOM', 'false'), ('HDAboard', 'ABOARD ROOM', 'false'), ('HDAboard', 'ABOARD ROOM', 'false')]
+PASS the server counted A outside, and hid her, once A stepped out of her hatch
+PASS the server never counted B aboard from her side or her bounding box's open air, and hid her from B: 10 outside-and-hidden answers
+PASS the server counted B aboard once B was on her bridge
+PASS B's client kept A's body (and nametag) out of its frame while A was aboard her cloaked: 137 of 244 samples hidden
+PASS and A's client never hid B (B was never inside a ship A cannot see): 71 samples
+PASS after rejoining, the first frame in which B's client held her already hid her: [('4', '2', 'HIDDEN/hide', 'true')]
+PASS and B's second client never drew her before the decloak: ['HIDDEN/hide']
+PASS while she was cloaked B was sent no hull-field event but the cloaked-hit ripple: ['CLOAKED_HIT']
+PASS A, aboard, was told her breach field: max 2
+PASS B, outside, was told nothing of her sections, emitters or fields while she was cloaked: 38 samples
+PASS the server sealed the breach while she was cloaked: ['STABLE']
+PASS B's frame of her before the cloak has her in it: 0.075 of the frame
+PASS B's two cloaked frames, minutes apart, agree where she would be drawn (nothing of her drawn): 0.0053 of the pixels in her box (295, 270, 1280, 720) differ (0.0212 of the whole frame, where the sky's bodies move)
+PASS B sees a ghost under camouflage: something of her, not her hull as it is: 0.281 vs background, 0.704 vs her hull
+PASS B sees her again after the decloak: 0.835 of her pixels differ from cloaked
+PASS B's camouflage ghost moves between two frames: 0.0172
+PASS A's bridge looks the same under the cloak as before it: 0.002 differ
+PASS hull-field payload stayed under 2 KB per client per second: 43 B/s (state 42, event 0, stealth 1, occupancy 0) over 284 s
+PASS no hull-field exception or error in any log
+PASS the second boot exited cleanly: 0
+PASS the hull-field file written at shutdown was read back at the next boot: Voidcraft hull fields: 1 ship(s) read from
+46/46 assertions passed (B on vanilla)

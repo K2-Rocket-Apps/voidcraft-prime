@@ -36,6 +36,8 @@ import java.util.UUID;
 final class FakeScenarioStage implements ScenarioStage {
 
     static final int SURFACE_Y = 62;
+    /** The most cells one pad may cover, as on a live server. */
+    static final long MAX_PAD_CELLS = 16_384L;
     static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
 
     private final FakeShipWorld world;
@@ -63,6 +65,8 @@ final class FakeScenarioStage implements ScenarioStage {
     private int backgroundLooks;
     private int forcedInBackground;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
+    private final List<Optional<UUID>> announcedTo = new ArrayList<>();
+    private final List<Optional<UUID>> obstructionExceptions = new ArrayList<>();
     private final Set<UUID> offline = new HashSet<>();
     private final Set<ShipKey> undeletable = new HashSet<>();
     private boolean ceiling;
@@ -70,6 +74,14 @@ final class FakeScenarioStage implements ScenarioStage {
     private int buildTop = 320;
     private int nextPlate;
     int deleted;
+    final Map<BlockCell, dev.voidcraft.model.helm.PilotControlStyle> pilotStyles = new LinkedHashMap<>();
+
+    @Override
+    public void configurePilotChair(DimensionKey dimension, BlockCell chair,
+            dev.voidcraft.model.helm.PilotControlStyle style) {
+        pilotStyles.put(chair, style);
+    }
+
 
     /** Something a heightmap cannot see — an entity, a parked ship — standing in a region. */
     void occupy(BlockRegion region, String what) {
@@ -161,6 +173,11 @@ final class FakeScenarioStage implements ScenarioStage {
         undeletable.add(ship);
     }
 
+    /** The engine deletes this ship again when asked. */
+    void allowDeletion(ShipKey ship) {
+        undeletable.remove(ship);
+    }
+
     private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
 
     private static long pack(int cx, int cz) {
@@ -236,6 +253,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Optional<String> obstruction(DimensionKey dimension, BlockRegion region, Optional<UUID> except) {
+        obstructionExceptions.add(except);
         for (Map.Entry<BlockRegion, String> occupant : occupants.entrySet()) {
             BlockRegion other = occupant.getKey();
             if (other.max().x() >= region.min().x() && other.min().x() <= region.max().x()
@@ -297,6 +315,10 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public LaidPad layPad(DimensionKey dimension, BlockRegion region, BlockTypeId block) {
+        if (region.cellCount() > MAX_PAD_CELLS) {
+            // The same cap FabricScenarioStage applies: a hull whose pad passes it fails live and must fail here.
+            throw new ScenarioStageException("a pad may cover at most " + MAX_PAD_CELLS + " cells");
+        }
         for (int x = region.min().x(); x <= region.max().x(); x++) {
             for (int y = region.min().y(); y <= region.max().y(); y++) {
                 for (int z = region.min().z(); z <= region.max().z(); z++) {
@@ -388,6 +410,92 @@ final class FakeScenarioStage implements ScenarioStage {
             deleted++;
         }
         return true;
+    }
+
+    /** Entities a test put in the world, with their scoreboard tags (Issue #315's stand-in for #336's crew). */
+    private final Map<UUID, Set<String>> tagged = new LinkedHashMap<>();
+    private int turns;
+
+    /**
+     * Puts an entity carrying tags in the world, as #336 will seat a crew member.
+     *
+     * @param tags its scoreboard tags
+     * @return its id
+     */
+    UUID summonTagged(String... tags) {
+        UUID id = UUID.randomUUID();
+        tagged.put(id, new HashSet<>(List.of(tags)));
+        return id;
+    }
+
+    /** @return how many times a ship was turned */
+    int turns() {
+        return turns;
+    }
+
+    @Override
+    public boolean turnShip(ShipKey ship, double yawDegrees) {
+        if (!ships.contains(ship)) {
+            return false;
+        }
+        // As /vs teleport does: the same world position, a new yaw about world +Y.
+        ShipFrame frame = world.frameOf(ship);
+        world.reposition(ship, frame.worldAnchor(), Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(yawDegrees)));
+        turns++;
+        return true;
+    }
+
+    @Override
+    public List<Long> engineShipsNamedWithPrefix(String prefix) {
+        List<Long> found = new ArrayList<>();
+        names.forEach((ship, name) -> {
+            if (ships.contains(ship) && name.startsWith(prefix)) {
+                found.add(ship.value());
+            }
+        });
+        return found;
+    }
+
+    /** Every claim purged, in order. */
+    final List<ShipyardClaim> purged = new ArrayList<>();
+
+    @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        ShipKey ship = new ShipKey(ticket.engineShipId());
+        if (!ships.contains(ship)) {
+            return Optional.empty();
+        }
+        BlockRegion claim = world.claimOf(ship);
+        return Optional.of(new ShipyardClaim(FakeShipWorld.OVERWORLD, claim.min().x() >> 4, claim.min().z() >> 4,
+                claim.max().x() >> 4, claim.max().z() >> 4));
+    }
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        purged.add(claim);
+        return new Purge(Purge.Status.PURGED, 4, 4L * 2_174_976, "4 region files");
+    }
+
+    @Override
+    public int engineShipCount() {
+        return ships.size();
+    }
+
+    @Override
+    public int removeTaggedEntities(String tag, Optional<String> unless) {
+        int before = tagged.size();
+        tagged.values().removeIf(tags -> tags.contains(tag) && unless.map(spare -> !tags.contains(spare)).orElse(true));
+        return before - tagged.size();
+    }
+
+    @Override
+    public int countTaggedEntities(String tag) {
+        return (int) tagged.values().stream().filter(tags -> tags.contains(tag)).count();
+    }
+
+    @Override
+    public List<Long> forcedChunks(DimensionKey dimension) {
+        return List.copyOf(forced.keySet());
     }
 
     @Override
@@ -515,6 +623,17 @@ final class FakeScenarioStage implements ScenarioStage {
     @Override
     public void announce(Optional<UUID> player, String line) {
         announcements.add(line);
+        announcedTo.add(player);
+    }
+
+    /** @return who each announcement was addressed to, in order, empty for the log alone */
+    List<Optional<UUID>> announcedTo() {
+        return List.copyOf(announcedTo);
+    }
+
+    /** @return the player each obstruction check let stand in the volume it judged, empty for none */
+    List<Optional<UUID>> obstructionExceptions() {
+        return List.copyOf(obstructionExceptions);
     }
 
     @Override

@@ -709,7 +709,10 @@ final class LayoutFit {
                 new BridgeDeck.ConsoleCell("ENGINEERING", new BlockCell(7, f + 1, z1 - 8), BlockFacing.WEST,
                         new BlockCell(6, f + 1, z1 - 8)),
                 new BridgeDeck.ConsoleCell("VIEWSCREEN", new BlockCell(3, f + 1, z1 - 10), BlockFacing.NORTH,
-                        new BlockCell(3, f + 1, z1 - 11)));
+                        new BlockCell(3, f + 1, z1 - 11)),
+                // ADR-0136 D3's Computer Station (the Lumen computer fit-out): Damage Control's mirror to port.
+                new BridgeDeck.ConsoleCell("COMPUTER", new BlockCell(7, f + 1, z1 - 12), BlockFacing.WEST,
+                        new BlockCell(6, f + 1, z1 - 12)));
         bridge.fit(c -> battleBridgeFittings(c, bridge, consoles));
         addBox(bridge, new BlockCell(-1, floor + 1, z0 + 1));
         for (BridgeDeck.ConsoleCell console : consoles) {
@@ -1697,6 +1700,64 @@ final class LayoutFit {
         }
         planNacellePlant(CoscoZones.NACELLE_PORT, "Reactor Plant 6 (port nacelle)");
         planNacellePlant(CoscoZones.NACELLE_STARBOARD, "Reactor Plant 7 (starboard nacelle)");
+        planComputerCores();
+    }
+
+    /** How far apart her two computer cores stand, in cells along the room's floor. */
+    static final int COMPUTER_CORE_SPACING = 6;
+
+    /**
+     * The ship computer's cores (ADR-0136 D2), added by the Lumen computer fit-out: two racks on the floor of the
+     * saucer's Computer Core room, facing its door, the first on bus A and the second on bus B. They stand
+     * {@value #COMPUTER_CORE_SPACING} cells apart, so neither bus's feed passes within two cells of the other's core
+     * ({@link CoscoSystems}), and never in a cell of the room's columns ({@link SaucerRoomFittings}). Any one served
+     * core is the whole computer, so either bus keeps it running without the other.
+     *
+     * <p>Planned after every other reservation, so the ledger's order, and with it the order the buses are grown
+     * in, is what it was before them.
+     */
+    private void planComputerCores() {
+        for (CoscoLayout.Room room : layout.rooms) {
+            Slot slot = slotOf.get(room);
+            if (slot == null || room.kind() != CoscoRooms.Kind.COMPUTER_CORE) {
+                continue;
+            }
+            List<BlockCell> cells = computerCoreCells(slot);
+            if (cells == null) {
+                layout.notes.add(room.name() + " holds no computer cores: no two clear floor cells "
+                        + COMPUTER_CORE_SPACING + " apart clear of its columns");
+                return;
+            }
+            reserve(CoscoLayout.ReservationKind.COMPUTER_CORE, "Computer core, bus A", cells.get(0), slot.doorward(),
+                    null, "A");
+            reserve(CoscoLayout.ReservationKind.COMPUTER_CORE, "Computer core, bus B", cells.get(1), slot.doorward(),
+                    null, "B");
+            return;
+        }
+        layout.notes.add("she has no Computer Core room to hold the ship computer's cores");
+    }
+
+    /**
+     * Two floor cells for the computer's cores in the Computer Core room's frame, the nearest the door first, or
+     * null when none are clear. The search starts five cells deeper than the room's anchor, so the way in stays
+     * open.
+     */
+    private List<BlockCell> computerCoreCells(Slot slot) {
+        for (int u = -3; u >= -16; u--) {
+            for (int w = -8; w + COMPUTER_CORE_SPACING <= 8; w++) {
+                List<BlockCell> cells = fitCells(slot,
+                        List.of(new BlockCell(u, 0, w), new BlockCell(u, 0, w + COMPUTER_CORE_SPACING)));
+                if (cells != null && cells.stream().noneMatch(LayoutFit::computerColumn)) {
+                    return cells;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Whether a cell is one of the Computer Core room's columns, which {@link SaucerRoomFittings} stands. */
+    private static boolean computerColumn(BlockCell cell) {
+        return Math.floorMod(cell.x(), 4) == 1 && Math.floorMod(cell.z(), 4) == 1;
     }
 
     /** The label of a reactor core on her A bus; every plant has a bank on each (Issue #279). */

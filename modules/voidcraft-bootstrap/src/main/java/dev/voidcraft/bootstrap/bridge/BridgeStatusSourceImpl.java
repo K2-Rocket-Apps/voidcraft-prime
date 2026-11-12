@@ -32,7 +32,6 @@ import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.power.NetworkLoadStatus;
-import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.sensor.ObserverId;
@@ -68,6 +67,9 @@ import java.util.Optional;
  * than offering a multi-reactor selection UI. See the Issue #19 verification README.
  */
 public final class BridgeStatusSourceImpl implements BridgeStatusSource {
+
+    /** The most stored heat a console reports, as a fraction of the damage threshold, in thousandths. */
+    private static final int ENGINEERING_HEAT_PERMILLE_CAP = 2_000;
 
     private final ReactorThermalSystem reactors;
     private final KnowledgeLedger knowledge;
@@ -221,14 +223,14 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .toList();
     }
 
+    /**
+     * One reactor's console words. Heat and coolant are read against the profile the thermal step
+     * ran — chosen by declared capacity <em>and</em> component class, and carried on the status — so
+     * a light or capital core is not measured against the standard profile's thresholds.
+     */
     private int[] engineeringStatusOf(ShipKey ship, ReactorThermalView view, ReactorStatus status) {
-        ReactorProfile profile = reactors.tuning().profileFor(status.declaredCapacityWatts());
-        int heatPermille = profile.damageHeat() > 0
-                ? (int) Math.min(2_000L, (long) status.state().heat() * 1_000 / profile.damageHeat())
-                : 0;
-        int coolantPermille = profile.coolantMax() > 0
-                ? (int) Math.min(1_000L, (long) status.state().coolant() * 1_000 / profile.coolantMax())
-                : 0;
+        int heatPermille = status.heatPermille(ENGINEERING_HEAT_PERMILLE_CAP);
+        int coolantPermille = status.coolantPermille();
         boolean anyOverloaded = view.networks().values().stream().anyMatch(NetworkLoadStatus::overloaded);
         int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
         out[BridgeStationBlockEntity.IDX_PRESENT] = 1;
@@ -241,7 +243,22 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED] = anyOverloaded ? 1 : 0;
         out[BridgeStationBlockEntity.ENG_IDX_QUEUED_TRIPS] = view.queuedTripCount();
+        out[BridgeStationBlockEntity.ENG_IDX_UTILIZED] = word(status.utilizedWatts());
+        out[BridgeStationBlockEntity.ENG_IDX_DECLARED] = word(status.declaredCapacityWatts());
+        out[BridgeStationBlockEntity.ENG_IDX_HEAT_IN] = word(status.heatIn());
+        out[BridgeStationBlockEntity.ENG_IDX_HEAT_REMOVED] = word(status.heatRemoved());
+        out[BridgeStationBlockEntity.ENG_IDX_COOLING_CAPACITY] = word(status.coolingCapacity());
+        out[BridgeStationBlockEntity.ENG_IDX_COOLING_DAMAGE_PERMILLE] =
+                word(status.state().coolingDamagePermille());
+        out[BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE] = word(status.warningHeatPermille());
+        out[BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE] = word(status.criticalHeatPermille());
+        out[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] = status.alarmCause().ordinal();
         return out;
+    }
+
+    /** A status word is one menu slot, which vanilla carries as a signed short on a dedicated server. */
+    private static int word(int value) {
+        return Math.max(0, Math.min(Short.MAX_VALUE, value));
     }
 
     @Override
@@ -435,6 +452,15 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         if (assists.hover()) {
             mask |= 0x8;
         }
+        if (assists.angularDamping()) {
+            mask |= 0x10;
+        }
+        if (assists.linearDamping()) {
+            mask |= 0x20;
+        }
+        if (assists.weightSupport()) {
+            mask |= 0x40;
+        }
         return mask;
     }
 
@@ -526,6 +552,18 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public List<Long> nullstarMountComponentKeys(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<Long> keys = new ArrayList<>();
+        for (var record : ArmamentSlots.weapons(components, ship)) {
+            if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.NULLSTAR_MOUNT)) {
+                keys.add(record.key().value());
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    @Override
     public Optional<Long> launcherMountComponentKey(ShipKey ship, int slot) {
         return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.LAUNCHER, slot)
                 .map(ComponentKey::value);
@@ -587,6 +625,21 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<ShipKey> designatedTarget(SessionKey session, ShipKey ship, StationRole role) {
         return designatedShip(knowledge, designations, Objects.requireNonNull(session, "session"),
                 Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(role, "role"));
+    }
+
+    @Override
+    public Optional<Long> sameContact(SessionKey from, long token, SessionKey to) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (token <= 0) {
+            return Optional.empty();
+        }
+        return knowledge.knowledgeOf(new ObserverId(from.session()))
+                .flatMap(seat -> seat.byToken(new dev.voidcraft.model.sensor.ContactToken(token)))
+                .map(ContactRecord::target)
+                .flatMap(target -> knowledge.knowledgeOf(new ObserverId(to.session()))
+                        .flatMap(seat -> seat.of(target)))
+                .map(record -> record.token().value());
     }
 
     /**

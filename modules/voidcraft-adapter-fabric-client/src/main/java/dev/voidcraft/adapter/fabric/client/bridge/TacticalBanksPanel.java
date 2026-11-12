@@ -104,7 +104,20 @@ public final class TacticalBanksPanel {
      * @return its slot
      */
     public static TacticalConsolePanel.Slot pursueSlot() {
-        return new TacticalConsolePanel.Slot(MOUNTS_X, GLOBAL_Y, MOUNTS_WIDTH);
+        return new TacticalConsolePanel.Slot(MOUNTS_X, GLOBAL_Y, MOUNTS_WIDTH - NULLSTAR_WIDTH - GAP);
+    }
+
+    /** The NULLSTAR key's width: its label drawn whole (ADR-0151). */
+    static final int NULLSTAR_WIDTH = 52;
+
+    /**
+     * NULLSTAR (ADR-0151): the one key that launches the ship's Nullstar launchers, at the end of the whole-ship row.
+     * FIRE ALL, the bank keys and ENGAGE ALL never launch a Nullstar: its mounts belong to no bank.
+     *
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot nullstarSlot() {
+        return new TacticalConsolePanel.Slot(MOUNTS_X + MOUNTS_WIDTH - NULLSTAR_WIDTH, GLOBAL_Y, NULLSTAR_WIDTH);
     }
 
     /**
@@ -125,6 +138,19 @@ public final class TacticalBanksPanel {
         return new TacticalConsolePanel.Slot(MOUNTS_X + MOUNT_FIRE_X, ROWS_Y + row * BIG_BUTTON_HEIGHT,
                 MOUNT_FIRE_WIDTH);
     }
+
+    /**
+     * The WINDOWS key (ADR-0152 Amendment 16): between the mount rows and the command bar, at the mount pane's left
+     * edge. It opens the Windows page, whose BANKS key in the same place comes back.
+     *
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot windowsSlot() {
+        return new TacticalConsolePanel.Slot(MOUNTS_X, ROWS_Y + MOUNT_ROWS * BIG_BUTTON_HEIGHT + 2, WINDOWS_WIDTH);
+    }
+
+    /** The WINDOWS key's width: {@code WINDOWS} and {@code BANKS} drawn whole. */
+    public static final int WINDOWS_WIDTH = 60;
 
     /** @return the key that turns the bank table to its next page, on the table's heading row */
     public static TacticalConsolePanel.Slot bankPageSlot() {

@@ -57,6 +57,9 @@ import dev.voidcraft.model.weapon.WeaponResult;
 import dev.voidcraft.model.weapon.WeaponState;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import dev.voidcraft.model.weapon.WorldBlockImpactPort;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.PersonnelEffect;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -517,6 +520,118 @@ class WeaponSystemFireTest {
 
         assertEquals(1, submitted.size());
         assertTrue(submitted.get(0).isAvailable());
+    }
+
+    @Test
+    @DisplayName("ADR-0149: a body on the line takes what would kill it and the rest strikes the hull behind it")
+    void aBodyOnTheLineTakesItsShareAndTheRestGoesOn() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        Bodies bodies = new Bodies(3.0, 34);
+        weapons.useEntities(bodies);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        weapons.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertEquals(List.of(34), bodies.struck);
+        assertEquals(WeaponTuning.beamDefaults().shotEnergyCost() - 34,
+                submitted.get(0).orElseThrow().request().energy());
+        assertEquals(WeaponShotObserver.End.OWN_HULL, shots.get(0).end());
+    }
+
+    @Test
+    @DisplayName("ADR-0149: a body that stops the whole shot ends the beam there and nothing else is struck")
+    void aBodyThatStopsTheShotEndsTheBeam() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        Bodies bodies = new Bodies(3.0, 100_000);
+        List<WeaponFireEvent> effects = new ArrayList<>();
+        WeaponSystem observed = new WeaponSystem(registry, allocation, damage, ports, blocks,
+                NoForeignShips.INSTANCE, Optional.of(effects::add));
+        observed.useEntities(bodies);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        observed.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        observed.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        assertTrue(observed.resolveFire(handle, stamp()).isEmpty());
+        assertEquals(List.of(WeaponTuning.beamDefaults().shotEnergyCost()), bodies.struck);
+        assertEquals(WeaponShotObserver.End.PERSONNEL, shots.get(0).end());
+        assertTrue(effects.get(0).hit());
+        assertEquals(3.0, effects.get(0).endpointModel().x(), 1.0e-6);
+    }
+
+    @Test
+    @DisplayName("ADR-0149: a body behind the first hull the beam meets is not reached from outside")
+    void aBodyBehindTheHullIsNotReached() {
+        blocks.placeSolid(new BlockCell(5, 0, 0));
+        Bodies bodies = new Bodies(7.0, 34);
+        weapons.useEntities(bodies);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        List<DamageResult<QueuedDamage>> submitted = weapons.resolveFire(handle, stamp());
+
+        assertTrue(bodies.struck.isEmpty());
+        assertEquals(WeaponTuning.beamDefaults().shotEnergyCost(), submitted.get(0).orElseThrow().request().energy());
+    }
+
+    @Test
+    @DisplayName("ADR-0149: a body in front of a world block shares the shot before the block is tested")
+    void aBodyInFrontOfTerrainTakesItsShareFirst() {
+        WorldBlocks world = new WorldBlocks(hit(6.0, "voidcraft:capital_armor", true));
+        Bodies bodies = new Bodies(3.0, 240);
+        weapons.useWorldBlocks(world);
+        weapons.useEntities(bodies);
+        List<WeaponShotObserver.Shot> shots = new ArrayList<>();
+        weapons.addShotObserver(shots::add);
+        ComponentRecord weapon = registerBeam(FORWARD, readyBeamState());
+        weapons.requestFire(WeaponCommandOrigin.SERVER, handle, weapon.key(), FORWARD, 1L, stamp()).orElseThrow();
+        shields.bindActiveFrames(ports, ports, stamp());
+        damage.beginTick(stamp());
+
+        weapons.resolveFire(handle, stamp());
+
+        assertEquals(List.of(240), bodies.struck);
+        assertEquals(WeaponShotObserver.End.WORLD_BLOCK, shots.get(0).end());
+    }
+
+    /** One body on the +X line at a fixed x, with a fixed capacity. */
+    private static final class Bodies implements EntityImpactPort {
+        private final double x;
+        private final int capacity;
+        private final List<Integer> struck = new ArrayList<>();
+
+        private Bodies(double x, int capacity) {
+            this.x = x;
+            this.capacity = capacity;
+        }
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                PersonnelEffect effect, Optional<java.util.UUID> shooter, Optional<DamageProvenance> provenance) {
+            double entry = (x - from.x()) / (to.x() - from.x());
+            if (entry < 0.0 || entry > 1.0) {
+                return List.of();
+            }
+            return List.of(new BodyHit(new BodyInterception.Body(7L, entry, capacity), new WorldPoint(x, 0.5, 0.5)));
+        }
+
+        @Override
+        public boolean strike(DimensionKey dimension, long bodyId, int energy, PersonnelEffect effect,
+                WorldPoint from, Optional<DamageProvenance> provenance, boolean shipBeam) {
+            assertTrue(shipBeam);
+            assertEquals(PersonnelEffect.LETHAL, effect);
+            struck.add(energy);
+            return true;
+        }
     }
 
     private ComponentRecord registerBeam(ModelVector forward, WeaponState state) {

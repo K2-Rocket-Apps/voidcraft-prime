@@ -1,0 +1,50 @@
+package dev.voidcraft.adapter.vs.mixin;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.valkyrienskies.core.impl.game.ships.ShipDataCommon;
+import org.valkyrienskies.core.impl.networking.impl.PacketShipDataCreate;
+import org.valkyrienskies.core.impl.networking.impl.PacketShipRemove;
+import org.valkyrienskies.core.impl.networking.simple.SimplePacket;
+import org.valkyrienskies.core.internal.world.VsiPlayer;
+import org.valkyrienskies.mod.common.util.MinecraftPlayer;
+
+/**
+ * TEMPORARY evidence harness (scripts/multiplayer-ship-sync-smoke.sh copies it in and removes it): logs every ship
+ * create and remove Valkyrien Skies' server sends, to whom, and through which player wrapper and entity.
+ */
+@Mixin(targets = "org.valkyrienskies.core.impl.shadow.Fu", remap = false)
+public abstract class ShipSyncSendWitnessMixin {
+
+    private static final Logger VOIDCRAFT$LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+
+    @Inject(method = "sendToClient", at = @At("HEAD"), remap = false)
+    private void voidcraft$witness(SimplePacket packet, VsiPlayer player, CallbackInfo callback) {
+        String kind;
+        List<Long> ids = new ArrayList<>();
+        if (packet instanceof PacketShipDataCreate create) {
+            kind = "CREATE";
+            for (ShipDataCommon ship : create.getToCreate()) {
+                ids.add(ship.getId());
+            }
+        } else if (packet instanceof PacketShipRemove remove) {
+            kind = "REMOVE";
+            ids.addAll(remove.getToRemove());
+        } else {
+            return;
+        }
+        String entity = "?";
+        if (player instanceof MinecraftPlayer wrapper) {
+            var held = wrapper.getPlayerEntityReference().get();
+            entity = held == null ? "collected" : System.identityHashCode(held) + (held.isRemoved() ? "(removed)" : "");
+        }
+        VOIDCRAFT$LOGGER.info("SHIPSYNC-SEND {} {} to={} wrapper={} entity={}", kind, ids, player.getUuid(),
+                System.identityHashCode(player), entity);
+    }
+}

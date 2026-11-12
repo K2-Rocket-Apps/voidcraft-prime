@@ -450,6 +450,20 @@ final class DevCommandFixtureHarness {
     }
 
     /**
+     * One power tick for the fixture's launchers, in {@code VoidcraftBootstrap}'s order: the P3 demand,
+     * the P5 allocation and the P6 launcher solve. Since Issue #239 a tube launches only once an
+     * allocation has served it its launch power, so a test that fires right after installing the rig
+     * runs this first, as a crew waits for the console to read ARMED.
+     */
+    void serveLaunchers() {
+        drainPowerTopology();
+        ShipHandle handle = handle();
+        launchers.declareDemand(handle, currentTick());
+        allocation.solve(handle, currentTick());
+        launchers.solve(handle, currentTick());
+    }
+
+    /**
      * One whole server tick against the installed fixture, in {@code VoidcraftBootstrap}'s order.
      *
      * <p>Transcribed from the composition root rather than invented here: P1 ingest, the P3 shield
@@ -471,12 +485,14 @@ final class DevCommandFixtureHarness {
         propulsion.bindActiveShips(ships.directory(), ships.state());
         shields.bindActiveFrames(ships.directory(), ships.state(), currentTick());
         shieldPower.declareDemand(handle, currentTick());
+        launchers.declareDemand(handle, currentTick());
         submitIntent(handle, intent);
 
         power.pumpTopology();
         allocation.solve(handle, currentTick());
         reactors.step(handle, currentTick());
         shieldPower.step(handle, currentTick());
+        launchers.solve(handle, currentTick());
 
         helm.solve(ships.directory(), currentTick());
         propulsion.solve(ships.directory(), currentTick());

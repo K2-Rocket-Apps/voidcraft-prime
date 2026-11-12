@@ -271,7 +271,7 @@ public final class TacticalBanksPresentation {
      * The salvo line: what the server said the seat's last bank fire did — how many mounts fired and
      * hit, and, for every one that did not fire, why, in the planner's and the weapon's own words.
      */
-    static TacticalReading salvoReading(Optional<SalvoResult> salvo) {
+    public static TacticalReading salvoReading(Optional<SalvoResult> salvo) {
         if (salvo.isEmpty()) {
             return word("voidcraft.tactical.banks.salvo.none", ConsoleState.DISABLED);
         }

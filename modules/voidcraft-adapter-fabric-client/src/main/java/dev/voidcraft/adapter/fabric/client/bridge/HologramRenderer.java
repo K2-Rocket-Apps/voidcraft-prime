@@ -107,6 +107,28 @@ final class HologramRenderer implements AutoCloseable {
      */
     void drawHull(HologramBuffers mesh, HoloCamera camera, DisplayTransition view, AccessibilityConfig accessibility,
             double seconds, double height, double cut) {
+        drawHull(mesh, camera, view, accessibility, seconds, height, cut, NO_VEIL, NO_VEIL_TINT);
+    }
+
+    /** No stealth field veils the hull. */
+    static final float[] NO_VEIL = {0.0f, 0.0f, 0.0f, 0.0f};
+    private static final float[] NO_VEIL_TINT = {0.5f, 1.0f, 0.7f, 0.0f};
+
+    /**
+     * Draws the hull veiled by her stealth field (ADR-0158).
+     *
+     * @param mesh the hull's buffers
+     * @param camera the hologram's camera
+     * @param view the mode, eased
+     * @param accessibility the viewer's accessibility settings
+     * @param seconds the display's clock
+     * @param height the hull's height, blocks
+     * @param cut the deck cut's height in blocks from the hull's lowest, or positive infinity for none
+     * @param veil how far, 0 to 1; 1 for the cloak, 0 for camouflage; the ripple; the tearing
+     * @param tint camouflage's tint, rgb, and the veil's clock in seconds
+     */
+    void drawHull(HologramBuffers mesh, HoloCamera camera, DisplayTransition view, AccessibilityConfig accessibility,
+            double seconds, double height, double cut, float[] veil, float[] tint) {
         double weight = view.weight(Overlay.HULL);
         if (weight < 0.01) {
             return;
@@ -138,10 +160,13 @@ final class HologramRenderer implements AutoCloseable {
             shader.safeGetUniform("HoloCut").set(HologramLook.cap());
             shader.safeGetUniform("HoloGrid").set(HologramLook.panelLines(camera.scale() * guiScale,
                     mesh.cellSize()));
+            shader.safeGetUniform("HoloVeil").set(veil);
+            shader.safeGetUniform("HoloVeilTint").set(tint);
             modulate(shader, 1.0f, 1.0f, 1.0f, flicker);
         } else {
-            // Vanilla shading: the vertices' own lit family colours, as bright as the hull is weighted.
-            modulate(shader, 1.0f, 1.0f, 1.0f, (float) (0.55 * weight * flicker));
+            // Vanilla shading: the vertices' own lit family colours, as bright as the hull is weighted, and
+            // dimmed by a stealth field's veil, which only the hologram's own shader can draw.
+            modulate(shader, 1.0f, 1.0f, 1.0f, (float) (0.55 * weight * flicker * (1.0 - 0.6 * veil[0])));
         }
         shader.apply();
         try {

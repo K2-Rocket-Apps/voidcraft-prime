@@ -137,7 +137,9 @@ public interface ShipBlockPort {
      * cells, and any other as a palette and an index per cell.
      *
      * <p>Answers exactly what {@link #sampleRegion} would for the same 4,096 cells, and refuses the
-     * same way: {@code REGION_NOT_RESIDENT} when the section is not loaded, never a guess.
+     * same way: {@code REGION_NOT_RESIDENT} when the section is not loaded, never a guess. It answers more as well:
+     * each palette entry also carries the block's state properties other than its facing
+     * ({@link dev.voidcraft.model.block.BlockProperties}, ADR-0144), which a per-cell {@link BlockSample} does not.
      *
      * @param ship the ship
      * @param sectionX section x (cell x floor-divided by 16)

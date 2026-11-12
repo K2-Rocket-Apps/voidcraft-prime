@@ -1,0 +1,362 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0149 Amendment 2 (how a phaser is held, where its beam starts, the scope and the
+ * holographic sight). It is never part of the mod: it lives in {@code verification/phaser-handling/} as a
+ * {@code .java.txt}; {@code capture.sh} copies it in, calls {@link #register()} from the client bootstrap and removes
+ * both when the client exits.
+ *
+ * <p>Once per launch, from the client tick, in a superflat creative world with three still targets (a husk, a
+ * villager, a cow) in front of a wall: the holder's own first-person view at the hip, aimed, firing, scoped at 4x and
+ * 8x, with the holographic sight on and off, walking, and left-handed; then the holder's own third-person views
+ * (F5, behind and in front), drawn by the same {@code PlayerRenderer} that draws every other player. (The local
+ * player is never drawn while the camera is on another entity, so side views of a holder are taken by a second
+ * client: {@code friend-view.sh}.)
+ * Every frame is Minecraft's own screenshot; nothing in the draw path is stubbed. Each shot fired logs the emitter
+ * position {@code PersonalWeaponClient.muzzleOf} gave the beam this frame.
+ */
+public final class PhaserHandlingTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/phaser-handling-tour");
+    private static final String TAG = "PHASERHANDLING";
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+
+    private PhaserHandlingTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(PhaserHandlingTour::tick);
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, FLUSH, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next(client);
+            case FLUSH -> {
+                if (PENDING.get() == 0) {
+                    LOGGER.info("{} DONE", TAG);
+                    phase = Phase.DONE;
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
+        client.options.mainHand().set(HumanoidArm.RIGHT);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1600, 900);
+        // At the screen's corner, so a recording of the display holds the whole window.
+        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);
+        LevelSettings settings = new LevelSettings("phaser-handling", GameType.CREATIVE, false, Difficulty.EASY,
+                true, new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel("phaser-handling", settings, new WorldOptions(149L, false,
+                false), registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(
+                        WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "tp @s 0.5 -60 0.5 0 0");
+        command(client, "fill -8 -61 2 9 -61 30 minecraft:gray_concrete");
+        command(client, "fill -8 -60 30 9 -50 30 minecraft:bedrock");
+        command(client, "summon husk 0.5 -60 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Invulnerable:1b,"
+                + "Rotation:[180f,0f]}");
+        command(client, "summon villager -3.5 -60 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Invulnerable:1b,"
+                + "Rotation:[180f,0f]}");
+        command(client, "summon cow 4.5 -60 22.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Invulnerable:1b,"
+                + "Rotation:[160f,0f]}");
+        command(client, "item replace entity @s hotbar.0 with voidcraft:phaser_pistol");
+        command(client, "item replace entity @s hotbar.1 with voidcraft:phaser_rifle");
+        script(client);
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    private static void script(Minecraft client) {
+        PersonalOptics.holoSight(true);
+        PersonalOptics.rifleZoom(4);
+        // ---- First person: the holder's own view.
+        firstPerson(client, 0);
+        shot(client, "fp-pistol-hip", 30, "pistol at the hip: right hand on the grip");
+        aim(client, true);
+        shot(client, "fp-pistol-aim", 20, "pistol aimed: both hands, sight on the crosshair, holo sight marks");
+        aim(client, false);
+        fire(client, "fp-pistol-fire", 20, "pistol fired from the hip: the beam leaves the emitter");
+        firstPerson(client, 1);
+        shot(client, "fp-rifle-hip", 30, "rifle at the hip: right hand on the grip, left on the foregrip");
+        fire(client, "fp-rifle-fire", 20, "rifle fired from the hip: the beam leaves the muzzle");
+        STEPS.add(new Step("raise", 2, () -> client.options.keyUse.setDown(true)));
+        STEPS.add(new Step("fp-rifle-raising", 0, () -> grab(client, "fp-rifle-raising",
+                "rifle half raised: coming to the eye")));
+        shot(client, "fp-rifle-scope-4x", 20, "rifle scoped at 4x, holographic sight on");
+        STEPS.add(new Step("zoom-8", 15, () -> PersonalOptics.rifleZoom(8)));
+        shot(client, "fp-rifle-scope-8x", 5, "rifle scoped at 8x");
+        STEPS.add(new Step("zoom-4", 15, () -> PersonalOptics.rifleZoom(4)));
+        fire(client, "fp-rifle-scope-fire", 5, "rifle fired through the scope");
+        STEPS.add(new Step("holo-off", 10, () -> PersonalOptics.holoSight(false)));
+        shot(client, "fp-rifle-scope-holo-off", 5, "scoped with the holographic sight off");
+        STEPS.add(new Step("holo-on", 5, () -> PersonalOptics.holoSight(true)));
+        aim(client, false);
+        STEPS.add(new Step("walk", 20, () -> client.options.keyUp.setDown(true)));
+        shot(client, "fp-rifle-walk", 8, "rifle carried at a walk");
+        STEPS.add(new Step("stop", 5, () -> {
+            client.options.keyUp.setDown(false);
+            command(client, "tp @s 0.5 -60 0.5 0 0");
+        }));
+        STEPS.add(new Step("settings", 20, () -> client.setScreen(new PersonalWeaponScreen())));
+        STEPS.add(new Step("settings-shot", 10, () -> grab(client, "settings-optics",
+                "the Sneak+Use settings screen with the optics row")));
+        STEPS.add(new Step("settings-close", 5, () -> client.setScreen(null)));
+
+        // ---- The holder's own third-person views (F5): the same PlayerRenderer every other player is drawn by.
+        // Side views and a real second player are verification/phaser-handling/friend-view.sh's.
+        f5(client, CameraType.THIRD_PERSON_BACK, 1);
+        shot(client, "tp-back-rifle-ready", 30, "rifle at the low ready, F5 behind");
+        aim(client, true);
+        shot(client, "tp-back-rifle-aim", 25, "rifle aimed, F5 behind");
+        fire(client, "tp-back-rifle-fire", 10, "rifle fired, F5 behind: beam from the muzzle");
+        aim(client, false);
+        f5(client, CameraType.THIRD_PERSON_FRONT, 1);
+        shot(client, "tp-front-rifle-ready", 30, "rifle at the low ready, F5 front");
+        aim(client, true);
+        shot(client, "tp-front-rifle-aim", 25, "rifle aimed, F5 front");
+        aim(client, false);
+        f5(client, CameraType.THIRD_PERSON_FRONT, 0);
+        shot(client, "tp-front-pistol-ready", 30, "pistol at the low ready, F5 front");
+        aim(client, true);
+        shot(client, "tp-front-pistol-aim", 25, "pistol aimed in both hands, F5 front");
+        aim(client, false);
+        f5(client, CameraType.THIRD_PERSON_BACK, 0);
+        aim(client, true);
+        fire(client, "tp-back-pistol-fire", 25, "pistol fired, F5 behind");
+        aim(client, false);
+        // ---- A filmed showcase (PHASER_HANDLING_VIDEO=1): first person, walking at the hip, then aimed with the
+        // holographic sight up, strafing across the targets and firing, then the rifle's scope while strafing.
+        for (int slot : new int[] {1, 0}) {
+            firstPerson(client, slot);
+            hold(client, "show-ready-" + slot, 30, () -> client.options.hideGui = false);
+            hold(client, "show-walk-" + slot, 40, () -> client.options.keyUp.setDown(true));
+            hold(client, "show-walk-stop-" + slot, 15, () -> {
+                client.options.keyUp.setDown(false);
+                command(client, "tp @s 0.5 -60 -6.5 0 0");
+            });
+            // Sprinting: the rifle swings into its carry, muzzle to the left, up across the chest.
+            hold(client, "show-sprint-" + slot, 2, () -> client.options.keyUp.setDown(true));
+            hold(client, "show-sprint-on-" + slot, 30, () -> client.options.keySprint.setDown(true));
+            hold(client, "show-sprint-stop-" + slot, 15, () -> {
+                client.options.keySprint.setDown(false);
+                client.options.keyUp.setDown(false);
+                command(client, "tp @s 0.5 -60 0.5 0 0");
+            });
+            hold(client, "show-aim-" + slot, 25, () -> client.options.keyUse.setDown(true));
+            hold(client, "show-strafe-left-" + slot, 25, () -> client.options.keyLeft.setDown(true));
+            hold(client, "show-fire-left-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-strafe-right-" + slot, 45, () -> {
+                client.options.keyLeft.setDown(false);
+                client.options.keyRight.setDown(true);
+            });
+            hold(client, "show-fire-right-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-walk-aimed-" + slot, 30, () -> {
+                client.options.keyRight.setDown(false);
+                client.options.keyUp.setDown(true);
+            });
+            hold(client, "show-fire-walking-" + slot, 15, () -> PersonalWeaponClient.onAttackPressed(client));
+            hold(client, "show-end-" + slot, 20, () -> {
+                client.options.keyUp.setDown(false);
+                client.options.keyUse.setDown(false);
+                command(client, "tp @s 0.5 -60 0.5 0 0");
+            });
+        }
+        // ---- Left-handed: the mirror image, first and third person.
+        STEPS.add(new Step("left-handed", 20, () -> {
+            client.options.mainHand().set(HumanoidArm.LEFT);
+            client.options.broadcastOptions();
+        }));
+        f5(client, CameraType.THIRD_PERSON_FRONT, 1);
+        aim(client, true);
+        shot(client, "tp-front-rifle-aim-lefthanded", 30, "left-handed rifle aimed, F5 front");
+        aim(client, false);
+        firstPerson(client, 1);
+        shot(client, "fp-rifle-hip-lefthanded", 30, "left-handed rifle at the hip");
+        fire(client, "fp-rifle-fire-lefthanded", 20, "left-handed rifle fired");
+        STEPS.add(new Step("right-handed", 10, () -> {
+            client.options.mainHand().set(HumanoidArm.RIGHT);
+            client.options.broadcastOptions();
+        }));
+        STEPS.add(new Step("flush", 1, () -> phase = Phase.FLUSH));
+    }
+
+    private static void firstPerson(Minecraft client, int slot) {
+        STEPS.add(new Step("first-person-" + slot, 5, () -> {
+            client.options.hideGui = false;
+            client.setCameraEntity(client.player);
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+            select(client, slot);
+            command(client, "tp @s 0.5 -60 0.5 0 0");
+        }));
+    }
+
+    private static void f5(Minecraft client, CameraType view, int slot) {
+        STEPS.add(new Step("view-" + view + "-" + slot, 10, () -> {
+            client.options.hideGui = true;
+            client.setCameraEntity(client.player);
+            client.options.setCameraType(view);
+            select(client, slot);
+            command(client, "tp @s 0.5 -60 0.5 0 0");
+        }));
+    }
+
+    private static void aim(Minecraft client, boolean down) {
+        STEPS.add(new Step(down ? "aim" : "unaim", 2, () -> client.options.keyUse.setDown(down)));
+    }
+
+    private static void look(Minecraft client, float pitch) {
+        STEPS.add(new Step("look-" + pitch, 2, () -> {
+            if (client.player != null) {
+                client.player.setXRot(pitch);
+                client.player.xRotO = pitch;
+            }
+        }));
+    }
+
+    private static void shot(Minecraft client, String name, int settle, String note) {
+        STEPS.add(new Step("settle-" + name, settle, () -> client.gui.getChat().clearMessages(false)));
+        STEPS.add(new Step(name, 0, () -> grab(client, name, note)));
+    }
+
+    private static void hold(Minecraft client, String label, int ticks, Runnable action) {
+        STEPS.add(new Step(label, ticks, action));
+    }
+
+    private static void fire(Minecraft client, String name, int settle, String note) {
+        STEPS.add(new Step("settle-" + name, settle, () -> client.gui.getChat().clearMessages(false)));
+        STEPS.add(new Step("trigger-" + name, 3, () -> {
+            boolean taken = PersonalWeaponClient.onAttackPressed(client);
+            LOGGER.info("{} trigger {} taken={}", TAG, name, taken);
+        }));
+        STEPS.add(new Step(name, 0, () -> {
+            logMuzzle(client, name);
+            grab(client, name, note);
+        }));
+    }
+
+    private static void logMuzzle(Minecraft client, String name) {
+        if (client.level == null || client.player == null) {
+            return;
+        }
+        List<PersonalWeaponClientState.Beam> beams = PersonalWeaponClientState.beams();
+        Entity camera = client.getCameraEntity();
+        Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
+        for (PersonalWeaponClientState.Beam beam : beams) {
+            Optional<Vec3> muzzle = PersonalWeaponClient.muzzleOf(client.level, beam.shooterEntityId(),
+                    beam.family(), 1.0f);
+            LOGGER.info("{} beam {} family={} serverOrigin={} muzzle={} end={} hit={} camera={} cameraEntity={}",
+                    TAG, name, beam.family(), fmt(beam.origin()), muzzle.map(PhaserHandlingTour::fmt).orElse("none"),
+                    fmt(beam.endpoint()), beam.hit(), fmt(eye), camera == null ? "none" : camera.getType());
+        }
+        if (beams.isEmpty()) {
+            LOGGER.warn("{} FAIL no beam drawn for {}", TAG, name);
+        }
+    }
+
+    private static String fmt(Vec3 v) {
+        return String.format(Locale.ROOT, "(%.3f, %.3f, %.3f)", v.x, v.y, v.z);
+    }
+
+    private static void select(Minecraft client, int slot) {
+        if (client.player != null) {
+            client.player.getInventory().selected = slot;
+        }
+    }
+
+    private static void next(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            phase = Phase.FLUSH;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        step.action().run();
+        if (phase == Phase.RUN) {
+            waitTicks = step.delayTicks();
+        }
+    }
+
+    private static void grab(Minecraft client, String name, String note) {
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {} - {}", TAG, name, note);
+            PENDING.decrementAndGet();
+        });
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+}

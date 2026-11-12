@@ -36,6 +36,16 @@ class HullImpactSparkBudgetTest {
     }
 
     @Test
+    void runtimeLimitAppliesImmediatelyWithoutResettingSpentBudget() {
+        HullImpactSparkBudget budget = new HullImpactSparkBudget();
+        assertEquals(12, budget.grant(12, 100L, 24));
+        assertEquals(0, budget.grant(12, 100L, 12));
+        assertEquals(12, budget.grant(12, 101L, 12));
+        assertEquals(0, budget.grant(12, 101L, 12));
+        assertEquals(12, budget.grant(12, 101L, 36));
+    }
+
+    @Test
     @DisplayName("the per-tick allowance refreshes on the next tick")
     void allowanceRefreshesOnTheNextTick() {
         HullImpactSparkBudget budget = new HullImpactSparkBudget(8, 8);

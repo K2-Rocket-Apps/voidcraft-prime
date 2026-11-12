@@ -6,6 +6,9 @@ import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertSubject;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.BridgeAlertView;
+import dev.voidcraft.model.combat.LostEquipment;
+import dev.voidcraft.model.combat.ShipCombatRecord;
+import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.condition.ShipCondition;
@@ -113,6 +116,7 @@ public final class ShipConditionDerivation {
         inputs.tractorHeldStrain().ifPresent(strain -> causes.add(new ShipAlertCondition(
                 ShipAlertKind.TRACTOR_HELD, Optional.empty(),
                 strain >= TRACTOR_HELD_WARNING_STRAIN ? AlertLevel.WARNING : AlertLevel.CAUTION)));
+        inputs.combat().ifPresent(record -> combat(record, causes));
         if (inputs.jamming() != InterferenceBand.NONE) {
             causes.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                     inputs.jamming() == InterferenceBand.LIGHT ? AlertLevel.CAUTION : AlertLevel.WARNING));
@@ -122,6 +126,33 @@ public final class ShipConditionDerivation {
                 : causes;
         return new ShipCondition(inputs.ship(), inputs.tick(), ShipCondition.levelOf(bounded), bounded, unpowered,
                 unpoweredTotal[0] - unpowered.size());
+    }
+
+    /**
+     * Issue #312: a mission-killed ship names each lost core component as a {@code MISSION_KILLED}
+     * cause (none, when only power is lost), and a destroyed one is {@code SHIP_DESTROYED}. Both are
+     * critical, and they are her own crew's: an enemy learns only the one bit a scan discloses.
+     */
+    private static void combat(ShipCombatRecord record, List<ShipAlertCondition> out) {
+        if (record.status() == ShipCombatStatus.DESTROYED) {
+            out.add(new ShipAlertCondition(ShipAlertKind.SHIP_DESTROYED, Optional.empty(), AlertLevel.CRITICAL));
+            return;
+        }
+        if (record.status() != ShipCombatStatus.MISSION_KILLED) {
+            return;
+        }
+        int emitted = 0;
+        for (LostEquipment lost : record.cause().equipment()) {
+            if (emitted == SUBJECTS_PER_KIND) {
+                break;
+            }
+            out.add(new ShipAlertCondition(ShipAlertKind.MISSION_KILLED,
+                    Optional.of(ShipAlertSubject.component(lost.component())), AlertLevel.CRITICAL));
+            emitted++;
+        }
+        if (emitted == 0) {
+            out.add(new ShipAlertCondition(ShipAlertKind.MISSION_KILLED, Optional.empty(), AlertLevel.CRITICAL));
+        }
     }
 
     private static void families(
@@ -311,6 +342,7 @@ public final class ShipConditionDerivation {
      * @param jamming the interference band against the ship's own suite
      * @param tractorHeldStrain the strain, as a fraction of its limit, of the tractor beam holding this
      *     hull hardest; empty when no beam holds it
+     * @param combat the ship's combat status record (Issue #312), empty where none is derived
      */
     public record Inputs(
             ShipKey ship,
@@ -327,7 +359,8 @@ public final class ShipConditionDerivation {
             List<BlockCell> destroyedBlocks,
             List<ComponentKey> overheatedWeapons,
             InterferenceBand jamming,
-            Optional<Double> tractorHeldStrain) {
+            Optional<Double> tractorHeldStrain,
+            Optional<ShipCombatRecord> combat) {
 
         public Inputs {
             Objects.requireNonNull(ship, "ship");
@@ -343,9 +376,33 @@ public final class ShipConditionDerivation {
             overheatedWeapons = List.copyOf(Objects.requireNonNull(overheatedWeapons, "overheatedWeapons"));
             Objects.requireNonNull(jamming, "jamming");
             Objects.requireNonNull(tractorHeldStrain, "tractorHeldStrain");
+            Objects.requireNonNull(combat, "combat");
             if (breachCount < breachCells.size()) {
                 throw new IllegalArgumentException("breach count must cover the listed cells");
             }
+        }
+
+        /**
+         * The inputs of a ship with no combat status derived: every input before Issue #312.
+         */
+        public Inputs(
+                ShipKey ship,
+                long tick,
+                BridgeAlertView bridge,
+                Optional<PropulsionSolution> propulsion,
+                Map<SystemFamily, ComponentConditionLedger.FamilyCondition> families,
+                Optional<PowerAllocationView> allocation,
+                Function<ComponentKey, Optional<ComponentRecord>> components,
+                List<BlockCell> breachCells,
+                int breachCount,
+                Optional<ShieldPowerView> shields,
+                Optional<ReactorThermalView> reactors,
+                List<BlockCell> destroyedBlocks,
+                List<ComponentKey> overheatedWeapons,
+                InterferenceBand jamming,
+                Optional<Double> tractorHeldStrain) {
+            this(ship, tick, bridge, propulsion, families, allocation, components, breachCells, breachCount, shields,
+                    reactors, destroyedBlocks, overheatedWeapons, jamming, tractorHeldStrain, Optional.empty());
         }
 
         /**

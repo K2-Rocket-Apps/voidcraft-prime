@@ -218,6 +218,15 @@ public final class SpaceRuntime {
             snapshot.requireLayout(service.layout());
             return new SpaceContents(snapshot.systems(), snapshot.bodies(), snapshot.transitions());
         });
+        // ADR-0126 D1: no planet may be drawn through the match arena. Set before boot so the first content applied is
+        // judged against it.
+        dev.voidcraft.bootstrap.match.MatchArena arena =
+                dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties();
+        if (arena.dimension().equals(dev.voidcraft.bootstrap.match.MatchArena.SPACE)) {
+            service.keepClear(List.of(new dev.voidcraft.domain.content.VisualClearance.KeepClear("the match arena",
+                    arena.centre(), Math.sqrt((double) arena.halfX() * arena.halfX() + (double) arena.halfY()
+                            * arena.halfY() + (double) arena.halfZ() * arena.halfZ()))));
+        }
         SpaceSkyService.BootReport report = service.boot(saved, celestialTick(server));
         // Issue #414: a vessel template that names a block the game lacks is refused at admission (the engine would
         // build it as air and say nothing).
@@ -884,6 +893,46 @@ public final class SpaceRuntime {
             LOGGER.debug("Voidcraft space {} {}->{}: {} ({})", LogText.safe(event.key().toString()), event.from(),
                     event.to(), event.cause(), LogText.safe(event.detail()));
         }
+    }
+
+    /**
+     * The block-built stations and derelicts around a point of the space dimension (ADR-0152 Amendment 22).
+     *
+     * @param at where to look from
+     * @param rangeMetres how far, to a centre
+     * @param limit the most to return
+     * @return the structures, nearest first
+     */
+    public List<dev.voidcraft.model.content.SpaceObject> structuresNear(WorldPoint at, double rangeMetres,
+            int limit) {
+        return service.structuresNear(at, (int) Math.min(Integer.MAX_VALUE, Math.ceil(rangeMetres)), limit);
+    }
+
+    /**
+     * @param object a structure
+     * @return what a console calls it: its content type's name, in capitals
+     */
+    public String structureName(dev.voidcraft.model.content.SpaceObject object) {
+        return object.type().path().replace('_', ' ').replace('/', ' ').toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * Holds a structure realized as a transporter's destination (cause {@code TRANSPORT_DESTINATION}), counted on
+     * the content's own clock.
+     *
+     * @param object the structure
+     * @param holdTicks how many more ticks it is wanted for
+     */
+    public void demandDestination(dev.voidcraft.model.content.SpaceObject object, long holdTicks) {
+        service.demandDestination(object, celestialTick(server).tick() + holdTicks);
+    }
+
+    /**
+     * @param key a structure
+     * @return whether it is built and resident now
+     */
+    public boolean structureReady(CelestialKey key) {
+        return service.structureReady(key);
     }
 
     /**

@@ -240,7 +240,7 @@ public final class PowerAllocator {
          * @param cell the load's cell
          * @return the network, or null when no conducting node touches it
          */
-        PowerNetworkId attached(BlockCell cell) {
+        public PowerNetworkId attached(BlockCell cell) {
             Optional<PowerNetworkId> known = attachments.get(cell);
             if (known == null) {
                 known = Optional.ofNullable(attach(cell, cellNetwork));

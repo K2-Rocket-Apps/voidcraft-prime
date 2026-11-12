@@ -352,6 +352,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                     ? FireRefusal.NO_POWER : FireRefusal.NO_CHARGE;
             case OVERHEATED -> FireRefusal.OVERHEATED;
             case OWN_HULL_IN_LINE -> FireRefusal.OWN_HULL_IN_LINE;
+            case CLOAKED -> FireRefusal.CLOAKED;
+            case STEALTH_RECOVERY -> FireRefusal.STEALTH_RECOVERY;
         };
     }
 
@@ -369,6 +371,10 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             // names it more precisely, and adding one would be a channel change this issue
             // does not need: the launcher's class is on its own readout.
             case MUNITION_UNSUPPORTED -> FireRefusal.REJECTED;
+            // Issue #239: the tube was not served its launch power.
+            case UNPOWERED -> FireRefusal.NO_POWER;
+            case CLOAKED -> FireRefusal.CLOAKED;
+            case STEALTH_RECOVERY -> FireRefusal.STEALTH_RECOVERY;
         };
     }
 
@@ -513,6 +519,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                     entry.sequence, entry.mount, entry.slot, FireRefusal.OWN_HULL_IN_LINE, 0));
             case MISS -> settle(entry, miss(entry, shot));
             case WORLD_BLOCK -> settle(entry, plain(entry, FireOutcome.HIT_WORLD_BLOCK, null));
+            case PERSONNEL -> settle(entry, plain(entry, FireOutcome.HIT_PERSONNEL, null));
             case OWN_HULL -> {
                 entry.ownHull = true;
                 awaitDamage(entry, shot, plain(entry, FireOutcome.HIT_OWN_HULL, null));
@@ -852,7 +859,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     public static FireRefusal refusalOf(StationFaultCode code) {
         return switch (Objects.requireNonNull(code, "code")) {
             case NOT_AUTHENTICATED, NO_CONTROL_LEASE, WRONG_CONTEXT -> FireRefusal.NOT_AT_CONSOLE;
-            case NO_PERMISSION -> FireRefusal.NOT_PERMITTED;
+            case NO_PERMISSION, NOT_CREW, DOMAIN_CLAIMED -> FireRefusal.NOT_PERMITTED;
             case RATE_LIMITED -> FireRefusal.RATE_LIMITED;
             case SHIP_NOT_LOADED, LIFECYCLE_BUSY, LIFECYCLE_INVALIDATED -> FireRefusal.SHIP_UNAVAILABLE;
             case TARGET_UNAVAILABLE -> FireRefusal.MOUNT_UNAVAILABLE;
@@ -888,7 +895,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
                 return;
             }
             if (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL
-                    || result.outcome() == FireOutcome.HIT_WORLD_BLOCK) {
+                    || result.outcome() == FireOutcome.HIT_WORLD_BLOCK
+                    || result.outcome() == FireOutcome.HIT_PERSONNEL) {
                 entry.counted = true;
                 add(entry.bank, SalvoCount.HIT);
             } else if (result.refusal().filter(FireRefusal.OWN_HULL_IN_LINE::equals).isPresent()) {

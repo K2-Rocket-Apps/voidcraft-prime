@@ -1,0 +1,4 @@
+# format-check report
+root: .
+paths: AGENTS.md, README.md, docs/decisions/0099-helm-flight-view.md, docs/helm-console.md, docs/superpowers/plans/2026-10-23-helm-camera-occlusion.md, modules/voidcraft-client/src/main/java/dev/voidcraft/client/helm, modules/voidcraft-client/src/test/java/dev/voidcraft/client/helm, modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/bridge, modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/mixin, modules/voidcraft-adapter-fabric-client/src/test/java/dev/voidcraft/adapter/fabric/client/bridge, modules/voidcraft-adapter-vs-client, verification/issue-518-helm-camera
+findings: 0

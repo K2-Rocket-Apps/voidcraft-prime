@@ -127,24 +127,46 @@ is introduced for it.
 ## Release publishing
 
 `.github/workflows/release.yml` publishes a playable mod jar as a GitHub Release on
-every push to `main`, which is what every pull-request merge produces. It is the
-one Voidcraft workflow that departs from two rules above, and both departures are
-required by the rules themselves rather than exceptions to them:
+every push to `main`, `develop`, or `qa`. Each branch is its own release channel:
+`main` tags stay `v${mod_version}-build.N`; `develop` and `qa` encode the channel
+(`v${mod_version}-develop.build.N`, `v${mod_version}-qa.build.N`) so run numbers
+never collide. CI (`ci.yml`) also runs on pushes and pull requests to those three
+branches. [ADR-0128](decisions/0128-licence-distribution-and-release-channels.md) D3
+authorises these releases as an **internal channel for the development team**:
+they stay internal only while this repository is private. Testers get the jar from
+the website, not from here. No workflow may publish to CurseForge, Modrinth, or
+any other public channel until a separate issue designs that job. A publishing
+credential must run on isolated infrastructure, as described below. It is the one
+Voidcraft workflow that departs from two rules above, and
+both departures are required by the rules themselves rather than exceptions to them:
 
-- **It runs on `ubuntu-latest`, not the self-hosted pool.** The supply-chain policy
-  above states that a job needing a build, publish, signing, or deployment
-  credential must run on isolated infrastructure. A release job holds a
-  write-scoped job token, so it is exactly that job, and it must not run on a VM
-  shared with seven other repositories' listeners.
+- **It runs on the self-hosted pool, with compensating controls.** It used to run on
+  `ubuntu-latest` so the write-scoped token never reached the shared VM, which is what
+  the supply-chain policy above asks of a publish credential. GitHub-hosted jobs are
+  now refused outright ("an Actions budget is preventing further use"), which stopped
+  every release from run #161 on, so the owner moved it to the voidcraft-prime pool.
+  The controls that replace the isolation: it runs only for pushes to `main`,
+  `develop` and `qa` (reviewed, merged code), never for pull requests or forks; the
+  checkout keeps no credential; the token is passed only to the two steps that call
+  the Releases API, never to the build; and the build runs under the runner
+  identity's own `~/.gradle`. Move it back to a hosted or single-tenant runner as soon
+  as the budget allows.
 - **It declares `permissions: contents: write`, not `contents: read`.** Creating a
   release and uploading an asset needs it. Nothing else is granted — no
   `packages`, no `actions`, no `id-token` — and the job consumes no repository or
   organization secret; the job token is the whole credential.
 
-Because it does not occupy the shared VM, it declares its own concurrency group
-(`voidcraft-prime-release`) rather than `voidcraft-prime-shared-runner`. That is
-not a way around the one-active-workflow limit: the limit exists to protect the
-6-vCPU host, and this workflow never touches it.
+It does **not** join `voidcraft-prime-shared-runner`: a concurrency group keeps one running and one
+pending run and a newer pending run cancels the older one, so sharing it made releases and CI cancel
+each other. **CI now runs only on open pull requests** (and manually), never on pushes, so a merge
+releases immediately: the PR's CI already built the merged tree on this runner and `--build-cache` makes
+the release build near-instant. A per-channel workflow group (`voidcraft-prime-release-${{ github.ref_name }}`)
+keeps a develop release from cancelling a qa or main one.
+
+The Voidcraft deploy agent no longer needs a push CI run: it accepts a successful `pull_request` run of
+`ci.yml` whose head tree is byte-identical to the release commit's tree (an up-to-date merge), or a manual
+`workflow_dispatch` run of `ci.yml` on that exact commit. A merge of a stale PR has neither, so the agent
+waits up to two hours for a manual CI run on that commit and then rejects the release.
 
 Two properties are worth keeping when this workflow changes:
 
@@ -152,11 +174,13 @@ Two properties are worth keeping when this workflow changes:
   both architecture gates, the dependency pin check, and every module's tests —
   before it publishes anything, so a jar can only be released from a tree that
   passed them.
-- **Cold cache every time.** A hosted runner has no Gradle cache, so each release
-  re-resolves every dependency against `gradle/verification-metadata.xml`. That
-  makes each release the continuous version of the check
-  `scripts/fresh-clone-build.sh` performs on demand, and a checksum missing from
-  the metadata fails the release rather than hiding behind a warm cache.
+- **Warm cache, shared with CI.** Both the CI build and the release build pass
+  `--build-cache`, and the runner identity's `~/.gradle` holds the cache, so the
+  release build of a commit CI already built reuses CI's task outputs (inputs are
+  hashed, so a hit means the identical inputs passed the same gate) and takes
+  seconds instead of a second full build. The cost is that a release is no longer a
+  continuous cold-cache check; `scripts/fresh-clone-build.sh` remains that check
+  (see the cache policy below). Run it after any dependency change.
 
 A fork guard (`if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'`) stops a
 copy of this repository attempting to publish from itself.

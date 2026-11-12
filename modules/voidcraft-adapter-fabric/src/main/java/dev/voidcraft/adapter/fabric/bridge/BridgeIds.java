@@ -44,6 +44,18 @@ public final class BridgeIds {
     /** The Operations console (ADR-0119): the tractor beams' own console. */
     public static final ResourceLocation OPERATIONS_CONSOLE = id("operations_console");
 
+    /** The Computer Station (ADR-0136): the ship computer's own console, where Lumen's full screen lives. */
+    public static final ResourceLocation COMPUTER_STATION = id("computer_station");
+
+    /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
+    public static final ResourceLocation AUTOMATION_CONSOLE = id("automation_console");
+
+    /** The Defense Console (ADR-0148): hull polarization, breach containment, camouflage and the cloak. */
+    public static final ResourceLocation DEFENSE_CONSOLE = id("defense_console");
+
+    /** The Transporter Operations console (ADR-0152): the ship's transporters. */
+    public static final ResourceLocation TRANSPORTER_CONSOLE = id("transporter_console");
+
     private BridgeIds() {
     }
 

@@ -10,6 +10,7 @@ import dev.voidcraft.diagnostics.power.PowerInspector;
 import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
+import dev.voidcraft.diagnostics.shield.ShieldPowerInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -115,6 +116,39 @@ final class DevInspections {
         return lines;
     }
 
+    /**
+     * ADR-0121's authoritative combat status of one ship: the status and since when, what she fielded, the
+     * peak and last structural count, a power loss held in its grace, and every lost piece of core
+     * equipment with what struck it.
+     */
+    static List<String> combatStatus(DevCommandContext ctx, ShipKey ship) {
+        var combat = ctx.combatStatus()
+                .orElseThrow(() -> new DevCommandException("the combat status is not composed on this server"));
+        List<String> lines = new ArrayList<>();
+        var found = combat.record(ship);
+        if (found.isEmpty()) {
+            lines.add("combat status: OPERATIONAL (never derived: she has not been active yet)");
+            return lines;
+        }
+        var record = found.orElseThrow();
+        var cause = record.cause();
+        lines.add("combat status: " + record.status() + " since tick " + record.since() + ": " + cause.describe());
+        lines.add("fielded: " + (record.fielded().isEmpty() ? "nothing" : record.fielded()) + ", generators "
+                + record.generatorsFielded() + ", peak blocks "
+                + (record.peakBlocks() < 0 ? "not counted" : Integer.toString(record.peakBlocks()))
+                + ", blocks at derivation " + (cause.blocks() < 0 ? "not counted" : Integer.toString(cause.blocks())));
+        combat.pendingSince(ship).ifPresent(since -> lines.add("power loss held in its grace since tick " + since
+                + " (" + dev.voidcraft.domain.combat.ShipCombatStatusSystem.POWER_GRACE_TICKS + " ticks)"));
+        lines.add("lost equipment: " + (cause.equipment().size() + cause.equipmentOmitted())
+                + (cause.equipmentOmitted() > 0 ? " (+" + cause.equipmentOmitted() + " not listed)" : ""));
+        cause.equipment().forEach(lost -> lines.add("  " + lost.capability() + " " + lost.type() + " "
+                + lost.component() + " at " + lost.cell() + ": " + lost.loss()
+                + lost.struck().map(struck -> " struck at tick " + struck.tick()
+                        + struck.sourceShip().map(source -> " by " + source).orElse("")
+                        + (struck.causeRef().isEmpty() ? "" : " (" + struck.causeRef() + ")")).orElse("")));
+        return lines;
+    }
+
     /** Retained authoritative fires, their causal source, and the derived control tasks. */
     static List<String> hazard(DevCommandContext ctx, ShipKey ship) {
         return ctx.hazardInspector().describe(ship);
@@ -158,11 +192,19 @@ final class DevInspections {
         HelmInspector.ShipInspection helm = ctx.helmInspector().inspect(ship);
         lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
                 + " holder=" + helm.holderId() + " " + helm.stick()
-                + " eStop=" + helm.emergencyStop());
+                + " eStop=" + helm.emergencyStop()
+                + " hover=" + helm.assists().hover()
+                + " angularDamping=" + helm.assists().angularDamping()
+                + " linearDamping=" + helm.assists().linearDamping()
+                + " weightSupport=" + helm.assists().weightSupport());
         // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
         // what moves the stick when nobody is pressing a key.
+        // The flight environment is never the pilot's to pick: it follows from her dimension.
+        ShipResult<ShipFrame> where = ctx.shipState().frameOf(handle);
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
-                + " power=" + ctx.helmCommands().distributionOf(ship));
+                + " power=" + ctx.helmCommands().distributionOf(ship)
+                + " env=" + (where.isAvailable()
+                        ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN"));
         ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()
@@ -363,6 +405,11 @@ final class DevInspections {
             lines.add("field: " + inspection.field());
             lines.addAll(inspection.regionSummaries());
         }, () -> lines.add("shield: no bank installed for " + ship));
+        // What the last power step saw for each face: its nominal capacity from its operational emitters' classes,
+        // and the watts it asked for and was served. The lines above are the bank; these are why it holds what it
+        // holds, so a face that will not fill or will not grow with its emitters can be read off one screen.
+        new ShieldPowerInspector(ctx.shieldPower()).inspect(ship).ifPresent(power -> power.regionSummaries()
+                .forEach(summary -> lines.add("power " + summary)));
         return lines;
     }
 

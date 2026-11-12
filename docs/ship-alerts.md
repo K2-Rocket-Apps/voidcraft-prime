@@ -28,11 +28,13 @@ once everything is rebuilt, repaired, sealed, fed and put out.
 
 ## The vocabulary
 
-Twenty-five typed alerts (`dev.voidcraft.model.alert.ShipAlertKind`), worst first within a severity.
+Twenty-seven typed alerts (`dev.voidcraft.model.alert.ShipAlertKind`), worst first within a severity.
 Every one is a translation key (`voidcraft.ship_alert.<kind>`); nothing on the wire is text.
 
 | Alert | Severity | Relevant to | Names | Also shown to | Raised by |
 |---|---|---|---|---|---|
+| SHIP DESTROYED | critical | Helm, Tactical, Engineering, Damage Control | nothing | everyone aboard | her combat status DESTROYED: every generator lost, or the hull broken past its structural threshold; terminal ([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)) |
+| OUT OF THE FIGHT | critical | Helm, Tactical, Engineering, Damage Control | each lost core component (nothing when only power is lost) | everyone aboard | her combat status MISSION_KILLED: her weapons, propulsion or power lost; clears the moment she can fight again ([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)) |
 | HULL BREACH | critical | Damage Control | the cell | everyone aboard | a committed damage plan that removed a block, and held while a durable breach cell remains |
 | TORPEDO INCOMING | critical | Tactical, Helm | nothing | — | a launch at this hull, once a seat aboard holds a contact on the shooter |
 | SHIELDS COLLAPSED | critical | Tactical, Engineering | the region | everyone aboard | a collapse, and while the region stays down |

@@ -98,12 +98,26 @@ public final class DevCommandContext {
     private final DevFixtureRegistry fixtures = new DevFixtureRegistry();
     private final DevStationCommands stationCommands = new DevStationCommands();
     private dev.voidcraft.domain.condition.ShipConditionSystem conditions;
+    private dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatus;
     private dev.voidcraft.domain.repair.RepairSystem repairs;
     private dev.voidcraft.domain.tractor.TractorSystem tractors;
     private dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector tractorInspector;
     private dev.voidcraft.domain.navigation.NavigableContacts navigation;
     private dev.voidcraft.application.automation.EngageAllAutomation engagements;
+    private dev.voidcraft.domain.automation.ShipAutomationBook automationBook;
+    private dev.voidcraft.application.automation.ShipAutomationRules automationRules;
+    private java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
+    private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    private dev.voidcraft.domain.transporter.TransportOperations transporters;
+    private dev.voidcraft.bootstrap.transporter.TransporterTickTimer transporterTickTimer;
+    private dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector transporterInspector;
+    private dev.voidcraft.domain.transporter.TransportWindows transportWindows;
+    private dev.voidcraft.domain.transporter.PersonnelSensing personnelSensing;
+    private dev.voidcraft.domain.transporter.CaptainAuthorizations captainAuthorizations;
+    private dev.voidcraft.domain.transporter.BrigFields brigFields;
+    private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
 
     public DevCommandContext(
@@ -224,6 +238,21 @@ public final class DevCommandContext {
         return java.util.Optional.ofNullable(tractorInspector);
     }
 
+    /**
+     * Attaches ADR-0121's authoritative combat status for {@code inspect status} and {@code status reset}.
+     * Built after this context in the composition root, so attached once rather than passed in.
+     *
+     * @param combatStatus the combat status system
+     */
+    public void attachCombatStatus(dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatus) {
+        this.combatStatus = Objects.requireNonNull(combatStatus, "combatStatus");
+    }
+
+    /** @return the attached combat status, if the composition root attached one */
+    public java.util.Optional<dev.voidcraft.domain.combat.ShipCombatStatusSystem> combatStatus() {
+        return java.util.Optional.ofNullable(combatStatus);
+    }
+
     /** @return the attached ship condition, if the composition root attached one */
     public java.util.Optional<dev.voidcraft.domain.condition.ShipConditionSystem> conditions() {
         return java.util.Optional.ofNullable(conditions);
@@ -270,6 +299,157 @@ public final class DevCommandContext {
      */
     public void attachCrew(dev.voidcraft.domain.crew.CrewSystem crew) {
         this.crew = Objects.requireNonNull(crew, "crew");
+    }
+
+    /**
+     * Attaches ADR-0147's ship automation for {@code automation} and {@code inspect automation}. Built after this
+     * context, so attached once.
+     *
+     * @param book every ship's rules and switches
+     * @param rules the rule engine
+     * @param views what an Automation Console shows
+     */
+    public void attachAutomation(dev.voidcraft.domain.automation.ShipAutomationBook book,
+            dev.voidcraft.application.automation.ShipAutomationRules rules,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    dev.voidcraft.contract.automation.AutomationConsoleView> views) {
+        this.automationBook = Objects.requireNonNull(book, "book");
+        this.automationRules = Objects.requireNonNull(rules, "rules");
+        this.automationViews = Objects.requireNonNull(views, "views");
+    }
+
+    /**
+     * Attaches ADR-0148's hull fields for {@code defense} and {@code inspect defense}.
+     *
+     * @param fields the hull field system
+     * @param replication who is told what, and who the server counts aboard
+     */
+    public void attachDefense(dev.voidcraft.domain.hullfield.HullFieldSystem fields,
+            dev.voidcraft.bootstrap.defense.HullFieldReplicationHook replication) {
+        this.hullFields = Objects.requireNonNull(fields, "fields");
+        this.hullFieldReplication = Objects.requireNonNull(replication, "replication");
+    }
+
+    /**
+     * Attaches ADR-0152's transporter installations and operations for {@code inspect transporter}.
+     *
+     * @param operations the transport operations, which hold the installations
+     */
+    public void attachTransporters(dev.voidcraft.domain.transporter.TransportOperations operations) {
+        this.transporters = Objects.requireNonNull(operations, "operations");
+    }
+
+    /**
+     * Attaches the live measure of the transporter's own tick cost (plan section 20.1) for {@code transporter stats}.
+     *
+     * @param timer the timer the composition root adds each transporter phase to
+     */
+    public void attachTransporterTickTimer(dev.voidcraft.bootstrap.transporter.TransporterTickTimer timer) {
+        this.transporterTickTimer = Objects.requireNonNull(timer, "timer");
+    }
+
+    /**
+     * Attaches the permissioned transporter inspector (plan section 13.5) for {@code inspect transporter}'s
+     * operation rows, which name their targets.
+     *
+     * @param inspector the inspector
+     */
+    public void attachTransporterInspector(
+            dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector inspector) {
+        this.transporterInspector = Objects.requireNonNull(inspector, "inspector");
+    }
+
+    /** @return the permissioned transporter inspector, when transporters are composed */
+    public java.util.Optional<dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector>
+            transporterInspector() {
+        return java.util.Optional.ofNullable(transporterInspector);
+    }
+
+    /**
+     * Attaches ADR-0156's transport windows for {@code transporter <ship> window}.
+     *
+     * @param windows the transport windows
+     */
+    public void attachTransportWindows(dev.voidcraft.domain.transporter.TransportWindows windows) {
+        this.transportWindows = Objects.requireNonNull(windows, "windows");
+    }
+
+    /**
+     * Attaches ADR-0155's personnel sensing for {@code transporter <ship> scan|pattern} and {@code inspect
+     * transporter}.
+     *
+     * @param sensing the scans, tracks and pattern locks
+     */
+    public void attachPersonnelSensing(dev.voidcraft.domain.transporter.PersonnelSensing sensing) {
+        this.personnelSensing = Objects.requireNonNull(sensing, "sensing");
+    }
+
+    /**
+     * Attaches ADR-0156 D5's involuntary transport for {@code transporter <ship> authorize|involuntary|release}.
+     *
+     * @param authorizations the Captain's authorizations
+     * @param brigs the brig receivers' cages
+     */
+    public void attachInvoluntary(dev.voidcraft.domain.transporter.CaptainAuthorizations authorizations,
+            dev.voidcraft.domain.transporter.BrigFields brigs) {
+        this.captainAuthorizations = Objects.requireNonNull(authorizations, "authorizations");
+        this.brigFields = Objects.requireNonNull(brigs, "brigs");
+    }
+
+    /** @return the attached Captain's authorizations, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.CaptainAuthorizations> captainAuthorizations() {
+        return java.util.Optional.ofNullable(captainAuthorizations);
+    }
+
+    /** @return the attached brig cages, if attached */
+    public java.util.Optional<dev.voidcraft.domain.transporter.BrigFields> brigFields() {
+        return java.util.Optional.ofNullable(brigFields);
+    }
+
+    /** @return the attached personnel sensing, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.transporter.PersonnelSensing> personnelSensing() {
+        return java.util.Optional.ofNullable(personnelSensing);
+    }
+
+    /** @return the attached transport windows, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportWindows> transportWindows() {
+        return java.util.Optional.ofNullable(transportWindows);
+    }
+
+    /** @return the transporter's live tick-cost measure, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.bootstrap.transporter.TransporterTickTimer> transporterTickTimer() {
+        return java.util.Optional.ofNullable(transporterTickTimer);
+    }
+
+    /** @return the attached transport operations, if the composition root attached them */
+    public java.util.Optional<dev.voidcraft.domain.transporter.TransportOperations> transporters() {
+        return java.util.Optional.ofNullable(transporters);
+    }
+
+    /** @return the attached hull field system, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.hullfield.HullFieldSystem> hullFields() {
+        return java.util.Optional.ofNullable(hullFields);
+    }
+
+    /** @return the attached hull field replication, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.bootstrap.defense.HullFieldReplicationHook> hullFieldReplication() {
+        return java.util.Optional.ofNullable(hullFieldReplication);
+    }
+
+    /** @return the attached automation book, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.domain.automation.ShipAutomationBook> automationBook() {
+        return java.util.Optional.ofNullable(automationBook);
+    }
+
+    /** @return the attached rule engine, if the composition root attached it */
+    public java.util.Optional<dev.voidcraft.application.automation.ShipAutomationRules> automationRules() {
+        return java.util.Optional.ofNullable(automationRules);
+    }
+
+    /** @return the attached console projector, if the composition root attached it */
+    public java.util.Optional<java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.automation.AutomationConsoleView>> automationViews() {
+        return java.util.Optional.ofNullable(automationViews);
     }
 
     /** @return the attached crew framework, if the composition root attached it */

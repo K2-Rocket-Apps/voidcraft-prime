@@ -66,7 +66,112 @@ public enum CombatCue {
     TRACTOR_LOOP("combat.tractor_loop", true),
 
     /** A tractor beam breaking — never a crew's own release, which is not an event to alarm anyone with. */
-    TRACTOR_BREAK("combat.tractor_break", false);
+    TRACTOR_BREAK("combat.tractor_break", false),
+
+    /** A handheld phaser pistol's damage discharge (ADR-0149); its setting picks the pitch and weight. */
+    PHASER_PISTOL_DISCHARGE("combat.phaser_pistol_discharge", false),
+
+    /** A handheld phaser rifle's damage discharge: deeper and heavier than the pistol's. */
+    PHASER_RIFLE_DISCHARGE("combat.phaser_rifle_discharge", false),
+
+    /** A handheld phaser's stun discharge, either family. */
+    PHASER_STUN_DISCHARGE("combat.phaser_stun_discharge", false),
+
+    /** One pulse of a rifle's cutting beam; consecutive pulses overlap into a sustained torch. */
+    PHASER_CUTTING("combat.phaser_cutting", false),
+
+    /** A handheld shot striking a living body. */
+    PHASER_IMPACT_BODY("combat.phaser_impact_body", false),
+
+    /** A stun shot striking a living body. */
+    PHASER_IMPACT_STUN("combat.phaser_impact_stun", false),
+
+    /** A handheld shot striking a hull, a block or a field. */
+    PHASER_IMPACT_SURFACE("combat.phaser_impact_surface", false),
+
+    /** A phaser coming to hand. */
+    PHASER_EQUIP("combat.phaser_equip", false),
+
+    /** A phaser's setting changing. */
+    PHASER_SETTING("combat.phaser_setting", false),
+
+    /** A phaser's energy cell released and a fresh one seated. */
+    PHASER_CELL_SWAP("combat.phaser_cell_swap", false),
+
+    /** A trigger pulled on a phaser with nothing to fire. */
+    PHASER_EMPTY("combat.phaser_empty", false),
+
+    /** A phaser tripping on heat and venting. */
+    PHASER_OVERHEAT("combat.phaser_overheat", false),
+
+    /** A phaser's charge falling low. */
+    PHASER_LOW_ENERGY("combat.phaser_low_energy", false),
+
+    /** ADR-0152: transporter console wakes (plan section 15.1). */
+    TRANSPORTER_CONSOLE_ACTIVATE("combat.transporter_console_activate", false),
+
+    /** ADR-0152: transporter target chosen (plan section 15.1). */
+    TRANSPORTER_TARGET_SELECT("combat.transporter_target_select", false),
+
+    /** ADR-0152: transporter lock acquired (plan section 15.1). */
+    TRANSPORTER_LOCK_ACQUIRED("combat.transporter_lock_acquired", false),
+
+    /** ADR-0152: transporter energizes (plan section 15.1). */
+    TRANSPORTER_ENERGIZE("combat.transporter_energize", false),
+
+    /** ADR-0152: transporter dematerializes (plan section 15.1). */
+    TRANSPORTER_DEMATERIALIZE("combat.transporter_dematerialize", false),
+
+    /** ADR-0152: transporter beams (plan section 15.1). */
+    TRANSPORTER_TRANSFER("combat.transporter_transfer", false),
+
+    /** ADR-0152: transporter materializes (plan section 15.1). */
+    TRANSPORTER_MATERIALIZE("combat.transporter_materialize", false),
+
+    /** ADR-0152: transport complete (plan section 15.1). */
+    TRANSPORTER_COMPLETE("combat.transporter_complete", false),
+
+    /** ADR-0152: transport aborted (plan section 15.1). */
+    TRANSPORTER_ABORT("combat.transporter_abort", false),
+
+    /** A phaser or cell docked in, or taken from, an armory rack. */
+    ARMORY_DOCK("combat.armory_dock", false),
+
+    /**
+     * ADR-0155: a transporter lock degraded by jamming or a scrambler, and a scrambler's crackle (plan sections 5.11
+     * and 15.1). Appended last, as every cue is.
+     */
+    TRANSPORTER_INTERFERENCE("combat.transporter_interference", false),
+
+    /**
+     * ADR-0156 D5: the pulsing tremolo of an involuntary transport's warning, played at its target every second of it
+     * (plan section 15.1's involuntary_warning). Appended last.
+     */
+    TRANSPORTER_INVOLUNTARY_WARNING("combat.transporter_involuntary_warning", false),
+
+    /** An emergency extraction energizing (plan section 15.1): for its holder and at the console. */
+    TRANSPORTER_EMERGENCY_RECALL("combat.transporter_emergency_recall", false),
+
+    /** A hostile transport committed aboard (plan section 11.5): for the defending crew, ship-scoped. */
+    TRANSPORTER_INTRUDER_ALERT("combat.transporter_intruder_alert", false),
+
+    /** A transport refused by an inhibitor (plan section 15.1): for the operator only. */
+    TRANSPORTER_INHIBITOR_BLOCKED("combat.transporter_inhibitor_blocked", false),
+
+    /** A transporter part damaged or failing (plan section 15.1's equipment_failure): at that block. */
+    TRANSPORTER_EQUIPMENT_FAILURE("combat.transporter_equipment_failure", false),
+
+    /**
+     * A transporter core's charge (plan section 15.1): a loop while it is locked and through stages 1 and 2, swelling
+     * with the capacitor, one an installation; {@code TransporterLoopController} budgets it.
+     */
+    TRANSPORTER_CHARGE("combat.transporter_charge", true),
+
+    /** An idle transporter core's hum (plan section 15.1): a very quiet loop at the core. */
+    TRANSPORTER_CORE_HUM("combat.transporter_core_hum", true),
+
+    /** A transporter scanning for and locking its target (plan section 15.1): a loop at the core. */
+    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true);
 
     private final String eventPath;
     private final boolean looping;

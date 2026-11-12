@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -15,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * every button id is a no-op. Its live hazard/repair task list travels the {@code
  * voidcraft:bridge_readout} channel, not this {@link ContainerData}.
  */
-public final class DamageControlConsoleMenu extends AbstractContainerMenu {
+public final class DamageControlConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -40,6 +41,11 @@ public final class DamageControlConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

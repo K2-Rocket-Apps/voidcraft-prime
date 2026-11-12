@@ -181,7 +181,9 @@ class ShipAlertBookTest {
             for (ShipAlertKind kind : List.of(ShipAlertKind.POWER_SUPPLY_LOW, ShipAlertKind.POWER_DAMAGED,
                     ShipAlertKind.WEAPONS_DAMAGED, ShipAlertKind.SHIELD_EMITTERS_DAMAGED, ShipAlertKind.SENSORS_DAMAGED,
                     ShipAlertKind.LIFE_SUPPORT_DAMAGED, ShipAlertKind.HULL_DAMAGED, ShipAlertKind.SYSTEMS_DAMAGED,
-                    ShipAlertKind.SYSTEMS_UNPOWERED)) {
+                    ShipAlertKind.SYSTEMS_UNPOWERED,
+                    // Issue #312's out-of-the-fight conditions.
+                    ShipAlertKind.MISSION_KILLED, ShipAlertKind.SHIP_DESTROYED)) {
                 Optional<ShipAlertSubject> subject = switch (kind.subjectType()) {
                     case COMPONENT ->
                             Optional.of(ShipAlertSubject.component(new ComponentKey(5_000L + kind.ordinal())));

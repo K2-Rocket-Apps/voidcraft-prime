@@ -13,6 +13,14 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeIds;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
 import dev.voidcraft.adapter.fabric.ewar.EwarRegistrations;
+import dev.voidcraft.adapter.fabric.appearance.AppearanceIds;
+import dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations;
+import dev.voidcraft.adapter.fabric.computer.ComputerIds;
+import dev.voidcraft.adapter.fabric.computer.ComputerRegistrations;
+import dev.voidcraft.adapter.fabric.defense.DefenseIds;
+import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.gravity.GravityIds;
 import dev.voidcraft.adapter.fabric.gravity.GravityRegistrations;
 import dev.voidcraft.adapter.fabric.launcher.LauncherIds;
@@ -110,7 +118,10 @@ final class ClientAssetCompletenessTest {
      * about 109 KiB and the three tractor cues (ADR-0072) another 37 KiB, so this leaves room for the
      * cues still to come while making a careless uncompressed drop-in fail rather than ship.
      */
-    private static final long MAX_TOTAL_SOUND_BYTES = 256 * 1024;
+    // ADR-0152 raised it from 256 KiB for the transporter's nine cues (about 62 KiB, render-transporter-sounds.py), and
+    // its Amendment 15 to 384 KiB for the rest of plan section 15.1's cues (emergency_recall, intruder_alert,
+    // inhibitor_blocked, and the loops to come), every one of them synthesized Ogg Vorbis at the set's quality.
+    private static final long MAX_TOTAL_SOUND_BYTES = 384 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 
@@ -131,6 +142,11 @@ final class ClientAssetCompletenessTest {
         TractorIds.class,
         TurboliftIds.class,
         GravityIds.class,
+        ComputerIds.class,
+        AppearanceIds.class,
+        DefenseIds.class,
+        dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
+        PersonalCombatIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -149,6 +165,11 @@ final class ClientAssetCompletenessTest {
         TractorRegistrations.class,
         TurboliftRegistrations.class,
         GravityRegistrations.class,
+        ComputerRegistrations.class,
+        AppearanceRegistrations.class,
+        DefenseRegistrations.class,
+        PersonalCombatRegistrations.class,
+        dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.class,
     };
 
     @Test

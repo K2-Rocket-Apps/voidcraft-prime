@@ -1,0 +1,212 @@
+APPEARTOUR harness installed
+APPEARTOUR creating a superflat creative world
+APPEARTOUR step setup
+APPEARTOUR reply: Gamerule doDaylightCycle is now set to: false
+APPEARTOUR reply: Gamerule doWeatherCycle is now set to: false
+APPEARTOUR reply: Gamerule doMobSpawning is now set to: false
+APPEARTOUR reply: Set the weather to clear
+APPEARTOUR reply: Set the time to 6000
+APPEARTOUR reply: Successfully filled 45 block(s)
+APPEARTOUR reply: Replaced a slot on Player449 with [Appearance Tool]
+APPEARTOUR reply: Replaced a slot on Player449 with [Block of Gold]
+APPEARTOUR reply: Teleported Player449 to 0.500000, -60.000000, -5.500000
+APPEARTOUR step before
+APPEARTOUR shot 01-before
+APPEARTOUR step offhand apply
+APPEARTOUR use BlockPos{x=0, y=-58, z=0} -> SUCCESS
+APPEARTOUR actionbar: Now looks like Block of Gold
+APPEARTOUR step offhand check
+APPEARTOUR check offhand:_the_server_records_gold_over_stone ok AppearanceEntry[original=Block{minecraft:stone}, appearance=Block{minecraft:gold_block}]
+APPEARTOUR check offhand:_the_client_was_told ok Block{minecraft:gold_block}
+APPEARTOUR check offhand:_the_block_is_still_stone_on_the_server ok Block{minecraft:stone}
+APPEARTOUR check offhand:_the_block_is_still_stone_on_the_client ok Block{minecraft:stone}
+APPEARTOUR check offhand:_collision_is_the_stone's_full_cube ok 
+APPEARTOUR check offhand:_the_mesher_draws_gold ok Block{minecraft:gold_block}
+APPEARTOUR shot 02-offhand-gold
+APPEARTOUR step sneak down
+APPEARTOUR step sneak restore
+APPEARTOUR use BlockPos{x=0, y=-58, z=0} -> SUCCESS
+APPEARTOUR actionbar: Original look restored
+APPEARTOUR step sneak check
+APPEARTOUR check restore:_the_server_dropped_the_record ok null
+APPEARTOUR check restore:_the_client_was_told ok 
+APPEARTOUR check restore:_the_mesher_draws_stone ok Block{minecraft:stone}
+APPEARTOUR shot 03-restored
+APPEARTOUR reply: Replaced a slot on Player449 with [Air]
+APPEARTOUR step open panel
+APPEARTOUR use BlockPos{x=0, y=-58, z=0} -> SUCCESS
+APPEARTOUR step panel opened
+APPEARTOUR check panel:_right-click_opens_the_appearance_panel ok dev.voidcraft.adapter.fabric.client.appearance.AppearanceScreen@788045e5
+APPEARTOUR typed minecraft:lapis_block
+APPEARTOUR step choose lapis
+APPEARTOUR clicked the first palette slot
+APPEARTOUR step box mode
+APPEARTOUR clicked Box
+APPEARTOUR step preview on
+APPEARTOUR clicked Preview: off
+APPEARTOUR step preview check
+APPEARTOUR check preview:_25_wall_blocks_are_previewed ok 25
+APPEARTOUR check preview:_the_server_has_not_been_asked ok null
+APPEARTOUR check preview:_the_mesher_draws_lapis ok Block{minecraft:lapis_block}
+APPEARTOUR shot 04-panel-preview
+APPEARTOUR step apply
+APPEARTOUR clicked Apply
+APPEARTOUR actionbar: 25 blocks now look like Block of Lapis Lazuli
+APPEARTOUR step apply check
+APPEARTOUR check apply:_the_panel_closed ok null
+APPEARTOUR check apply:_the_preview_is_gone ok 
+APPEARTOUR check apply:_25_wall_blocks_look_like_lapis_on_the_server ok 25
+APPEARTOUR check apply:_no_block_outside_the_box_changed ok null
+APPEARTOUR check apply:_the_client_drew_lapis ok 
+APPEARTOUR shot 05-box-lapis
+APPEARTOUR step corner a
+APPEARTOUR actionbar: Corner A: -4, -60, 0
+APPEARTOUR left-click BlockPos{x=-4, y=-60, z=0} -> false
+APPEARTOUR step sneak for b
+APPEARTOUR step corner b
+APPEARTOUR actionbar: Corner B: 4, -56, 0
+APPEARTOUR left-click BlockPos{x=4, y=-56, z=0} -> false
+APPEARTOUR step corners check
+APPEARTOUR check corners:_A_marked ok cell(-4, -60, 0)
+APPEARTOUR check corners:_B_marked ok cell(4, -56, 0)
+APPEARTOUR check corners:_left-click_broke_nothing ok 
+APPEARTOUR step use air
+APPEARTOUR step area panel
+APPEARTOUR check corners:_using_the_tool_in_the_air_opens_the_panel ok dev.voidcraft.adapter.fabric.client.appearance.AppearanceScreen@782e100d
+APPEARTOUR typed minecraft:diamond_block
+APPEARTOUR step choose diamond
+APPEARTOUR clicked the first palette slot
+APPEARTOUR step grab area panel
+APPEARTOUR shot 06-corners-panel
+APPEARTOUR step apply area
+APPEARTOUR clicked Apply
+APPEARTOUR actionbar: 45 blocks now look like Block of Diamond
+APPEARTOUR step area check
+APPEARTOUR check corners:_all_45_wall_blocks_look_like_diamond ok 45
+APPEARTOUR shot 07-corners-diamond
+APPEARTOUR step replace with dirt
+APPEARTOUR reply: Changed the block at 3, -58, 0
+APPEARTOUR step dirt check
+APPEARTOUR check block_change:_a_different_block_drops_the_record ok null
+APPEARTOUR step hole
+APPEARTOUR reply: Changed the block at 2, -58, 0
+APPEARTOUR step hole check
+APPEARTOUR check block_change:_a_block_destroyed_by_a_command_keeps_its_record_for_repair ok AppearanceEntry[original=Block{minecraft:stone}, appearance=Block{minecraft:diamond_block}]
+APPEARTOUR step repair
+APPEARTOUR reply: Changed the block at 2, -58, 0
+APPEARTOUR step repair check
+APPEARTOUR check block_change:_the_repaired_block_looks_as_it_did ok Block{minecraft:diamond_block}
+APPEARTOUR reply: Teleported Player449 to -2.500000, -60.000000, -1.500000
+APPEARTOUR step player break
+APPEARTOUR left-click BlockPos{x=-3, y=-58, z=0} -> true
+APPEARTOUR step player break check
+APPEARTOUR check block_change:_the_player's_break_broke_the_block ok Block{minecraft:air}
+APPEARTOUR check block_change:_a_block_a_player_breaks_loses_its_record ok null
+APPEARTOUR reply: Changed the block at -3, -58, 0
+APPEARTOUR reply: Teleported Player449 to 0.500000, -60.000000, -5.500000
+APPEARTOUR step rebuilt check
+APPEARTOUR check block_change:_a_block_placed_again_where_a_player_broke_one_is_plain ok Block{minecraft:stone}
+APPEARTOUR step spawn drone
+APPEARTOUR reply: Spawning the Target Drone as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+APPEARTOUR reply: [SPAWN] Arena: x=0 y=-59 z=62 (21 x 17 blocks, pads at y=-60; 4 chunks kept loaded)
+APPEARTOUR reply: [SPAWN] Target Drone spawned as ship#1 at cell(0, -59, 62): 27 components discovered. /voidcraftdev ship despawn 1 takes it away.
+APPEARTOUR reply: [SPAWN] Crews at stations. Phase: RUNNING
+APPEARTOUR step find drone
+APPEARTOUR found ship 4 block BlockPos{x=-28669951, y=139, z=12290047} (Block{voidcraft:grate})
+APPEARTOUR step ship offhand
+APPEARTOUR reply: Replaced a slot on Player449 with [Block of Gold]
+APPEARTOUR step ship look
+APPEARTOUR reply: Teleported Player449 to 1.500000, -46.120000, 58.500000
+APPEARTOUR step ship apply
+APPEARTOUR use BlockPos{x=-28669951, y=139, z=12290047} -> SUCCESS
+APPEARTOUR actionbar: Now looks like Block of Gold
+APPEARTOUR step ship check
+APPEARTOUR check ship:_found_a_drone_block_to_restyle ok BlockPos{x=-28669951, y=139, z=12290047}
+APPEARTOUR check ship:_the_server_records_gold_in_her_shipyard_chunk ok AppearanceEntry[original=Block{voidcraft:grate}, appearance=Block{minecraft:gold_block}]
+APPEARTOUR check ship:_the_client_was_told ok 
+APPEARTOUR check ship:_her_block_is_unchanged ok Block{voidcraft:grate}
+APPEARTOUR reply: Replaced a slot on Player449 with [Air]
+APPEARTOUR step ship panel
+APPEARTOUR use BlockPos{x=-28669951, y=139, z=12290047} -> SUCCESS
+APPEARTOUR step ship panel search
+APPEARTOUR check ship:_right-click_on_her_block_opens_the_panel ok dev.voidcraft.adapter.fabric.client.appearance.AppearanceScreen@13be969b
+APPEARTOUR typed minecraft:gold_block
+APPEARTOUR step ship panel pick
+APPEARTOUR clicked the first palette slot
+APPEARTOUR step ship panel box
+APPEARTOUR clicked Box
+APPEARTOUR step ship panel grab
+APPEARTOUR shot 08a-ship-panel
+APPEARTOUR step ship panel apply
+APPEARTOUR clicked Apply
+APPEARTOUR actionbar: 49 blocks now look like Block of Gold
+APPEARTOUR step ship box check
+APPEARTOUR check ship:_the_box_restyled_several_of_her_blocks ok 50
+APPEARTOUR reply: Teleported Player449 to 1.500000, -40.120000, 53.500000
+APPEARTOUR step ship overview
+APPEARTOUR shot 08-ship-gold
+APPEARTOUR step ship turn
+APPEARTOUR reply: Teleported 1 ships to minecraftoverworld (20.5 -40 40.5), rotation (-0.183 0.683 0.183 0.683), velocity (0 0 0)!
+APPEARTOUR step ship turned
+APPEARTOUR reply: Teleported Player449 to 25.605000, -40.703000, 30.768000
+APPEARTOUR step ship turned check
+APPEARTOUR check ship:_turned_and_moved,_her_record_is_still_on_the_same_block ok AppearanceEntry[original=Block{voidcraft:grate}, appearance=Block{minecraft:gold_block}]
+APPEARTOUR check ship:_turned_and_moved,_the_mesher_still_draws_gold ok Block{minecraft:gold_block}
+APPEARTOUR check ship:_turned_and_moved,_every_record_of_the_box_is_still_there ok 50 of 50
+APPEARTOUR shot 09-ship-turned
+APPEARTOUR step save and quit
+APPEARTOUR reply: Teleported Player449 to 0.500000, -60.000000, -5.500000
+APPEARTOUR step quit
+APPEARTOUR saving and leaving the world
+APPEARTOUR reopening the saved world
+APPEARTOUR confirmed the experimental-settings warning
+APPEARTOUR step reload check
+APPEARTOUR check reload:_the_world_was_reopened ok 
+APPEARTOUR check reload:_the_wall's_43_records_came_back_from_the_save ok 43
+APPEARTOUR check reload:_the_client_was_sent_them_again ok Block{minecraft:diamond_block}
+APPEARTOUR check reload:_the_ship's_record_came_back ok AppearanceEntry[original=Block{voidcraft:grate}, appearance=Block{minecraft:gold_block}]
+APPEARTOUR shot 10-after-reload
+APPEARTOUR step big fill
+APPEARTOUR reply: Successfully filled 32000 block(s)
+APPEARTOUR reply: Teleported Player449 to 20.500000, -38.000000, 2.500000
+APPEARTOUR step big corner a
+APPEARTOUR actionbar: Corner A: 10, -60, 10
+APPEARTOUR left-click BlockPos{x=10, y=-60, z=10} -> false
+APPEARTOUR step big sneak
+APPEARTOUR step big corner b
+APPEARTOUR actionbar: Corner B: 49, -41, 49
+APPEARTOUR left-click BlockPos{x=49, y=-41, z=49} -> false
+APPEARTOUR step big open
+APPEARTOUR step big choose
+APPEARTOUR typed minecraft:oak_planks
+APPEARTOUR step big pick
+APPEARTOUR clicked the first palette slot
+APPEARTOUR step big apply
+APPEARTOUR clicked Apply
+APPEARTOUR step big wait
+APPEARTOUR actionbar: Restyling... 64% (20480 blocks)
+APPEARTOUR actionbar: 32000 blocks now look like Oak Planks
+APPEARTOUR step big check
+APPEARTOUR check bulk:_all_32,000_blocks_were_restyled ok 32000
+APPEARTOUR check bulk:_the_sweep_finished ok 
+APPEARTOUR bulk sweep: 203 client ticks observed, slowest server tick 16.94 ms
+APPEARTOUR check bulk:_no_server_tick_over_50_ms_while_it_ran ok 16.94 ms
+APPEARTOUR shot 11-bulk-planks
+APPEARTOUR step restore corner a
+APPEARTOUR actionbar: Corner A: -4, -60, 0
+APPEARTOUR left-click BlockPos{x=-4, y=-60, z=0} -> false
+APPEARTOUR step restore sneak
+APPEARTOUR step restore corner b
+APPEARTOUR actionbar: Corner B: 4, -56, 0
+APPEARTOUR left-click BlockPos{x=4, y=-56, z=0} -> false
+APPEARTOUR step restore tp
+APPEARTOUR reply: Teleported Player449 to 0.500000, -60.000000, -5.500000
+APPEARTOUR step restore open
+APPEARTOUR step restore click
+APPEARTOUR clicked Restore
+APPEARTOUR actionbar: 43 blocks have their own look back
+APPEARTOUR step restore check
+APPEARTOUR check restore_area:_no_record_is_left_in_the_wall ok 0
+APPEARTOUR check restore_area:_the_mesher_draws_stone_again ok Block{minecraft:stone}
+APPEARTOUR shot 12-restored-wall
+APPEARTOUR DONE with 0 failed checks

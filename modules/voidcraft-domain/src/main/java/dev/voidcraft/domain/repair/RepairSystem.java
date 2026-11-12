@@ -92,6 +92,19 @@ public final class RepairSystem implements
     /** The most changed components or rebuilt cells waiting to be settled; the rest wait for the next event. */
     public static final int MAX_PENDING = 4_096;
 
+    private final List<RepairCommitObserver> commitObservers = new ArrayList<>();
+    private long commitObserverFailures;
+
+    /** Registers a read-only observer of successfully completed repairs. */
+    public void addCommitObserver(RepairCommitObserver observer) {
+        commitObservers.add(Objects.requireNonNull(observer, "observer"));
+    }
+
+    /** @return failures contained after repair committed; they cannot undo it */
+    public long commitObserverFailures() {
+        return commitObserverFailures;
+    }
+
     private static final String COMPONENT_DAMAGE_CAUSE = "component-damage";
 
     private static final Comparator<RepairTask> TASK_ORDER = Comparator.comparingLong(task -> task.id().value());
@@ -340,8 +353,18 @@ public final class RepairSystem implements
 
     private boolean blockStands(ShipHandle ship, BlockCell cell) {
         var sampled = blocks.sample(ship, cell);
-        return sampled.isAvailable() && !sampled.orElseThrow().type().equals(BlockTypeId.AIR);
+        return sampled.isAvailable() && !vacant(sampled.orElseThrow().type());
     }
+
+    /**
+     * Whether a cell still owes its hull: empty, or held only by an emergency breach field (ADR-0148), which is
+     * energy over a hole and repairs nothing. Placing plating into the field is the repair.
+     */
+    private static boolean vacant(BlockTypeId standing) {
+        return standing.equals(BlockTypeId.AIR) || standing.equals(BREACH_FIELD);
+    }
+
+    private static final BlockTypeId BREACH_FIELD = new BlockTypeId("voidcraft", "breach_field");
 
     private int dropComponentTasks(ComponentKey key, ShipKey ship, RepairKind only) {
         LinkedHashSet<RepairTaskId> ids = tasksByComponent.get(key.value());
@@ -373,7 +396,7 @@ public final class RepairSystem implements
         BlockTypeId standing = sampled.orElseThrow().type();
         // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
         // expires, and the conduit is still owed.
-        if (standing.equals(BlockTypeId.AIR) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+        if (vacant(standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
             return 0;
         }
         interruptTask(id, RepairFaultCode.STALE_TARGET);
@@ -557,6 +580,13 @@ public final class RepairSystem implements
             }
             inventory.consume(work.reservation());
             complete(key, work.task());
+            for (RepairCommitObserver observer : commitObservers) {
+                try {
+                    observer.onRepairCommitted(key, work.task(), tick);
+                } catch (RuntimeException failure) {
+                    commitObserverFailures++;
+                }
+            }
             committed++;
         }
         return committed;
@@ -848,7 +878,7 @@ public final class RepairSystem implements
                     && !emergencyCables.orElseThrow().canInstall(task.ship(), block.cell())) {
                 return Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
             }
-            return sampled.orElseThrow().type().equals(BlockTypeId.AIR)
+            return vacant(sampled.orElseThrow().type())
                     ? Optional.empty()
                     : Optional.of(RepairFaultCode.STALE_TARGET);
         }

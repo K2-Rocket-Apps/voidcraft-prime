@@ -27,6 +27,7 @@ import java.util.Optional;
  * @param throttle translation scale in {@code [0, 1]}
  * @param assists which assists are armed
  * @param emergencyStop when true, stick is ignored and the controller damps toward rest
+ * @param handling the server-bounded response profile; legacy callers retain their existing gains
  */
 public record HelmIntent(
         ModelVector translation,
@@ -35,7 +36,20 @@ public record HelmIntent(
         Optional<WorldVector> velocityTarget,
         double throttle,
         AssistFlags assists,
-        boolean emergencyStop) {
+        boolean emergencyStop,
+        Handling handling) {
+
+    /** How admitted stick input is interpreted; neither profile grants additional physical authority. */
+    public enum Handling {
+        LEGACY,
+        FIGHTER
+    }
+
+    /** Existing capital, automation and saved intents keep the original controller semantics. */
+    public HelmIntent(ModelVector translation, ModelVector rotation, Optional<WorldVector> headingTarget,
+            Optional<WorldVector> velocityTarget, double throttle, AssistFlags assists, boolean emergencyStop) {
+        this(translation, rotation, headingTarget, velocityTarget, throttle, assists, emergencyStop, Handling.LEGACY);
+    }
 
     /** Idle stick, no assists, no e-stop. */
     public static final HelmIntent IDLE = new HelmIntent(
@@ -60,6 +74,11 @@ public record HelmIntent(
             AssistFlags.HOLD,
             false);
 
+    /** Fighter control loss keeps weight carried and damps rates without levelling the hull. */
+    public static final HelmIntent FIGHTER_HOLD = new HelmIntent(
+            ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(), 0.0,
+            AssistFlags.FIGHTER_HOLD, false, Handling.FIGHTER);
+
     private static final double AXIS_LIMIT = 1.0;
     private static final double UNIT_TOLERANCE = 1.0e-9;
     /** Maximum admitted world-velocity target length, in m/s. */
@@ -71,6 +90,7 @@ public record HelmIntent(
         Objects.requireNonNull(headingTarget, "headingTarget");
         Objects.requireNonNull(velocityTarget, "velocityTarget");
         Objects.requireNonNull(assists, "assists");
+        Objects.requireNonNull(handling, "handling");
         requireAxis(translation, "translation");
         requireAxis(rotation, "rotation");
         if (!Double.isFinite(throttle) || throttle < 0.0 || throttle > 1.0) {
@@ -128,8 +148,9 @@ public record HelmIntent(
                 0.0,
                 // In the air the stop keeps her weight carried, and a pilot who then walks away
                 // leaves her holding station rather than falling (ADR-0064 D10).
-                assists.hover() ? AssistFlags.HOLD : AssistFlags.DAMPING,
-                true);
+                assists.hover() ? AssistFlags.HOLD
+                        : assists.weightSupport() ? AssistFlags.FIGHTER_HOLD : AssistFlags.DAMPING,
+                true, handling);
     }
 
     private static void requireAxis(ModelVector vector, String name) {

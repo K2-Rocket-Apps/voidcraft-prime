@@ -1,6 +1,8 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
+import dev.voidcraft.domain.component.GradedBlocks;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
@@ -8,8 +10,10 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
@@ -35,18 +39,22 @@ import java.util.List;
  *       and Tactical facing it; the Captain's console behind them on the
  *       centreline with the viewscreen console on one side of it and the Operations console (her tractor
  *       beams, ADR-0119) on the other; Science and Damage Control to starboard;
- *       Engineering and an instrument viewport to port; windows down both sides.
+ *       Engineering, the Computer Station (ADR-0136 D3) and an instrument viewport to port; windows down both
+ *       sides.
  *   <li><b>Midships</b> ({@code z = 1..8}): the starboard airlock — a two-by-two lock between an outer
  *       and an inner pressure door, with its controller in the lock's deck — and two life-support units
  *       on the port side.
  *   <li><b>Engineering</b> ({@code z = -14..-1}): a two-core warp core round a conduit column, the
- *       storage bank behind a breaker, and a second Engineering console.
+ *       storage bank behind a breaker, a second Engineering console, and the ship computer's core (ADR-0136
+ *       D2) against the port wall on the {@code z = -4} branch.
  *   <li><b>Outside</b>: a tapered nose carrying the beam turret, the torpedo launcher and its two
  *       magazines and both sensor arrays; a hull camera on each of her six faces (ADR-0078), each
  *       where none of her is in its picture and nothing fires through it; four main engines aft; twenty-four lift
- *       engines in her keel that carry her weight and let her lift straight off her pad; eighteen
+ *       engines in her keel that carry her weight and let her lift straight off her pad; four main
+ *       engines on her spine that push her down (a climb in space has nothing else to stop it); eighteen
  *       maneuvering thrusters for turning, strafing and backing; one shield emitter on each of the
- *       six faces; and a point-defense mount on the dorsal spine.
+ *       six faces; a point-defense mount on the dorsal spine; a light phaser array on each beam
+ *       (Issue #271 LIGHT class, not capital); and a light tractor emitter under the keel.
  *   <li><b>The shape</b> ({@code exterior}): the bridge section is a saucer whose top is the bridge's
  *       own roof, windowed round its rim, with a dome over the bridge and impulse engines on its
  *       trailing edge; the engineering hull behind it has its edges cut back and a ridge that runs
@@ -98,6 +106,40 @@ public final class EndeavourHull {
     public static final BlockCell VIEWER = new BlockCell(2, 2, 12);
     /** The Operations console (ADR-0119): her tractor beams, beside the Captain's on the other side. */
     public static final BlockCell OPERATIONS = new BlockCell(-2, 2, 12);
+    /**
+     * The Computer Station (ADR-0136 D3): on the port wall between the instrument viewport and Engineering,
+     * facing into the bridge, its operator standing at {@code (4, 2, 12)}. It needs no power: the computer's
+     * availability is its core's (ADR-0136 D2).
+     */
+    public static final BlockCell COMPUTER_STATION = new BlockCell(5, 2, 12);
+    /**
+     * The Automation Console (ADR-0147): on the starboard wall opposite the Computer Station, between Damage Control
+     * and Science, facing into the bridge, its operator standing at {@code (-4, 2, 12)}.
+     */
+    public static final BlockCell AUTOMATION_CONSOLE = new BlockCell(-5, 2, 12);
+    /**
+     * The Defense Console (ADR-0148): on the starboard wall between the Automation Console and Science, facing into
+     * the bridge, its operator standing at {@code (-4, 2, 13)}.
+     */
+    public static final BlockCell DEFENSE_CONSOLE = new BlockCell(-5, 2, 13);
+
+    /**
+     * Her transporter alcove (ADR-0157, plan section 18.1), in the midships room's port forward quarter: one pad set
+     * into the deck, its emitter hung three cells above it, the console facing aft of the bridge bulkhead with its
+     * operator at {@code (4, 2, 8)}, a LIGHT core and a STANDARD pattern buffer against the port wall, fed by two deck
+     * conduits into the life-support branch at {@code (6, 1, 5)}.
+     */
+    public static final BlockCell TRANSPORTER_PAD = new BlockCell(4, 1, 6);
+    /** The emitter over her one pad. */
+    public static final BlockCell TRANSPORTER_EMITTER = new BlockCell(4, 4, 6);
+    /** Her Transporter Operations console, facing SOUTH. */
+    public static final BlockCell TRANSPORTER_CONSOLE = new BlockCell(4, 2, 7);
+    /** Her LIGHT transporter core, facing WEST. */
+    public static final BlockCell TRANSPORTER_CORE = new BlockCell(6, 2, 6);
+    /** Her STANDARD pattern buffer, facing WEST. */
+    public static final BlockCell PATTERN_BUFFER = new BlockCell(6, 2, 7);
+    /** The two deck conduits that feed the core and buffer from the life-support branch. */
+    public static final List<BlockCell> TRANSPORTER_CONDUITS = List.of(new BlockCell(6, 1, 6), new BlockCell(6, 1, 7));
 
     /**
      * Where a player is put aboard for a staged fight: on the bridge's centreline, between Helm and
@@ -187,11 +229,25 @@ public final class EndeavourHull {
     public static final BlockCell ENGINEERING_AFT = new BlockCell(4, 2, -8);
     public static final List<BlockCell> STORAGE = List.of(new BlockCell(-5, 2, -11), new BlockCell(-6, 2, -11));
     public static final BlockCell BREAKER = new BlockCell(-3, 1, -11);
+    /**
+     * The ship computer's core (ADR-0136 D2): a rack standing on engineering's deck against the port wall, its
+     * front to the room. It is an 8 W attached load, fed as the side fittings are: the {@code z = -4} branch runs
+     * under it and up the wall beside it, so a conduit touches two of its faces.
+     */
+    public static final BlockCell COMPUTER_CORE = new BlockCell(6, 2, -4);
 
     // ------------------------------------------------------------------ outside
 
     public static final BlockCell BEAM = new BlockCell(0, 3, 26);
     public static final BlockCell LAUNCHER = new BlockCell(-3, 3, 23);
+    /**
+     * The light Nullstar launcher (ADR-0151): on the starboard cheek of the nose, the torpedo tube's mirror,
+     * boresight forward with nothing of her own ahead of it. Fed off the nose spine at {@code z = 23}.
+     */
+    public static final BlockCell NULLSTAR = new BlockCell(3, 3, 23);
+
+    static final BlockTypeId NULLSTAR_LIGHT =
+            GradedBlocks.variant(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, ComponentGrade.LIGHT);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-3, 3, 22), new BlockCell(-3, 2, 23));
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
@@ -222,6 +278,19 @@ public final class EndeavourHull {
      */
     public static final List<BlockCell> LIFT_ENGINES = liftEngines();
 
+    /**
+     * The dorsal engines: four main engines set into the raised spine either side of its conduit
+     * ({@code x = +-1}, {@code z = 2} and {@code 4}), nozzles up, so she pushes down. Nothing else aboard
+     * her does, and in {@code voidcraft:space}, with no gravity to bring her back, a climb the Helm could
+     * not brake went on for ever: one Up press left her rising at 7.4 m/s through every All Stop and Down
+     * after it. Their centre, {@code z = 3}, is within a fifth of a metre of her block centroid; at
+     * 2.5 MN each they stop her at 4 m/s^2. They are main engines, not lift engines, for their alignment
+     * cone: no maneuver an overworld hover asks for comes within it, so there she flies exactly as she did
+     * without them, and in space the Helm's hold admits them (PropulsionSystem.admittedForTheHold).
+     */
+    public static final List<BlockCell> DORSAL_ENGINES = List.of(new BlockCell(-1, 6, 2),
+            new BlockCell(1, 6, 2), new BlockCell(-1, 6, 4), new BlockCell(1, 6, 4));
+
     public static final List<BlockCell> MAIN_ENGINES = List.of(new BlockCell(-3, 2, STERN - 1),
             new BlockCell(3, 2, STERN - 1), new BlockCell(-3, 4, STERN - 1), new BlockCell(3, 4, STERN - 1));
 
@@ -232,6 +301,15 @@ public final class EndeavourHull {
     public static final BlockCell DORSAL_EMITTER = new BlockCell(0, 7, 6);
     public static final BlockCell VENTRAL_EMITTER = new BlockCell(0, 0, 6);
 
+    /** Light phaser banks on each beam, exhausting outboard (ADR-0071 own-hull clearance). */
+    public static final BlockCell PORT_PHASER = new BlockCell(8, 4, 2);
+    public static final BlockCell STARBOARD_PHASER = new BlockCell(-8, 4, 2);
+    /** Light tractor under the keel, boresight down (matches CaptureScenario's Endeavour refit). */
+    public static final BlockCell LIGHT_TRACTOR = new BlockCell(1, 0, -4);
+
+    static final BlockTypeId PHASER_ARRAY_LIGHT =
+            GradedBlocks.variant(WeaponTypes.PHASER_ARRAY_BLOCK, ComponentGrade.LIGHT);
+
     /**
      * Her two artificial-gravity generators (ADR-0079), set into the keel under the conduit trunk
      * that feeds them: one under engineering, one under the bridge. Either one's 48-block field
@@ -240,8 +318,24 @@ public final class EndeavourHull {
     public static final List<BlockCell> GRAVITY_GENERATORS =
             List.of(new BlockCell(0, 0, -1), new BlockCell(0, 0, 16));
 
-    /** How many consoles the bridge and engineering carry: eight station consoles and the viewer's. */
-    public static final int CONSOLES = 9;
+    /**
+     * Her two STANDARD hull field emitters (ADR-0148), set into the keel under the trunk that feeds them, aft and
+     * forward. Each one's 32-block reach covers most of her; together they cover her saucer, her nacelles to their
+     * tails and her nose, and losing one leaves the other holding most of her skin.
+     */
+    public static final List<BlockCell> HULL_FIELD_EMITTERS = List.of(new BlockCell(0, 0, -9), new BlockCell(0, 0, 9));
+
+    /**
+     * Her STANDARD cloaking device (ADR-0148), set into the deck beside the trunk in engineering. It sat in the keel
+     * under the trunk amidships until EndeavourCameraFramingTest found it in the ventral camera's picture.
+     */
+    public static final BlockCell CLOAKING_DEVICE = new BlockCell(-1, 1, -7);
+
+    /**
+     * How many consoles she carries, announced after her build: nine before the Lumen computer fit-out added the
+     * Computer Station (ADR-0136 D3), ten until the transporter fit-out added its console (ADR-0157), eleven since.
+     */
+    public static final int CONSOLES = 11;
 
     private EndeavourHull() {
     }
@@ -309,9 +403,14 @@ public final class EndeavourHull {
         bridge(ship);
         midships(ship);
         engineering(ship);
+        transporter(ship);
         power(ship);
         outside(ship);
         exterior(ship);
+        // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
+        ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
+        ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");
+        ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 3), "ENGINEERING");
         return ship;
     }
 
@@ -431,6 +530,9 @@ public final class EndeavourHull {
         ship.set(BRIDGE_VIEWPORT, VIEWPORT, BlockFacing.WEST);
         ship.set(VIEWER, VIEWSCREEN_CONSOLE, BlockFacing.NORTH);
         ship.set(OPERATIONS, OPERATIONS_CONSOLE, BlockFacing.NORTH);
+        ship.set(COMPUTER_STATION, ScenarioHulls.COMPUTER_STATION, BlockFacing.WEST);
+        ship.set(AUTOMATION_CONSOLE, ScenarioHulls.AUTOMATION_CONSOLE, BlockFacing.EAST);
+        ship.set(DEFENSE_CONSOLE, ScenarioHulls.DEFENSE_CONSOLE, BlockFacing.EAST);
         for (int x = -SCREEN_HALF_WIDTH; x <= SCREEN_HALF_WIDTH; x++) {
             for (int y = SCREEN_LOW; y <= SCREEN_HIGH; y++) {
                 ship.set(new BlockCell(x, y, SCREEN_Z), VIEWSCREEN, BlockFacing.NORTH);
@@ -523,6 +625,21 @@ public final class EndeavourHull {
             ship.set(cell, PowerTypes.STORAGE_BLOCK);
         }
         ship.set(ENGINEERING_AFT, ScenarioHulls.ENGINEERING_CONSOLE, BlockFacing.WEST);
+        ship.set(COMPUTER_CORE, ComputerCoreTypes.CORE_BLOCK, BlockFacing.WEST);
+    }
+
+    /** Plan section 18.1: the transporter alcove, after the rooms and before the trunk is laid. */
+    private static void transporter(Blueprint ship) {
+        ship.set(TRANSPORTER_PAD, dev.voidcraft.domain.transporter.TransporterTypes.PAD_BLOCK);
+        ship.set(TRANSPORTER_EMITTER, dev.voidcraft.domain.transporter.TransporterTypes.EMITTER_BLOCK,
+                BlockFacing.DOWN);
+        ship.set(TRANSPORTER_CONSOLE, ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.SOUTH);
+        ship.set(TRANSPORTER_CORE, dev.voidcraft.domain.transporter.TransporterTypes.CORE_LIGHT_BLOCK,
+                BlockFacing.WEST);
+        ship.set(PATTERN_BUFFER, dev.voidcraft.domain.transporter.TransporterTypes.BUFFER_BLOCK, BlockFacing.WEST);
+        for (BlockCell conduit : TRANSPORTER_CONDUITS) {
+            ship.set(conduit, CONDUIT);
+        }
     }
 
     // ------------------------------------------------------------------ power
@@ -535,6 +652,11 @@ public final class EndeavourHull {
         for (BlockCell generator : GRAVITY_GENERATORS) {
             ship.set(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
         }
+        // ADR-0148: the hull field emitters and the cloaking device, fed by the trunk above them.
+        for (BlockCell emitter : HULL_FIELD_EMITTERS) {
+            ship.set(emitter, dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK);
+        }
+        ship.set(CLOAKING_DEVICE, dev.voidcraft.domain.hullfield.CloakingDeviceTypes.DEVICE_BLOCK);
         // The nose spine: from the trunk's end into the nose, up inside it behind the screen, and out to the
         // beam turret. It climbed the front wall until the main viewscreen became the wall (ADR-0083).
         ship.set(new BlockCell(0, 1, FRONT + 1), CONDUIT);
@@ -597,10 +719,19 @@ public final class EndeavourHull {
         // Nose fittings: the launcher and the arrays off the spine.
         ship.set(new BlockCell(-2, 3, 23), CONDUIT);
         ship.set(new BlockCell(-1, 3, 23), CONDUIT);
+        ship.set(new BlockCell(1, 3, 23), CONDUIT);
+        ship.set(new BlockCell(2, 3, 23), CONDUIT);
         for (int x = -1; x <= 1; x++) {
             ship.set(new BlockCell(x, 4, 22), CONDUIT);
         }
         ship.set(new BlockCell(1, 3, 24), CONDUIT);
+        // Light phaser banks on each beam at z = 2: across the deck, up the hull wall, onto the
+        // outboard face each array sits on (x = ±8), the same pattern that feeds the side emitters.
+        branch(ship, 2, -7, 7);
+        for (int y = 2; y <= 4; y++) {
+            ship.set(new BlockCell(-7, y, 2), CONDUIT);
+            ship.set(new BlockCell(7, y, 2), CONDUIT);
+        }
         cameraFeeds(ship);
     }
 
@@ -638,6 +769,7 @@ public final class EndeavourHull {
     private static void outside(Blueprint ship) {
         ship.set(BEAM, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.SOUTH);
         ship.set(LAUNCHER, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.SOUTH);
+        ship.set(NULLSTAR, NULLSTAR_LIGHT, BlockFacing.SOUTH);
         for (BlockCell magazine : MAGAZINES) {
             ship.set(magazine, LauncherTypes.MAGAZINE_BLOCK);
         }
@@ -653,6 +785,9 @@ public final class EndeavourHull {
         // Lift engines exhaust down and push up (ADR-0046: the facing is where the exhaust goes).
         for (BlockCell engine : LIFT_ENGINES) {
             ship.set(engine, ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
+        }
+        for (BlockCell engine : DORSAL_ENGINES) {
+            ship.set(engine, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.UP);
         }
         // Thrusters exhaust along their facing and push the other way (ADR-0046): the side pairs
         // turn her, the forward pair backs her.
@@ -674,6 +809,9 @@ public final class EndeavourHull {
                 DORSAL_EMITTER, VENTRAL_EMITTER)) {
             ship.set(emitter, ShieldEmitterTypes.EMITTER_BLOCK);
         }
+        ship.set(PORT_PHASER, PHASER_ARRAY_LIGHT, BlockFacing.EAST);
+        ship.set(STARBOARD_PHASER, PHASER_ARRAY_LIGHT, BlockFacing.WEST);
+        ship.set(LIGHT_TRACTOR, TractorTypes.EMITTER_LIGHT_BLOCK, BlockFacing.DOWN);
     }
 
     // ------------------------------------------------------------------ the target drone

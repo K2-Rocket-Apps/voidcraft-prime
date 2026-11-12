@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.launcher;
 
+import dev.voidcraft.domain.weapon.FireGate;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
@@ -78,6 +79,7 @@ import java.util.Optional;
 public final class LauncherSystem {
 
     private final ComponentRegistry components;
+    private FireGate fireGate = FireGate.OPEN;
     private final PowerAllocationSystem allocation;
     private final ProjectileRegistry projectiles;
     private final ShipStatePort shipState;
@@ -192,6 +194,12 @@ public final class LauncherSystem {
                     .map(PowerConsumerShare::served)
                     .orElse(0);
             LauncherTickResult result = LauncherPowerHeatMath.chargeTick(extension.state(), tuning, delivered);
+            if (result.next().equals(extension.state())) {
+                // A cold tube standing ready and served is the common case; rewriting it every tick
+                // would bump its revision and mark it persistence-dirty for no state change, exactly
+                // as for an idle magazine below.
+                continue;
+            }
             LauncherExtension nextExtension = extension.withState(result.next());
             components.update(
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
@@ -212,6 +220,15 @@ public final class LauncherSystem {
                     record.key(), ship.ship(), record.revision(), record.health(), record.operatingState(),
                     Optional.of(extension.withState(next)), ComponentCause.EXPLICIT_MUTATION, tick);
         }
+    }
+
+    /**
+     * Installs ADR-0148's fire gate: a cloaked or settling ship cannot launch. Without it nothing is gated.
+     *
+     * @param gate the gate
+     */
+    public void useFireGate(FireGate gate) {
+        this.fireGate = Objects.requireNonNull(gate, "gate");
     }
 
     /**
@@ -281,6 +298,11 @@ public final class LauncherSystem {
                 .filter(ship.ship()::equals).isPresent()) {
             return LauncherResult.unavailable(new LauncherFault(
                     LauncherFaultCode.LAUNCHER_UNKNOWN, "attacker source ship mismatch"));
+        }
+        Optional<FireGate.Refusal> gated = fireGate.refusal(ship.ship());
+        if (gated.isPresent()) {
+            return LauncherResult.unavailable(new LauncherFault(gated.orElseThrow() == FireGate.Refusal.CLOAKED
+                    ? LauncherFaultCode.CLOAKED : LauncherFaultCode.STEALTH_RECOVERY, launcher.toString()));
         }
         ComponentResult<ComponentRecord> lookup = components.get(launcher, ship.ship());
         if (!lookup.isAvailable()) {
@@ -370,6 +392,7 @@ public final class LauncherSystem {
                 .add(new PendingLaunch(
                         ship, launcher, aimDirectionModel, magazineExtension.loadedKind(), projectileTuning,
                         committedTarget, sequence, provenance));
+        fireGate.fired(ship.ship(), launcher);
         return LauncherResult.available(null);
     }
 

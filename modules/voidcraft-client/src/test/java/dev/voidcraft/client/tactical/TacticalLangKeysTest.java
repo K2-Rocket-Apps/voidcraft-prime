@@ -58,6 +58,16 @@ class TacticalLangKeysTest {
         for (UnknownReason reason : UnknownReason.values()) {
             keys.add(reason.tagKey());
         }
+        // ADR-0135 Amendment 2: the radar's rows name every lock state but released, which is left off.
+        for (dev.voidcraft.model.lock.LockState state : dev.voidcraft.model.lock.LockState.values()) {
+            if (state != dev.voidcraft.model.lock.LockState.RELEASED) {
+                keys.add(key("voidcraft.tactical.radar.lock", state));
+            }
+        }
+        // The caption names what is up the disc, both ways the screen builds it.
+        for (dev.voidcraft.client.tactical.PlotRadar.Up up : dev.voidcraft.client.tactical.PlotRadar.Up.values()) {
+            keys.add(key("voidcraft.tactical.radar.caption", up));
+        }
         for (ScanTier tier : ScanTier.values()) {
             keys.add(key("voidcraft.tactical.tier", tier));
         }
@@ -104,6 +114,10 @@ class TacticalLangKeysTest {
             keys.add(page.nameKey());
         }
         keys.add(TacticalPage.TAB_TOOLTIP_KEY);
+        // ADR-0135's target viewport captions.
+        for (TargetViewportCaption caption : TargetViewportCaption.values()) {
+            keys.add(caption.key());
+        }
         // Issue #276's Tractor page: every state, fault, alarm and key word it builds from an enum.
         for (TractorFaultCode fault : TractorFaultCode.values()) {
             keys.add(key("voidcraft.tactical.tractor.fault", fault));

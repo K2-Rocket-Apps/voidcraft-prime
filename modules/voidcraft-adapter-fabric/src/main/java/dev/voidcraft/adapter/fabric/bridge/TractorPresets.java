@@ -74,6 +74,37 @@ public final class TractorPresets {
     }
 
     /**
+     * A master mode key (ADR-0119 Amendment 1): one order for every emitter aboard, aimed as a single key's
+     * would be — at the seat's designation when it has one, down each emitter's own axis otherwise. Which
+     * emitters are in position to carry it out is the tractor system's decision on the server, never this one's.
+     *
+     * @param source the server's bridge status
+     * @param session the seat's session
+     * @param ship the ship the console is on
+     * @param role the seat's role
+     * @param mode the mode the key sets
+     * @return the envelope body, or a named refusal when the ship has no emitter at all
+     */
+    public static TacticalFirePresets.Press modeAll(
+            BridgeStatusSource source, SessionKey session, ShipKey ship, StationRole role, TractorMode mode) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        Objects.requireNonNull(mode, "mode");
+        if (source.tractorEmitterComponentKey(ship, 1).isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        TractorAim aim = mode.engages() && source.designatedTarget(session, ship, role).isPresent()
+                ? TractorAim.DESIGNATED
+                : TractorAim.BORESIGHT;
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_MODE_ALL,
+                new CommandTarget.OnShip(ship),
+                new CommandPayload.TractorModePayload(mode, aim));
+    }
+
+    /**
      * A strength setting for one emitter slot, clamped to the emitter's range.
      *
      * @param source the server's bridge status

@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.orientation;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.devcommand.DevUiSettings;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -105,7 +106,8 @@ public final class OrientationRegistrations {
             return InteractionResult.PASS;
         }
         if (player.getItemInHand(hand).getItem() instanceof BlockItem item
-                && OrientationChoices.facingOf(item.getBlock().defaultBlockState()).isPresent()) {
+                && OrientationChoices.facingOf(item.getBlock().defaultBlockState()).isPresent()
+                && DevUiSettings.placementPopupEnabled(player)) {
             BlockPlaceContext context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), hit);
             if (item.getBlock().getStateForPlacement(context) == null) {
                 return InteractionResult.PASS;

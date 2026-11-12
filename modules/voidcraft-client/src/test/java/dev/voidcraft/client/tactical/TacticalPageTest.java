@@ -13,19 +13,34 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Issue #272 (ADR-0071), with the tractor page moved to Operations (ADR-0119): the Tactical pages are Sections,
- * Plot and Banks, in that order and back to Sections; a page appended to {@link TacticalPage} joins that cycle with
- * no other change to the selector.
+ * Plot and Banks, and since plan Phase 4b Target, in that order and back to Sections; a page appended to
+ * {@link TacticalPage} joins that cycle with no other change to the selector.
  */
 class TacticalPageTest {
 
     @Test
-    @DisplayName("the pages are Sections, Plot and Banks, then back to Sections")
+    @DisplayName("the pages are Sections, Plot, Banks, Target and Windows, then back to Sections")
     void theSelectorStepsInOrder() {
-        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS),
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET,
+                TacticalPage.WINDOWS),
                 List.of(TacticalPage.values()), "the pages in the order the selector shows them");
         assertEquals(TacticalPage.PLOT, TacticalPage.SECTIONS.next());
         assertEquals(TacticalPage.BANKS, TacticalPage.PLOT.next());
-        assertEquals(TacticalPage.SECTIONS, TacticalPage.BANKS.next());
+        assertEquals(TacticalPage.TARGET, TacticalPage.BANKS.next());
+        assertEquals(TacticalPage.WINDOWS, TacticalPage.TARGET.next());
+        assertEquals(TacticalPage.SECTIONS, TacticalPage.WINDOWS.next());
+    }
+
+    @Test
+    @DisplayName("four pages have tabs; the Windows page shares the Banks tab and its tab order is its ordinal")
+    void theTabbedPages() {
+        assertEquals(List.of(TacticalPage.SECTIONS, TacticalPage.PLOT, TacticalPage.BANKS, TacticalPage.TARGET),
+                TacticalPage.TABBED);
+        for (TacticalPage page : TacticalPage.TABBED) {
+            assertEquals(page.ordinal(), TacticalPage.TABBED.indexOf(page), "a tab's place is its page's ordinal");
+            assertEquals(page, page.tab());
+        }
+        assertEquals(TacticalPage.BANKS, TacticalPage.WINDOWS.tab());
     }
 
     @Test

@@ -1,0 +1,108 @@
+PASS bounded run and clean server exit
+PASS real Halcyon found in space
+PASS pilot holds the server's Conn lease
+PASS pilot rides the real seat
+PASS old W is neutral after fighter forward is rebound to H
+PASS actual physical H flies after UI-equivalent KeyMapping rebind: (0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+PASS restoring the forward binding leaves no input
+PASS physical W flies through a SCANCODE binding: (0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+PASS scan-code release and binding restoration center input
+PASS forward reaches only its intended server stick axis: (0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+PASS forward release centers server input
+PASS forward moves the physical body in its requested direction: delta=1.5693512700000003
+PASS forward is applied by the real physics backend
+PASS back reaches only its intended server stick axis: (0.0, 0.0, -1.0, 0.0, 0.0, 0.0)
+PASS back release centers server input
+PASS back moves the physical body in its requested direction: delta=5.131895999999999
+PASS back is applied by the real physics backend
+PASS port reaches only its intended server stick axis: (1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+PASS port release centers server input
+PASS port moves the physical body in its requested direction: delta=7.414443857100101
+PASS port is applied by the real physics backend
+PASS starboard reaches only its intended server stick axis: (-1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+PASS starboard release centers server input
+PASS starboard moves the physical body in its requested direction: delta=4.2675366574434
+PASS starboard is applied by the real physics backend
+PASS up reaches only its intended server stick axis: (0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+PASS up release centers server input
+PASS up moves the physical body in its requested direction: delta=9.595552749999998
+PASS up is applied by the real physics backend
+PASS down reaches only its intended server stick axis: (0.0, -1.0, 0.0, 0.0, 0.0, 0.0)
+PASS down release centers server input
+PASS down moves the physical body in its requested direction: delta=5.924032400000001
+PASS down is applied by the real physics backend
+PASS roll-port reaches only its intended server stick axis: (0.0, 0.0, 0.0, 0.0, 0.0, -1.0)
+PASS roll-port release centers server input
+PASS roll-port moves the physical body in its requested direction: delta=0.2307
+PASS roll-port is applied by the real physics backend
+PASS roll-starboard reaches only its intended server stick axis: (0.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+PASS roll-starboard release centers server input
+PASS roll-starboard moves the physical body in its requested direction: delta=0.2221
+PASS roll-starboard is applied by the real physics backend
+PASS yaw-starboard reaches only its intended server stick axis: (0.0, 0.0, 0.0, 0.0, -1.0, 0.0)
+PASS yaw-starboard release centers server input
+PASS yaw-starboard moves the physical body in its requested direction: delta=0.2212
+PASS yaw-starboard is applied by the real physics backend
+PASS yaw-port reaches only its intended server stick axis: (0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+PASS yaw-port release centers server input
+PASS yaw-port moves the physical body in its requested direction: delta=0.23049999999999998
+PASS yaw-port is applied by the real physics backend
+PASS pitch-down reaches only its intended server stick axis: (0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+PASS pitch-down release centers server input
+PASS pitch-down moves the physical body in its requested direction: delta=0.2217
+PASS pitch-down is applied by the real physics backend
+PASS pitch-up reaches only its intended server stick axis: (0.0, 0.0, 0.0, -1.0, 0.0, 0.0)
+PASS pitch-up release centers server input
+PASS pitch-up moves the physical body in its requested direction: delta=0.21139999999999998
+PASS pitch-up is applied by the real physics backend
+PASS MENU-NEUTRAL has no pending steering or translation
+PASS FOCUS-NEUTRAL has no pending steering or translation
+PASS FREELOOK-HELD has no pending steering or translation
+PASS FREELOOK-RELEASED has no pending steering or translation
+PASS NO-THROTTLE-CRUISE has no pending steering or translation
+PASS LEASE-RETAKEN has no pending steering or translation
+PASS FIGHTER-RETAKEN has no pending steering or translation
+PASS menu neutral was sampled while a real menu was open
+PASS focus neutral was sampled while the GLFW window lacked focus
+PASS held X physically reduces coasting speed with velocity damping disabled: [20.40987481588263, 13.023877648381069]
+PASS witness physical input cannot take the pilot's Conn lease
+PASS unseated witness flight packets cannot set Halcyon demand
+PASS release frees the lease while the pilot stays seated
+PASS pilot retakes the same station through its real input
+PASS computer HOLD survives the superseded fighter input deadline on the same chair
+PASS POWERED-EXIT leaves the seat and frees the station
+PASS DEAD-EXIT leaves the seat and frees the station
+PASS dead-plant exit tested at zero generation
+PASS powered_exit_timing completes within twenty observed client ticks: stood=true after 11 ticks
+PASS dead_exit_timing completes within twenty observed client ticks: stood=true after 11 ticks
+PASS after exit physical W reaches vanilla movement: metres=1.2537482047042932
+PASS after exit physical E opens vanilla inventory
+PASS CHASE actual rendered camera agrees with fighter pose: samples=5 minQuaternionDot=0.9999999
+PASS roll-port-HELD actual rendered camera agrees with fighter pose: samples=14 minQuaternionDot=0.9999999
+PASS pitch-down-HELD actual rendered camera agrees with fighter pose: samples=14 minQuaternionDot=0.9999999
+PASS FREELOOK-HELD actual rendered camera agrees with fighter pose: samples=10 minQuaternionDot=0.9999999
+PASS FREELOOK-RELEASED actual rendered camera agrees with fighter pose: samples=14 minQuaternionDot=1.0
+PASS FIRST-PERSON actual camera stays at the seated eye: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+PASS FIRST-PERSON selects first-person despite the prior vanilla third-person option
+PASS FIRST-PERSON-AFTER-F5 actual camera stays at the seated eye: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+PASS FIRST-PERSON-AFTER-F5 selects first-person despite the prior vanilla third-person option
+PASS FIRST-FREELOOK actual camera stays at the seated eye: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+PASS FIRST-FREELOOK selects first-person despite the prior vanilla third-person option
+PASS FIRST-RECENTERED actual camera stays at the seated eye: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+PASS FIRST-RECENTERED selects first-person despite the prior vanilla third-person option
+PASS first-person Alt changes only the pilot's look
+PASS first-person Alt release returns to the chair's local yaw and zero pitch
+PASS first-person free-look never steers the server
+PASS free-look moves the camera and release returns to the ship-following pose
+PASS all eighty OS mouse events were accepted while Minecraft held the disabled cursor
+PASS OS relative mouse movement reaches the real steering path and then centers: (0.0, 0.0, 0.0, -0.748, -1.0, 0.0)
+PASS OS mouse up/right physically pitches up and yaws starboard: [(0.0, 0.0, 0.0), (-0.0094, -0.0495, -0.0001)]
+PASS second real client sees the rendered Halcyon move: max metres=245.30594318226002
+PASS second real client sees the pilot mounted on the seat
+PASS held fighter W cannot become capital pitch across a mode change
+PASS fresh physical W retains legacy capital pitch controls: (0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+PASS CAPITAL selects the expected profile
+PASS CAPITAL restores its own server-authoritative neutral and hover semantics
+PASS FIGHTER-RETAKEN selects the expected profile
+PASS FIGHTER-RETAKEN restores its own server-authoritative neutral and hover semantics
+PASS screenshots retained for pilot and witness: 9

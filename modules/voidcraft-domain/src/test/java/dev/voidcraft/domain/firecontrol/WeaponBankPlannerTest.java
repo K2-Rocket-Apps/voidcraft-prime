@@ -604,8 +604,9 @@ class WeaponBankPlannerTest {
         ComponentRecord tube = registry.register(SHIP, LauncherTypes.LAUNCHER_MOUNT,
                 new ComponentPlacement(new BlockCell(0, 0, 0), facing), ComponentGrade.STANDARD.freshHealth(),
                 ComponentOperatingState.OPERATIONAL,
+                // Served its launch power by the last allocation (Issue #239).
                 Optional.of(new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, MunitionKind.TORPEDO,
-                        LauncherState.initial())),
+                        new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true))),
                 ComponentCause.FIXTURE, new TickStamp(tick++)).orElseThrow();
         ComponentRecord magazine = registry.register(SHIP, LauncherTypes.MAGAZINE,
                 new ComponentPlacement(new BlockCell(1, 0, 0), facing), ComponentGrade.STANDARD.freshHealth(),

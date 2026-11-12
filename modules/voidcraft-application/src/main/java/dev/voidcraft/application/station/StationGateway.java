@@ -2,6 +2,7 @@ package dev.voidcraft.application.station;
 
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.station.ConsoleAttendance;
 import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
@@ -53,12 +54,14 @@ import java.util.Optional;
 @CalledOn(ThreadRole.GAME)
 public final class StationGateway {
 
+    private dev.voidcraft.domain.station.ConsoleClaims claims = new dev.voidcraft.domain.station.ConsoleClaims();
     private final StationRegistry stations;
     private final StationProtocol protocol;
     private final StationCommandBus bus;
     private final ShipLocatorPort locator;
     private final ShipStatePort shipState;
     private LeaseYield yielding = LeaseYield.NONE;
+    private SubmitObserver submitObserver = SubmitObserver.NONE;
 
     /**
      * @param stations the physical station index
@@ -326,6 +329,54 @@ public final class StationGateway {
     }
 
     /**
+     * Reads the Captain's console claims through this gateway (ADR-0132), once, at composition.
+     *
+     * @param composed the server's claims
+     */
+    public void useClaims(dev.voidcraft.domain.station.ConsoleClaims composed) {
+        this.claims = Objects.requireNonNull(composed, "composed");
+    }
+
+    /**
+     * The command domains a session holds by the Captain's claims on a ship.
+     *
+     * @param session the session
+     * @param ship the ship
+     * @return the claimed domains, empty when it holds none
+     */
+    public java.util.Set<dev.voidcraft.model.station.CommandDomain> claimsOf(SessionKey session,
+            dev.voidcraft.model.ship.ShipKey ship) {
+        java.util.Set<dev.voidcraft.model.station.CommandDomain> held =
+                java.util.EnumSet.noneOf(dev.voidcraft.model.station.CommandDomain.class);
+        for (dev.voidcraft.domain.station.ConsoleClaims.Claim claim : claims.claimsOn(ship)) {
+            if (claim.holder().equals(session)) {
+                held.add(claim.domain());
+            }
+        }
+        return held;
+    }
+
+    /**
+     * Every console claim standing on a ship, the Captain's and the computer's (ADR-0132, ADR-0137).
+     *
+     * @param ship the ship
+     * @return the claims, in domain order
+     */
+    public java.util.List<dev.voidcraft.domain.station.ConsoleClaims.Claim> claimsOn(
+            dev.voidcraft.model.ship.ShipKey ship) {
+        return claims.claimsOn(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * The server's role table.
+     *
+     * @return the permissions the protocol decides with
+     */
+    public dev.voidcraft.model.station.StationPermissions permissions() {
+        return protocol.permissions();
+    }
+
+    /**
      * Acquires the control lease for the session's station.
      *
      * <p>When the station's role on its ship is held by a server seat that yields to the crew — ENGAGE ALL's
@@ -373,6 +424,85 @@ public final class StationGateway {
             yielding.yieldStation(station.orElseThrow(), key, claim, tick);
         }
         return protocol.acquire(key, tick);
+    }
+
+    /**
+     * The ship computer's claim on a console role, which its speaker asked to stand automation down for (ADR-0137
+     * D1): every yielding seat sitting at a console whose role holds a domain the claim would take is asked to give
+     * way exactly as a crew member's key press asks it ({@link LeaseYield.Claim#TOOK_CONTROLS}). The claim itself is
+     * submitted afterwards and decided by the pipeline, which refuses it while anybody still sits there.
+     *
+     * <p>It stands nothing down unless the claimant could then have the consoles: its session must be open and in
+     * context, the claim must stand on every count but attendance (not a match ship, a working computer, no other
+     * session's claim: {@code ConsoleClaims.yieldingClaimWouldStand}), and nobody but yielding seats may sit at any of
+     * the consoles. A console a crew member attends costs the crew no automation, as at {@link #reclaim}.
+     *
+     * @param claimant the computer role's session
+     * @param console the console role it will claim
+     * @param tick the tick
+     * @return how many yielding seats gave way
+     */
+    public int yieldRoleTo(SessionKey claimant, StationRole console, TickStamp tick) {
+        Objects.requireNonNull(claimant, "claimant");
+        Objects.requireNonNull(console, "console");
+        Optional<StationSession> session = protocol.session(claimant);
+        if (session.isEmpty() || !protocol.requireContext(claimant).isAvailable()) {
+            return 0;
+        }
+        java.util.Set<dev.voidcraft.model.station.CommandDomain> domains =
+                ConsoleAttendance.claimable(protocol.permissions(), session.orElseThrow().role(), console);
+        if (claims == null || !claims.yieldingClaimWouldStand(session.orElseThrow().ship(), claimant, domains)) {
+            return 0;
+        }
+        java.util.List<StationSession> attending =
+                ConsoleAttendance.attending(protocol, session.orElseThrow().ship(), claimant, domains);
+        for (StationSession seat : attending) {
+            if (!yielding.ownsSession(seat.key())) {
+                return 0;
+            }
+        }
+        int yielded = 0;
+        for (StationSession seat : attending) {
+            if (yielding.yieldStation(seat.station(), claimant, LeaseYield.Claim.TOOK_CONTROLS, tick)) {
+                yielded++;
+            }
+        }
+        return yielded;
+    }
+
+    /**
+     * One live session.
+     *
+     * @param key the session
+     * @return the session, empty when it is not live
+     */
+    public Optional<StationSession> session(SessionKey key) {
+        return protocol.session(Objects.requireNonNull(key, "key"));
+    }
+
+    /**
+     * Every other session on a ship sitting at a console whose role holds one of the domains (ADR-0137 D1's rule,
+     * {@link ConsoleAttendance}).
+     *
+     * @param ship the ship
+     * @param claimant the claiming session, never counted
+     * @param domains the domains a claim would take
+     * @return the attending sessions
+     */
+    public java.util.List<StationSession> attending(dev.voidcraft.model.ship.ShipKey ship, SessionKey claimant,
+            java.util.Set<dev.voidcraft.model.station.CommandDomain> domains) {
+        return ConsoleAttendance.attending(protocol, ship, claimant, domains);
+    }
+
+    /**
+     * Every live session on one ship: what the ship computer reads to tell its crew which consoles are attended
+     * (ADR-0137 D3).
+     *
+     * @param ship the ship
+     * @return the sessions, in session order
+     */
+    public java.util.List<StationSession> sessionsOn(dev.voidcraft.model.ship.ShipKey ship) {
+        return protocol.sessionsOf(Objects.requireNonNull(ship, "ship"));
     }
 
     /**
@@ -483,6 +613,38 @@ public final class StationGateway {
      * @return {@code ACCEPTED}, or the named refusal
      */
     public CommandAcknowledgement submit(CommandEnvelope envelope, TickStamp tick) {
-        return bus.submit(envelope, tick);
+        CommandAcknowledgement acknowledgement = bus.submit(envelope, tick);
+        submitObserver.submitted(envelope, acknowledgement, tick);
+        return acknowledgement;
+    }
+
+    /**
+     * Hands every submit and its answer to an observer, after the bus has decided it (ADR-0159 D2).
+     *
+     * <p>The observer only watches: it is called after the acknowledgement exists and its return is ignored, so
+     * nothing it does can change what a command decides. The Bug Recorder is the one observer.
+     *
+     * @param observer the observer, {@link SubmitObserver#NONE} to stop observing
+     */
+    public void useSubmitObserver(SubmitObserver observer) {
+        this.submitObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Watches station command submits without taking part in them. */
+    @FunctionalInterface
+    public interface SubmitObserver {
+
+        /** Observes nothing. */
+        SubmitObserver NONE = (envelope, acknowledgement, tick) -> {
+        };
+
+        /**
+         * One submit and stages 0 to 3's answer.
+         *
+         * @param envelope the command
+         * @param acknowledgement its answer
+         * @param tick the submitting tick
+         */
+        void submitted(CommandEnvelope envelope, CommandAcknowledgement acknowledgement, TickStamp tick);
     }
 }

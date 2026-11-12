@@ -11,22 +11,41 @@ import dev.voidcraft.application.automation.EngageAllAutomation;
 import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.application.station.LeaseYield;
 import dev.voidcraft.application.station.PhysicalStationHost;
+import dev.voidcraft.contract.alert.ShipAlertProjection;
+import dev.voidcraft.contract.sensor.ContactPayloadCodec;
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.sensor.ContactRecord;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementPhase;
 import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.combat.CombatCapability;
+import dev.voidcraft.model.combat.EquipmentLoss;
+import dev.voidcraft.model.combat.LostEquipment;
+import dev.voidcraft.model.combat.ShipCombatStatus;
+import dev.voidcraft.model.combat.ShipCombatStatusChange;
+import dev.voidcraft.model.combat.StrikeProvenance;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.DecayPolicy;
+import dev.voidcraft.model.sensor.DisclosedField;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipKey;
@@ -34,10 +53,12 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
@@ -50,11 +71,13 @@ import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSeat;
+import dev.voidcraft.replication.alert.ShipAlertProjector;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
@@ -94,6 +117,42 @@ class EngageAllIntegrationTest {
     private final List<ShipKey> retired = new ArrayList<>();
     private final List<SessionKey> seated = new ArrayList<>();
     private final List<Console> consoles = new ArrayList<>();
+
+    /**
+     * Issue #314: two ships of one match side never fight each other under WEAPONS_FREE, with no player seated aboard
+     * either. The order comes from no seat; the ally is nearer than the enemy and even "fires" on her (friendly fire,
+     * which the match refuses and IFF never reads as hostility), and still only the enemy is chosen.
+     */
+    @Test
+    void alliesOfOneMatchSideNeverEngageEachOtherUnderWeaponsFree() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        ShipKey ally = block(harness, new WorldPoint(-6.5, DECK + 1, 20.5), 1);
+        ShipKey enemy = block(harness, new WorldPoint(8.5, DECK + 1, 30.5), 2);
+        harness.sides.assignShip(hunter, new dev.voidcraft.domain.match.SideId("A"));
+        harness.sides.assignShip(ally, new dev.voidcraft.domain.match.SideId("A"));
+        harness.sides.assignShip(enemy, new dev.voidcraft.domain.match.SideId("B"));
+        List<ShipKey> firing = List.of(ally, enemy);
+        run(harness, firing, 200, () -> false);
+        assertTrue(seated.isEmpty() && consoles.isEmpty(), "no player is seated aboard either ship");
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.FRIENDLY, harness.iff.assess(ally, hunter));
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.FRIENDLY, harness.iff.assess(hunter, ally));
+        assertEquals(dev.voidcraft.model.sensor.IffRelation.HOSTILE, harness.iff.assess(enemy, hunter));
+
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.WEAPONS_FREE,
+                new ActorKey(31_400L), harness.tick()));
+        int allyBlocks = harness.world.placedBlocks(ally).size();
+        boolean[] aimedAtAlly = {false};
+        run(harness, firing, 1_200, () -> {
+            aimedAtAlly[0] |= targets(harness, hunter, ally);
+            return false;
+        });
+        assertFalse(aimedAtAlly[0], "never the ally: " + inspect(harness, hunter));
+        assertTrue(targets(harness, hunter, enemy), "the enemy, under WEAPONS_FREE: " + inspect(harness, hunter));
+        assertEquals(allyBlocks, harness.world.placedBlocks(ally).size(), "not one block of the ally was cut");
+        assertTrue(harness.iff.attacksSince(0L).stream().noneMatch(attack -> attack.attacker().equals(ally)),
+                "the ally's rounds were never remembered as an attack");
+    }
 
     @Test
     void fightsEachHostileUntilItsSensorsLoseItThenTheNextThenHoldsStation() {
@@ -868,6 +927,132 @@ class EngageAllIntegrationTest {
         }
     }
 
+    // ------------------------------------------------------------------------------ Issue #312
+
+    /**
+     * Issue #312's duel case, reproduced and fixed: her fire takes out a hostile's only gun, the server
+     * calls the hostile MISSION_KILLED and names the destroyed gun and who destroyed it, and she stops
+     * firing at the wreck within one decision cycle although her sensors still hold it.
+     */
+    @Test
+    void ceasesFireOnAWreckHerSensorsStillHoldOnceItIsOutOfTheFight() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        // Off her axis: its gun fires straight ahead, down its own bore, and so spends its charge past her.
+        ShipKey gunship = armedGunship(harness, new WorldPoint(6.5, DECK + 1, 26.5));
+        List<ShipKey> hostiles = List.of(gunship);
+        List<ShipCombatStatusChange> changes = new ArrayList<>();
+        harness.combatStatus.addListener(change -> {
+            if (change.after().ship().equals(gunship)) {
+                changes.add(change);
+            }
+        });
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        assertTrue(harness.combatStatus.record(gunship).orElseThrow().fielded().contains(CombatCapability.WEAPONS),
+                "her gun is powered, so the gunship has fielded a weapon");
+        assertEquals(ShipCombatStatus.OPERATIONAL, harness.combatStatus.status(gunship));
+
+        // The gunship's gunner fires down its bore every second and a half, as the duel's ships did.
+        SessionKey gunner = seatAt(harness, gunship, StationRoles.TACTICAL, 9_001L);
+        ComponentKey gun = harness.registry.byCapability(gunship, WeaponTypes.WEAPON_MOUNT).get(0).key();
+        assertEquals(CommandStatus.ACCEPTED, engage(harness, hunter, seat, true).status());
+        for (int i = 0; i < 2_400 && harness.combatStatus.status(gunship).inTheFight(); i++) {
+            if (i % 30 == 0) {
+                harness.stationGateway.submit(new CommandEnvelope(gunner, ++sequence,
+                        StationCommandKinds.WEAPON_REQUEST_FIRE, harness.world.handleOf(gunship),
+                        station(harness, gunship, StationRoles.TACTICAL).id(), new CommandTarget.OnComponent(gun),
+                        new CommandPayload.WeaponFireRequestPayload(new ModelVector(0, 0, -1))), harness.tick());
+            }
+            run(harness, hostiles, 1, () -> false);
+        }
+        assertFalse(changes.isEmpty(), "her fire took the gunship out of the fight: " + inspect(harness, hunter)
+                + " " + harness.combatStatus.record(gunship));
+        ShipCombatStatusChange out = changes.get(0);
+        assertEquals(ShipCombatStatus.MISSION_KILLED, out.after().status(),
+                "its plant stands clear of her fire, so it is mission-killed, not destroyed: " + out);
+        assertEquals(Set.of(CombatCapability.WEAPONS), out.after().cause().lost(), out.toString());
+        List<LostEquipment> named = out.after().cause().equipment();
+        assertTrue(named.stream().anyMatch(each -> each.component().equals(gun)),
+                "the cause names its gun: " + named);
+        // Whether her fire destroyed the gun or cut it off from its plant, the cause names what her fire
+        // destroyed, and that it was her fire.
+        LostEquipment destroyed = named.stream()
+                .filter(each -> each.loss() == EquipmentLoss.DESTROYED || each.loss() == EquipmentLoss.REMOVED)
+                .findFirst().orElseThrow(() -> new AssertionError("nothing destroyed is named: " + named));
+        assertEquals(Optional.of(hunter), destroyed.struck().flatMap(StrikeProvenance::sourceShip),
+                "and the ship whose fire did it: " + destroyed);
+        long outAt = out.tick();
+
+        // Within one decision cycle she has stopped: not designated, not tracked, not fired at.
+        run(harness, hostiles, EngageAllAutomation.EVALUATE_EVERY_TICKS, () -> false);
+        assertFalse(targets(harness, hunter, gunship), "ceased fire within " + EngageAllAutomation.EVALUATE_EVERY_TICKS
+                + " ticks of tick " + outAt + ": " + inspect(harness, hunter));
+        assertTrue(harness.world.placedBlocks(gunship).size() > 0, "the wreck is still there");
+        ObserverKnowledge tactical = harness.knowledge.all().stream()
+                .filter(held -> held.context().ship().equals(hunter)).findFirst().orElseThrow();
+        ContactRecord wreck = tactical.of(gunship).orElseThrow();
+        assertTrue(wreck.state() != ContactState.LOST && wreck.state() != ContactState.STALE,
+                "her sensors still hold it, which is why the duel never ended: " + wreck.state());
+        run(harness, hostiles, 200, () -> harness.engageAll.view(hunter).phase() == EngagementPhase.COMPLETE);
+        assertEquals(EngagementPhase.COMPLETE, harness.engageAll.view(hunter).phase(), inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("1 out of it"), inspect(harness, hunter));
+        int firesAtComplete = firePresses(harness, hunter);
+        int wreckBlocks = harness.world.placedBlocks(gunship).size();
+        run(harness, hostiles, 400, () -> false);
+        assertEquals(firesAtComplete, firePresses(harness, hunter), "and never fires at it again");
+        assertEquals(wreckBlocks, harness.world.placedBlocks(gunship).size(), "nothing more of it is shot away");
+
+        // Disclosure: her crew is told the one bit, never why; the gunship's own crew is told why.
+        ContactProjection seen = new dev.voidcraft.replication.sensor.ContactProjector(DecayPolicy.DEFAULT)
+                .project(tactical, harness.tick()).contacts().stream()
+                .filter(contact -> contact.token().equals(wreck.token())).findFirst().orElseThrow();
+        List<DisclosedField> status = seen.fields().stream()
+                .filter(field -> field.field() == KnowledgeField.COMBAT_STATUS).toList();
+        assertEquals(1, status.size(), seen.toString());
+        assertTrue(ShipCombatStatus.disclosesOut(status.get(0).value()), status.toString());
+        KnowledgeProjection onTheWire = new KnowledgeProjection(1L, List.of(seen));
+        ContactPayloadCodec codec = new ContactPayloadCodec();
+        assertEquals(onTheWire, codec.decode(codec.encode(onTheWire)), "the bit survives the wire as it is");
+        Set<KnowledgeField> allowed = DisclosureMatrix.INSTANCE.disclosedAt(seen.tier(), seen.grants());
+        assertTrue(seen.fields().stream().allMatch(field -> allowed.contains(field.field())),
+                "nothing beyond what her tier earns, so nothing of the cause: " + seen.fields());
+        assertTrue(seen.fields().stream().noneMatch(field -> field.field() == KnowledgeField.SUBSYSTEM_HEALTH
+                        || field.field() == KnowledgeField.SUBSYSTEM_INVENTORY),
+                "which equipment is lost is never told at this tier: " + seen.fields());
+        ShipAlertProjector alerts = new ShipAlertProjector();
+        ShipAlertProjection hers = alerts.project(harness.shipAlerts.view(gunship, harness.tick()),
+                new ShipAlertProjector.Observer(1L, true, Set.of(CommandDomain.DAMAGE_CONTROL)), harness.tick().tick());
+        assertTrue(hers.entries().stream().anyMatch(entry -> entry.kind() == ShipAlertKind.MISSION_KILLED
+                        && entry.subject().filter(subject -> subject.toString().contains(
+                                String.valueOf(gun.value()))).isPresent()),
+                "her own Damage Control is told she is out of the fight, and which gun: " + hers);
+        ShipAlertProjection hunters = alerts.project(harness.shipAlerts.view(hunter, harness.tick()),
+                new ShipAlertProjector.Observer(2L, true, Set.of(CommandDomain.values())), harness.tick().tick());
+        assertTrue(hunters.entries().stream().noneMatch(entry -> entry.kind() == ShipAlertKind.MISSION_KILLED),
+                "the hunter's own alerts carry nothing of the gunship's: " + hunters);
+    }
+
+    /**
+     * A hostile gunship: a phaser array facing her, fed through two conduits from a light core off to its
+     * side, on a stone keel, with a Tactical console behind and below the gun. Her fire lands about the
+     * array and the run to its plant, and passes clear of the plant itself.
+     */
+    private ShipKey armedGunship(ScenarioHarness harness, WorldPoint at) {
+        BlockCell centre = nextCentre();
+        Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
+        for (int dx = 0; dx <= 3; dx++) {
+            blocks.put(centre.offset(dx, -1, 0), STONE);
+        }
+        ShipKey ship = add(harness, at, centre, blocks, blocks.size());
+        place(harness, ship, centre, new BlockCell(0, 0, 0), WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.NORTH);
+        place(harness, ship, centre, new BlockCell(1, 0, 0), PowerTypes.CONDUIT_BLOCK, BlockFacing.NORTH);
+        place(harness, ship, centre, new BlockCell(2, 0, 0), PowerTypes.CONDUIT_BLOCK, BlockFacing.NORTH);
+        place(harness, ship, centre, new BlockCell(3, 0, 0), ScenarioHulls.CORVETTE_CORE, BlockFacing.NORTH);
+        place(harness, ship, centre, new BlockCell(-1, -1, 1), ScenarioHulls.TACTICAL_CONSOLE, BlockFacing.NORTH);
+        return ship;
+    }
+
     // ------------------------------------------------------------------------------ building
 
     private ShipKey hunter(ScenarioHarness harness) {
@@ -1050,7 +1235,10 @@ class EngageAllIntegrationTest {
         // Every hostile is tracked and locked, not only the designation.
         run(harness, hostiles, 400, () -> inspect(harness, hunter).contains("tracks: 3"));
         assertTrue(inspect(harness, hunter).contains("tracks: 3"), "all three tracked: " + inspect(harness, hunter));
-        run(harness, hostiles, 200, () -> false);
+        // A torpedo landing on a target can break its lock for a moment while it is re-acquired, so the
+        // three locks are waited for (within the bound) rather than sampled at one tick.
+        run(harness, hostiles, 400,
+                () -> harness.lockRegistry.all().stream().filter(lock -> lock.guiding()).count() >= 3);
         assertTrue(harness.lockRegistry.all().stream().filter(lock -> lock.guiding()).count() >= 3,
                 "and locked: " + harness.lockRegistry.all());
 
@@ -1181,6 +1369,22 @@ class EngageAllIntegrationTest {
         assertFalse(harness.returnFire.answering(hunter), "and return fire gave it up");
         run(harness, shooting, 400, () -> false);
         assertFalse(harness.returnFire.answering(hunter), "nor takes it back while they hold it");
+    }
+
+    @Test
+    void aCrewMemberWhoTakesTacticalFromReturnFireHoldsTheShipItWasAnswering() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey attacker = block(harness, new WorldPoint(-6.5, DECK + 1, 30.5), 2);
+        List<ShipKey> shooting = List.of(attacker);
+        run(harness, shooting, 600, () -> harness.returnFire.answering(hunter));
+        assertTrue(harness.returnFire.answering(hunter), String.valueOf(harness.returnFire.describe(hunter)));
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_332L);
+        dev.voidcraft.model.sensor.ObserverId observer = new dev.voidcraft.model.sensor.ObserverId(seat.session());
+        java.util.function.BooleanSupplier holds = () -> harness.knowledge.knowledgeOf(observer)
+                .flatMap(known -> known.of(attacker)).filter(record -> record.state().plotted()).isPresent();
+        run(harness, shooting, 200, holds);
+        assertTrue(holds.getAsBoolean(), "the crew member's own Tactical picture holds what return fire answered");
     }
 
     @Test

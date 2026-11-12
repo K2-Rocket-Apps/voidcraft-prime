@@ -371,6 +371,52 @@ class DecoyContactMergeTest {
     }
 
     @Nested
+    @DisplayName("a decoy wears its launcher's shape (ADR-0134 D5)")
+    class Shape {
+
+        @Test
+        @DisplayName("a classified decoy carries the silhouette field and maps to its launcher, until it expires")
+        void aDecoyWearsItsLaunchersShape() {
+            Scene scene = new Scene();
+            scene.merge.imitate(List.of(new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor()));
+            DecoyShapes shapes = new DecoyShapes(scene.store);
+            assertEquals(1, scene.launch(LAUNCH_TICK));
+            ContactRecord decoy = null;
+            long tick = LAUNCH_TICK;
+            for (; tick < LAUNCH_TICK + 120L; tick++) {
+                scene.merge(tick);
+                Optional<ContactRecord> held = scene.decoyContact();
+                if (held.isPresent() && held.get().tier() == ScanTier.BETTER) {
+                    decoy = held.get();
+                    break;
+                }
+                held.ifPresent(shallow -> assertFalse(carries(shallow, KnowledgeField.HULL_SILHOUETTE),
+                        "a bare detection carries no silhouette, decoy or hull"));
+            }
+            assertTrue(decoy != null, "the decoy never classified");
+            assertTrue(carries(decoy, KnowledgeField.HULL_SILHOUETTE),
+                    "a classified decoy carries the silhouette field, as every classified hull does");
+            assertEquals(Optional.of(SweepFixtures.TARGET_SHIP), shapes.shapeOf(scene.watcher.id(), decoy.target()),
+                    "and wears its launcher's shape");
+            assertEquals(Optional.of(SweepFixtures.TARGET_SHIP),
+                    shapes.shapeOf(scene.watcher.id(), SweepFixtures.TARGET_SHIP), "a hull wears its own");
+            scene.store.expire(new TickStamp(tick + 100_000L));
+            assertTrue(shapes.shapeOf(scene.watcher.id(), decoy.target()).isEmpty(),
+                    "once its projection is gone the store no longer knows it; the replication keeps the mapping it "
+                            + "made while the contact lasts");
+        }
+
+        private boolean carries(ContactRecord record, KnowledgeField wanted) {
+            for (BelievedField field : record.believed()) {
+                if (field.field() == wanted) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    @Nested
     @DisplayName("a decoy is something fire control has to answer")
     class Actionable {
 

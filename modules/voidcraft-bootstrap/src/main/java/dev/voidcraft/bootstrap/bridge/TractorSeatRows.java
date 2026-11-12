@@ -7,6 +7,8 @@ import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationRole;
+import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.tactical.TractorReadinessRows;
@@ -64,7 +66,10 @@ final class TractorSeatRows {
                 .get(new Seat(observer.id(), observer.station()));
         return TractorReadinessRows.of(aboard, held -> seat == null ? SeatContacts.Sighting.UNIDENTIFIED
                 : contacts.identify(seat.key(), ship, held),
-                seat != null && aim.atDesignation(seat.key(), ship, seat.role()));
+                seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
+                seat != null && seat.role().equals(StationRoles.OPERATIONS)
+                        ? TacticalReadinessProjection.MAXIMUM_TRACTORS
+                        : TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS);
     }
 
     /**

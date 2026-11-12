@@ -474,6 +474,11 @@ public final class TacticalConsolePresentation {
                     ConsoleText.of("voidcraft.tactical.status.overheated"), ConsoleState.CRITICAL);
             case INOPERATIVE, WEAPON_UNKNOWN, OUT_OF_ARC, OWN_HULL_IN_LINE -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
+            // ADR-0148: held by the ship's own stealth field.
+            case CLOAKED -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.cloaked"), ConsoleState.WARNING);
+            case STEALTH_RECOVERY -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.stealth_recovery"), ConsoleState.STALE);
         };
     }
 
@@ -516,6 +521,13 @@ public final class TacticalConsolePresentation {
                     ConsoleState.STALE);
             case OVERHEATED -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.overheated"), ConsoleState.CRITICAL);
+            // Issue #239: a tube not yet served its launch power. With no share it is coming off its
+            // cycle and is served next tick; otherwise the network is failing it, as for a capacitor.
+            case UNPOWERED -> launcher.power() == PowerFeed.UNFED
+                    ? TacticalReading.known(
+                            ConsoleText.of("voidcraft.tactical.status.unpowered"), ConsoleState.CRITICAL)
+                    : TacticalReading.known(ConsoleText.of("voidcraft.tactical.status.charging"),
+                            launcher.power() == PowerFeed.SHORT ? ConsoleState.WARNING : ConsoleState.STALE);
             case MAGAZINE_EMPTY -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.magazine_empty"), ConsoleState.WARNING);
             case LAUNCHER_UNKNOWN -> TacticalReading.known(
@@ -526,6 +538,10 @@ public final class TacticalConsolePresentation {
                             : "voidcraft.tactical.status.magazine_offline"), ConsoleState.CRITICAL);
             case OUT_OF_ARC, NO_TARGET_FOR_GUIDED_ROUND, MUNITION_UNSUPPORTED -> TacticalReading.known(
                     ConsoleText.of("voidcraft.tactical.status.offline"), ConsoleState.CRITICAL);
+            case CLOAKED -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.cloaked"), ConsoleState.WARNING);
+            case STEALTH_RECOVERY -> TacticalReading.known(
+                    ConsoleText.of("voidcraft.tactical.status.stealth_recovery"), ConsoleState.STALE);
         };
     }
 

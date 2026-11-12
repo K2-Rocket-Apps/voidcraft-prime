@@ -315,6 +315,9 @@ public final class BridgeReadoutPacket {
         buf.writeBoolean(authority.assists().headingHold());
         buf.writeBoolean(authority.assists().velocityMatch());
         buf.writeBoolean(authority.assists().hover());
+        buf.writeBoolean(authority.assists().angularDamping());
+        buf.writeBoolean(authority.assists().linearDamping());
+        buf.writeBoolean(authority.assists().weightSupport());
         buf.writeBoolean(authority.tokenHeld());
     }
 
@@ -329,7 +332,7 @@ public final class BridgeReadoutPacket {
         int feasible = buf.readInt();
         int excluded = buf.readInt();
         AssistFlags assists = new AssistFlags(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                buf.readBoolean());
+                buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
         boolean tokenHeld = buf.readBoolean();
         return new ControlAuthorityProjection(
                 present, status, outcome, residual, saturated, feasible, excluded, assists, tokenHeld);

@@ -24,6 +24,10 @@ import java.util.function.LongPredicate;
  * cannot disagree about which contact is designated or locked: they are the same report under the same
  * tokens. A ship with no Tactical seat shows {@link TacticalPictureProjection#UNMANNED}.
  *
+ * <p>A single-seat ship has no Tactical console: its one {@code voidcraft:conn} seat (ADR-0130) holds the
+ * Tactical domains itself, so on a ship with no Tactical observer the first-seated Conn observer is the
+ * source. A Tactical seat, where one exists, always wins over a Conn seat on the same hull.
+ *
  * <p><b>Who is shown it.</b> An online player standing aboard the ship (the same ship-space rule the
  * alert HUD and the station proximity check use) who can read one of its main viewscreens: within
  * {@link #DISPLAY_READ_RADIUS_METRES} of a screen tile the ship's own server tick last reported as
@@ -44,7 +48,8 @@ public final class TacticalPictures {
     }
 
     /**
-     * Each ship's picture source: its first-seated Tactical observer.
+     * Each ship's picture source: its first-seated Tactical observer, or its first-seated Conn observer
+     * when it has no Tactical one.
      *
      * @param observers every observer holding knowledge this tick
      * @return the source observer's context per ship, for ships that have one
@@ -53,13 +58,26 @@ public final class TacticalPictures {
         Objects.requireNonNull(observers, "observers");
         Map<ShipKey, ObserverContext> sources = new LinkedHashMap<>();
         for (ObserverContext observer : observers) {
-            if (!StationRoles.TACTICAL.equals(observer.role())) {
+            if (rank(observer) < 0) {
                 continue;
             }
-            sources.merge(observer.ship(), observer,
-                    (held, candidate) -> candidate.id().value() < held.id().value() ? candidate : held);
+            sources.merge(observer.ship(), observer, (held, candidate) -> {
+                int byRole = Integer.compare(rank(candidate), rank(held));
+                if (byRole != 0) {
+                    return byRole > 0 ? candidate : held;
+                }
+                return candidate.id().value() < held.id().value() ? candidate : held;
+            });
         }
         return sources;
+    }
+
+    /** 2 for a Tactical seat, 1 for a Conn seat, -1 for a seat that is never a picture source. */
+    private static int rank(ObserverContext observer) {
+        if (StationRoles.TACTICAL.equals(observer.role())) {
+            return 2;
+        }
+        return StationRoles.CONN.equals(observer.role()) ? 1 : -1;
     }
 
     /**

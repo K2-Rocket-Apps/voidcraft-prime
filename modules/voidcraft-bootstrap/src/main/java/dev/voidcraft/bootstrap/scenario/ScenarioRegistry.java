@@ -28,6 +28,17 @@ public final class ScenarioRegistry {
         if (!ID.matcher(definition.id()).matches() || RESERVED.contains(definition.id())) {
             throw new IllegalArgumentException("not a usable scenario id: " + definition.id());
         }
+        List<ScenarioRole> roles = definition.roles();
+        if (!roles.isEmpty() && !definition.ships().isEmpty()) {
+            throw new IllegalArgumentException("scenario " + definition.id() + " offers both a ship and a cast");
+        }
+        if (roles.size() > ScenarioRole.MAX_ROLES) {
+            throw new IllegalArgumentException("scenario " + definition.id() + " casts " + roles.size()
+                    + " roles; at most " + ScenarioRole.MAX_ROLES);
+        }
+        if (roles.stream().map(ScenarioRole::id).distinct().count() != roles.size()) {
+            throw new IllegalArgumentException("scenario " + definition.id() + " names a role twice");
+        }
         if (definitions.putIfAbsent(definition.id(), definition) != null) {
             throw new IllegalArgumentException("scenario " + definition.id() + " is already registered");
         }

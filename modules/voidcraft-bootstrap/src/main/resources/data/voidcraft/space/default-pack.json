@@ -15,7 +15,9 @@
       "system": "voidcraft:sol",
       "position": [0, 0, 0],
       "radius_m": 696000000,
-      "appearance": "star_yellow"
+      "appearance": "star_yellow",
+      "rotation": {"period_ticks": 6000, "phase_ticks": 0, "tilt_mrad": 126},
+      "look": {"category": "stellar", "atmosphere": {"rgb": "#FFB347", "density_permille": 600, "thickness_permille": 300}}
     },
     {
       "id": "voidcraft:sol/mercury",
@@ -28,7 +30,10 @@
         "phase_ticks": 1500
       },
       "radius_m": 2439700,
-      "appearance": "rocky_grey"
+      "appearance": "rocky_grey",
+      "visual_radius_m": 3000000000,
+      "rotation": {"period_ticks": 3400, "phase_ticks": 500, "tilt_mrad": 1},
+      "look": {"category": "barren"}
     },
     {
       "id": "voidcraft:sol/venus",
@@ -41,7 +46,11 @@
         "phase_ticks": 9000
       },
       "radius_m": 6051800,
-      "appearance": "cloudy_pale"
+      "appearance": "cloudy_pale",
+      "visual_radius_m": 8200000000,
+      "rotation": {"period_ticks": 9000, "phase_ticks": 2000, "tilt_mrad": 3096},
+      "look": {"category": "desert", "clouds_permille": 900,
+        "atmosphere": {"rgb": "#F2D9A0", "density_permille": 800, "thickness_permille": 30}}
     },
     {
       "id": "voidcraft:sol/earth",
@@ -54,7 +63,11 @@
         "phase_ticks": 0
       },
       "radius_m": 6371000,
-      "appearance": "ocean_blue"
+      "appearance": "ocean_blue",
+      "visual_radius_m": 14500000000,
+      "rotation": {"period_ticks": 2400, "phase_ticks": 0, "tilt_mrad": 409},
+      "look": {"category": "terran", "clouds_permille": 450,
+        "atmosphere": {"rgb": "#6FB4FF", "density_permille": 700, "thickness_permille": 40}}
     },
     {
       "id": "voidcraft:sol/mars",
@@ -67,7 +80,11 @@
         "phase_ticks": 20000
       },
       "radius_m": 3389500,
-      "appearance": "rocky_red"
+      "appearance": "rocky_red",
+      "visual_radius_m": 9000000000,
+      "rotation": {"period_ticks": 2470, "phase_ticks": 900, "tilt_mrad": 439},
+      "look": {"category": "desert", "clouds_permille": 40,
+        "atmosphere": {"rgb": "#E8A27A", "density_permille": 250, "thickness_permille": 30}}
     }
   ],
   "types": [

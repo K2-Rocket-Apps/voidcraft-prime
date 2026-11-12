@@ -169,6 +169,22 @@ final class ShipHologram implements AutoCloseable {
         return current;
     }
 
+    /**
+     * A hologram of its own, not the one {@link #of} keeps: the transporter's cache keeps several (ADR-0152
+     * Amendment 6) and closes each itself, so the MSD's kept ship is never disturbed by it.
+     *
+     * @param shipId the ship's Valkyrien Skies id
+     * @return a new hologram; its caller closes it
+     */
+    static ShipHologram detached(long shipId) {
+        return new ShipHologram(shipId);
+    }
+
+    /** @return the GPU bytes its vertex buffers hold */
+    long gpuBytes() {
+        return (front == null ? 0 : front.bytes()) + (back == null ? 0 : back.bytes());
+    }
+
     /** Releases the kept hologram and its GPU memory: on a disconnect, or a ship no longer shown. */
     static void release() {
         if (current != null) {

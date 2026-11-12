@@ -9,10 +9,12 @@ import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.domain.space.RegistryLimits;
 import dev.voidcraft.domain.space.RegistryLoadReport;
+import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.CelestialKind;
 import dev.voidcraft.model.celestial.SkyAppearance;
+import dev.voidcraft.model.celestial.SurfaceCategory;
 import dev.voidcraft.model.content.ContentContents;
 import dev.voidcraft.model.content.ContentLimits;
 import dev.voidcraft.model.content.ContentTuning;
@@ -110,6 +112,23 @@ class SpaceContentFilesTest {
             assertEquals(SkyAppearance.CLOUDY_PALE, pack.appearances().get(key("voidcraft:sol/venus")));
             assertEquals(SkyAppearance.ROCKY_GREY, pack.appearances().get(key("voidcraft:sol/mercury")));
             assertEquals(SkyAppearance.STAR_YELLOW, pack.appearances().get(key("voidcraft:sol")));
+        }
+
+        @Test
+        @DisplayName("ADR-0126: the default pack draws its planets at visual radii, turning, with atmospheres")
+        void looks() {
+            ContentContents pack = SpaceContentFiles.defaultPack();
+            BodyLook earth = pack.looks().get(key("voidcraft:sol/earth"));
+            assertEquals(14_500_000_000L, earth.visualRadiusMetres());
+            assertEquals(SurfaceCategory.TERRAN, earth.category());
+            assertEquals(0x6FB4FF, earth.atmosphereRgb());
+            assertEquals(2_400L, earth.rotationPeriodTicks());
+            assertEquals(409, earth.axialTiltMilliradians());
+            assertEquals(SurfaceCategory.STELLAR, pack.looks().get(key("voidcraft:sol")).category());
+            assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(),
+                    "the Sun keeps its true size");
+            assertEquals(SurfaceCategory.BARREN, pack.looks().get(key("voidcraft:sol/mercury")).category());
+            assertEquals(5, pack.looks().size());
         }
 
         @Test
@@ -334,6 +353,37 @@ class SpaceContentFilesTest {
                     result.contents().orElseThrow().bodies().stream().map(CelestialBody::key).toList());
             assertEquals(2, result.errors().size(), result.errors().toString());
             assertEquals(CelestialKind.WAYPOINT, result.contents().orElseThrow().bodies().get(0).kind());
+        }
+
+        @Test
+        @DisplayName("ADR-0126: a misspelt look key refuses the file; a bad category, colour or ring drops the body")
+        void looks() {
+            String base = "{\"id\":\"voidcraft:%s\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5,%s}";
+            refusedFile(String.format(base, "a", "\"look\":{\"categry\":\"terran\"}"));
+            refusedFile(String.format(base, "a", "\"rotation\":{\"period\":5}"));
+            refusedFile(String.format(base, "a", "\"look\":{\"atmosphere\":{\"rgb\":\"#FFFFFF\",\"x\":1}}"));
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(base, "good", "\"visual_radius_m\":900,\"look\":{\"category\":\"gas_giant\","
+                            + "\"ring\":{\"inner_permille\":1300,\"outer_permille\":2200,\"rgb\":\"#C8B08A\"}}") + ","
+                    + String.format(base, "bad_category", "\"look\":{\"category\":\"cheese\"}") + ","
+                    + String.format(base, "bad_colour", "\"look\":{\"atmosphere\":{\"rgb\":\"blue\"}}") + ","
+                    + String.format(base, "bad_ring", "\"look\":{\"ring\":{\"inner_permille\":2000,"
+                            + "\"outer_permille\":1500,\"rgb\":\"#FFFFFF\"}}")
+                    + "]}");
+            ContentContents contents = result.contents().orElseThrow();
+            assertEquals(List.of(key("voidcraft:good")), contents.bodies().stream().map(CelestialBody::key).toList());
+            assertEquals(3, result.errors().size(), result.errors().toString());
+            BodyLook good = contents.looks().get(key("voidcraft:good"));
+            assertEquals(900L, good.visualRadiusMetres());
+            assertEquals(SurfaceCategory.GAS_GIANT, good.category());
+            assertTrue(good.hasRing());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("cheese")));
+        }
+
+        private void refusedFile(String body) {
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":[" + body + "]}");
+            assertTrue(result.contents().isEmpty(), result.errors().toString());
         }
 
         @Test

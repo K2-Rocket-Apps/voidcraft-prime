@@ -29,11 +29,30 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // Plan section 19.6: the transporter's developer fault pause (TransportFaultPause), forwarded by name on the
+        // same terms, so scripts/transporter-crash-recovery-smoke.sh can stop a server at each journal fault point. It
+        // does nothing without voidcraft.devCommands, and nothing at all unless a point is named.
+        String faultPause = System.getProperty("voidcraft.transporter.faultPause", "").trim()
+        if (!faultPause.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.transporter.faultPause=" + faultPause)
+        }
+        // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
+        // player, skin build times), forwarded by name on the same terms.
+        if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {
+            it.jvmArgs("-Dvoidcraft.defense.renderDiagnostics=true")
+        }
         // ADR-0083 D1: the main viewscreen's hull-camera pass switch, forwarded by name for the same reason
         // and on the same terms. `off` turns the pass off, so a frame-time problem can be put on the
         // viewscreen or cleared of it by comparing two runs; unset, or any other value, leaves it on.
         if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
             it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
+        }
+        // ADR-0126: each space visual layer can be turned off by name, so a before-and-after picture and a
+        // frame-time comparison can be taken from one build.
+        for (String layer : ["cubeBodies", "backdrop", "sunlight", "motes"]) {
+            if ("off".equalsIgnoreCase(System.getProperty("voidcraft.space." + layer, ""))) {
+                it.jvmArgs("-Dvoidcraft.space." + layer + "=off")
+            }
         }
         // Task #54: keep a scenario's whole surveyed arena force-loaded rather than narrowing it to the ground
         // its ships stand on, forwarded by name so the two can be measured against each other, and so a ship
@@ -78,6 +97,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String runJfr = System.getProperty("voidcraft.runJfr")
         if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
             it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
+        }
+        // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
+        // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.
+        String runGcLog = System.getProperty("voidcraft.runGcLog")
+        if (runGcLog != null && runGcLog.matches("[A-Za-z0-9_./-]{1,200}\\.log")) {
+            it.jvmArgs("-Xlog:gc*:file=" + runGcLog + ":time,uptime")
         }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {

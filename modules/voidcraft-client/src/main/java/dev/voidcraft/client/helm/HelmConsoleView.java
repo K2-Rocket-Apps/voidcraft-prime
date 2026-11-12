@@ -40,6 +40,9 @@ import java.util.Optional;
  * @param headingHoldArmed whether the heading-hold assist is armed
  * @param velocityMatchArmed whether the velocity-match assist is armed
  * @param hoverArmed whether the hover assist (weight support) is armed
+ * @param angularDampingArmed whether independent angular stabilization is armed
+ * @param linearDampingArmed whether independent linear velocity damping is armed
+ * @param weightSupportArmed whether independent weight support is armed
  * @param control this seat's station lease state, empty until the {@code bridge_readout} channel
  *     has delivered one
  * @param shipConditionText the ship's ambient alert level in words
@@ -71,6 +74,9 @@ public record HelmConsoleView(
         boolean headingHoldArmed,
         boolean velocityMatchArmed,
         boolean hoverArmed,
+        boolean angularDampingArmed,
+        boolean linearDampingArmed,
+        boolean weightSupportArmed,
         Optional<ControlLeaseProjection> control,
         ConsoleText shipConditionText,
         int shipAlertOrdinal,
@@ -102,6 +108,19 @@ public record HelmConsoleView(
         }
     }
 
+    /** All reported assist names, preserving the difference between hover and independent support. */
+    public List<ConsoleText> assistLabels() {
+        java.util.ArrayList<ConsoleText> labels = new java.util.ArrayList<>();
+        if (hoverArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.hover"));
+        if (dampingArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.damping"));
+        if (angularDampingArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.angular_damping"));
+        if (linearDampingArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.linear_damping"));
+        if (weightSupportArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.weight_support"));
+        if (headingHoldArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.heading_hold"));
+        if (velocityMatchArmed) labels.add(ConsoleText.of("voidcraft.helm.assists.velocity_match"));
+        return List.copyOf(labels);
+    }
+
     /**
      * A "no signal" view: the console has nothing to show for this ship.
      *
@@ -124,6 +143,9 @@ public record HelmConsoleView(
                 0,
                 0,
                 0,
+                false,
+                false,
+                false,
                 false,
                 false,
                 false,

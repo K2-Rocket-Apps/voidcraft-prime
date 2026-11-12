@@ -1,0 +1,137 @@
+package dev.voidcraft.adapter.vs.client;
+
+import dev.voidcraft.adapter.vs.ShipColumnsCensus;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for {@code scripts/multiplayer-ship-columns-smoke.sh}, copied in for a run and removed
+ * afterwards; never part of the mod.
+ *
+ * <p>Once a second it logs {@link ShipColumnsCensus} of every ship this client's Valkyrien Skies ship world holds, from
+ * this client's own level. When {@code shipcols-shot.txt} in the game directory gains a line
+ * {@code <sequence> <label> <x> <y> <z>} it turns the player's view to that world point (the script takes it from the
+ * server's census, not from this client's, which may be stale), hides the HUD, lets the frame settle for three seconds,
+ * and saves the client's own framebuffer as {@code screenshots/shipcols-<label>-<player>.png}.
+ */
+public final class ShipColumnsClientWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-columns-witness");
+    private static final Map<Long, String> lastColumns = new HashMap<>();
+    private static int ticks;
+    private static long shotSequence;
+    private static String pendingLabel;
+    private static double[] pendingTarget;
+    private static int settleTicks;
+
+    private ShipColumnsClientWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("SHIPCOLS-CLIENT harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(ShipColumnsClientWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        ticks++;
+        String name = client.player.getGameProfile().getName();
+        if (pendingLabel != null) {
+            aim(client, pendingTarget);
+            if (--settleTicks <= 0) {
+                String file = "shipcols-" + pendingLabel + "-" + name + ".png";
+                Screenshot.grab(client.gameDirectory, file, client.getMainRenderTarget(), ignored -> { });
+                LOGGER.info("SHIPCOLS-SHOT label={} player={} file=screenshots/{}", pendingLabel, name, file);
+                client.options.hideGui = false;
+                pendingLabel = null;
+            }
+        } else if (ticks % 5 == 0) {
+            readShotRequest(client);
+        }
+        if (ticks % 20 != 0) {
+            return;
+        }
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            return;
+        }
+        for (ClientShip ship : world.getAllShips()) {
+            ShipColumnsCensus census = ShipColumnsCensus.of(client.level, ship);
+            // On the host: is this client's ship state the integrated server's own object, shared in one JVM?
+            String shared = "";
+            var integrated = client.getSingleplayerServer();
+            if (integrated != null) {
+                var serverWorld = ((org.valkyrienskies.mod.common.IShipObjectWorldServerProvider) integrated)
+                        .getShipObjectWorld();
+                var serverShip = serverWorld == null ? null : serverWorld.getAllShips().getById(ship.getId());
+                shared = serverShip == null ? " sharedActiveSet=noServerShip"
+                        : " sharedActiveSet=" + (serverShip.getActiveChunksSet() == ship.getActiveChunksSet());
+            }
+            LOGGER.info("SHIPCOLS-CLIENT t={} player={} {}{}", ticks, name, census.line(), shared);
+            if (!census.columns().equals(lastColumns.put(ship.getId(), census.columns()))) {
+                LOGGER.info("SHIPCOLS-CLIENT-COLUMNS t={} player={} ship={} columns={}", ticks, name, ship.getId(),
+                        census.columns());
+            }
+        }
+    }
+
+    private static void readShotRequest(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("shipcols-shot.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length != 5) {
+                continue;
+            }
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+                if (sequence <= shotSequence) {
+                    continue;
+                }
+                pendingTarget = new double[] {Double.parseDouble(parts[2]), Double.parseDouble(parts[3]),
+                        Double.parseDouble(parts[4])};
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            shotSequence = sequence;
+            pendingLabel = parts[1];
+            settleTicks = 60;
+            client.options.hideGui = true;
+            return;
+        }
+    }
+
+    private static void aim(Minecraft client, double[] target) {
+        var eye = client.player.getEyePosition();
+        double dx = target[0] - eye.x;
+        double dy = target[1] - eye.y;
+        double dz = target[2] - eye.z;
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        client.player.setYRot(yaw);
+        client.player.setXRot(pitch);
+        client.player.yRotO = yaw;
+        client.player.xRotO = pitch;
+        client.player.setYHeadRot(yaw);
+    }
+}
