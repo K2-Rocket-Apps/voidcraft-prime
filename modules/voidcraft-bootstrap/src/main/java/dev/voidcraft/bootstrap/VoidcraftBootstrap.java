@@ -264,6 +264,15 @@ import dev.voidcraft.model.sensor.SensorSuiteMath;
 import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.sensor.SuiteAssessment;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.adapter.fabric.VoidcraftBuildIdentity;
+import dev.voidcraft.adapter.fabric.match.ServerAdminCommands;
+import dev.voidcraft.adapter.vs.VsServerSettings;
+import dev.voidcraft.application.match.ServerAdminControl;
+import dev.voidcraft.bootstrap.config.ServerBootChecks;
+import dev.voidcraft.bootstrap.config.ServerConfig;
+import dev.voidcraft.bootstrap.config.ServerLocations;
+import dev.voidcraft.bootstrap.devcommand.DevInspections;
+import dev.voidcraft.bootstrap.match.MatchAdminService;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
@@ -442,7 +451,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** How many admitted lock reads the bounded audit ring retains. */
     private static final int LOCK_INSPECTION_AUDIT_CAPACITY = 64;
 
-    private static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
+    private ServerConfig serverConfig;
+    private volatile ServerAdminControl adminControl;
 
     /**
      * Selects the shield balance by profile name ({@link ShieldTuning#named}): {@code standard}, the
@@ -565,6 +575,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        serverConfig = ServerConfig.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir(),
+                System::getProperty, message -> LOGGER.info("Voidcraft server config: {}", message));
+        serverConfig.logLevel().ifPresent(level -> {
+            org.apache.logging.log4j.Level selected = org.apache.logging.log4j.Level.toLevel(
+                    level.toUpperCase(java.util.Locale.ROOT));
+            org.apache.logging.log4j.core.config.Configurator.setLevel(MOD_ID, selected);
+            org.apache.logging.log4j.core.config.Configurator.setLevel("voidcraft-match", selected);
+        });
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.hull.HullShapeRegistrations.registerAll();
@@ -579,7 +597,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.registerAll();
         // The appearance tool: restyles placed blocks without touching them (docs/appearance-tool.md).
         dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations.registerAll();
-        dev.voidcraft.adapter.fabric.devcommand.DevUiSettings.registerAll();
+        dev.voidcraft.adapter.fabric.devcommand.DevUiSettings.registerAll(serverConfig.devCommands());
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
@@ -618,7 +636,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
                 dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
-                if (match != null) {
+                if (match != null && match.hasParticipant(player.getUUID())) {
                     match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), false,
                             BridgeStationBridge.simulationTick(player.server.getTickCount()).tick());
                 }
@@ -626,7 +644,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         });
         net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
-            if (match != null) {
+            if (match != null && match.hasParticipant(player.getUUID())) {
                 match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), true,
                         BridgeStationBridge.simulationTick(player.server.getTickCount()).tick());
             }
@@ -719,8 +737,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     }
                     try {
                         boolean loaded = active.protection().reload();
-                        return new ProtectionCommands.Result(true, loaded
-                                ? "Damage claims reloaded from " + active.protection().file()
+                        String source = serverConfig.claims().isPresent() ? ServerConfig.FILE
+                                : active.protection().file().toString();
+                        return new ProtectionCommands.Result(true, loaded ? "Damage claims applied from " + source
                                 : "Damage claims missing; damage protection is unconfigured");
                     } catch (IllegalArgumentException invalid) {
                         LOGGER.error("Damage claim reload refused; prior policy retained", invalid);
@@ -736,7 +755,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // flag. It reaches whichever runtime the running server composed.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.register(dispatcher,
-                        () -> Optional.ofNullable(matchRuntime)));
+                        () -> Optional.ofNullable(matchRuntime), serverConfig.adminLevel()));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                ServerAdminCommands.register(dispatcher, serverConfig.adminLevel(),
+                        () -> Optional.ofNullable(adminControl)));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.ownership.ShipCrewCommands.register(dispatcher,
                         () -> survivalOwnership));
@@ -745,7 +767,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.match.MatchCommands.registerCrew(dispatcher,
                         () -> Optional.ofNullable(matchRuntime)));
-        if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
+        if (serverConfig.devCommands()) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
             // ADR-0149: one real handheld shot from a fake player, for the live check of personal combat.
@@ -853,7 +875,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             }));
             LOGGER.warn("Voidcraft developer commands are ENABLED (-D{}=true): /voidcraftdev is "
                     + "registered for permission-level-4 operators. Never set this on a server "
-                    + "players other than developers can reach.", DEV_COMMANDS_PROPERTY);
+                    + "players other than developers can reach.", "voidcraft.devCommands");
         }
         LOGGER.info("Voidcraft Prime baseline initialised on the common entry point. "
                 + "Shield emitter type and physical bridge stations are registered.");
@@ -873,6 +895,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void startRuntime(MinecraftServer server) {
+        LOGGER.info("Voidcraft build identity: {}", VoidcraftBuildIdentity.current());
+        ServerLocations locations = new ServerLocations(server, serverConfig);
+        if (server.isDedicatedServer()) {
+            ServerBootChecks.environment(VsServerSettings::active, Runtime.getRuntime().maxMemory(),
+                    serverConfig.definition(dev.voidcraft.bootstrap.match.MatchDefinition.MAX_SHIPS_PER_SIDE),
+                    serverConfig.devCommands(),
+                    serverConfig.profile() == ServerConfig.Profile.PRODUCTION).forEach(check -> {
+                        if (check.warning()) {
+                            LOGGER.warn("Voidcraft boot check: {}", check.message());
+                        } else {
+                            LOGGER.info("Voidcraft boot check: {}", check.message());
+                        }
+                    });
+            locations.check().forEach(message -> LOGGER.info("Voidcraft boot check: {}", message));
+        }
         // Never carried over from a previous world in the same JVM, and never persisted: every
         // server run starts at 1.0 with the Voidcraft tick equal to the server tick.
         SimulationClock clock = new SimulationClock();
@@ -920,7 +957,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
         powerScheduler.setExecutor(powerExecutor);
         registry.addListener(propulsion);
-        VsShipAdapter ships = VsShipAdapter.attachTo(server);
+        VsShipAdapter ships = VsShipAdapter.attachTo(server, serverConfig.worldResidency(), serverConfig.devCommands());
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
@@ -992,7 +1029,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // watches. It records nothing about a ship no run is watching.
         ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
-                registry, shields, allocation, power, shieldTuning(),
+                registry, shields, allocation, power, shieldTuning(serverConfig.shieldTuning()),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
@@ -1010,18 +1047,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.match.MatchSideRegistry matchSides = new dev.voidcraft.domain.match.MatchSideRegistry();
         DamageProtectionRuntime protection = new DamageProtectionRuntime(
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft/damage-claims.txt"),
-                dev.voidcraft.application.damage.UnclaimedShips.fromSystemProperty(), matchSides);
+                serverConfig.unclaimed(), matchSides, serverConfig.claims());
         LOGGER.info("Voidcraft damage protection: unclaimed ships are {} ({}={})",
                 protection.unclaimed() == dev.voidcraft.application.damage.UnclaimedShips.OPEN
                         ? "open to any attributed attacker" : "protected",
                 dev.voidcraft.application.damage.UnclaimedShips.PROPERTY,
                 protection.unclaimed().name().toLowerCase(java.util.Locale.ROOT));
-        String unclaimedSetting = System.getProperty(dev.voidcraft.application.damage.UnclaimedShips.PROPERTY);
-        if (unclaimedSetting != null && !unclaimedSetting.isBlank()
-                && dev.voidcraft.application.damage.UnclaimedShips.named(unclaimedSetting).isEmpty()) {
-            LOGGER.warn("-D{}={} is neither 'open' nor 'protected'; unclaimed ships are protected",
-                    dev.voidcraft.application.damage.UnclaimedShips.PROPERTY, unclaimedSetting);
-        }
         try {
             protection.reload();
         } catch (IllegalArgumentException invalid) {
@@ -1548,7 +1579,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         consoleSource.useClock(() -> BridgeStationBridge.simulationTick(server.getTickCount()).tick());
         consoleSource.useWindows(transportWindowRequests, windowLedger);
         dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.install(consoleSource);
-        dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations);
+        dev.voidcraft.bootstrap.transporter.TransportFaultPause.install(operations, serverConfig.devCommands());
         // ADR-0152 Amendment 8: communicators, their pairings on disk, and who may be beamed home with what consent.
         java.nio.file.Path communicatorDirectory = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft")
                 .resolve("transporter");
@@ -3008,6 +3039,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         // A scenario arena in voidcraft:space must not stand where a rock, station or wreck will be realized.
+        scenarioStage.configureBuild(serverConfig.buildTuning());
         scenarioStage.contentGuard((dimension, region) -> {
             dev.voidcraft.bootstrap.space.SpaceRuntime runtime = space;
             return runtime == null ? java.util.Optional.empty() : runtime.contentIn(dimension, region);
@@ -3018,14 +3050,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // world, and the crash sweep removes what a dead server left before the first match may start.
         try {
             java.nio.file.Path voidcraftWorld = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft");
+            var matchParticipants = new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server,
+                    voidcraftWorld.resolve("match").resolve("held-game-modes.properties"));
             matchRuntime = new dev.voidcraft.bootstrap.match.MatchRuntime(scenarioSystems, scenarioStage,
-                    new dev.voidcraft.adapter.fabric.match.FabricMatchParticipants(server,
-                            voidcraftWorld.resolve("match").resolve("held-game-modes.properties")),
-                    dev.voidcraft.bootstrap.match.MatchArena.fromSystemProperties(),
+                    matchParticipants, serverConfig.arena(),
+                    dev.voidcraft.bootstrap.match.MatchRuntime.STANDARD_STAGING,
+                    serverConfig::definition,
                     new dev.voidcraft.bootstrap.match.MatchArenaLedger(
                             new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(
                                     voidcraftWorld.resolve("match").resolve("arena-ledger.properties"))),
                     dev.voidcraft.bootstrap.match.MatchShipRecords.files(voidcraftWorld, PER_SHIP_STORES));
+            matchRuntime.defaultShipsPerSide(serverConfig.match().shipsPerSide());
             matchRuntime.recordsPrunedAtBoot(matchRecordsPruned);
             dev.voidcraft.domain.match.MatchLedger matchLedger = new dev.voidcraft.domain.match.MatchLedger(
                     (ship, mount) -> registry.get(mount, ship).value()
@@ -3055,7 +3090,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             stationProtocol.addLeaseListener(matchLedger);
             matchRecords = new dev.voidcraft.persistence.match.MatchRecordStore(
                     server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("matches"),
-                    Integer.getInteger("voidcraft.match.historyCount", 100));
+                    serverConfig.match().historyCount());
             dev.voidcraft.persistence.match.MatchRecordStore records = matchRecords;
             composed.resultsSink(report -> {
                 if (!records.enqueue(report)) {
@@ -3066,7 +3101,23 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 records.failure().ifPresent(problem -> lines.add("Match record error: " + problem));
                 return List.copyOf(lines);
             });
+            PowerInspector adminPower = new PowerInspector(power, allocation);
+            HelmInspector adminHelm = new HelmInspector(helm);
+            PropulsionInspector adminPropulsion = new PropulsionInspector(propulsion);
+            adminControl = new MatchAdminService(composed, matchParticipants, serverConfig.queue().minPlayers(),
+                    serverConfig.queue().maxPlayers(), serverConfig.match().shipsPerSide(), locations::moveToLobby,
+                    (ship, view) -> {
+                        var handle = ships.directory().resolve(ship).value().orElseThrow(() ->
+                                new dev.voidcraft.application.match.MatchRefusedException("Unknown ship " + ship));
+                        return switch (view) {
+                            case CONDITION -> DevInspections.condition(shipConditions, Optional.of(repairs), ship);
+                            case FLIGHT -> DevInspections.flight(handle, adminHelm, ships.state(), helmCommands,
+                                    adminPropulsion, propulsion, ships::lastFlightProbe);
+                            case POWER -> DevInspections.power(adminPower, ship);
+                        };
+                    });
         } catch (RuntimeException failure) {
+            adminControl = null;
             matchRuntime = null;
             LOGGER.error("Voidcraft match runtime did not start; /vcmatch is unavailable this run", failure);
         }
@@ -3083,7 +3134,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     return running == null ? "voidcraft.match.none" : running.crewTag();
                 }));
 
-        if (Boolean.getBoolean(DEV_COMMANDS_PROPERTY)) {
+        if (serverConfig.devCommands()) {
             devContext = new DevCommandContext(
                     registry,
                     new ComponentCommands(registry),
@@ -3199,7 +3250,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // HangarControl, and every request re-checks this flag and the player's permission.
             dev.voidcraft.bootstrap.scenario.HangarService hangars =
                     new dev.voidcraft.bootstrap.scenario.HangarService(scenarioSystems, scenarioStage,
-                            ships.locator(), ships.proximity(), () -> Boolean.getBoolean(DEV_COMMANDS_PROPERTY),
+                            ships.locator(), ships.proximity(), serverConfig::devCommands,
                             player -> {
                                 net.minecraft.server.level.ServerPlayer online =
                                         server.getPlayerList().getPlayer(player);
@@ -3234,6 +3285,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private void startTick(MinecraftServer server) {
         tickStartedNanos = System.nanoTime();
+        var match = matchRuntime;
+        if (match != null) {
+            match.recordOverloadWarning(((dev.voidcraft.adapter.fabric.match.mixin.MinecraftServerOverloadAccessor)
+                    server).voidcraft$lastOverloadWarning());
+        }
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
@@ -3834,6 +3890,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void stopRuntime(MinecraftServer server) {
+        adminControl = null;
         dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;
         bugRecorder = null;
         if (stoppingRecorder != null) {
@@ -4343,7 +4400,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * start a server over a typo in a balance setting.
      */
     static ShieldTuning shieldTuning() {
-        String requested = System.getProperty(SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE);
+        return shieldTuning(System.getProperty(SHIELD_TUNING_PROPERTY, ShieldTuning.STANDARD_PROFILE));
+    }
+
+    private static ShieldTuning shieldTuning(String requested) {
         Optional<ShieldTuning> named = ShieldTuning.named(requested);
         if (named.isEmpty()) {
             LOGGER.warn("Unknown shield tuning profile '{}' (-D{}); using '{}'. Known profiles: {}, {}",

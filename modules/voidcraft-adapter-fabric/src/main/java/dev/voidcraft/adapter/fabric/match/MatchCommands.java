@@ -60,9 +60,14 @@ public final class MatchCommands {
      */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
             Supplier<java.util.Optional<MatchControl>> control) {
+        register(dispatcher, control, permissionLevel());
+    }
+
+    /** Registers the legacy command using the server's configured operator level. */
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
+            Supplier<java.util.Optional<MatchControl>> control, int level) {
         Objects.requireNonNull(dispatcher, "dispatcher");
         Objects.requireNonNull(control, "control");
-        int level = permissionLevel();
         dispatcher.register(Commands.literal("vcmatch")
                 .requires(source -> source.hasPermission(level))
                 .then(Commands.literal("start")

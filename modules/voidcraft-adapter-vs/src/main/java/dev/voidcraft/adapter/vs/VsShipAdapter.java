@@ -244,8 +244,7 @@ public final class VsShipAdapter {
      * terrain under a hull and ahead of it) while keeping the shipyard half, so a live run can tell the two
      * apart.
      */
-    private static final boolean WORLD_RESIDENCY =
-            !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true"));
+    private final boolean worldResidency;
 
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
@@ -360,15 +359,18 @@ public final class VsShipAdapter {
      * flag. Left ungated it was a velocity conversion and an immutable record per loaded ship per
      * physics step on every production server, for a diagnostic none of them could ever show.
      */
-    private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
+    private final boolean flightProbeEnabled;
 
     private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
     private Predicate<ShipHandle> indexPublicationGate = ignored -> true;
 
-    private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded) {
+    private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded,
+            boolean worldResidency, boolean flightProbeEnabled) {
         this.server = Objects.requireNonNull(server, "server");
+        this.worldResidency = worldResidency;
+        this.flightProbeEnabled = flightProbeEnabled;
         this.identityStore = Objects.requireNonNull(identityStore, "identityStore");
         this.identityRegistry = new ShipIdentityRegistry(loaded);
         this.admissionCursor = loaded.admissionCursor();
@@ -381,11 +383,17 @@ public final class VsShipAdapter {
      * <p>Call once, on the game thread, after the server has started.
      */
     public static VsShipAdapter attachTo(MinecraftServer server) {
+        return attachTo(server, !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true")),
+                Boolean.getBoolean("voidcraft.devCommands"));
+    }
+
+    /** Attaches using the world's effective world-residency setting. */
+    public static VsShipAdapter attachTo(MinecraftServer server, boolean worldResidency, boolean flightProbeEnabled) {
         Path identityFile = server.getWorldPath(LevelResource.ROOT).resolve(IDENTITY_FILE_RELATIVE_PATH);
         ShipIdentityStore identityStore = new FileShipIdentityStore(identityFile);
         ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
 
-        VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
+        VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded, worldResidency, flightProbeEnabled);
         ACTIVE_BY_SERVER.put(server, adapter);
         // The registration is kept, because the engine's emitter holds a strong reference to every
         // listener until it is unregistered. An integrated client starts a second world in the same
@@ -1117,7 +1125,7 @@ public final class VsShipAdapter {
                 ticketPhysics(level, chunkX, chunkZ);
             }
         });
-        if (!WORLD_RESIDENCY) {
+        if (!worldResidency) {
             return;
         }
         Vector3dc velocity = ship.getVelocity();
@@ -1495,7 +1503,7 @@ public final class VsShipAdapter {
             // when something can read it: the probe's one consumer is the developer command suite,
             // so on an ordinary server this is a boolean test rather than a conversion and an
             // allocation per ship per physics step.
-            ShipResult<WorldVector> beforeApply = FLIGHT_PROBE_ENABLED
+            ShipResult<WorldVector> beforeApply = flightProbeEnabled
                     ? VsConversions.worldVector(incarnation.ship(), physShip.getVelocity())
                     : null;
             // A wrench is applied only when there is one. An observation is published either way.
@@ -1504,7 +1512,7 @@ public final class VsShipAdapter {
             // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
-            if (FLIGHT_PROBE_ENABLED) {
+            if (flightProbeEnabled) {
                 captureFlightProbe(
                         physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
             }

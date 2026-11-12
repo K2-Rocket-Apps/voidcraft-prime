@@ -11,11 +11,19 @@ import java.util.UUID;
 /** Immutable, bounded server record, frozen before a match's ships and occupants are reset. */
 public record MatchResults(UUID matchId, String definition, String outcome, String cause, int winner,
         List<UUID> participants, List<ShipRow> ships, List<ActorRow> actors, List<SideRow> sides,
-        List<Award> awards, Timings timings, TickStats ticks) {
+        List<Award> awards, Timings timings, TickStats ticks, Optional<Health> health) {
     public static final int MAX_SHIPS = 4;
     public static final int MAX_ACTORS = 64;
     public static final int MAX_PARTICIPANTS = 32;
     public static final int MAX_AWARDS = 4;
+
+    /** Creates a result before reset or from an archive that predates the operator health summary. */
+    public MatchResults(UUID matchId, String definition, String outcome, String cause, int winner,
+            List<UUID> participants, List<ShipRow> ships, List<ActorRow> actors, List<SideRow> sides,
+            List<Award> awards, Timings timings, TickStats ticks) {
+        this(matchId, definition, outcome, cause, winner, participants, ships, actors, sides, awards, timings,
+                ticks, Optional.empty());
+    }
 
     public MatchResults {
         Objects.requireNonNull(matchId, "matchId");
@@ -33,6 +41,10 @@ public record MatchResults(UUID matchId, String definition, String outcome, Stri
         awards = bounded(awards, MAX_AWARDS);
         Objects.requireNonNull(timings, "timings");
         Objects.requireNonNull(ticks, "ticks");
+        Objects.requireNonNull(health, "health");
+        if (health.isPresent() && health.orElseThrow().playerCount() != participants.size()) {
+            throw new IllegalArgumentException("health player count must equal the match roster size");
+        }
         unique(participants);
         unique(actors.stream().map(ActorRow::key).toList());
         unique(sides.stream().map(SideRow::side).toList());
@@ -116,6 +128,24 @@ public record MatchResults(UUID matchId, String definition, String outcome, Stri
             if (p50Nanos > p95Nanos || p95Nanos > p99Nanos || p99Nanos > maxNanos) {
                 throw new IllegalArgumentException("tick percentiles must be ordered");
             }
+        }
+    }
+
+    /** Operator-only measurements and the findings from the final reset inspection. */
+    public record Health(long setupNanos, long resetNanos, long cantKeepUpCount, int playerCount,
+            List<String> leftovers) {
+        public static final int MAX_LEFTOVER_FINDINGS = 16;
+        public static final int MAX_FINDING_BYTES = 512;
+
+        public Health {
+            nonnegative(setupNanos);
+            nonnegative(resetNanos);
+            nonnegative(cantKeepUpCount);
+            if (playerCount < 0 || playerCount > MAX_PARTICIPANTS) {
+                throw new IllegalArgumentException("health player count is outside the roster bound");
+            }
+            leftovers = bounded(leftovers, MAX_LEFTOVER_FINDINGS);
+            leftovers.forEach(finding -> text(finding, MAX_FINDING_BYTES));
         }
     }
 

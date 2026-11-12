@@ -8,6 +8,7 @@ import dev.voidcraft.model.match.MatchResults;
 import dev.voidcraft.model.match.MatchResults.ActorRow;
 import dev.voidcraft.model.match.MatchResults.Award;
 import dev.voidcraft.model.match.MatchResults.Family;
+import dev.voidcraft.model.match.MatchResults.Health;
 import dev.voidcraft.model.match.MatchResults.Role;
 import dev.voidcraft.model.match.MatchResults.ShipRow;
 import dev.voidcraft.model.match.MatchResults.SideRow;
@@ -28,7 +29,7 @@ class MatchRecordCodecTest {
     private final MatchRecordCodec codec = new MatchRecordCodec();
 
     @Test
-    @DisplayName("schema 1 JSON round-trips escaped Unicode, long damage, roles, and every weapon family")
+    @DisplayName("schema 2 JSON round-trips escaped Unicode, long damage, roles, and every weapon family")
     void roundTripsReadableFullResults() {
         MatchResults original = sample(UUID.fromString("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"), 75_000_000_123L);
 
@@ -36,21 +37,62 @@ class MatchRecordCodecTest {
         String json = new String(encoded, StandardCharsets.UTF_8);
 
         assertTrue(json.startsWith("{"));
-        assertTrue(json.contains("\"schemaVersion\":1"));
+        assertTrue(json.contains("\"schemaVersion\":2"));
+        assertTrue(json.contains("\"health\":null"));
         assertTrue(json.contains("\\\"Élan\\\""));
         assertEquals(original, codec.decode(encoded));
+    }
+
+    @Test
+    void readsARecordWrittenBeforeHealthLogging() {
+        byte[] original = """
+                {"schemaVersion":1,"matchId":"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11","definition":"fleet",
+                "outcome":"DRAW","cause":"time limit","winner":-1,"participants":[],"ships":[],"actors":[],
+                "sides":[],"awards":[],"timings":{"setupTicks":50,"liveTicks":200,"resetTicks":10},
+                "ticks":{"samples":200,"p50Nanos":100,"p95Nanos":500,"p99Nanos":700,"maxNanos":900}}
+                """.getBytes(StandardCharsets.UTF_8);
+
+        MatchResults decoded = codec.decode(original);
+
+        assertEquals(Optional.empty(), decoded.health());
+        assertEquals(new Timings(50, 200, 10), decoded.timings());
+        assertEquals(new TickStats(200, 100, 500, 700, 900), decoded.ticks());
+    }
+
+    @Test
+    void theLogAndRecordCarryTheSameHealthMeasurements() {
+        UUID id = UUID.fromString("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");
+        MatchResults result = withHealth(sample(id, 10L));
+        byte[] archive = codec.encode(result);
+        String json = new String(archive, StandardCharsets.UTF_8);
+        String logPayload = MatchRecordCodec.healthSummary(result);
+        String health = "\"health\":{\"setupNanos\":5000000,\"resetNanos\":1000000,\"cantKeepUpCount\":2,"
+                + "\"playerCount\":2,\"leftoversFound\":1,\"leftovers\":[\"1 crew entity\"]}";
+
+        assertTrue(json.contains(health));
+        assertTrue(logPayload.contains(health));
+        assertTrue(logPayload.contains(json.substring(json.indexOf("\"timings\""), json.indexOf("\"health\""))));
+        assertTrue(logPayload.contains("\"matchId\":\"" + id + "\",\"outcome\":\"VICTORY\",\"winner\":1"));
+        assertEquals(result, codec.decode(archive));
     }
 
     @Test
     @DisplayName("unknown schema versions, malformed JSON, duplicate keys, and oversized bytes are refused")
     void refusesInvalidDocuments() {
         assertThrows(IllegalArgumentException.class, () -> codec.decode(
-                "{\"schemaVersion\":2}".getBytes(StandardCharsets.UTF_8)));
+                "{\"schemaVersion\":3}".getBytes(StandardCharsets.UTF_8)));
         assertThrows(IllegalArgumentException.class,
                 () -> codec.decode("{\"schemaVersion\":1".getBytes(StandardCharsets.UTF_8)));
         assertThrows(IllegalArgumentException.class,
                 () -> codec.decode("{\"schemaVersion\":1,\"schemaVersion\":1}".getBytes(StandardCharsets.UTF_8)));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[256 * 1024 + 1]));
+    }
+
+    static MatchResults withHealth(MatchResults result) {
+        return new MatchResults(result.matchId(), result.definition(), result.outcome(), result.cause(),
+                result.winner(), result.participants(), result.ships(), result.actors(), result.sides(),
+                result.awards(), result.timings(), result.ticks(),
+                Optional.of(new Health(5_000_000, 1_000_000, 2, 2, List.of("1 crew entity"))));
     }
 
     static MatchResults sample(UUID id, long hullDealt) {

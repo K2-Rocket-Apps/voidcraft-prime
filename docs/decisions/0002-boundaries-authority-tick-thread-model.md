@@ -262,6 +262,15 @@ The rules live in a machine-readable file, not only in this table:
 > `src/test`; production source and bytecode naming the class fail the architecture gates. Everything else in the
 > row stands.
 
+Issue [#324](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/324) adds a
+read-only adapter exception for `VSCoreConfig` and its `Server` type. The
+pinned VS public API does not expose its two active ship visibility distances.
+The preflight reads the loaded values from VS through `VsServerSettings`,
+which returns only two numbers. This keeps the result aligned with the
+settings the engine actually uses after applying its own config. The adapter
+contract test pins both values on VS 2.4.11 and the dedicated server smoke
+exercises the read during boot.
+
 `VS_IN_PUBLIC_SIGNATURE` deserves its own note. A package-only rule cannot see
 the most likely real leak: the adapter exposes `public ServerShip rawShip()`, a
 caller in another module writes `var ship = adapter.rawShip()` and operates on VS

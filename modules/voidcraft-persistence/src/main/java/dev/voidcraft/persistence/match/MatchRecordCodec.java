@@ -4,6 +4,7 @@ import dev.voidcraft.model.match.MatchResults;
 import dev.voidcraft.model.match.MatchResults.ActorRow;
 import dev.voidcraft.model.match.MatchResults.Award;
 import dev.voidcraft.model.match.MatchResults.Family;
+import dev.voidcraft.model.match.MatchResults.Health;
 import dev.voidcraft.model.match.MatchResults.Role;
 import dev.voidcraft.model.match.MatchResults.ShipRow;
 import dev.voidcraft.model.match.MatchResults.SideRow;
@@ -28,7 +29,7 @@ import java.util.UUID;
 /** Strict, readable schema-versioned JSON for durable match results. */
 public final class MatchRecordCodec {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
     public static final int MAX_RECORD_BYTES = 256 * 1024;
     private static final int MAX_DEPTH = 24;
 
@@ -51,6 +52,7 @@ public final class MatchRecordCodec {
         field(json, "awards", array(result.awards().stream().map(MatchRecordCodec::awardJson).toList()));
         field(json, "timings", timingsJson(result.timings()));
         field(json, "ticks", ticksJson(result.ticks()));
+        field(json, "health", result.health().map(MatchRecordCodec::healthJson).orElse("null"));
         json.append('}');
         byte[] bytes = json.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_RECORD_BYTES) {
@@ -59,7 +61,19 @@ public final class MatchRecordCodec {
         return bytes;
     }
 
-    /** Decodes only the exact supported schema and rejects malformed or oversized input. */
+    /** The operator log payload uses the same values and units as the archived JSON. */
+    public static String healthSummary(MatchResults result) {
+        StringBuilder json = new StringBuilder("{");
+        field(json, "matchId", quote(result.matchId().toString()));
+        field(json, "outcome", quote(result.outcome()));
+        numberField(json, "winner", result.winner());
+        field(json, "timings", timingsJson(result.timings()));
+        field(json, "ticks", ticksJson(result.ticks()));
+        field(json, "health", healthJson(result.health().orElseThrow()));
+        return json.append('}').toString();
+    }
+
+    /** Decodes both supported schemas and rejects malformed or oversized input. */
     public MatchResults decode(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length == 0 || bytes.length > MAX_RECORD_BYTES) {
@@ -71,17 +85,22 @@ public final class MatchRecordCodec {
             Object parsed = new JsonParser(text).parse();
             Map<String, Object> root = object(parsed, "record");
             long version = integer(root.get("schemaVersion"), "schemaVersion");
-            if (version != SCHEMA_VERSION) {
+            if (version == 1) {
+                keys(root, "record", "schemaVersion", "matchId", "definition", "outcome", "cause", "winner",
+                        "participants", "ships", "actors", "sides", "awards", "timings", "ticks");
+            } else if (version == SCHEMA_VERSION) {
+                keys(root, "record", "schemaVersion", "matchId", "definition", "outcome", "cause", "winner",
+                        "participants", "ships", "actors", "sides", "awards", "timings", "ticks", "health");
+            } else {
                 throw invalid("unsupported schema version " + version);
             }
-            keys(root, "record", "schemaVersion", "matchId", "definition", "outcome", "cause", "winner",
-                    "participants", "ships", "actors", "sides", "awards", "timings", "ticks");
             MatchResults result = new MatchResults(uuid(root.get("matchId"), "matchId"),
                     string(root.get("definition"), "definition", 256),
                     string(root.get("outcome"), "outcome", 32), string(root.get("cause"), "cause", 1024),
                     intValue(root.get("winner"), "winner"), participantRows(root.get("participants")),
                     shipRows(root.get("ships")), actorRows(root.get("actors")), sideRows(root.get("sides")),
-                    awardRows(root.get("awards")), timings(root.get("timings")), ticks(root.get("ticks")));
+                    awardRows(root.get("awards")), timings(root.get("timings")), ticks(root.get("ticks")),
+                    health(root.get("health")));
             validate(result);
             return result;
         } catch (CharacterCodingException e) {
@@ -161,6 +180,17 @@ public final class MatchRecordCodec {
         numberField(out, "p95Nanos", ticks.p95Nanos());
         numberField(out, "p99Nanos", ticks.p99Nanos());
         numberField(out, "maxNanos", ticks.maxNanos());
+        return out.append('}').toString();
+    }
+
+    private static String healthJson(Health health) {
+        StringBuilder out = new StringBuilder("{");
+        numberField(out, "setupNanos", health.setupNanos());
+        numberField(out, "resetNanos", health.resetNanos());
+        numberField(out, "cantKeepUpCount", health.cantKeepUpCount());
+        numberField(out, "playerCount", health.playerCount());
+        numberField(out, "leftoversFound", health.leftovers().size());
+        field(out, "leftovers", array(health.leftovers().stream().map(MatchRecordCodec::quote).toList()));
         return out.append('}').toString();
     }
 
@@ -263,6 +293,24 @@ public final class MatchRecordCodec {
                 nonNegative(integer(row.get("p95Nanos"), "ticks.p95Nanos"), "p95"),
                 nonNegative(integer(row.get("p99Nanos"), "ticks.p99Nanos"), "p99"),
                 nonNegative(integer(row.get("maxNanos"), "ticks.maxNanos"), "max"));
+    }
+
+    private static Optional<Health> health(Object raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        Map<String, Object> row = object(raw, "health");
+        keys(row, "health", "setupNanos", "resetNanos", "cantKeepUpCount", "playerCount", "leftoversFound",
+                "leftovers");
+        List<String> leftovers = list(row.get("leftovers"), "health.leftovers", Health.MAX_LEFTOVER_FINDINGS)
+                .stream().map(value -> string(value, "health.leftover", Health.MAX_FINDING_BYTES)).toList();
+        if (intValue(row.get("leftoversFound"), "health.leftoversFound") != leftovers.size()) {
+            throw invalid("health.leftoversFound must equal the number of leftover findings");
+        }
+        return Optional.of(new Health(integer(row.get("setupNanos"), "health.setupNanos"),
+                integer(row.get("resetNanos"), "health.resetNanos"),
+                integer(row.get("cantKeepUpCount"), "health.cantKeepUpCount"),
+                intValue(row.get("playerCount"), "health.playerCount"), leftovers));
     }
 
     private static Totals totals(Object raw) {

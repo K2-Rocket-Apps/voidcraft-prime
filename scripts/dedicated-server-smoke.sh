@@ -31,7 +31,32 @@ log_file="${report_dir}/dedicated-server-smoke.log"
 summary_file="${report_dir}/dedicated-server-smoke.txt"
 run_dir="run"
 
-mkdir -p "${report_dir}" "${run_dir}"
+mkdir -p "${report_dir}" "${run_dir}/config"
+
+operator_config="${run_dir}/config/voidcraft-server.json"
+config_backup="$(mktemp "${report_dir}/server-config.XXXXXX")"
+had_config=false
+if [ -e "${operator_config}" ]; then
+    cp -p -- "${operator_config}" "${config_backup}"
+    had_config=true
+fi
+restore_operator_config() {
+    if "${had_config}"; then
+        mv -f -- "${config_backup}" "${operator_config}"
+    else
+        rm -f -- "${operator_config}" "${config_backup}"
+    fi
+}
+trap restore_operator_config EXIT
+cat > "${operator_config}" <<'JSON'
+{
+  "schema": 1,
+  "profile": "production",
+  "devCommands": false,
+  "match": {"shipsPerSide": 2, "timeLimitSeconds": 20},
+  "protection": {"unclaimed": "protected"}
+}
+JSON
 
 # Start from a clean world so the run is about loading the mod, not about
 # whatever a previous run left on disk.
@@ -162,6 +187,15 @@ test "${gradle_status}" -eq 0 || fail "runServer exited with status ${gradle_sta
 require_line "server finished starting" "For help, type \"help\""
 require_line "Voidcraft common entry point ran" "Voidcraft Prime baseline initialised on the common entry point"
 require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
+require_pattern "operator config loaded with developer commands disabled" \
+    'Voidcraft server config: config=.*voidcraft-server\.json schema=1 profile=production devCommands=false'
+require_pattern "boot logged a unique build version" \
+    'Voidcraft build identity: [0-9]+\.[0-9]+\.[0-9]+\+build\.[0-9]+\.[a-f0-9]{40,64}'
+require_line "VS load distance was checked against the configured roster" "Voidcraft boot check: VS check"
+require_line "JVM maximum heap was checked" "Voidcraft boot check: heap check"
+require_line "arena bounds were checked" "Voidcraft boot check: arena bounds check ready"
+require_line "lobby bounds were checked" "Voidcraft boot check: lobby bounds check ready"
+require_line "file-selected protection was applied" "Voidcraft damage protection: unclaimed ships are protected"
 # Issue #38, ADR-0109: the space runtime boots content on a real dedicated server. The default pack
 # declares four types, nine regions, ten distributions and four curated objects, and the catalog must admit
 # every one of them; a pack edit that changes those numbers changes this line on purpose.
