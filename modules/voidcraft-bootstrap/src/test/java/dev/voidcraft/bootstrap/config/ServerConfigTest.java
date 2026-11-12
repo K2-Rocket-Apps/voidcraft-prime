@@ -27,7 +27,7 @@ final class ServerConfigTest {
                  "lobby":{"dimension":"minecraft:overworld","x":20,"y":70,"z":-20}}
                 """);
         Map<String, String> legacy = Map.of("voidcraft.devCommands", "true", "voidcraft.damage.unclaimed", "open",
-                "voidcraft.match.historyCount", "12");
+                "voidcraft.match.historyCount", "0xC");
         List<String> messages = new ArrayList<>();
         ServerConfig config = ServerConfig.load(directory, legacy::get, messages::add);
         assertFalse(config.devCommands());

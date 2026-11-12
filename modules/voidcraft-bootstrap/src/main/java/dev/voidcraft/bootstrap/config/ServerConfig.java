@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /** The effective, immutable operator settings for one server process. */
 public record ServerConfig(
@@ -112,7 +113,8 @@ public record ServerConfig(
                         ShieldTuning.STANDARD_PROFILE, ShieldTuning.ISSUE_21_PROFILE),
                 vs.legacyBoolean("worldResidency", "voidcraft.vs.worldResidency", true),
                 new BuildTuning(scenario.legacyInteger("buildMutationsPerTick",
-                        "voidcraft.scenario.buildMutationsPerTick", 16_384, 1, Integer.MAX_VALUE),
+                        "voidcraft.scenario.buildMutationsPerTick", 16_384, 1, Integer.MAX_VALUE,
+                        value -> Integer.parseInt(value.trim())),
                         scenario.legacyBoolean("keepWholeArena", "voidcraft.scenario.keepWholeArena", false)),
                 logging.has("level") ? Optional.of(logging.choice("level", "info", "trace", "debug", "info")) :
                         Optional.empty());
@@ -138,7 +140,7 @@ public record ServerConfig(
                 match.integer("abandonSeconds", 60, 1, 3600),
                 match.integer("stagingWatchdogSeconds", 180, 1, 3600),
                 match.integer("resetWatchdogSeconds", 10, 1, 600),
-                match.legacyInteger("historyCount", "voidcraft.match.historyCount", 100, 1, 1_000));
+                match.legacyInteger("historyCount", "voidcraft.match.historyCount", 100, 1, 1_000, Integer::decode));
     }
 
     private static Optional<Map<ShipKey, DamageClaim>> claims(Values protection) {
@@ -243,11 +245,11 @@ public record ServerConfig(
             throw invalid(name, "an integer in " + min + ".." + max);
         }
 
-        int legacyInteger(String name, String property, int fallback, int min, int max) {
+        int legacyInteger(String name, String property, int fallback, int min, int max, ToIntFunction<String> parse) {
             String value = legacyGroup(property, has(name), name);
             if (value != null) {
                 try {
-                    int parsed = Integer.parseInt(value.trim());
+                    int parsed = parse.applyAsInt(value);
                     if (parsed >= min && parsed <= max) {
                         fallback = parsed;
                     } else {
