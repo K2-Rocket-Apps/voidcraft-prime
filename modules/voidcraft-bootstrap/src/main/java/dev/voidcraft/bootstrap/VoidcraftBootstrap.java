@@ -575,8 +575,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        serverConfig = ServerConfig.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir(),
-                System::getProperty, message -> LOGGER.info("Voidcraft server config: {}", message));
+        initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
+    }
+
+    void initialize(Path configDirectory) {
+        serverConfig = ServerConfig.load(configDirectory, System::getProperty,
+                message -> LOGGER.info("Voidcraft server config: {}", message));
         serverConfig.logLevel().ifPresent(level -> {
             org.apache.logging.log4j.Level selected = org.apache.logging.log4j.Level.toLevel(
                     level.toUpperCase(java.util.Locale.ROOT));

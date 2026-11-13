@@ -16,6 +16,7 @@ import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The mod initializer runs to the end against Minecraft's real registries, and every block it registers is one the
@@ -63,6 +65,9 @@ class ModInitializerRegistrationTest {
 
     private static Throwable initializerFailure;
 
+    @TempDir
+    static Path configDirectory;
+
     @BeforeAll
     static void runTheModInitializer() {
         PrintStream out = System.out;
@@ -81,7 +86,7 @@ class ModInitializerRegistrationTest {
                 setField(intrusive, "unregisteredIntrusiveHolders", new IdentityHashMap<>());
             }
             try {
-                new VoidcraftBootstrap().onInitialize();
+                new VoidcraftBootstrap().initialize(configDirectory);
             } catch (Throwable failure) {
                 initializerFailure = failure;
             }
