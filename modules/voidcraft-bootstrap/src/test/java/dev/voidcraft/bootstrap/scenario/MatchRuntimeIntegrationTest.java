@@ -122,6 +122,28 @@ class MatchRuntimeIntegrationTest {
     }
 
     @Test
+    void archivedTickPercentilesExcludeStagingAndReset() {
+        Rig rig = new Rig();
+        List<dev.voidcraft.model.match.MatchResults> records = new ArrayList<>();
+        rig.runtime.resultsSink(records::add, count -> List.of());
+        rig.start(OptionalInt.empty());
+        rig.runtime.recordWholeTick(1000);
+        rig.until(MatchState.LIVE, 6_000);
+
+        for (long nanos = 1; nanos <= 100; nanos++) {
+            rig.runtime.recordWholeTick(nanos);
+        }
+        rig.runtime.abort("operator");
+        rig.runtime.recordWholeTick(2000);
+        rig.until(MatchState.IDLE, 600);
+
+        assertEquals(2, records.size(), "ended result and final archive");
+        var archived = records.get(1);
+        assertEquals("ABORTED", archived.outcome());
+        assertEquals(new dev.voidcraft.model.match.MatchResults.TickStats(100, 50, 95, 99, 100), archived.ticks());
+    }
+
+    @Test
     void anOperatorRunsThreeMatchesThatEachEndAndResetByThemselves() {
         assertFalse(Boolean.getBoolean("voidcraft.devCommands"), "the runtime is proven without the dev flag");
         Rig rig = new Rig();

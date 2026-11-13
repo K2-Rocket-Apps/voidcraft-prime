@@ -266,6 +266,10 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Run two operator-configured matches and verify the health records
+        shell: bash
+        run: bash ./scripts/match-loop-smoke.sh
+
       - name: Lint a real fixture ship and a broken hull
         shell: bash
         run: bash ./scripts/shipyard-lint-smoke.sh

@@ -37,6 +37,7 @@ public final class DevUiSettings {
     static final String DEV_COMMANDS_PROPERTY = "voidcraft.devCommands";
     private static final Set<UUID> POPUP_DISABLED = new HashSet<>();
     private static Path loadedPath;
+    private static boolean developerCommands = Boolean.getBoolean(DEV_COMMANDS_PROPERTY);
     private static volatile boolean clientPopupEnabled = true;
     private static volatile long clientSyncVersion;
 
@@ -44,7 +45,8 @@ public final class DevUiSettings {
     }
 
     /** Installs connection sync and drops world-local preferences when that world stops. */
-    public static void registerAll() {
+    public static void registerAll(boolean enabled) {
+        developerCommands = enabled;
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 sync(handler.getPlayer()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
@@ -55,7 +57,7 @@ public final class DevUiSettings {
 
     /** A production server without developer commands always uses normal placement behavior. */
     public static boolean developerCommandsEnabled() {
-        return Boolean.getBoolean(DEV_COMMANDS_PROPERTY);
+        return developerCommands;
     }
 
     /** The persisted preference only applies while developer commands are enabled. */
