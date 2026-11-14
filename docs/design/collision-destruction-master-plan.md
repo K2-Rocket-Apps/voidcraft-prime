@@ -1,8 +1,8 @@
 # Voidcraft Prime — Collision, Hull Crushing & Structural Destruction
 
-> **Status:** Proposed engineering design; no collision implementation authorized by this document.  
-> **Source:** Master planning document, November 7, 2026; converted to Markdown November 10, 2026.  
-> **Repository:** `K2-Rocket-Apps/voidcraft-prime`; implementation target `develop`.  
+> **Status:** Proposed engineering design; no collision implementation authorized by this document.\
+> **Source:** Master planning document, November 7, 2026; converted to Markdown November 10, 2026.\
+> **Repository:** `K2-Rocket-Apps/voidcraft-prime`; implementation target `develop`.
 > **Conventions:** `[BASELINE]` verified in source during planning; `[PLANNED]` previously discussed; `[PROPOSED]` candidate; `[OPEN]` unresolved.
 
 **Source of truth:** This document becomes the primary design reference when its documentation PR is merged into `develop`. Implementation issues must re-check live code, tests, and qualified Valkyrien Skies behavior; apparent physics formulas are not proof of available engine APIs.
@@ -112,7 +112,7 @@ Ships must behave like constructed physical objects. A collision converts relati
 
 - No replacement of existing projectile/weapon damage or existing shield-polarization order.
 
-- No automatic terrain griefing without owner/protection policy and configuration.
+- No terrain destruction outside the owner's D-10 policy: crashes break terrain except protected claims, match arenas and unbreakable blocks, behind its own switch (ADR-0161 D5).
 
 - No client-authoritative hit claims, energy edits, physics impulses, or block mutation.
 
@@ -366,7 +366,7 @@ We discussed the Star Trek-style possibility that two live bubbles should collid
 | Ship shell touches bubble | New kinetic contact response required | No damage unless physical entry/contact or propagated shock |
 | Weapon fired from within target bubble | Existing inside-boundary policy | May strike hull without needing to pierce outer shell |
 
-[OPEN] Frequency matching as a special kinetic shield-penetration mechanic was floated but NOT agreed; keep excluded from the first build unless explicitly chosen. Cloak/camouflage must not secretly turn a hull non-collidable. Existing cloak sacrifices shields and weapons, and collision rules must honor the actual resulting defense state.
+[DECIDED 2026-11-14, D-13] A ship body is subject to ADR-0022's frequency match curve as a weapon is: the bypass share weakens the face's barrier and the rest still drains it (ADR-0161 D2). It is not part of the first ground-impact build. Cloak/camouflage must not secretly turn a hull non-collidable. Existing cloak sacrifices shields and weapons, and collision rules must honor the actual resulting defense state.
 
 ## 07  Hull polarization and breach fields
 
@@ -898,24 +898,29 @@ The system depends on working ship residency/frame transforms, physics bridge, D
 
 ## 18  Risks, unresolved choices and recommendations
 
-| ID | Decision / risk | Proposed planning default |
-| --- | --- | --- |
-| D-01 | Model fidelity: actual stress analysis vs practical voxel model | Bounded energy/work + local load paths, not FEM |
-| D-02 | Physics source: VS real contact impulses available? | Verify in P0; no guessing |
-| D-03 | CCD for 1,000 m/s hulls | Swept contact witness; fail safe until proven |
-| D-04 | Shield bubble contact behavior | Local repulsion/overload/penetration; still OPEN |
-| D-05 | Two-body transaction consistency | Stable shared episode ID, explicit coordinator |
-| D-06 | Joules-to-EU collision scaling | Separate configurable calibration, not 1:1 |
-| D-07 | Armor crush-work data | Separate mechanical profiles; examples non-shipping |
-| D-08 | Resting/docking safe thresholds | Stable load is non-damaging; gear qualification |
-| D-09 | Crew inertial dampeners | Propose actual power-limited mitigation; confirm existing support |
-| D-10 | World terrain destruction and claims | Disabled or protected by explicit world policy initially |
-| D-11 | True independent hull fragments | Out of initial build; later subsystem |
-| D-12 | Massive queued crash vs changing body geometry | Durable incremental local frontier + per-episode work ledger |
-| D-13 | Shields for frequency matching kinetic bodies | No frequency-based penetration initially; undecided |
-| D-14 | Tempest hull field fitting | Do not install by assumption; hypothetical refit only |
-| D-15 | Collision consequence priority | Committed block loss → topology → existing systems |
-| D-16 | Nullstar/weapon overlap | Share defenses and event infrastructure; separate source geometry |
+Owner answers of 2026-11-14 (issue #658). The owner's exact words, the evidence each row waits on and the issues it blocks are in the [decision register](collision-owner-decisions.md); contract changes are [ADR-0161](../decisions/0161-collision-owner-decisions.md). Where this table and the register differ, the register wins.
+
+| ID | Decision / risk | Original planning default | Owner's answer |
+| --- | --- | --- | --- |
+| [D-01](collision-owner-decisions.md#d-01) | Model fidelity: actual stress analysis vs practical voxel model | Bounded energy/work + local load paths, not FEM | ANSWERED: energy budget, not FEM |
+| [D-02](collision-owner-decisions.md#d-02) | Physics source: VS real contact impulses available? | Verify in P0; no guessing | DEFERRED to A1 #644's verdict |
+| [D-03](collision-owner-decisions.md#d-03) | CCD for 1,000 m/s hulls | Swept contact witness; fail safe until proven | ANSWERED: promise only what is measured |
+| [D-04](collision-owner-decisions.md#d-04) | Shield bubble contact behavior | Local repulsion/overload/penetration; still OPEN | ANSWERED: barrier until overload, at all speeds (ADR-0161 D1) |
+| [D-05](collision-owner-decisions.md#d-05) | Two-body transaction consistency | Stable shared episode ID, explicit coordinator | ANSWERED: one explicit coordinator (ADR-0161 D7) |
+| [D-06](collision-owner-decisions.md#d-06) | Joules-to-EU collision scaling | Separate configurable calibration, not 1:1 | ANSWERED: one configurable rate, separate from weapons, never 1:1; value DEFERRED to A7 #660 / B1 #648 |
+| [D-07](collision-owner-decisions.md#d-07) | Armor crush-work data | Separate mechanical profiles; examples non-shipping | DEFERRED to B1 #648's profiles |
+| [D-08](collision-owner-decisions.md#d-08) | Resting/docking safe thresholds | Stable load is non-damaging; gear qualification | ANSWERED: both gear rating and speed |
+| [D-09](collision-owner-decisions.md#d-09) | Crew inertial dampeners | Propose actual power-limited mitigation; confirm existing support | ANSWERED: crew feel what powered dampers cannot absorb (ADR-0161 D6) |
+| [D-10](collision-owner-decisions.md#d-10) | World terrain destruction and claims | Disabled or protected by explicit world policy initially | ANSWERED: terrain breaks everywhere except protected claims, match arenas and unbreakable blocks (ADR-0161 D5) |
+| [D-11](collision-owner-decisions.md#d-11) | True independent hull fragments | Out of initial build; later subsystem | ANSWERED: out of this epic |
+| [D-12](collision-owner-decisions.md#d-12) | Massive queued crash vs changing body geometry | Durable incremental local frontier + per-episode work ledger | ANSWERED: keep working over ticks, durably, within one budget |
+| [D-13](collision-owner-decisions.md#d-13) | Shields for frequency matching kinetic bodies | No frequency-based penetration initially; undecided | ANSWERED: partial, on ADR-0022's weapon curve (ADR-0161 D2) |
+| [D-14](collision-owner-decisions.md#d-14) | Tempest hull field fitting | Do not install by assumption; hypothetical refit only | ANSWERED: no, sandbox refit only |
+| [D-15](collision-owner-decisions.md#d-15) | Collision consequence priority | Committed block loss → topology → existing systems | ANSWERED: yes |
+| [D-16](collision-owner-decisions.md#d-16) | Nullstar/weapon overlap | Share defenses and event infrastructure; separate source geometry | ANSWERED: share infrastructure, own geometry |
+| [D-17](collision-owner-decisions.md#d-17) | Ramming attribution, claims, sides and ownership | (not in the original plan) | ANSWERED: survival rams damage what a weapon could, credited to the rammer; protection respected (ADR-0161 D4) |
+| [D-18](collision-owner-decisions.md#d-18) | Collision damage default for servers, dimensions, matches | (not in the original plan; epic said off by default) | ANSWERED: on for survival, off in Fleet Battle (ADR-0161 D3) |
+| [D-19](collision-owner-decisions.md#d-19) | Vanilla blocks built into a hull | (not in the original plan) | ANSWERED: crush by vanilla hardness |
 
 ### 18.1  Recommended minimum satisfying first milestone
 
@@ -924,6 +929,8 @@ A verified server-side ground-impact contact witness, normal-speed/effective-mas
 ### 18.2  Highest-impact open choice
 
 Should two energized ship shield bubbles act as physical force barriers that prevent ship bodies from approaching until local overload or collapse? We discussed the concept positively, but it remains a design decision because it changes VS collision integration, impulse accounting, multiplayer prediction, and whether ships can fly through a shield at low/high speeds. The spec proposes this behavior but does not treat it as already built or finalized.
+
+**Answered 2026-11-14 (D-04):** yes. Energized bubbles resist ship bodies at all speeds until the face overloads or collapses, and a matched frequency weakens the barrier on ADR-0022's curve (D-13). Both are design direction, not built; see ADR-0161 D1 and D2.
 
 ## 19  Final design checklist / definition of done
 
