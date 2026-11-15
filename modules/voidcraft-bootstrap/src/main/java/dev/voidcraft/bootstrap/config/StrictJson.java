@@ -1,4 +1,4 @@
-package dev.voidcraft.bootstrap.space;
+package dev.voidcraft.bootstrap.config;
 
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * A JSON reader that refuses what a content file must not be allowed to get away with (ADR-0109 D3).
+ * Strict JSON for bounded Voidcraft configuration and content files (ADR-0109 D3).
  *
  * <p>Gson's tree parser keeps the last of two equal keys, so a doubled key silently changes a file's
  * meaning; its numbers are doubles, so a fractional radius or an exponent would be quietly truncated;
@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * integer written without a fraction or exponent, nesting deeper than {@link #MAX_DEPTH}, and anything
  * after the document.
  */
-final class StrictJson {
+public final class StrictJson {
 
     /** How deep a document may nest. A real content file needs four. */
     static final int MAX_DEPTH = 16;
@@ -40,7 +40,7 @@ final class StrictJson {
     }
 
     /** A document that is not acceptable, with the reason. */
-    static final class FormatException extends Exception {
+    public static final class FormatException extends Exception {
 
         private static final long serialVersionUID = 1L;
 
@@ -58,10 +58,19 @@ final class StrictJson {
      * @return its tree
      * @throws FormatException when the document is malformed or breaks one of the rules above
      */
-    static Object parse(String text) throws FormatException {
+    public static Object parse(String text) throws FormatException {
+        return parse(text, true);
+    }
+
+    // Keep a non-integral number distinguishable from a string so schema validation can report the field's range.
+    static Object parseConfig(String text) throws FormatException {
+        return parse(text, false);
+    }
+
+    private static Object parse(String text, boolean integerOnly) throws FormatException {
         try (JsonReader reader = new JsonReader(new StringReader(text))) {
             reader.setLenient(false);
-            Object value = read(reader, 0);
+            Object value = read(reader, 0, integerOnly);
             if (reader.peek() != JsonToken.END_DOCUMENT) {
                 throw new FormatException("there is text after the end of the document");
             }
@@ -86,7 +95,7 @@ final class StrictJson {
         }
     }
 
-    private static Object read(JsonReader reader, int depth) throws IOException, FormatException {
+    private static Object read(JsonReader reader, int depth, boolean integerOnly) throws IOException, FormatException {
         switch (reader.peek()) {
             case BEGIN_OBJECT -> {
                 requireRoomToNest(depth);
@@ -94,7 +103,7 @@ final class StrictJson {
                 Map<String, Object> object = new LinkedHashMap<>();
                 while (reader.hasNext()) {
                     String name = reader.nextName();
-                    Object value = read(reader, depth + 1);
+                    Object value = read(reader, depth + 1, integerOnly);
                     if (object.containsKey(name)) {
                         throw new FormatException("the key \"" + name + "\" appears twice in one object");
                     }
@@ -108,7 +117,7 @@ final class StrictJson {
                 reader.beginArray();
                 List<Object> array = new ArrayList<>();
                 while (reader.hasNext()) {
-                    array.add(read(reader, depth + 1));
+                    array.add(read(reader, depth + 1, integerOnly));
                 }
                 reader.endArray();
                 return array;
@@ -119,11 +128,17 @@ final class StrictJson {
             case NUMBER -> {
                 String literal = reader.nextString();
                 if (!INTEGER.matcher(literal).matches()) {
+                    if (!integerOnly) {
+                        return new NonIntegerNumber();
+                    }
                     throw new FormatException("a number must be an integer with no fraction or exponent: " + literal);
                 }
                 try {
                     return Long.parseLong(literal);
                 } catch (NumberFormatException outOfRange) {
+                    if (!integerOnly) {
+                        return new NonIntegerNumber();
+                    }
                     throw new FormatException("an integer is outside the 64-bit range: " + literal, outOfRange);
                 }
             }
@@ -136,5 +151,7 @@ final class StrictJson {
             }
             default -> throw new FormatException("unexpected " + reader.peek());
         }
+    }
+    private record NonIntegerNumber() {
     }
 }

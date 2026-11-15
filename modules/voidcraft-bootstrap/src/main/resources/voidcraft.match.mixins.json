@@ -6,6 +6,7 @@
     "BlockItemPlaceMixin",
     "BucketItemEmptyMixin",
     "PlayerDropMixin",
+    "MinecraftServerOverloadAccessor",
     "SlotMayPlaceMixin",
     "ChunkMapInvoker",
     "ChunkStorageAccessor",

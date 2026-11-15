@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.space;
 
+import dev.voidcraft.bootstrap.config.StrictJson;
+
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ContentContents;

@@ -12,6 +12,11 @@ import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.shield.ShieldPowerInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.helm.HelmCommands;
+import dev.voidcraft.domain.propulsion.PropulsionSystem;
+import dev.voidcraft.domain.repair.RepairSystem;
+import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
@@ -24,6 +29,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -35,7 +41,7 @@ import java.util.stream.Collectors;
  * There is no separate "dev view" of ship state that could disagree with what the inspectors and
  * ports report — that would be worse than no view at all.
  */
-final class DevInspections {
+public final class DevInspections {
 
     /**
      * The principal every developer-console inspection is recorded under.
@@ -90,6 +96,12 @@ final class DevInspections {
     static List<String> condition(DevCommandContext ctx, ShipKey ship) {
         var conditions = ctx.conditions()
                 .orElseThrow(() -> new DevCommandException("no ship condition is attached on this server"));
+        return condition(conditions, ctx.repairs(), ship);
+    }
+
+    /** Formats the existing read-only condition view for an authorized operator. */
+    public static List<String> condition(ShipConditionSystem conditions, Optional<RepairSystem> repairs,
+            ShipKey ship) {
         var condition = conditions.current(ship);
         List<String> lines = new ArrayList<>();
         lines.add("condition: " + condition.level() + " at tick " + condition.computedAt() + ", "
@@ -103,8 +115,8 @@ final class DevInspections {
                 + (condition.unpoweredOmitted() > 0 ? " (+" + condition.unpoweredOmitted() + " not listed)" : ""));
         condition.unpowered().forEach(unfed -> lines.add("  " + unfed.type() + " " + unfed.component() + " at "
                 + unfed.cell() + ": " + unfed.reason()));
-        ctx.repairs().ifPresent(repairs -> {
-            var tasks = repairs.damageControlTasks(ship);
+        repairs.ifPresent(system -> {
+            var tasks = system.damageControlTasks(ship);
             lines.add("damage control tasks: " + tasks.size());
             tasks.stream().limit(CONDITION_LIST_CAP).forEach(task -> lines.add("  " + task.kind() + " at "
                     + task.cell() + task.component().map(key -> " " + key).orElse("")
@@ -187,9 +199,17 @@ final class DevInspections {
      * @return the chain, one line per link
      */
     static List<String> flight(DevCommandContext ctx, ShipHandle handle) {
+        return flight(handle, ctx.helmInspector(), ctx.shipState(), ctx.helmCommands(), ctx.propulsionInspector(),
+                ctx.propulsion(), ctx.flightProbes());
+    }
+
+    /** Formats the existing read-only flight diagnostics for an authorized operator. */
+    public static List<String> flight(ShipHandle handle, HelmInspector helmInspector, ShipStatePort shipState,
+            HelmCommands helmCommands, PropulsionInspector propulsionInspector, PropulsionSystem propulsionSystem,
+            DevFlightProbeSource flightProbes) {
         ShipKey ship = handle.ship();
         List<String> lines = new ArrayList<>();
-        HelmInspector.ShipInspection helm = ctx.helmInspector().inspect(ship);
+        HelmInspector.ShipInspection helm = helmInspector.inspect(ship);
         lines.add("1 helm: status=" + helm.status() + " token=" + helm.tokenId()
                 + " holder=" + helm.holderId() + " " + helm.stick()
                 + " eStop=" + helm.emergencyStop()
@@ -200,12 +220,12 @@ final class DevInspections {
         // Issue #283: the lever scales line 1's stick before line 2 sees it, and the autopilot is
         // what moves the stick when nobody is pressing a key.
         // The flight environment is never the pilot's to pick: it follows from her dimension.
-        ShipResult<ShipFrame> where = ctx.shipState().frameOf(handle);
+        ShipResult<ShipFrame> where = shipState.frameOf(handle);
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
-                + " power=" + ctx.helmCommands().distributionOf(ship)
+                + " power=" + helmCommands.distributionOf(ship)
                 + " env=" + (where.isAvailable()
                         ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN"));
-        ctx.propulsionInspector().inspect(ship).ifPresentOrElse(propulsion -> {
+        propulsionInspector.inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()
                     + " feasible=" + propulsion.feasibleCount()
@@ -214,7 +234,7 @@ final class DevInspections {
             lines.add("4 " + propulsion.achieved());
             // ADR-0072: what P10 folded into the frame on top of the actuators' achieved wrench. Line 5
             // is 4 + 4b on a healthy tick; a tow with no 4b is a ledger nobody refreshed this tick.
-            lines.add("4b external: " + ctx.propulsion().lastPublishedExternal(ship)
+            lines.add("4b external: " + propulsionSystem.lastPublishedExternal(ship)
                     .map(external -> "tractor F=" + vector(external.forceNewtons().x(),
                                     external.forceNewtons().y(), external.forceNewtons().z())
                             + " T=" + vector(external.torqueNewtonMetres().x(),
@@ -222,7 +242,7 @@ final class DevInspections {
                     .orElse("none"));
             lines.add("5 " + propulsion.published());
         }, () -> lines.add("2-5 propulsion: no solve has committed for this ship"));
-        ctx.flightProbes().lastFlightProbe(handle).ifPresentOrElse(
+        flightProbes.lastFlightProbe(handle).ifPresentOrElse(
                 probe -> {
                     lines.add("6 physics consumed: engineShip=" + probe.engineId()
                             + " at=" + probe.appliedAtInModel()
@@ -258,7 +278,7 @@ final class DevInspections {
                 },
                 () -> lines.add("6-7 physics: this ship has no flight probe — either the physics"
                         + " thread has not served it yet, or this runtime has no probe source"));
-        ShipResult<ShipKinematics> kinematics = ctx.shipState().kinematicsOf(handle);
+        ShipResult<ShipKinematics> kinematics = shipState.kinematicsOf(handle);
         lines.add("8 kinematicsOf: " + (kinematics.isAvailable()
                 ? String.format(Locale.ROOT, "%.4f m/s", kinematics.orElseThrow()
                         .linearVelocityMetresPerSecond().length())
@@ -380,8 +400,13 @@ final class DevInspections {
     }
 
     static List<String> power(DevCommandContext ctx, ShipKey ship) {
+        return power(ctx.powerInspector(), ship);
+    }
+
+    /** Formats the existing read-only power topology view for an authorized operator. */
+    public static List<String> power(PowerInspector powerInspector, ShipKey ship) {
         List<String> lines = new ArrayList<>();
-        ctx.powerInspector().inspect(ship).ifPresentOrElse(inspection -> {
+        powerInspector.inspect(ship).ifPresentOrElse(inspection -> {
             lines.add("power: networks=" + inspection.networkCount() + " isolated=" + inspection.isolatedCount()
                     + " topologyVersion=" + inspection.topologyVersion()
                     + " ownershipValid=" + inspection.ownershipValid() + " dirty=" + inspection.dirty()

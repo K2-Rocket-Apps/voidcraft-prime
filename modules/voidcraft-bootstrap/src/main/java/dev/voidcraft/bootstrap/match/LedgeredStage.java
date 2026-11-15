@@ -29,6 +29,11 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<BuildTuning> buildTuning() {
+        return stage.buildTuning();
+    }
+
+    @Override
     public ForcedChunks forceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
         ForcedChunks forced = stage.forceLoad(dimension, minX, minZ, maxX, maxZ);
         ledger.forced(forced.dimension(), forced.chunks());

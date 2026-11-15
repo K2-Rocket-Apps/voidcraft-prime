@@ -29,14 +29,14 @@ public final class TransportFaultPause {
      *
      * @param operations the transport operations
      */
-    public static void install(TransportOperations operations) {
+    public static void install(TransportOperations operations, boolean devCommands) {
         Objects.requireNonNull(operations, "operations");
         String wanted = System.getProperty("voidcraft.transporter.faultPause", "").trim();
         if (wanted.isEmpty()) {
             return;
         }
-        if (!Boolean.getBoolean("voidcraft.devCommands")) {
-            LOG.warn("voidcraft.transporter.faultPause is ignored without -Dvoidcraft.devCommands=true");
+        if (!devCommands) {
+            LOG.warn("voidcraft.transporter.faultPause is ignored unless developer commands are enabled");
             return;
         }
         TransportFaultPoint point;

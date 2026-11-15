@@ -33,6 +33,15 @@ import java.util.UUID;
  */
 public interface ScenarioStage {
 
+    /** Server-selected staging budget and whether a built battlefield keeps all of its chunks. */
+    record BuildTuning(int mutationsPerTick, boolean keepWholeArena) {
+    }
+
+    /** Stages without server configuration use the legacy scenario defaults. */
+    default Optional<BuildTuning> buildTuning() {
+        return Optional.empty();
+    }
+
     /** Configure an existing pilot chair after its ordinary hull build, without changing its physical fit. */
     default void configurePilotChair(DimensionKey dimension, dev.voidcraft.model.space.BlockCell chair,
             dev.voidcraft.model.helm.PilotControlStyle style) {
@@ -48,6 +57,11 @@ public interface ScenarioStage {
      *     is not loaded
      */
     Optional<BuildLimits> buildLimits(DimensionKey dimension);
+
+    /** Whether the arena fits the dimension's current world border. */
+    default boolean withinWorldBorder(DimensionKey dimension, BlockRegion region) {
+        return true;
+    }
 
     /**
      * Whether every chunk a block rectangle touches is loaded, so its heightmap and its entities

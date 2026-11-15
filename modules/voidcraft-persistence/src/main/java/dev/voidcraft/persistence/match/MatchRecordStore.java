@@ -387,7 +387,7 @@ public final class MatchRecordStore implements AutoCloseable {
                 source.ticks().p99Nanos(), source.ticks().maxNanos());
         return new MatchResults(source.matchId(), source.definition(), source.outcome(), source.cause(),
                 source.winner(),
-                List.copyOf(source.participants()), ships, actors, sides, awards, timings, ticks);
+                List.copyOf(source.participants()), ships, actors, sides, awards, timings, ticks, source.health());
     }
 
     private static Totals copy(Totals totals) {

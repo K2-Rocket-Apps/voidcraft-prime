@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 #
-# Issue #313's live check of the production match runtime (ADR-0122) on a real dedicated server started WITHOUT
-# -Dvoidcraft.devCommands.
+# Issues #313 and #324: the production match runtime on a dedicated server booted from the operator config.
 #
 # WHAT THIS RUN ESTABLISHES, with a PASS or FAIL line for each:
 #
-#   1. the developer suite is not there (`voidcraftdev` is an unknown command), and `vcmatch status` answers IDLE;
-#   2. `vcmatch start 1 20`, typed at the server console, takes match 1 through STAGING -> COUNTDOWN -> LIVE on its
+#   1. the developer suite is not there (`voidcraftdev` is an unknown command), and `vcadmin match status` answers IDLE;
+#   2. `vcadmin match start`, typed at the server console, takes match 1 through STAGING -> COUNTDOWN -> LIVE on its
 #      own: two Endeavours are built on a surveyed arena with nothing but the match runtime driving them;
 #   3. the match ends by itself: nobody fights, so the 20 s time limit falls and it is a DRAW;
-#   4. after its 30 s of results it resets by itself and returns to IDLE with nothing left: no reset problem, no
+#   4. after its results period it resets by itself and returns to IDLE with nothing left: no reset problem, no
 #      ship active in Voidcraft's directory, and `forceload query` lists exactly the chunks it listed before;
 #   4a. every server tick while it stages is under 1,000 ms, except the tick each hull's plate is assembled by
 #       Valkyrien Skies' own assembler, one engine call Voidcraft cannot split, which is reported as a NOTE line
 #       (#473 owns it). The time is the composition root's whole-tick wall time, from the start of the tick to the
 #       end of Voidcraft's end-of-tick work;
 #   5. a second match in the same server process does all of 2 to 4 again;
-#   6. the server stops cleanly.
+#   6. each structured health summary agrees with its persisted record;
+#   7. the server stops cleanly.
 #
 # WHAT IT DOES NOT ESTABLISH: a VICTORY or DEFEAT live (nobody fights on a headless server; both are proved in
 # process by MatchRuntimeIntegrationTest), a participant's game mode or announcements (no client connects; also
@@ -37,7 +37,30 @@ summary_file="${report_dir}/match-loop-smoke.txt"
 run_dir="run"
 level="voidcraft-match-smoke"
 
-mkdir -p "${report_dir}" "${run_dir}"
+mkdir -p "${report_dir}" "${run_dir}/config"
+operator_config="${run_dir}/config/voidcraft-server.json"
+config_backup="$(mktemp "${report_dir}/match-config.XXXXXX")"
+had_config=false
+if [ -e "${operator_config}" ]; then
+    cp -p -- "${operator_config}" "${config_backup}"
+    had_config=true
+fi
+restore_operator_config() {
+    if "${had_config}"; then
+        mv -f -- "${config_backup}" "${operator_config}"
+    else
+        rm -f -- "${operator_config}" "${config_backup}"
+    fi
+}
+trap restore_operator_config EXIT
+cat > "${operator_config}" <<'JSON'
+{
+  "schema": 1,
+  "profile": "production",
+  "devCommands": false,
+  "match": {"shipsPerSide": 1, "timeLimitSeconds": 20, "countdownSeconds": 3, "resultsSeconds": 2}
+}
+JSON
 rm -rf "${run_dir:?}/${level}" "${run_dir}/crash-reports"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
 
@@ -87,16 +110,16 @@ wait_for_line() {
 run_match() {
     local number="$1"
     echo "say MARKER-match-${number}-start"
-    echo "vcmatch start 1 20"
-    wait_for_line "match ${number}: STAGING -> COUNTDOWN" 300 || { echo "vcmatch status"; return 1; }
+    echo "vcadmin match start"
+    wait_for_line "match ${number}: STAGING -> COUNTDOWN" 300 || { echo "vcadmin match status"; return 1; }
     wait_for_line "match ${number}: COUNTDOWN -> LIVE" 60 || return 1
-    echo "vcmatch status"
+    echo "vcadmin match status"
     wait_for_line "match ${number}: LIVE -> ENDED" 120 || return 1
     wait_for_line "match ${number}: ENDED -> RESETTING" 120 || return 1
     wait_for_line "match ${number}: RESETTING -> IDLE" 60 || return 1
     sleep 2
     echo "say MARKER-match-${number}-idle"
-    echo "vcmatch status"
+    echo "vcadmin match status"
     sleep 1
     echo "forceload query"
     sleep 1
@@ -108,7 +131,7 @@ drive() {
     echo "say MARKER-baseline"
     echo "voidcraftdev scenario list"
     sleep 1
-    echo "vcmatch status"
+    echo "vcadmin match status"
     sleep 1
     echo "forceload query"
     sleep 1
@@ -131,7 +154,9 @@ status="${PIPESTATUS[1]}"
 set -e
 
 set +e
-python3 - "${log_file}" "${status}" > "${summary_file}" <<'PY'
+python3 - "${log_file}" "${status}" "${run_dir}/${level}/voidcraft/matches" > "${summary_file}" <<'PY'
+import json
+from pathlib import Path
 import re
 import sys
 
@@ -157,7 +182,10 @@ baseline = between("MARKER-baseline", "MARKER-match-1-start")
 check("the developer suite is not registered",
       re.search(r"Unknown or incomplete command|Incorrect argument for command", baseline) is not None
       and "scenarios (start one with" not in baseline)
-check("vcmatch answers IDLE with no dev flag", "Match: IDLE" in baseline)
+check("vcadmin answers IDLE with developer commands disabled", "Match: IDLE" in baseline)
+check("server used the operator config",
+      re.search(r"Voidcraft server config: config=.*voidcraft-server\.json schema=1 .*devCommands=false", log)
+      is not None)
 
 
 def forceload_lines(section):
@@ -196,6 +224,20 @@ for number in (1, 2):
     after = forceload_lines(idle)
     check(f"match {number}: forceload query lists what it listed before", after == base_forced,
           "; ".join(after))
+
+summaries = [json.loads(line) for line in re.findall(r"match_health (\{[^\n]+\})", log)]
+records = [json.loads(path.read_text(encoding="utf-8")) for path in Path(sys.argv[3]).glob("*.json")]
+by_id = {record["matchId"]: record for record in records}
+check("two unique matches produced one health summary and one record each",
+      len(summaries) == len(records) == len(by_id) == 2 and len({row["matchId"] for row in summaries}) == 2)
+for row in summaries:
+    match_id = row["matchId"]
+    check(f"{match_id}: health and timing values match the archive",
+          match_id in by_id and all(by_id[match_id][field] == row[field] for field in row))
+    check(f"{match_id}: LIVE ticks were measured and the reset was clean",
+          row["ticks"]["samples"] > 0 and row["health"]["leftoversFound"] == 0)
+    check(f"{match_id}: all six transitions were structured",
+          len(re.findall(r"event=match_state matchId=" + re.escape(match_id) + r" ", log)) == 6)
 
 check("no step failed and no fault was caught",
       "FAILED in" not in log and re.search(r"match \d+: [A-Z]+ threw", log) is None)

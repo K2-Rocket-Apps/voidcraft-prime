@@ -407,8 +407,15 @@ dependencies {
 // which also catches a pin that drifted without the version string looking dynamic.
 
 processResources {
+    // Keep the archive name stable for release and server packaging. Fabric's
+    // mod version identifies the actual build, including local and retried CI builds.
+    def gitSha = project.providers.exec {
+        workingDir project.rootDir
+        commandLine "git", "rev-parse", "--verify", "HEAD"
+    }.standardOutput.asText.get().trim()
+    def buildNumber = new BigInteger(UUID.randomUUID().toString().replace("-", ""), 16)
     def expansions = [
-        version               : project.version,
+        version               : "${project.version}+build.${buildNumber}.${gitSha}",
         minecraft_version     : project.minecraft_version,
         loader_version        : project.loader_version,
         fabric_api_version    : project.fabric_api_version,

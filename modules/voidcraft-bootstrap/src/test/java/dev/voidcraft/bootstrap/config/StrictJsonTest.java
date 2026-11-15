@@ -1,4 +1,4 @@
-package dev.voidcraft.bootstrap.space;
+package dev.voidcraft.bootstrap.config;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
