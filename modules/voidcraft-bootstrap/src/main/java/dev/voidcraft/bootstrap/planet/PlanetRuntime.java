@@ -653,7 +653,9 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         }
         AABB yard = new AABB(extent.min().x(), extent.min().y(), extent.min().z(), extent.max().x() + 1,
                 extent.max().y() + 1, extent.max().z() + 1);
-        List<Entity> inYard = level.getEntities((Entity) null, yard, e -> true);
+        // Valkyrien Skies maps an entity query in shipyard coordinates onto the hull's world box, so the crew standing
+        // aboard answer it too; they are the roster above. Anything else there is an unsupported passenger.
+        List<Entity> inYard = level.getEntities((Entity) null, yard, e -> !(e instanceof ServerPlayer));
         if (!inYard.isEmpty()) {
             Entity first = inYard.get(0);
             abandon(inYard.size() + " entities occupy the hull's shipyard region, first "
