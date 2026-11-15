@@ -38,7 +38,9 @@ methods override Minecraft's.
 **D2. Release-only and opt-in.** The step runs on `remapJar`'s production (intermediary) output and nowhere else. It
 is not part of `build`, `check` or `assemble`. Every existing gate keeps testing the unprotected classes exactly as
 before. Minecraft, Fabric Loader, Fabric API, Valkyrien Skies, VS Core and the JDK are library inputs only. The
-Gradle task takes them from Loom's resolved configurations, so they cannot drift from the build.
+Gradle task takes them from Loom's resolved configurations, so they cannot drift from the build. Minecraft is given
+to ProGuard with every dependency mod's access widener applied, as Fabric Loader applies them at run time. ProGuard
+resolves only accessible members, and Voidcraft calls members that only the wideners make accessible.
 
 **D3. The keep set comes from the code.** Two files hold the rules. `obfuscation/voidcraft.pro` is reviewed by hand
 and holds the posture, the attributes and the rules that are not a class list. `obfuscation/compatibility-inventory.pro`
