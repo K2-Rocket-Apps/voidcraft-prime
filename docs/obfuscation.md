@@ -224,3 +224,10 @@ field. Registries, block states, models, sounds and language keys are keyed by `
 
 Everything above that is kept, every string literal (commands, registry ids, log and chat text), and the structure of
 every method. See ADR-0162's Consequences and the plan's section 11.
+
+## Releasing it
+
+How the protected jar reaches CI and a release, and the still-disabled procedure for serving it to players, is in
+[`docs/obfuscation-release.md`](obfuscation-release.md). The short version: CI checks it on every pull request; a
+manual Release run produces it and archives its mapping privately; the website keeps serving the unprotected jar to
+players until ADR-0162 D6 is approved.

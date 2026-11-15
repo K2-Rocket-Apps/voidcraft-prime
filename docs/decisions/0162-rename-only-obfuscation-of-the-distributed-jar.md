@@ -1,7 +1,8 @@
 # ADR-0162: Rename-only obfuscation of the distributed jar
 
-- **Status:** Proposed, 2026-11-15. The owner asked for this work (Issue #702) and accepts or amends this record when
-  reviewing its pull requests. D6 needs a separate, explicit owner approval before it takes effect.
+- **Status:** **Accepted, 2026-11-15** (the owner approved it). Amendment 1 (below) records the owner's decision that
+  every internal release publishes both jars. D6's player-facing website switch still needs its own action in the
+  website repository and is not done here.
 - **Issue:** [#702](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/702).
 - **Plan:** [`VOIDCRAFT_PRIME_OBFUSCATION_PLAN.md`](../../VOIDCRAFT_PRIME_OBFUSCATION_PLAN.md) (#698, corrected by
   #699).
@@ -84,6 +85,19 @@ current assets until the owner decides otherwise. For a player-facing channel, o
 never the sources jar, the unprotected jar or the mapping. Its SHA-256 must match the artifact the protected-jar
 tests ran against. The release integration is prepared with this switch off. Turning it on is the owner's decision
 and is recorded as an amendment here.
+
+## Amendment 1 — internal releases publish both jars (owner, 2026-11-15)
+
+The owner approved this ADR and decided that the internal GitHub Release channel (ADR-0128 D3; the dev team, not
+players) publishes **both** jars on **every** release — every merge into `main`, `develop` or `qa`, not only a manual
+run. Each release now carries the ordinary jar, the sources jar (unchanged) and the rename-only `-protected.jar` with
+its SHA-256, all built and tested from the same commit, so the team can download and compare both. The ProGuard
+mapping stays a restricted Actions artifact, never a Release asset (D4). `release.yml` builds the protected jar on
+every release with an escape hatch (`skip_protected_jar`) for a ProGuard breakage.
+
+This changes only the internal channel. **D6's player-facing switch is unchanged by this amendment**: the website
+(`K2-Rocket-Apps/voidcraft-prime-website`) still serves players the unprotected jar until that switch is flipped in
+the website repository, which is a separate action this repository does not perform.
 
 ## Consequences
 

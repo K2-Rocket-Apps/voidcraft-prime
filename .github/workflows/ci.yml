@@ -17,6 +17,13 @@ on:
   pull_request:
     branches: [main, develop, qa]
   workflow_dispatch:
+    inputs:
+      full_protected_jar:
+        description: >-
+          Also run the protected jar's client pairings, Sodium/Iris and capital-hull timing (about an hour more).
+          On a pull request the protected-jar job runs only the fast phases.
+        type: boolean
+        default: false
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
 # more than read. Raising this requires the issue that needs it to say why.
@@ -414,3 +421,99 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf "${GITHUB_WORKSPACE}/run"
+
+  # Issue #702 / ADR-0162: the protected jar, built and checked from the jar itself and then run as a
+  # packaged production server. Last in the chain on purpose: it starts Minecraft processes of its own,
+  # and the listeners share one VM, so it must not overlap the other Minecraft jobs. It is an addition:
+  # every job above still tests the unprotected development build exactly as before, so a problem in
+  # obfuscation cannot hide a problem there or the other way round. It runs even when an earlier
+  # Minecraft job failed, so its own verdict is always reported; it needs only the build to have passed.
+  protected-jar:
+    name: Issue 702 protected jar
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live]
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build the protected jar and check it against its input
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ProGuard (rename only) after remapJar, then scripts/protected-jar-check.py and its own
+          # seeded-defect tests. No --write-locks: the proguard configuration is locked like any other.
+          ./gradlew verifyProtectedJar --build-cache --no-daemon --console=plain --stacktrace
+
+      - name: Boot the protected jar as a packaged dedicated server
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk -F= '$1 == "mod_version" { print $2 }' gradle.properties)"
+          name="$(awk -F= '$1 == "archives_base_name" { print $2 }' gradle.properties)"
+          # The same assertions as the dedicated-server job above, on a production server that has exactly
+          # the protected jar in mods/ (not runServer).
+          VOIDCRAFT_SERVER_JAR="build/libs/${name}-${version}-protected.jar" bash ./scripts/dedicated-server-smoke.sh
+
+      - name: Ship systems, crew fixtures, retrace and decompilation on the protected jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          phases=persistence,decompile,server
+          # workflow_dispatch with full_protected_jar also runs the client pairings, Sodium and Iris, and the
+          # capital-hull timing: about an hour more, so not on every pull request.
+          if [ "${FULL_PROTECTED_JAR:-false}" = "true" ]; then
+            phases=persistence,decompile,server,multiplayer,renderers,perf
+          fi
+          python3 scripts/protected-jar-live.py --phases "${phases}"
+        env:
+          FULL_PROTECTED_JAR: ${{ github.event_name == 'workflow_dispatch' && inputs.full_protected_jar }}
+
+      - name: Retain protected-jar evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          # Reports only. Never build/obfuscation/ (the mapping) and never the jars: a pull request's
+          # mapping is not a release's, and a CI artifact is not a distribution channel.
+          name: issue-702-protected-jar
+          path: |
+            build/reports/obfuscation/**
+            build/reports/protected-jar/**
+            build/reports/runtime/dedicated-server-smoke-packaged.*
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The mapping must not outlive the job on a persistent runner workspace.
+          rm -rf "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/build/obfuscation" \
+                 "${GITHUB_WORKSPACE}/build/protected-live" "${GITHUB_WORKSPACE}/build/packaged-server-smoke"
