@@ -16,6 +16,17 @@
 # A jar unpacked on a case-insensitive file system must not lose classes.
 -dontusemixedcaseclassnames
 
+# Read every library member, private and package-private ones included, so no
+# reference or override is judged against a partial class. (Minecraft's
+# access-widened members are resolved by :widenMinecraftJars, which gives
+# ProGuard Minecraft as Fabric Loader runs it.)
+-dontskipnonpubliclibraryclassmembers
+
+# Keep the directory entries of the resource trees (resource lookups by directory
+# work on the jar as they did), but not those of the class packages, which would
+# list every original package name as an empty directory.
+-keepdirectories META-INF,assets,assets/**,data,data/**,voidcraft,voidcraft/**
+
 # No -dontwarn and no -ignorewarnings. An unresolved reference means the
 # library path is incomplete, and with an incomplete library path ProGuard
 # cannot see which methods override Minecraft's, so it would rename them.

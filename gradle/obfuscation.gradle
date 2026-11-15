@@ -13,3 +13,320 @@ tasks.register("writeObfuscationInventory", JavaExec) {
     mainClass = "dev.voidcraft.bootstrap.obfuscation.ObfuscationInventory"
     workingDir = rootProject.projectDir
 }
+
+// ---------------------------------------------------------------------------
+// The protected jar (Issue #702 stage 2, ADR-0162 D1 and D2)
+// ---------------------------------------------------------------------------
+
+// ProGuard runs from a configuration of its own, locked and checksummed like every
+// other (CONTRIBUTING.md "Changing dependencies"). No development task resolves it.
+configurations {
+    proguard {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+
+dependencies {
+    proguard("com.guardsquare:proguard-base:7.10.0")
+    // ReTrace, for turning a protected build's stack trace back into source names.
+    proguard("com.guardsquare:proguard-retrace:7.10.0")
+}
+
+tasks.register("resolveProguard") {
+    group = "obfuscation"
+    description = "Resolves the ProGuard configuration (used only to write its lock state and checksums)."
+    def proguardFiles = configurations.proguard
+    doLast {
+        proguardFiles.files.each { println "proguard classpath: ${it.name}" }
+    }
+}
+
+def obfuscationDir = layout.buildDirectory.dir("obfuscation")
+def remapJarTask = tasks.named("remapJar", org.gradle.jvm.tasks.Jar)
+def protectedJarFile = remapJarTask.flatMap { jar ->
+    jar.destinationDirectory.file(jar.archiveFileName.map { it.replace(".jar", "-protected.jar") })
+}
+
+// A mod jar carries the jars it nests (Fabric's jar-in-jar) inside META-INF/jars. Fabric
+// Loader puts their classes on the runtime classpath, so ProGuard must see them as library
+// classes too, or a Voidcraft class that extends or calls one could not be resolved.
+def extractNestedJars = tasks.register("extractNestedLibraryJars") {
+    group = "obfuscation"
+    description = "Extracts the jars nested in the mod dependencies, for ProGuard's library path."
+    def mods = configurations.modCompileClasspath
+    def out = obfuscationDir.map { it.dir("nested") }
+    inputs.files(mods).withPropertyName("mods").withNormalizer(ClasspathNormalizer)
+    outputs.dir(out)
+    doLast {
+        def target = out.get().asFile
+        project.delete(target)
+        target.mkdirs()
+        def queue = new ArrayDeque<File>(mods.files.findAll { it.name.endsWith(".jar") })
+        def seen = new HashSet<String>()
+        while (!queue.isEmpty()) {
+            def jar = queue.poll()
+            new java.util.zip.ZipFile(jar).withCloseable { zip ->
+                zip.entries().findAll { !it.directory && it.name.startsWith("META-INF/jars/")
+                        && it.name.endsWith(".jar") }.each { entry ->
+                    def name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                    if (seen.add(name)) {
+                        def file = new File(target, name)
+                        zip.getInputStream(entry).withCloseable { input -> file.bytes = input.bytes }
+                        queue.add(file)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Fabric Loader applies every mod's access widener to Minecraft at run time, so members that
+// are private in the jar Loom keeps (CreativeModeTabs' keys, MenuScreens.register,
+// RenderType.create) are public when Voidcraft calls them. ProGuard resolves only members it
+// sees as accessible, so its Minecraft is widened the same way: every access widener the mod
+// dependencies declare, read in the intermediary namespace they ship in, applied with Fabric's
+// own access-widener library (from Loom's class loader) to copies of the intermediary jars.
+def widenedDir = obfuscationDir.map { it.dir("widened-minecraft") }
+def widenMinecraftJars = tasks.register("widenMinecraftJars") {
+    group = "obfuscation"
+    description = "Copies Loom's intermediary Minecraft jars with the mods' access wideners applied, as at run time."
+    dependsOn extractNestedJars
+    def loomExtension = project.extensions.getByName("loom")
+    def loader = loomExtension.class.classLoader
+    def intermediary = Enum.valueOf(loader.loadClass("net.fabricmc.loom.api.mappings.layered.MappingsNamespace"),
+            "INTERMEDIARY")
+    def minecraftJars = project.provider { loomExtension.getMinecraftJars(intermediary).collect { it.toFile() } }
+    def mods = configurations.modCompileClasspath
+    def nestedDir = obfuscationDir.map { it.dir("nested") }
+    inputs.files(minecraftJars).withPropertyName("minecraftJars").withNormalizer(ClasspathNormalizer)
+    inputs.files(mods).withPropertyName("mods").withNormalizer(ClasspathNormalizer)
+    inputs.dir(nestedDir).withPropertyName("nestedJars")
+    outputs.dir(widenedDir)
+    doLast {
+        def widener = loader.loadClass("net.fabricmc.accesswidener.AccessWidener").getConstructor().newInstance()
+        def reader = loader.loadClass("net.fabricmc.accesswidener.AccessWidenerReader")
+                .getConstructor(loader.loadClass("net.fabricmc.accesswidener.AccessWidenerVisitor"))
+                .newInstance(widener)
+        def modJars = mods.files.findAll { it.name.endsWith(".jar") } +
+                nestedDir.get().asFile.listFiles().findAll { it.name.endsWith(".jar") }.sort()
+        def applied = []
+        modJars.each { jar ->
+            new java.util.zip.ZipFile(jar).withCloseable { zip ->
+                def modJson = zip.getEntry("fabric.mod.json")
+                if (modJson == null) {
+                    return
+                }
+                def meta = new groovy.json.JsonSlurper().parse(zip.getInputStream(modJson), "UTF-8")
+                if (meta.accessWidener instanceof String) {
+                    def entry = zip.getEntry(meta.accessWidener)
+                    if (entry == null) {
+                        throw new GradleException("${jar.name} names access widener ${meta.accessWidener}, absent")
+                    }
+                    reader.read(zip.getInputStream(entry).bytes, "intermediary")
+                    applied << "${meta.id}:${meta.accessWidener}"
+                }
+            }
+        }
+        def asmApi = loader.loadClass("org.objectweb.asm.Opcodes").getField("ASM9").getInt(null)
+        def classReader = loader.loadClass("org.objectweb.asm.ClassReader")
+        def classWriter = loader.loadClass("org.objectweb.asm.ClassWriter")
+        def classVisitor = loader.loadClass("org.objectweb.asm.ClassVisitor")
+        def visitorFactory = loader.loadClass("net.fabricmc.accesswidener.AccessWidenerClassVisitor")
+        def targets = widener.targets
+        def target = widenedDir.get().asFile
+        project.delete(target)
+        target.mkdirs()
+        int widened = 0
+        minecraftJars.get().each { jar ->
+            def out = new File(target, jar.name)
+            new java.util.zip.ZipFile(jar).withCloseable { zip ->
+                new java.util.zip.ZipOutputStream(new FileOutputStream(out)).withCloseable { zipOut ->
+                    zip.entries().each { entry ->
+                        def bytes = zip.getInputStream(entry).bytes
+                        if (entry.name.endsWith(".class")
+                                && targets.contains(entry.name.replace(".class", "").replace('/', '.'))) {
+                            def cr = classReader.getConstructor(byte[].class).newInstance([bytes] as Object[])
+                            def cw = classWriter.getConstructor(int.class).newInstance(0)
+                            def visitor = visitorFactory.getMethod("createClassVisitor", int.class, classVisitor,
+                                    widener.class).invoke(null, asmApi, cw, widener)
+                            cr.accept(visitor, 0)
+                            bytes = cw.toByteArray()
+                            widened++
+                        }
+                        def copy = new java.util.zip.ZipEntry(entry.name)
+                        zipOut.putNextEntry(copy)
+                        zipOut.write(bytes)
+                        zipOut.closeEntry()
+                    }
+                }
+            }
+        }
+        new File(target, "applied-access-wideners.txt").text = (applied.sort() +
+                ["${widened} Minecraft classes widened"]).join("\n") + "\n"
+        logger.lifecycle("Applied ${applied.size()} access wideners to ${widened} Minecraft classes")
+    }
+}
+
+// Issue #702 / ADR-0162: the protected jar. Opt-in (`./gradlew protectedJar`), never part
+// of build, check or assemble. Its input is remapJar's production jar, in Minecraft's
+// intermediary names, so its library path is the intermediary namespace too: Loom's
+// intermediary Minecraft jars, the original (unremapped) mod jars and their nested jars,
+// Minecraft's own libraries and the JDK. ProGuard renames only what -injars holds.
+def protectedJar = tasks.register("protectedJar", JavaExec) {
+    group = "obfuscation"
+    description = "Builds build/libs/<name>-protected.jar with ProGuard, renaming only (Issue #702, ADR-0162)."
+    dependsOn remapJarTask, extractNestedJars, widenMinecraftJars
+
+    // A script plugin cannot name Loom's classes, so the extension is reached by name and the
+    // namespace enum through the extension's own class loader.
+    def loomExtension = project.extensions.getByName("loom")
+    def intermediary = Enum.valueOf(loomExtension.class.classLoader
+            .loadClass("net.fabricmc.loom.api.mappings.layered.MappingsNamespace"), "INTERMEDIARY")
+    def minecraftJars = project.provider {
+        loomExtension.getMinecraftJars(intermediary).collect { widenedDir.get().file(it.fileName.toString()).asFile }
+    }
+    def modJars = configurations.modCompileClasspath
+    def minecraftLibraries = configurations.minecraftClientLibraries
+    // Fabric Loader's own runtime libraries: Mixin, MixinExtras and ASM.
+    def loaderLibraries = configurations.loaderLibraries
+    def nestedDir = obfuscationDir.map { it.dir("nested") }
+    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    def posture = rootProject.file("obfuscation/voidcraft.pro")
+    def inventory = rootProject.file("obfuscation/compatibility-inventory.pro")
+    def inputJar = remapJarTask.flatMap { it.archiveFile }
+    def configFile = obfuscationDir.map { it.file("proguard-task.pro") }
+    def mapping = obfuscationDir.map { it.file("mapping.txt") }
+    def seeds = obfuscationDir.map { it.file("seeds.txt") }
+    def effective = obfuscationDir.map { it.file("configuration.txt") }
+
+    javaLauncher = launcher
+    classpath = configurations.proguard
+    mainClass = "proguard.ProGuard"
+    maxHeapSize = "3g"
+
+    inputs.file(inputJar).withPropertyName("inputJar")
+    inputs.files(posture, inventory).withPropertyName("rules")
+    inputs.files(modJars).withPropertyName("modJars").withNormalizer(ClasspathNormalizer)
+    inputs.files(minecraftLibraries).withPropertyName("minecraftLibraries").withNormalizer(ClasspathNormalizer)
+    inputs.files(loaderLibraries).withPropertyName("loaderLibraries").withNormalizer(ClasspathNormalizer)
+    inputs.dir(widenedDir).withPropertyName("widenedMinecraft")
+    inputs.dir(nestedDir).withPropertyName("nestedJars")
+    outputs.file(protectedJarFile).withPropertyName("protectedJar")
+    outputs.files(mapping, seeds, effective, configFile)
+
+    doFirst {
+        def jmods = launcher.get().metadata.installationPath.dir("jmods").asFile
+        if (!jmods.isDirectory()) {
+            throw new GradleException("The Java 17 toolchain at ${launcher.get().metadata.installationPath} has no "
+                    + "jmods directory; ProGuard needs the JDK's modules as library classes.")
+        }
+        def libraries = new LinkedHashSet<File>()
+        // Order matters: ProGuard keeps the first definition of a duplicated library class. Minecraft
+        // and its own libraries come first because they are what runs: a mod dependency's older copy
+        // (fastutil 8.2.1 beside Minecraft's 8.5.9) loses at run time and must lose here too.
+        libraries.addAll(minecraftJars.get())
+        libraries.addAll(minecraftLibraries.files.findAll { it.name.endsWith(".jar") })
+        libraries.addAll(loaderLibraries.files.findAll { it.name.endsWith(".jar") })
+        libraries.addAll(modJars.files.findAll { it.name.endsWith(".jar") })
+        libraries.addAll(nestedDir.get().asFile.listFiles().findAll { it.name.endsWith(".jar") }.sort())
+        def quote = { File f -> "'" + f.absolutePath + "'" }
+        def lines = []
+        lines << "# Written by :protectedJar for this run. Do not edit or commit."
+        lines << "-injars ${quote(inputJar.get().asFile)}"
+        lines << "-outjars ${quote(protectedJarFile.get().asFile)}"
+        jmods.listFiles().findAll { it.name.endsWith(".jmod") }.sort().each {
+            lines << "-libraryjars ${quote(it)}(!**.jar;!module-info.class)"
+        }
+        libraries.each { lines << "-libraryjars ${quote(it)}(!META-INF/versions/**,!module-info.class)" }
+        lines << "-printmapping ${quote(mapping.get().asFile)}"
+        lines << "-printseeds ${quote(seeds.get().asFile)}"
+        lines << "-printconfiguration ${quote(effective.get().asFile)}"
+        lines << "-include ${quote(posture)}"
+        lines << "-include ${quote(inventory)}"
+        configFile.get().asFile.parentFile.mkdirs()
+        configFile.get().asFile.text = lines.join("\n") + "\n"
+        protectedJarFile.get().asFile.delete()
+    }
+    args "@" + configFile.get().asFile.absolutePath
+
+    // Loom writes Fabric-Loom-Client-Only-Entries into the manifest: every entry of the client source set,
+    // by its path, which Loom's JarSplitter reads when another split-environment project depends on the
+    // jar (Fabric Loader never reads it). ProGuard renames the classes but cannot edit that list, so it
+    // would name about a third of the original classes, none of which exist in the protected jar. The
+    // list is rewritten through the mapping, so it stays true and names no original class.
+    doLast {
+        def renamed = [:]
+        mapping.get().asFile.eachLine { line ->
+            def match = line =~ /^(\S+) -> (\S+):$/
+            if (match.matches() && match.group(1) != match.group(2)) {
+                renamed[match.group(1).replace('.', '/') + ".class"] = match.group(2).replace('.', '/') + ".class"
+            }
+        }
+        def jarFile = protectedJarFile.get().asFile
+        def rewritten = new File(jarFile.parentFile, jarFile.name + ".tmp")
+        int mapped = 0
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(rewritten)).withCloseable { out ->
+                zip.entries().each { entry ->
+                    def bytes = zip.getInputStream(entry).bytes
+                    if (entry.name == "META-INF/MANIFEST.MF") {
+                        def manifest = new java.util.jar.Manifest(new ByteArrayInputStream(bytes))
+                        def key = new java.util.jar.Attributes.Name("Fabric-Loom-Client-Only-Entries")
+                        def entries = manifest.mainAttributes.getValue(key)
+                        if (entries != null) {
+                            manifest.mainAttributes.put(key, entries.split(";").collect { name ->
+                                def target = renamed[name]
+                                if (target != null) {
+                                    mapped++
+                                }
+                                target ?: name
+                            }.join(";"))
+                            def buffer = new ByteArrayOutputStream()
+                            manifest.write(buffer)
+                            bytes = buffer.toByteArray()
+                        }
+                    }
+                    def copy = new java.util.zip.ZipEntry(entry.name)
+                    copy.time = entry.time
+                    out.putNextEntry(copy)
+                    out.write(bytes)
+                    out.closeEntry()
+                }
+            }
+        }
+        java.nio.file.Files.move(rewritten.toPath(), jarFile.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("Fabric-Loom-Client-Only-Entries: ${mapped} renamed classes rewritten through the mapping")
+    }
+}
+
+// The checker's own seeded-defect tests: a faithful pair passes, and a renamed kept class, a
+// record that lost its member names, leftover local variable tables, a changed resource, an
+// unrenamed jar and a shipped source file each fail.
+def testProtectedJarCheck = tasks.register("testProtectedJarCheck", Exec) {
+    group = "obfuscation"
+    description = "Runs scripts/protected-jar-check.py's seeded-defect tests."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_protected_jar_check.py", "-v"
+}
+
+// Decides, from the jars themselves, that the protected jar is the input renamed and nothing else:
+// the same resources byte for byte, every inventory class kept as its rule says, most classes and
+// methods renamed, no local variable tables, line numbers and the reflective attributes kept.
+tasks.register("verifyProtectedJar", Exec) {
+    group = "obfuscation"
+    description = "Checks build/libs/<name>-protected.jar against the jar it was made from (Issue #702)."
+    dependsOn protectedJar, testProtectedJarCheck
+    def report = layout.buildDirectory.file("reports/obfuscation/protected-jar-check.txt")
+    def input = remapJarTask.flatMap { it.archiveFile }
+    inputs.file(protectedJarFile)
+    outputs.file(report)
+    doFirst {
+        commandLine "python3", "scripts/protected-jar-check.py",
+                "--input", input.get().asFile.absolutePath,
+                "--protected", protectedJarFile.get().asFile.absolutePath,
+                "--mapping", obfuscationDir.get().file("mapping.txt").asFile.absolutePath,
+                "--inventory", rootProject.file("obfuscation/compatibility-inventory.pro").absolutePath,
+                "--report", report.get().asFile.absolutePath
+    }
+}
