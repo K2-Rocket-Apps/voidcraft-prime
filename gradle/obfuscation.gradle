@@ -330,3 +330,110 @@ tasks.register("verifyProtectedJar", Exec) {
                 "--report", report.get().asFile.absolutePath
     }
 }
+
+// ---------------------------------------------------------------------------
+// Packaged runs of a given jar (Issue #702 stage 3)
+// ---------------------------------------------------------------------------
+
+// Loom's own production client run (net.fabricmc.loom.task.prod.ClientProductionRunTask): the
+// real Minecraft client jar, Fabric's Knot launcher and intermediary mappings, and a mods
+// directory of exactly the jars given. Unlike runClient, nothing of this project's classes or
+// source sets is on its classpath, so what it runs is the jar named and nothing else.
+//   -Pvoidcraft.productionJar=<jar>       the Voidcraft jar to install (required)
+//   -Pvoidcraft.productionExtraMods=<dir> more mod jars (Sodium, Iris) to install beside it
+//   -Pvoidcraft.productionRunDir=<dir>    the game directory (default build/production-client)
+//   -Pvoidcraft.productionArgs="<args>"   program arguments, e.g. --quickPlayMultiplayer host:port
+//   -Pvoidcraft.productionJvmArgs="<args>" JVM arguments, e.g. -Dmixin.debug.export=true
+def productionLoader = project.extensions.getByName("loom").class.classLoader
+tasks.register("runProductionClient",
+        productionLoader.loadClass("net.fabricmc.loom.task.prod.ClientProductionRunTask")) { task ->
+    group = "obfuscation"
+    description = "Runs a production Fabric client with -Pvoidcraft.productionJar installed (Issue #702)."
+    def jar = project.findProperty("voidcraft.productionJar")
+    def extra = project.findProperty("voidcraft.productionExtraMods")
+    // Exactly what scripts/package-dedicated-server.sh installs on a server: the pinned Fabric API
+    // (whose modules it nests) and Valkyrien Skies, the jars the build verified.
+    def wanted = ["fabric-api-${project.fabric_api_version}.jar",
+                  "valkyrienskies-120-fabric-${project.vs_version}.jar"]*.toString()
+    task.mods.from(configurations.modCompileClasspath.filter { file -> file.name in wanted })
+    if (jar != null) {
+        task.mods.from(file(jar))
+    }
+    if (extra != null) {
+        task.mods.from(fileTree(file(extra)) { include "*.jar" })
+    }
+    task.runDir.set(file(project.findProperty("voidcraft.productionRunDir") ?: "build/production-client"))
+    def programArgs = project.findProperty("voidcraft.productionArgs")
+    if (programArgs) {
+        task.programArgs.addAll(programArgs.toString().trim().split(/\s+/) as List)
+    }
+    def jvmArgs = project.findProperty("voidcraft.productionJvmArgs")
+    if (jvmArgs) {
+        task.jvmArgs.addAll(jvmArgs.toString().trim().split(/\s+/) as List)
+    }
+    task.javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) })
+    doFirst {
+        if (jar == null) {
+            throw new GradleException("runProductionClient needs -Pvoidcraft.productionJar=<the jar to test>")
+        }
+    }
+}
+
+// The two artifacts runProductionClient resolves outside the build's own configurations (Loom
+// resolves them detached): Fabric Loader and the intermediary mappings Loader maps the game with
+// at run time. Used only to write their checksums through CONTRIBUTING.md's update flow.
+tasks.register("resolveProductionClient") {
+    group = "obfuscation"
+    description = "Resolves what runProductionClient resolves detached (used only to write its checksums)."
+    def detached = configurations.detachedConfiguration(
+            dependencies.create("net.fabricmc:fabric-loader:${project.loader_version}"),
+            dependencies.create("net.fabricmc:intermediary:${project.minecraft_version}"))
+    doLast {
+        detached.files.each { println "production client classpath: ${it.name}" }
+    }
+}
+
+// Turns a protected build's stack trace back into source names and lines with that build's private
+// mapping (ADR-0162 D4): `./gradlew retraceProtected -Pvoidcraft.retraceInput=<crash.txt>
+// [-Pvoidcraft.retraceMapping=<mapping.txt>] [-Pvoidcraft.retraceOutput=<out.txt>]`. The mapping
+// defaults to this checkout's build/obfuscation/mapping.txt; for a released build use the mapping
+// archived for its tag.
+tasks.register("retraceProtected", JavaExec) {
+    group = "obfuscation"
+    description = "Retraces a protected build's stack trace with its ProGuard mapping (Issue #702)."
+    classpath = configurations.proguard
+    mainClass = "proguard.retrace.ReTrace"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    def input = project.findProperty("voidcraft.retraceInput")
+    def mappingFile = project.findProperty("voidcraft.retraceMapping")
+            ?: obfuscationDir.get().file("mapping.txt").asFile
+    def output = project.findProperty("voidcraft.retraceOutput")
+    args = [file(mappingFile).absolutePath, input == null ? "" : file(input).absolutePath]
+    if (output != null) {
+        def target = file(output)
+        doFirst { target.parentFile.mkdirs() }
+        standardOutput = new ByteArrayOutputStream()
+        doLast { target.bytes = standardOutput.toByteArray() }
+    }
+    doFirst {
+        if (input == null) {
+            throw new GradleException("retraceProtected needs -Pvoidcraft.retraceInput=<stack trace file>")
+        }
+    }
+}
+
+// Decompiles a jar with the Vineflower Loom already pins (vineflowerDecompilerClasspath), to see what
+// a reader of the protected jar sees: `./gradlew decompileProtected [-Pvoidcraft.decompileJar=<jar>]
+// [-Pvoidcraft.decompileOutput=<dir>]` (default: the protected jar, into build/protected-live/decompiled).
+tasks.register("decompileProtected", JavaExec) {
+    group = "obfuscation"
+    description = "Decompiles the protected jar with Vineflower (Issue #702)."
+    classpath = configurations.vineflowerDecompilerClasspath
+    mainClass = "org.jetbrains.java.decompiler.main.decompiler.ConsoleDecompiler"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    maxHeapSize = "4g"
+    def jar = file(project.findProperty("voidcraft.decompileJar") ?: protectedJarFile.get().asFile)
+    def out = file(project.findProperty("voidcraft.decompileOutput") ?: "build/protected-live/decompiled")
+    args = ["-log=WARN", jar.absolutePath, out.absolutePath]
+    doFirst { out.mkdirs() }
+}

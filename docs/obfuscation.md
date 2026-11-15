@@ -100,8 +100,60 @@ these failures is caught. On 2026-11-15 the real jar passed 25 of 25 checks:
 - 217 classes kept whole, 73 records kept their member names, and 50 classes kept their names;
 - `Record` kept on 1,973 classes and `PermittedSubclasses` on 54.
 
-Passing this check does **not** show that the mod runs. That is Issue #702's stage 3: a packaged client and server
-started from the protected jar.
+Passing this check does **not** show that the mod runs. That is the next section.
+
+## Running the protected jar
+
+`scripts/protected-jar-live.py` runs the protected jar the way a player or operator runs a jar, never through
+`./gradlew runServer` or `runClient` (which run this checkout's development classes). Servers are packaged by
+`scripts/package-dedicated-server.sh` with exactly the jar named (Fabric's server launcher, the pinned Fabric API
+and Valkyrien Skies, `java -jar`). Clients are Loom's own production client run (`./gradlew runProductionClient`:
+the real game jar, Knot and intermediary mappings, a mods directory of exactly the jars given) under Xvfb. Every
+phase runs the unprotected jar of the same build beside the protected one, so a difference only obfuscation could
+cause is visible.
+
+```bash
+./gradlew verifyProtectedJar                        # build the protected jar and mapping first
+python3 scripts/protected-jar-live.py               # all phases
+python3 scripts/protected-jar-live.py --phases server,persistence
+```
+
+| Phase | What it runs | What it decides |
+|---|---|---|
+| `server` | A packaged dedicated server of each jar, developer commands on: a VS fixture plate assembled and fitted, then power, reactor, shield, propulsion and flight inspected, flown forward, and hit on its shield | The network forms and generates, the reactor runs, all six shield faces report, propulsion allocates, the physics thread applies a frame, the hull moves under thrust (>120 m/s), the shield resolves and records the hit and a face's charge drops, and nothing in `dev.voidcraft` fails to link |
+| `multiplayer` | Three pairings — protected server + protected client, unprotected server + protected client, unprotected server + unprotected client — each joining and fighting `scenario dogfight` to its outcome, with Mixin's class export on | Each client joins over TCP, the scenario reaches `COMPLETED`, the client draws the scene, no packet or connection failure; and the protected jar's mixins were applied to **exactly** the targets the unprotected jar's were |
+| `renderers` | The protected client with Sodium, and with Sodium and Iris (shaders off), joining the protected server and seeing a ship spawned | Sodium (and Iris) load and the world and ship draw, with no crash, mixin or linkage error |
+| `persistence` | `verification/protected-jar/CrewFixtureCheck.java` on the V1, V2 and V3 crew fixtures, then `retraceProtected` | The protected jar decodes each pre-obfuscation fixture to the same value (including `HelmIntent.handling`), both jars write the same bytes, and ReTrace turns a protected stack trace back into the unprotected jar's classes, methods, files and lines |
+| `decompile` | Vineflower (the version Loom pins) on the protected jar | Every top-level class decompiles, most have renamed short names, and the renamed class names are gone from the source |
+| `perf` | The USS Tempest spawned on a packaged server of each jar; `space stats` whole-tick percentiles | Three windows read, and the protected jar's p50 whole tick within 25% of the unprotected jar's on the same hull and host |
+
+Sodium 0.5.13 and Iris 1.7.6 for 1.20.1 are downloaded from Modrinth into `build/protected-live/` and checked
+against SHA-512 values pinned in the script; a mismatch refuses the download. The two crew fixtures the repository
+freezes (V1, V2) are reused; the V3 fixture is written once by the **unprotected** writer from the V2 fixture
+(`CrewFixtureCheck write-v3`) and committed under `verification/protected-jar/fixtures/`.
+
+Evidence is written under `build/reports/protected-jar/`. The mapping never leaves `build/obfuscation/`.
+
+### The 2026-11-15 run (this container, 4 vCPU, software rendering)
+
+- **server**: both jars passed every assertion. The hull reached about 136 m/s under thrust; the shield hit
+  classified `DORSAL` and dropped that face's charge. The only differences between the two runs' command replies are
+  physics values that vary run to run, and `ModelPoint` printing as its renamed short name in the protected run.
+- **multiplayer**: all three pairings reached `COMPLETED` with no packet, crash, mixin or linkage error. The
+  protected jar's mixins were applied to exactly the unprotected jar's targets: 31 server pairs (25 mixins) and 78
+  client pairs (66 mixins), with no mixin applied in one run and not the other. 70 of the 72 mixins were exercised;
+  the two that were not (`ExplosionAccessor`, `ExplosionFinalizeMixin`) have targets nothing in a dogfight loads.
+- **renderers**: 28 of 28. The protected client loaded Sodium, and Sodium with Iris, joined the protected server,
+  and drew the world and a spawned ship, with no crash, mixin or linkage error — the same as the unprotected client.
+- **persistence**: 21 of 21, including `HelmIntent.handling` on the schema-1 and schema-2 fixtures, and a ReTrace
+  that reproduced the unprotected jar's eight-frame stack trace exactly.
+- **decompile**: Vineflower produced 3,000 sources for 3,000 top-level classes; 2,810 have renamed short names;
+  of 400 sampled renamed class names, 2 still appear as text (inside a kept class's string literal, by design).
+- **perf**: the USS Tempest (243,709 blocks) was built and stood on a packaged server of each jar, with the Minecraft
+  watchdog off for the build (as the reference capital-measurement scripts set it). With the hull standing, the
+  median p50 whole tick was 12.50 ms unprotected and 11.82 ms protected — the protected jar is within noise, well
+  inside the 25% bound. This is a 4 vCPU, software-rendering container, **not** the R710 the real capital numbers
+  are taken on.
 
 ## When the inventory test fails
 
