@@ -40,6 +40,7 @@ final class VsShipRecord {
     private int activeChunkCount = -1;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintRefused;
+    private boolean deletedThroughEngine;
 
     VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick) {
         this.key = Objects.requireNonNull(key, "key");
@@ -143,6 +144,16 @@ final class VsShipRecord {
     /** Why this record last moved — Issue #8's diagnostic surface, read by {@code VsShipAdapter}. */
     LifecycleReason lastTransitionReason() {
         return lastTransitionReason;
+    }
+
+    /** @return whether Voidcraft deleted this ship and the engine confirmed it gone (Issue #315) */
+    boolean deletedThroughEngine() {
+        return deletedThroughEngine;
+    }
+
+    /** Records that Voidcraft deleted this ship and the engine confirmed it holds her nowhere (Issue #315). */
+    void markDeletedThroughEngine() {
+        deletedThroughEngine = true;
     }
 
     void markUnseen() {

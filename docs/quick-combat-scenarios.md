@@ -12,6 +12,7 @@ pasting or scripting.
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
+/voidcraftdev scenario halcyon-flight   six Halcyons to compare six single-pilot control styles
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
 /voidcraftdev scenario sandbox ship tempest     her sister, the 244,000-block USS Tempest: the same ship and systems at a fifth of the size
@@ -27,6 +28,7 @@ pasting or scripting.
 /voidcraftdev scenario stop             ends it and removes everything it built
 /voidcraftdev scenario <name> <x> <y> <z> [count]   from the server console: stage it beside a position
 /voidcraftdev scenario <name> ship <id> [...]       name the ship you command and skip the picker
+/voidcraftdev scenario <name> cast [<role>=<ship> ...] [at <x> <y> <z>]   tow, capture, dogfight: name the cast
 ```
 
 `sandbox` and `fleet` ask which ship is yours before they build anything: typed by a player without
@@ -38,6 +40,14 @@ the Endeavour for a ship built in seconds.
 Launch starts it; Cancel, or a minute without a choice, starts nothing. Scripts name the ship instead —
 `scenario sandbox ship endeavour` — and the server console always gets the default. See
 [ADR-0074](decisions/0074-scenario-ship-picker.md).
+
+`tow`, `capture` and `dogfight` cast their ships in parts instead ([ADR-0138](decisions/0138-scenario-casts.md)):
+typed by a player with no cast, they open the **cast picker** — one row a part, a dropdown of the ships that can play
+it with the one the scenario was written for first and marked (default), a card describing the ship chosen, and
+Launch and Cancel. `scenario tow cast tower=endeavour shielded=strake` names the parts and skips it; every part left
+out is its default, so a bare `cast` is the scenario as written. Tab completes each part's ships, and the server
+console adds `at <x> <y> <z>`. What each part offers, and what was tried and left out, is under each scenario below.
+Every other scenario casts nothing.
 
 The suite needs permission level 4 (`/op`). One scenario runs at a time. A finished or failed
 scenario leaves its battlefield standing so you can look at it with the rest of `/voidcraftdev` —
@@ -89,8 +99,28 @@ pre-empts them, and nothing here is a parallel ship simulation for them to reuse
    network; its spinal mount cannot fire — whatever charge its capacitor still held has been fired
    by its own gunner and a last Fire press is rejected `INSUFFICIENT_RESOURCE`; its contact on the
    Resolute has aged out; and its gunner's Launch press is refused at the console for want of a
-   designation (`NO_DESIGNATION`). Loss of power alone is not enough: an unpowered tube still
-   launches (#239), and a capacitor keeps its charge.
+   designation (`NO_DESIGNATION`). Loss of power alone is not enough: a capacitor keeps its charge.
+   The outcome is then called on the server's own combat status ([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)),
+   and names it: `Raider DISABLED: DESTROYED, every generator lost; ...` when its plant is gone.
+
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `fighter` | **Resolute**, Endeavour, Strake, USS Tempest |
+| `opponent` | **Raider**, Resolute, Endeavour, Strake |
+
+An Endeavour or Strake fighter is built bow west, down the line the Resolute's spinal fires along, and the
+opponent is laid on the muzzle of the mount her gunner fires; the Tempest, streamed as the sandbox streams her, has
+hers laid dead ahead, level with it, on a pad in the air. A hand-built opponent is turned so its own weapon looks
+back at her. The opponent stands 190 m off when both primaries are spinal mounts, 150 m otherwise (torpedoes armed;
+a 128 m beam is told it touched nothing).
+
+Only the Resolute and the Raider were designed for every beat. Any other cast is held to the engagement and names its
+outcome: a beat its hulls cannot give (an array a torpedo destroyed, a mount gone, a burn the pad's friction holds) is
+told — `not done: ... ; the fight goes on` — and volleys that run out end it `DOGFIGHT UNDECIDED:` with what each
+side still has. `DogfightCastIntegrationTest` and `DogfightTempestCastTest` (`./gradlew capitalScenarioTest`) run
+every option ([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Ambush
 
@@ -206,6 +236,23 @@ beam, the commanded length beside the beam's own and the force beside the cap. F
 `COMBAT_SCENARIOS_SERVER_ARGS=-Dvoidcraft.bridgeDiagnostics=true scripts/combat-scenarios-live.sh tow`
 also logs every station command the pipeline refuses at INFO.
 
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `tower` | **Tug**, Endeavour |
+| `towed` | **Drone** |
+| `runner` | **Corvette**, Endeavour |
+| `shielded` | **Bastion**, Halcyon, Endeavour, Strake |
+
+The Endeavour as tower is refitted with three emitters at deck level — standard ahead and to port, as the Tug's,
+and capital astern, since a standard beam is tuned to a hull of the Tug's mass — and a capital core. Every target is
+laid off the tower's emitters at the gaps the tow was written with, and a runner is built without shields, which
+would refuse the beam. Tried and left out: the Strake as tower (her stern beam stalls a metre short of the
+standoff) and as runner (her Helm alone does not move her off the pad), and the Corvette as towed (the standard
+stern beam overheats reeling it in). `TowCastIntegrationTest` runs every option on the ground
+([ADR-0138](decisions/0138-scenario-casts.md)).
+
 ## Capture — a capital beam, a tow and a dock
 
 `/voidcraftdev scenario capture` — the *Endeavour* drops in over a running corvette, grabs it, turns
@@ -266,6 +313,20 @@ Skies contact between the corvette and the lane while it is dragged, the 60 m te
 lane, the Endeavour's hover clearance over the Bastion's shield field (17 m), and the lift of the
 shuttle over the bay's lip.
 
+### Choosing the cast
+
+| Part | Ships (default first) |
+|---|---|
+| `capturer` | **Endeavour**, Strake |
+| `captured` | **Corvette** |
+| `shielded` | **Bastion**, Halcyon, Endeavour, Strake |
+
+The Strake as capturer hangs light, capital and capital emitters a cell under her keel (her keel is solid, so a beam
+set into it would meet its next cell at a tether's angle), with a capital core, and flies the turn and carry at the
+throttles that give the Endeavour's forces from her eight engines; her tether is held to 20 % rather than 15 %. The
+Tender is not cast: hers are the only registered bays. `CaptureCastIntegrationTest` runs every option
+([ADR-0138](decisions/0138-scenario-casts.md)).
+
 ## Sandbox — the Endeavour
 
 `/voidcraftdev scenario sandbox ship endeavour` — a real ship, every console on its bridge, nobody at any
@@ -284,7 +345,8 @@ system is fed by conduit.
 | Bridge, centre | **Captain** | the Master Systems Display: her whole hull as a hologram, a mode per system ([`ship-systems-display.md`](ship-systems-display.md)) |
 | Bridge, starboard | **Science**, **Damage Control** | sensor modes and contacts; damage and repair readout |
 | Bridge, port | **Engineering**, instrument **viewport** | reactor target, SCRAM, restart, coolant, shield allocation |
-| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console | |
+| Bridge, port, between them | **Computer Station** | the ship computer's own console: its status, diagnosis, shipwide announcements and the main viewer, and the controls of any console nobody sits at ([`lumen.md`](lumen.md), ADR-0136/0137) |
+| Engineering, aft | warp core (two cores), storage bank behind a breaker, a second **Engineering** console, the ship computer's **core** against the port wall | the core is what the computer runs on: unpowered or destroyed, Lumen is silent and every console still works by hand |
 | Midships | starboard airlock (controller in the lock's deck), two life-support units | |
 
 **Boarding.** Her hull is sealed and her life support holds pressure, and a pressure door has no
@@ -320,12 +382,13 @@ the damage claims, and puts your game mode back.
 ## Sandbox — the USS Cosco
 
 `/voidcraftdev scenario sandbox ship cosco`, and the sandbox's default — the capital flagship
-([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,242 of them, 29 decks, two bridges
-each with all seven consoles, eight airlocks, 208 turbolift pads, and a target drone off her bow.
+([`uss-cosco.md`](uss-cosco.md)): 266 × 156 × 523 blocks, 1,180,244 of them, 29 decks, two bridges
+each with all eight consoles (the Computer Station among them), eight airlocks, 208 turbolift pads,
+and a target drone off her bow.
 Nobody is aboard once she is built.
 
 She takes a while. Her plan is made off the server thread while the survey finds room (about 15–20 s
-of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 39,561
+of one core), then she is streamed in at 16,384 blocks a tick, discovery authors her 41,293
 components and binds both bridges, the atmosphere mirror and both topologies catch up with her, and
 eight damage controllers put every interior blast door on its automatic policy through her Damage
 Control console's door key before standing down: shut, opening for whoever walks up to it, and shutting
@@ -343,7 +406,8 @@ her hull; the scenario puts you in Creative, so fly up to one.
 
 **Where things are.** The main bridge is deck 1, atop the saucer; the battle bridge is deck 18, in the
 secondary hull. Each has Helm and Tactical facing the main viewscreen, the Captain and the viewscreen
-console behind them, Science and Damage Control to one side and Engineering to the other. Main
+console behind them, Science and Damage Control to one side and Engineering and the Computer Station to the
+other. The ship computer's two cores stand in the saucer's Computer Core room on deck 7. Main
 engineering and the warp core are on deck 24. Stairwells join every deck; turbolifts ride between
 them. Her capital reactor cores run uncapped.
 
@@ -417,11 +481,14 @@ Then designate it from Science or Tactical and fire from Tactical. Torpedoes do 
 
 **Winning.** Each corvette's power runs straight down its centre line: two warp cores, a conduit,
 the turret, all at the height of her own turret. A beam fired back down its line hits the turret,
-and a beam across its middle cuts the line. A corvette is **out** once its turret is destroyed, or
-once it has spent its charge and the allocation serves it nothing for half a second (isolated from
-its cores, or with no cores left). The battle ends in **victory** when every corvette is out, and
-in **defeat** when her last warp core is gone. After fifteen minutes it is called **undecided**.
-Every one of those is read from committed state.
+and a beam across its middle cuts the line. Who is in the fight is the server's own combat status
+([ADR-0121](decisions/0121-authoritative-ship-combat-status.md)): a corvette is **out** once it is
+`MISSION_KILLED` (no weapon it fielded can fire or be powered to: its turret destroyed, or its charge
+spent and no network powering it for a second) or `DESTROYED` (every core gone), and back in if that
+changes. The battle ends in **victory** when no corvette is in the fight. It ends in **defeat** when
+the Endeavour is `DESTROYED`, or `MISSION_KILLED` for longer than ADR-0120's 60 s repair window: repair
+her inside it and she fights on. After fifteen minutes it is called **undecided**. Every one of those
+is read from committed state, and each beat names the cause.
 
 **Letting her fight on her own.** After `fleet start`, press **ENGAGE ALL** on her Tactical console (or
 `/voidcraftdev engage <her id> on` with nobody at her Helm or Tactical): her automation
@@ -578,3 +645,12 @@ Things worth knowing before you type it in a world you care about:
 | — | `shield-stress` gunboats and the `sandbox` drone are hulls built for the test (a stone-cored, belt-armoured target), not ships a player designed |
 | A launched shuttle or pod: discovery authors every system from her blocks, her reactor feeds them, her Helm, engines, airlock and doors are the production ones | In `hangar`, a docked craft is an inert shell of blocks in the carrier, and a launch builds her as a new ship with the assembler item (a recovery deletes her with `vs delete`), because 2.4.11 cannot carry one ship inside another. Her damage is not carried to the next launch. The service cycles her rear airlock for the players who used her bay's console as they walk up to it, as a door sensor would |
 | The corvettes' shots, shields and power, and when one is out of the fight (its turret destroyed or starved) | In `fleet`, the corvettes' gunners are scripted seats pressing Fire in turn; they neither aim nor manoeuvre, because a fixed mount aims with its hull and a corvette has no helm. They are **not** enemy AI (#46, #47) |
+
+## Second flight comparison
+
+The original `halcyon-flight` remains available. `/voidcraftdev scenario halcyon-flight-2` adds six
+more equal Halcyons: Spring Stick, Mouse Yoke, Banked Turns, Mouse Strafe, Flick Steps and Course Cast.
+Use `/voidcraftdev scenario halcyon-flight-2 board 1` through `board 6`, then right-click the chair.
+Hold Backslash to stand before switching; `... halcyon-flight-2 stop` cleans up the set. The scenario
+manager runs one comparison at a time. [Exact behaviors and research](halcyon-flight-comparison-2.md).
+These are experiments for the owner's playtest, not a replacement for normal Method #2.

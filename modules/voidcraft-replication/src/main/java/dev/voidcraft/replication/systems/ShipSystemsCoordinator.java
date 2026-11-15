@@ -54,7 +54,8 @@ public final class ShipSystemsCoordinator {
      * Publishes one complete entitlement frame.
      *
      * @param sources the authoritative state
-     * @param entitled every crew observer, per ship; seats without {@code COMMAND} receive nothing
+     * @param entitled every crew observer, per ship; seats without {@code COMMAND} or {@code TRANSPORTER} receive
+     *     nothing
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @return how many projections were delivered this tick
@@ -74,7 +75,8 @@ public final class ShipSystemsCoordinator {
      * charged its interval, so it goes out on the next tick the others leave free.
      *
      * @param sources the authoritative state
-     * @param entitled every crew observer, per ship; seats without {@code COMMAND} receive nothing
+     * @param entitled every crew observer, per ship; seats without {@code COMMAND} or {@code TRANSPORTER} receive
+     *     nothing
      * @param tick the publishing tick
      * @param sink the transport boundary
      * @param deferred observers to hold back this tick
@@ -99,7 +101,9 @@ public final class ShipSystemsCoordinator {
             ShipKey ship = Objects.requireNonNull(entry.getKey(), "ship");
             for (BridgeReadoutCoordinator.Observer observer : entry.getValue()) {
                 Objects.requireNonNull(observer, "observer");
-                if (!observer.commandPermitted()) {
+                // ADR-0061: the Captain's whole-ship display; ADR-0152 Amendment 18: and a transporter operator's own
+                // ship, for the hologram's damage and system markers (plan section 6.5).
+                if (!observer.commandPermitted() && !observer.transporterPermitted()) {
                     continue;
                 }
                 commanded.add(ship);

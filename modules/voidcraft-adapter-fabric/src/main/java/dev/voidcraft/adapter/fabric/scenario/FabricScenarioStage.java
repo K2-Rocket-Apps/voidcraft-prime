@@ -85,12 +85,30 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     private final MinecraftServer server;
     private final ScenarioShipFactory ships;
+    private BuildTuning buildTuning;
+
+    public void configureBuild(BuildTuning tuning) {
+        buildTuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    @Override
+    public Optional<BuildTuning> buildTuning() {
+        return Optional.ofNullable(buildTuning);
+    }
 
     /** Observers being moved, by player: what to put back. */
     private final Map<UUID, ObserverSnapshot> observing = new HashMap<>();
 
     /** Observers who were offline when the run was stopped: put back when they rejoin. */
     private final Map<UUID, ObserverSnapshot> pendingRejoin = new HashMap<>();
+    /** Issue #316: match participants who were offline when they were due back where they stood. */
+    private final Map<UUID, ObserverSnapshot> pendingReturn = new HashMap<>();
+    /**
+     * Issue #316: where each participant this server boarded stood before, also written to
+     * {@code <world>/voidcraft/match/held-returns/<uuid>.properties} so that a server which stops before giving it
+     * back gives it back on their next join instead of leaving them where a match's ship was.
+     */
+    private final Map<UUID, ObserverSnapshot> boardedFrom = new HashMap<>();
 
     /** Observers whose game mode alone is being kept safe, by player: what to put back. */
     private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
@@ -191,6 +209,20 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     private void joined(ServerPlayer player) {
+        ObserverSnapshot pending = pendingReturn.remove(player.getUUID());
+        // Or a match on a server that stopped boarded them and never gave their place back.
+        ObserverSnapshot owed = pending != null || boardedFrom.containsKey(player.getUUID()) ? pending
+                : readReturn(player.getUUID()).orElse(null);
+        if (owed != null) {
+            // As below: never across dimensions inside the join itself.
+            server.execute(() -> {
+                ServerPlayer online = server.getPlayerList().getPlayer(owed.player());
+                if (online != null && returnPlayerAcross(owed)) {
+                    online.sendSystemMessage(Component.literal("The match you were in has ended; you are back where"
+                            + " you stood before it."));
+                }
+            });
+        }
         ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
         if (snapshot != null) {
             // JOIN fires inside placeNewPlayer, before the player is added to their level; moving
@@ -216,12 +248,78 @@ public final class FabricScenarioStage implements ScenarioStage {
         }
     }
 
+    private java.nio.file.Path returnFile(UUID player) {
+        return server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft")
+                .resolve("match").resolve("held-returns").resolve(player + ".properties");
+    }
+
+    private void writeReturn(ObserverSnapshot snapshot) {
+        java.util.Properties out = new java.util.Properties();
+        out.setProperty("dimension", snapshot.dimension().namespace() + ":" + snapshot.dimension().path());
+        out.setProperty("x", Double.toString(snapshot.position().x()));
+        out.setProperty("y", Double.toString(snapshot.position().y()));
+        out.setProperty("z", Double.toString(snapshot.position().z()));
+        out.setProperty("yaw", Float.toString(snapshot.yaw()));
+        out.setProperty("pitch", Float.toString(snapshot.pitch()));
+        out.setProperty("gameMode", snapshot.gameMode());
+        java.nio.file.Path file = returnFile(snapshot.player());
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            try (java.io.OutputStream stream = java.nio.file.Files.newOutputStream(temporary)) {
+                out.store(stream, "Where a match participant stood before boarding (Issue #316)");
+            }
+            java.nio.file.Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.io.IOException failed) {
+            LOGGER.error("could not write {}; a server stop before the match ends leaves {} where they are", file,
+                    snapshot.player(), failed);
+        }
+    }
+
+    private void deleteReturn(UUID player) {
+        try {
+            java.nio.file.Files.deleteIfExists(returnFile(player));
+        } catch (java.io.IOException failed) {
+            LOGGER.error("could not delete {}", returnFile(player), failed);
+        }
+    }
+
+    private Optional<ObserverSnapshot> readReturn(UUID player) {
+        java.nio.file.Path file = returnFile(player);
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        java.util.Properties in = new java.util.Properties();
+        try (java.io.InputStream stream = java.nio.file.Files.newInputStream(file)) {
+            in.load(stream);
+            String[] dimension = in.getProperty("dimension", "minecraft:overworld").split(":", 2);
+            return Optional.of(new ObserverSnapshot(player, new DimensionKey(dimension[0], dimension[1]),
+                    new WorldPoint(Double.parseDouble(in.getProperty("x")), Double.parseDouble(in.getProperty("y")),
+                            Double.parseDouble(in.getProperty("z"))),
+                    Float.parseFloat(in.getProperty("yaw", "0")), Float.parseFloat(in.getProperty("pitch", "0")),
+                    in.getProperty("gameMode", "survival")));
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            LOGGER.error("could not read {}; {} is left where they are", file, player, unreadable);
+            return Optional.empty();
+        }
+    }
+
     @Override
     public Optional<BuildLimits> buildLimits(DimensionKey dimension) {
         ServerLevel level = level(dimension);
         return level == null ? Optional.empty()
                 : Optional.of(new BuildLimits(level.getMinBuildHeight(), level.getMaxBuildHeight(),
                         level.dimensionType().hasCeiling()));
+    }
+
+    @Override
+    public boolean withinWorldBorder(DimensionKey dimension, BlockRegion region) {
+        ServerLevel level = level(dimension);
+        var min = region.min();
+        var max = region.max();
+        return level != null && level.getWorldBorder().isWithinBounds(new BlockPos(min.x(), min.y(), min.z()))
+                && level.getWorldBorder().isWithinBounds(new BlockPos(max.x(), max.y(), max.z()));
     }
 
     @Override
@@ -442,6 +540,193 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public boolean turnShip(ShipKey ship, double yawDegrees) {
+        return ships.turnShip(ship, yawDegrees);
+    }
+
+    @Override
+    public List<Long> engineShipsNamedWithPrefix(String prefix) {
+        return ships.shipsNamedWithPrefix(prefix);
+    }
+
+    @Override
+    public int engineShipCount() {
+        return ships.engineShipCount();
+    }
+
+    @Override
+    public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
+        return ships.shipyardOf(ticket.engineShipId());
+    }
+
+    /** Chunk columns in one region file along each axis. */
+    private static final int REGION_CHUNKS = 32;
+
+    @Override
+    public Purge purgeShipyard(ShipyardClaim claim) {
+        Objects.requireNonNull(claim, "claim");
+        // Only a claim made of whole region files may be touched: a region file reaching outside it could hold another
+        // ship's chunks, or the world's. Valkyrien Skies' claims are 256 chunks square and aligned to 256.
+        if (Math.floorMod(claim.minChunkX(), REGION_CHUNKS) != 0 || Math.floorMod(claim.minChunkZ(), REGION_CHUNKS) != 0
+                || Math.floorMod(claim.maxChunkX() + 1, REGION_CHUNKS) != 0
+                || Math.floorMod(claim.maxChunkZ() + 1, REGION_CHUNKS) != 0) {
+            return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "claim " + claim + " is not made of whole region files");
+        }
+        ServerLevel level = level(claim.dimension());
+        if (level == null) {
+            return new Purge(Purge.Status.WAITING, 0, 0L, claim.dimension() + " is not loaded");
+        }
+        net.minecraft.server.level.ChunkMap map = level.getChunkSource().chunkMap;
+        net.minecraft.world.level.chunk.storage.IOWorker worker =
+                ((dev.voidcraft.adapter.fabric.match.mixin.ChunkStorageAccessor) map).voidcraft$worker();
+        dev.voidcraft.adapter.fabric.match.mixin.IOWorkerAccessor io =
+                (dev.voidcraft.adapter.fabric.match.mixin.IOWorkerAccessor) worker;
+        dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor storage =
+                (dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor) (Object) io.voidcraft$storage();
+        java.nio.file.Path folder = storage.voidcraft$folder();
+        if (ships.claimInUse(claim)) {
+            // A claim the engine has given a ship again (its allocator is saved only when the world is, so a crash
+            // can hand a listed claim out twice) is hers now: it is never purged.
+            return new Purge(Purge.Status.UNSUPPORTED, 0, 0L, "claim " + claim + " is held by a live ship");
+        }
+        List<int[]> regions = new ArrayList<>();
+        for (int[] region : regionsOf(claim)) {
+            if (java.nio.file.Files.exists(folder.resolve(regionName(region[0], region[1])))) {
+                regions.add(region);
+            }
+        }
+        if (regions.isEmpty()) {
+            return new Purge(Purge.Status.PURGED, 0, 0L, "no region file of " + claim + " is saved");
+        }
+        dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker held =
+                (dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker) map;
+        for (int[] region : regions) {
+            for (int cx = region[0] * REGION_CHUNKS; cx < (region[0] + 1) * REGION_CHUNKS; cx++) {
+                for (int cz = region[1] * REGION_CHUNKS; cz < (region[1] + 1) * REGION_CHUNKS; cz++) {
+                    long chunk = ChunkPos.asLong(cx, cz);
+                    if (held.voidcraft$getUpdatingChunkIfPresent(chunk) != null
+                            || held.voidcraft$visibleChunkMap().containsKey(chunk)
+                            || held.voidcraft$pendingUnloads().containsKey(chunk)
+                            || held.voidcraft$toDrop().contains(chunk)) {
+                        return new Purge(Purge.Status.WAITING, 0, 0L, "chunk " + cx + "," + cz + " of " + claim
+                                + " is still loaded");
+                    }
+                }
+            }
+        }
+        // A chunk leaves the unload queue only once its save is queued on the worker, so every pending write reaches
+        // its file first; then the worker's own thread, the only one that touches its cache of open region files,
+        // closes each file of the claim and deletes it.
+        map.flushWorker();
+        long[] bytes = new long[1];
+        Integer deleted = io.<Integer>voidcraft$submitTask(() -> {
+            int count = 0;
+            try {
+                for (int[] region : regions) {
+                    long key = ChunkPos.asLong(region[0], region[1]);
+                    net.minecraft.world.level.chunk.storage.RegionFile open =
+                            storage.voidcraft$regionCache().remove(key);
+                    if (open != null) {
+                        open.close();
+                    }
+                    // Vanilla reads and fills this cache only while holding its monitor, from world-generation threads.
+                    var blender = io.voidcraft$regionCacheForBlender();
+                    synchronized (blender) {
+                        blender.remove(key);
+                    }
+                    java.nio.file.Path file = folder.resolve(regionName(region[0], region[1]));
+                    if (java.nio.file.Files.exists(file)) {
+                        bytes[0] += java.nio.file.Files.size(file);
+                        java.nio.file.Files.delete(file);
+                        count++;
+                    }
+                }
+                return com.mojang.datafixers.util.Either.left(count);
+            } catch (java.io.IOException | RuntimeException failed) {
+                return com.mojang.datafixers.util.Either.right(failed);
+            }
+        }).join();
+        LOGGER.info("Voidcraft purged {} saved region file(s), {} bytes, of the deleted ship's shipyard {}", deleted,
+                bytes[0], claim);
+        return new Purge(Purge.Status.PURGED, deleted, bytes[0], deleted + " region file(s), " + bytes[0] + " bytes");
+    }
+
+    /**
+     * The region files wholly inside a claim, as {@code {regionX, regionZ}}: floor division on both axes (a shipyard's
+     * x is negative on every server), and every region checked to lie inside the claim before it is returned.
+     *
+     * @param claim a region-aligned claim
+     * @return its region files' coordinates
+     * @throws IllegalStateException if the arithmetic ever names a region reaching outside the claim
+     */
+    static List<int[]> regionsOf(ShipyardClaim claim) {
+        List<int[]> regions = new ArrayList<>();
+        for (int rx = Math.floorDiv(claim.minChunkX(), REGION_CHUNKS);
+                rx <= Math.floorDiv(claim.maxChunkX(), REGION_CHUNKS); rx++) {
+            for (int rz = Math.floorDiv(claim.minChunkZ(), REGION_CHUNKS);
+                    rz <= Math.floorDiv(claim.maxChunkZ(), REGION_CHUNKS); rz++) {
+                if (rx * REGION_CHUNKS < claim.minChunkX() || (rx + 1) * REGION_CHUNKS - 1 > claim.maxChunkX()
+                        || rz * REGION_CHUNKS < claim.minChunkZ() || (rz + 1) * REGION_CHUNKS - 1 > claim.maxChunkZ()) {
+                    throw new IllegalStateException("region " + rx + "," + rz + " reaches outside " + claim);
+                }
+                regions.add(new int[] {rx, rz});
+            }
+        }
+        return regions;
+    }
+
+    private static String regionName(int regionX, int regionZ) {
+        return "r." + regionX + "." + regionZ + ".mca";
+    }
+
+    @Override
+    public int removeTaggedEntities(String tag, Optional<String> unless) {
+        Objects.requireNonNull(tag, "tag");
+        Objects.requireNonNull(unless, "unless");
+        List<net.minecraft.world.entity.Entity> doomed = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Player) && entity.getTags().contains(tag)
+                        && unless.map(spare -> !entity.getTags().contains(spare)).orElse(true)) {
+                    doomed.add(entity);
+                }
+            }
+        }
+        // Collected first and removed after: a level's entity list must not change while it is being iterated.
+        for (net.minecraft.world.entity.Entity entity : doomed) {
+            LOGGER.info("Voidcraft removed tagged entity {} ({}) at {}", entity.getStringUUID(),
+                    BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), entity.blockPosition());
+            entity.discard();
+        }
+        return doomed.size();
+    }
+
+    @Override
+    public int countTaggedEntities(String tag) {
+        Objects.requireNonNull(tag, "tag");
+        int count = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Player) && entity.getTags().contains(tag)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public List<Long> forcedChunks(DimensionKey dimension) {
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return List.of();
+        }
+        List<Long> chunks = new ArrayList<>();
+        level.getForcedChunks().forEach((long packed) -> chunks.add(packed));
+        return chunks;
+    }
+
+    @Override
     public Optional<ObserverSnapshot> captureObserver(UUID player) {
         ServerPlayer online = server.getPlayerList().getPlayer(player);
         if (online == null) {
@@ -510,6 +795,56 @@ public final class FabricScenarioStage implements ScenarioStage {
         online.fallDistance = 0.0f;
         online.teleportTo(level, feet.x(), feet.y(), feet.z(), yaw, pitch);
         return Optional.of(before);
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        ServerPlayer online = server.getPlayerList().getPlayer(player);
+        ServerLevel level = level(dimension);
+        if (online == null || level == null) {
+            return Optional.empty();
+        }
+        ObserverSnapshot before = snapshotOf(online);
+        double eyeY = feet.y() + online.getEyeHeight();
+        double dx = lookAt.x() - feet.x();
+        double dy = lookAt.y() - eyeY;
+        double dz = lookAt.z() - feet.z();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        if (!boardedFrom.containsKey(player)) {
+            boardedFrom.put(player, before);
+            writeReturn(before);
+        }
+        online.stopRiding();
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        // ServerPlayer.teleportTo changes dimension itself when the level is another one.
+        online.teleportTo(level, feet.x(), feet.y(), feet.z(), yaw, pitch);
+        return Optional.of(before);
+    }
+
+    @Override
+    public boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());
+        ServerLevel level = level(snapshot.dimension());
+        if (level == null) {
+            return false;
+        }
+        if (online == null) {
+            // Moved back when they next join this server, not left where the match's ship was.
+            pendingReturn.put(snapshot.player(), snapshot);
+            return false;
+        }
+        pendingReturn.remove(snapshot.player());
+        boardedFrom.remove(snapshot.player());
+        deleteReturn(snapshot.player());
+        online.stopRiding();
+        online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        online.fallDistance = 0.0f;
+        online.teleportTo(level, snapshot.position().x(), snapshot.position().y(), snapshot.position().z(),
+                snapshot.yaw(), snapshot.pitch());
+        return true;
     }
 
     @Override
@@ -632,6 +967,23 @@ public final class FabricScenarioStage implements ScenarioStage {
             throw new ScenarioStageException("no block " + id);
         }
         return BuiltInRegistries.BLOCK.get(id).defaultBlockState();
+    }
+
+    @Override
+    public void configurePilotChair(DimensionKey dimension, BlockCell chair,
+            dev.voidcraft.model.helm.PilotControlStyle style) {
+        ServerLevel level = requireLevel(dimension);
+        BlockPos position = new BlockPos(chair.x(), chair.y(), chair.z());
+        if (!level.hasChunkAt(position)) {
+            throw new ScenarioStageException("pilot chair chunk is not loaded: " + chair);
+        }
+        var state = level.getBlockState(position);
+        if (!(state.getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock)) {
+            throw new ScenarioStageException("no pilot chair at " + chair);
+        }
+        level.setBlock(position, state.setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_STYLE,
+                style.id()).setValue(dev.voidcraft.adapter.fabric.seat.CommandSeatBlock.FLIGHT_COMPARISON, true),
+                net.minecraft.world.level.block.Block.UPDATE_ALL);
     }
 
     private ServerLevel requireLevel(DimensionKey dimension) {

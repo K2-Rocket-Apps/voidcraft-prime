@@ -1,6 +1,8 @@
 # ADR-0068: One ship condition, derived once, and a Damage Control console that shows the damage
 
 - **Status:** **Accepted**
+- **Amended by:** [ADR-0121](0121-authoritative-ship-combat-status.md): the condition also carries `MISSION_KILLED` and
+  `SHIP_DESTROYED`, read from the ship's combat status.
 - **Decision date:** 2026-09-27
 - **Owning request:** the repository owner's report that a visibly wrecked Endeavour — hull ~87%,
   power ~2%, weapons 0/3, sensors 0, atmosphere unavailable, eighteen thrusters offline — read

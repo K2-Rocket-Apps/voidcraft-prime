@@ -711,6 +711,82 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Raises or stands down every region of the ship's shield. Tactical's ON/OFF control.
+     *
+     * <p>A CLIENT origin is refused before any state is read. A stood-down region holds nothing up
+     * and asks the network for no recharge power ({@code ShieldPowerMath.demand}); its charge,
+     * collapse state and other commanded levels are kept, so raising it again resumes from them. Overcharge,
+     * its stress and its commanded target are vented (see {@link ShieldRegionState#withEnabled}), so a
+     * stood-down region cannot keep heating or collapse. A region
+     * that is already in the requested state is written unchanged, as every desired-state command
+     * here writes what it was asked to.
+     *
+     * @param origin who is asking
+     * @param ship the incarnation
+     * @param enabled whether the shield should be raised
+     * @return the applied state, or a named fault
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public ShieldResult<Boolean> setEnabled(
+            ShieldCommandOrigin origin, ShipHandle ship, boolean enabled) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        if (origin == ShieldCommandOrigin.CLIENT) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        ShieldResult<ShieldBankSnapshot> bank = liveBank(ship);
+        if (!bank.isAvailable()) {
+            return ShieldResult.unavailable(bank.fault().orElseThrow());
+        }
+        ShieldBankSnapshot current = bank.orElseThrow();
+        Map<ShieldRegion, ShieldRegionState> replacements = new EnumMap<>(ShieldRegion.class);
+        for (ShieldRegionState region : current.regionList()) {
+            replacements.put(region.region(), region.withEnabled(enabled));
+        }
+        ShieldResult<ShieldBankSnapshot> replaced =
+                shields.replaceRegions(ship.ship(), current.revision(), replacements);
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(enabled);
+    }
+
+    /**
+     * Raises or stands down one region of the ship's shield (ADR-0156): a transport window stands a face down and
+     * raises it again. Everything {@link #setEnabled} says of a stood-down region holds for this one region.
+     *
+     * @param origin who is asking
+     * @param ship the incarnation
+     * @param region the region
+     * @param enabled whether it should be raised
+     * @return the applied state, or a named fault
+     */
+    public ShieldResult<Boolean> setRegionEnabled(
+            ShieldCommandOrigin origin, ShipHandle ship, ShieldRegion region, boolean enabled) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        if (origin == ShieldCommandOrigin.CLIENT) {
+            return ShieldResult.unavailable(
+                    ShieldFault.of(ShieldFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        ShieldResult<ShieldBankSnapshot> bank = liveBank(ship);
+        if (!bank.isAvailable()) {
+            return ShieldResult.unavailable(bank.fault().orElseThrow());
+        }
+        ShieldBankSnapshot current = bank.orElseThrow();
+        Map<ShieldRegion, ShieldRegionState> replacements = new EnumMap<>(ShieldRegion.class);
+        replacements.put(region, current.region(region).withEnabled(enabled));
+        ShieldResult<ShieldBankSnapshot> replaced =
+                shields.replaceRegions(ship.ship(), current.revision(), replacements);
+        if (!replaced.isAvailable()) {
+            return ShieldResult.unavailable(replaced.fault().orElseThrow());
+        }
+        return ShieldResult.of(enabled);
+    }
+
+    /**
      * SERVER-origin privileged impact stimulus: resolves one Issue #22 frequency-warfare hit
      * against a region's actual committed state and commits the outcome at once, the same
      * immediate-apply shape {@link #injectHeat} uses. Standing in for the weapon integration

@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import dev.voidcraft.adapter.fabric.client.graphics.RecoverableRenderTarget;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
@@ -9,6 +10,7 @@ import dev.voidcraft.client.viewscreen.ViewscreenPassScheduler;
 import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
+import dev.voidcraft.client.viewscreen.ViewscreenTargetSize;
 import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Locale;
@@ -43,11 +45,9 @@ import org.slf4j.LoggerFactory;
  *       off altogether, so a frame-time problem can be put on it or cleared of it: every panel then shows
  *       its status field.</li>
  *   <li><b>D3, allocated once and reused.</b> A slot's framebuffer is created the first time the slot is
- *       leased and kept until the level changes. It only ever grows — to the largest picture any panel it
- *       has held needs ({@link ViewscreenImage#forPanel}), at most 1280×720 — and a smaller or more
- *       distant picture is rendered into its lower-left corner by narrowing the target's view rectangle,
- *       which is what {@code RenderTarget.bindWrite} sets the viewport from. Walking up to a screen never
- *       allocates. Worst case, two 1280×720 colour and depth buffers: about 14.7 MB.</li>
+ *       leased and retained until it must grow or the selected cap falls. A replacement is rendered before the
+ *       old target is released; a failed allocation or pass retains the last valid picture. The smaller picture
+ *       rectangle uses the lower-left corner of the target, so distance changes do not themselves reallocate.</li>
  * </ul>
  */
 public final class ViewscreenRenderTargets {
@@ -107,6 +107,26 @@ public final class ViewscreenRenderTargets {
     public void beginFrame() {
         frame++;
         passesThisFrame = 0;
+    }
+
+    /** Offers the occupant's one local exterior image to the same bounded pool. */
+    public void submitVisual(ViewscreenPose pose) {
+        submit(Long.MAX_VALUE, 0L, 0.0, ViewscreenSignalState.NO_SIGNAL, Objects.requireNonNull(pose, "pose"));
+        findCandidate(Long.MAX_VALUE).visual = true;
+    }
+
+    /** Invalidates the local image at angle, chair and connection boundaries. */
+    public void clearVisual() {
+        for (Candidate candidate : candidates) {
+            if (candidate.visual) {
+                candidate.clear();
+            }
+        }
+        for (Slot slot : slots) {
+            if (slot.panelId == Long.MAX_VALUE) {
+                releaseSlot(slot);
+            }
+        }
     }
 
     /** Retains the nearest tile observation for one validated panel identity in this frame. */
@@ -169,11 +189,19 @@ public final class ViewscreenRenderTargets {
         for (Slot slot : slots) {
             boolean retained = slot.panelId == panelIdOf(first) || slot.panelId == panelIdOf(second);
             if (!retained) {
-                slot.release();
+                releaseSlot(slot);
             }
         }
         lease(first);
         lease(second);
+        var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        for (Slot each : slots) {
+            if (each.panelId == 0L && each.target != null
+                    && (each.target.width > cap.viewscreenWidth() || each.target.height > cap.viewscreenHeight())) {
+                RecoverableRenderTarget.destroy(each.target);
+                each.target = null;
+            }
+        }
         if (!passesEnabled) {
             return;
         }
@@ -181,11 +209,19 @@ public final class ViewscreenRenderTargets {
         long now = System.nanoTime();
         Candidate zero = candidateIn(0, first, second);
         Candidate one = candidateIn(1, first, second);
+        scheduler.setSharePercent(dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective()
+                .workSharePercent());
         int slot = scheduler.pick(frame, now, zero != null, zero == null ? 0.0 : zero.distanceMetres,
                 one != null, one == null ? 0.0 : one.distanceMetres);
         if (slot != ViewscreenPassScheduler.NONE) {
             renderCandidate(slot, slot == 0 ? zero : one, partialTick, now);
         }
+    }
+
+    private void releaseSlot(Slot slot) {
+        dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads()
+                .removed(slot == slots[0] ? 0 : 1);
+        slot.release();
     }
 
     /** Binds a slot to a candidate; a slot bound to a new panel has no picture and is due at once. */
@@ -214,14 +250,28 @@ public final class ViewscreenRenderTargets {
     private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
         Slot slot = slots[index];
         ViewscreenImage image = candidate.seenImage;
-        if (slot.ensureTarget(candidate.panelImage)) {
+        RenderTarget previous = slot.target;
+        var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        RenderTarget working = slot.prepareTarget(candidate.seenImage, graphics.viewscreenWidth(),
+                graphics.viewscreenHeight());
+        if (slot.failedWidth != 0) {
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
+        }
+        if (working == null) {
+            return;
+        }
+        boolean replacement = working != previous;
+        if (replacement) {
             allocations++;
+        }
+        if (image.width() > working.width || image.height() > working.height) {
+            image = ViewscreenImage.SMALLEST;
         }
         int zoom = zoomFor(candidate.viewKey, candidate.zoom);
         double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
         // The picture fills the target's lower-left corner; bindWrite(true) sets the viewport from these.
-        slot.target.viewWidth = image.width();
-        slot.target.viewHeight = image.height();
+        working.viewWidth = image.width();
+        working.viewHeight = image.height();
         if (syncTiming) {
             GL11.glFinish();
         }
@@ -231,12 +281,15 @@ public final class ViewscreenRenderTargets {
         breakdown.begin(now);
         ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
         profiler.push(ViewscreenPassBreakdown.SECTION);
+        boolean completed = false;
         try {
-            if (!ViewscreenWorldRenderer.render(slot.target, candidate.pose, fov, partialTick)) {
+            if (!ViewscreenWorldRenderer.render(working, candidate.pose, fov, partialTick)) {
                 // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
                 // than an image left over from before. The attempt still counts, so it is not retried every
                 // frame.
-                slot.ready = false;
+                if (!replacement) {
+                    slot.ready = false;
+                }
                 scheduler.rendered(index, frame, now, 0L);
                 return;
             }
@@ -244,20 +297,46 @@ public final class ViewscreenRenderTargets {
                 // The picture's own pose and field of view: the reticle is part of the image, so it is on the
                 // ship in the image wherever and however large the image is shown (ADR-0066 D3).
                 profiler.push("overlay");
-                ViewscreenTacticalOverlay.draw(slot.target, slot.overlay, candidate.pose, fov, zoom,
-                        candidate.shipId, candidate.view, candidate.track, image);
+                if (!candidate.visual) {
+                    ViewscreenTacticalOverlay.draw(working, slot.overlay, candidate.pose, fov, zoom,
+                            candidate.shipId, candidate.view, candidate.track, image);
+                }
             } finally {
                 profiler.popPush("finish");
-                ViewscreenWorldRenderer.finish(slot.target);
+                ViewscreenWorldRenderer.finish(working);
                 if (syncTiming) {
                     GL11.glFinish();
                 }
                 profiler.pop();
             }
             passNanos = System.nanoTime() - start;
+            completed = true;
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            if (!replacement) {
+                throw failure;
+            }
+            slot.failedWidth = working.width;
+            slot.failedHeight = working.height;
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
+            LOGGER.warn("could not render a replacement viewscreen target; keeping the previous picture", failure);
+            scheduler.rendered(index, frame, now, 0L);
+            return;
         } finally {
             profiler.pop();
             breakdown.end(passNanos);
+            if (replacement) {
+                if (completed) {
+                    slot.target = working;
+                    if (previous != null) {
+                        RecoverableRenderTarget.destroy(previous);
+                    }
+                } else {
+                    RecoverableRenderTarget.destroy(working);
+                }
+            }
+        }
+        if (slot.failedWidth == 0) {
+            dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().applied(index);
         }
         timings.record(passNanos);
         if (scheduler.rendered(index, frame, now, passNanos)
@@ -275,14 +354,14 @@ public final class ViewscreenRenderTargets {
     private void report(long now, ViewscreenImage image) {
         lastSummaryNanos = now;
         String message = "viewscreen pass rate {} Hz near and {} Hz beyond 16 m: the last window's passes took"
-                + " mean {} ms, p50 {} ms, p95 {} ms, held to {}% of the time; this picture {}x{}";
+                + " mean {} ms, p50 {} ms, p95 {} ms, targeting {}% of the time; this picture {}x{}";
         Object[] args = {
             String.format(Locale.ROOT, "%.1f", scheduler.nearHz()),
             String.format(Locale.ROOT, "%.1f", scheduler.distantHz()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastMeanMs()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP50Ms()),
             String.format(Locale.ROOT, "%.2f", scheduler.lastP95Ms()),
-            ViewscreenPassScheduler.SHARE_PERCENT,
+            scheduler.sharePercent(),
             image.width(),
             image.height(),
         };
@@ -349,6 +428,16 @@ public final class ViewscreenRenderTargets {
     public Optional<ViewscreenPose> poseForView(long viewKey) {
         Slot slot = readyView(viewKey);
         return slot == null || slot.pose == null ? Optional.empty() : Optional.of(slot.pose);
+    }
+
+    /** The completed local observer's pose; it has no authoritative viewer identity. */
+    public Optional<ViewscreenPose> visualPose() {
+        for (Slot slot : slots) {
+            if (slot.panelId == Long.MAX_VALUE && slot.ready && slot.target != null) {
+                return Optional.ofNullable(slot.pose);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -479,10 +568,10 @@ public final class ViewscreenRenderTargets {
         }
         for (Slot slot : slots) {
             if (slot.target != null) {
-                slot.target.destroyBuffers();
+                RecoverableRenderTarget.destroy(slot.target);
                 slot.target = null;
             }
-            slot.release();
+            releaseSlot(slot);
         }
         lastEligibleCandidateCount = 0;
         frame = -1L;
@@ -553,6 +642,7 @@ public final class ViewscreenRenderTargets {
         private long panelId;
         private long viewKey;
         private long shipId;
+        private boolean visual;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
         private ViewscreenPose pose;
@@ -575,13 +665,14 @@ public final class ViewscreenRenderTargets {
             distanceMetres = nextDistanceMetres;
             signal = nextSignal;
             pose = nextPose;
+            visual = false;
         }
 
         private boolean eligible(long currentFrame) {
             return frame == currentFrame
                     && panelId > 0L
                     && distanceMetres <= ViewscreenRenderPlan.MAX_DISTANCE_METRES
-                    && (signal == ViewscreenSignalState.LIVE || signal == ViewscreenSignalState.DEGRADED);
+                    && (visual || signal == ViewscreenSignalState.LIVE || signal == ViewscreenSignalState.DEGRADED);
         }
 
         private void clear() {
@@ -589,6 +680,7 @@ public final class ViewscreenRenderTargets {
             panelId = 0L;
             viewKey = 0L;
             shipId = 0L;
+            visual = false;
             distanceMetres = 0.0;
             signal = ViewscreenSignalState.NO_SIGNAL;
             pose = null;
@@ -604,7 +696,9 @@ public final class ViewscreenRenderTargets {
         private long panelId;
         private long viewKey;
         private long shipId;
-        private TextureTarget target;
+        private RenderTarget target;
+        private int failedWidth;
+        private int failedHeight;
         private ViewscreenPose pose;
         private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private int zoom = ViewZoom.minimum();
@@ -633,24 +727,35 @@ public final class ViewscreenRenderTargets {
             ready = false;
         }
 
-        /**
-         * Makes sure the framebuffer holds a panel's largest picture: created on first use, grown only when a
-         * larger panel is leased, never shrunk or re-created for a smaller one or a change of distance.
-         *
-         * @return whether a framebuffer was created or grown
-         */
-        private boolean ensureTarget(ViewscreenImage largest) {
-            if (target == null) {
-                target = new TextureTarget(largest.width(), largest.height(), true, Minecraft.ON_OSX);
-                target.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
-                return true;
+        /** Builds a replacement without discarding the last completed picture. */
+        private RenderTarget prepareTarget(ViewscreenImage largest, int capWidth, int capHeight) {
+            ViewscreenTargetSize size = ViewscreenTargetSize.choose(target == null ? 0 : target.width,
+                    target == null ? 0 : target.height, largest.width(), largest.height(), capWidth, capHeight);
+            if (target != null && target.width == size.width() && target.height == size.height()) {
+                failedWidth = 0;
+                failedHeight = 0;
+                return target;
             }
-            if (target.width < largest.width() || target.height < largest.height()) {
-                target.resize(Math.max(target.width, largest.width()), Math.max(target.height, largest.height()),
-                        Minecraft.ON_OSX);
-                return true;
+            if (failedWidth == size.width() && failedHeight == size.height()) {
+                return target;
             }
-            return false;
+            RenderTarget next = null;
+            try {
+                next = RecoverableRenderTarget.create(size.width(), size.height());
+                next.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
+                failedWidth = 0;
+                failedHeight = 0;
+                return next;
+            } catch (RuntimeException | OutOfMemoryError failed) {
+                if (next != null) {
+                    RecoverableRenderTarget.destroy(next);
+                }
+                failedWidth = size.width();
+                failedHeight = size.height();
+                LOGGER.warn("could not allocate viewscreen target {}x{}; retaining the old target",
+                        size.width(), size.height(), failed);
+                return target;
+            }
         }
 
         private Picture picture() {

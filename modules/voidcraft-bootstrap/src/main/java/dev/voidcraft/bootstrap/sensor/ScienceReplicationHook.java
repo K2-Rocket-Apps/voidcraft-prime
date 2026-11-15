@@ -94,6 +94,8 @@ public final class ScienceReplicationHook {
     private Map<ShipKey, TacticalPictureProjection> tacticalPictures = Map.of();
     /** Which observers are server seats, whose reports reach no player; none until the root says. */
     private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat = observer -> false;
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
+    private java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> lumenSeat = id -> false;
 
     /**
      * What a seat that stood up is sent last: no contacts, no progress, no solution, no locks, no
@@ -224,6 +226,62 @@ public final class ScienceReplicationHook {
      * @param serverSeat whether an observer is a server seat
      * @return this hook
      */
+    /**
+     * ADR-0134: the contact shells sent beside the reports, and how a ship is mapped to the hull whose shape it wears.
+     *
+     * @param service every hull's shell, scanned on demand
+     * @param replicator which shells each observer is owed, and when
+     * @param shapeOf for an observer and the ship behind one of its contacts, the hull whose shape that contact wears:
+     *     itself for a hull, the launcher for one of that observer's decoys, empty for a decoy whose projection has
+     *     gone
+     */
+    public record Silhouettes(
+            dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService service,
+            dev.voidcraft.replication.sensor.HullSilhouetteReplicator replicator,
+            java.util.function.BiFunction<dev.voidcraft.model.sensor.ObserverId, ShipKey, Optional<ShipKey>> shapeOf) {
+
+        public Silhouettes {
+            Objects.requireNonNull(service, "service");
+            Objects.requireNonNull(replicator, "replicator");
+            Objects.requireNonNull(shapeOf, "shapeOf");
+        }
+    }
+
+    private Optional<Silhouettes> silhouettes = Optional.empty();
+
+    /**
+     * Hands each player seat's own sensor picture to the ship computer's tap as it is built (ADR-0136 D5).
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = java.util.Objects.requireNonNull(tap, "tap");
+    }
+
+    /**
+     * Sends contact shells (ADR-0134) beside the reports from now on.
+     *
+     * @param silhouettes the shell service, its replication and the decoy mapping
+     * @return this hook
+     */
+    public ScienceReplicationHook useSilhouettes(Silhouettes silhouettes) {
+        this.silhouettes = Optional.of(Objects.requireNonNull(silhouettes, "silhouettes"));
+        return this;
+    }
+
+    /**
+     * Which server seats are ship computers' (ADR-0141 D5), whose pictures the computer's tap keeps although no screen
+     * is sent them.
+     *
+     * @param seats true for a ship computer's seat
+     * @return this hook
+     */
+    public ScienceReplicationHook useLumenSeats(
+            java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> seats) {
+        this.lumenSeat = Objects.requireNonNull(seats, "seats");
+        return this;
+    }
+
     public ScienceReplicationHook useServerSeats(
             java.util.function.Predicate<dev.voidcraft.model.sensor.ObserverId> serverSeat) {
         this.serverSeat = Objects.requireNonNull(serverSeat, "serverSeat");
@@ -246,6 +304,9 @@ public final class ScienceReplicationHook {
         Set<Long> sentTo = new LinkedHashSet<>();
         List<ObserverContext> contexts = new ArrayList<>();
         Map<ObserverContext, ScienceProjection> built = new LinkedHashMap<>();
+        silhouettes.ifPresent(shells -> shells.service().tick(now));
+        Set<dev.voidcraft.model.sensor.ObserverId> shellSeats = new java.util.HashSet<>();
+        List<ShellSeat> shellSeatsDue = new ArrayList<>();
         for (ObserverKnowledge observerKnowledge : knowledge.all()) {
             long actorId = observerKnowledge.context().actor().value();
             // A server seat has no screen: built for the viewscreen's picture below, sent to no one, and not
@@ -261,13 +322,42 @@ public final class ScienceReplicationHook {
                     analysisFreshTicks);
             contexts.add(observerKnowledge.context());
             built.put(observerKnowledge.context(), report);
-            if (!screen || !cadence.due(actorId, report, now.tick())) {
+            if (!screen) {
+                if (lumen != null && lumenSeat.test(observerKnowledge.context().id())) {
+                    // ADR-0141 D5: a ship computer's own seat has no screen either, but its picture is what her
+                    // computer reads and names contacts by.
+                    lumen.science(observerKnowledge.context().id().value(), report);
+                }
                 continue;
             }
+            if (lumen != null) {
+                // ADR-0136 D5: the seat's own picture, as built for it; the cadence below is bandwidth, not disclosure.
+                lumen.science(observerKnowledge.context().id().value(), report);
+            }
             ServerPlayer player = online.get(actorId);
-            if (player != null && ScienceReportSend.report(player, report)) {
+            if (cadence.due(actorId, report, now.tick()) && player != null
+                    && ScienceReportSend.report(player, report)) {
                 cadence.sent(actorId, report, now.tick());
                 sentTo.add(actorId);
+            }
+            if (silhouettes.isPresent() && player != null) {
+                shellSeats.add(observerKnowledge.context().id());
+                shellSeatsDue.add(new ShellSeat(actorId, observerKnowledge, report, player));
+            }
+        }
+        silhouettes.ifPresent(shells -> shells.replicator().retain(shellSeats));
+        // Never in a tick the actor was sent a report, by any of their observers: each channel fits ADR-0003's per-tick
+        // ceiling on its own, and a report and a shell together might not. The replicator is asked only for actors sent
+        // nothing else this tick, because what it returns it records as sent.
+        if (silhouettes.isPresent()) {
+            for (ShellSeat seat : shellSeatsDue) {
+                if (sentTo.contains(seat.actor())) {
+                    continue;
+                }
+                for (dev.voidcraft.contract.sensor.HullSilhouetteProjection shell : shellsDue(silhouettes.orElseThrow(),
+                        seat.knowledge(), seat.report(), now)) {
+                    dev.voidcraft.adapter.fabric.sensor.HullSilhouetteSend.send(seat.player(), shell);
+                }
             }
         }
         notifyRetired(cadence, active, online::get, ScienceReportSend::report);
@@ -276,6 +366,16 @@ public final class ScienceReplicationHook {
         Map<ShipKey, ObserverContext> sources = TacticalPictures.sources(contexts);
         tacticalPictures = Map.copyOf(TacticalPictures.pictures(sources.keySet(), sources, built::get));
         return Set.copyOf(sentTo);
+    }
+
+    /** One screen seat a shell may be sent to after the reports went out. */
+    private record ShellSeat(long actor, ObserverKnowledge knowledge, ScienceProjection report, ServerPlayer player) {
+    }
+
+    private static List<dev.voidcraft.contract.sensor.HullSilhouetteProjection> shellsDue(Silhouettes shells,
+            ObserverKnowledge observerKnowledge, ScienceProjection report, TickStamp now) {
+        dev.voidcraft.model.sensor.ObserverId observer = observerKnowledge.context().id();
+        return shells.replicator().due(observerKnowledge, report, ship -> shells.shapeOf().apply(observer, ship), now);
     }
 
     /**

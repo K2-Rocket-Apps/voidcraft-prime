@@ -153,6 +153,7 @@ class PointDefenseModeHandlerTest {
         bus.register(new ShieldFrequencyHandler(shieldPower));
         bus.register(new ShieldReinforcementHandler(shieldPower));
         bus.register(new ShieldColourHandler(shieldPower));
+        bus.register(new ShieldEnabledHandler(shieldPower));
         // Neither a weapon fire nor a launcher launch command is ever submitted by this suite;
         // both real handlers exist only to satisfy start()'s "every declared kind has a handler"
         // invariant, exactly as WeaponFireHandlerTest does for the shield/reactor kinds it never
@@ -190,6 +191,38 @@ class PointDefenseModeHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_STRENGTH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_LENGTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_MODE_ALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.AUTOMATION_REQUEST_EDIT));
+        // ADR-0148's four Defense kinds: this suite submits none.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_STEALTH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_LOCK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_ENERGIZE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_ABORT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SET_STANDBY));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_SITE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_RECALL_CREW));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SCAN_SHIP));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_PATTERN_LOCK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_INVOLUNTARY_ENERGIZE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_RELEASE_BRIG));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SET_INHIBITOR));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DEFENSE_SET_INHIBITOR));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_REVOKE_COMMUNICATOR));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_REQUEST_WINDOW));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SHIELD_SET_WINDOW_POLICY));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SET_ENABLED));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_ACKNOWLEDGE_VACUUM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_DEPLOYMENT));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_STATION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_BEACON));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
@@ -197,6 +230,7 @@ class PointDefenseModeHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SET_TRACKS));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
         // ADR-0119: tractor designations exist globally, but this suite does not exercise them.

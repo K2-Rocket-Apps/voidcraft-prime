@@ -114,6 +114,15 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Whether the ship's shield is raised at all. Tactical's, in the SHIELDS domain, and desired
+     * state: the crew asks for ON or OFF and a newer request supersedes an undrained older one.
+     * The whole ship has one bubble, so the target is the ship itself ({@link CommandTarget#NONE}).
+     */
+    public static final StationCommandKind SHIELD_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "shield.set_enabled", CommandDomain.SHIELDS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * A weapon mount's fire request. Tactical's WEAPONS-domain action, alongside SHIELDS: losing
      * one of two fire requests is not the same as losing one of two throttle settings.
      */
@@ -199,6 +208,16 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind TRACTOR_SET_MODE = new StationCommandKind(
             "voidcraft", "tractor.set_mode", CommandDomain.TRACTOR,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Every tractor emitter's commanded mode at once (ADR-0119 Amendment 1): the Operations console's master Hold,
+     * Pull, Push, Tow, Dock and Release. The server decides which emitters are in position to take part. Desired
+     * state on the commanding ship, like the one-emitter kind it widens: a newer master order supersedes an
+     * undrained older one.
+     */
+    public static final StationCommandKind TRACTOR_SET_MODE_ALL = new StationCommandKind(
+            "voidcraft", "tractor.set_mode_all", CommandDomain.TRACTOR,
             CommandDisposition.DESIRED_STATE);
 
     /**
@@ -299,6 +318,189 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRACTOR_RELEASE_TARGET = new StationCommandKind(
             "voidcraft", "tractor.release_target", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
 
+    /**
+     * The Captain taking or handing back a console's controls (ADR-0132): one claim per call, every domain of the
+     * named console's role the Captain lacks, all or none. COMMAND domain, so only a role holding it can ask.
+     */
+    public static final StationCommandKind COMMAND_CLAIM_CONSOLE = new StationCommandKind(
+            "voidcraft", "command.claim_console", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /**
+     * A change to the ship's automation rules or switches from an Automation Console (ADR-0147 D2): AUTOMATION
+     * domain, so only that console's seat may ask, and an action, because two edits are two edits.
+     */
+    public static final StationCommandKind AUTOMATION_REQUEST_EDIT = new StationCommandKind(
+            "voidcraft", "automation.request_edit", CommandDomain.AUTOMATION, CommandDisposition.ACTION);
+
+    /** Hull polarization on or off (ADR-0148): the Defense console's, desired state. */
+    public static final StationCommandKind DEFENSE_SET_POLARIZATION = new StationCommandKind(
+            "voidcraft", "defense.set_polarization", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /** The polarization power level, 1 to 4 (ADR-0148): desired state. */
+    public static final StationCommandKind DEFENSE_SET_POLARIZATION_POWER = new StationCommandKind(
+            "voidcraft", "defense.set_polarization_power", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+
+    /** The stealth mode: off, camouflage or cloak (ADR-0148): desired state. */
+    public static final StationCommandKind DEFENSE_SET_STEALTH = new StationCommandKind(
+            "voidcraft", "defense.set_stealth", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * A transporter installation's source and destination pads (ADR-0152): desired state, because choosing again
+     * replaces the choice.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_TARGET = new StationCommandKind(
+            "voidcraft", "transporter.select_target", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * A transporter installation's source pad and a landing marker's floor cell as its destination (ADR-0152
+     * Amendment 7): desired state, because choosing again replaces the choice.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_SITE = new StationCommandKind(
+            "voidcraft", "transporter.select_site", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Choose open space beside the ship as the destination (plan section 8, mode 6; ADR-0152 Amendment 21): the
+     * passengers on the pads, each in a sealed suit, go 4 to 12 m outside her hull. The server decides whether it is
+     * offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_DEPLOYMENT = new StationCommandKind(
+            "voidcraft", "transporter.select_deployment", CommandDomain.TRANSPORTER,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Choose a station or derelict as the destination, and one of its landing sites (plan section 8, mode 5;
+     * ADR-0152 Amendment 22). With no site, the station alone is chosen and held realized so its sites can be offered.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_STATION = new StationCommandKind(
+            "voidcraft", "transporter.select_station", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Choose a transport beacon as the destination (plan section 5.9; ADR-0152 Amendment 23): the cell over it, on a
+     * ship by her rules, off one by the station rules.
+     */
+    public static final StationCommandKind TRANSPORTER_SELECT_BEACON = new StationCommandKind(
+            "voidcraft", "transporter.select_beacon", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Beam up the one person standing on a beacon, when they crew this ship or the beacon's owner (plan section 5.9;
+     * the owner's decision): an action, as a remote beam-up.
+     */
+    public static final StationCommandKind TRANSPORTER_EXTRACT_BEACON = new StationCommandKind(
+            "voidcraft", "transporter.extract_beacon", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * Beam a paired crew member home, or extract them in an emergency (ADR-0152 Amendment 8): an action, decided
+     * against their consent by the recall service.
+     */
+    public static final StationCommandKind TRANSPORTER_RECALL_CREW = new StationCommandKind(
+            "voidcraft", "transporter.recall_crew", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * Start, or stop, a transporter scan of another ship (ADR-0155 D2): desired state, because scanning another
+     * replaces the scan.
+     */
+    public static final StationCommandKind TRANSPORTER_SCAN_SHIP = new StationCommandKind(
+            "voidcraft", "transporter.scan_ship", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Hold, or release, a pattern lock on one tracked life sign (ADR-0155 D2, level 4): desired state, because locking
+     * another replaces the lock.
+     */
+    public static final StationCommandKind TRANSPORTER_PATTERN_LOCK = new StationCommandKind(
+            "voidcraft", "transporter.pattern_lock", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Beam the person a pattern lock is held on against their will, to a brig receiver or into open space (ADR-0156
+     * D5, plan section 11.4): an action, decided by the server's rules and the Captain's authorization.
+     */
+    public static final StationCommandKind TRANSPORTER_INVOLUNTARY_ENERGIZE = new StationCommandKind(
+            "voidcraft", "transporter.involuntary_energize", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Release every prisoner the installation's brig receivers hold (plan section 5.12): an action. */
+    public static final StationCommandKind TRANSPORTER_RELEASE_BRIG = new StationCommandKind(
+            "voidcraft", "transporter.release_brig", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * The Captain authorizes involuntary transport for the next 60 s, or withdraws the authorization (ADR-0156 D5):
+     * the COMMAND domain, so only a seat holding the Captain's role may; an action, because each grant is its own.
+     */
+    public static final StationCommandKind COMMAND_AUTHORIZE_INVOLUNTARY = new StationCommandKind(
+            "voidcraft", "command.authorize_involuntary", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /**
+     * Sets a transport inhibitor's mode from the Transporter console (plan section 5.8): the inhibitor's desired state.
+     */
+    public static final StationCommandKind TRANSPORTER_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "transporter.set_inhibitor", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Revokes one of the ship's crew's communicators from the Transporter console (plan section 9.1): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REVOKE_COMMUNICATOR = new StationCommandKind(
+            "voidcraft", "transporter.revoke_communicator", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * Asks for a transport window on the shield region an installation's chosen beam would cross (plan section 12.3,
+     * D-07): an action.
+     */
+    public static final StationCommandKind TRANSPORTER_REQUEST_WINDOW = new StationCommandKind(
+            "voidcraft", "transporter.request_window", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Tactical approves or denies a transport window request (plan section 12.3, D-07): an action. */
+    public static final StationCommandKind SHIELD_ANSWER_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.answer_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
+    /** Whether a ship auto-approves friendly transport window requests (D-07): her desired state. */
+    public static final StationCommandKind SHIELD_SET_WINDOW_POLICY = new StationCommandKind(
+            "voidcraft", "shield.set_window_policy", CommandDomain.SHIELDS, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Engineering's transporter switch (plan section 13.5): every installation of the ship to STANDBY, its demand to
+     * zero, or back.
+     */
+    public static final StationCommandKind TRANSPORTER_SET_ENABLED = new StationCommandKind(
+            "voidcraft", "transporter.set_enabled", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
+    /** Sets a transport inhibitor's mode from the Defense console (plan section 5.8). */
+    public static final StationCommandKind DEFENSE_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "defense.set_inhibitor", CommandDomain.DEFENSE, CommandDisposition.DESIRED_STATE);
+
+    /** Sets a transport inhibitor's mode from Damage Control (plan section 5.8). */
+    public static final StationCommandKind DAMAGE_CONTROL_SET_INHIBITOR = new StationCommandKind(
+            "voidcraft", "damage_control.set_inhibitor", CommandDomain.DAMAGE_CONTROL,
+            CommandDisposition.DESIRED_STATE);
+
+    /** Lock the selected target (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_LOCK = new StationCommandKind(
+            "voidcraft", "transporter.lock", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Energize now, or after a countdown for the operator to step onto the pad (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_ENERGIZE = new StationCommandKind(
+            "voidcraft", "transporter.energize", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /** Abort the installation's operation before its commit (ADR-0152): an action. */
+    public static final StationCommandKind TRANSPORTER_ABORT = new StationCommandKind(
+            "voidcraft", "transporter.abort", CommandDomain.TRANSPORTER, CommandDisposition.ACTION);
+
+    /**
+     * The operator's acknowledgement of a landing in vacuum (plan section 7.2): without it a vacuum site is not
+     * offered and no transport lands in vacuum; desired state, held until the operation ends.
+     */
+    public static final StationCommandKind TRANSPORTER_ACKNOWLEDGE_VACUUM = new StationCommandKind(
+            "voidcraft", "transporter.acknowledge_vacuum", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /** Put an installation in or out of STANDBY (ADR-0152): desired state. */
+    public static final StationCommandKind TRANSPORTER_SET_STANDBY = new StationCommandKind(
+            "voidcraft", "transporter.set_standby", CommandDomain.TRANSPORTER, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Stand one shield region down for a friendly transport (ADR-0156, plan section 12.3): SHIELDS domain, so
+     * Tactical's (or a one-seat ship's Conn's); an action, because each window is its own.
+     */
+    public static final StationCommandKind SHIELD_OPEN_TRANSPORT_WINDOW = new StationCommandKind(
+            "voidcraft", "shield.open_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -325,6 +527,7 @@ public final class StationCommandKinds {
                 SHIELD_SET_FREQUENCY,
                 SHIELD_SET_REINFORCEMENT,
                 SHIELD_SET_COLOUR,
+                SHIELD_SET_ENABLED,
                 WEAPON_REQUEST_FIRE,
                 LAUNCHER_REQUEST_LAUNCH,
                 POINT_DEFENSE_SET_MODE,
@@ -345,6 +548,38 @@ public final class StationCommandKinds {
                 TRACTOR_SET_LENGTH,
                 WEAPON_SET_ENGAGE_ALL,
                 HELM_SET_POWER_DISTRIBUTION,
-                TARGETING_SET_TRACKS);
+                TARGETING_SET_TRACKS,
+                COMMAND_CLAIM_CONSOLE,
+                TRACTOR_SET_MODE_ALL,
+                AUTOMATION_REQUEST_EDIT,
+                DEFENSE_SET_POLARIZATION,
+                DEFENSE_SET_POLARIZATION_POWER,
+                DEFENSE_SET_STEALTH,
+                TRANSPORTER_SELECT_TARGET,
+                TRANSPORTER_LOCK,
+                TRANSPORTER_ENERGIZE,
+                TRANSPORTER_ABORT,
+                TRANSPORTER_SET_STANDBY,
+                SHIELD_OPEN_TRANSPORT_WINDOW,
+                TRANSPORTER_SELECT_SITE,
+                TRANSPORTER_RECALL_CREW,
+                TRANSPORTER_SCAN_SHIP,
+                TRANSPORTER_PATTERN_LOCK,
+                TRANSPORTER_INVOLUNTARY_ENERGIZE,
+                TRANSPORTER_RELEASE_BRIG,
+                COMMAND_AUTHORIZE_INVOLUNTARY,
+                TRANSPORTER_SET_INHIBITOR,
+                DEFENSE_SET_INHIBITOR,
+                DAMAGE_CONTROL_SET_INHIBITOR,
+                TRANSPORTER_REVOKE_COMMUNICATOR,
+                TRANSPORTER_REQUEST_WINDOW,
+                SHIELD_ANSWER_TRANSPORT_WINDOW,
+                SHIELD_SET_WINDOW_POLICY,
+                TRANSPORTER_SET_ENABLED,
+                TRANSPORTER_ACKNOWLEDGE_VACUUM,
+                TRANSPORTER_SELECT_DEPLOYMENT,
+                TRANSPORTER_SELECT_STATION,
+                TRANSPORTER_SELECT_BEACON,
+                TRANSPORTER_EXTRACT_BEACON);
     }
 }

@@ -162,6 +162,9 @@ public final class DisclosureMatrix {
     /** A field disclosed as a two-state coarse value: under way, or not. */
     private static final int MOTION_BUCKETS = 2;
 
+    /** {@link KnowledgeField#COMBAT_STATUS}'s two states: in the fight (bucket 0), or out of it (bucket 1). */
+    public static final int COMBAT_STATUS_BUCKETS = 2;
+
     private static DisclosureMatrix approved() {
         EnumMap<KnowledgeField, FieldDisclosure> rows = new EnumMap<>(KnowledgeField.class);
         // Detection. What a contact is at all, and where to point a camera.
@@ -224,6 +227,30 @@ public final class DisclosureMatrix {
                 0, 0, 1);
         put(rows, KnowledgeField.INTERNAL_LAYOUT, absent(), absent(), exact(), sensors(), 8,
                 0, 0, 1);
+
+        // Issue #312: whether a contact is still in the fight, at the tier that tells whether it is
+        // armed. Two buckets: in the fight, or out of it. Which state, and why, are never disclosed.
+        put(rows, KnowledgeField.COMBAT_STATUS, absent(), coarse(), coarse(), none(), 1,
+                COMBAT_STATUS_BUCKETS, 0, 0);
+
+        // ADR-0134: whether the contact's exterior shell may be sent, from the tier that classifies it. No role
+        // gate: it is what an optical and radar return resolves, like its size. The shell's resolution follows the
+        // contact's tier (16 cells at BETTER, 32 at DEEP), and it travels on its own channel, never as this field.
+        put(rows, KnowledgeField.HULL_SILHOUETTE, absent(), existence(), existence(), none(), 1,
+                0, 0, 0);
+
+        // ADR-0152 Amendment 9: personnel sensing, levels 1 and 2. Whether anyone is aboard from a classification
+        // scan, how many in each sixth of the hull from a deep one, both for the SENSORS role. Where a person stands,
+        // and who they are, are never a contact field.
+        put(rows, KnowledgeField.LIFE_SIGNS_PRESENT, absent(), existence(), existence(), sensors(), 1,
+                0, 0, 0);
+        put(rows, KnowledgeField.LIFE_SIGN_REGIONS, absent(), absent(), banded(), sensors(), 6,
+                0, BANDED_BUCKETS, 0);
+        // ADR-0155 D2, level 3: tracks, from a deep scan only, for the TRANSPORTER role, on a 2-block grid. They are
+        // built for the console's view alone (PersonnelSensing), never carried as a contact field, so the row is a
+        // gate of one entry; the console view's own cap holds the tracks (TransporterConsoleView.MAX_TRACKS, 16).
+        put(rows, KnowledgeField.PERSONNEL_TRACKS, absent(), absent(), exact(), transporter(), 1,
+                0, 0, 2);
         return new DisclosureMatrix(rows);
     }
 
@@ -277,6 +304,10 @@ public final class DisclosureMatrix {
 
     private static Optional<CommandDomain> sensors() {
         return Optional.of(CommandDomain.SENSORS);
+    }
+
+    private static Optional<CommandDomain> transporter() {
+        return Optional.of(CommandDomain.TRANSPORTER);
     }
 
     private static Optional<CommandDomain> weapons() {

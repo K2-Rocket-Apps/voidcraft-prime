@@ -226,6 +226,15 @@ public final class ShieldBubbleGeometry {
      */
     public static List<Vertex> flares(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
             Vector3d viewpoint, Vector3dc right, Vector3dc up, double groundWorldY) {
+        return flares(shipToWorld, shape, specs, viewpoint, right, up, groundWorldY, Integer.MAX_VALUE).vertices();
+    }
+
+    /** Flare vertices and the number of visible sources which consumed the requested budget. */
+    public record FlareBatch(List<Vertex> vertices, int sources) { }
+
+    /** Builds at most {@code limit} visible flares, skipping dark and fully ground-faded sources. */
+    public static FlareBatch flares(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
+            Vector3d viewpoint, Vector3dc right, Vector3dc up, double groundWorldY, int limit) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(specs, "specs");
@@ -233,7 +242,11 @@ public final class ShieldBubbleGeometry {
         Objects.requireNonNull(right, "right");
         Objects.requireNonNull(up, "up");
         List<Vertex> out = new ArrayList<>();
+        int sources = 0;
         for (ShieldBubbleSpec spec : specs) {
+            if (sources >= limit) {
+                break;
+            }
             if (spec.flare() <= 0.0) {
                 continue;
             }
@@ -243,12 +256,13 @@ public final class ShieldBubbleGeometry {
             if (fade <= 0.0) {
                 continue;
             }
+            sources++;
             Vector3d centre = world.sub(viewpoint);
             double core = FLARE_METRES * (0.5 + 0.5 * spec.flare());
             quad(out, centre, right, up, core * HALO_SCALE, withAlpha(spec.fieldArgb(), 0.55 * spec.flare() * fade));
             quad(out, centre, right, up, core, withAlpha(whiten(spec.originArgb()), spec.flare() * fade));
         }
-        return out;
+        return new FlareBatch(out, sources);
     }
 
     private static void quad(List<Vertex> out, Vector3d centre, Vector3dc right, Vector3dc up, double half, int argb) {

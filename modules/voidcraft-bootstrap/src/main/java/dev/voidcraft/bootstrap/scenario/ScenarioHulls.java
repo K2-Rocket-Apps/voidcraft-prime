@@ -34,6 +34,17 @@ public final class ScenarioHulls {
     public static final BlockTypeId TACTICAL_CONSOLE = new BlockTypeId("voidcraft", "tactical_console");
     public static final BlockTypeId ENGINEERING_CONSOLE = new BlockTypeId("voidcraft", "engineering_console");
     public static final BlockTypeId DAMAGE_CONTROL_CONSOLE = new BlockTypeId("voidcraft", "damage_control_console");
+    /**
+     * The Computer Station (ADR-0136 D3): the ship computer's own console, of role {@code voidcraft:computer}. Its
+     * id is the Fabric adapter's {@code BridgeIds.COMPUTER_STATION}, which this module does not name.
+     */
+    public static final BlockTypeId COMPUTER_STATION = new BlockTypeId("voidcraft", "computer_station");
+    /** The Automation Console (ADR-0147): the ship's automation rules and switches. */
+    public static final BlockTypeId AUTOMATION_CONSOLE = new BlockTypeId("voidcraft", "automation_console");
+    /** ADR-0148: the Defense Console. */
+    public static final BlockTypeId DEFENSE_CONSOLE = new BlockTypeId("voidcraft", "defense_console");
+    /** The Transporter Operations console (ADR-0152). */
+    public static final BlockTypeId TRANSPORTER_CONSOLE = new BlockTypeId("voidcraft", "transporter_console");
     static final BlockTypeId ARMOUR = new BlockTypeId("minecraft", "reinforced_deepslate");
     static final BlockTypeId PLATING = new BlockTypeId("voidcraft", "hull_plating");
     static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");

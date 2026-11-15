@@ -125,6 +125,46 @@ public final class HoloCamera {
     }
 
     /**
+     * The ray from the eye through a GUI point, in ship-local space (plan section 6.8: a double click focuses on the
+     * hull point under the cursor).
+     *
+     * @param guiX a GUI x
+     * @param guiY a GUI y
+     * @return the eye's ship-local x, y and z, then the ray's direction (not normalised)
+     */
+    public double[] ray(double guiX, double guiY) {
+        double a = (guiX - stageX) / focal;
+        double b = -(guiY - stageY) / focal;
+        double[] eye = back(0.0, 0.0, distance);
+        double[] direction = back(a, b, -1.0);
+        return new double[] {centreX + eye[0], centreY + eye[1], centreZ + eye[2], direction[0], direction[1],
+            direction[2]};
+    }
+
+    /** @return the view's right in ship-local space, a unit vector */
+    public double[] right() {
+        return back(1.0, 0.0, 0.0);
+    }
+
+    /** @return the view's up in ship-local space, a unit vector */
+    public double[] up() {
+        return back(0.0, 1.0, 0.0);
+    }
+
+    /** @return the ship-local point at the stage's centre */
+    public double[] centre() {
+        return new double[] {centreX, centreY, centreZ};
+    }
+
+    /** The view's rotation undone: a vector in eye axes back into ship-local axes. */
+    private double[] back(double ex, double ey, double ez) {
+        return new double[] {
+            -cosYaw * ex + sinPitch * sinYaw * ey - cosPitch * sinYaw * ez,
+            cosPitch * ey + sinPitch * ez,
+            sinYaw * ex + sinPitch * cosYaw * ey - cosPitch * cosYaw * ez};
+    }
+
+    /**
      * @param x a ship-local x
      * @param y its y
      * @param z its z

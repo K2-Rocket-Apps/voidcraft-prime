@@ -1,0 +1,390 @@
+package dev.voidcraft.adapter.fabric.client.match;
+
+import dev.voidcraft.client.match.MatchResultsPresentation.Page;
+import dev.voidcraft.contract.match.MatchResultsCodec;
+import dev.voidcraft.contract.match.MatchResultsProjection;
+import dev.voidcraft.model.match.MatchResults;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Temporary real-font/framebuffer witness. The runner installs it only in generated development outputs. */
+public final class MatchResultsWitness implements ClientModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/match-results-witness");
+    private static final UUID SYNTHETIC = new UUID(319, 319);
+    private static final Set<UUID> RECEIVED = new HashSet<>();
+    private static long sequence;
+    private static boolean joined;
+    private static boolean hidden;
+    private static String shot;
+    private static String audit;
+    private static int auditedFrames;
+    private static int failures;
+    private static boolean allDetails;
+    private static int detailIndex;
+    private static int detailCount;
+    private static int detailRows;
+
+    @Override
+    public void onInitializeClient() {
+        LOGGER.info("RESULTS-WITNESS INSTALLED");
+        ClientTickEvents.END_CLIENT_TICK.register(MatchResultsWitness::tick);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof MatchResultsScreen results) {
+                ScreenEvents.afterRender(screen).register((ignored, graphics, mouseX, mouseY, delta) -> {
+                    graphics.flush();
+                    rendered(client, results);
+                });
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (!hidden && Boolean.getBoolean("voidcraft.resultsWitnessHidden")) {
+            hidden = true;
+            GLFW.glfwHideWindow(client.getWindow().getWindow());
+        }
+        if (!joined && client.player != null) {
+            joined = true;
+            LOGGER.info("RESULTS-WITNESS JOINED name={} uuid={}", client.player.getGameProfile().getName(),
+                    client.player.getUUID());
+        }
+        Path control = client.gameDirectory.toPath().resolve("results-witness-control.txt");
+        if (!Files.isRegularFile(control)) {
+            return;
+        }
+        try {
+            String[] parts = Files.readString(control).trim().split("\\s+");
+            long wanted = Long.parseLong(parts[0]);
+            if (wanted <= sequence) {
+                return;
+            }
+            sequence = wanted;
+            switch (parts[1]) {
+                case "max" -> client.setScreen(new MatchResultsScreen(maximum()));
+                case "scenario" -> {
+                    String scenario = parts[2].toLowerCase(Locale.ROOT);
+                    if (!List.of("victory", "draw", "defeat").contains(scenario)) {
+                        throw new IllegalArgumentException("scenario must be victory, draw or defeat");
+                    }
+                    String outcome = scenario.equals("draw") ? "DRAW" : "VICTORY";
+                    int winner = outcome.equals("DRAW") ? -1 : 0;
+                    int viewerSide = scenario.equals("defeat") ? 1 : 0;
+                    MatchResultsProjection fixture = preview(outcome, winner);
+                    client.setScreen(new MatchResultsScreen(fixture, viewerSide));
+                    LOGGER.info("RESULTS-WITNESS SCENARIO {} fixture=public-preview outcome={} viewerSide={} match={}",
+                            scenario, outcome, viewerSide, fixture.matchId());
+                }
+                case "page" -> ((MatchResultsScreen) client.screen).showPage(Page.valueOf(parts[2]));
+                case "scroll" -> ((MatchResultsScreen) client.screen).scroll(Integer.parseInt(parts[2]));
+                case "select" -> {
+                    var screen = (MatchResultsScreen) client.screen;
+                    screen.keyPressed(GLFW.GLFW_KEY_HOME, 0, 0);
+                    for (int index = 0; index < Integer.parseInt(parts[2]); index++) {
+                        screen.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0);
+                    }
+                    screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                }
+                case "shot" -> shot = parts[2];
+                case "audit" -> {
+                    audit = parts[2];
+                    failures = 0;
+                    auditedFrames = 0;
+                    allDetails = false;
+                    ((MatchResultsScreen) client.screen).scroll(Integer.MIN_VALUE);
+                }
+                case "audit-details" -> {
+                    var screen = (MatchResultsScreen) client.screen;
+                    detailCount = screen.page() == Page.CREW ? projection(screen).actors().size()
+                            : projection(screen).ships().size();
+                    detailIndex = 0;
+                    detailRows = 0;
+                    allDetails = true;
+                    audit = parts[2];
+                    failures = 0;
+                    auditedFrames = 0;
+                    screen.showDetails(0);
+                }
+                case "size" -> {
+                    client.options.guiScale().set(2);
+                    GLFW.glfwSetWindowSize(client.getWindow().getWindow(), Integer.parseInt(parts[2]),
+                            Integer.parseInt(parts[3]));
+                    client.resizeDisplay();
+                }
+                case "scale" -> {
+                    int scale = Integer.parseInt(parts[2]);
+                    client.options.guiScale().set(scale);
+                    client.resizeDisplay();
+                    LOGGER.info("RESULTS-WITNESS GUI-SCALE requested={} gui={}x{}", scale,
+                            client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
+                }
+                case "quit" -> client.stop();
+                default -> throw new IllegalArgumentException("unknown witness command");
+            }
+            LOGGER.info("RESULTS-WITNESS CONTROL {} {}", sequence, String.join(" ", parts));
+        } catch (Exception failure) {
+            LOGGER.error("RESULTS-WITNESS CONTROL-FAIL", failure);
+        }
+    }
+
+    private static void rendered(Minecraft client, MatchResultsScreen screen) {
+        MatchResultsProjection result = projection(screen);
+        if (!result.matchId().equals(SYNTHETIC) && RECEIVED.add(result.matchId())) {
+            LOGGER.info("RESULTS-WITNESS RECEIVED match={} outcome={} ships={} actors={} sha256={}",
+                    result.matchId(), result.outcome(), result.ships().size(), result.actors().size(), hash(result));
+            shot = "received-results";
+        }
+        if (shot != null) {
+            String name = shot;
+            shot = null;
+            int errors = audit(client, screen, name, true);
+            LOGGER.info("RESULTS-WITNESS CAPTURE {} match={} gui={}x{} first={} rows={} failures={}", name,
+                    result.matchId(), screen.width, screen.height, screen.layout().firstRow(),
+                    screen.rowCount(), errors);
+            Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(),
+                    message -> LOGGER.info("RESULTS-WITNESS SHOT {} {}", name, message.getString()));
+        }
+        if (audit != null) {
+            failures += audit(client, screen, audit, false);
+            auditedFrames++;
+            int end = screen.layout().firstRow() + screen.layout().visibleRows();
+            if (end >= screen.rowCount()) {
+                if (allDetails) { detailRows += screen.rowCount(); }
+                if (allDetails && ++detailIndex < detailCount) {
+                    screen.showDetails(detailIndex);
+                } else {
+                    LOGGER.info("RESULTS-WITNESS AUDIT-ALL {} gui={}x{} rows={} frames={} failures={}",
+                            audit, screen.width, screen.height, allDetails ? detailRows : screen.rowCount(),
+                            auditedFrames, failures);
+                    audit = null;
+                }
+            } else {
+                screen.scroll(screen.layout().visibleRows());
+            }
+        }
+    }
+
+    private static int audit(Minecraft client, MatchResultsScreen screen, String tag, boolean verbose) {
+        var rectangles = new ArrayList<Rect>();
+        int errors = 0;
+        var panel = screen.layout();
+        for (var text : screen.drawnText()) {
+            boolean valid = text.width() <= text.maximumWidth() && text.x() >= panel.left()
+                    && text.x() + text.width() <= panel.left() + panel.width() && text.y() >= panel.top()
+                    && text.y() + text.height() <= panel.top() + panel.height();
+            errors += valid ? 0 : 1;
+            rectangles.add(new Rect(text.x(), text.y(), text.width(), text.height()));
+            if (verbose || !valid) {
+                LOGGER.info("RESULTS-WITNESS FONT {} x={} y={} w={} h={} max={} ok={} text={}", tag,
+                        text.x(), text.y(), text.width(), text.height(), text.maximumWidth(), valid, text.text());
+            }
+        }
+        for (var child : screen.children()) {
+            if (child instanceof AbstractWidget widget) {
+                int width = client.font.width(widget.getMessage());
+                if (width > widget.getWidth() - 4) {
+                    errors++;
+                }
+                rectangles.add(new Rect(widget.getX() + (widget.getWidth() - width) / 2,
+                        widget.getY() + (widget.getHeight() - client.font.lineHeight) / 2,
+                        width, client.font.lineHeight));
+            }
+        }
+        for (int first = 0; first < rectangles.size(); first++) {
+            for (int second = first + 1; second < rectangles.size(); second++) {
+                if (rectangles.get(first).overlaps(rectangles.get(second))) {
+                    errors++;
+                    LOGGER.error("RESULTS-WITNESS OVERLAP {} {} {}", tag, first, second);
+                }
+            }
+        }
+        return errors;
+    }
+
+    private record Rect(int x, int y, int width, int height) {
+        boolean overlaps(Rect other) {
+            return width > 0 && other.width > 0 && x < other.x + other.width && x + width > other.x
+                    && y < other.y + other.height && y + height > other.y;
+        }
+    }
+
+    private static MatchResultsProjection projection(MatchResultsScreen screen) {
+        try {
+            var field = MatchResultsScreen.class.getDeclaredField("result");
+            field.setAccessible(true);
+            return (MatchResultsProjection) field.get(screen);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static String hash(MatchResultsProjection result) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(new MatchResultsCodec().encode(result)));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static MatchResultsProjection maximum() {
+        var weapons = new ArrayList<MatchResults.WeaponCount>();
+        for (var family : MatchResults.Family.values()) {
+            weapons.add(new MatchResults.WeaponCount(family, Integer.MAX_VALUE, Integer.MAX_VALUE));
+        }
+        var totals = new MatchResults.Totals(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE,
+                Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+                Integer.MAX_VALUE, weapons);
+        var roles = new EnumMap<MatchResults.Role, Long>(MatchResults.Role.class);
+        for (var role : MatchResults.Role.values()) {
+            roles.put(role, (long) Integer.MAX_VALUE);
+        }
+        var ships = new ArrayList<MatchResultsProjection.ShipRow>();
+        for (int index = 0; index < 4; index++) {
+            ships.add(new MatchResultsProjection.ShipRow(index, "USS Maximum Long Display", index % 2,
+                    "DESTROYED", totals));
+        }
+        var actors = new ArrayList<MatchResultsProjection.ActorRow>();
+        for (int index = 0; index < 64; index++) {
+            actors.add(new MatchResultsProjection.ActorRow(String.format("Crew %02d / maximum name!!", index),
+                    index >= 32, index % 4, index % 2, totals, roles));
+        }
+        var projection = new MatchResultsProjection(SYNTHETIC, "Maximum roster / 64 crew", "VICTORY",
+                "Last operational side", 0, ships, actors,
+                List.of(new MatchResults.SideRow(0, totals), new MatchResults.SideRow(1, totals)),
+                List.of(new MatchResults.Award("Human Combat MVP", 0), new MatchResults.Award("AI Combat MVP", 32),
+                        new MatchResults.Award("Human Engineering MVP", 1),
+                        new MatchResults.Award("AI Engineering MVP", 33)));
+        // The preview crosses the very same public codec as a received packet.
+        var codec = new MatchResultsCodec();
+        LOGGER.info("RESULTS-WITNESS MAXIMUM actors=64 ships=4 roles=8 families=5 packetBytes={}",
+                codec.encode(projection).length + 2);
+        return codec.decode(codec.encode(projection));
+    }
+
+    /** Small illustrative public-schema fixture used only for viewer-relative outcome screenshots. */
+    private static MatchResultsProjection preview(String outcome, int winner) {
+        var actorTotals = new ArrayList<MatchResults.Totals>();
+        for (int index = 0; index < 8; index++) {
+            actorTotals.add(previewTotals(index, outcome.equals("VICTORY")));
+        }
+        var ships = new ArrayList<MatchResultsProjection.ShipRow>();
+        String[] names = {"USS Aegis", "USS Meridian", "ISS Kestrel", "ISS Resolute"};
+        for (int index = 0; index < names.length; index++) {
+            int side = index / 2;
+            String status = outcome.equals("DRAW") || side == winner ? "OPERATIONAL" : "DESTROYED";
+            ships.add(new MatchResultsProjection.ShipRow(index, names[index], side, status,
+                    aggregateTotals(List.of(actorTotals.get(index * 2), actorTotals.get(index * 2 + 1)))));
+        }
+        var actors = new ArrayList<MatchResultsProjection.ActorRow>();
+        for (int index = 0; index < 8; index++) {
+            int ship = index / 2;
+            int side = ship / 2;
+            var roles = new EnumMap<MatchResults.Role, Long>(MatchResults.Role.class);
+            roles.put(MatchResults.Role.HELM, 11_000L + index * 340L);
+            roles.put(MatchResults.Role.TACTICAL, 7_800L + index * 270L);
+            if (index % 3 == 0) {
+                roles.put(MatchResults.Role.ENGINEERING, 3_200L + index * 190L);
+            }
+            actors.add(new MatchResultsProjection.ActorRow("Crew " + (char) ('A' + index) + " / "
+                    + (index % 2 == 0 ? "Pilot" : "AI"), index % 2 == 1, ship, side,
+                    actorTotals.get(index), roles));
+        }
+        var sides = List.of(new MatchResults.SideRow(0,
+                        aggregateTotals(actorTotals.subList(0, 4))),
+                new MatchResults.SideRow(1, aggregateTotals(actorTotals.subList(4, 8))));
+        var awards = List.of(new MatchResults.Award("Human Combat MVP", 0),
+                new MatchResults.Award("AI Combat MVP", 3), new MatchResults.Award("Human Engineering MVP", 4),
+                new MatchResults.Award("AI Engineering MVP", 5));
+        String cause = outcome.equals("DRAW") ? "Time limit reached" : "All opposing ships destroyed";
+        var projection = new MatchResultsProjection(SYNTHETIC, "alpha-fleet-battle", outcome, cause, winner,
+                ships, actors, sides, awards);
+        var codec = new MatchResultsCodec();
+        return codec.decode(codec.encode(projection));
+    }
+
+    private static MatchResults.Totals previewTotals(int index, boolean victory) {
+        long[] shieldDealt = {14_000, 8_000, 11_000, 18_000, 3_000, 4_000, 2_000, 2_000};
+        long[] hullDealt = {5_000, 2_500, 4_000, 6_500, 1_500, 1_800, 900, 800};
+        long[] shieldTaken = {3_000, 1_000, 4_000, 3_000, 13_000, 12_000, 14_000, 12_000};
+        long[] hullTaken = {1_200, 1_000, 1_500, 1_300, 4_000, 4_000, 5_000, 5_000};
+        int[] kills = {1, 0, 1, 0, 0, 0, 0, 0};
+        int[] assists = {3, 5, 2, 7, 1, 2, 1, 3};
+        int[] disables = {1, 0, 2, 1, 1, 1, 0, 1};
+        int[] destructions = {1, 0, 1, 0, 0, 0, 0, 0};
+        int[] repairs = {2, 4, 3, 5, 14, 13, 7, 5};
+        long[] aliveTicks = {16_400, 15_800, 16_100, 15_600, 15_200, 15_900, 14_800, 15_100};
+        int[][] counts = {
+                {160, 104, 18, 8, 8, 4, 12, 7, 2, 1}, {96, 60, 10, 3, 2, 1, 10, 6, 0, 0},
+                {132, 91, 22, 11, 12, 7, 5, 3, 1, 0}, {210, 147, 30, 16, 17, 11, 12, 8, 3, 1},
+                {42, 21, 2, 0, 1, 0, 4, 2, 0, 0}, {50, 31, 3, 1, 2, 1, 5, 3, 0, 0},
+                {35, 22, 1, 0, 0, 0, 3, 1, 0, 0}, {31, 18, 2, 1, 1, 0, 2, 1, 0, 0}
+        };
+        var weapons = List.of(new MatchResults.WeaponCount(MatchResults.Family.BEAM,
+                        counts[index][0], counts[index][1]),
+                new MatchResults.WeaponCount(MatchResults.Family.SPINAL, counts[index][2], counts[index][3]),
+                new MatchResults.WeaponCount(MatchResults.Family.TORPEDO, counts[index][4], counts[index][5]),
+                new MatchResults.WeaponCount(MatchResults.Family.MISSILE, counts[index][6], counts[index][7]),
+                new MatchResults.WeaponCount(MatchResults.Family.OTHER, counts[index][8], counts[index][9]));
+        return new MatchResults.Totals(shieldDealt[index], hullDealt[index], shieldTaken[index], hullTaken[index],
+                victory ? kills[index] : 0, assists[index], disables[index], victory ? destructions[index] : 0,
+                repairs[index], aliveTicks[index], weapons);
+    }
+
+    private static MatchResults.Totals aggregateTotals(List<MatchResults.Totals> rows) {
+        long shieldDealt = 0;
+        long hullDealt = 0;
+        long shieldTaken = 0;
+        long hullTaken = 0;
+        long aliveTicks = 0;
+        int kills = 0;
+        int assists = 0;
+        int disables = 0;
+        int destructions = 0;
+        int repairs = 0;
+        var weapons = new EnumMap<MatchResults.Family, int[]>(MatchResults.Family.class);
+        for (var family : MatchResults.Family.values()) {
+            weapons.put(family, new int[2]);
+        }
+        for (var row : rows) {
+            shieldDealt += row.shieldDealt();
+            hullDealt += row.hullDealt();
+            shieldTaken += row.shieldTaken();
+            hullTaken += row.hullTaken();
+            aliveTicks += row.aliveTicks();
+            kills += row.kills();
+            assists += row.assists();
+            disables += row.disables();
+            destructions += row.destructions();
+            repairs += row.repairs();
+            for (var weapon : row.weapons()) {
+                int[] counts = weapons.get(weapon.family());
+                counts[0] += weapon.shots();
+                counts[1] += weapon.hits();
+            }
+        }
+        var combinedWeapons = weapons.entrySet().stream()
+                .map(entry -> new MatchResults.WeaponCount(entry.getKey(), entry.getValue()[0], entry.getValue()[1]))
+                .toList();
+        return new MatchResults.Totals(shieldDealt, hullDealt, shieldTaken, hullTaken, kills, assists,
+                disables, destructions, repairs, aliveTicks, combinedWeapons);
+    }
+}

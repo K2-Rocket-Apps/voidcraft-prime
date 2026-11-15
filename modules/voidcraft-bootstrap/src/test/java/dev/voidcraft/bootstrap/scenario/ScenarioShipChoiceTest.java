@@ -40,9 +40,10 @@ class ScenarioShipChoiceTest {
         // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end), her sister the
         // Tempest next (Issue #337); the fleet defaults to the Endeavour, built in seconds, and offers both
         // capital hulls (FleetCoscoIntegrationTest).
-        assertEquals(List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR),
-                manager.ships("sandbox"));
-        assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.COSCO, CommandShips.TEMPEST),
+        assertEquals(List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.ENDEAVOUR_2,
+                CommandShips.STRAKE,
+                CommandShips.BASTION), manager.ships("sandbox"));
+        assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.STRAKE, CommandShips.COSCO, CommandShips.TEMPEST),
                 manager.ships("fleet"));
         assertEquals(List.of(), manager.ships("dogfight"));
         assertThrows(ScenarioException.class, () -> manager.ships("nowhere"));

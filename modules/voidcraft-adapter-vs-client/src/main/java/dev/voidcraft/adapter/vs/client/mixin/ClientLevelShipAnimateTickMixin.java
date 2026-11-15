@@ -38,6 +38,14 @@ public abstract class ClientLevelShipAnimateTickMixin {
         if (voidcraft$resampling || region == null) {
             return;
         }
+        // ADR-0148 D11: a camouflaged or cloaked ship's own ambient particles (torches, vents, portals) would show
+        // where she is to a player outside her. Her region is her shipyard box; its corner is one of her cells.
+        if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hidesBlock((ClientLevel) (Object) this,
+                new net.minecraft.core.BlockPos((region.minX() + region.maxX()) / 2,
+                        (region.minY() + region.maxY()) / 2, (region.minZ() + region.maxZ()) / 2))) {
+            callback.cancel();
+            return;
+        }
         long volume = ShipAnimateTickBudget.volume(region.minX(), region.minY(), region.minZ(), region.maxX(),
                 region.maxY(), region.maxZ());
         double capped = ShipAnimateTickBudget.density(volume, density);

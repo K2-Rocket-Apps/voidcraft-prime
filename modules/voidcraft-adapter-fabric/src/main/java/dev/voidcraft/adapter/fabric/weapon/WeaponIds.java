@@ -29,6 +29,11 @@ public final class WeaponIds {
     public static final ResourceLocation PHASER_ARRAY_LIGHT = id("phaser_array_light");
     public static final ResourceLocation PHASER_ARRAY_CAPITAL = id("phaser_array_capital");
 
+    /** Nullstar launcher (ADR-0151), all three classes. */
+    public static final ResourceLocation NULLSTAR_LAUNCHER = id("nullstar_launcher");
+    public static final ResourceLocation NULLSTAR_LAUNCHER_LIGHT = id("nullstar_launcher_light");
+    public static final ResourceLocation NULLSTAR_LAUNCHER_CAPITAL = id("nullstar_launcher_capital");
+
     private WeaponIds() {
     }
 

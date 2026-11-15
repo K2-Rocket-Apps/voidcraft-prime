@@ -86,4 +86,14 @@ class ShipAttitudeTest {
         assertThrows(IllegalArgumentException.class, () -> new ShipAttitude(0.0, 0.0, -180.0));
         assertThrows(IllegalArgumentException.class, () -> new ShipAttitude(0.0, 0.0, 180.1));
     }
+
+    @Test
+    @DisplayName("a bow infinitesimally toward +X wraps to heading 0, never 360")
+    void tinyPortYawDoesNotReportHeading360() {
+        // Positive Y rotation swings the bow toward +X; at 1e-16 rad atan2 wraps to exactly 360.0.
+        ShipAttitude attitude = ShipAttitude.fromShipToWorld(new Matrix4d().rotateY(1e-16));
+        assertEquals(0.0, attitude.headingDegrees(), TOLERANCE_DEGREES);
+        assertEquals(0.0, attitude.pitchDegrees(), TOLERANCE_DEGREES);
+        assertEquals(0.0, attitude.rollDegrees(), TOLERANCE_DEGREES);
+    }
 }

@@ -12,6 +12,7 @@ import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
@@ -29,6 +30,7 @@ import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerAttachedLoad;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
 import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.computer.ComputerCoreRatings;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerDegradeReason;
@@ -36,6 +38,7 @@ import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
+import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
@@ -45,6 +48,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -203,6 +207,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      */
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * The network a load at a cell attaches to in the topology the most recent P5 solve used: the
+     * network that would serve it (Issue #312 reads it to decide whether intact equipment can still be
+     * powered). Read from the index that solve already built, so it costs a cell lookup.
+     *
+     * @param ship the ship
+     * @param cell the load's ship-local cell
+     * @return the network, empty when nothing conducting touches the cell or the ship was never solved
+     */
+    public Optional<PowerNetworkId> networkAt(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(cell, "cell");
+        PowerAllocator.Index index = indexes.get(Objects.requireNonNull(ship, "ship"));
+        return index == null ? Optional.empty() : Optional.ofNullable(index.attached(cell));
     }
 
     /**
@@ -650,6 +669,31 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // ADR-0148: hull field emitters and cloaking devices draw only what HullFieldSystem reserved this tick, the
+        // same-tick transient idiom shield and tractor emitters use: an idle emitter or a device with no field up is
+        // not a load. Emitters shed with the shields they back (NORMAL); a cloaking device sheds with the guns
+        // (HIGH), because a field that browns out drops the ship's cover all at once.
+        for (ComponentRecord record : reserving(ship, dev.voidcraft.domain.hullfield.HullFieldTypes.HULL_FIELD,
+                extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+        }
+        for (ComponentRecord record : reserving(ship, dev.voidcraft.domain.hullfield.CloakingDeviceTypes.CLOAKING,
+                extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.HIGH);
+        }
+        // ADR-0152: a transporter core and its pattern buffers draw only what TransporterSystem reserved this tick, and
+        // shed with the ship's ordinary systems (NORMAL): an idle core and buffer are small loads, and a charge is the
+        // crew's choice to spend power.
+        for (ComponentRecord record : reserving(ship,
+                dev.voidcraft.domain.transporter.TransporterTypes.POWERED, extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+        }
+        // ADR-0149: a phaser armory rack draws only what ArmoryChargingSystem reserved for what it is charging this
+        // tick, and sheds first (LOW): recharging spare sidearms is the last thing a ship in trouble powers.
+        for (ComponentRecord record : reserving(ship,
+                dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.RACK_CAPABILITY, extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.LOW);
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -670,6 +714,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.placement().cell(),
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
+        }
+        // A computer core is a continuous load for the same reason (ADR-0136): the ship's computer runs only
+        // while a core is served, so a brown-out that drops every core is a crew whose computer goes silent.
+        for (ComponentRecord record : components.byCapability(ship, ComputerCoreTypes.CORE_CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED
+                    || !ComputerCoreTypes.isCore(record)) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    ComputerCoreRatings.POWER_DRAW_WATTS + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
         // Electronic-warfare emitters draw continuously for the same reason arrays do, and read
         // the same way: EwarMath treats an emitter served fewer watts than its tuning asks for as
@@ -915,6 +974,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         byShip.computeIfAbsent(target, ignored -> new LinkedHashMap<>()).put(node, value);
     }
 
+    private static void addReserved(List<PowerAttachedLoad> loads, Map<PowerNodeId, PowerPriority> ranks,
+            Map<PowerNodeId, Integer> extra, ComponentRecord record, PowerPriority fallback) {
+        if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                || record.operatingState() == ComponentOperatingState.DESTROYED) {
+            return;
+        }
+        PowerNodeId node = PowerNodeId.ofComponent(record.key());
+        int demand = extra.getOrDefault(node, 0);
+        if (demand == 0) {
+            return;
+        }
+        loads.add(new PowerAttachedLoad(record.key(), record.placement().cell(), demand,
+                ranks.getOrDefault(node, fallback)));
+    }
+
     private static boolean isLoad(ComponentRecord record) {
         return record.typeId().equals(PowerTypes.CONSUMER)
                 || ThrusterTypes.isActuatorType(record.typeId())
@@ -928,11 +1002,31 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
                 || GravityGeneratorTypes.tuningOf(record).isPresent()
+                || ComputerCoreTypes.isCore(record)
                 || EwarTypes.tuningOf(record.typeId()).isPresent()
-                || TractorTypes.isEmitter(record.typeId());
+                || TractorTypes.isEmitter(record.typeId())
+                || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())
+                || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
+                || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
+                || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId());
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
+        if (dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)) {
+            // ADR-0149: an armory rack sheds first.
+            return PowerPriority.LOW;
+        }
+        if (dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())) {
+            // ADR-0148: an emitter sheds with the shields it backs up.
+            return PowerPriority.NORMAL;
+        }
+        if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
+            return PowerPriority.HIGH;
+        }
+        if (dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())) {
+            // ADR-0152: a transporter core and its buffers shed with the ship's ordinary systems.
+            return PowerPriority.NORMAL;
+        }
         if (ThrusterTypes.isActuatorType(record.typeId())
                 || WeaponTypes.isMountType(record.typeId())
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
@@ -959,6 +1053,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (GravityGeneratorTypes.tuningOf(record).isPresent()) {
             // A gravity generator (ADR-0079) sheds with the arrays and cameras: losing the deck is a
             // consequence a crew can fight through, losing the air is not. Engineering can raise it.
+            return PowerPriority.NORMAL;
+        }
+        if (ComputerCoreTypes.isCore(record)) {
+            // A computer core (ADR-0136) sheds with the arrays and cameras: every console still works by hand
+            // without it, so losing the computer is a consequence a crew can fight through. Engineering can raise it.
             return PowerPriority.NORMAL;
         }
         if (record.typeId().equals(AtmosphereTypes.LIFE_SUPPORT)

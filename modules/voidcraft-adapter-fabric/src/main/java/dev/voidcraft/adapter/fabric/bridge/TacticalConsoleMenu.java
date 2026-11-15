@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -21,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * entitled to know (Issue #36). Republishing either through this wider, per-hull channel would be
  * a second, duplicate path to facts the narrow ones already deliver correctly.
  */
-public final class TacticalConsoleMenu extends AbstractContainerMenu {
+public final class TacticalConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
     @Nullable
@@ -46,6 +47,11 @@ public final class TacticalConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override

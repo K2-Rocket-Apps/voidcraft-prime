@@ -41,9 +41,17 @@ public final class SkyProjectionClientNetworking {
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) -> {
                     UNREADABLE.reset();
-                    client.execute(SkyProjectionClientState::reset);
+                    client.execute(SkyProjectionClientNetworking::forget);
                 });
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> client.execute(SkyProjectionClientState::reset));
+                (handler, client) -> client.execute(SkyProjectionClientNetworking::forget));
+    }
+
+    /** Forgets the sky and everything drawn from it: its glides, notices and textures (ADR-0126). */
+    private static void forget() {
+        SkyProjectionClientState.reset();
+        CelestialPass.reset();
+        SpaceTextures.release();
+        TransitionFrame.release();
     }
 }

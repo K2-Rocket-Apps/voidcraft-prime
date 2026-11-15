@@ -22,7 +22,10 @@ public enum FireRefusal {
     COOLDOWN,
     /** The capacitor holds less than one shot, and power is reaching it. */
     NO_CHARGE,
-    /** The capacitor holds less than one shot, and no power is reaching it. */
+    /**
+     * The capacitor holds less than one shot, and no power is reaching it; or (Issue #239) a tube was
+     * not served its launch power.
+     */
     NO_POWER,
     /** The mount has tripped on heat and will not fire until it cools. */
     OVERHEATED,
@@ -64,5 +67,9 @@ public enum FireRefusal {
      * the target's hull reaching toward it (ADR-0095). Across a 523 m hull the strips on her far side bear on
      * a ship off her beam and could never reach it; they no longer fire into empty space.
      */
-    OUT_OF_RANGE
+    OUT_OF_RANGE,
+    /** The ship is under a full cloak, or one is coming up (ADR-0148): a cloaked ship cannot fire. */
+    CLOAKED,
+    /** A stealth field has just dropped; weapons come back when the hull has settled (ADR-0148). */
+    STEALTH_RECOVERY
 }

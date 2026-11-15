@@ -1,0 +1,30 @@
+{
+  "namespace": "voidcraft",
+  "name": "brig_receiver",
+  "model": "brig_receiver.bbmodel",
+  "textures": [
+    "brig_receiver.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 128,
+  "variants": {
+    "active": {
+      "model": "brig_receiver_active.bbmodel",
+      "textures": [
+        "brig_receiver_active.png"
+      ]
+    },
+    "damaged": {
+      "model": "brig_receiver_damaged.bbmodel",
+      "textures": [
+        "brig_receiver_damaged.png"
+      ]
+    }
+  },
+  "blockstates": {
+    "condition=offline": "default",
+    "condition=active": "active",
+    "condition=damaged": "damaged"
+  },
+  "item_variant": "active"
+}

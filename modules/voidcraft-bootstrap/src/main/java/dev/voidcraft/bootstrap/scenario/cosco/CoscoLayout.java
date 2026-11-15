@@ -20,8 +20,8 @@ import java.util.TreeMap;
  * {@link CoscoHull} can paint any 16-cube of the ship on demand. It is also the ship's documentation in
  * code: {@link #decks()} is the deck table, {@link #rooms()} every room with a cell a player can stand
  * in, {@link #zones()} the pressure zones, and {@link #reservations()} where each console, reactor
- * core, life-support unit, weapon mount, sensor, engine, lift-engine site, turbolift pad and gravity
- * generator goes.
+ * core, life-support unit, weapon mount, sensor, engine, lift-engine site, turbolift pad, gravity
+ * generator and computer core goes.
  */
 public final class CoscoLayout {
 
@@ -66,7 +66,9 @@ public final class CoscoLayout {
         CONSOLE, VIEWSCREEN, HULL_CAMERA, WARP_CORE, REACTOR_CORE, SHIELD_GENERATOR, SHIELD_EMITTER, LIFE_SUPPORT,
         GRAVITY_GENERATOR, TORPEDO_LAUNCHER, TORPEDO_MAGAZINE, PHASER, POINT_DEFENSE, SENSOR, MAIN_ENGINE,
         RETRO_ENGINE, LATERAL_ENGINE, DORSAL_ENGINE, RCS, LIFT_ENGINE, TURBOLIFT_PAD, BEAM, SPINAL,
-        TRACTOR_EMITTER
+        TRACTOR_EMITTER,
+        /** The ship computer's cores (ADR-0136 D2): two in the saucer's Computer Core room, one on each bus. */
+        COMPUTER_CORE
     }
 
     /**

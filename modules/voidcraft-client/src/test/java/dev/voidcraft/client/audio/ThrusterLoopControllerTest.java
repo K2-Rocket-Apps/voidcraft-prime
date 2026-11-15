@@ -24,6 +24,18 @@ class ThrusterLoopControllerTest {
     private static final AccessibilityConfig FULL = AccessibilityConfig.defaults();
     private static final Map<Long, Double> NOTHING = Map.of();
 
+    @Test
+    void replacingOnePublicationOriginRestartsOnlyThatShipsSound() {
+        ThrusterLoopController controller = new ThrusterLoopController();
+        controller.update(ships(1, 1, 2, 1), FULL);
+        List<Command> stopped = controller.stop(1L);
+        only(stopped, Kind.STOP, 1L);
+        assertEquals(1, controller.activeLoops(), "the other ship keeps its own sound state");
+        var next = controller.update(ships(1, 1, 2, 1), FULL);
+        only(next, Kind.START, 1L);
+        only(next, Kind.SUSTAIN, 2L);
+    }
+
     private static Map<Long, Double> ships(Object... shipThenLevel) {
         Map<Long, Double> levels = new TreeMap<>();
         for (int index = 0; index < shipThenLevel.length; index += 2) {

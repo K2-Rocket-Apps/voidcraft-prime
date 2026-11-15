@@ -13,10 +13,9 @@ import java.util.Objects;
  * <ul>
  *   <li><b>The picture scales with the panel</b>: about {@value #PIXELS_PER_TILE} pixels a tile, always
  *       16:9, never smaller than 512×288 — so every panel Issue #215 allowed keeps its look — and never
- *       larger than {@value #MAX_WIDTH}×{@value #MAX_HEIGHT}. The cap is below the issue's 1920×1080 on
- *       purpose: a live profile put the hull-camera pass at 14% of the render thread before any screen
- *       grew (ADR-0083 D1), and a bigger panel must not make the pass dearer, so a wall wider than about
- *       twenty tiles is upscaled rather than rendered at more pixels.</li>
+ *       larger than the selected cap. The default remains {@value #MAX_WIDTH}×{@value #MAX_HEIGHT}; higher
+ *       choices are optional and are bounded by the GPU capability and {@value #HARD_MAX_WIDTH}×
+ *       {@value #HARD_MAX_HEIGHT}.</li>
  *   <li><b>The overlay scales with the panel</b>: its layout is one of three sizes chosen by the panel's
  *       height ({@link Layout}), and it is drawn at a whole number of pixels per overlay pixel
  *       ({@link #scale}), so the vanilla font stays crisp. A line of header text is a sixteenth of the
@@ -43,6 +42,12 @@ public record ViewscreenImage(Layout layout, int scale) {
 
     /** The tallest picture rendered. */
     public static final int MAX_HEIGHT = 720;
+
+    /** Largest configurable cap, before the actual GPU limit is applied. */
+    public static final int HARD_MAX_WIDTH = 3840;
+
+    /** Largest configurable height. */
+    public static final int HARD_MAX_HEIGHT = 2160;
 
     /** The fewest real pixels per overlay pixel: Issue #215's. */
     public static final int MIN_SCALE = 2;
@@ -84,9 +89,14 @@ public record ViewscreenImage(Layout layout, int scale) {
             return tallestPanel;
         }
 
-        /** @return the largest whole-number scale that keeps the picture within the cap */
+        /** @return the largest whole-number scale within the default cap */
         public int maxScale() {
-            return Math.min(MAX_WIDTH / width, MAX_HEIGHT / height);
+            return maxScaleWithin(MAX_WIDTH, MAX_HEIGHT);
+        }
+
+        /** @return the largest whole-number scale within the supplied cap */
+        public int maxScaleWithin(int capWidth, int capHeight) {
+            return Math.min(capWidth / width, capHeight / height);
         }
 
         /**
@@ -105,9 +115,8 @@ public record ViewscreenImage(Layout layout, int scale) {
 
     public ViewscreenImage {
         Objects.requireNonNull(layout, "layout");
-        if (scale < MIN_SCALE || scale > layout.maxScale()) {
-            throw new IllegalArgumentException("scale " + scale + " is outside " + MIN_SCALE + ".." + layout.maxScale()
-                    + " for " + layout);
+        if (scale < MIN_SCALE || scale > layout.maxScaleWithin(HARD_MAX_WIDTH, HARD_MAX_HEIGHT)) {
+            throw new IllegalArgumentException("scale " + scale + " is outside the supported range for " + layout);
         }
     }
 
@@ -140,14 +149,26 @@ public record ViewscreenImage(Layout layout, int scale) {
      * @return the picture
      */
     public static ViewscreenImage forPanel(int widthTiles, int heightTiles) {
-        if (widthTiles < 1 || heightTiles < 1) {
-            throw new IllegalArgumentException("a panel is at least one tile each way");
+        return forPanel(widthTiles, heightTiles, MAX_WIDTH, MAX_HEIGHT, PIXELS_PER_TILE);
+    }
+
+    /** Sizes a panel within a selected 16:9 cap, using a smaller logical layout when necessary. */
+    public static ViewscreenImage forPanel(int widthTiles, int heightTiles, int capWidth, int capHeight,
+            int pixelsPerTile) {
+        if (widthTiles < 1 || heightTiles < 1 || capWidth < 512 || capHeight < 288
+                || capWidth > HARD_MAX_WIDTH || capHeight > HARD_MAX_HEIGHT || capWidth * 9 != capHeight * 16
+                || pixelsPerTile < 1 || pixelsPerTile > 80) {
+            throw new IllegalArgumentException("invalid panel size, resolution cap or density");
         }
         Layout layout = Layout.forPanelHeight(heightTiles);
-        double needed = Math.max((double) PIXELS_PER_TILE * widthTiles,
-                (double) PIXELS_PER_TILE * heightTiles * 16.0 / 9.0);
+        while (layout.maxScaleWithin(capWidth, capHeight) < MIN_SCALE) {
+            layout = layout == Layout.LARGE ? Layout.MEDIUM : Layout.SMALL;
+        }
+        double needed = Math.max((double) pixelsPerTile * widthTiles,
+                (double) pixelsPerTile * heightTiles * 16.0 / 9.0);
+        int ceiling = layout.maxScaleWithin(capWidth, capHeight);
         return new ViewscreenImage(layout, clampScale(layout, (int) Math.ceil(needed / layout.width - 1.0e-9),
-                layout.maxScale()));
+                ceiling));
     }
 
     /**
@@ -196,6 +217,7 @@ public record ViewscreenImage(Layout layout, int scale) {
     }
 
     private static int clampScale(Layout layout, int wanted, int ceiling) {
-        return Math.max(MIN_SCALE, Math.min(Math.min(ceiling, layout.maxScale()), wanted));
+        int supported = layout.maxScaleWithin(HARD_MAX_WIDTH, HARD_MAX_HEIGHT);
+        return Math.max(MIN_SCALE, Math.min(Math.min(ceiling, supported), wanted));
     }
 }

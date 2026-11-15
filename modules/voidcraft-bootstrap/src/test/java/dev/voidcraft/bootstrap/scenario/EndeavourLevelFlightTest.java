@@ -1,7 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
@@ -128,7 +127,10 @@ class EndeavourLevelFlightTest {
         for (int tick = 0; tick < 120; tick++) {
             flight.tick();
             PropulsionSolution burn = flight.solution();
-            assertFalse(burn.feasibility().exclusions().containsValue(ActuatorExclusionReason.ALIGNMENT_EXCLUDED),
+            // Only her dorsal mains, nozzles up for space, sit outside their cones; every aft main burns.
+            long outside = burn.feasibility().exclusions().values().stream()
+                    .filter(reason -> reason == ActuatorExclusionReason.ALIGNMENT_EXCLUDED).count();
+            assertEquals(EndeavourHull.DORSAL_ENGINES.size(), outside,
                     "tick " + tick + ": " + burn.feasibility().exclusions() + " for " + burn.request());
         }
     }

@@ -59,7 +59,7 @@ public record CombatCueProfile(
      * and have not been judged by ear.
      *
      * @param cue any cue, the engine loop included
-     * @return the reach in blocks, at least 16
+     * @return the reach in blocks: at least 16, but for the three transporter cues plan section 15.1 keeps within 8 m
      */
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
@@ -68,6 +68,23 @@ public record CombatCueProfile(
             case SHIELD_IMPACT -> 32;
             case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT, TRACTOR_BREAK -> 64;
             case EXPLOSION -> 96;
+            // ADR-0149: a person's weapon carries a deck or two, not across a fleet.
+            case PHASER_RIFLE_DISCHARGE -> 40;
+            case PHASER_PISTOL_DISCHARGE -> 32;
+            case PHASER_STUN_DISCHARGE -> 28;
+            case PHASER_CUTTING, PHASER_IMPACT_BODY, PHASER_IMPACT_STUN, PHASER_IMPACT_SURFACE -> 20;
+            case PHASER_OVERHEAT, ARMORY_DOCK -> 16;
+            // ADR-0152: a console's cues are for the room it stands in; a beam's for the decks around the pad.
+            case TRANSPORTER_CONSOLE_ACTIVATE, TRANSPORTER_TARGET_SELECT, TRANSPORTER_LOCK_ACQUIRED,
+                    TRANSPORTER_COMPLETE, TRANSPORTER_ABORT, TRANSPORTER_INTERFERENCE, TRANSPORTER_EMERGENCY_RECALL,
+                    TRANSPORTER_INTRUDER_ALERT -> 16;
+            // Plan section 15.1: the involuntary warning is for its target and those within 8 m, and an inhibitor's
+            // refusal for the operator at the console; neither carries past the room.
+            case TRANSPORTER_INVOLUNTARY_WARNING, TRANSPORTER_INHIBITOR_BLOCKED, TRANSPORTER_CORE_HUM -> 8;
+            // Plan section 15.1: a part's failure, its charge and its scan are heard about the room and the corridor.
+            case TRANSPORTER_EQUIPMENT_FAILURE, TRANSPORTER_CHARGE, TRANSPORTER_SENSOR_SCAN -> 16;
+            case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
+            case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
         };
     }
 
@@ -104,10 +121,65 @@ public record CombatCueProfile(
             case TRACTOR_ENGAGE -> new CombatCueProfile(0.8, 1.0, 16, 1, 2);
             // Sample 1.00 s at pitch 1.0 -> 20 ticks.
             case TRACTOR_BREAK -> new CombatCueProfile(1.0, 1.0, 20, 1, 2);
+            // ADR-0149's handheld cues. Each duration is the file's length at its lowest pitch, rounded up.
+            // Pistol discharge 0.35 s at pitch 0.8 -> 9 ticks; several crew may fire in one tick.
+            case PHASER_PISTOL_DISCHARGE -> new CombatCueProfile(0.85, 0.8, 10, 4, 6);
+            // Rifle discharge 0.50 s at pitch 0.8 -> 13 ticks.
+            case PHASER_RIFLE_DISCHARGE -> new CombatCueProfile(0.95, 0.8, 14, 3, 5);
+            // Stun discharge 0.40 s at pitch 0.9 -> 9 ticks.
+            case PHASER_STUN_DISCHARGE -> new CombatCueProfile(0.8, 0.9, 10, 3, 4);
+            // Cutting pulse 0.55 s at pitch 1.0 -> 11 ticks; two a second from each torch.
+            case PHASER_CUTTING -> new CombatCueProfile(0.8, 1.0, 12, 2, 4);
+            // Body impact 0.25 s -> 5 ticks.
+            case PHASER_IMPACT_BODY -> new CombatCueProfile(0.8, 1.0, 6, 3, 4);
+            // Stun impact 0.35 s -> 7 ticks.
+            case PHASER_IMPACT_STUN -> new CombatCueProfile(0.8, 1.0, 8, 3, 4);
+            // Surface impact 0.30 s at pitch 0.8 -> 8 ticks.
+            case PHASER_IMPACT_SURFACE -> new CombatCueProfile(0.7, 0.8, 8, 3, 4);
+            // Equip 0.40 s at pitch 0.85 -> 10 ticks.
+            case PHASER_EQUIP -> new CombatCueProfile(0.6, 0.85, 10, 1, 2);
+            // Setting click 0.12 s at pitch 0.7 -> 4 ticks.
+            case PHASER_SETTING -> new CombatCueProfile(0.5, 0.7, 4, 2, 2);
+            // Cell swap 0.80 s -> 16 ticks.
+            case PHASER_CELL_SWAP -> new CombatCueProfile(0.7, 1.0, 17, 1, 2);
+            // Dry click 0.15 s -> 3 ticks.
+            case PHASER_EMPTY -> new CombatCueProfile(0.6, 1.0, 4, 1, 2);
+            // Thermal trip 1.00 s -> 20 ticks.
+            case PHASER_OVERHEAT -> new CombatCueProfile(0.7, 1.0, 21, 1, 2);
+            // Low-energy chirp 0.30 s -> 6 ticks.
+            case PHASER_LOW_ENERGY -> new CombatCueProfile(0.5, 1.0, 7, 1, 1);
+            // Armory dock 0.50 s at pitch 0.9 -> 12 ticks.
+            case ARMORY_DOCK -> new CombatCueProfile(0.7, 0.9, 12, 1, 2);
+            // ADR-0152's transporter cues: each file's length at pitch 1.0, rounded up a tick. The console's own three
+            // are heard only by its seat; the pad cues admit four, because a Bastion group beams four at once.
+            case TRANSPORTER_CONSOLE_ACTIVATE -> new CombatCueProfile(0.6, 1.0, 7, 1, 2);
+            case TRANSPORTER_TARGET_SELECT -> new CombatCueProfile(0.5, 1.0, 5, 1, 2);
+            case TRANSPORTER_LOCK_ACQUIRED -> new CombatCueProfile(0.7, 1.0, 11, 1, 2);
+            case TRANSPORTER_ENERGIZE -> new CombatCueProfile(0.9, 1.0, 17, 4, 4);
+            case TRANSPORTER_DEMATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_TRANSFER -> new CombatCueProfile(0.9, 1.0, 9, 4, 4);
+            case TRANSPORTER_MATERIALIZE -> new CombatCueProfile(0.9, 1.0, 21, 4, 4);
+            case TRANSPORTER_COMPLETE -> new CombatCueProfile(0.7, 1.0, 11, 4, 4);
+            case TRANSPORTER_ABORT -> new CombatCueProfile(0.8, 1.0, 15, 4, 4);
+            // A scrambler's crackle and a degraded lock: one at a time a source, quiet, 0.60 s -> 13 ticks.
+            case TRANSPORTER_INTERFERENCE -> new CombatCueProfile(0.4, 1.0, 13, 1, 2);
+            // The involuntary warning: 1.00 s, replayed each second of the warning by the server -> 21 ticks.
+            case TRANSPORTER_INVOLUNTARY_WARNING -> new CombatCueProfile(0.9, 1.0, 21, 1, 2);
+            // An emergency extraction energizing: 0.90 s -> 19 ticks.
+            case TRANSPORTER_EMERGENCY_RECALL -> new CombatCueProfile(0.9, 1.0, 19, 2, 2);
+            // The intruder alert, once a boarding: 1.20 s -> 25 ticks.
+            case TRANSPORTER_INTRUDER_ALERT -> new CombatCueProfile(1.0, 1.0, 25, 1, 2);
+            // An inhibitor's refusal, for the operator: 0.60 s -> 13 ticks.
+            case TRANSPORTER_INHIBITOR_BLOCKED -> new CombatCueProfile(0.7, 1.0, 13, 1, 2);
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
+            // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.
+            case TRANSPORTER_EQUIPMENT_FAILURE -> new CombatCueProfile(0.8, 1.0, 13, 2, 4);
+            case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
+                throw new IllegalArgumentException(
+                    "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");
         };
     }
 }

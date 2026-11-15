@@ -7,7 +7,13 @@ import dev.voidcraft.contract.systems.SystemsHullDamage;
 import dev.voidcraft.contract.systems.SystemsPowerFeed;
 import dev.voidcraft.contract.systems.SystemsPowerSummary;
 import dev.voidcraft.contract.systems.SystemsReactorRow;
+import dev.voidcraft.contract.systems.SystemsHullDefense;
 import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.hullfield.HullFieldFaultCode;
+import dev.voidcraft.model.hullfield.HullFieldPresentation;
+import dev.voidcraft.model.hullfield.HullFieldReport;
+import dev.voidcraft.model.hullfield.SectionState;
+import java.util.HashMap;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.atmosphere.AtmosphereShipView;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -24,7 +30,6 @@ import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNetworkFlow;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
-import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
@@ -143,7 +148,156 @@ public final class ShipSystemsProjector {
                 damagedBlocks,
                 colourOf(sources, ship),
                 Math.min(ShipSystemsProjection.MAXIMUM_COUNT,
-                        Math.max(0, sources.destroyedBlocks().applyAsInt(ship))));
+                        Math.max(0, sources.destroyedBlocks().applyAsInt(ship))),
+                defenseOf(sources, ship));
+    }
+
+    /**
+     * The hull's defenses at display resolution (ADR-0158): the Defense console's own report, with each emitter's
+     * reach and each breach field's box from the presentation the hull-field replication already builds. Empty for a
+     * hull with no emitter, no cloaking device and no field.
+     */
+    static Optional<SystemsHullDefense> defenseOf(ShipSystemsSources sources, ShipKey ship) {
+        Optional<HullFieldReport> reported = sources.defense().report(ship);
+        if (reported.isEmpty()) {
+            return Optional.empty();
+        }
+        HullFieldReport report = reported.get();
+        if (report.emitters().isEmpty() && report.devices().isEmpty() && report.fields().isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<HullFieldPresentation> presentation = sources.defense().presentation(ship);
+        Map<BlockCell, Integer> reach = new HashMap<>();
+        Map<Integer, BlockRegion> boxes = new HashMap<>();
+        presentation.ifPresent(drawn -> {
+            drawn.emitters().forEach(emitter -> reach.put(emitter.cell(), emitter.radius()));
+            for (HullFieldPresentation.Field field : drawn.fields()) {
+                boundsOf(field.cells().keySet()).ifPresent(box -> boxes.put(field.id(), box));
+            }
+        });
+        int step = ShipSystemsProjection.DISPLAY_STEP_PERMILLE;
+        List<SystemsHullDefense.Section> sections = new ArrayList<>(ShieldRegion.values().length);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            HullFieldReport.Section section = report.sections().get(region);
+            if (section == null) {
+                sections.add(new SystemsHullDefense.Section(region, SectionState.OFF, 0, false, 0));
+                continue;
+            }
+            sections.add(new SystemsHullDefense.Section(region, section.state(),
+                    permille(section.charge(), section.capacity(), step), section.paused(),
+                    permille(section.coveredCells(), section.exteriorCells(), step)));
+        }
+        List<HullFieldReport.Emitter> allEmitters = new ArrayList<>(report.emitters());
+        allEmitters.sort(Comparator.comparing(HullFieldReport.Emitter::cell, CELL_ORDER));
+        List<SystemsHullDefense.Emitter> emitters = new ArrayList<>();
+        for (HullFieldReport.Emitter emitter : allEmitters) {
+            if (emitters.size() == SystemsHullDefense.MAXIMUM_EMITTERS) {
+                break;
+            }
+            emitters.add(new SystemsHullDefense.Emitter(emitter.cell(), emitter.grade(), emitter.online(),
+                    emitter.tripped(), over(emitter.heat()),
+                    Math.min(SystemsHullDefense.MAXIMUM_SMALL, Math.max(0, reach.getOrDefault(emitter.cell(), 0))),
+                    Math.min(SystemsHullDefense.MAXIMUM_SMALL, Math.max(0, emitter.fields()))));
+        }
+        List<HullFieldReport.Device> allDevices = new ArrayList<>(report.devices());
+        allDevices.sort(Comparator.comparing(HullFieldReport.Device::cell, CELL_ORDER));
+        List<SystemsHullDefense.Device> devices = new ArrayList<>();
+        for (HullFieldReport.Device device : allDevices) {
+            if (devices.size() == SystemsHullDefense.MAXIMUM_DEVICES) {
+                break;
+            }
+            devices.add(new SystemsHullDefense.Device(device.cell(), device.grade(), device.online(),
+                    device.tripped(), over(device.heat())));
+        }
+        // Fields that stand first, then by id, so a hull with more than the ceiling shows the holes held open now.
+        List<HullFieldReport.Field> allFields = new ArrayList<>(report.fields());
+        allFields.sort(Comparator.comparing((HullFieldReport.Field field) -> !field.phase().hasBlocks())
+                .thenComparingInt(HullFieldReport.Field::id));
+        List<SystemsHullDefense.Field> fields = new ArrayList<>();
+        for (HullFieldReport.Field field : allFields) {
+            if (fields.size() == SystemsHullDefense.MAXIMUM_FIELDS) {
+                break;
+            }
+            int recover = field.recoverInTicks() <= 0 ? 0
+                    : Math.min(SystemsHullDefense.MAXIMUM_RECOVER_SECONDS, (field.recoverInTicks() + 19) / 20);
+            fields.add(new SystemsHullDefense.Field(
+                    Math.min(ShipSystemsProjection.MAXIMUM_COUNT, Math.max(0, field.id())),
+                    field.phase(),
+                    Math.min(SystemsHullDefense.MAXIMUM_SMALL, Math.max(0, field.cells())),
+                    permille(field.integrity(), field.maxIntegrity(), step),
+                    recover,
+                    Optional.ofNullable(boxes.get(field.id()))));
+        }
+        HullFieldReport.Stealth stealth = report.stealth();
+        SystemsHullDefense.Stealth field = new SystemsHullDefense.Stealth(
+                stealth.mode(),
+                stealth.phase(),
+                steps(clamp(stealth.progressPermille()), step, ShipSystemsProjection.FULL_PERMILLE),
+                over(stealth.loadPermille()),
+                steps(clamp(stealth.stabilityPermille()), step, ShipSystemsProjection.FULL_PERMILLE),
+                steps(clamp(stealth.concealmentPermille()), step, ShipSystemsProjection.FULL_PERMILLE),
+                Math.min(ShipSystemsProjection.MAXIMUM_COUNT,
+                        significant(Math.round(Math.max(0.0, stealth.ratingNewtons()) / 1_000.0))),
+                stealth.weaponsLocked(),
+                faultOf(stealth.lastFault()));
+        return Optional.of(new SystemsHullDefense(
+                report.polarized(),
+                Math.max(1, Math.min(SystemsHullDefense.MAXIMUM_POWER_LEVEL, report.powerLevel())),
+                sections,
+                emitters,
+                saturate(allEmitters.size() - emitters.size()),
+                devices,
+                saturate(allDevices.size() - devices.size()),
+                fields,
+                saturate(allFields.size() - fields.size()),
+                field,
+                significant(Math.max(0, report.demandWatts())),
+                significant(Math.max(0, report.servedWatts()))));
+    }
+
+    /** The box a field's cells fill, or empty for none. */
+    private static Optional<BlockRegion> boundsOf(Set<BlockCell> cells) {
+        if (cells.isEmpty()) {
+            return Optional.empty();
+        }
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : cells) {
+            minX = Math.min(minX, cell.x());
+            minY = Math.min(minY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxY = Math.max(maxY, cell.y());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        return Optional.of(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+    }
+
+    /** A fault the hull field system named, as its code; a name this build does not know is no fault at all. */
+    private static Optional<HullFieldFaultCode> faultOf(String name) {
+        if (name == null || name.isEmpty()) {
+            return Optional.empty();
+        }
+        for (HullFieldFaultCode code : HullFieldFaultCode.values()) {
+            if (code.name().equals(name)) {
+                return Optional.of(code);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** A permille reading that may run past its limit (heat, load), stepped and capped at twice it. */
+    private static int over(int permille) {
+        return steps(Math.max(0, permille), ShipSystemsProjection.DISPLAY_STEP_PERMILLE,
+                SystemsHullDefense.MAXIMUM_OVER_PERMILLE);
+    }
+
+    private static int clamp(int permille) {
+        return Math.max(0, Math.min(ShipSystemsProjection.FULL_PERMILLE, permille));
     }
 
     /**
@@ -287,11 +441,8 @@ public final class ShipSystemsProjector {
                 omitted++;
                 continue;
             }
-            ReactorProfile profile = sources.reactors().tuning().profileFor(status.declaredCapacityWatts());
-            long heat = profile.damageHeat() > 0
-                    ? Math.min(ShipSystemsProjection.MAXIMUM_HEAT_PERMILLE,
-                            (long) status.state().heat() * ShipSystemsProjection.FULL_PERMILLE / profile.damageHeat())
-                    : 0L;
+            // The profile the thermal step ran, chosen by declared capacity and component class.
+            long heat = status.heatPermille(ShipSystemsProjection.MAXIMUM_HEAT_PERMILLE);
             int ceiling = status.state().ceilingWatts();
             rows.add(new SystemsReactorRow(
                     record.orElseThrow().placement().cell(),

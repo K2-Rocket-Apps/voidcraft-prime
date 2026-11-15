@@ -1,0 +1,499 @@
+# ADR-0135: Tactical targeting interface v3, slice 1: the Target page
+
+- **Status:** **Proposed**, 2026-10-14, for the owner to accept with its pull request. The owner signs off from
+  real-client stills of the page.
+- **Decision date:** 2026-10-14
+- **Owner's direction:** the approved command-experience master plan (Revision 2), R1 and decision D15: the
+  existing Tactical targeting interfaces on every ship are redesigned on shared HUD foundations, with button ids
+  unchanged. Plan §5.4 puts a 3D target viewport at the centre of the Tactical console.
+- **Builds on:**
+  - [ADR-0050](0050-tactical-console-information-design-and-readiness-channel.md) and
+    [ADR-0071](0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md): the console and its pages;
+  - [ADR-0119](0119-operations-console.md): the page tabs and number keys;
+  - [ADR-0131](0131-seat-hologram-rig-and-display-classes.md): the seat HUD's pen and class glyph;
+  - [ADR-0134](0134-hull-silhouette-knowledge-field.md): the disclosed hull shell.
+
+## Context
+
+The plan's Tactical v3 is a whole redesign: a holographic layout across every Tactical surface, on every ship. It is
+too large for one reviewable change, and most of it is presentation the owner must judge by eye. The one piece with
+no counterpart today is the 3D target viewport: the console shows the target only as text.
+
+The seat HUD already draws the designated target as a turning hologram from disclosed data. It uses the class
+glyph, then the contact's own shell once ADR-0134 has sent it. The Tactical console reads the same report from the
+same kind of seat. The viewport can therefore be the seat HUD's drawing, given a rectangle on the console.
+
+## Decision
+
+### D1. A fourth page, Target
+
+- `TacticalPage.TARGET` is appended. It is the fourth tab on the alert band, and number key 4 chooses it.
+- It is drawn over the section boxes, as Plot and Banks are.
+- **Left, 55% of the region:** the projector (`TargetProjector`), clipped to its frame. Its caption
+  (`TargetViewportCaption`) agrees with the read-out beside it:
+  - the designated contact's disclosed exterior shell, captioned **SHAPE RESOLVED**, once the server has sent it
+    and the report still carries the field;
+  - until then, the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**;
+  - a designation the report no longer holds a contact for: an empty projector, **TARGET LOST**;
+  - nothing designated: **NO TARGET DESIGNATED**;
+  - no report at all: **NO SENSOR PICTURE**.
+- **Right:** the target's read-out (`TargetStatus`, the same lines as every other Tactical surface, ADR-0066 D4) and
+  every lock this seat holds, drawn by the shared lock indicator. A lock row that would not fit whole is counted in a
+  `+N more` line instead.
+- The model is coloured by the disclosed relation and sized by the disclosed size band. It turns about its own
+  vertical, because no orientation is disclosed. It dims while the report is stale.
+
+### D2. One pen for the seat and the console
+
+- `TargetProjector` is the seat HUD's own pen (`HudInk`) and its hologram classes (`SilhouetteHologram`,
+  `TargetHologram`), offered to any screen.
+- The model is the same; the framing is not quite. The console sizes a contact with one size bucket at 0.75 where
+  the seat uses 1.0, takes its colour from the console palette, and draws a ground ring where the seat draws a cone.
+- The caption is drawn by the screen in its own type, so it matches the console's text at every GUI scale.
+
+### D3. Nothing new on the wire, and no button ids
+
+- The page is presentation of this seat's own Science report, locks and silhouette store, which the console already
+  receives.
+- It adds no command and no button id.
+- Choosing the page sends nothing, as for every page.
+
+## What this does not do
+
+These are the rest of Tactical v3, still to come:
+
+- **The other pages are not relaid.** Sections, Plot and Banks keep their ADR-0050 and ADR-0071 layouts. The plan's
+  left column (own ship and weapons), right column (target card and contact stack), bottom radar globe and top ticker
+  are later slices.
+- **The other surfaces are untouched:** the standing combat HUD, the conformal overlay, the viewscreen strip, the
+  Tactical monitor and the Science console's rows.
+- **No classic/holo switch.** The plan keeps the classic layout for one release while a redesign replaces it. This
+  slice replaces nothing: it adds a page.
+- **No frame-time measurement.** The page draws at most 6,000 edges, `SilhouetteOutline`'s cap. Its cost is not
+  measured.
+- **Owner sign-off.** The page's look is the owner's call, from the stills in `verification/tactical-banks/`.
+
+## Consequences
+
+- An operator can see what they are shooting at, from their own sensors, without leaving the console.
+- A fourth tab takes one more tab's width (48 px) from the alert band. The ENGAGE ALL line is now cut short at the
+  tabs (`TacticalConsolePanelTest.aLongEngageLineStopsShortOfThePageTabs`, which fails without the cut).
+- **Tests:**
+  - `TargetViewportCaptionTest` (each caption from the report's state);
+  - `TacticalPageTest` (the cycle, now four pages);
+  - `TacticalLangKeysTest` (the page's name and every caption);
+  - `TacticalConsolePanelTest` (every tab placed);
+  - `ConsoleScreenLiteralsTest` (no literal text).
+- **Live check:** `verification/tactical-banks/capture.sh` presses key 4 with the drone locked, photographs the page,
+  and photographs it again once the drone's shell has had time to arrive. It asserts from the client's own store that
+  the shell arrived.
+
+## Review
+
+An independent review (honesty, GUI correctness, interaction, harness) found no blocker and six should-fix findings,
+all fixed:
+
+- **A caption contradicting the read-out.** It said NO TARGET DESIGNATED beside TARGET LOST or NO PICTURE. Now
+  `TargetViewportCaption`.
+- **An unclipped hologram.** A boxy hull at its largest band ran out of the frame. Now scaled down and scissored.
+- **Lock rows past the region.** Now drawn whole or counted.
+- **The ENGAGE ALL line running under the fourth tab.** Now cut short.
+- **The caption sized for a full-screen HUD.** Now drawn in the console's own type.
+- **The harness change unrun.** Since run; see `verification/tactical-banks/README.md`.
+
+Of the nits, these are taken:
+
+- the shell is judged against the report being drawn;
+- the class glyph is captioned as such;
+- D2's claim is narrowed;
+- the docs name the alert band.
+
+`OverlayContacts.of` still runs per frame on this page, as in the projector and `TargetStatus`. It is uncached and
+unmeasured.
+
+## Amendment 1 (2026-10-16): Target page v2
+
+The owner's feedback on the first stills (2026-10-16): the page "needs a little work". He asked for four things: a
+bigger 3D ship as the page's hero, shields and damage on it, a cleaner layout with the key numbers large, and more of
+a hologram's look. This amendment does all four, from disclosed fields only.
+
+### What changed
+
+- **One fold of the page's values (`TargetPageModel`, `voidcraft-client`).** The page decides nothing. The model folds
+  this seat's report, locks and eye into what the page draws:
+  - the full read-out (`TargetStatus`);
+  - the designated contact as the hologram reads it;
+  - the token-free readings drawn large or on the model.
+
+  An absent field is a `TacticalReading.Unknown` with the sections' own reason (needs scan, not this role's, no
+  data). The one exception is the one the sections already make: `SHIELD_PRESENCE` is an existence field, so at a
+  depth that tells it, its absence reads **NONE DETECTED**. The readings carry no token, so a decoy with a hull's
+  fields reads exactly as that hull does (`TargetPageModelTest`).
+- **The projector is the hero (D1 amended).**
+  - It takes 65% of the page's width (was 55%) and the whole height. The caption moves inside it, top left.
+  - It is sized to fit a shield bubble round the model whether or not one is drawn, so the model does not jump when
+    shields rise. The size band now scales it from 0.8 to 1.0 of that fit (0.9 when no size is disclosed).
+  - It turns at half its old rate.
+  - Every edge carries a second, soft glow pass (`HudInk.glow`).
+- **Shields on the model.**
+  - While `SHIELD_PRESENCE` is disclosed, an even ellipsoid bubble (`ShieldShell`) turns with the model.
+  - Its brightness follows `SHIELD_STRENGTH_BAND`: from 0.2 with no band disclosed, up to 0.8 at the top band.
+  - The band is also a segmented arc over the bubble, one cell per bucket, `index + 1` lit. With no band there is no
+    arc.
+  - The bubble is even because nothing more is known. `SHIELD_REGION_CHARGE` is one entry per raised region, and
+    `ShieldTruthContributor` emits it with no region named. So no face is lit apart from another; the column's FACES
+    row says `N raised, weakest x%` instead.
+- **The hull integrity band** (`HULL_INTEGRITY_BAND`, `BETTER`) is drawn as segments along the projector's ground ring.
+  They are coloured normal above half, warning above a quarter and critical below. With no band disclosed, the ring
+  is plain.
+- **The column (right, 35%).**
+  - In large type (the font at twice its size, dropping to its own size when a value would not fit): the lock (one
+    word, its progress or quality beside its label, a bar under it), the range and the closing rate.
+  - The range is in metres from the operator's own eye (`CameraViewPose`, as the overlay view's read-out measures
+    it), or the disclosed band without a position. It was always the band before.
+  - The range is rounded to the finest of 10, 20, 50, 100, 200, 500 and 1,000 m no finer than the believed
+    position's own error radius (`TargetStatus.roundedRange`), as the bearing already was. Every surface showing
+    `TargetStatus` now does this, not only this page.
+  - The closing rate's label reads **OPENING** when it is negative. Under half a metre a second it reads **RANGE
+    RATE: STEADY**, and the read-out under it says `range steady`, not `opening 0 m/s`.
+  - Then one labelled row each: SHIELDS, FACES (while shields are up), HULL, WEAK PTS, MOUNTS and SUBSYS. A value
+    that was not told is drawn as UNKNOWN with its reason. Mounts are not damage, so they have their own label.
+  - Under a rule, small and dim, the full read-out, then this seat's locks while they fit whole. The column stops
+    above the command bar, which reaches under the page's right side.
+- **The holo dressing (`TargetHoloMotion`, `HoloLook`):**
+  - faint scanlines across the projector;
+  - a boot-in whenever what it draws changes (another contact, or its shape resolving): the frame traces in over
+    0.22 s, then the model assembles from the top down, cut at a bright printing line, by 0.6 s, with a brief flicker;
+  - a scan sweep: a line that passes down over the model for 1.4 s of every 4.2 s and brightens the edges it crosses.
+- **Accessibility.**
+  - `motionReduced` stills the turn, the scanlines' drift and the sweep. The model fades in over the same 0.6 s
+    instead of assembling.
+  - `flashReduced` removes the sweep and the boot-in's flicker.
+- **A language-file defect fixed.** `voidcraft.tactical.target.none` was defined twice in `en_us.json`: as this page's
+  caption (NO TARGET DESIGNATED) and as the Combat page's target cell (none). The later one won, so the caption read
+  "none". The captions are now `voidcraft.tactical.target_view.caption.*`. `TargetPageModelTest` fails on any key the
+  file defines twice.
+
+### What is honestly not drawn
+
+- **Damage positions on the model.** `STRUCTURAL_WEAKNESS`, `WEAPON_MOUNT_CELLS` and `SUBSYSTEM_CELLS` are block
+  cells in the target's own ship-local frame (`ComponentPlacement.cell`; on a Valkyrien Skies hull, shipyard
+  coordinates in the millions). The shell (ADR-0134 D2) is laid over the hull's voxel extent (`ShipBlockPort.extentOf`),
+  and that extent is never disclosed: neither its corner nor its length in blocks. So a cell cannot be placed on the
+  shell without inventing that mapping. The page counts the cells instead and marks none:
+  - `WEAK PTS 2`;
+  - `MOUNTS 3 located`;
+  - `SUBSYS 9 resolved, 2 at 0`.
+
+  Disclosing the mapping would be its own disclosure decision (the extent says how many blocks long the hull is, which
+  ADR-0134 D2 withholds on purpose).
+- **Per-face shield arcs.** As above: the region charges carry no region.
+- **Subsystem health as a percentage.** `SUBSYSTEM_HEALTH` is `ComponentHealth.current()` at exact precision, and the
+  maximum is not on the wire. The page counts subsystems at zero points and claims nothing finer.
+- **Subsystems on a Tactical seat.** `SUBSYSTEM_*` and `SHIELD_REGION_CHARGE` are gated to `SENSORS`. A Tactical seat
+  holds `WEAPONS`, so it reads them as UNKNOWN (role); it sees weak points and mounts at `DEEP`.
+- **Orientation** (ADR-0134 D6). The model still turns about its own vertical and points nowhere in particular.
+- **Nothing from the client's blocks.** The model, the bubble and both gauges are drawn from the report and the
+  silhouette store only.
+
+### Tests
+
+- `TargetPageModelTest`:
+  - no report;
+  - a lost designation;
+  - a bare detection's absent fields read as needing a scan;
+  - role-gated fields read as not entitled;
+  - shields: none detected, raised with a band and faces, and the shell's brightness following the band;
+  - damage counted;
+  - range in metres, by band, closing and opening;
+  - a range never finer than its fix (520 m on the tightest band, 600 m on a loose one);
+  - a steady range rate, in large type and in the read-out alike;
+  - the closing rate unknown, not zero, when the operator's own velocity is unknown;
+  - the lock word, detail and bar, never another contact's lock;
+  - a decoy with identical fields reads identically;
+  - every key has a string, and no key is defined twice.
+- `TargetHoloMotionTest`: the boot-in's order and restart, and the sweep turned off by either reduction.
+- The existing `TargetViewportCaptionTest`, `TacticalLangKeysTest` and `TacticalPageTest` still pass.
+
+### Live check
+
+`verification/tactical-banks/capture.sh` gains a third Target frame, `06d-target-sweep`, taken while the sweep is over
+the model by the page's own clock. The harness also prints the model's values (`TARGETMODEL`), folded from the
+camera's eye as the page folds them. It ran three times on this container (2026-10-16), the last after the review's
+fixes. Every run passed the Target beats; the 14 Banks failures are the pre-existing ones the harness's README
+explains. Against the drone, the last run drew:
+- her shell (230 edges) in a full shield bubble, band 16/16;
+- FACES, SUBSYS unknown (role); HULL, WEAK PTS unknown (no data); MOUNTS 1 located;
+- range 110 m, range rate STEADY.
+
+The frames are in `verification/tactical-banks/target-page/`. Reduced motion and reduced flashing were not run live;
+`TargetHoloMotionTest` covers their arithmetic.
+
+### Review
+
+**An independent review was made**, by a separate agent context of the same model family, with the brief
+"disclosure honesty and rendering correctness", over `1597ea84..1ee32b64`. It found no blocker. All six of its
+should-fix findings are fixed and re-run:
+
+- **S1. Range more precise than the fix.** The range was always told to 10 m, though the believed position's error
+  runs from 8 m to 128 m. It is now rounded by the error (`TargetStatus.roundedRange`), with a loose-fix test.
+- **S2. "CLOSING 0 m/s" over "opening 0 m/s".** A rounded zero rate now reads STEADY in large type and `range steady` in
+  the read-out (`OverlayKeys.TAG_STEADY`), with a test.
+- **S3. The column could run under the command bar.** The bar reaches under the page's right side from panel row 244.
+  The column now stops 2 px above `TacticalConsolePanel.fireSlot()`.
+- **S4. Unknowns hidden although documented as drawn.** The FACES row and unknown analysis rows were dropped, and with
+  nothing known only one reason was shown. Every row is now drawn with its own label, UNKNOWN with its reason where it
+  was not told.
+- **S5. The projector's gauge labels scaled with the window, not the GUI.** They are now in the console's own type.
+- **S6. The harness logged the band but the docs called it a range from the eye.** The harness now folds its
+  `TARGETMODEL` line from the camera's eye, as the page does, and logs `eye=`.
+
+Of its nits, these are taken:
+- large values and the lock detail now carry the text-alternatives cue (`TacticalConsolePanel.valueOf`);
+- the lock detail is fitted to the room beside its label;
+- mounts are labelled MOUNTS, not DAMAGE;
+- tests were added for a zero closing rate, a loose fix's range, and an unknown own velocity.
+
+Not taken: the per-frame allocations it listed (the boot-in key string, the looks, the rim arrays). They are a handful
+of small objects per frame and are bounded.
+
+Before it, the builder's own pass from the live frames had fixed four things:
+- with reduced motion, the bubble and the emitter bloom were at full strength while the model faded in;
+- the lock bar's fill ran 4 px past its track;
+- `1 mounts located`;
+- the projector's frame touched the key row under it.
+
+## Amendment 2 (2026-10-16): the Plot page's radar
+
+**Status:** Proposed, with the pull request that builds it; the owner signs off from the live stills.
+
+Plan §5.4 puts a radar, or the 2D contact plot, at the foot of the Tactical v3 layout, with a toggle that keeps the 2D
+plot for accessibility and low-end clients. This slice puts the radar on the console's existing Plot page, where the
+2D plot is today. The plan's full relayout, with the radar in a bottom region, is still to come.
+
+**What it replaces.** The first draft of this amendment (2026-10-14) drew a north-up 3D globe seen from above and
+behind (`PlotGlobe`, `GlobeProjector`). The owner judged it poor and pointed to his reference's SENSOR RADAR: a flat,
+nose-up disc with range rings, rim ticks, a sweep line, and contacts as small relation-coloured shapes. The cockpit HUD
+gained such a radar first (`CockpitDash.sensorRadar`, ADR-0131 Amendment 2). The globe is removed; this records the
+radar that replaced it. The globe's live stills stay under `verification/tactical-banks/target-page/` as
+`06d-plot-globe*.png`, as the record of what was judged.
+
+### A1. A Radar key on the Plot page
+
+- The Plot page gains one key, **Radar**, in the designation row's third place. That place belongs to the View's zoom,
+  which only the View shows, and the Plot page is never open under the View, so the two never show together.
+- A press draws the page as the radar, and the key then reads **2D plot**, which turns back.
+- The choice is local to the screen. It sends nothing, adds no button id, and survives a resize, as the page does.
+  Nothing about it is saved, so nothing keeps the old "globe" name.
+- The 2D plot stays the default, and its legend's page key and `]` act only while it shows.
+
+### A2. Heading up, on the world's level
+
+- **Frame.** Up the disc is her heading, the Helm's own (`ShipAttitude`, ADR-0062): her bow (`+Z`, ADR-0015) laid on
+  the world's horizontal plane. Right is her heading plus 90 degrees (facing `+Z`, that is `-X`: Minecraft is
+  right-handed). Height is the world's up. `PlotRadar.headingOf` reads the heading off the transform the client already
+  renders her with (`VsClientShipTransforms.renderShipToWorld`). Every contact therefore stands exactly where the
+  Helm's own heading-up plot (`NavPlot.place`) puts the same point, and `PlotRadarTest` checks that it does.
+- **Why her yaw alone.** A `BEARING` is a compass bearing on the world's level with no elevation. The first build of
+  this amendment turned contacts by her whole rotation. The independent review showed that this draws bearings where
+  they were never told:
+  - nose straight up, the sectors either side of north land on opposite rims;
+  - rolled 90 degrees, east is drawn astern;
+  - inverted, the disc is the Helm's plot mirrored;
+  - climbing, a contact 200 m north is drawn on her own dart.
+
+  On the level, none of that can happen. The cost is that the disc does not tilt with her deck. A contact's height is
+  the world's, not above or below her deck.
+- **No heading.** With her bow within 3 degrees of straight up or down she has no heading. `PlotRadar.Keeper` then holds
+  her last good heading while she is the same ship. It also holds it for up to 10 frames with no transform, so a frame's
+  miss does not flip the caption. Otherwise the disc is north up and its caption says `NORTH UP` instead of `HEADING
+  UP`. Nothing it draws is ever NaN.
+- **Whose heading.** The console's own ship is the ship that owns the bridge-station block the console was opened at
+  (`VsClientShipTransforms.shipOwningPlacedBlock`, found once from the block under the crosshair). When that block
+  cannot be read, it is the ship carrying the player, which is how every other value on this screen finds her. Off a
+  ship, the disc is north up.
+- **Placement, only what was disclosed:**
+  - a contact with a disclosed estimated position at its horizontal place, at one scale on both axes. This uses the
+    cockpit's own `RadarGlobe.of` and `DashGeometry.place`, given the heading frame. A tick rises (above her) or falls
+    (below) for its height, at most a quarter of the radius;
+  - one past the range (only past 10 km, the largest step) on the rim at its bearing with an outward chevron. One
+    nearly straight above or below her (its level offset under 5% of its distance) stands at the centre with an up
+    or down chevron by its height's sign;
+  - one with a bearing sector but no position as a strobe on the rim at the sector's middle, whether or not a range
+    band was told. A faint arc under it spans the whole sector, so a coarse bearing (a 0 to 90 degree sector) never
+    reads as a sharp line. A band is not a distance, so it is never drawn at one, and the frame's corner says
+    `Rim strobe: bearing only`. This is the radar's own arithmetic, not the cockpit's: the cockpit's radar draws only
+    sectors with a band, because its globe places them at the band's share of the bands;
+  - nothing for a contact with a range band alone, or with no plotted estimate (LOST).
+- **What is left off is counted.** At most 64 contacts are drawn (`RadarGlobe.MAX_BLIPS`). Every candidate, positioned
+  or strobe, banded or not, is ranked first: the designated first, then the locked. The cap then trims the rest. The
+  frame's corner says `+N not on disc` for every contact of the report the disc does not draw, past the cap, band-only
+  or LOST. It says `Target not on disc` when the designated contact is one of them.
+- **Range.** The smallest of 250 m, 500 m, 1, 2, 5 and 10 km that holds every positioned contact (`RadarGlobe.RANGES`,
+  `DashGeometry.radarRange`). Four rings; the half-range and full-range rings are labelled.
+- **Dressing.** Rim ticks every 10 degrees, longer every 30. World north is a small amber triangle on the rim,
+  labelled `N`. Her own mark is a dart pointing up her heading (a dot when north up). A sweep turns clockwise once
+  every 4 s. The sweep is presentation: it does not show when the sensors looked.
+- **Contacts.**
+  - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
+    circle, in the console's palette (`ConsolePalette`, so colour-safe when that setting is on).
+  - A decoy reported as a contact is drawn exactly as a contact with the same fields
+    (`PlotRadarTest.decoyIndistinguishable`).
+  - An aged observation fades as on the 2D plot (`ContactPlotPresentation.fadeOf`); a degraded or stale track is drawn
+    with broken edges.
+  - The designated contact is ringed in the selection colour and drawn over the rest.
+  - **A lock is marked by its own state.** `RadarGlobe.Blip` carries the lock's state. Its `locked()` is now true only
+    for a lock record (acquiring, locked, degraded or broken), never for `UNLOCKED` or `RELEASED`, as its doc always
+    said; the globe's ordering uses the same rule (`RadarGlobe.held`). The cockpit dash and the seat globe only ring
+    a held lock with it, so an `UNLOCKED` contact is no longer ringed there. `HoloRigTest` and `DashGeometryTest` pass.
+    On the disc: LOCKED is a turning three-arc lock ring; DEGRADED the same in the warning colour, with shorter arcs;
+    ACQUIRING a single arc; BROKEN nothing, since a broken lock is no lock (the row names it).
+- **No report is NO FEED.** With no sensor report the disc is drawn dim and empty with no sweep, and reads **NO FEED**,
+  never an empty sky. A report older than 40 ticks dims the disc and the corner says `Stale report`. The 2D plot does
+  not dim on a report's age; both fade each contact by its own observation's age.
+- **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
+  flashing steadies the acquiring arc's pulse. Relation is shown by shape as well as colour, and lock state by form.
+- **Right of it:** the contacts as rows (`SeatHudModel.contacts`, the seat's own ordering), each with its lock's state
+  by name (`ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN`, `NO LOCK`), each drawn whole or counted as `+N more`.
+- The words (`N`, the ring labels, NO FEED, the notes, the caption) are drawn in the console's own type, so they match
+  its other labels. `RadarProjector` draws the light, with the seat HUD's pen, clipped to its frame.
+- **Per frame.** The picture is folded again only when the report (by identity), the frame or the block the eye is in
+  changes (`PlotRadar.Cache`). A still frame costs no fold. The range labels are made once each, and the icons are
+  drawn without allocating.
+- **Kept from the globe, on the seat's globe too:** `RadarGlobe` leaves out a track with no plotted estimate and gives
+  each blip the 2D plot's fade and dash; the 250 m and 500 m steps.
+
+### A3. What this does not do
+
+- **Not the plan's layout.** The radar is on the Plot page, not in a bottom region under the target viewport.
+- **Her heading is the client's render transform,** not a disclosed field: it is her own pose, which the client draws
+  her hull with and the Helm already reads. No field about another ship is used to turn the disc.
+- **The two pages still differ.** The 2D plot is north up and draws bearing and band regions; the radar is heading up
+  and draws positions and rim strobes. A band-only contact is on the plot and counted off the radar.
+- **No frame-time measurement.** At most 64 contacts and about 200 line segments of dressing are drawn. Their cost is
+  not measured.
+- **NO FEED, reduced motion and reduced flashing were not run live.** The harness cannot take the seat's report away
+  mid-run. `PlotRadarTest` covers the still sweep's arithmetic; NO FEED is the screen's own branch on an absent report.
+- **Owner sign-off.** The look is the owner's call, from the live stills under `verification/tactical-banks/target-page/`.
+
+### Tests and live check
+
+- `PlotRadarTest` checks every geometry case against the Helm's `NavPlot.place`, not against the radar itself. The
+  cases:
+  - at rest, her heading (`+Z`) is up the screen and her starboard (`-X`) right;
+  - at every 30 degrees of heading, rolled 90, inverted (rolled 180), pitched 45, pitched 45 and yawed 30, and a mixed
+    yaw, roll and pitch, each at twelve bearings: a positioned contact (40 m above her, which must not matter), a
+    banded strobe and an unbanded strobe at the same bearing land where `NavPlot` puts that point;
+  - nose straight up, straight down and 1.5 degrees off vertical: no heading, north up, equal to `NavPlot` at
+    heading 180, never NaN;
+  - the keeper holds the last good heading through a vertical bow and 10 frames without a transform, then goes north
+    up, and another ship does not inherit it;
+  - climbing 60 degrees, a contact level with her ahead is level and ahead, and one 200 m north is astern, not on
+    her dart;
+  - north up without her: east right, north ahead and on the top rim;
+  - the frame is a symmetric reflection (determinant -1);
+  - the 250 m step for a drone 106 m off, one scale on both axes, past 10 km the rim, and straight above or below at
+    the centre with its height's sign;
+  - a sector's span runs clockwise and its edges land where `NavPlot` puts them; a band alone is counted off the disc;
+  - on a full disc a locked unbanded strobe, a designated strobe and a banded strobe stay, and the rest are counted;
+    a designated band-only contact is named as off the disc;
+  - LOST left off, fade and dash kept, each lock's mark by its state, UNLOCKED holds no lock;
+  - a decoy drawn identically, the cache folding only on a change, the sweep, and the range labels.
+- **Mutation runs** (each applied, run, and reverted):
+  - Reading the frame's level rows as columns in the rim projection (`m[0] * wx + m[6] * wz`,
+    `m[2] * wx + m[8] * wz`) is the reviewer's mutant against the first build. In the heading frame it passes every
+    test. That is because it is an equivalent mutant: the frame is a rotation about the vertical composed with a
+    mirror, which is symmetric, so its rows are its columns. `theFrameIsSymmetric` states it.
+  - Swapping the bearing's world axes in the same line (`m[0] * wz + m[2] * wx`) fails five tests, `NavPlot`'s among
+    them.
+  - Mirroring the frame's starboard (`{az, 0, -ax, ...}`) fails seven.
+- `DashGeometryTest` and `HoloRigTest` still pass with the lock state on `RadarGlobe.Blip`.
+- `TacticalLangKeysTest` covers the lock-state keys the rows build from `LockState` and the caption key for each way
+  up; `ConsoleScreenLiteralsTest` checks the screen carries no raw text.
+- `verification/tactical-banks/capture.sh` presses number key 2 and then the Radar key with the drone designated and
+  locked. Its `RADAR` line is read from the screen itself:
+  - `radarDrawn`, the contacts the last frame drew (-1 when it drew no radar or had no report);
+  - `radarUp`, `radarHeading` and `radarShip`;
+  - where the designated drone stands in the picture the screen's own cache last made, which is the one it drew.
+
+  Beside that, the harness computes where the Helm's `NavPlot.place` puts the same drone from the same eye and heading,
+  and its own reading of her attitude. It asserts that the radar is heading up and LOCKED, and that the drone is placed
+  inside the range where `NavPlot` puts it. It photographs the page twice, a second apart, and turns back to the 2D
+  plot, after which the screen records no radar. At the end of the tour it yaws her to port with
+  `/voidcraftdev helm <ship> yawleft`, then `stop`, and opens the radar again. It asserts that the heading follows
+  her attitude, at least 10 degrees off where she started, and that the drone, dead ahead before, now stands to
+  starboard where `NavPlot` puts it.
+
+### Live runs
+
+**Before the review.** Run twice on this container (2026-10-16; Xvfb, software rendering, 1280x720, GUI scale 2) with
+the first build, which turned contacts by her whole rotation (`up=BOW`). Both runs gave 40 checks ok and the same 14
+out-of-date Banks failures the harness's README explains; the four radar checks then were ok. The first run's frames
+had the `N` under the rim running into the caption and both frames in one second; both were fixed before the second.
+
+**After the review.** Run four more times. The tour now also yaws her at its end. The last run gave 42 checks ok and
+the same 14 Banks failures; all six radar checks were ok:
+
+- Before the yaw, the screen drew the drone 106 m off her bow where `NavPlot` puts it, and turned the disc by the
+  console's own ship: `up=HEADING heading=3.976372232284091E-5 ship=CONSOLE range=250 selected=LOCKED
+  at=PLACED(0.006,-0.423,h0.01) helm=(0.006,-0.423) attitude=0.0`.
+- After `/voidcraftdev helm here yawleft` for 80 ticks and `stop`, she had turned 56 degrees to port:
+  `up=HEADING heading=304.1359788275829 selected=BROKEN at=STROBE(0.921,-0.389,h0.00) helm=(0.921,-0.389)
+  attitude=304.1`. The drone left her arrays' view, so the report kept only its bearing and the lock broke. The radar
+  drew it as a strobe on the starboard rim, where `NavPlot` puts that bearing.
+- The three runs before the last taught three things:
+  - the client's ship id is not the server's (`helm 4` was `SHIP_UNKNOWN`; `here` works);
+  - after the turn the drone had only a bearing, so the harness compares a strobe's direction with `NavPlot`'s;
+  - the strobe was too faint beside its selection ring, so it was given two lines and a stronger sector arc.
+- The frames under `verification/tactical-banks/target-page/` are the last run's:
+  - `06e-plot-radar.png`: heading up, the drone ringed and locked dead ahead;
+  - `06f-plot-radar-sweep.png`: a second later, the sweep a quarter turn on and the lock ring turned;
+  - `06g-plot-radar-yawed.png`: after the yaw, north on the lower left rim and the drone a strobe to starboard.
+
+  An aged bearing-only contact is drawn faded, as the 2D plot fades it, so in `06g` its selection ring reads more
+  strongly than the strobe.
+
+### Review
+
+**An independent review was made** by a separate agent context of the same model family. It reviewed `fdcec2a`,
+`64a1877` and `fc93fca` with the brief "geometry against the rest of the client, edge inputs, test strength,
+per-frame cost, docs". It found these, and each is fixed and re-verified by execution (`PlotRadarTest`,
+`DashGeometryTest`, `HoloRigTest`, `TacticalLangKeysTest`, `ConsoleScreenLiteralsTest`, the full build and the live
+run above):
+
+1. **The whole-rotation frame invented bearings.** A bearing has no elevation, so turning it by her pitch and roll put
+   it where it was never told:
+   - nose up, the sectors either side of north landed on opposite rims;
+   - rolled 90 degrees, east was drawn astern;
+   - inverted, the disc was the Helm's plot mirrored;
+   - climbing, a contact 200 m north was drawn on her own dart.
+
+   The reviewer also showed a transposed read of the frame passed every test. **Fixed:** heading up on the world's
+   level, as A2 says, with `PlotRadarTest` comparing every case with `NavPlot` and the mutation runs above.
+2. **A locked strobe on a full disc was dropped.** 64 positioned contacts and one LOCKED bearing without a band drew
+   no strobe. **Fixed:** every candidate is ranked before the cap.
+3. **A coarse sector was a single sharp line.** **Fixed:** the faint sector arc under the strobe.
+4. **`RadarGlobe.Blip.locked()` was true for `UNLOCKED`**, against its own doc. **Fixed** (`RadarGlobe.held`). The
+   seat's globe and the cockpit dash now leave an `UNLOCKED` contact unringed, as the doc always said.
+5. **Contacts left off the disc were silent.** **Fixed:** the `+N not on disc` and `Target not on disc` notes.
+6. **The disc turned by the ship carrying the player, not the console's.** A one-frame miss also flipped the caption.
+   **Fixed:** the console's own ship from its block, falling back to the carrying ship, and `PlotRadar.Keeper` holding
+   the last heading for 10 frames.
+7. **A clipped contact straight above or below was drawn at the centre with no cue.** **Fixed:** an up or down
+   chevron by its height's sign.
+8. **Per-frame cost.** The picture, the contacts and the range labels were made every frame, and the icons allocated
+   arrays. **Fixed:** `PlotRadar.Cache`, kept labels, and icons drawn edge by edge.
+9. **Docs.** **Fixed:**
+   - "drawn after the cockpit's Sensor Radar, its arithmetic unchanged" was wrong for strobes;
+   - the harness's `at=PLACED` was the harness folding its own picture and is now the screen's;
+   - the screen's stale-report comment said the 2D plot dims on a report's age, and it does not.
+
+**Left, and why:**
+- The reviewer's transposed-frame mutant passes against the heading frame. It is equivalent there, not missed: the
+  frame is symmetric. `theFrameIsSymmetric` says so, and two non-equivalent mutants of the same lines fail.
+- The console's own ship is found from the block under the crosshair when the screen first draws the radar. The menu
+  carries no block position to the client, and adding one is a network change outside this slice. When that block
+  cannot be read, the disc falls back to the ship carrying the player, as every other value on this screen does. The
+  live run reports `ship=CONSOLE`.
+- Before it, the builder's own pass (not independent) had found the dropped designated strobe on a full disc, fixed in
+  `64a1877`; finding 2 is the same defect for a locked one.

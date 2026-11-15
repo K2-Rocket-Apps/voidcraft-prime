@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.AirlockPhase;
 import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
@@ -62,6 +64,10 @@ class SandboxScenarioIntegrationTest {
         }
         assertEquals(2, ctx.systems().stations().stationsOf(endeavour.key(), StationRoles.ENGINEERING).size(),
                 "one Engineering console on the bridge and one by the warp core");
+        // ADR-0136 (the Lumen computer fit-out): her core in engineering is fed and her Computer Station on the
+        // bridge is bound, so her computer is OPERATIONAL; the drone nobody crews carries neither.
+        ShipComputerFit.assertFitted(harness, endeavour.key(), "the Endeavour", 1, 1);
+        ShipComputerFit.assertNone(harness, drone.key(), "the target drone");
         read.reactors(endeavour.key()).values().forEach(status -> {
             assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
             assertEquals(ReactorMode.RUNNING, status.state().mode());
@@ -112,6 +118,7 @@ class SandboxScenarioIntegrationTest {
         ctx.crew().seat("player at Captain", endeavour, StationRoles.CAPTAIN, true);
         ctx.crew().seat("player at Damage Control", endeavour, StationRoles.DAMAGE_CONTROL, true);
         CrewSeat viewerSeat = ctx.crew().seat("player at the viewer", endeavour, StationRoles.VIEWSCREEN, true);
+        ctx.crew().seat("player at the Computer Station", endeavour, StationRoles.COMPUTER, true);
 
         // The viewer console's AFT button, pressed by its lease holder, turns every screen aboard to the
         // stern camera through the station pipeline (ADR-0078 D3).
@@ -130,11 +137,14 @@ class SandboxScenarioIntegrationTest {
 
         // Tactical fires the nose turret, and the drone's shield takes it. First, while she still lies
         // where she was built: her turret is fixed along her bow, so once she has flown anywhere the
-        // drone is only on its line if her pilot puts it there.
+        // drone is only on its line if her pilot puts it there. LIGHT phaser banks mean W1 may not be
+        // the nose beam (slots are by component key); fire the beam's own slot.
         ComponentKey beam = read.components(endeavour.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
+        int beamSlot = ArmamentSlots.slotOf(ctx.systems().registry(), endeavour.key(), FireMount.WEAPON, beam);
+        assertTrue(beamSlot > 0, "the nose beam is a numbered weapon slot");
         harness.runUntil(manager, 400, () -> read.weaponReady(endeavour.key(), beam));
         int hitsBefore = read.shieldTally(drone.key()).hits();
-        firePrimary(harness, ctx, endeavour, tactical);
+        fireWeaponSlot(harness, ctx, endeavour, tactical, beamSlot);
         harness.runUntil(manager, 20, () -> read.shieldTally(drone.key()).hits() > hitsBefore);
         assertTrue(read.shieldTally(drone.key()).hits() > hitsBefore,
                 "the Endeavour's beam reached the drone's shield: " + read.shieldSummary(drone.key()) + "; mount "
@@ -168,7 +178,7 @@ class SandboxScenarioIntegrationTest {
         harness.runUntil(manager, 400, () -> read.weaponReady(endeavour.key(), beam));
         var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
                 dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(),
-                        endeavour.key(), 1);
+                        endeavour.key(), beamSlot);
         submit(harness, ctx, endeavour, tactical, 3L, press.kind(), press.target(), press.payload());
         harness.runUntil(manager, 10, () -> latestResult(harness, tactical)
                 .filter(result -> result.sequence() == 3L && !result.outcome().interim()).isPresent());
@@ -209,10 +219,11 @@ class SandboxScenarioIntegrationTest {
         return session;
     }
 
-    private static void firePrimary(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
-            dev.voidcraft.model.station.SessionKey session) {
+    private static void fireWeaponSlot(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
+            dev.voidcraft.model.station.SessionKey session, int slot) {
         var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
-                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(), ship.key());
+                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(
+                        ctx.systems().bridge(), ship.key(), slot);
         var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
         var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, 1L,
                 press.kind(), ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), press.target(),

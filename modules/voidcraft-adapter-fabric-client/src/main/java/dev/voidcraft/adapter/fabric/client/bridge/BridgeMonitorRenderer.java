@@ -160,6 +160,9 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
         if (station.role().equals(StationRoles.OPERATIONS)) {
             return new Profile("OPERATIONS", "VC / TRACTOR", GOLD);
         }
+        if (station.role().equals(StationRoles.DEFENSE)) {
+            return new Profile("DEFENSE", "VC / HULL FIELD", CYAN);
+        }
         return new Profile("ENGINEERING", "VC / SYSTEMS", AMBER);
     }
 
@@ -228,6 +231,20 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
             bar1 = "ALERT " + alert(w[BridgeMonitorWords.DAMAGE_ALERT]);
             bar2 = "REPAIR STATUS --";
             footer = "DETAILS  SEAT REQUIRED";
+        } else if (station.role().equals(StationRoles.DEFENSE)) {
+            boolean polarized = w[BridgeMonitorWords.DEFENSE_POLARIZED] == 1;
+            String mode = named(dev.voidcraft.model.hullfield.StealthMode.values(),
+                    w[BridgeMonitorWords.DEFENSE_STEALTH_MODE]);
+            String phase = named(dev.voidcraft.model.hullfield.StealthPhase.values(),
+                    w[BridgeMonitorWords.DEFENSE_STEALTH_PHASE]);
+            label = "HULL POLARIZATION";
+            metric = polarized ? percent(w[BridgeMonitorWords.DEFENSE_CHARGE_PERMILLE]) : "OFF";
+            detail1 = "STEALTH " + ("OFF".equals(phase) ? "OFF" : mode + " " + phase);
+            detail2 = "BREACH FIELDS " + clamp(w[BridgeMonitorWords.DEFENSE_FIELDS], 0, 99);
+            bar1 = "CHARGE " + (polarized ? percent(w[BridgeMonitorWords.DEFENSE_CHARGE_PERMILLE]) : "--");
+            bar2 = "EMITTERS " + clamp(w[BridgeMonitorWords.DEFENSE_EMITTERS_ONLINE], 0, 99) + "/"
+                    + clamp(w[BridgeMonitorWords.DEFENSE_EMITTERS], 0, 99);
+            footer = "CONTAINMENT ALWAYS UP  ALERT " + alert(w[BridgeMonitorWords.DEFENSE_ALERT]);
         } else if (station.role().equals(StationRoles.OPERATIONS)) {
             int emitters = clamp(w[BridgeMonitorWords.OPERATIONS_EMITTERS], 0, 99);
             label = "TRACTOR EMITTERS";
@@ -317,6 +334,12 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
         }
         if (station.role().equals(StationRoles.OPERATIONS)) {
             return second ? 0 : clamp(w[BridgeMonitorWords.OPERATIONS_EMITTERS], 0, 2) * 500;
+        }
+        if (station.role().equals(StationRoles.DEFENSE)) {
+            int emitters = Math.max(1, w[BridgeMonitorWords.DEFENSE_EMITTERS]);
+            return second ? clamp(w[BridgeMonitorWords.DEFENSE_EMITTERS_ONLINE], 0, emitters) * 1000 / emitters
+                    : (w[BridgeMonitorWords.DEFENSE_POLARIZED] == 1
+                            ? clamp(w[BridgeMonitorWords.DEFENSE_CHARGE_PERMILLE], 0, 1000) : 0);
         }
         return second ? liveSectors(w) * 1000 / 6
                 : (w[BridgeMonitorWords.VIEWER_CHOSEN] == 1 ? 1000 : 0);

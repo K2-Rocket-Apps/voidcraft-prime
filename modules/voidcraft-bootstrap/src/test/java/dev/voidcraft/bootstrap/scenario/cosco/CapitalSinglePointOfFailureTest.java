@@ -60,7 +60,7 @@ import org.junit.jupiter.api.TestInstance;
  * gravity generator and hull camera running — and the test asks what the issue asks:
  *
  * <ul>
- *   <li>a working command set: one of her two bridges with all seven consoles outside the loss, its own
+ *   <li>a working command set: one of her two bridges with all eight consoles outside the loss, its own
  *       zone still breathing;
  *   <li>at least half her intact thrust along every one of the six directions, counting each engine at the
  *       share of its demand it was actually served;
@@ -355,7 +355,8 @@ abstract class CapitalSinglePointOfFailureTest {
             bridges.computeIfAbsent(r.group(), g -> new ArrayList<>()).add(r.cell());
         }
         for (Map.Entry<String, List<BlockCell>> bridge : bridges.entrySet()) {
-            boolean intact = bridge.getValue().size() == 7;
+            // Seven consoles a bridge until the Lumen computer fit-out added a Computer Station to each (ADR-0136).
+            boolean intact = bridge.getValue().size() == 8;
             Set<Integer> zones = new TreeSet<>();
             for (BlockCell c : bridge.getValue()) {
                 int z = layout.systemZoneOf(c.x(), c.y(), c.z());

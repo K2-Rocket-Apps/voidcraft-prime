@@ -1,0 +1,32 @@
+package dev.voidcraft.adapter.vs.client.mixin;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.valkyrienskies.core.impl.game.ships.ShipDataCommon;
+import org.valkyrienskies.core.impl.game.ships.ShipObjectClientWorld;
+
+/**
+ * TEMPORARY evidence harness (scripts/multiplayer-ship-sync-smoke.sh copies it in and removes it): logs every ship
+ * the client's Valkyrien Skies ship world adds or is asked to remove, and whether it held that ship at the time.
+ */
+@Mixin(value = ShipObjectClientWorld.class, remap = false)
+public abstract class ShipSyncReceiveWitnessMixin {
+
+    private static final Logger VOIDCRAFT$LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+
+    @Inject(method = "addShip", at = @At("HEAD"), remap = false)
+    private void voidcraft$add(ShipDataCommon ship, CallbackInfo callback) {
+        VOIDCRAFT$LOGGER.info("SHIPSYNC-APPLY ADD {} held={}", ship.getId(),
+                ((ShipObjectClientWorld) (Object) this).getAllShips().getById(ship.getId()) != null);
+    }
+
+    @Inject(method = "removeShip", at = @At("HEAD"), remap = false)
+    private void voidcraft$remove(long id, CallbackInfo callback) {
+        VOIDCRAFT$LOGGER.info("SHIPSYNC-APPLY REMOVE {} held={}", id,
+                ((ShipObjectClientWorld) (Object) this).getAllShips().getById(id) != null);
+    }
+}

@@ -135,7 +135,8 @@ public final class EnemyGallery {
         add(prefix + "-start", 900, () -> {
             command(client, "gamemode creative");
             LOGGER.info("{} /voidcraftdev scenario {}", TAG, name);
-            command(client, "voidcraftdev scenario " + name);
+            // ADR-0138: a bare "scenario dogfight" asks a player for its cast; "cast" alone is the fight as written.
+            command(client, "voidcraftdev scenario " + name + (name.equals("dogfight") ? " cast" : ""));
         });
         add(prefix + "-spectate", 20, () -> command(client, "gamemode spectator"));
         add(prefix + "-noon", 20, () -> command(client, "time set noon"));

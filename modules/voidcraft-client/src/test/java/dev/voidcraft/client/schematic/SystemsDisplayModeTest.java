@@ -76,8 +76,10 @@ class SystemsDisplayModeTest {
     @DisplayName("the tabs wrap both ways")
     void stepsWrap() {
         assertEquals(SystemsDisplayMode.SHIELDS, SystemsDisplayMode.OVERVIEW.step(1));
-        assertEquals(SystemsDisplayMode.SENSORS, SystemsDisplayMode.OVERVIEW.step(-1));
-        assertEquals(SystemsDisplayMode.OVERVIEW, SystemsDisplayMode.SENSORS.step(1));
+        // ADR-0158: Defense is the last tab.
+        assertEquals(SystemsDisplayMode.DEFENSE, SystemsDisplayMode.OVERVIEW.step(-1));
+        assertEquals(SystemsDisplayMode.DEFENSE, SystemsDisplayMode.SENSORS.step(1));
+        assertEquals(SystemsDisplayMode.OVERVIEW, SystemsDisplayMode.DEFENSE.step(1));
     }
 
     @Test

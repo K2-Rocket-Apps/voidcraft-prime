@@ -166,7 +166,14 @@ class CombatAudioTest {
     @Test
     @DisplayName("every cue, the loop included, has an audible range, and the heavy cues carry further")
     void everyCueHasAnAudibleRange() {
+        java.util.Set<CombatCue> close = java.util.EnumSet.of(CombatCue.TRANSPORTER_INVOLUNTARY_WARNING,
+                CombatCue.TRANSPORTER_INHIBITOR_BLOCKED, CombatCue.TRANSPORTER_CORE_HUM);
         for (CombatCue cue : CombatCue.values()) {
+            if (close.contains(cue)) {
+                // Plan section 15.1: the target and those within 8 m; the operator at the console; the core's hum.
+                assertEquals(8, CombatCueProfile.audibleBlocks(cue), cue + " stays within 8 blocks");
+                continue;
+            }
             assertTrue(CombatCueProfile.audibleBlocks(cue) >= 16, cue + " is quieter than the 16-block default");
         }
         assertTrue(CombatCueProfile.audibleBlocks(CombatCue.EXPLOSION)

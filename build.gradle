@@ -238,7 +238,12 @@ sourceSets {
             file("modules/voidcraft-client/src/main/resources"),
             // The client mixin config lives beside the mixins it names (ADR-0065 D1), so the
             // module that owns them is the one the architecture gate attributes it to.
-            file("modules/voidcraft-adapter-fabric-client/src/main/resources")
+            file("modules/voidcraft-adapter-fabric-client/src/main/resources"),
+            // And so does the Valkyrien Skies client one: Loom stamps each mixin config with the
+            // refmap of the source set whose resources hold it, and these mixins' refmap is the
+            // client one. A client config kept in the main resources is given the main refmap,
+            // which names none of their targets, and a production client fails to start.
+            file("modules/voidcraft-adapter-vs-client/src/main/resources")
         ])
     }
     test {
@@ -269,8 +274,60 @@ sourceSets.test.runtimeClasspath += sourceSets.client.output
 // last, after the shared Test configuration above, so nothing re-selects the platform over it.
 tasks.named("test", Test) {
     useJUnitPlatform {
-        excludeTags("capital")
+        excludeTags("capital", "live", "registry")
     }
+}
+
+// A test tagged "registry" reopens Minecraft's frozen built-in registries and runs Voidcraft's production registration
+// into them, so it must not share a JVM with the tests that read those registries as vanilla froze them. It runs in its
+// own task, on every build: ConsoleBlockEntityRegistrationTest fails on a console block that no registration can
+// place (`no registered bridge station block entity type for voidcraft:computer`), which `test` could not see.
+def registryTest = tasks.register("registryTest", Test) {
+    description = "Runs the tests (@Tag(\"registry\")) that register Voidcraft's blocks into the real registries."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("registry")
+    }
+    // Each class registers Voidcraft's blocks into the JVM's one set of built-in registries, and a second registration
+    // of the same id is refused, so each runs in a JVM of its own (ModInitializerRegistrationTest runs the whole mod
+    // initializer; ConsoleBlockEntityRegistrationTest the bridge consoles alone).
+    forkEvery = 1
+    // forkEvery counts every class sent to a worker, and the tag (and any name filter) is read only inside it: each of
+    // the root source set's ~600 test classes cost a JVM start to be found untagged (24 minutes of a 47-minute CI
+    // build, and past the job's 90 minutes on the slower runner). Only class files this pattern includes are scanned,
+    // so only the registry tests' own classes start a JVM; RegistryTestSelectionTest fails on a registry test this name
+    // would leave out.
+    include "**/*RegistrationTest.class"
+    shouldRunAfter(tasks.named("test"))
+}
+tasks.named("check") {
+    dependsOn(registryTest)
+}
+
+// ADR-0136: Lumen's live evaluation sends real requests to a model provider (or a local llama-server), so it never
+// runs on a build. `./gradlew lumenLiveEval` with LUMEN_EVAL_KEY_FILE (a file holding a Gemini key, never committed)
+// and optionally LUMEN_EVAL_MODELS (comma-separated) and LUMEN_EVAL_LOCAL (a llama-server base URL). See docs/lumen.md.
+tasks.register("lumenLiveEval", Test) {
+    description = "Runs Lumen's live agent evaluation (@Tag(\"live\")) against real models."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("live")
+    }
+    environment "LUMEN_EVAL_KEY_FILE", System.getenv("LUMEN_EVAL_KEY_FILE") ?: ""
+    environment "LUMEN_EVAL_MODELS", System.getenv("LUMEN_EVAL_MODELS") ?: ""
+    environment "LUMEN_EVAL_LOCAL", System.getenv("LUMEN_EVAL_LOCAL") ?: ""
+    environment "LUMEN_EVAL_PAUSE_S", System.getenv("LUMEN_EVAL_PAUSE_S") ?: ""
+    environment "LUMEN_EVAL_LOCAL_THINKING", System.getenv("LUMEN_EVAL_LOCAL_THINKING") ?: ""
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "passed", "failed", "skipped"
+        showStandardStreams = true
+    }
+    shouldRunAfter(tasks.named("test"))
 }
 
 tasks.register("capitalScenarioTest", Test) {
@@ -350,8 +407,15 @@ dependencies {
 // which also catches a pin that drifted without the version string looking dynamic.
 
 processResources {
+    // Keep the archive name stable for release and server packaging. Fabric's
+    // mod version identifies the actual build, including local and retried CI builds.
+    def gitSha = project.providers.exec {
+        workingDir project.rootDir
+        commandLine "git", "rev-parse", "--verify", "HEAD"
+    }.standardOutput.asText.get().trim()
+    def buildNumber = new BigInteger(UUID.randomUUID().toString().replace("-", ""), 16)
     def expansions = [
-        version               : project.version,
+        version               : "${project.version}+build.${buildNumber}.${gitSha}",
         minecraft_version     : project.minecraft_version,
         loader_version        : project.loader_version,
         fabric_api_version    : project.fabric_api_version,
@@ -377,6 +441,10 @@ tasks.named("jar", Jar) {
         exclude "META-INF/*.DSA"
         exclude "META-INF/*.RSA"
     }
+    // ADR-0128: every distributed jar carries the terms it is distributed under.
+    from(rootProject.file("LICENSE")) {
+        into "META-INF"
+    }
 }
 
 apply from: rootProject.file("gradle/format.gradle")
@@ -398,10 +466,43 @@ tasks.register("testAssetPipeline", Exec) {
             "verification/issue-424-asset-pipeline", "-p", "test_*.py", "-v"
 }
 
+tasks.register("checkCommandChairs", Exec) {
+    group = "verification"
+    description = "Fails when the command chairs' Blockbench sources are not what scripts/chair_design.py draws."
+    commandLine "python3", "scripts/render-command-chairs.py", "--check"
+}
+
+tasks.register("checkComputerBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the computer blocks' Blockbench sources differ from scripts/render-computer-blocks.py."
+    commandLine "python3", "scripts/render-computer-blocks.py", "--check"
+}
+
+tasks.register("checkTransporterBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the transporter blocks' Blockbench sources differ from their design script."
+    commandLine "python3", "scripts/render-transporter-blocks.py", "--check"
+}
+
+tasks.register("checkTransporterConsole", Exec) {
+    group = "verification"
+    description = "Fails when the Transporter Operations console's assets differ from their script."
+    commandLine "python3", "scripts/render-transporter-console.py", "--check"
+}
+
+tasks.register("checkTransporterEffects", Exec) {
+    group = "verification"
+    description = "Fails when the transporter's dissolve noise or particle sprites differ from their scripts."
+    commandLine "sh", "-c", "python3 scripts/render-transporter-noise.py --check && " +
+            "python3 scripts/render-transporter-particles.py --check"
+}
+
 tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
-    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry")
+    dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
+            tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
+            tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 

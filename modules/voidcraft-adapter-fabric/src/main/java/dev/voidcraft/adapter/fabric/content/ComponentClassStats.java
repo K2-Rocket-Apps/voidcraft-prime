@@ -4,6 +4,8 @@ import dev.voidcraft.model.atmosphere.LifeSupportMath;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.EwarEmitterTuning;
 import dev.voidcraft.model.gravity.GravityFieldRatings;
+import dev.voidcraft.model.hullfield.CloakTuning;
+import dev.voidcraft.model.hullfield.HullFieldTuning;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
@@ -16,6 +18,8 @@ import dev.voidcraft.model.shield.ShieldEmitterSupport;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorTuning;
+import dev.voidcraft.model.transporter.PatternBufferRatings;
+import dev.voidcraft.model.transporter.TransporterTuning;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
@@ -60,6 +64,11 @@ public final class ComponentClassStats {
                 stat("tooltip.voidcraft.stat.shot", tuning.shotEnergyCost()),
                 stat("tooltip.voidcraft.stat.range_blocks", tuning.maxRangeCells()),
                 stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
+    /** A Nullstar launcher (ADR-0151): shot energy, reach, and charge draw. */
+    public static ComponentClassTooltip nullstarLauncher(ComponentGrade grade) {
+        return weapon(WeaponKind.NULLSTAR, grade);
     }
 
     private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
@@ -188,6 +197,63 @@ public final class ComponentClassStats {
     public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
         return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),
                 GravityFieldRatings.powerDrawWatts(grade)));
+    }
+
+    /**
+     * A hull field emitter (ADR-0148): its reach over the hull, the energy it holds, the largest hole it seals, and
+     * its draw from holding to restoring, from the same {@link HullFieldTuning} the server runs it at.
+     */
+    public static ComponentClassTooltip hullFieldEmitter(ComponentGrade grade) {
+        HullFieldTuning tuning = HullFieldTuning.forGrade(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.hull_field_reach", tuning.coverageRadiusBlocks()),
+                stat("tooltip.voidcraft.stat.hull_field_energy", tuning.capacityEnergy()),
+                stat("tooltip.voidcraft.stat.breach_cells", tuning.breachCellsPerCluster()),
+                stat("tooltip.voidcraft.stat.watts_span", tuning.holdWatts(),
+                        tuning.holdWatts() + tuning.regenWatts()));
+    }
+
+    /**
+     * A transporter core (ADR-0152): how many pads it runs at once and how far, its binding reach, and its draw from
+     * idle to charging, from the same {@link TransporterTuning} the server runs it at.
+     */
+    public static ComponentClassTooltip transporterCore(ComponentGrade grade) {
+        TransporterTuning tuning = TransporterTuning.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.transporter_pads", tuning.pads(), trim(tuning.rangeMetres())),
+                stat("tooltip.voidcraft.stat.transporter_binding", tuning.bindingRadius()),
+                stat("tooltip.voidcraft.stat.watts_span", tuning.idleWatts(), tuning.chargingWatts()));
+    }
+
+    /** A pattern buffer (ADR-0152): its draw from idle to an operation in progress. */
+    public static ComponentClassTooltip patternBuffer(ComponentGrade grade) {
+        PatternBufferRatings ratings = PatternBufferRatings.of(grade);
+        return tooltip(grade, stat("tooltip.voidcraft.stat.watts_span", ratings.idleWatts(), ratings.activeWatts()));
+    }
+
+    /** A transport inhibitor (plan section 5.8): the rooms it protects and its draw while on. */
+    public static ComponentClassTooltip transportInhibitor(ComponentGrade grade) {
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.inhibitor_reach",
+                        dev.voidcraft.model.transporter.InhibitorRatings.reach(grade)),
+                stat("tooltip.voidcraft.stat.watts", dev.voidcraft.model.transporter.InhibitorRatings.watts(grade)));
+    }
+
+    /** A holographic projector table (plan section 5.7): its hologram volume and its draw. */
+    public static ComponentClassTooltip holoProjector(ComponentGrade grade) {
+        dev.voidcraft.model.transporter.ProjectorRatings ratings =
+                dev.voidcraft.model.transporter.ProjectorRatings.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.projector_volume", ratings.width(), ratings.width(), ratings.height()),
+                stat("tooltip.voidcraft.stat.watts", ratings.watts()));
+    }
+
+    /** A cloaking device (ADR-0148): the engine thrust it stays stable under, and its draw in each mode. */
+    public static ComponentClassTooltip cloakingDevice(ComponentGrade grade) {
+        CloakTuning tuning = CloakTuning.forGrade(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.cloak_rating", thrust(tuning.stableThrustNewtons())),
+                stat("tooltip.voidcraft.stat.cloak_watts", tuning.camouflageWatts(), tuning.cloakWatts()));
     }
 
     /** A jammer: strength and draw against the standard jammer, and whether it is noise-only. */

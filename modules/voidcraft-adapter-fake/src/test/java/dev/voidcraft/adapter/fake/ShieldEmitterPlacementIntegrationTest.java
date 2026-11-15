@@ -20,6 +20,7 @@ import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentCause;
@@ -34,6 +35,7 @@ import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
 import dev.voidcraft.model.shield.ShieldPowerView;
+import dev.voidcraft.model.shield.ShieldEmitterMount;
 import dev.voidcraft.model.shield.ShieldQuadrantStatus;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldTuning;
@@ -352,6 +354,67 @@ class ShieldEmitterPlacementIntegrationTest {
         assertRegionOf(reloaded, ShieldRegion.DORSAL);
     }
 
+    @Test
+    @DisplayName("emitters a player sets on top of the deck anywhere on it all help Dorsal and stack its capacity")
+    void placedEmittersAcrossTheWholeDeckAllServeDorsal() {
+        // ADR-0048 Amendment 1, the owner's case: emitters stacked on a hull's top. By position alone the deck's edges
+        // and corners classify PORT, STARBOARD, FORWARD and AFT (offset normalised by the box), so a Dorsal face grew
+        // only by the emitters near its middle. Placed by a player, each is on top of the deck, so each helps Dorsal.
+        world.sectionReads(true);
+        List<ComponentRecord> placed = new java.util.ArrayList<>();
+        for (int x = 0; x <= 15; x += 3) {
+            for (int z = 0; z <= 15; z += 3) {
+                placed.add(placeByHand(new BlockCell(x, 9, z)));
+            }
+        }
+        for (ComponentRecord emitter : placed) {
+            assertRegionOf(emitter, ShieldRegion.DORSAL);
+        }
+        ShieldQuadrantStatus dorsal = tickOnce().region(ShieldRegion.DORSAL).orElseThrow();
+        assertEquals(36, dorsal.operationalEmitters(), "every emitter on the deck is one of Dorsal's");
+        assertEquals(36 * ShieldTuning.defaults().perEmitterCapacityWattTicks(), dorsal.nominalCapacityWattTicks(),
+                "and each adds a standard emitter's capacity: nothing caps a face's stack");
+        for (ShieldRegion side : List.of(ShieldRegion.FORWARD, ShieldRegion.AFT, ShieldRegion.PORT,
+                ShieldRegion.STARBOARD, ShieldRegion.VENTRAL)) {
+            assertTrue(shields.snapshot(key).orElseThrow().region(side).emitters().isEmpty(),
+                    side + " took an emitter that was put on the deck's top");
+        }
+    }
+
+    @Test
+    @DisplayName("a placed emitter beside the deck or under it helps that side; an unplaced one keeps its position")
+    void placedEmittersHelpTheSideTheyAreOn() {
+        world.sectionReads(true);
+        assertRegionOf(placeByHand(new BlockCell(16, 8, 8)), ShieldRegion.PORT);
+        assertRegionOf(placeByHand(new BlockCell(8, 8, 16)), ShieldRegion.FORWARD);
+        assertRegionOf(placeByHand(new BlockCell(3, 7, 12)), ShieldRegion.VENTRAL);
+        // The control: an emitter no player placed (a generated hull's, an older world's) is exactly where it was.
+        assertRegionOf(place(new BlockCell(15, 9, 8)), ShieldRegion.PORT);
+        assertRegionOf(place(new BlockCell(0, 9, 3)), ShieldRegion.STARBOARD);
+    }
+
+    @Test
+    @DisplayName("cutting the deck from under a placed emitter re-reads the face it is on, with no component event")
+    void changingTheHullAroundAPlacedEmitterReassociatesIt() {
+        world.sectionReads(true);
+        BlockCell edge = new BlockCell(15, 9, 8);
+        assertRegionOf(placeByHand(edge), ShieldRegion.DORSAL);
+        // Take away the deck beneath it and beside it, leaving deck within reach only on its -Z side: it now sits
+        // beyond the deck's forward edge and helps Forward (by position alone it would be Port), though its own block
+        // never changed.
+        List<BlockMutation> cut = new java.util.ArrayList<>();
+        for (int x = 11; x <= 15; x++) {
+            for (int z = 7; z <= 12; z++) {
+                cut.add(new BlockMutation.RemoveBlock(new BlockCell(x, 8, z)));
+            }
+        }
+        commit(cut.toArray(BlockMutation[]::new));
+        drainDiscovery();
+        bindFrames();
+        assertRegionOf(emitterAt(edge), ShieldRegion.FORWARD);
+        assertEquals(1, registry.byCapability(key, ShieldEmitterTypes.SHIELD_EMITTER).size());
+    }
+
     private void assertRegionOf(ComponentRecord emitter, ShieldRegion expected) {
         ShieldRegion actual = regionContaining(emitter.key()).orElseThrow(
                 () -> new AssertionError(emitter.placement().cell() + " was not associated with any region"));
@@ -378,6 +441,15 @@ class ShieldEmitterPlacementIntegrationTest {
 
     private ComponentRecord place(BlockCell cell) {
         commit(new BlockMutation.SetBlock(cell, ShieldEmitterTypes.EMITTER_BLOCK));
+        drainDiscovery();
+        bindFrames();
+        return emitterAt(cell);
+    }
+
+    /** Puts an emitter down the way a player does: its block remembers it was placed (ADR-0048 Amendment 1). */
+    private ComponentRecord placeByHand(BlockCell cell) {
+        commit(new BlockMutation.SetBlock(cell, ShieldEmitterTypes.EMITTER_BLOCK, Optional.empty(),
+                BlockProperties.of(java.util.Map.of(ShieldEmitterMount.PLACED_PROPERTY, "true"))));
         drainDiscovery();
         bindFrames();
         return emitterAt(cell);

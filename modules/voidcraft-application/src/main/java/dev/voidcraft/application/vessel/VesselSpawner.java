@@ -51,6 +51,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Builds the ships content declares, once each, one at a time, and finds them again (ADR-0111 D5 to D8).
@@ -160,6 +161,30 @@ public final class VesselSpawner {
     private static final String UNRESOLVED = "UNRESOLVED";
     private static final String REMOVED = "REMOVED";
     private static final String UNDECLARED = "UNDECLARED";
+
+    private Consumer<ShipKey> shipBound = ship -> { };
+    private Runnable beforeAssemble = () -> { };
+    private Runnable afterAssemble = () -> { };
+
+    /**
+     * Told when a declared vessel is bound to a ship key, including one found again after a restart.
+     *
+     * @param listener the listener
+     */
+    public void whenShipBound(Consumer<ShipKey> listener) {
+        this.shipBound = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
+     * Runs around the engine's assemble call, so a synchronous discovery can be marked before it returns.
+     *
+     * @param before runs immediately before the engine is asked
+     * @param after runs when that call has returned, including when it refused
+     */
+    public void aroundAssemble(Runnable before, Runnable after) {
+        this.beforeAssemble = Objects.requireNonNull(before, "before");
+        this.afterAssemble = Objects.requireNonNull(after, "after");
+    }
 
     /** One declared vessel, as the catalog stated it when it last changed. */
     private static final class Slot {
@@ -615,13 +640,18 @@ public final class VesselSpawner {
         Slot slot = current.slot;
         slot.attempts++;
         lastAttemptTick = serverTick;
+        beforeAssemble.run();
         try {
-            current.plate = deps.yard.assemble(SPACE, slot.centre, slot.label);
-        } catch (ShipConstructionException refused) {
-            deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the engine declined: "
-                    + refused.getMessage());
-            release(current, VesselCause.ENGINE_REFUSED, serverTick);
-            return;
+            try {
+                current.plate = deps.yard.assemble(SPACE, slot.centre, slot.label);
+            } catch (ShipConstructionException refused) {
+                deps.log.warn("vessel " + slot.key + " r" + slot.spawn.revision() + " the engine declined: "
+                        + refused.getMessage());
+                release(current, VesselCause.ENGINE_REFUSED, serverTick);
+                return;
+            }
+        } finally {
+            afterAssemble.run();
         }
         current.phase = Phase.DISCOVERING;
         current.phaseSince = serverTick;
@@ -640,6 +670,7 @@ public final class VesselSpawner {
                 return;
             }
             current.ship = found.get();
+            shipBound.accept(current.ship);
         }
         ShipResult<ShipHandle> handle = deps.directory.resolve(current.ship);
         if (!handle.isAvailable()) {

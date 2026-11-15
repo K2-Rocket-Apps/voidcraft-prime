@@ -37,7 +37,7 @@ class ConsoleSelectorLayoutTest {
     @Test
     @DisplayName("Engineering's selection keys sit on the right column's top row, clear of every other key")
     void engineeringKeysFit() {
-        EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(REACTOR_LABELS, 20, 24, 6);
+        EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(REACTOR_LABELS, 20, 24, 6, 40);
         ConsoleSelectorLayout selector = ConsoleSelectorLayout.endingAt(
                 EngineeringConsoleLayout.RIGHT_X + EngineeringConsoleLayout.RIGHT_WIDTH, 6, 16);
         List<EngineeringConsoleLayout.Rect> others = new ArrayList<>(layout.reactorButtons());

@@ -52,6 +52,14 @@ class SystemsDisplayLayoutTest {
                         assertFalse(viewerTab.overlaps(layout.viewport()), at + " viewer tab over the hologram");
                     }
                 }
+                Rect crewTab = layout.crewTab();
+                if (crewTab.width() > 0 && crewTab.height() > 0) {
+                    assertTrue(crewTab.within(panel), at + " crew tab " + crewTab);
+                    assertTrue(crewTab.x() >= viewerTab.right(), at + " crew tab after the viewer");
+                    if (layout.viewport().height() > 1) {
+                        assertFalse(crewTab.overlaps(layout.viewport()), at + " crew tab over the hologram");
+                    }
+                }
                 for (Rect chip : layout.chips()) {
                     assertTrue(chip.within(layout.viewport()), at + " chip " + chip);
                     layout.card().ifPresent(card -> assertFalse(chip.overlaps(card), at + " chip over card"));
@@ -121,7 +129,8 @@ class SystemsDisplayLayoutTest {
     @DisplayName("on an everyday GUI the hologram's stage is most of the panel")
     void theHologramIsTheCentrepiece() {
         SystemsDisplayLayout layout = SystemsDisplayLayout.of(640, 360);
-        assertEquals(6, layout.chips().size());
+        // One chip per mode after the overview: seven since ADR-0158's Defense mode.
+        assertEquals(7, layout.chips().size());
         assertTrue(layout.card().isPresent());
         double share = (double) layout.stage().width() * layout.stage().height()
                 / ((double) layout.panel().width() * layout.panel().height());

@@ -84,8 +84,8 @@ class LauncherSystemTest {
         registry = new ComponentRegistry(catalog);
         PowerNetworkSystem topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
-        // requestLaunch/resolveLaunches never touch power at all (a launch's readiness is heat/
-        // cooldown only, unlike a weapon's capacitor charge) — this is only here to satisfy
+        // requestLaunch reads the power a tube was served only through its committed state (Issue
+        // #239); these tests register tubes already served, so the allocation here only satisfies
         // LauncherSystem's constructor, exactly like WeaponSystemFireTest's own allocation fixture.
         allocation = new PowerAllocationSystem(registry, topology);
         projectiles = new ProjectileRegistry();
@@ -296,8 +296,9 @@ class LauncherSystemTest {
         return (MagazineExtension) record.extension().orElseThrow();
     }
 
+    /** Cold, off cooldown, and served its launch power by the last allocation (Issue #239). */
     private static LauncherState readyState() {
-        return new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL);
+        return new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true);
     }
 
     private static TargetRef target() {

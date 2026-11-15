@@ -16,6 +16,7 @@ import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
@@ -94,6 +95,13 @@ public final class ReturnFireAutomation implements LeaseYield {
     public static final int SALVO_EVERY_TICKS = 40;
     /** How long after an attacker's last hit she stops answering it: it has stopped shooting. */
     public static final int CEASE_TICKS = 200;
+
+    /**
+     * Issue #312: a ship her sensors show out of the fight is still answered while it keeps hitting her,
+     * within this many ticks of its last hit. Out of the fight means it cannot fight a battle (it may have
+     * lost only its drives), not that it cannot shoot.
+     */
+    public static final int STILL_FIRING_TICKS = 60;
     /**
      * How long a new seat may take to see any of its attackers before it gives up: a seat's first sweeps take
      * several seconds to fill its picture.
@@ -138,6 +146,8 @@ public final class ReturnFireAutomation implements LeaseYield {
      * @param banks each ship's weapon banks
      * @param attacks the IFF attack memory: who hit whom, and when
      * @param engageAll ENGAGE ALL, which outranks it on any ship it fights
+     * @param barred why a ship may not return fire at all (ADR-0147 D5/D7): her crew switched it off at an Automation
+     *     Console, or a Fleet Battle holds her; empty when she may
      */
     public record Ports(
             StationGateway gateway,
@@ -149,9 +159,32 @@ public final class ReturnFireAutomation implements LeaseYield {
             TargetDesignationRegistry designations,
             WeaponBankIndex banks,
             IffAssessor attacks,
-            EngageAllAutomation engageAll) {
+            EngageAllAutomation engageAll,
+            java.util.function.Function<ShipKey, Optional<String>> barred) {
+
+        /**
+         * Ports under which every ship may return fire: the shape before ADR-0147.
+         *
+         * @param gateway the station boundary
+         * @param stations which consoles each ship has
+         * @param directory which ships are active
+         * @param state each ship's frame
+         * @param knowledge each seat's own sensor knowledge
+         * @param locks each seat's locks
+         * @param designations each seat's designation and track list
+         * @param banks each ship's weapon banks
+         * @param attacks the IFF attack memory
+         * @param engageAll ENGAGE ALL
+         */
+        public Ports(StationGateway gateway, StationRegistry stations, ShipDirectory directory, ShipStatePort state,
+                KnowledgeLedger knowledge, LockRegistry locks, TargetDesignationRegistry designations,
+                WeaponBankIndex banks, IffAssessor attacks, EngageAllAutomation engageAll) {
+            this(gateway, stations, directory, state, knowledge, locks, designations, banks, attacks, engageAll,
+                    ship -> Optional.empty());
+        }
 
         public Ports {
+            Objects.requireNonNull(barred, "barred");
             Objects.requireNonNull(gateway, "gateway");
             Objects.requireNonNull(stations, "stations");
             Objects.requireNonNull(directory, "directory");
@@ -222,6 +255,17 @@ public final class ReturnFireAutomation implements LeaseYield {
     }
 
     private void start(ShipKey ship, TickStamp now, long newestHit) {
+        Optional<String> barred = ports.barred().apply(ship);
+        if (barred.isPresent()) {
+            // ADR-0147: switched off by her crew, or held by a Fleet Battle. The hit is counted as answered so the
+            // same hit does not seat her the moment the switch comes back on.
+            answeredUpTo.put(ship, newestHit);
+            if (!lastEnded.containsKey(ship) || !lastEnded.get(ship).endsWith(barred.orElseThrow())) {
+                remember(ship, String.format(Locale.ROOT, "did not answer a hit at tick %d: %s", now.tick(),
+                        barred.orElseThrow()));
+            }
+            return;
+        }
         if (answering.size() >= MAX_ANSWERING || ports.engageAll().view(ship).phase().active()
                 || ports.banks().counts(ship).isEmpty()) {
             return;
@@ -235,7 +279,7 @@ public final class ReturnFireAutomation implements LeaseYield {
         Optional<StationDescriptor> tactical = consoles.stream()
                 .min(Comparator.comparingLong(station -> station.id().value()));
         // Tactical is a role, not a console (ADR-0100): a crew member at any of her Tactical consoles is fighting her.
-        if (tactical.isEmpty() || consoles.stream().anyMatch(console -> crewed(console.id()))) {
+        if (tactical.isEmpty() || consoles.stream().anyMatch(console -> crewed(console.id())) || claimed(ship)) {
             refusedUntil.put(ship, now.tick() + RETRY_TICKS);
             return;
         }
@@ -281,6 +325,11 @@ public final class ReturnFireAutomation implements LeaseYield {
         }
         if (ports.engageAll().view(ship).phase().active()) {
             standDown(answer, now, "ENGAGE ALL took the ship");
+            return;
+        }
+        Optional<String> barred = ports.barred().apply(ship);
+        if (barred.isPresent()) {
+            standDown(answer, now, barred.orElseThrow());
             return;
         }
         ports.gateway().touch(answer.seat, now);
@@ -349,7 +398,11 @@ public final class ReturnFireAutomation implements LeaseYield {
             Optional<ContactRecord> record = knowledge.of(attacker);
             if (record.isEmpty() || !SEEN.contains(record.orElseThrow().state())
                     || relationOf(record.orElseThrow()).filter(relation -> relation == IffRelation.FRIENDLY)
-                            .isPresent()) {
+                            .isPresent()
+                    || (outOfTheFight(record.orElseThrow())
+                            && now.tick() - attackers.get(attacker) > STILL_FIRING_TICKS)) {
+                // Issue #312: a ship her sensors show out of the fight is answered only while it is still hitting
+                // her; a wreck that has stopped is left alone.
                 continue;
             }
             answered.add(record.orElseThrow());
@@ -438,6 +491,16 @@ public final class ReturnFireAutomation implements LeaseYield {
                 && !ports.gateway().yieldingSeat(lease.holder()));
     }
 
+    /**
+     * Whether Tactical's controls are held by a claim: the Captain's from the command chair, or the ship computer's
+     * carrying out a crew member's order (ADR-0132, ADR-0141 D2). The crew's order outranks the ship's automation, so
+     * return fire does not seat itself over it, which would hand the claim back.
+     */
+    private boolean claimed(ShipKey ship) {
+        return ports.gateway().claimsOn(ship).stream().anyMatch(claim -> claim.console().equals(StationRoles.TACTICAL)
+                && !ownsSession(claim.holder()));
+    }
+
     private boolean current(ShipHandle ship) {
         var resolved = ports.directory().resolve(ship.ship());
         var state = ports.directory().stateOf(ship.ship());
@@ -514,6 +577,16 @@ public final class ReturnFireAutomation implements LeaseYield {
 
     private static ObserverId observerOf(SessionKey session) {
         return new ObserverId(session.session());
+    }
+
+    /** Whether the seat's own sensors show a contact out of the fight (Issue #312). */
+    private static boolean outOfTheFight(ContactRecord record) {
+        for (BelievedField believed : record.believed()) {
+            if (believed.field() == KnowledgeField.COMBAT_STATUS && ShipCombatStatus.disclosesOut(believed.value())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Optional<IffRelation> relationOf(ContactRecord record) {

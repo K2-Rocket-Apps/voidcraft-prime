@@ -116,6 +116,14 @@ final class CrewGravityLedger {
 
     /**
      * @param player a player
+     * @return true when their client has been told a field holds them
+     */
+    boolean held(UUID player) {
+        return told.containsKey(player);
+    }
+
+    /**
+     * @param player a player
      * @return true when their fall distance is the field's to clear: held at this evaluation and
      *     the one before
      */

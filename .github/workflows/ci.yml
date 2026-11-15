@@ -10,11 +10,12 @@ name: CI
 # single concurrency slot on a 6-vCPU VM, so splitting the gates across files
 # would only make them queue behind each other and make `gh pr checks` racy.
 
+# CI runs on open pull requests (and manually), NOT on pushes. A merge lands the tree the PR's CI already
+# built and tested, so re-running the same pipeline after the merge only delayed the release and queued the
+# next PR behind it. Run it by hand (Actions -> CI -> Run workflow) on a branch if a merge needs a re-check.
 on:
-  push:
-    branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, develop, qa]
   workflow_dispatch:
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
@@ -190,7 +191,7 @@ jobs:
           # No --write-locks and no --refresh-dependencies: a lock or checksum
           # that no longer matches must fail this job rather than be rewritten by
           # it. That is the whole point of committing the lock state.
-          ./gradlew build --no-daemon --console=plain --stacktrace
+          ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
 
       - name: Summarise retained reports
         if: always()
@@ -264,6 +265,10 @@ jobs:
       - name: Boot and cleanly stop a dedicated server
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
+
+      - name: Run two operator-configured matches and verify the health records
+        shell: bash
+        run: bash ./scripts/match-loop-smoke.sh
 
       - name: Lint a real fixture ship and a broken hull
         shell: bash

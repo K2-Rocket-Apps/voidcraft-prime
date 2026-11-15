@@ -1,9 +1,11 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -12,9 +14,12 @@ import org.jetbrains.annotations.Nullable;
  * words every console carries; what the beams are doing reaches the seat on its own readiness report, and every
  * key press goes back through {@link BridgeStationBlockEntity#handleButton}.
  */
-public final class OperationsConsoleMenu extends AbstractContainerMenu {
+public final class OperationsConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
+    /** Screen-local navigation only: keep tractor action IDs unchanged. */
+    public static final int BUTTON_NEXT_EMITTERS = 127;
     private final ContainerData data;
+    private final ContainerData emitterPage = new SimpleContainerData(1);
     @Nullable
     private final BridgeStationBlockEntity blockEntity;
 
@@ -37,13 +42,39 @@ public final class OperationsConsoleMenu extends AbstractContainerMenu {
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+        addDataSlots(emitterPage);
+    }
+
+    /** The authoritative page, synchronized by vanilla container data. */
+    public int emitterPage() {
+        return emitterPage.get(0);
+    }
+
+    /** Page starts at zero and wraps over pairs, never going beyond the reported emitters. */
+    static int nextPage(int currentPage, int emitterCount) {
+        int pages = Math.max(1, (Math.min(6, Math.max(0, emitterCount)) + 1) / 2);
+        return (Math.max(0, currentPage) + 1) % pages;
+    }
+
+    @Override
+    public Optional<BridgeStationBlockEntity> console() {
+        return Optional.ofNullable(blockEntity);
     }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (blockEntity != null) {
-            blockEntity.handleButton(player, id);
+        if (blockEntity == null) {
+            return true;
         }
+        int count = blockEntity.tractorEmitterCount();
+        if (id == BUTTON_NEXT_EMITTERS) {
+            emitterPage.set(0, nextPage(emitterPage(), count));
+            return true;
+        }
+        // The same two signed-byte tractor IDs target the pair displayed on this menu's page.
+        int pages = Math.max(1, (count + 1) / 2);
+        int page = Math.min(emitterPage(), pages - 1);
+        blockEntity.handleButton(player, id, page * 2);
         return true;
     }
 

@@ -1,0 +1,865 @@
+package dev.voidcraft.adapter.fabric.client.menu;
+
+import dev.voidcraft.adapter.fabric.client.computer.LumenScreens;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.menu.Box;
+import dev.voidcraft.client.menu.MenuSection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY real-client evidence harness for Issue #526's Lumen UI. It is never part of the mod: it lives in
+ * {@code verification/lumen-ui/} as a {@code .java.txt}, and {@code scripts/lumen-ui-smoke.py} compiles it against the
+ * pinned Loom classpath into generated outputs for one run and restores them afterwards.
+ *
+ * <p>It does only what a player does, driven through a control file: resizes the window and the GUI scale, opens the
+ * title screen and presses the real Voidcraft key, opens each menu page, scrolls it through, creates a world, spawns
+ * the Endeavour with the developer commands, walks to her Computer Station and right-clicks it, types into it, clicks
+ * its keys and chat lines, opens the G overlay and the pause menu. After a frame it grabs Minecraft's own framebuffer
+ * and audits every line of text the screen drew, with the client's own font, for clipping and overlap.
+ */
+public final class LumenUiWitness implements ClientModInitializer {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/lumen-ui-witness");
+    private static final String TAG = "LUMENUI";
+
+    // EndeavourHull's blueprint reaches x -10..10 and z -16..26 from the plate centre (HoloTour).
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static long sequence;
+    private static boolean hidden;
+    private static boolean settingsLogged;
+    private static int resizeAgain;
+    private static boolean basicWorld;
+    private static int pendingScale;
+    private static String shot;
+    private static String audit;
+    private static int auditFrames;
+    private static int auditFailures;
+    private static int auditCut;
+    private static Phase phase = Phase.IDLE;
+    private static int wait;
+    private static int finds;
+    private static long ship;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static volatile boolean spawned;
+
+    private enum Phase { IDLE, CREATE, JOIN, SPACE, SPAWN, AWAIT, FIND }
+
+    @Override
+    public void onInitializeClient() {
+        LOGGER.info("{} INSTALLED", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(LumenUiWitness::tick);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+                ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, delta) -> {
+                    graphics.flush();
+                    rendered(client, current);
+                }));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) {
+                for (String line : message.getString().split("\n")) {
+                    LOGGER.info("{} reply: {}", TAG, line);
+                    if (line.contains("[SPAWN] Endeavour spawned as ship#")) {
+                        spawned = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (!hidden && Boolean.getBoolean("voidcraft.lumenUiHidden")) {
+            hidden = true;
+            GLFW.glfwHideWindow(client.getWindow().getWindow());
+        }
+        if (!settingsLogged) {
+            settingsLogged = true;
+            LOGGER.info("{} SETTINGS file={} name={} profile={}", TAG,
+                    dev.voidcraft.adapter.fabric.client.computer.LumenClient.get().settingsFile().map(Path::toString)
+                            .orElse("none"),
+                    dev.voidcraft.adapter.fabric.client.computer.LumenClient.get().settings().persona().name(),
+                    client.getUser().getProfileId());
+        }
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+        }
+        world(client);
+        stationTick(client);
+        if (resizeAgain > 0 && --resizeAgain == 0) {
+            client.options.guiScale().set(pendingScale);
+            client.resizeDisplay();
+            LOGGER.info("{} RESIZED window={}x{} gui={}x{} scale={}", TAG, client.getWindow().getWidth(),
+                    client.getWindow().getHeight(), client.getWindow().getGuiScaledWidth(),
+                    client.getWindow().getGuiScaledHeight(), client.getWindow().getGuiScale());
+        }
+        Path control = client.gameDirectory.toPath().resolve("lumen-ui-control.txt");
+        if (!Files.isRegularFile(control)) {
+            return;
+        }
+        try {
+            String[] parts = Files.readString(control).trim().split("\\s+", 3);
+            long wanted = Long.parseLong(parts[0]);
+            if (wanted <= sequence) {
+                return;
+            }
+            sequence = wanted;
+            String argument = parts.length > 2 ? parts[2] : "";
+            switch (parts[1]) {
+                case "size" -> {
+                    String[] size = argument.split("\\s+");
+                    // The window first: the GUI scale is clamped to what the window's size allows when it is set.
+                    GLFW.glfwSetWindowSize(client.getWindow().getWindow(), Integer.parseInt(size[0]),
+                            Integer.parseInt(size[1]));
+                    pendingScale = Integer.parseInt(size[2]);
+                    client.options.guiScale().set(pendingScale);
+                    client.resizeDisplay();
+                    // The window takes its new size a frame or two later; lay the GUI out again once it has.
+                    resizeAgain = 6;
+                    LOGGER.info("{} SIZE window={}x{} gui={}x{} scale={}", TAG, client.getWindow().getWidth(),
+                            client.getWindow().getHeight(), client.getWindow().getGuiScaledWidth(),
+                            client.getWindow().getGuiScaledHeight(), client.getWindow().getGuiScale());
+                }
+                case "fullscreen" -> {
+                    client.getWindow().toggleFullScreen();
+                    client.resizeDisplay();
+                    LOGGER.info("{} FULLSCREEN {}", TAG, client.getWindow().isFullscreen());
+                }
+                case "title" -> client.setScreen(new TitleScreen());
+                case "press-voidcraft" -> pressVoidcraft(client);
+                case "menu" -> {
+                    Screen parent = client.screen instanceof VoidcraftMenuScreen menu ? null : client.screen;
+                    client.setScreen(new VoidcraftMenuScreen(parent, MenuSection.valueOf(argument)));
+                }
+                case "page" -> {
+                    if (client.screen instanceof VoidcraftMenuScreen menu) {
+                        menu.show(MenuSection.valueOf(argument));
+                    }
+                }
+                case "scroll" -> {
+                    if (client.screen instanceof VoidcraftMenuScreen menu) {
+                        menu.scrollPage(Integer.parseInt(argument));
+                    } else if (client.screen != null) {
+                        client.screen.mouseScrolled(client.screen.width / 2.0, client.screen.height / 2.0,
+                                Integer.parseInt(argument));
+                    }
+                }
+                case "shot" -> shot = argument;
+                case "audit" -> {
+                    audit = argument;
+                    auditFrames = 0;
+                    auditFailures = 0;
+                    auditCut = 0;
+                    if (client.screen instanceof VoidcraftMenuScreen menu) {
+                        menu.scrollPage(-100_000);
+                    }
+                }
+                case "world", "world-basic" -> {
+                    basicWorld = parts[1].equals("world-basic");
+                    phase = Phase.CREATE;
+                    wait = 0;
+                }
+                case "publish" -> {
+                    net.minecraft.client.server.IntegratedServer server = client.getSingleplayerServer();
+                    if (server == null) {
+                        throw new IllegalStateException("no integrated server");
+                    }
+                    server.setUsesAuthentication(false);
+                    boolean published = server.publishServer(GameType.CREATIVE, true, Integer.parseInt(argument));
+                    verdict("lan-published", published, "port " + argument);
+                }
+                case "station" -> station(client);
+                case "type" -> type(client, argument);
+                case "click-text" -> clickText(client, argument);
+                case "press" -> press(client, argument);
+                case "overlay" -> {
+                    client.setScreen(null);
+                    LumenScreens.openOverlay();
+                }
+                case "pause" -> client.setScreen(new PauseScreen(true));
+                case "close" -> {
+                    if (client.screen != null) {
+                        client.screen.onClose();
+                    }
+                }
+                case "key" -> {
+                    if (client.screen != null) {
+                        boolean taken = client.screen.keyPressed(Integer.parseInt(argument), 0, 0);
+                        LOGGER.info("{} key {} -> {} focus={}", TAG, argument, taken, focused(client.screen));
+                    }
+                }
+                case "tab" -> {
+                    for (int index = 0; index < Integer.parseInt(argument); index++) {
+                        client.screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
+                    }
+                    LOGGER.info("{} TAB focus={}", TAG, focused(client.screen));
+                }
+                case "check" -> check(client, argument);
+                case "command" -> client.player.connection.sendCommand(argument);
+                case "quit" -> client.stop();
+                default -> throw new IllegalArgumentException("unknown witness command " + parts[1]);
+            }
+            LOGGER.info("{} CONTROL {} {} screen={}", TAG, sequence, String.join(" ", parts),
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        } catch (Exception failure) {
+            LOGGER.error("{} CONTROL-FAIL {}", TAG, sequence, failure);
+        }
+    }
+
+    private static String focused(Screen screen) {
+        GuiEventListener focus = screen.getFocused();
+        if (focus instanceof AbstractWidget widget) {
+            return widget.getClass().getSimpleName() + "[" + widget.getMessage().getString() + "]@" + widget.getX()
+                    + "," + widget.getY();
+        }
+        return focus == null ? "none" : focus.getClass().getSimpleName();
+    }
+
+    private static void pressVoidcraft(Minecraft client) {
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof VoidcraftMenuButton key) {
+                LOGGER.info("{} VOIDCRAFT-KEY {} at {},{} {}x{}", TAG, client.screen.getClass().getSimpleName(),
+                        key.getX(), key.getY(), key.getWidth(), key.getHeight());
+                key.onPress();
+                return;
+            }
+        }
+        LOGGER.error("{} VOIDCRAFT-KEY missing on {}", TAG, client.screen.getClass().getSimpleName());
+    }
+
+    private static void press(Minecraft client, String label) {
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof AbstractWidget widget && widget.visible && widget.active
+                    && widget.getMessage().getString().equals(label)) {
+                widget.onClick(widget.getX() + 1, widget.getY() + 1);
+                LOGGER.info("{} PRESSED {}", TAG, label);
+                return;
+            }
+        }
+        LOGGER.error("{} PRESS missing {}", TAG, label);
+    }
+
+    private static void clickText(Minecraft client, String contains) {
+        if (client.screen instanceof AuditedScreen audited) {
+            for (UiText.Run run : audited.drawnText()) {
+                if (run.full().contains(contains)) {
+                    boolean taken = client.screen.mouseClicked(run.x() + 2, run.y() + 4, 0);
+                    LOGGER.info("{} CLICKED '{}' at {},{} -> {}", TAG, run.full(), run.x(), run.y(), taken);
+                    return;
+                }
+            }
+        }
+        LOGGER.error("{} CLICK missing '{}'", TAG, contains);
+    }
+
+    private static void type(Minecraft client, String text) {
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof EditBox box) {
+                client.screen.setFocused(box);
+                box.setValue(text);
+                client.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                LOGGER.info("{} TYPED {}", TAG, text);
+                return;
+            }
+        }
+        LOGGER.error("{} TYPE no input on {}", TAG, client.screen);
+    }
+
+    /**
+     * The menu's behaviour a frame cannot show, each judged in the client and logged as {@code CHECK <name> PASS|FAIL}:
+     * the secret field's narration and copy, typed text across a resize, a slider saved once it is let go of, and
+     * history forgotten from the title screen. No real key is ever typed: the secret is the witness's own string.
+     */
+    private static void check(Minecraft client, String argument) throws Exception {
+        String[] words = argument.split("\\s+", 2);
+        String value = words.length > 1 ? words[1] : "";
+        switch (words[0]) {
+            case "history" -> checkHistory(client);
+            case "secret" -> checkSecret(client, value);
+            case "secret-kept" -> {
+                HoloTextField field = secretField(client);
+                int length = field == null ? -1 : field.getValue().length();
+                verdict("secret-kept", length == Integer.parseInt(value), "length " + length);
+            }
+            case "fill" -> {
+                EditBox box = firstBox(client);
+                box.setValue(value);
+                LOGGER.info("{} FILLED {} (not entered)", TAG, value);
+            }
+            case "field" -> {
+                EditBox box = firstBox(client);
+                String shown = box == null ? "none" : box.getValue();
+                verdict("typed-kept", value.equals(shown), "field holds '" + shown + "' on " + client.screen
+                        .getClass().getSimpleName() + " " + client.screen.width + "x" + client.screen.height);
+            }
+            case "slider" -> checkSlider(client);
+            case "navigation" -> checkNavigation(client);
+            case "profile" -> verdict("profile-" + value,
+                    client.level != null && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get()
+                            .selected().id().equals(value), "connected and selected " + value);
+            case "shared-block" -> verdict("shared-block", client.level != null
+                    && client.level.getBlockState(new BlockPos(0, 100, 0))
+                            .is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK),
+                    "diamond block at 0 100 0");
+            case "graphics" -> checkGraphics(client);
+            case "graphics-controls" -> checkGraphicsControls(client);
+            case "graphics-loaded" -> verdict("graphics-loaded",
+                    dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                            == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM, "custom profile loaded");
+            default -> throw new IllegalArgumentException("unknown check " + words[0]);
+        }
+    }
+
+    private static void checkGraphicsControls(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("graphics-controls", false, "not on menu");
+            return;
+        }
+        menu.show(MenuSection.GRAPHICS);
+        boolean ok = true;
+        int changed = 0;
+        for (int index = 1; index <= 8; index++) {
+            List<dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown> choices = new ArrayList<>();
+            for (GuiEventListener child : menu.children()) {
+                if (child instanceof dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown choice) {
+                    choices.add(choice);
+                }
+            }
+            if (choices.size() <= index) {
+                ok = false;
+                break;
+            }
+            var before = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile();
+            var choice = choices.get(index);
+            menu.setFocused(choice);
+            int key = choice.selected() == 0 ? GLFW.GLFW_KEY_DOWN : GLFW.GLFW_KEY_UP;
+            menu.keyPressed(key, 0, 0);
+            var after = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile();
+            boolean oneChanged = switch (index) {
+                case 1 -> before.viewscreenWidth() != after.viewscreenWidth();
+                case 2 -> before.targets().coveragePercent() != after.targets().coveragePercent();
+                case 3 -> before.workSharePercent() != after.workSharePercent();
+                case 4 -> before.targets().hologramPixelsPerMetre() != after.targets().hologramPixelsPerMetre();
+                case 5 -> before.targets().impactSequences() != after.targets().impactSequences();
+                case 6 -> before.targets().trailPoints() != after.targets().trailPoints();
+                case 7 -> before.targets().shieldEffects() != after.targets().shieldEffects();
+                case 8 -> before.targets().hullSparksPerTick() != after.targets().hullSparksPerTick();
+                default -> false;
+            };
+            ok &= oneChanged && menu.children().contains(menu.getFocused());
+            if (oneChanged) {
+                changed++;
+            }
+        }
+        verdict("graphics-controls", ok && changed == 8, "changed " + changed + "/8 controls with focus");
+    }
+
+    private static void checkGraphics(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("graphics-change", false, "not on menu");
+            return;
+        }
+        menu.show(MenuSection.GRAPHICS);
+        dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown dropdown = null;
+        for (GuiEventListener child : menu.children()) {
+            if (child instanceof dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown choice) {
+                dropdown = choice;
+                break;
+            }
+        }
+        if (dropdown == null) {
+            verdict("graphics-change", false, "no preset control");
+            return;
+        }
+        int before = dropdown.selected();
+        int direction = before == 0 ? GLFW.GLFW_KEY_DOWN : GLFW.GLFW_KEY_UP;
+        menu.setFocused(dropdown);
+        menu.keyPressed(direction, 0, 0);
+        boolean presetChanged = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get()
+                .selected().ordinal() != before;
+        HoloToggle toggle = null;
+        for (GuiEventListener child : menu.children()) {
+            if (child instanceof HoloToggle found) {
+                toggle = found;
+                break;
+            }
+        }
+        if (toggle == null) {
+            verdict("graphics-change", false, "no custom toggle");
+            return;
+        }
+        menu.setFocused(toggle);
+        menu.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        boolean custom = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM;
+        boolean focusValid = menu.children().contains(menu.getFocused());
+        menu.show(MenuSection.ABOUT);
+        menu.show(MenuSection.GRAPHICS);
+        verdict("graphics-change", presetChanged && custom && focusValid
+                && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().selected()
+                        == dev.voidcraft.client.graphics.GraphicsPreset.CUSTOM,
+                "preset, custom toggle, focus and reopening");
+    }
+
+    private static void checkNavigation(Minecraft client) {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("navigation", false, "not on menu");
+            return;
+        }
+        menu.setFocused(null);
+        java.util.Set<Integer> reached = new java.util.HashSet<>();
+        int count = MenuSection.values().length;
+        for (int attempt = 0; attempt < count + 8; attempt++) {
+            menu.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
+            int index = menu.children().indexOf(menu.getFocused());
+            if (index >= 0 && index < count) {
+                reached.add(index);
+            }
+        }
+        boolean ok = reached.size() == count;
+        Box nav = menu.navigationColumn();
+        for (int index = 0; index < count; index++) {
+            AbstractWidget button = (AbstractWidget) menu.children().get(index);
+            menu.setFocused(button);
+            int x = button.getX() + button.getWidth() / 2;
+            int y = button.getY() + button.getHeight() / 2;
+            boolean inside = nav.contains(x, y);
+            boolean clicked = menu.mouseClicked(x, y, 0);
+            ok &= inside && clicked && menu.section() == MenuSection.values()[index];
+        }
+        verdict("navigation", ok, "tab reached " + reached.size() + "/" + count + "; all keys clicked");
+    }
+
+    private static void verdict(String name, boolean ok, String detail) {
+        LOGGER.info("{} CHECK {} {} {}", TAG, name, ok ? "PASS" : "FAIL", detail);
+    }
+
+    private static EditBox firstBox(Minecraft client) {
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof EditBox box) {
+                return box;
+            }
+        }
+        return null;
+    }
+
+    private static HoloTextField secretField(Minecraft client) {
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof HoloTextField field && field.isSecret()) {
+                return field;
+            }
+        }
+        return null;
+    }
+
+    private static void checkSecret(Minecraft client, String secret) {
+        HoloTextField field = secretField(client);
+        if (field == null) {
+            verdict("secret-field", false, "no secret field on " + client.screen);
+            return;
+        }
+        client.screen.setFocused(field);
+        field.setValue(secret);
+        field.moveCursorToEnd();
+        field.setHighlightPos(0);
+        verdict("secret-copy", field.getHighlighted().isEmpty(), "all " + field.getValue().length()
+                + " characters selected, " + field.getHighlighted().length() + " copyable");
+        StringBuilder said = new StringBuilder();
+        field.updateNarration(new net.minecraft.client.gui.narration.NarrationElementOutput() {
+            @Override
+            public void add(net.minecraft.client.gui.narration.NarratedElementType type,
+                    net.minecraft.client.gui.narration.NarrationThunk<?> thunk) {
+                thunk.getText(part -> said.append(part).append(' '));
+            }
+
+            @Override
+            public net.minecraft.client.gui.narration.NarrationElementOutput nest() {
+                return this;
+            }
+        });
+        String narration = said.toString().strip();
+        verdict("secret-narration", !narration.contains(secret) && narration.contains(secret.length() + " characters"),
+                "narrated '" + narration + "'");
+    }
+
+    private static String read(Path file) throws java.io.IOException {
+        return Files.isRegularFile(file) ? Files.readString(file) : "";
+    }
+
+    private static void checkSlider(Minecraft client) throws Exception {
+        if (!(client.screen instanceof VoidcraftMenuScreen menu)) {
+            verdict("slider", false, "not on the menu");
+            return;
+        }
+        HoloSlider slider = null;
+        for (GuiEventListener child : menu.children()) {
+            if (child instanceof HoloSlider found) {
+                slider = found;
+                break;
+            }
+        }
+        if (slider == null) {
+            verdict("slider", false, "no slider on " + menu.section());
+            return;
+        }
+        menu.setFocused(slider);
+        var lumen = dev.voidcraft.adapter.fabric.client.computer.LumenClient.get();
+        Path file = lumen.settingsFile().orElseThrow();
+        String before = read(file);
+        double speedBefore = lumen.settings().voice().speed();
+        int y = slider.getY() + slider.getHeight() / 2;
+        int track = slider.getWidth() - 12;
+        // From one end of the track to the other, away from where it is now, in twenty steps.
+        boolean rightward = speedBefore < 1.25;
+        double from = rightward ? slider.getX() + 5 : slider.getX() + slider.getWidth() - 5;
+        boolean clicked = menu.mouseClicked(from, y, 0);
+        boolean pendingAfterClick = slider.pending();
+        for (int step = 1; step <= 20; step++) {
+            double x = from + (rightward ? 1 : -1) * step * track / 20.0;
+            menu.mouseDragged(x, y, 0, (rightward ? 1 : -1) * track / 20.0, 0);
+        }
+        String during = read(file);
+        double speedDuring = lumen.settings().voice().speed();
+        verdict("slider-drag", clicked && pendingAfterClick && slider.pending() && during.equals(before)
+                && speedDuring == speedBefore, "clicked " + clicked + ", held " + slider.pending()
+                + ", file unchanged " + during.equals(before) + ", speed " + speedDuring + " while held");
+        // Let go well off the slider's own track: vanilla would tell only the control under the pointer.
+        menu.mouseReleased(slider.getX() + slider.getWidth() + 40, y + 60, 0);
+        double speedAfter = lumen.settings().voice().speed();
+        double speedSaved = new dev.voidcraft.client.lumen.settings.LumenSettingsStore(file).load().voice().speed();
+        verdict("slider-release", !slider.pending() && speedAfter != speedBefore && speedSaved == speedAfter,
+                "speed " + speedBefore + " -> " + speedAfter + ", the file says " + speedSaved);
+    }
+
+    private static void checkHistory(Minecraft client) throws Exception {
+        var lumen = dev.voidcraft.adapter.fabric.client.computer.LumenClient.get();
+        java.util.UUID profile = client.getUser().getProfileId();
+        java.util.UUID offline = java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + client.getUser().getName())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Path directory = client.gameDirectory.toPath().resolve("voidcraft").resolve("lumen").resolve("history");
+        lumen.saveSettings(lumen.settings().withKeepHistory(true));
+        List<Path> kept = new ArrayList<>();
+        for (java.util.UUID player : profile == null ? List.of(offline) : List.of(profile, offline)) {
+            kept.add(dev.voidcraft.client.lumen.HistoryStore.fileFor(directory, player, "server:witness.example", 1L));
+            kept.add(dev.voidcraft.client.lumen.HistoryStore.fileFor(directory, player, "singleplayer:witness", 7L));
+            kept.add(dev.voidcraft.client.lumen.HistoryStore.fileFor(directory, player, "server:witness.example"));
+        }
+        for (Path file : kept) {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "[{\"role\":\"user\",\"text\":\"witness\"}]");
+        }
+        boolean atTitle = client.level == null;
+        lumen.saveSettings(lumen.settings().withKeepHistory(false));
+        long left = kept.stream().filter(Files::exists).count();
+        verdict("history-forgotten", atTitle && left == 0, kept.size() + " files (per ship and the old per-server"
+                + " ones) at the title screen, " + left + " left after Keep history was turned off");
+        lumen.saveSettings(lumen.settings().withKeepHistory(true));
+    }
+
+    private static void rendered(Minecraft client, Screen screen) {
+        if (audit != null) {
+            int[] result = audit(client, screen, audit, false);
+            auditFailures += result[0];
+            auditCut += result[1];
+            auditFrames++;
+            boolean more = screen instanceof VoidcraftMenuScreen menu && menu.scrollPage(menu.column().height() - 24);
+            if (!more) {
+                LOGGER.info("{} AUDIT-ALL {} screen={} gui={}x{} frames={} cut={} failures={}", TAG, audit,
+                        screen.getClass().getSimpleName(), screen.width, screen.height, auditFrames, auditCut,
+                        auditFailures);
+                audit = null;
+                if (screen instanceof VoidcraftMenuScreen menu) {
+                    menu.scrollPage(-100_000);
+                }
+            }
+            return;
+        }
+        if (shot != null) {
+            String name = shot;
+            shot = null;
+            int[] result = audit(client, screen, name, true);
+            LOGGER.info("{} CAPTURE {} screen={} gui={}x{} scale={} cut={} failures={}", TAG, name,
+                    screen.getClass().getSimpleName(), screen.width, screen.height,
+                    client.getWindow().getGuiScale(), result[1], result[0]);
+            Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(),
+                    message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+        }
+    }
+
+    /** @return failures, then lines cut to fit */
+    private static int[] audit(Minecraft client, Screen screen, String tag, boolean verbose) {
+        int failures = 0;
+        int cut = 0;
+        List<Box> boxes = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        Box bounds = new Box(0, 0, screen.width, screen.height);
+        Optional<Box> column = Optional.empty();
+        if (screen instanceof AuditedScreen audited) {
+            bounds = audited.auditBounds();
+            for (UiText.Run run : audited.drawnText()) {
+                boolean fits = run.width() <= run.maxWidth();
+                boolean inside = bounds.contains(new Box(run.x(), run.y(), Math.max(0, run.width()), run.height()));
+                if (!fits || !inside) {
+                    failures++;
+                    LOGGER.error("{} CLIP {} '{}' x={} y={} w={} max={} inside={}", TAG, tag, run.text(), run.x(),
+                            run.y(), run.width(), run.maxWidth(), inside);
+                }
+                if (run.cut()) {
+                    cut++;
+                    LOGGER.info("{} CUT {} '{}' (whole: '{}')", TAG, tag, run.text(), run.full());
+                }
+                if (verbose) {
+                    LOGGER.info("{} FONT {} x={} y={} w={} max={} text={}", TAG, tag, run.x(), run.y(), run.width(),
+                            run.maxWidth(), run.text());
+                }
+                if (run.width() > 0 && !run.text().isBlank()) {
+                    boxes.add(new Box(run.x(), run.y(), run.width(), 8));
+                    names.add("text '" + run.text() + "'");
+                }
+            }
+            if (screen instanceof VoidcraftMenuScreen menu) {
+                column = Optional.of(menu.column());
+            }
+        }
+        for (GuiEventListener child : screen.children()) {
+            if (!(child instanceof AbstractWidget widget) || !widget.visible) {
+                continue;
+            }
+            Box box = new Box(widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight());
+            if (column.isPresent() && box.x() >= column.get().x() && !column.get().contains(box)) {
+                // Scrolled out of the page's column: not drawn this frame.
+                continue;
+            }
+            String label = widget.getMessage().getString();
+            // On Minecraft's own title and pause screens only the Voidcraft key is ours to judge; the rest are
+            // vanilla's (icon keys whose names are tooltips, the copyright line), and only overlaps with ours count.
+            boolean vanillaScreen = screen instanceof TitleScreen || screen instanceof PauseScreen;
+            boolean ours = !vanillaScreen || widget instanceof VoidcraftMenuButton;
+            int room = widget.getWidth() - (child instanceof net.minecraft.client.gui.components.EditBox ? 8
+                    : child instanceof dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown ? 14 : 4);
+            boolean labelled = !(child instanceof net.minecraft.client.gui.components.EditBox);
+            if (ours && labelled && client.font.width(label) > room) {
+                failures++;
+                LOGGER.error("{} KEY-CLIP {} '{}' w={} room={}", TAG, tag, label, client.font.width(label), room);
+            }
+            if (ours && !bounds.contains(box)) {
+                failures++;
+                LOGGER.error("{} KEY-OUTSIDE {} '{}' {}", TAG, tag, label, box);
+            }
+            if (ours && (widget.getHeight() < 14 || widget.getWidth() < 24)) {
+                failures++;
+                LOGGER.error("{} KEY-SMALL {} '{}' {}", TAG, tag, label, box);
+            }
+            boxes.add(box);
+            names.add((ours ? "key '" : "vanilla key '") + label + "'");
+            if (widget instanceof VoidcraftMenuButton) {
+                LOGGER.info("{} VOIDCRAFT-KEY {} {} x={} y={} w={} h={}", TAG, tag,
+                        screen.getClass().getSimpleName(), box.x(), box.y(), box.width(), box.height());
+            }
+        }
+        for (int first = 0; first < boxes.size(); first++) {
+            for (int second = first + 1; second < boxes.size(); second++) {
+                boolean vanillaPair = names.get(first).startsWith("vanilla") && names.get(second).startsWith("vanilla");
+                if (!vanillaPair && boxes.get(first).overlaps(boxes.get(second))) {
+                    failures++;
+                    LOGGER.error("{} OVERLAP {} {} {} with {} {}", TAG, tag, names.get(first), boxes.get(first),
+                            names.get(second), boxes.get(second));
+                }
+            }
+        }
+        return new int[] {failures, cut};
+    }
+
+    // ------------------------------------------------------------------ the world, the ship and her station
+
+    private static void world(Minecraft client) {
+        if (phase == Phase.IDLE) {
+            return;
+        }
+        if (wait > 0) {
+            wait--;
+            return;
+        }
+        switch (phase) {
+            case CREATE -> {
+                if (!(client.screen instanceof TitleScreen)) {
+                    client.setScreen(new TitleScreen());
+                    wait = 10;
+                    return;
+                }
+                client.options.pauseOnLostFocus = false;
+                LOGGER.info("{} creating a superflat creative world", TAG);
+                client.createWorldOpenFlows().createFreshLevel("lumen-ui",
+                        new LevelSettings("lumen-ui", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(526L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                phase = Phase.JOIN;
+                wait = 40;
+            }
+            case JOIN -> {
+                if (client.level == null || client.player == null || client.player.connection == null) {
+                    return;
+                }
+                for (String command : List.of("gamerule doDaylightCycle false", "gamerule doMobSpawning false",
+                        "weather clear", "time set noon")) {
+                    client.player.connection.sendCommand(command);
+                }
+                LOGGER.info("{} JOINED name={} uuid={}", TAG, client.player.getGameProfile().getName(),
+                        client.player.getUUID());
+                if (basicWorld) {
+                    LOGGER.info("{} WORLD-READY basic world", TAG);
+                    phase = Phase.IDLE;
+                } else {
+                    phase = Phase.SPACE;
+                    wait = 60;
+                }
+            }
+            case SPACE -> {
+                client.player.connection.sendCommand("voidcraftdev space go");
+                phase = Phase.SPAWN;
+                wait = 100;
+            }
+            case SPAWN -> {
+                LOGGER.info("{} in {} at {}", TAG, client.level.dimension().location(), client.player.position());
+                client.player.connection.sendCommand("voidcraftdev ship spawn endeavour");
+                phase = Phase.AWAIT;
+                wait = 2;
+            }
+            case AWAIT -> {
+                if (spawned) {
+                    phase = Phase.FIND;
+                    wait = 60;
+                } else if (++finds > 3_000) {
+                    LOGGER.error("{} WORLD-FAILED the Endeavour never spawned", TAG);
+                    phase = Phase.IDLE;
+                } else {
+                    wait = 2;
+                }
+            }
+            case FIND -> find(client);
+            default -> { }
+        }
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long volume = -1;
+        for (Ship each : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = each.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long size = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (size > volume) {
+                biggest = each;
+                volume = size;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                ship = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} WORLD-READY Endeavour ship {} origin=({},{},{})", TAG, ship, originX, originY,
+                        originZ);
+                phase = Phase.IDLE;
+                return;
+            }
+        }
+        if (++finds > 6_000) {
+            LOGGER.error("{} WORLD-FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.IDLE;
+            return;
+        }
+        wait = 40;
+    }
+
+    /** Stands at the Endeavour's Computer Station, ship-local (5, 2, 12) facing west, and right-clicks it. */
+    private static void station(Minecraft client) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, ship);
+        if (transform.isEmpty()) {
+            LOGGER.error("{} STATION no transform for ship {}", TAG, ship);
+            return;
+        }
+        Vector3d feet = transform.get().transformPosition(new Vector3d(originX + 4.0, originY + 2.0, originZ + 12.5));
+        Vector3d look = transform.get().transformPosition(new Vector3d(originX + 5.5, originY + 2.5, originZ + 12.5));
+        double dx = look.x - feet.x;
+        double dy = look.y - (feet.y + 1.62);
+        double dz = look.z - feet.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        client.player.connection.sendCommand(String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", feet.x,
+                feet.y, feet.z, yaw, pitch));
+        // The server must have the player at the console before the click, or it refuses the use out of reach (while
+        // the client still answers SUCCESS); and the screen opens a tick or more after the server answers.
+        stationCell = new BlockPos(originX + 5, originY + 2, originZ + 12);
+        stationUseIn = 40;
+    }
+
+    private static BlockPos stationCell;
+    private static int stationUseIn;
+    private static int stationReadIn;
+    private static String stationResult = "";
+
+    private static void stationTick(Minecraft client) {
+        if (stationUseIn > 0 && --stationUseIn == 0 && client.player != null) {
+            Direction face = Direction.WEST;
+            Vec3 hit = Vec3.atCenterOf(stationCell).add(face.getStepX() * 0.5, 0, 0);
+            stationResult = String.valueOf(client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(hit, face, stationCell, false)));
+            client.player.swing(InteractionHand.MAIN_HAND);
+            stationReadIn = 10;
+        } else if (stationReadIn > 0 && --stationReadIn == 0) {
+            LOGGER.info("{} STATION use {} -> {} screen={}", TAG, stationCell, stationResult,
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        }
+    }
+}

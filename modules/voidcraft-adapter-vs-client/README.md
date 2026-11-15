@@ -26,6 +26,9 @@ the row above says it does and nothing else:
   functions so they can be tested against translated and rotated transforms with no client running.
   It transforms points as points and directions as directions, and it only turns committed shield
   events into light.
+- `camera/VsChaseCameraCollision` and `camera/CameraCollisionGeometry` — Issue #518's presentation-only
+  world/ship camera sweep, using public loaded-ship enumeration, explicit render/model conversion and
+  actual visual block shapes. No VS type escapes this boundary.
 
 The blaze3d draw calls that consume that geometry live in `voidcraft-adapter-fabric-client`, which
 already may name `com.mojang`; splitting there is what let this module stay inside its approved

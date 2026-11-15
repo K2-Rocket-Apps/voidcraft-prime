@@ -89,7 +89,11 @@ import org.slf4j.LoggerFactory;
  * real would mean re-deriving {@link RigBudget}'s carrying-rating and cooling-rate inequalities
  * for a fourth and fifth kind of load, which is a rebalance of an already shipped, carefully sized
  * rig, not a documentation task. So these three read {@code power=0.00}, isolated, by design —
- * see this issue's verification README for what that leaves proven versus not.
+ * see this issue's verification README for what that leaves proven versus not. Since Issue #239 that
+ * makes the launcher's power real rather than nominal: an isolated tube is refused
+ * {@code UNPOWERED} ({@code NO POWER} on the fire-result channel), so {@code fire} on this rig's tube
+ * is refused by name. A hull that should launch is built with a reactor core beside its tube, as
+ * {@code scripts/torpedo-cascade-smoke.sh}'s attacker plate is.
  *
  * <p><b>The rig has to survive the same authoritative systems a real ship does, and an earlier
  * revision did not.</b> It declared a 5 kW reactor, a 2 kW battery and a 500 W consumer on a trunk

@@ -5,7 +5,6 @@ import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.model.power.NetworkLoadStatus;
-import dev.voidcraft.model.power.ReactorProfile;
 import dev.voidcraft.model.power.ReactorStatus;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.ship.ShipKey;
@@ -23,6 +22,9 @@ import java.util.Objects;
  * {@code flightPermitted}.
  */
 public final class EngineeringStationProjector {
+
+    /** The most stored heat a row reports, as a fraction of the damage threshold, in thousandths. */
+    static final int HEAT_PERMILLE_CAP = 2_000;
 
     /**
      * Projects one ship's Engineering station detail for one observer.
@@ -49,13 +51,8 @@ public final class EngineeringStationProjector {
             if (reactors.size() >= EngineeringStationProjection.MAX_ROWS) {
                 break;
             }
-            ReactorProfile profile = system.tuning().profileFor(status.declaredCapacityWatts());
-            int heatPermille = profile.damageHeat() > 0
-                    ? (int) Math.min(2_000L, (long) status.state().heat() * 1_000 / profile.damageHeat())
-                    : 0;
-            int coolantPermille = profile.coolantMax() > 0
-                    ? (int) Math.min(1_000L, (long) status.state().coolant() * 1_000 / profile.coolantMax())
-                    : 0;
+            // The status carries the profile the thermal step ran, chosen by declared capacity and
+            // component class; a capacity-only lookup picks the wrong one for a light or capital core.
             reactors.add(new ReactorNodeProjection(
                     status.node(),
                     status.state().mode(),
@@ -63,8 +60,8 @@ public final class EngineeringStationProjector {
                     status.state().targetWatts(),
                     status.utilizedWatts(),
                     status.requestedWatts(),
-                    heatPermille,
-                    coolantPermille,
+                    status.heatPermille(HEAT_PERMILLE_CAP),
+                    status.coolantPermille(),
                     status.alarmLevel(),
                     status.alarmCause()));
         }

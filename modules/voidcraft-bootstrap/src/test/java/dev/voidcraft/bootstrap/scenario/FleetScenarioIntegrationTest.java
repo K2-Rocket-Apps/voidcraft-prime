@@ -6,17 +6,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.combat.ShipCombatStatus;
+import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
-import dev.voidcraft.model.space.WorldPoint;
-import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.firecontrol.FireMount;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.StationRoles;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -146,8 +154,12 @@ class FleetScenarioIntegrationTest {
                 "the torpedo boat launched at her\n" + String.join("\n", stage.announcements()));
 
         // The player takes her Tactical console and fights Corvette 1, dead ahead on her turret's line.
+        // W1 is no longer necessarily the nose beam once she also carries LIGHT phaser banks (slot order
+        // is by component key); fire the beam's own slot, the mount that bears on Corvette 1.
         dev.voidcraft.model.station.SessionKey tactical = playerAtTactical(harness, ctx, endeavour);
         ComponentKey beam = read.components(endeavour.key(), WeaponTypes.BEAM_MOUNT).get(0).key();
+        int beamSlot = ArmamentSlots.slotOf(ctx.systems().registry(), endeavour.key(), FireMount.WEAPON, beam);
+        assertTrue(beamSlot > 0, "the nose beam is a numbered weapon slot");
         CrewedShip first = new CrewedShip(FleetScenario.name(0));
         int shots = 0;
         long sequence = 1;
@@ -156,7 +168,7 @@ class FleetScenarioIntegrationTest {
             if (run.lifecycle().ended()) {
                 break;
             }
-            firePrimary(harness, ctx, endeavour, tactical, sequence++);
+            fireWeaponSlot(harness, ctx, endeavour, tactical, sequence++, beamSlot);
             shots++;
             harness.runUntil(manager, 10, () -> false);
         }
@@ -207,6 +219,133 @@ class FleetScenarioIntegrationTest {
         assertTrue(manager.status("fleet").get(0).startsWith("no fleet is running"));
     }
 
+    // ------------------------------------------------------------------ Issue #312: the outcome
+
+    /**
+     * Issue #312: the battle is won on the server's own combat status. The corvette's turret is
+     * destroyed in committed component state; the status calls it MISSION_KILLED, and with no corvette
+     * left in the fight the battle is a VICTORY, naming what took it out.
+     */
+    @Test
+    void victoryWhenNoCorvetteIsLeftInTheFight() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new FleetScenario()), harness.systems, stage);
+        ScenarioRun run = fighting(harness, manager, stage, 1);
+        ScenarioContext ctx = run.context();
+        ShipKey corvette = ctx.ship(FleetScenario.name(0)).key();
+        assertEquals(ShipCombatStatus.OPERATIONAL, harness.combatStatus.status(corvette),
+                "a corvette whose turret has power is in the fight");
+
+        for (ComponentRecord turret : harness.registry.byCapability(corvette, WeaponTypes.WEAPON_MOUNT)) {
+            destroy(harness, turret);
+        }
+        harness.runUntil(manager, 400, () -> run.lifecycle().ended());
+        String transcript = String.join("\n", stage.announcements());
+        assertEquals(ShipCombatStatus.MISSION_KILLED, harness.combatStatus.status(corvette), transcript);
+        assertTrue(run.lifecycle().ended(), transcript);
+        assertTrue(run.outcome().startsWith("VICTORY"), run.outcome() + "\n" + transcript);
+        assertTrue(transcript.contains(
+                        "Corvette 1 is OUT of the fight: MISSION_KILLED, weapons lost: weapon/beam_mount"),
+                transcript);
+    }
+
+    /** Issue #312: every one of her generators gone is DESTROYED, and DESTROYED is a DEFEAT at once. */
+    @Test
+    void defeatWhenTheEndeavourIsDestroyed() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new FleetScenario()), harness.systems, stage);
+        ScenarioRun run = fighting(harness, manager, stage, 1);
+        ShipKey endeavour = run.context().ship(FleetScenario.ENDEAVOUR).key();
+
+        for (ComponentRecord record : harness.registry.recordsOf(endeavour)) {
+            if (record.typeId().equals(PowerTypes.GENERATOR)) {
+                destroy(harness, record);
+            }
+        }
+        harness.runUntil(manager, 400, () -> run.lifecycle().ended());
+        assertEquals(ShipCombatStatus.DESTROYED, harness.combatStatus.status(endeavour));
+        assertTrue(run.outcome().startsWith("DEFEAT: the Endeavour is destroyed"),
+                run.outcome() + "\n" + String.join("\n", stage.announcements()));
+        assertTrue(run.outcome().contains("every generator lost"), run.outcome());
+    }
+
+    /**
+     * Issue #312 with ADR-0120 D4's repair window: mission-killed, she may be repaired back into the fight
+     * inside 60 s; left out of it for 60 s, the battle is lost.
+     */
+    @Test
+    void defeatWhenTheEndeavourStaysOutOfTheFightForTheRepairWindow() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new FleetScenario()), harness.systems, stage);
+        ScenarioRun run = fighting(harness, manager, stage, 1);
+        ShipKey endeavour = run.context().ship(FleetScenario.ENDEAVOUR).key();
+        List<ComponentRecord> armament = new java.util.ArrayList<>(
+                harness.registry.byCapability(endeavour, WeaponTypes.WEAPON_MOUNT));
+        armament.addAll(harness.registry.byCapability(endeavour, LauncherTypes.LAUNCHER_CAPABILITY));
+        assertFalse(armament.isEmpty());
+
+        armament.forEach(record -> destroy(harness, record));
+        harness.runUntil(manager, 40, () -> announced(stage, "Endeavour is OUT of the fight"));
+        assertEquals(ShipCombatStatus.MISSION_KILLED, harness.combatStatus.status(endeavour));
+        assertTrue(announced(stage, "Repair her within 60 s"), String.join("\n", stage.announcements()));
+
+        // Halfway through the window her crew bring one mount back: she is back in the fight.
+        harness.runUntil(manager, FleetScenario.REPAIR_WINDOW_TICKS / 2, () -> run.lifecycle().ended());
+        assertFalse(run.lifecycle().ended(), run.outcome());
+        repair(harness, armament.get(0));
+        harness.runUntil(manager, 40, () -> announced(stage, "Endeavour is BACK in the fight"));
+        assertEquals(ShipCombatStatus.OPERATIONAL, harness.combatStatus.status(endeavour));
+        assertTrue(announced(stage, "Endeavour is BACK in the fight"), String.join("\n", stage.announcements()));
+
+        // Out again, and this time nobody repairs her: the window runs out and the battle is lost.
+        destroy(harness, armament.get(0));
+        harness.runUntil(manager, FleetScenario.REPAIR_WINDOW_TICKS + 100, () -> run.lifecycle().ended());
+        assertTrue(run.outcome().startsWith("DEFEAT: the Endeavour was out of the fight for 60 s"),
+                run.outcome() + "\n" + String.join("\n", stage.announcements()));
+    }
+
+    /** Starts a fleet of {@code count} corvettes and runs it past staging to the open-fire beat. */
+    private static ScenarioRun fighting(ScenarioHarness harness, ScenarioManager manager, FakeScenarioStage stage,
+            int count) {
+        harness.step(null);
+        manager.start("fleet", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
+                OptionalInt.of(count)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n"
+                + String.join("\n", stage.announcements()));
+        manager.startStaged("fleet");
+        harness.runUntil(manager, 40, () -> announced(stage, "OPEN FIRE"));
+        assertTrue(announced(stage, "OPEN FIRE"), String.join("\n", stage.announcements()));
+        harness.runUntil(manager, 40, () -> false);
+        assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.outcome());
+        return run;
+    }
+
+    /** One component destroyed in committed state, as a damage commit leaves it. */
+    private static void destroy(ScenarioHarness harness, ComponentRecord record) {
+        ComponentRecord live = harness.registry.get(record.key(), record.ship()).orElseThrow();
+        harness.registry.update(live.key(), live.ship(), live.revision(),
+                new ComponentHealth(0, live.health().maximum()), ComponentOperatingState.DESTROYED, live.extension(),
+                ComponentCause.DAMAGE, harness.tick()).orElseThrow();
+    }
+
+    /** One component repaired in committed state, as a repair commit leaves it. */
+    private static void repair(ScenarioHarness harness, ComponentRecord record) {
+        ComponentRecord live = harness.registry.get(record.key(), record.ship()).orElseThrow();
+        harness.registry.update(live.key(), live.ship(), live.revision(),
+                new ComponentHealth(live.health().maximum(), live.health().maximum()),
+                ComponentOperatingState.OPERATIONAL, live.extension(), ComponentCause.REPAIR, harness.tick())
+                .orElseThrow();
+    }
+
     private static boolean announced(FakeScenarioStage stage, String fragment) {
         return stage.announcements().stream().anyMatch(line -> line.contains(fragment));
     }
@@ -222,10 +361,11 @@ class FleetScenarioIntegrationTest {
         return session;
     }
 
-    private static void firePrimary(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
-            dev.voidcraft.model.station.SessionKey session, long sequence) {
+    private static void fireWeaponSlot(ScenarioHarness harness, ScenarioContext ctx, ScenarioShip ship,
+            dev.voidcraft.model.station.SessionKey session, long sequence, int slot) {
         var press = (dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.Submit)
-                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(ctx.systems().bridge(), ship.key());
+                dev.voidcraft.adapter.fabric.bridge.TacticalFirePresets.weaponFire(
+                        ctx.systems().bridge(), ship.key(), slot);
         var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
         var ack = harness.stationGateway.submit(new dev.voidcraft.model.station.CommandEnvelope(session, sequence,
                 press.kind(), ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), press.target(),

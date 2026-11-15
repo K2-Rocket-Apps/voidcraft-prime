@@ -1,5 +1,6 @@
 package dev.voidcraft.model.content;
 
+import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.SkyAppearance;
@@ -25,6 +26,7 @@ import java.util.Objects;
  * @param limits the operator's caps
  * @param vessels vessels to declare: keys a ship can be bound to (ADR-0109 D11)
  * @param templates the templates the vessels that spawn are built from, read once per declaration that names one
+ * @param looks how a celestial body is drawn and turned, when content says (ADR-0126 D1)
  *     (ADR-0111 D2)
  */
 public record ContentContents(
@@ -38,7 +40,24 @@ public record ContentContents(
         ContentTuning tuning,
         ContentLimits limits,
         List<VesselDeclaration> vessels,
-        List<VesselTemplate> templates) {
+        List<VesselTemplate> templates,
+        Map<CelestialKey, BodyLook> looks) {
+
+    public ContentContents(
+            List<SystemDescriptor> systems,
+            List<CelestialBody> bodies,
+            Map<CelestialKey, SkyAppearance> appearances,
+            List<ContentType> types,
+            List<DiscRegion> regions,
+            List<Distribution> distributions,
+            List<CuratedObject> curated,
+            ContentTuning tuning,
+            ContentLimits limits,
+            List<VesselDeclaration> vessels,
+            List<VesselTemplate> templates) {
+        this(systems, bodies, appearances, types, regions, distributions, curated, tuning, limits, vessels,
+                templates, Map.of());
+    }
 
     /**
      * Content with no vessel template, which is what every pack had before Issue #414.
@@ -108,6 +127,7 @@ public record ContentContents(
         Objects.requireNonNull(limits, "limits");
         vessels = List.copyOf(Objects.requireNonNull(vessels, "vessels"));
         templates = List.copyOf(Objects.requireNonNull(templates, "templates"));
+        looks = Map.copyOf(Objects.requireNonNull(looks, "looks"));
     }
 
     /** @return no content, the authored density and the standard limits */

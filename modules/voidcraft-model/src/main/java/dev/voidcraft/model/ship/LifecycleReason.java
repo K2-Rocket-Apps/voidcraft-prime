@@ -53,5 +53,12 @@ public enum LifecycleReason {
     FATAL_ERROR,
 
     /** The ship stayed dormant past its rehydration window and was tombstoned. */
-    RETENTION_WINDOW_EXPIRED
+    RETENTION_WINDOW_EXPIRED,
+
+    /**
+     * Voidcraft deleted the ship through the engine's own supported command and the engine confirmed it no longer
+     * holds the ship anywhere, loaded or not (Issue #315), so she is tombstoned without waiting out the retention
+     * window that exists for a ship that might only be unloaded.
+     */
+    DELETED_THROUGH_ENGINE
 }

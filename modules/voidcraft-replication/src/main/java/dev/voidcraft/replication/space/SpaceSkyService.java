@@ -7,6 +7,8 @@ import dev.voidcraft.domain.content.ActivationEvent;
 import dev.voidcraft.domain.content.ActivationManager;
 import dev.voidcraft.domain.content.ActivationSnapshot;
 import dev.voidcraft.domain.content.AppearanceTable;
+import dev.voidcraft.domain.content.LookTable;
+import dev.voidcraft.domain.content.VisualClearance;
 import dev.voidcraft.domain.content.ContentCatalog;
 import dev.voidcraft.domain.content.ContentInterest;
 import dev.voidcraft.domain.content.DiscoveryLedger;
@@ -31,6 +33,7 @@ import dev.voidcraft.domain.space.SpaceTransitionPipeline;
 import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
+import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
@@ -56,6 +59,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -108,6 +112,8 @@ public final class SpaceSkyService {
     private final RegistryLimits registryLimits;
     private final ContentInterest contentInterest;
     private final AppearanceTable appearances = new AppearanceTable();
+    private final LookTable looks = new LookTable();
+    private List<VisualClearance.KeepClear> keepClear = List.of();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
     /** One cap for every durable record: object state, discoveries and vessel bindings (ADR-0109 D8). */
@@ -188,7 +194,7 @@ public final class SpaceSkyService {
         this.activation = new ActivationManager(contentInterest, stateTable, Blueprints::of);
         this.contentInterest.attach(activation);
         this.contentInterest.attachVessels(vessels);
-        this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances);
+        this.interest = new SpaceInterestManager(registry, layout, lod, contentInterest, appearances, looks);
         this.projector = new SkyProjector(registry, activity, interest, refreshIntervalTicks,
                 contentInterest::coalescingRevision);
         this.transitions = new SpaceTransitionPipeline(layout, activity,
@@ -435,6 +441,10 @@ public final class SpaceSkyService {
         vessels.install(newCatalog.vessels());
         RegistryLoadReport loaded = registry.reload(merged.systems(), merged.bodies());
         appearances.replace(contents.appearances());
+        VisualClearance.Admission clearance = VisualClearance.admit(contents.looks(), registry, layout,
+                newCatalog.regions(), newCatalog.curated(), keepClear);
+        looks.replace(clearance.looks());
+        refusals.addAll(clearance.refusals());
         this.catalog = Optional.of(newCatalog);
         this.planner = newPlanner;
         this.plannedCells = cells;
@@ -520,6 +530,62 @@ public final class SpaceSkyService {
     }
 
     /**
+     * The block-built stations and derelicts around a position, nearest first (ADR-0152 Amendment 22): what a
+     * transporter may choose to beam to. Each is the effective object, as the record table has it, so a moved or
+     * modified one is reported where it stands.
+     *
+     * @param at where to look from
+     * @param radiusMetres how far, to an object's centre
+     * @param limit the most to return
+     * @return the structures, nearest first; empty before content is applied
+     */
+    public List<SpaceObject> structuresNear(WorldPoint at, int radiusMetres, int limit) {
+        Objects.requireNonNull(at, "at");
+        if (catalog.isEmpty() || limit < 1 || radiusMetres < 1) {
+            return List.of();
+        }
+        ContentCatalog content = catalog.orElseThrow();
+        List<SpaceObject> found = new ArrayList<>();
+        java.util.function.Consumer<SpaceObject> consider = planned -> {
+            if (planned.contentClass() != dev.voidcraft.model.content.ContentClass.STATION
+                    && planned.contentClass() != dev.voidcraft.model.content.ContentClass.DERELICT) {
+                return;
+            }
+            if (content.isDisabled(planned.type())) {
+                return;
+            }
+            SpaceObject effective = activation.effective(planned);
+            if (effective.position().distanceTo(at) <= radiusMetres) {
+                found.add(effective);
+            }
+        };
+        contentInterest.proceduralObjectsWithin(at, radiusSectors, radiusMetres).objects().forEach(consider);
+        ObjectPlanner.curated(content).forEach(consider);
+        found.sort(Comparator.comparingDouble((SpaceObject object) -> object.position().distanceTo(at))
+                .thenComparing(object -> object.key().toString()));
+        return found.size() > limit ? List.copyOf(found.subList(0, limit)) : List.copyOf(found);
+    }
+
+    /**
+     * Holds a structure realized as a transporter's destination (ADR-0152 Amendment 22, cause
+     * {@code TRANSPORT_DESTINATION}).
+     *
+     * @param object the structure
+     * @param untilTick the last tick it is wanted for
+     */
+    public void demandDestination(SpaceObject object, long untilTick) {
+        activation.demandDestination(object, untilTick);
+    }
+
+    /**
+     * @param key a structure
+     * @return whether it is built and resident now, so a transport may land in it
+     */
+    public boolean structureReady(CelestialKey key) {
+        return activation.ready(key);
+    }
+
+    /**
      * What a look around found.
      *
      * @param objects the objects, nearest first
@@ -563,6 +629,21 @@ public final class SpaceSkyService {
      */
     public void blockVocabulary(BlockVocabulary vocabulary) {
         this.blockVocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
+    }
+
+    /**
+     * Names places outside content that no drawn body may reach, such as the match arena (ADR-0126 D1). Takes effect
+     * at the next {@link #applyContent} or {@link #reloadContent}.
+     *
+     * @param places the places to keep clear
+     */
+    public void keepClear(List<VisualClearance.KeepClear> places) {
+        this.keepClear = List.copyOf(Objects.requireNonNull(places, "places"));
+    }
+
+    /** @return the looks content declared that stay clear of everything, by body */
+    public Map<CelestialKey, BodyLook> admittedLooks() {
+        return looks.all();
     }
 
     /** @return the admitted content, empty until {@link #applyContent} */

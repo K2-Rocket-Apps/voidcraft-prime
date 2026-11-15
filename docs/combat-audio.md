@@ -56,6 +56,25 @@ by its munition family (torpedo 0.9, missile 1.2); an unreadable family falls ba
 A `MISS` — a flight that ended on fuel, range, or self-destruct — is **silent**: the event does not say
 whether the round detonated, and a sound must follow a committed outcome, not a guess.
 
+### The transporter's cues
+
+ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sounds.py`. The pad cues play from
+`TransportEffects` at a leg's source or destination, only at moments a `voidcraft:transporter_cycle` event reported
+(materialize and complete need the server's COMMIT); the console's three play to its seat from
+`TransportConsoleCues`. They are not counted in the budget total below.
+
+| Cue (`CombatCue`) | Played when | Where | per tick | concurrent |
+|---|---|---|---|---|
+| `TRANSPORTER_CONSOLE_ACTIVATE` | a Transporter Operations console opens | the seat | 1 | 2 |
+| `TRANSPORTER_TARGET_SELECT` | the view's source, destination or target changed | the seat | 1 | 2 |
+| `TRANSPORTER_LOCK_ACQUIRED` | the view's stage became LOCKED | the seat | 1 | 2 |
+| `TRANSPORTER_ENERGIZE` | START (sequence tick 0 to 5) | the source pad | 4 | 4 |
+| `TRANSPORTER_DEMATERIALIZE` | sequence tick 16 | the source pad | 4 | 4 |
+| `TRANSPORTER_TRANSFER` | COMMIT | the source pad | 4 | 4 |
+| `TRANSPORTER_MATERIALIZE` | sequence tick 33, after COMMIT | the destination pad | 4 | 4 |
+| `TRANSPORTER_COMPLETE` | sequence tick 50, after COMMIT | the destination pad | 4 | 4 |
+| `TRANSPORTER_ABORT` | ABORT before COMMIT, or a cancel before ENERGIZE (the seat) | the source pad | 4 | 4 |
+
 ### Not shipped
 
 Issue #168 lists eleven cues in priority order, says to "stop where quality runs out", and says of its

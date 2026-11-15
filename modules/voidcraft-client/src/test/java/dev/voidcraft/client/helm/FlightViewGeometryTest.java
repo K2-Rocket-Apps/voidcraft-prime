@@ -41,6 +41,15 @@ class FlightViewGeometryTest {
     }
 
     @Test
+    void retractedCameraStillLooksAtTheSamePointAheadOfTheShip() {
+        ChaseCamera.Pose pose = ChaseCamera.behind(10, 70, 20, 0, 0, 1, 50, 30);
+        assertEquals(-10, pose.z(), 1e-9);
+        assertEquals(80.5, pose.y(), 1e-9);
+        assertEquals(Math.toDegrees(Math.atan2(10.5, 55)), pose.pitch(), 1e-5);
+        assertEquals(0, pose.yaw(), 1e-6);
+    }
+
+    @Test
     @DisplayName("the plot is heading-up: ahead is up, starboard is right, astern is down")
     void thePlotIsHeadingUp() {
         // Heading 0 is +Z; starboard of a bow along +Z is -X (ADR-0062).

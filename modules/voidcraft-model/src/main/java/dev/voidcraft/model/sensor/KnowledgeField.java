@@ -94,5 +94,42 @@ public enum KnowledgeField {
     STRUCTURAL_WEAKNESS,
 
     /** The contact's compartment layout. Gated. */
-    INTERNAL_LAYOUT
+    INTERNAL_LAYOUT,
+
+    /**
+     * Whether the contact is still in the fight (Issue #312): a two-bucket coarse value, in the fight
+     * or out of it, never which of mission-killed or destroyed and never why. Disclosed from a
+     * classification scan up, like whether it carries weapons. Appended last so every ordinal a
+     * contact payload already carries keeps its meaning.
+     */
+    COMBAT_STATUS,
+
+    /**
+     * Whether the contact's exterior shape may be sent to this observer (ADR-0134, milestone M-E): an existence
+     * flag from a classification scan up, the gate on the {@code voidcraft:hull_silhouette} channel. The shape itself
+     * is never a contact field: it is an exterior-only voxel shell, sent once per change on that channel, coarse
+     * (16 cells along the longest axis) at {@code BETTER} and finer (32) at {@code DEEP}. Appended last, as
+     * {@link #COMBAT_STATUS} was.
+     */
+    HULL_SILHOUETTE,
+
+    /**
+     * Whether anyone is aboard (ADR-0152 Amendment 9, personnel sensing level 1): an existence flag from a
+     * classification scan up, for the SENSORS role. Appended last.
+     */
+    LIFE_SIGNS_PRESENT,
+
+    /**
+     * How many are aboard in each sixth of the hull (Amendment 9, level 2): her length in thirds, each split into an
+     * upper and a lower half, banded, from a deep scan, for the SENSORS role. Appended last.
+     */
+    LIFE_SIGN_REGIONS,
+
+    /**
+     * Where each person aboard stands (ADR-0155 D2, personnel sensing level 3): per-person tracks, each quantized to a
+     * 2-block grid of a disclosed compartment, at most twice a second, for the TRANSPORTER role from a deep scan with a
+     * transporter scan lock held. Never a contact field: tracks travel only in the console's own view, built per
+     * observer by {@code PersonnelSensing}, and this row is the gate it reads. Appended last.
+     */
+    PERSONNEL_TRACKS
 }

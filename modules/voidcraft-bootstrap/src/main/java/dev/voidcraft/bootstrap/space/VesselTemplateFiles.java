@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.space;
 
+import dev.voidcraft.bootstrap.config.StrictJson;
+
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.content.ContentContents;
@@ -139,7 +141,7 @@ final class VesselTemplateFiles {
         List<VesselTemplate> templates = read.values().stream().flatMap(Optional::stream).toList();
         ContentContents attached = new ContentContents(contents.systems(), contents.bodies(), contents.appearances(),
                 contents.types(), contents.regions(), contents.distributions(), contents.curated(), contents.tuning(),
-                contents.limits(), kept, templates);
+                contents.limits(), kept, templates, contents.looks());
         return new Attached(attached, errors.stream().map(LogText::safe).toList(), dropped);
     }
 

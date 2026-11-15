@@ -34,6 +34,10 @@ public enum BankFamily {
             case PHASER_ARRAY -> PHASER;
             case BEAM -> BEAM;
             case SPINAL -> SPINAL;
+            // ADR-0151: of() still answers SPINAL for exhaustiveness / wire tests, but
+            // WeaponBankIndex excludes Nullstar mounts so they never join a spinal bank fire.
+            // A dedicated BankFamily.NULLSTAR needs a Tactical button-id redesign first.
+            case NULLSTAR -> SPINAL;
         };
     }
 

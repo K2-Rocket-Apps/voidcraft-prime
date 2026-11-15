@@ -19,6 +19,7 @@ import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.tactical.FireResultCoordinator;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +56,10 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     private final FireResultCoordinator coordinator = new FireResultCoordinator();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
     private Map<Long, ServerPlayer> online = Map.of();
+    private dev.voidcraft.bootstrap.computer.SeatProjections lumen;
+    private java.util.function.Predicate<SessionKey> lumenSeat = session -> false;
+    private DeliveryObserver delivered = DeliveryObserver.NONE;
+    private final Set<Long> lumenObservers = new HashSet<>();
 
     /**
      * @param server the live server, used only to resolve an actor to an online player
@@ -108,16 +113,24 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         Map<ShipKey, List<FireResultCoordinator.Seat>> frame = new LinkedHashMap<>();
         Set<SessionKey> open = new HashSet<>();
         Set<ShipKey> active = new HashSet<>();
+        lumenObservers.clear();
         for (ShipHandle handle : activeShips) {
             ShipKey ship = handle.ship();
             active.add(ship);
             ships.engineIdFor(ship).ifPresent(id -> engineIds.put(ship, id));
+            List<FireResultCoordinator.Seat> seats = new ArrayList<>(FireResultCoordinator.seatsOf(stations, ship,
+                    players::containsKey));
             for (StationSession session : stations.sessionsOf(ship)) {
                 if (session.state() == SessionState.OPEN) {
                     open.add(session.key());
+                    if (lumen != null && lumenSeat.test(session.key())) {
+                        // ADR-0141 D5: the ship computer's own seat is answered too, to her computer's tap only.
+                        seats.add(new FireResultCoordinator.Seat(session.actor().value(), session.key()));
+                        lumenObservers.add(session.actor().value());
+                    }
                 }
             }
-            frame.put(ship, FireResultCoordinator.seatsOf(stations, ship, players::containsKey));
+            frame.put(ship, List.copyOf(seats));
         }
         ledger.retainOnly(open);
         int published = coordinator.publish(frame, ledger::resultsOf, ledger::salvoOf, new Sink());
@@ -142,20 +155,73 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         }
     }
 
+    /**
+     * Hands every projection this hook delivers to the ship computer's tap too (ADR-0136 D5).
+     *
+     * @param tap the computer's per-seat record
+     */
+    public void useLumen(dev.voidcraft.bootstrap.computer.SeatProjections tap) {
+        this.lumen = java.util.Objects.requireNonNull(tap, "tap");
+    }
+
+    /**
+     * Answers each ship computer's own seat too (ADR-0141 D5): what its presses came to goes to the computer's tap.
+     *
+     * @param seats true for a ship computer's seat
+     */
+    public void useLumenSeats(java.util.function.Predicate<SessionKey> seats) {
+        this.lumenSeat = java.util.Objects.requireNonNull(seats, "seats");
+    }
+
+    /** Watches every result a player's seat is sent, after it is queued (ADR-0159: the Bug Recorder). */
+    @FunctionalInterface
+    public interface DeliveryObserver {
+
+        /** Observes nothing. */
+        DeliveryObserver NONE = (player, ship, kind, result) -> {
+        };
+
+        /**
+         * One delivered result.
+         *
+         * @param player whose seat was sent it
+         * @param ship the firing ship
+         * @param kind {@code fire} or {@code salvo}
+         * @param result the result's own words
+         */
+        void delivered(ServerPlayer player, ShipKey ship, String kind, String result);
+    }
+
+    /** Installs the delivery observer; {@link DeliveryObserver#NONE} removes it. */
+    public void useDeliveryObserver(DeliveryObserver observer) {
+        this.delivered = java.util.Objects.requireNonNull(observer, "observer");
+    }
+
     private final class Sink implements FireResultCoordinator.Sink {
 
         @Override
         public boolean send(long observerId, ShipKey ship, FireResultProjection projection) {
+            if (lumen != null && lumenObservers.contains(observerId) && !online.containsKey(observerId)) {
+                lumen.fireResults(observerId, ship, projection);
+                return true;
+            }
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
             boolean queued = player != null && engineId != null && FireResultSend.results(player, engineId, projection);
             if (queued) {
+                if (lumen != null) {
+                    lumen.fireResults(observerId, ship, projection);
+                }
                 FireResult latest = projection.latest().orElse(null);
                 if (latest != null) {
                     log("fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(), latest);
+                    delivered.delivered(player, ship, "fire", String.valueOf(latest));
                 }
-                projection.salvo().ifPresent(salvo -> log("bank fire result for {} on ship {}: {}",
-                        player.getGameProfile().getName(), ship.value(), salvo));
+                projection.salvo().ifPresent(salvo -> {
+                    log("bank fire result for {} on ship {}: {}", player.getGameProfile().getName(), ship.value(),
+                            salvo);
+                    delivered.delivered(player, ship, "salvo", String.valueOf(salvo));
+                });
             }
             return queued;
         }
@@ -164,6 +230,12 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
         public boolean clear(long observerId, ShipKey ship) {
             ServerPlayer player = online.get(observerId);
             Long engineId = engineIds.get(ship);
+            if (lumen != null) {
+                lumen.clear(observerId, dev.voidcraft.bootstrap.computer.SeatProjections.Kind.FIRE_RESULTS);
+                if (lumenObservers.contains(observerId) && player == null) {
+                    return true;
+                }
+            }
             return player != null && engineId != null && FireResultSend.clear(player, engineId);
         }
     }

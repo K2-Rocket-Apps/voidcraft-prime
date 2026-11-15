@@ -202,6 +202,8 @@ public final class SystemsDisplayPresentation {
     private enum Group {
         POWER(SchematicPalette.Family.POWER),
         SHIELD(SchematicPalette.Family.SHIELDS),
+        // ADR-0158: hull field emitters and cloaking devices, drawn in the field's colour beside the shields.
+        DEFENSE(SchematicPalette.Family.SHIELDS),
         WEAPON(SchematicPalette.Family.WEAPONS),
         LAUNCHER(SchematicPalette.Family.WEAPONS),
         POINTDEFENSE(SchematicPalette.Family.WEAPONS),
@@ -267,6 +269,17 @@ public final class SystemsDisplayPresentation {
      */
     public static boolean isSensorArray(String typeId) {
         return typeKey(typeId).startsWith(keyOf("voidcraft.systems.type", Group.SENSOR) + '.');
+    }
+
+    /**
+     * Whether a type is hull defense equipment: a hull field emitter or a cloaking device (ADR-0158), what the
+     * Defense mode is about.
+     *
+     * @param typeId a component type id
+     * @return true for defense equipment
+     */
+    public static boolean isDefense(String typeId) {
+        return typeKey(typeId).startsWith(keyOf("voidcraft.systems.type", Group.DEFENSE) + '.');
     }
 
     /**
@@ -480,6 +493,7 @@ public final class SystemsDisplayPresentation {
             case DAMAGE -> List.of(hullSection(projection));
             case ATMOSPHERE -> List.of(atmosphereSection(projection));
             case SENSORS -> List.of(contactsSection(contacts));
+            case DEFENSE -> HullDefensePresentation.sections(projection);
         };
     }
 
@@ -779,6 +793,8 @@ public final class SystemsDisplayPresentation {
             summary.add(new TextRow(ConsoleText.of("voidcraft.systems.power.isolated",
                     projection.power().isolatedNodes()), ConsoleState.WARNING));
         }
+        // ADR-0158: a ship hiding, and so not firing, must say so where the Captain looks first.
+        summary.addAll(HullDefensePresentation.priorityRows(projection));
         // The worst marks on the hull first, leaving room for every ship-wide line after them.
         List<Row> rows = new ArrayList<>();
         List<SystemsDisplayCallouts.Callout> alerts = SystemsDisplayCallouts.of(projection,

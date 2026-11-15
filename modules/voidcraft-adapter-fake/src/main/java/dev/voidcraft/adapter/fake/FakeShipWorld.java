@@ -17,6 +17,7 @@ import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -699,10 +700,18 @@ public final class FakeShipWorld {
             }
             ship.blocks().remove(mutation.cell());
             ship.facings().remove(mutation.cell());
+            ship.properties().remove(mutation.cell());
             kind = StructureChangeKind.BLOCKS_REMOVED;
         } else if (mutation instanceof BlockMutation.SetBlock set) {
             ship.blocks().put(set.cell(), set.type());
             ship.facings().remove(set.cell());
+            // A placement keeps the state the placed block chose (a player's shield emitter remembers it was placed,
+            // ADR-0048 Amendment 1), as a committed plan's SetBlock already does below.
+            if (set.properties().isEmpty()) {
+                ship.properties().remove(set.cell());
+            } else {
+                ship.properties().put(set.cell(), set.properties());
+            }
             kind = occupied
                     ? StructureChangeKind.BLOCKS_REPLACED
                     : StructureChangeKind.BLOCKS_ADDED;
@@ -848,6 +857,7 @@ public final class FakeShipWorld {
         FakeShip moved = new FakeShip(fresh, old.frame(), old.mass(), old.claim(), RESULT_RING_CAPACITY);
         moved.blocks().putAll(old.blocks());
         moved.facings().putAll(old.facings());
+        moved.properties().putAll(old.properties());
         moved.actors().putAll(old.actors());
         ships.remove(key);
         ships.put(fresh, moved);
@@ -868,10 +878,12 @@ public final class FakeShipWorld {
         FakeShip movedFirst = new FakeShip(b, first.frame(), first.mass(), first.claim(), RESULT_RING_CAPACITY);
         movedFirst.blocks().putAll(first.blocks());
         movedFirst.facings().putAll(first.facings());
+        movedFirst.properties().putAll(first.properties());
         movedFirst.actors().putAll(first.actors());
         FakeShip movedSecond = new FakeShip(a, second.frame(), second.mass(), second.claim(), RESULT_RING_CAPACITY);
         movedSecond.blocks().putAll(second.blocks());
         movedSecond.facings().putAll(second.facings());
+        movedSecond.properties().putAll(second.properties());
         movedSecond.actors().putAll(second.actors());
         ships.put(b, movedFirst);
         ships.put(a, movedSecond);
@@ -1496,7 +1508,8 @@ public final class FakeShipWorld {
                             continue;
                         }
                         any = true;
-                        BlockSection.Entry entry = new BlockSection.Entry(type.get(), true, ship.facingAt(cell));
+                        BlockSection.Entry entry = new BlockSection.Entry(type.get(), true, ship.facingAt(cell),
+                                ship.propertiesAt(cell));
                         Short index = seen.get(entry);
                         if (index == null) {
                             index = (short) seen.size();
@@ -1539,11 +1552,14 @@ public final class FakeShipWorld {
             boolean replaced = false;
             Map<BlockCell, Optional<BlockTypeId>> before = new LinkedHashMap<>();
             Map<BlockCell, Optional<BlockFacing>> facingsBefore = new LinkedHashMap<>();
+            Map<BlockCell, Optional<BlockProperties>> propertiesBefore = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
                 before.putIfAbsent(mutation.cell(),
                         Optional.ofNullable(ship.blocks().get(mutation.cell())));
                 facingsBefore.putIfAbsent(mutation.cell(),
                         Optional.ofNullable(ship.facings().get(mutation.cell())));
+                propertiesBefore.putIfAbsent(mutation.cell(),
+                        Optional.ofNullable(ship.properties().get(mutation.cell())));
             }
             try {
                 for (BlockMutation mutation : plan.mutations()) {
@@ -1553,12 +1569,16 @@ public final class FakeShipWorld {
                     // replaces it. A plan that drops the facing places a default-oriented block,
                     // which is what the live adapter does too — see BlockMutation.SetBlock.
                     ship.facings().remove(mutation.cell());
+                    ship.properties().remove(mutation.cell());
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         ship.blocks().remove(mutation.cell());
                         removed |= occupied;
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         ship.blocks().put(set.cell(), set.type());
                         set.facing().ifPresent(facing -> ship.facings().put(set.cell(), facing));
+                        if (!set.properties().isEmpty()) {
+                            ship.properties().put(set.cell(), set.properties());
+                        }
                         added |= !occupied;
                         replaced |= occupied;
                     }
@@ -1586,6 +1606,13 @@ public final class FakeShipWorld {
                         ship.facings().put(cell, facing.orElseThrow());
                     } else {
                         ship.facings().remove(cell);
+                    }
+                });
+                propertiesBefore.forEach((cell, properties) -> {
+                    if (properties.isPresent()) {
+                        ship.properties().put(cell, properties.orElseThrow());
+                    } else {
+                        ship.properties().remove(cell);
                     }
                 });
                 throw failed;

@@ -9,26 +9,32 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
 import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 
 /**
  * Draws every ship's exhaust a client can currently see, mirroring {@code WeaponBeamRenderer}'s
- * technique: bounded per-frame work, geometry resolved before any buffer begins, additive blending
- * because every layer is emitted light, and depth writes disabled so a plume blends over the hull
- * it is welded to without ordering artefacts.
+ * technique: bounded work, geometry resolved before any buffer begins, sorted alpha bodies followed
+ * by additive hot cores, and depth writes disabled for translucent exhaust.
  *
  * <p>This class decides only two things: how far away each ship's exhaust is, and which vertices
  * that puts in the buffer. All of the geometry comes from {@link ThrusterPlumeGeometry}, all of the
@@ -36,8 +42,8 @@ import org.joml.Vector3d;
  * plume from the server — nothing here derives a burn from velocity, from a key press, or from the
  * client's own physics.
  *
- * <p><b>What bounds the work.</b> The store's caps bound the plume count, so the worst case is
- * {@link ThrusterPlumeStyle#MAX_QUADS_PER_FRAME} quads whatever a capital ship's thruster count is.
+ * <p><b>What bounds the work.</b> The plume and world-space history stores separately cap their
+ * contributions, so the worst case is {@link #MAX_QUADS_PER_FRAME} quads.
  * Distance then takes most frames well below it: past a class's
  * {@link ThrusterPlumeStyle#lodAggregateMetres()} a ship's whole bank collapses to at most
  * {@link ThrusterPlumeStyle#AGGREGATE_GLOWS_PER_SHIP} glows, and past
@@ -45,6 +51,10 @@ import org.joml.Vector3d;
  * client about a burn at all — nothing is drawn.
  */
 public final class ThrusterPlumeRenderer {
+
+    /** The exact combined ceiling of attached jets and deposited wake segments. */
+    public static final int MAX_QUADS_PER_FRAME = ThrusterPlumeStyle.MAX_QUADS_PER_FRAME
+            + ThrusterTrailHistory.MAX_TRAIL_QUADS;
 
     private ThrusterPlumeRenderer() {
     }
@@ -58,18 +68,56 @@ public final class ThrusterPlumeRenderer {
         if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
             return;
         }
+        boolean secondary = RenderPass.secondary();
+        if (!ThrusterPlumeClientState.beginRender(context.world(), secondary)) {
+            return;
+        }
         long tick = ThrusterPlumeClientState.tick();
         double partialTick = clampUnit(context.tickDelta());
         List<ThrusterPlumeEffects.ShipExhaust> exhaust =
                 ThrusterPlumeClientState.effects().exhaust(tick, partialTick);
-        if (exhaust.isEmpty()) {
-            return;
-        }
-
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<ThrusterPlumeGeometry.Quad> quads = new ArrayList<>();
+        List<ThrusterTrailHistory.Source> newTrailPoints = new ArrayList<>();
+        boolean reducedMotion = AccessibilityHolder.get().motionReduced();
+        boolean steadyLight = reducedMotion
+                || AccessibilityHolder.get().flashReduced();
+        for (ThrusterPlumeEffects.ShipExhaust ship :
+                ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+            Optional<Matrix4dc> shipToWorld =
+                    VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
+            // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
+            if (shipToWorld.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+                if (!secondary) {
+                    ThrusterPlumeClientState.trails().forgetShip(ship.shipId());
+                }
+                continue;
+            }
+            Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(
+                    shipToWorld.get(), ship.modelAnchor());
+            for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
+                try {
+                    newTrailPoints.add(new ThrusterTrailHistory.Source(
+                            ship.shipId(), ship.modelAnchor(), plume.sample(),
+                            ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample())));
+                } catch (IllegalArgumentException collapsed) {
+                    // A transient invalid transform creates no history point.
+                }
+            }
+        }
+        newTrailPoints.sort(Comparator.comparingDouble(
+                (ThrusterTrailHistory.Source source) -> source.sample().magnitude()).reversed());
+        if (reducedMotion && !secondary) {
+            ThrusterPlumeClientState.trails().clear();
+        } else if (!secondary) {
+            ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
+        }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
+            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+                // ADR-0148: no plume on a ship hidden from this player, from the frame she is hidden.
+                continue;
+            }
             Optional<Matrix4dc> shipToWorld =
                     VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
             if (shipToWorld.isEmpty()) {
@@ -78,18 +126,29 @@ public final class ThrusterPlumeRenderer {
                 // store keeps expiring its plumes on its own clock regardless.
                 continue;
             }
-            List<ThrusterPlumeGeometry.Emission> emissions = emissionsOf(ship);
+            Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(shipToWorld.get(), ship.modelAnchor());
+            List<ThrusterPlumeGeometry.Emission> emissions = emissionsOf(ship, context.world());
             if (emissions.isEmpty()) {
                 continue;
             }
             double range = ThrusterPlumeGeometry.nearestRangeMetres(
-                    shipToWorld.get(), emissions, viewpoint);
+                    anchored, emissions, viewpoint);
             ThrusterPlumeDetail detail = ThrusterPlumeDetail.select(
                     range,
                     aggregateThresholdOf(emissions),
                     ThrusterPlumeBroadcast.INTEREST_RADIUS_METRES);
             quads.addAll(ThrusterPlumeGeometry.buildShip(
-                    shipToWorld.get(), emissions, detail, viewpoint));
+                    anchored, emissions, detail, viewpoint, tick + partialTick, steadyLight));
+        }
+        for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
+            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isEmpty()
+                    || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(trail.shipId())) {
+                if (!secondary) {
+                    ThrusterPlumeClientState.trails().forgetShip(trail.shipId());
+                }
+                continue;
+            }
+            quads.addAll(ThrusterPlumeGeometry.buildTrail(trail, tick, viewpoint));
         }
         if (quads.isEmpty()) {
             return;
@@ -99,10 +158,6 @@ public final class ThrusterPlumeRenderer {
         poses.pushPose();
         try {
             RenderSystem.enableBlend();
-            // Additive, like the beam renderer: a plume is emitted light, so it only ever adds to
-            // what is already on screen, and the core reads as hot where it sits inside its glow.
-            RenderSystem.blendFunc(
-                    GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -111,16 +166,13 @@ public final class ThrusterPlumeRenderer {
             // relying on whichever renderer ran first having left it white is not a contract.
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder buffer = tesselator.getBuilder();
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            try {
-                for (ThrusterPlumeGeometry.Quad quad : quads) {
-                    appendQuad(buffer, pose, quad);
-                }
-            } finally {
-                tesselator.end();
-            }
+            // Alpha body first preserves its hue; adding every overlapping layer bleaches it white.
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            drawBatch(ThrusterFlameMaterial.sortedBody(quads,
+                    new Vector3d(context.camera().getLookVector())), pose, false);
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+            drawBatch(quads, pose, true);
         } finally {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);
@@ -132,10 +184,26 @@ public final class ThrusterPlumeRenderer {
     }
 
     private static List<ThrusterPlumeGeometry.Emission> emissionsOf(
-            ThrusterPlumeEffects.ShipExhaust ship) {
+            ThrusterPlumeEffects.ShipExhaust ship, ClientLevel level) {
         List<ThrusterPlumeGeometry.Emission> emissions = new ArrayList<>(ship.plumes().size());
         for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
-            emissions.add(new ThrusterPlumeGeometry.Emission(plume.sample(), plume.intensity()));
+            var sample = plume.sample();
+            var anchor = ship.modelAnchor();
+            double x = anchor.x() + sample.position().x();
+            double y = anchor.y() + sample.position().y();
+            double z = anchor.z() + sample.position().z();
+            var palette = ThrusterPlumeStyle.defaultPalette(sample.actuatorClass());
+            if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+                    && Math.abs(x) <= 30_000_000 && Math.abs(z) <= 30_000_000
+                    && y >= level.getMinBuildHeight() && y < level.getMaxBuildHeight()) {
+                BlockPos rawCell = BlockPos.containing(x, y, z);
+                if (level.hasChunkAt(rawCell)) {
+                    var id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(rawCell).getBlock());
+                    palette = ThrusterFlameMaterial.palette(id.getNamespace(), id.getPath(),
+                            sample.actuatorClass());
+                }
+            }
+            emissions.add(new ThrusterPlumeGeometry.Emission(sample, plume.intensity(), palette));
         }
         return emissions;
     }
@@ -160,36 +228,33 @@ public final class ThrusterPlumeRenderer {
 
     private static void appendQuad(
             BufferBuilder buffer, Matrix4f pose, ThrusterPlumeGeometry.Quad quad) {
-        ThrusterPlumeStyle style = ThrusterPlumeStyle.forClass(quad.actuatorClass());
-        int argb = colorArgbFor(quad, style);
+        int argb = ThrusterFlameMaterial.color(quad);
         // Never zero: a quad exists only for an emission whose intensity is in (0, 1] and every
         // style's alpha scale is in (0, 1] too, so there is no empty-quad case to skip here.
-        double alphaScale = alphaScaleFor(quad, style);
+        double alphaScale = ThrusterFlameMaterial.alpha(quad);
         float red = ((argb >> 16) & 0xFF) / 255.0f;
         float green = ((argb >> 8) & 0xFF) / 255.0f;
         float blue = (argb & 0xFF) / 255.0f;
-        float alpha = (float) Math.min(
-                1.0, ((argb >>> 24) & 0xFF) / 255.0 * alphaScale);
-        vertex(buffer, pose, quad.a(), red, green, blue, alpha);
-        vertex(buffer, pose, quad.b(), red, green, blue, alpha);
-        vertex(buffer, pose, quad.c(), red, green, blue, alpha);
-        vertex(buffer, pose, quad.d(), red, green, blue, alpha);
+        double alpha = Math.min(1.0, ((argb >>> 24) & 0xFF) / 255.0 * alphaScale);
+        vertex(buffer, pose, quad.a(), red, green, blue, (float) (alpha * quad.alphaA()));
+        vertex(buffer, pose, quad.b(), red, green, blue, (float) (alpha * quad.alphaB()));
+        vertex(buffer, pose, quad.c(), red, green, blue, (float) (alpha * quad.alphaC()));
+        vertex(buffer, pose, quad.d(), red, green, blue, (float) (alpha * quad.alphaD()));
     }
 
-    /** The core and the nozzle flare are the hot layer; the rest carry the actuator's colour. */
-    private static int colorArgbFor(ThrusterPlumeGeometry.Quad quad, ThrusterPlumeStyle style) {
-        return switch (quad.layer()) {
-            case CORE, NOZZLE -> style.coreColorArgb();
-            case GLOW, AGGREGATE -> style.glowColorArgb(quad.impaired());
-        };
-    }
-
-    /** Every layer fades with the authoritative magnitude the store already faded for us. */
-    private static double alphaScaleFor(ThrusterPlumeGeometry.Quad quad, ThrusterPlumeStyle style) {
-        return switch (quad.layer()) {
-            case CORE, NOZZLE -> quad.intensity() * style.coreAlphaScale();
-            case GLOW, AGGREGATE -> quad.intensity() * style.glowAlphaScale();
-        };
+    private static void drawBatch(List<ThrusterPlumeGeometry.Quad> quads, Matrix4f pose, boolean additive) {
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder buffer = tesselator.getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            for (var quad : quads) {
+                if (ThrusterFlameMaterial.additive(quad.layer()) == additive) {
+                    appendQuad(buffer, pose, quad);
+                }
+            }
+        } finally {
+            tesselator.end();
+        }
     }
 
     private static void vertex(

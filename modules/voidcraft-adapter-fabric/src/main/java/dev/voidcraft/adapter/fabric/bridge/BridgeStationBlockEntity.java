@@ -77,7 +77,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 13;
+    public static final int ENGINEERING_STATUS_SIZE = 22;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -127,6 +127,31 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** 1 when its next command goes to every reactor. */
     public static final int ENG_IDX_APPLY_ALL = 12;
 
+    /*
+     * The selected reactor's live power and thermal balance. Every word is one slot, so
+     * every one is clamped to a signed short at the source: vanilla carries a menu slot as a short
+     * on a dedicated server. Stored heat alone reads zero for a healthy reactor that cools what it
+     * makes, so the console also needs what is drawn, what is made, and what is removed.
+     */
+    /** Watts the allocation actually drew from this reactor — not {@link #ENG_IDX_CEILING}, what it may deliver. */
+    public static final int ENG_IDX_UTILIZED = 13;
+    /** The generator's declared capacity in watts. */
+    public static final int ENG_IDX_DECLARED = 14;
+    /** Heat generated this tick. */
+    public static final int ENG_IDX_HEAT_IN = 15;
+    /** Heat the cooling loop removed this tick. */
+    public static final int ENG_IDX_HEAT_REMOVED = 16;
+    /** The most heat this tick's cooling could have removed, given its coolant and cooling damage. */
+    public static final int ENG_IDX_COOLING_CAPACITY = 17;
+    /** Cooling-path damage, 0 intact through 1000 severed. */
+    public static final int ENG_IDX_COOLING_DAMAGE_PERMILLE = 18;
+    /** Where the warning alarm sits on the {@link #ENG_IDX_HEAT_PERMILLE} scale. */
+    public static final int ENG_IDX_HEAT_WARNING_PERMILLE = 19;
+    /** Where the critical (auto-scram) alarm sits on that scale. */
+    public static final int ENG_IDX_HEAT_CRITICAL_PERMILLE = 20;
+    /** The {@code ReactorAlarmCause} ordinal behind the alarm. */
+    public static final int ENG_IDX_ALARM_CAUSE = 21;
+
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;
     /** How many arrays it can select. */
@@ -162,7 +187,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * alone.
      */
     public static final int HELM_IDX_THRUST_ACHIEVED_PERMILLE = 20;
-    /** Bitmask: bit 0 damping, bit 1 heading hold, bit 2 velocity match, bit 3 hover ({@code AssistFlags}). */
+    /**
+     * AssistFlags mask: bits 0–3 damping, heading hold, velocity match, hover; bits 4–6 angular damping,
+     * linear damping and weight support. Existing bits retain their legacy meanings.
+     */
     public static final int HELM_IDX_ASSISTS = 21;
     /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
     public static final int HELM_IDX_EXCL_DESTROYED = 22;
@@ -285,6 +313,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * #BUTTON_TACTICAL_OVERCHARGE_BASE} already chose.
      */
     public static final int BUTTON_ENGINEERING_SHIELD_ALLOCATION_BASE = 50;
+    /**
+     * Engineering's TRANSPORTERS key (plan section 13.5): every transporter of hers to STANDBY when any is not, else
+     * every one back ON ({@code voidcraft:transporter.set_enabled}, POWER domain).
+     */
+    public static final int BUTTON_ENGINEERING_TRANSPORTERS = 8;
+    /**
+     * The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). Below the main viewer's ids, as
+     * every role's id is, and within a signed byte, which is all vanilla's button packet carries.
+     */
+    public static final int BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY = 45;
+
     /** Discrete Helm maneuver presets, button ids 10..18 (see {@link #handleButton}). */
     public static final int BUTTON_HELM_MANEUVER_BASE = 10;
     /** Helm emergency stop, button id 19. */
@@ -327,6 +366,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_SHIELD_COLOUR_BASE = 70;
     /**
+     * {@code voidcraft:shield.set_enabled} OFF, button id 74: stands every region of the ship's shield
+     * down. One id per state, like the colours, so a press is an explicit desired state.
+     */
+    public static final int BUTTON_TACTICAL_SHIELD_OFF = 74;
+    /** {@code voidcraft:shield.set_enabled} ON, button id 75: raises every region again. */
+    public static final int BUTTON_TACTICAL_SHIELD_ON = 75;
+    /**
      * {@code voidcraft:weapon.request_fire} on one weapon slot: {@code BASE + slot - 1} fires the
      * mount the console labels {@code W<slot>}, button ids 80..95 (ADR-0067). The server resolves the
      * slot through the same numbering the readiness rows use, so the id never carries an identity the
@@ -347,6 +393,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * limit ("too many commands") and every phaser was aimed at the lock whether it bore or not.
      */
     public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
+    /**
+     * NULLSTAR, button id 40 (ADR-0151): launch every Nullstar launcher on the ship, and nothing else. It is
+     * the only console key that launches a Nullstar; FIRE ALL (104), the Banks page and ENGAGE ALL (108)
+     * leave Nullstar mounts out, since they belong to no bank ({@link TacticalFirePresets#nullstarLaunch}).
+     */
+    public static final int BUTTON_TACTICAL_NULLSTAR_LAUNCH = 40;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -380,6 +432,37 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * closes the console.
      */
     public static final int BUTTON_TACTICAL_PURSUE = 39;
+    /**
+     * Tactical's transport window keys (plan section 12.3, D-07): {@code BUTTON_TACTICAL_WINDOW_BASE + region} opens a
+     * window on that region, in {@link dev.voidcraft.model.shield.ShieldRegion} order.
+     */
+    public static final int BUTTON_TACTICAL_WINDOW_BASE = 41;
+    /** Tactical: auto-approve friendly window requests, or not. */
+    public static final int BUTTON_TACTICAL_WINDOW_AUTO = 47;
+    /** Tactical: approve the oldest window request. */
+    public static final int BUTTON_TACTICAL_WINDOW_APPROVE = 48;
+    /** Tactical: deny the oldest window request. */
+    public static final int BUTTON_TACTICAL_WINDOW_DENY = 49;
+
+    /**
+     * Defense (ADR-0148): the first of the Defense Console's nine keys, ids 60 to 70. 60 and 61 switch hull
+     * polarization off and on; 62 to 65 set its power level 1 to 4; 68, 69 and 70 order the stealth field off, to
+     * camouflage and to cloak. 66 and 67 are unused: breach containment has no switch, it is up whenever the ship has
+     * power. Each is a station command the pipeline decides against the seat's DEFENSE domain and lease.
+     */
+    public static final int BUTTON_DEFENSE_BASE = 60;
+    /** Polarization off. */
+    public static final int BUTTON_DEFENSE_POLARIZE_OFF = BUTTON_DEFENSE_BASE;
+    /** Polarization on. */
+    public static final int BUTTON_DEFENSE_POLARIZE_ON = BUTTON_DEFENSE_BASE + 1;
+    /** Power level 1; levels 2 to 4 follow. */
+    public static final int BUTTON_DEFENSE_LEVEL_BASE = BUTTON_DEFENSE_BASE + 2;
+    /** Stealth off. */
+    public static final int BUTTON_DEFENSE_STEALTH_OFF = BUTTON_DEFENSE_BASE + 8;
+    /** Camouflage. */
+    public static final int BUTTON_DEFENSE_CAMOUFLAGE = BUTTON_DEFENSE_BASE + 9;
+    /** Cloak. */
+    public static final int BUTTON_DEFENSE_CLOAK = BUTTON_DEFENSE_BASE + 10;
 
     /** {@code voidcraft:sensor.set_mode} PASSIVE on the ship's primary array, button id 40. */
     public static final int BUTTON_SCIENCE_SENSOR_MODE_PASSIVE = 40;
@@ -421,6 +504,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private final java.util.Map<Long, Long> reactorTargetWatts = new java.util.HashMap<>();
     /** Which reactor or array this console commands, and its queued apply-to-all commands. */
     private final ConsoleSelection selection = new ConsoleSelection();
+    /**
+     * A single-seat Conn's second selection (ADR-0130 D3): it works the Engineering page's reactors and the Science
+     * page's arrays from one seat, so the two must not share one cursor. Every console of another role uses only
+     * {@link #selection}.
+     */
+    private final ConsoleSelection scienceSelection = new ConsoleSelection();
+    /** A chair's per-page status words (ADR-0130 D5), sent to its occupant; empty on every console. */
+    private final java.util.Map<dev.voidcraft.contract.seat.SeatPage, SimpleContainerData> seatPages =
+            new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
     /** This console's light: written on a real, lasting change only (Issue #279). */
     private final ConsoleAlertLight alertLight = new ConsoleAlertLight();
 
@@ -471,6 +563,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, false);
         BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
             StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
@@ -493,15 +586,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * most {@value ConsoleSelection#APPLY_PER_TICK} ordinary station commands, each answered on its own.
      */
     private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now) {
-        if (selection.pending() == 0) {
+        drainSelection(gateway, serverLevel, now, selection, role.equals(StationRoles.SCIENCE));
+        drainSelection(gateway, serverLevel, now, scienceSelection, true);
+    }
+
+    private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now,
+            ConsoleSelection queue, boolean sensors) {
+        if (queue.pending() == 0) {
             return;
         }
         Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
-        for (ConsoleSelection.Pending pending : selection.drain()) {
+        for (ConsoleSelection.Pending pending : queue.drain()) {
             if (handle.isEmpty() || host.station().isEmpty()) {
                 continue;
             }
-            Optional<CommandAcknowledgement> ack = role.equals(StationRoles.SCIENCE)
+            Optional<CommandAcknowledgement> ack = sensors
                     ? submitSensorMode(gateway, pending.session(), handle.get(), pending.buttonId(),
                             pending.component(), now)
                     : submitReactorCommand(gateway, pending.session(), handle.get(), pending.buttonId(),
@@ -514,13 +613,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         host.ship().ifPresentOrElse(
                 shipKey -> BridgeStationBridge.statusSource().ifPresentOrElse(source -> {
                     if (role.equals(StationRoles.ENGINEERING)) {
-                        writeEngineering(source, shipKey);
+                        writeEngineering(data, selection, source, shipKey);
                     } else if (role.equals(StationRoles.HELM)) {
-                        writeHelm(source, shipKey);
+                        writeHelm(data, source, shipKey);
                     } else if (role.equals(StationRoles.TACTICAL)) {
-                        writeTactical(source, shipKey);
+                        writeTactical(data, source, shipKey);
                     } else if (role.equals(StationRoles.SCIENCE)) {
-                        writeScience(source, shipKey);
+                        writeScience(data, selection, source, shipKey);
+                    } else if (role.equals(StationRoles.CONN) || isChair()) {
+                        // ADR-0130 D5: a chair has no menu; its occupant is sent every page it works, on the seat
+                        // status channel, only while somebody sits in it.
+                        writeSeatPages(source, shipKey);
                     } else {
                         // Captain, Damage Control, and the viewscreen console carry their live detail on the
                         // voidcraft:bridge_readout channel (BridgeReadoutProjector), not a
@@ -528,7 +631,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         // block-state replication to every nearby player, crew or not.
                         updateAlertLight(source.shipAlertLevel(shipKey));
                     }
-                    writeViewer(source, shipKey);
+                    writeViewer(data, source, shipKey);
                 }, this::clearData),
                 this::clearData);
     }
@@ -574,6 +677,23 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             }
             return BridgeMonitorWords.operations(status.shipAlertLevel(key), emitters);
         }
+        if (role.equals(StationRoles.COMPUTER)) {
+            // The Computer Station's public words are the ship's alert, as Damage Control's are: what the computer
+            // says to a player stays on that player's own screen.
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.AUTOMATION)) {
+            // ADR-0147: the Automation Console's public words are the ship's alert; her rules stay on its own screen.
+            return BridgeMonitorWords.damageControl(status.shipAlertLevel(key));
+        }
+        if (role.equals(StationRoles.DEFENSE)) {
+            // ADR-0148: the Defense Console's face shows what anyone on her bridge could read: polarization and its
+            // mean charge, the stealth field's mode and phase, how many breach fields hold, and her emitters. Where her
+            // fields are, and each section's charge, stay on its seat's own screen. A stealthed ship is drawn only for
+            // the players the server counts aboard her, so nobody outside reads this face.
+            return BridgeMonitorWords.defense(status.shipAlertLevel(key),
+                    BridgeStationBridge.defenseViews().flatMap(views -> views.apply(key)));
+        }
         return new int[BridgeMonitorWords.SIZE];
     }
 
@@ -616,48 +736,53 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /** The ship's main viewer, on every console (ADR-0078 D4). */
-    private void writeViewer(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeViewer(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         int[] words = new int[ViewerStatus.WORDS];
         source.viewerStatus(shipKey).write(words, 0);
         for (int index = 0; index < words.length; index++) {
-            data.set(VIEWER_IDX + index, words[index]);
+            target.set(VIEWER_IDX + index, words[index]);
         }
     }
 
-    private void writeEngineering(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeEngineering(
+            SimpleContainerData target, ConsoleSelection sel, BridgeStatusSource source, ShipKey shipKey) {
         java.util.List<Long> reactors = source.reactorComponentKeys(shipKey);
-        Optional<Long> selected = selection.selected(reactors);
+        Optional<Long> selected = sel.selected(reactors);
         Optional<int[]> status = selected.isPresent()
                 ? source.engineeringStatus(shipKey, selected.get())
                 : source.engineeringStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
-        for (int index = 0; index < ENG_IDX_SELECTED; index++) {
-            data.set(index, index < values.length ? values[index] : 0);
+        for (int index = 0; index < ENGINEERING_STATUS_SIZE; index++) {
+            // The three selection words are this console's own, written below, never the source's.
+            if (index == ENG_IDX_SELECTED || index == ENG_IDX_COUNT || index == ENG_IDX_APPLY_ALL) {
+                continue;
+            }
+            target.set(index, index < values.length ? values[index] : 0);
         }
-        data.set(ENG_IDX_SELECTED, selection.index(reactors));
-        data.set(ENG_IDX_COUNT, reactors.size());
-        data.set(ENG_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
+        target.set(ENG_IDX_SELECTED, sel.index(reactors));
+        target.set(ENG_IDX_COUNT, reactors.size());
+        target.set(ENG_IDX_APPLY_ALL, sel.applyAll() ? 1 : 0);
         for (int index = ENGINEERING_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(values.length > ENG_IDX_SHIP_ALERT ? values[ENG_IDX_SHIP_ALERT] : 0);
     }
 
-    private void writeHelm(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeHelm(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.helmStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
         for (int index = 0; index < HELM_SOURCE_SIZE; index++) {
-            data.set(index, index < values.length ? values[index] : 0);
+            target.set(index, index < values.length ? values[index] : 0);
         }
-        writeKeypad();
+        writeKeypad(target);
         updateAlertLight(values.length > HELM_IDX_SHIP_ALERT ? values[HELM_IDX_SHIP_ALERT] : 0);
     }
 
@@ -665,47 +790,48 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Science's selection (Issue #272): which array its mode keys command, of how many, and whether
      * they command every one. Its live detail still travels the bridge readout.
      */
-    private void writeScience(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeScience(
+            SimpleContainerData target, ConsoleSelection sel, BridgeStatusSource source, ShipKey shipKey) {
         java.util.List<Long> arrays = source.sensorArrayComponentKeys(shipKey);
-        data.set(IDX_PRESENT, 1);
-        data.set(SCI_IDX_SELECTED, selection.index(arrays));
-        data.set(SCI_IDX_COUNT, arrays.size());
-        data.set(SCI_IDX_APPLY_ALL, selection.applyAll() ? 1 : 0);
+        target.set(IDX_PRESENT, 1);
+        target.set(SCI_IDX_SELECTED, sel.index(arrays));
+        target.set(SCI_IDX_COUNT, arrays.size());
+        target.set(SCI_IDX_APPLY_ALL, sel.applyAll() ? 1 : 0);
         for (int index = SCIENCE_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(source.shipAlertLevel(shipKey));
     }
 
     /** This console's own keypad into its menu slots: per console, so never the status source's. */
-    private void writeKeypad() {
+    private void writeKeypad(SimpleContainerData target) {
         int[] words = new int[HELM_STATUS_SIZE];
         words[HELM_IDX_KEYPAD_FLAGS] = keypad.flags();
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_X, Math.abs(keypad.value(HelmKeypad.X)));
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Y, Math.abs(keypad.value(HelmKeypad.Y)));
         HelmStatusWords.writeInt(words, HELM_IDX_KEYPAD_Z, Math.abs(keypad.value(HelmKeypad.Z)));
         for (int index = HELM_IDX_KEYPAD_FLAGS; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, words[index]);
+            target.set(index, words[index]);
         }
     }
 
-    private void writeTactical(BridgeStatusSource source, ShipKey shipKey) {
+    private void writeTactical(SimpleContainerData target, BridgeStatusSource source, ShipKey shipKey) {
         Optional<int[]> status = source.tacticalStatus(shipKey);
         if (status.isEmpty()) {
-            clearData(source.shipAlertLevel(shipKey));
+            clearData(target, source.shipAlertLevel(shipKey));
             return;
         }
         int[] values = status.get();
         for (int index = 0; index < TAC_IDX_ENGAGE && index < values.length; index++) {
-            data.set(index, values[index]);
+            target.set(index, values[index]);
         }
         int[] engage = new int[EngageAllWords.WORDS];
         source.engageStatus(shipKey).write(engage, 0);
         for (int index = 0; index < EngageAllWords.WORDS; index++) {
-            data.set(TAC_IDX_ENGAGE + index, engage[index]);
+            target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(values.length > TAC_IDX_SHIP_ALERT ? values[TAC_IDX_SHIP_ALERT] : 0);
     }
@@ -719,9 +845,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /** Bound, but the system this console reads has nothing to say yet: its light still shows the ship. */
-    private void clearData(int shipAlertLevel) {
+    private void clearData(SimpleContainerData target, int shipAlertLevel) {
         for (int index = 0; index < STATUS_SIZE; index++) {
-            data.set(index, 0);
+            target.set(index, 0);
         }
         updateAlertLight(shipAlertLevel);
     }
@@ -749,15 +875,222 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when the interaction was handled (menu opening is a side effect)
      */
     public boolean onUse(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
+        }
+        // Opened again before the closed screen's seat was left: keep that seat.
+        leavesPending.remove(ActorKeys.fromUuid(player.getUUID()));
+        if (!seatOperator(serverPlayer).isSeated()) {
+            return false;
+        }
+        serverPlayer.openMenu(this);
+        return true;
+    }
+
+    /**
+     * A player sits down in a chair (ADR-0129): exactly the console's seating path — bind, open a PHYSICAL
+     * session, take the lease — without opening a menu, because the chair's occupant keeps the world in view.
+     * A refusal is said on the action bar exactly as a console says it.
+     *
+     * @param player the player sitting down
+     * @return true when they hold a session here, and may be put in the seat
+     */
+    public boolean sit(ServerPlayer player) {
+        return seatOperator(player).isSeated();
+    }
+
+    /**
+     * A seated chair occupant takes control again after releasing it (ADR-0129 D6): an ordinary seating attempt.
+     *
+     * @param player the seated player
+     * @return true when they hold a session here again
+     */
+    public boolean retake(ServerPlayer player) {
+        if (holdsLease(player)) {
+            // Already in control: reseating would close the live session, end the lease, and with it the flight
+            // token and the autopilot.
+            return true;
+        }
+        return seatOperator(player).isSeated();
+    }
+
+    private boolean isChair() {
+        return getBlockState().getBlock() instanceof dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
+    }
+
+    /** @return the station this block is bound to, if any */
+    public Optional<dev.voidcraft.model.station.StationId> stationId() {
+        return host.station();
+    }
+
+    /**
+     * Ends a chair occupant's session and lease (ADR-0129 D6). Nothing about the ship can refuse it: it is the
+     * console's own leave path, which releases through the protocol and closes the session.
+     *
+     * @param player the occupant
+     * @return true when this chair released a session they held here
+     */
+    public boolean releaseSeat(Player player) {
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        host.sessionOf(actor).ifPresent(session -> {
+            selection.forget(session);
+            scienceSelection.forget(session);
+        });
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            host.forget(actor);
+            return false;
+        }
+        return host.leave(gateway, actor, tick(serverLevel));
+    }
+
+    /**
+     * Whether a player holds this station's control lease right now.
+     *
+     * @param player the player
+     * @return true when their session here holds a live lease on this station
+     */
+    public boolean holdsLease(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        return gateway != null && session.isPresent() && host.station().isPresent()
+                && gateway.leaseOf(session.get())
+                        .filter(lease -> lease.station().equals(host.station().orElseThrow()))
+                        .isPresent();
+    }
+
+    /**
+     * What a chair's occupant is sent on the seat status channel (ADR-0130 D5): each page this seat works that a
+     * console menu carries words for, and whether they hold the lease.
+     *
+     * @param player the occupant
+     * @return the projection
+     */
+    public dev.voidcraft.contract.seat.SeatStatusProjection seatStatus(Player player) {
+        java.util.Map<dev.voidcraft.contract.seat.SeatPage, int[]> pages =
+                new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
+        if (sessionOf(player).isEmpty()) {
+            // Words go only to the occupant who holds this chair's session (ADR-0130 D3), never to a rider who
+            // released it.
+            return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, false);
+        }
+        seatPages.forEach((page, words) -> {
+            int[] copy = new int[STATUS_SIZE];
+            for (int index = 0; index < STATUS_SIZE; index++) {
+                copy[index] = words.get(index);
+            }
+            pages.put(page, copy);
+        });
+        return new dev.voidcraft.contract.seat.SeatStatusProjection(pages, holdsLease(player));
+    }
+
+    /**
+     * Submits one command from a chair's occupant (ADR-0130 D4): an analog stick, the throttle set outright, or a
+     * designation by token. It is the same envelope a console key builds, under this seat's own session and
+     * station, so the station pipeline decides it exactly as it decides a key; nothing here checks authority.
+     *
+     * @param player the seated player
+     * @param kind the command kind
+     * @param payload its payload
+     * @return the pipeline's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitFromSeat(
+            Player player, StationCommandKind kind, CommandPayload payload) {
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, tick(serverLevel)));
+        return Optional.of(ack);
+    }
+
+    /**
+     * The command domains this chair's occupant holds by the Captain's console claims (ADR-0132).
+     *
+     * @param player the occupant
+     * @return the claimed domains, empty when none or when the chair is not on a ship
+     */
+    public java.util.Set<dev.voidcraft.model.station.CommandDomain> claimsOf(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty() || host.ship().isEmpty()) {
+            return java.util.Set.of();
+        }
+        return gateway.claimsOf(session.get(), host.ship().get());
+    }
+
+    /**
+     * Where this chair's occupant stands up (ADR-0129 D5), through the seat gateway.
+     *
+     * @param gateway the seat gateway
+     * @param facingX the chair's facing, x
+     * @param facingZ the chair's facing, z
+     * @return where to put them, empty when the chair is no longer aboard a live ship
+     */
+    public Optional<dev.voidcraft.application.seat.SeatStand> standUp(
+            dev.voidcraft.application.seat.SeatGateway gateway, int facingX, int facingZ) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        return gateway.standFrom(dimensionOf(level), cellOf(worldPosition), facingX, facingZ);
+    }
+
+    /** Each page's words for a chair with somebody in it (ADR-0130 D5); nothing at all while it is empty. */
+    private void writeSeatPages(BridgeStatusSource source, ShipKey shipKey) {
+        if (!host.hasSeated()) {
+            seatPages.clear();
+            updateAlertLight(source.shipAlertLevel(shipKey));
+            return;
+        }
+        for (dev.voidcraft.contract.seat.SeatPage page : SeatPages.statusPagesOf(role)) {
+            SimpleContainerData target = seatPages.computeIfAbsent(page, unused -> statusData());
+            switch (page) {
+                case HELM -> writeHelm(target, source, shipKey);
+                case TACTICAL -> writeTactical(target, source, shipKey);
+                case ENGINEERING -> writeEngineering(target, selection, source, shipKey);
+                case SCIENCE -> writeScience(target, scienceSelection, source, shipKey);
+                case VIEWSCREEN -> writeViewer(target, source, shipKey);
+                default -> {
+                    // OPERATIONS carries its detail on the bridge readout, as its console does.
+                }
+            }
+        }
+    }
+
+    /** Where the Helm keypad's words go: the menu on a Helm console, the Helm page on a Conn. */
+    private SimpleContainerData helmData() {
+        return role.equals(StationRoles.CONN)
+                ? seatPages.computeIfAbsent(dev.voidcraft.contract.seat.SeatPage.HELM, unused -> statusData())
+                : data;
+    }
+
+    /**
+     * The console's seating path, shared by a console opening its menu and a chair seating its occupant.
+     *
+     * @param serverPlayer the player
+     * @return what the seating attempt produced; refused ones are already said to the player
+     */
+    private StationSeat seatOperator(ServerPlayer serverPlayer) {
+        Player player = serverPlayer;
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return StationSeat.refused(dev.voidcraft.model.station.StationSeatDisposition.NOT_BOUND);
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null) {
             BridgeStationDiagnostics.reportNoGateway(role, worldPosition);
             serverPlayer.displayClientMessage(
                     Component.translatable("message.voidcraft.console.no_runtime"), true);
-            return false;
+            return StationSeat.refused(dev.voidcraft.model.station.StationSeatDisposition.NOT_BOUND);
         }
         DimensionKey dimension = dimensionOf(serverLevel);
         BlockCell placement = cellOf(worldPosition);
@@ -790,10 +1123,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // are required: a console that refuses in silence is indistinguishable from a console
             // that is broken, and that ambiguity is what made the original defect survive.
             serverPlayer.displayClientMessage(refusalMessage(seat, binding), true);
-            return false;
         }
-        serverPlayer.openMenu(this);
-        return true;
+        return seat;
     }
 
     /** Whether this seat has designated a ship it can still see: what PURSUE &amp; DESTROY chases (ADR-0106). */
@@ -830,7 +1161,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             ? "message.voidcraft.console.cell_conflict"
                             : "message.voidcraft.console.no_ship");
             case NO_OWNING_SHIP -> Component.translatable("message.voidcraft.console.no_ship");
-            case SESSION_REFUSED, LEASE_REFUSED -> Component.translatable(
+            // Issue #314: a match ship's console tells a player who is not her crew exactly that, by name.
+            case SESSION_REFUSED, LEASE_REFUSED -> seat.refusal()
+                    .filter(code -> code == dev.voidcraft.model.station.StationFaultCode.NOT_CREW).isPresent()
+                    ? Component.translatable("message.voidcraft.console.not_crew")
+                    : Component.translatable(
                     "message.voidcraft.console.refused",
                     seat.refusal().map(Enum::name).orElse(""));
             default -> Component.translatable("message.voidcraft.console.no_ship");
@@ -854,7 +1189,39 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public void onMenuClosed(Player player) {
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
-        host.sessionOf(actor).ifPresent(selection::forget);
+        if (BridgeStationBridge.gateway().isPresent() && level instanceof ServerLevel serverLevel
+                && !serverLevel.getServer().isStopped()) {
+            // A press and the close that follows it can arrive between the same two ticks, and the pipeline decides
+            // the press at the next tick's start: leaving now would close the session first and drop the press as
+            // LIFECYCLE_INVALIDATED (a lone operator's ENERGIZE SELF, then Esc). So the seat is left on this
+            // console's next tick, after that drain; opening the console again before then keeps the seat.
+            leavesPending.put(actor, serverLevel.getGameTime());
+            return;
+        }
+        leave(actor);
+    }
+
+    /** The seats whose screens closed, by the level time they closed at, left on this console's next tick. */
+    private final java.util.Map<ActorKey, Long> leavesPending = new java.util.HashMap<>();
+
+    private void leavePendingSeats(ServerLevel serverLevel, boolean all) {
+        if (leavesPending.isEmpty()) {
+            return;
+        }
+        long now = serverLevel.getGameTime();
+        for (ActorKey actor : java.util.List.copyOf(leavesPending.keySet())) {
+            if (all || now > leavesPending.get(actor)) {
+                leavesPending.remove(actor);
+                leave(actor);
+            }
+        }
+    }
+
+    private void leave(ActorKey actor) {
+        host.sessionOf(actor).ifPresent(session -> {
+            selection.forget(session);
+            scienceSelection.forget(session);
+        });
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
             // No gateway means the runtime is already down, but the seat must still be forgotten:
@@ -879,18 +1246,78 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param buttonId the button id
      */
     public void handleButton(Player player, int buttonId) {
+        handleButton(player, buttonId, role, 0);
+    }
+
+    /** Operations reuses the two existing tractor key IDs for another pair of emitters. */
+    public void handleButton(Player player, int buttonId, int tractorSlotOffset) {
+        handleButton(player, buttonId, role, role.equals(StationRoles.OPERATIONS) ? tractorSlotOffset : 0);
+    }
+
+    /** Number of tractor emitters this console can show, from the authoritative component registry. */
+    public int tractorEmitterCount() {
+        BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
+        ShipKey ship = host.ship().orElse(null);
+        if (source == null || ship == null) {
+            return 0;
+        }
+        int count = 0;
+        while (count < dev.voidcraft.contract.tactical.TacticalReadinessProjection.MAXIMUM_TRACTORS
+                && source.tractorEmitterComponentKey(ship, count + 1).isPresent()) {
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * A seated chair occupant pressed a console button on one of the seat's pages (ADR-0130 D3). A Conn answers
+     * every page; any other chair answers only its own role's buttons. The press is answered by that console's
+     * own button logic, under this seat's own session and station, so the station pipeline still decides it
+     * against this seat's role and lease.
+     *
+     * @param player the seated player
+     * @param page whose button it is
+     * @param buttonId the console's button id
+     * @return false when this seat does not work that page, and nothing was submitted
+     */
+    public boolean handleSeatButton(Player player, dev.voidcraft.contract.seat.SeatPage page, int buttonId) {
+        Optional<StationRole> console = SeatPages.consoleOf(page);
+        if (console.isEmpty() || !SeatPages.works(role, page)) {
+            return false;
+        }
+        handleButton(player, buttonId, console.orElseThrow(), 0);
+        return true;
+    }
+
+    private Optional<CommandAcknowledgement> handleButton(
+            Player player, int buttonId, StationRole page, int tractorSlotOffset) {
+        // ADR-0159: the Bug Recorder sees the press reach this console, and every submit it makes is attributed
+        // to it. The tap only observes; with nobody recording it is one read.
+        boolean traced = player instanceof ServerPlayer server
+                && dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.pressed(server, this, buttonId, page);
+        try {
+            return handleButtonUntraced(player, buttonId, page, tractorSlotOffset);
+        } finally {
+            if (traced) {
+                dev.voidcraft.adapter.fabric.bugreport.BugRecorderTaps.released();
+            }
+        }
+    }
+
+    private Optional<CommandAcknowledgement> handleButtonUntraced(
+            Player player, int buttonId, StationRole page, int tractorSlotOffset) {
         if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
-            return;
+            return Optional.empty();
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         Optional<SessionKey> session = sessionOf(player);
         if (gateway == null || session.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Optional<ShipHandle> handle = host.shipHandle(
                 gateway, dimensionOf(serverLevel), cellOf(worldPosition));
         if (handle.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         TickStamp now = tick(serverLevel);
         Optional<CommandAcknowledgement> acknowledgement;
@@ -898,8 +1325,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // ADR-0087: a crew member at a Helm or Tactical console ENGAGE ALL has taken over presses a control:
         // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
         // Helm or Tactical role, not only the two the automation sits at.
-        boolean engageKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
-        boolean pursueKey = role.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
+        boolean engageKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        boolean pursueKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
         // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
@@ -918,13 +1345,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                             handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
                             new CommandPayload.ViewerRequestPayload(viewerRequest.orElseThrow())),
                     now));
-        } else if ((role.equals(StationRoles.ENGINEERING) || role.equals(StationRoles.SCIENCE))
-                && handleSelectionButton(buttonId)) {
+        } else if ((page.equals(StationRoles.ENGINEERING) || page.equals(StationRoles.SCIENCE))
+                && handleSelectionButton(buttonId, page)) {
             // A selection key moves this console's own selection and submits nothing.
             acknowledgement = Optional.empty();
-        } else if (role.equals(StationRoles.ENGINEERING)) {
+        } else if (page.equals(StationRoles.ENGINEERING)) {
             acknowledgement = handleReactorButton(gateway, session.get(), handle.get(), buttonId, now);
-        } else if (role.equals(StationRoles.HELM)) {
+        } else if (page.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
         } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
@@ -945,20 +1372,45 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             acknowledgement = Optional.of(host.pressEngageAll(gateway, session.get(), handle.get(), engageRunning,
                     dev.voidcraft.model.automation.EngagementRules.WEAPONS_FREE, NEXT_SEQUENCE.incrementAndGet(),
                     now));
-        } else if (role.equals(StationRoles.TACTICAL)) {
+        } else if (page.equals(StationRoles.TACTICAL)) {
             acknowledgement = handleTacticalButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
-        } else if (role.equals(StationRoles.SCIENCE)) {
+        } else if (page.equals(StationRoles.SCIENCE)) {
             acknowledgement = handleScienceButton(gateway, session.get(), handle.get(), buttonId, now);
-        } else if (role.equals(StationRoles.OPERATIONS)) {
+        } else if (page.equals(StationRoles.DEFENSE)) {
+            acknowledgement = handleDefenseButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (page.equals(StationRoles.TRANSPORTER)) {
+            acknowledgement = handleTransporterButton(gateway, session.get(), handle.get(), buttonId, now);
+        } else if (page.equals(StationRoles.OPERATIONS)) {
             acknowledgement = handleOperationsButton(
-                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+                    gateway, session.get(), handle.get(), buttonId, now, player, serverLevel, tractorSlotOffset);
+        } else if (page.equals(StationRoles.DAMAGE_CONTROL)
+                && buttonId >= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
+                && buttonId <= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+            // Plan section 5.8: Damage Control's one command, a transport inhibitor's mode.
+            int row = buttonId - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE;
+            acknowledgement = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .flatMap(source -> source.inhibitor(handle.get().ship(), row,
+                            StationCommandKinds.DAMAGE_CONTROL_SET_INHIBITOR))
+                    .map(press -> gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                            press.kind(), handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
+                            press.payload()), now));
+        } else if (page.equals(StationRoles.CAPTAIN) && buttonId == BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY) {
+            // ADR-0156 D5: the Captain's one command, the authorization an involuntary transport needs. The pipeline
+            // proves the COMMAND domain, so only a seat holding the Captain's role may give it.
+            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
+                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.COMMAND_AUTHORIZE_INVOLUNTARY, handle.get(),
+                    host.station().orElseThrow(), CommandTarget.NONE,
+                    new CommandPayload.InvoluntaryAuthorizationPayload(true)), now));
+            if (acknowledgement.get().status() != CommandStatus.REJECTED) {
+                player.displayClientMessage(Component.translatable(
+                        "message.voidcraft.console.involuntary_authorized"), true);
+            }
         } else {
-            // Captain and Damage Control are read-only consoles: their whole detail travels the
-            // voidcraft:bridge_readout channel, and neither has a registered StationCommandKind
-            // of its own (CommandDomain.COMMAND has none; Damage Control's repair/hazard surface
-            // is a physical tool interaction, not a station command — see RepairInteractionBridge
-            // and DamageControlStationProjector's own javadoc). No new command is invented here.
+            // Damage Control's detail travels the voidcraft:bridge_readout channel, and its repair/hazard surface is a
+            // physical tool interaction, not a station command (see RepairInteractionBridge and
+            // DamageControlStationProjector's own javadoc); its only command is the inhibitor mode above. The Captain's
+            // console's only command is the authorization above. No new command is invented here.
             acknowledgement = Optional.empty();
         }
         // The pipeline's own answer, said out loud. Discarding it is what made a Forward press
@@ -974,6 +1426,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         true);
             }
         });
+        return acknowledgement;
     }
 
     private Optional<CommandAcknowledgement> handleReactorButton(
@@ -982,6 +1435,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 handleShieldAllocationButton(gateway, session, handle, buttonId, now);
         if (allocation.isPresent()) {
             return allocation;
+        }
+        if (buttonId == BUTTON_ENGINEERING_TRANSPORTERS) {
+            // Any installation not in standby: stand them all by; all in standby: bring them all back.
+            boolean anyOn = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .map(source -> source.shipStatus(handle.ship(), now.tick()).loads().stream()
+                            .anyMatch(load -> load.state()
+                                    != dev.voidcraft.model.transporter.TransporterShipStatus.LoadState.STANDBY))
+                    .orElse(false);
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.TRANSPORTER_SET_ENABLED,
+                    new CommandPayload.TransportersEnabledPayload(!anyOn)));
         }
         java.util.List<Long> reactors = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().map(source::reactorComponentKeys))
@@ -1007,21 +1470,27 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      *
      * @return whether {@code buttonId} was one
      */
-    private boolean handleSelectionButton(int buttonId) {
+    private boolean handleSelectionButton(int buttonId, StationRole page) {
         if (buttonId != BUTTON_SELECT_PREVIOUS && buttonId != BUTTON_SELECT_NEXT && buttonId != BUTTON_APPLY_ALL) {
             return false;
         }
+        ConsoleSelection cursor = selectionFor(page);
         if (buttonId == BUTTON_APPLY_ALL) {
-            selection.toggleApplyAll();
+            cursor.toggleApplyAll();
             return true;
         }
         java.util.List<Long> keys = BridgeStationBridge.statusSource()
-                .flatMap(source -> host.ship().map(ship -> role.equals(StationRoles.SCIENCE)
+                .flatMap(source -> host.ship().map(ship -> page.equals(StationRoles.SCIENCE)
                         ? source.sensorArrayComponentKeys(ship)
                         : source.reactorComponentKeys(ship)))
                 .orElse(java.util.List.of());
-        selection.step(keys, buttonId == BUTTON_SELECT_NEXT ? 1 : -1);
+        cursor.step(keys, buttonId == BUTTON_SELECT_NEXT ? 1 : -1);
         return true;
+    }
+
+    /** The cursor a page's selection keys move: a Conn's Science page has its own (ADR-0130 D3). */
+    private ConsoleSelection selectionFor(StationRole page) {
+        return role.equals(StationRoles.CONN) && page.equals(StationRoles.SCIENCE) ? scienceSelection : selection;
     }
 
     /** One reactor command, to one reactor. */
@@ -1169,12 +1638,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     return localHelmRefusal(player, serverLevel, "NO_POSITION", "message.voidcraft.helm.no_position");
                 }
                 keypad.mark(here.get());
-                writeKeypad();
+                writeKeypad(helmData());
                 return Optional.empty();
             }
             default -> {
                 if (HelmNavKeys.applyKeypad(buttonId, keypad)) {
-                    writeKeypad();
+                    writeKeypad(helmData());
                 }
                 return Optional.empty();
             }
@@ -1210,6 +1679,117 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
         BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
         return Optional.of(ack);
+    }
+
+    /**
+     * Submits one command the ship computer asks for on this seat's operator's behalf (ADR-0136 D4): the same
+     * envelope a console key builds, under this seat's own session, station and sequence counter, and it takes the
+     * controls first exactly as a key press does, so ENGAGE ALL or a kept course stands down for it as for a key.
+     * Nothing here checks authority: stages 0 to 10 decide it, against this seat's role, claims and lease.
+     *
+     * @param player the seated operator Lumen is acting for
+     * @param kind the command kind
+     * @param target its target
+     * @param payload its payload
+     * @return the submission's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitForComputer(
+            Player player, StationCommandKind kind, CommandTarget target, CommandPayload payload) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(payload, "payload");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        if (player instanceof ServerPlayer operator) {
+            dev.voidcraft.adapter.fabric.seat.SeatService.beforeComputerCommand(operator, this, kind);
+        }
+        TickStamp now = tick(serverLevel);
+        if (kind.domain() != dev.voidcraft.model.station.CommandDomain.VIEWSCREEN) {
+            host.takeControls(gateway, session.get(), false, now);
+        }
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                kind, handle.get(), host.station().orElseThrow(), target, payload), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
+        return Optional.of(ack);
+    }
+
+    /**
+     * ENGAGE ALL or DISENGAGE asked for by the ship computer (ADR-0136 D4): exactly the Tactical key's press (ADR-0087,
+     * ADR-0100), which reads the ship's state, takes the controls and submits the order under this seat's session.
+     *
+     * @param player the seated operator
+     * @param engage true to engage, false to stand the automation down
+     * @param rules what a new engagement may choose
+     * @return the order's answer; empty when the player holds no session here, or the ship is already in the state
+     *     asked for, or a pursuit was asked for with nothing designated
+     */
+    public Optional<CommandAcknowledgement> engageForComputer(
+            Player player, boolean engage, dev.voidcraft.model.automation.EngagementRules rules) {
+        Objects.requireNonNull(rules, "rules");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        boolean running = engageActive();
+        if (handle.isEmpty() || running == engage) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        CommandAcknowledgement ack = host.pressEngageAll(gateway, session.get(), handle.get(), running, rules,
+                NEXT_SEQUENCE.incrementAndGet(), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
+        return Optional.of(ack);
+    }
+
+    /**
+     * Whether the player seated here has designated a target: what a Lumen pursuit order needs first.
+     *
+     * @param player the seated operator
+     * @return true when their seat holds a Tactical designation on this console's ship
+     */
+    public boolean designatesForComputer(Player player) {
+        Optional<SessionKey> session = sessionOf(player);
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (session.isEmpty() || gateway == null || !(level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        return host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition))
+                .filter(handle -> designatesSomething(session.get(), handle)).isPresent();
+    }
+
+    /**
+     * Whether ENGAGE ALL is running on this console's ship: the state a Lumen engage order is read against.
+     *
+     * @return true while the automation fights her
+     */
+    public boolean engageRunning() {
+        return engageActive();
+    }
+
+    /**
+     * The ship this console is bound to.
+     *
+     * @return the ship, empty when unbound
+     */
+    public Optional<ShipKey> boundShip() {
+        return host.ship();
     }
 
     /**
@@ -1270,6 +1850,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        Optional<CommandAcknowledgement> window = handleTacticalWindowButton(gateway, session, handle, buttonId, now);
+        if (window.isPresent()) {
+            return window;
+        }
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
             return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
         }
@@ -1278,7 +1862,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (bank.isPresent()) {
             return bank;
         }
-        Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId);
+        Optional<TacticalFirePresets.Submit> colour = TacticalShieldColourButtons.pressFor(buttonId)
+                .or(() -> TacticalShieldPowerButtons.pressFor(buttonId));
         if (colour.isPresent()) {
             TacticalFirePresets.Submit press = colour.get();
             return Optional.of(gateway.submit(
@@ -1316,6 +1901,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         buttonId == BUTTON_TACTICAL_WEAPON_FIRE
                                 ? TacticalFirePresets.weaponFire(source, ship, 1)
                                 : TacticalFirePresets.launch(source, session, ship, role, 1));
+            }
+            case BUTTON_TACTICAL_NULLSTAR_LAUNCH -> {
+                Optional<CommandAcknowledgement> last = Optional.empty();
+                for (TacticalFirePresets.Press press : TacticalFirePresets.nullstarLaunch(source, ship)) {
+                    Optional<CommandAcknowledgement> ack =
+                            firePress(gateway, session, handle, ship, now, player, serverLevel, press);
+                    last = ack.isPresent() ? ack : last;
+                }
+                return last;
             }
             case BUTTON_TACTICAL_DESIGNATE_NEXT -> {
                 Optional<Long> token = source.nextDesignationToken(session, ship, role);
@@ -1410,13 +2004,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private Optional<CommandAcknowledgement> handleTractorButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
+        return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel, 0);
+    }
+
+    private Optional<CommandAcknowledgement> handleTractorButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
+            Player player, ServerLevel serverLevel, int tractorSlotOffset) {
         BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
         Optional<ShipKey> ship = host.ship();
         if (source == null || ship.isEmpty()) {
             return Optional.empty();
         }
         TacticalFirePresets.Press press =
-                TacticalTractorButtons.pressFor(buttonId, source, session, ship.get(), role).orElseThrow();
+                TacticalTractorButtons.pressFor(buttonId, source, session, ship.get(), role, tractorSlotOffset)
+                        .orElseThrow();
         if (press instanceof TacticalFirePresets.Refused refused) {
             // Said out loud, as a fire key's is: a key for a slot the hull has no emitter in does nothing else.
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
@@ -1479,6 +2080,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (press instanceof TacticalFirePresets.Refused refused) {
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
             FireMount mount = refused.reason().equals(TacticalFirePresets.NO_WEAPON_MOUNT)
+                    || refused.reason().equals(TacticalFirePresets.NO_NULLSTAR_MOUNT)
                     ? FireMount.WEAPON
                     : FireMount.LAUNCHER;
             FireRefusal reason = refused.reason().equals(TacticalFirePresets.NO_DESIGNATION)
@@ -1535,21 +2137,41 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /**
      * The Operations console's keys (ADR-0119): the same tractor keys Tactical's page had, which aim at this
      * seat's own designation, and its own Next Target and Release, which set that designation through the
-     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold.
+     * TRACTOR-domain designation kinds, so the seat never needs WEAPONS to choose what its beams hold. Its
+     * master keys ({@link OperationsMasterButtons}, ADR-0119 Amendment 1) order every emitter aboard at once.
      *
      * @return empty when the console is not bound to a ship, the key is not one of Operations', or there was
      *     nothing to designate (said to the seat)
      */
     private Optional<CommandAcknowledgement> handleOperationsButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
-            Player player, ServerLevel serverLevel) {
+            Player player, ServerLevel serverLevel, int tractorSlotOffset) {
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
-            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
+            return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel,
+                    tractorSlotOffset);
         }
         BridgeStatusSource source = BridgeStationBridge.statusSource().orElse(null);
         ShipKey ship = host.ship().orElse(null);
         if (source == null || ship == null) {
             return Optional.empty();
+        }
+        Optional<TacticalFirePresets.Press> master =
+                OperationsMasterButtons.pressFor(buttonId, source, session, ship, role);
+        if (master.isPresent()) {
+            // ADR-0119 Amendment 1: one order for every emitter aboard; the server picks those in position.
+            if (master.get() instanceof TacticalFirePresets.Refused refused) {
+                BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
+                if (player instanceof ServerPlayer seated) {
+                    seated.displayClientMessage(
+                            Component.translatable("message.voidcraft.console.tractor.no_emitter"), true);
+                }
+                return Optional.empty();
+            }
+            TacticalFirePresets.Submit submit = (TacticalFirePresets.Submit) master.get();
+            return Optional.of(gateway.submit(
+                    new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), submit.kind(), handle,
+                            host.station().orElseThrow(), submit.target(), submit.payload()),
+                    now));
         }
         StationCommandKind kind;
         CommandPayload payload;
@@ -1577,6 +2199,95 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 now));
     }
 
+    /**
+     * ADR-0152: one Transporter Operations console key, as the station command the server's side says it is for the
+     * installation this console is bound to.
+     */
+    private Optional<CommandAcknowledgement> handleTransporterButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        if (!dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.isKey(buttonId)) {
+            return Optional.empty();
+        }
+        Optional<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Press> press =
+                dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source().flatMap(source -> source.press(
+                        handle.ship(), new dev.voidcraft.model.space.BlockCell(worldPosition.getX(),
+                                worldPosition.getY(), worldPosition.getZ()), buttonId));
+        if (press.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                press.orElseThrow().kind(), handle, host.station().orElseThrow(), CommandTarget.NONE,
+                press.orElseThrow().payload()), now));
+    }
+
+    /**
+     * Plan section 12.3, D-07: Tactical's transport window keys. A region key opens a window on it for 200 ticks; AUTO
+     * toggles the ship's policy; APPROVE and DENY answer the oldest request waiting on her.
+     */
+    private Optional<CommandAcknowledgement> handleTacticalWindowButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        dev.voidcraft.model.station.StationCommandKind kind;
+        CommandPayload payload;
+        dev.voidcraft.model.shield.ShieldRegion[] regions = dev.voidcraft.model.shield.ShieldRegion.values();
+        if (buttonId >= BUTTON_TACTICAL_WINDOW_BASE && buttonId < BUTTON_TACTICAL_WINDOW_BASE + regions.length) {
+            kind = StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW;
+            payload = new CommandPayload.TransportWindowPayload(regions[buttonId - BUTTON_TACTICAL_WINDOW_BASE],
+                    CommandPayload.TransportWindowPayload.MAX_TICKS);
+        } else if (buttonId == BUTTON_TACTICAL_WINDOW_AUTO) {
+            kind = StationCommandKinds.SHIELD_SET_WINDOW_POLICY;
+            boolean auto = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .map(source -> source.shipStatus(handle.ship(), now.tick()).autoApprove()).orElse(false);
+            payload = new CommandPayload.TransportWindowPolicyPayload(!auto);
+        } else if (buttonId == BUTTON_TACTICAL_WINDOW_APPROVE || buttonId == BUTTON_TACTICAL_WINDOW_DENY) {
+            Optional<Long> oldest = dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
+                    .flatMap(source -> source.shipStatus(handle.ship(), now.tick()).requests().stream().findFirst())
+                    .map(dev.voidcraft.model.transporter.TransporterShipStatus.Request::id);
+            if (oldest.isEmpty()) {
+                return Optional.empty();
+            }
+            kind = StationCommandKinds.SHIELD_ANSWER_TRANSPORT_WINDOW;
+            payload = new CommandPayload.TransportWindowAnswerPayload(oldest.get(),
+                    buttonId == BUTTON_TACTICAL_WINDOW_APPROVE);
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                host.station().orElseThrow(), CommandTarget.NONE, payload), now));
+    }
+
+    /** ADR-0148: one Defense Console key, as the station command it is. */
+    private Optional<CommandAcknowledgement> handleDefenseButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        if (buttonId >= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE
+                && buttonId <= dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_LAST) {
+            // Plan section 5.8: the Defense console steps a transport inhibitor's mode, as the Transporter console
+            // does.
+            int row = buttonId - dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.BUTTON_INHIBITOR_BASE;
+            Optional<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Press> press =
+                    dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source().flatMap(source ->
+                            source.inhibitor(handle.ship(), row, StationCommandKinds.DEFENSE_SET_INHIBITOR));
+            return press.map(chosen -> gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    chosen.kind(), handle, host.station().orElseThrow(), CommandTarget.NONE, chosen.payload()), now));
+        }
+        dev.voidcraft.model.station.StationCommandKind kind;
+        CommandPayload payload;
+        if (buttonId == BUTTON_DEFENSE_POLARIZE_OFF || buttonId == BUTTON_DEFENSE_POLARIZE_ON) {
+            kind = StationCommandKinds.DEFENSE_SET_POLARIZATION;
+            payload = new CommandPayload.DefensePolarizationPayload(buttonId == BUTTON_DEFENSE_POLARIZE_ON);
+        } else if (buttonId >= BUTTON_DEFENSE_LEVEL_BASE && buttonId < BUTTON_DEFENSE_LEVEL_BASE + 4) {
+            kind = StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER;
+            payload = new CommandPayload.DefensePowerPayload(buttonId - BUTTON_DEFENSE_LEVEL_BASE + 1);
+        } else if (buttonId >= BUTTON_DEFENSE_STEALTH_OFF && buttonId <= BUTTON_DEFENSE_CLOAK) {
+            kind = StationCommandKinds.DEFENSE_SET_STEALTH;
+            payload = new CommandPayload.DefenseStealthPayload(
+                    dev.voidcraft.model.hullfield.StealthMode.values()[buttonId - BUTTON_DEFENSE_STEALTH_OFF]);
+        } else {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(), kind, handle,
+                host.station().orElseThrow(), CommandTarget.NONE, payload), now));
+    }
+
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
         dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
@@ -1591,12 +2302,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         java.util.List<Long> arrays = BridgeStationBridge.statusSource()
                 .flatMap(source -> host.ship().map(source::sensorArrayComponentKeys))
                 .orElse(java.util.List.of());
-        java.util.List<Long> targets = selection.targets(arrays);
+        ConsoleSelection cursor = selectionFor(StationRoles.SCIENCE);
+        java.util.List<Long> targets = cursor.targets(arrays);
         if (targets.isEmpty()) {
             return Optional.empty();
         }
         if (targets.size() > 1) {
-            selection.enqueue(session, buttonId, targets);
+            cursor.enqueue(session, buttonId, targets);
             return Optional.empty();
         }
         return submitSensorMode(gateway, session, handle, buttonId, targets.get(0), now);
@@ -1643,6 +2355,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return "block.voidcraft.viewscreen_console";
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return "block.voidcraft.operations_console";
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            return "block.voidcraft.computer_station";
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            return "block.voidcraft.automation_console";
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            return "block.voidcraft.defense_console";
         }
         return "block.voidcraft.helm_console";
     }
@@ -1663,8 +2381,60 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return new ViewscreenConsoleMenu(syncId, inventory, data, this);
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return new OperationsConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            return new ComputerStationMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            return new AutomationConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            return new DefenseConsoleMenu(syncId, inventory, data, this);
+        } else if (role.equals(StationRoles.TRANSPORTER)) {
+            return new TransporterConsoleMenu(syncId, inventory, data, this);
         }
         return new HelmConsoleMenu(syncId, inventory, data, this);
+    }
+
+    /**
+     * One change to the ship's automation from a player seated at this Automation Console (ADR-0147 D2): submitted
+     * under the player's own session at this station, so the station pipeline decides it as it decides every key.
+     *
+     * @param player the seated player
+     * @param edit the change
+     * @return the submit-time answer, empty when the player is not seated here or this is not an Automation Console
+     */
+    public Optional<CommandAcknowledgement> submitAutomationEdit(Player player,
+            dev.voidcraft.model.automation.AutomationEdit edit) {
+        if (!role.equals(StationRoles.AUTOMATION) || !(level instanceof ServerLevel serverLevel)
+                || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        host.takeControls(gateway, session.get(), false, now);
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                StationCommandKinds.AUTOMATION_REQUEST_EDIT, handle.get(), host.station().orElseThrow(),
+                CommandTarget.NONE, new CommandPayload.AutomationEditPayload(edit)), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
+    }
+
+    /**
+     * A seat whose screen closed is left now when the console is unloaded before its next tick (its chunk unloading,
+     * the server stopping), so no lease or session outlives the console that held it.
+     */
+    @Override
+    public void setRemoved() {
+        if (!leavesPending.isEmpty() && level instanceof ServerLevel serverLevel) {
+            leavePendingSeats(serverLevel, true);
+        }
+        super.setRemoved();
     }
 
     /**
@@ -1674,6 +2444,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        leavePendingSeats(serverLevel, true);
         BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
                 gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
     }

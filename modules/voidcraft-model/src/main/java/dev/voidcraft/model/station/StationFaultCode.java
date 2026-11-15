@@ -5,8 +5,9 @@ import dev.voidcraft.model.fault.FaultClass;
 /**
  * The ADR-0002 Decision D5 rejection taxonomy, as the station protocol returns it.
  *
- * <p>The set is deliberately the record's set and not a superset: a reason a client can
- * distinguish is a reason a client can probe with. Two omissions are load-bearing rather than
+ * <p>The set is deliberately the record's set and not a superset, with one addition: Issue #314's
+ * {@link #NOT_CREW} (ADR-0123). A reason a client can distinguish is a reason a client can probe
+ * with. Two omissions are load-bearing rather than
  * accidental. Stage 9 merges "no such target" with "you have not discovered that target" into one
  * {@link #TARGET_UNAVAILABLE}, because two distinguishable reasons are a sensor oracle. Stage 8's
  * {@code STALE_STATE_VERSION} is not here at all: ADR-0002 deferred control-version freshness to
@@ -49,6 +50,22 @@ public enum StationFaultCode {
 
     /** Stage 7: the station, proximity, or remote-link context the server policy requires is absent. */
     WRONG_CONTEXT(FaultClass.DEGRADED),
+
+    /**
+     * Stage 7: the station is on a ship a match owns, and the actor is not her crew (Issue #314, ADR-0120 D5).
+     *
+     * <p>Named rather than folded into {@link #WRONG_CONTEXT} because the refused player must be told why a console
+     * they are standing at will not seat them. It discloses nothing they could not see: which side a match ship is
+     * on is announced to every participant.
+     */
+    NOT_CREW(FaultClass.DEGRADED),
+
+    /**
+     * Stage 6: the command's domain is held by the Captain's claim on this ship, so a console whose role grants that
+     * domain may not use it until the Captain hands it back (ADR-0132). Named so the refused console can say who has
+     * its controls.
+     */
+    DOMAIN_CLAIMED(FaultClass.DEGRADED),
 
     /** Stage 9: the target does not exist, or the actor has not earned knowledge of it. Merged. */
     TARGET_UNAVAILABLE(FaultClass.DEGRADED),

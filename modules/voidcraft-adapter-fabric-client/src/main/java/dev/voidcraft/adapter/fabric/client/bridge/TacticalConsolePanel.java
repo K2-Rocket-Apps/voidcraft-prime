@@ -360,11 +360,11 @@ public final class TacticalConsolePanel {
      * title row, whose alerts stop short of the first tab. The tabs replace the one view selector that stepped
      * through the pages, so any page is one press.
      *
-     * @param index the page's ordinal
+     * @param index the page's place among {@link TacticalPage#TABBED}, which is its ordinal
      * @return its slot, relative to the panel's top-left corner
      */
     public static Slot tabSlot(int index) {
-        int count = TacticalPage.values().length;
+        int count = TacticalPage.TABBED.size();
         return new Slot(WIDTH - PAD - (count - index) * (TAB_WIDTH + 2) + 2, ALERT_LINE_Y, TAB_WIDTH);
     }
 
@@ -379,6 +379,20 @@ public final class TacticalConsolePanel {
      */
     public static Slot engageSlot() {
         return new Slot(shieldColourSlot().x() - CELL_GAP / 2 - ENGAGE_BUTTON_WIDTH, TITLE_Y, ENGAGE_BUTTON_WIDTH);
+    }
+
+    /** The shield ON/OFF key's width: its longer label, {@code SHD OFF}, drawn whole in the client's own font. */
+    public static final int SHIELD_POWER_BUTTON_WIDTH = 44;
+
+    /**
+     * The shield ON/OFF key: at the right end of the Own shields heading row, beside the overcharge keys it
+     * belongs with. The title row has no room left for it, since the ship's condition needs the rest.
+     *
+     * @return the shield ON/OFF key's slot
+     */
+    public static Slot shieldPowerSlot() {
+        return new Slot(RIGHT_X + COLUMN_WIDTH - SHIELD_POWER_BUTTON_WIDTH,
+                box(TacticalSection.Id.OWN_SHIELDS).y(), SHIELD_POWER_BUTTON_WIDTH);
     }
 
 
@@ -668,8 +682,10 @@ public final class TacticalConsolePanel {
         if (engage.isPresent()) {
             // ADR-0087: what the automation is doing leads the band, so it is the first thing read.
             EngageLine line = engage.orElseThrow();
-            surface.text(ConsoleTypography.VALUE, line.text(), x, y, ConsolePalette.stateArgb(line.state(), config));
-            x += surface.width(line.text()) + 2 * CELL_GAP;
+            // Cut short at the page tabs: a long end reason must not run under them.
+            Component text = surface.clip(line.text(), limit - x);
+            surface.text(ConsoleTypography.VALUE, text, x, y, ConsolePalette.stateArgb(line.state(), config));
+            x += surface.width(text) + 2 * CELL_GAP;
         }
         int shown = 0;
         for (int index = 1; index < lines.size(); index++) {
@@ -887,7 +903,7 @@ public final class TacticalConsolePanel {
      * A value as drawn: with its state's cue in front when the viewer asked for text alternatives and
      * the state is anything but normal, so no state is carried by colour alone.
      */
-    static Component valueOf(TacticalReading reading, AccessibilityConfig config) {
+    public static Component valueOf(TacticalReading reading, AccessibilityConfig config) {
         Component value = componentOf(reading.text());
         if (config.textAlternatives() && reading.state() != ConsoleState.NORMAL) {
             return Component.translatable(ConsolePalette.cueKey(reading.state())).copy().append(" ").append(value);

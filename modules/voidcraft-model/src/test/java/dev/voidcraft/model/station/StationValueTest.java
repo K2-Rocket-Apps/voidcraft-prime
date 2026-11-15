@@ -172,7 +172,8 @@ class StationValueTest {
         }
 
         @Test
-        @DisplayName("the fault taxonomy is exactly ADR-0002 D5's, with the two deliberate absences")
+        @DisplayName("the fault taxonomy is ADR-0002 D5's plus Issue #314's NOT_CREW and ADR-0132's DOMAIN_CLAIMED,"
+                + " with the two deliberate absences")
         void faultTaxonomyIsPinned() {
             assertEquals(
                     EnumSet.of(
@@ -185,6 +186,8 @@ class StationValueTest {
                             StationFaultCode.NO_PERMISSION,
                             StationFaultCode.NO_CONTROL_LEASE,
                             StationFaultCode.WRONG_CONTEXT,
+                            StationFaultCode.NOT_CREW,
+                            StationFaultCode.DOMAIN_CLAIMED,
                             StationFaultCode.TARGET_UNAVAILABLE,
                             StationFaultCode.INSUFFICIENT_RESOURCE,
                             StationFaultCode.COMPONENT_UNAVAILABLE,

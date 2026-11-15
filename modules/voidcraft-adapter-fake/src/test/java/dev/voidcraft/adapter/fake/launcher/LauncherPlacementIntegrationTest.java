@@ -60,6 +60,7 @@ class LauncherPlacementIntegrationTest {
     private FakeShipWorld world;
     private ShipKey key;
     private ComponentRegistry registry;
+    private PowerNetworkSystem topology;
     private PowerAllocationSystem allocation;
     private LauncherSystem launchers;
     private LauncherMagazineAssociationSystem magazineAssociation;
@@ -74,7 +75,7 @@ class LauncherPlacementIntegrationTest {
         PowerTypes.registerInto(types);
         LauncherTypes.registerInto(types);
         registry = new ComponentRegistry(types);
-        PowerNetworkSystem topology = new PowerNetworkSystem(
+        topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
         allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
         launchers = new LauncherSystem(registry, allocation, new ProjectileRegistry(), world.state());
@@ -190,12 +191,21 @@ class LauncherPlacementIntegrationTest {
     }
 
     @Test
-    @DisplayName("a block-built launcher fed by its associated magazine accepts a real launch request")
+    @DisplayName("a block-built launcher fed by its associated magazine, beside a reactor core, accepts a real launch")
     void blockBuiltLauncherAndMagazineAcceptARealLaunch() {
         place(LAUNCHER_CELL, LauncherTypes.LAUNCHER_MOUNT_BLOCK, BlockFacing.EAST);
         ComponentRecord mount = onlyLauncherMount();
         place(NEAR_MAGAZINE_CELL, LauncherTypes.MAGAZINE_BLOCK, null);
+        // Issue #239: a tube launches only once it has been served its launch power, so it is built
+        // with a placed reactor core beside it (above, clear of its +X bore), as a crew would.
+        place(LAUNCHER_CELL.offset(0, 1, 0), PowerTypes.REACTOR_CORE_BLOCK, null);
         reconcile();
+        for (int tick = 0; tick < 4; tick++) {
+            launchers.declareDemand(world.handleOf(key), world.tick());
+            topology.pumpTopology();
+            allocation.solve(world.handleOf(key), world.tick());
+            launchers.solve(world.handleOf(key), world.tick());
+        }
 
         LauncherResult<Void> result = launchers.requestLaunch(
                 LauncherCommandOrigin.SERVER, world.handleOf(key), mount.key(), Optional.of(target()),

@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.devcommand;
 
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
@@ -56,6 +57,21 @@ public interface DevShipSpawnControl {
      */
     List<String> spawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
             Optional<UUID> player);
+
+    /**
+     * Starts building a second ship from the blocks another ship holds now, beside her, as an ordinary spawn: it is
+     * listed by {@link #spawned()} and taken away by {@link #despawn}. The source is only read.
+     *
+     * @param original the ship to copy
+     * @param yawDegrees which way the asker faces, which the first site tried lies toward
+     * @param player who asked, told how the build goes; empty from the console
+     * @return what was started
+     * @throws DevCommandException when the ship cannot be read now, one spawn is still being built, or the server holds
+     *     as many spawned ships as it allows
+     */
+    default List<String> copy(ShipKey original, float yawDegrees, Optional<UUID> player) {
+        throw new DevCommandException("ships cannot be copied on this server");
+    }
 
     /** @return one line per ship this command spawned, built or building */
     List<String> spawned();

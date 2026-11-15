@@ -90,6 +90,20 @@ one scope cannot take another's ship, at most 64 ships hold scoped claims, and w
 scoped claim a hit is `PROTECTION_UNCONFIGURED` under `protected` and allowed under `open`. Nothing grants a scoped claim outside
 `/voidcraftdev scenario`, which needs `-Dvoidcraft.devCommands=true` and permission level 4.
 
+## Match ships answer to their side (Issue #314)
+
+A ship a match owns ([ADR-0123](decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md)) is judged by her
+side, before any scoped claim and whatever `-Dvoidcraft.damage.unclaimed` says. The file still speaks first for a
+ship it names.
+
+| Shooter | Verdict |
+|---|---|
+| A ship of the other side, or, with no source ship, a crew member of the other side | allowed |
+| A ship of her own side, her own hull included | refused, `FRIENDLY_FIRE` |
+| A ship outside the match, an actor who crews no match ship, or the environment | refused, `NOT_IN_MATCH` |
+
+The match runtime writes the sides, and its reset clears them. Outside a match, nothing in this section applies.
+
 ## Live verification
 
 On a qualified Linux host with the repository's pinned JDK 17, run `./gradlew build`,

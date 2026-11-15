@@ -29,6 +29,8 @@ public final class EmissionMath {
         emission += (long) profile.reactorOutputPermille() * tuning.reactorPermille() / 1000L;
         emission += (long) profile.speedPermille() * tuning.speedPermille() / 1000L;
         emission += (long) profile.activeSensorPermille() * tuning.activeSensorPermille() / 1000L;
+        emission += (long) profile.polarizedPermille() * tuning.polarizedPermille() / 1000L;
+        emission += (long) profile.recentFirePermille() * tuning.recentFirePermille() / 1000L;
         return (int) Math.min(1000L, emission);
     }
 }

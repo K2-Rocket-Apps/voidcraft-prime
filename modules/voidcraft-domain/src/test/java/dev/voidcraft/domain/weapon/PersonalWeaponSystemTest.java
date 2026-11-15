@@ -1,0 +1,276 @@
+package dev.voidcraft.domain.weapon;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
+import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.MaterialCatalog;
+import dev.voidcraft.model.damage.PersonnelCauses;
+import dev.voidcraft.model.damage.PersonnelEffect;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.actor.ActorKey;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.personal.PersonalFireSetting;
+import dev.voidcraft.model.personal.PersonalShotOutcome;
+import dev.voidcraft.model.personal.PersonalShotRequest;
+import dev.voidcraft.model.personal.PersonalWeaponFamily;
+import dev.voidcraft.model.personal.PersonalWeaponTuning;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipBlockSite;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.weapon.WorldBlockImpactPort;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0149: a handheld shot is resolved by the rules a ship's beam follows. Every setting is physical, stun included:
+ * it meets terrain, bodies and hulls with its own energy, and only a living body treats that energy differently.
+ */
+class PersonalWeaponSystemTest {
+
+    private static final UUID SHOOTER = new UUID(1L, 2L);
+    private static final Optional<DamageProvenance> PERSON = Optional.of(
+            new DamageProvenance(new ActorKey(42L), Optional.empty(), Optional.empty()));
+
+    private WeaponRaycastFixture blocks;
+    private WeaponFireTestShipPorts ports;
+    private DamageEngine damage;
+    private ShieldSystem shields;
+    private ShipHandle handle;
+    private final List<DamageRequest> submitted = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        PowerTypes.registerInto(catalog);
+        WeaponTypes.registerInto(catalog);
+        catalog.register(ShieldEmitterTypes.emitterDescriptor());
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        PowerNetworkSystem topology = new PowerNetworkSystem(
+                registry, new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+        PowerAllocationSystem allocation = new PowerAllocationSystem(registry, topology, Optional.empty());
+        shields = new ShieldSystem(registry, Optional.empty());
+        ShieldPowerSystem shieldPower = new ShieldPowerSystem(registry, shields, allocation, topology,
+                ShieldTuning.defaults(), ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+        blocks = new WeaponRaycastFixture();
+        handle = new ShipHandle(blocks.ship().ship(), ShipEpoch.INITIAL);
+        ShipFrame frame = new ShipFrame(WeaponRaycastFixture.OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN,
+                Rotation.IDENTITY, 1.0);
+        ports = new WeaponFireTestShipPorts(handle, frame);
+        damage = new DamageEngine(ports, ports, blocks, registry, shields, shieldPower, new MaterialCatalog(),
+                DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
+                new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
+        damage.addSubmitObserver((request, tick) -> submitted.add(request));
+    }
+
+    private PersonalWeaponSystem system() {
+        PersonalWeaponSystem system = new PersonalWeaponSystem(damage, ports, blocks, new OneShip(), ShieldFieldLookup
+                .none());
+        shields.bindActiveFrames(ports, ports, new TickStamp(1L));
+        damage.beginTick(new TickStamp(1L));
+        return system;
+    }
+
+    private static PersonalShotRequest shot(PersonalWeaponFamily family, PersonalFireSetting setting) {
+        PersonalWeaponTuning tuning = PersonalWeaponTuning.forFamily(family);
+        return new PersonalShotRequest(SHOOTER, 7, PERSON, WeaponRaycastFixture.OVERWORLD,
+                new WorldPoint(-2.5, 0.5, 0.5), new WorldVector(1, 0, 0), family, setting,
+                tuning.shot(setting).orElseThrow(), 1L);
+    }
+
+    @Test
+    @DisplayName("a stun shot is a physical shot: it stops at a hull and is submitted with its own energy")
+    void aStunShotMeetsTheHullWithItsEnergy() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        PersonalWeaponSystem system = system();
+        system.submit(shot(PersonalWeaponFamily.PISTOL, PersonalFireSetting.STUN));
+        PersonalShotOutcome outcome = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.HULL, outcome.end());
+        assertTrue(outcome.submitted());
+        assertEquals(1, submitted.size());
+        DamageRequest request = submitted.get(0);
+        assertEquals(4, request.energy());
+        assertEquals(PersonnelEffect.STUN, PersonnelCauses.effectOf(request.causeRef()));
+        assertTrue(request.provenance().orElseThrow().sourceShip().isEmpty(),
+                "a person's shot names no source ship, so a boarder is judged as a person");
+        assertEquals(PersonalWeaponSystem.PERSONAL_FREQUENCY_DECI_GHZ, request.attackerFrequencyDeciGhz());
+        assertEquals(3.0, outcome.endpoint().x(), 1.0e-6);
+    }
+
+    @Test
+    @DisplayName("a body in the way takes a stun shot as a dose and nothing reaches the hull behind it")
+    void aBodyStopsAStunShot() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        PersonalWeaponSystem system = system();
+        Bodies bodies = new Bodies(0.5, 12);
+        system.useEntities(bodies);
+        system.submit(shot(PersonalWeaponFamily.PISTOL, PersonalFireSetting.STUN));
+        PersonalShotOutcome outcome = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.PERSONNEL, outcome.end());
+        assertEquals(List.of(4), bodies.struck);
+        assertEquals(PersonnelEffect.STUN, bodies.effect);
+        assertTrue(submitted.isEmpty());
+    }
+
+    @Test
+    @DisplayName("a rifle's maximum shot through a body it kills carries the rest on to the hull")
+    void aLethalShotCarriesOnPastABodyItKills() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        PersonalWeaponSystem system = system();
+        Bodies bodies = new Bodies(0.5, 10);
+        system.useEntities(bodies);
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM));
+        PersonalShotOutcome outcome = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.HULL, outcome.end());
+        assertEquals(List.of(10), bodies.struck);
+        assertEquals(12, submitted.get(0).energy());
+    }
+
+    @Test
+    @DisplayName("terrain: a stun shot's 4 EU breaks glass and leaves stone, by the material's own resistance")
+    void terrainIsDecidedByMaterial() {
+        for (String material : List.of("glass", "stone")) {
+            PersonalWeaponSystem system = system();
+            Terrain terrain = new Terrain(material);
+            system.useWorldBlocks(terrain);
+            system.submit(shot(PersonalWeaponFamily.PISTOL, PersonalFireSetting.STUN));
+            PersonalShotOutcome outcome = system.resolve().get(0);
+            assertEquals(PersonalShotOutcome.End.TERRAIN, outcome.end());
+            assertEquals("glass".equals(material) ? 1 : 0, terrain.broken, material);
+        }
+    }
+
+    @Test
+    @DisplayName("a shot that meets nothing is a miss and submits nothing")
+    void aMissSubmitsNothing() {
+        PersonalWeaponSystem system = system();
+        system.submit(shot(PersonalWeaponFamily.PISTOL, PersonalFireSetting.STANDARD));
+        PersonalShotOutcome outcome = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.MISS, outcome.end());
+        assertFalse(outcome.hit());
+        assertTrue(submitted.isEmpty());
+    }
+
+    /** One fixture ship, found by every box query. */
+    private final class OneShip implements ShipLocatorPort {
+        @Override
+        public Optional<ShipHandle> shipManagingChunkAt(DimensionKey dimension, WorldPoint point) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            return Optional.empty();
+        }
+
+        @Override
+        public ShipResult<List<ShipHandle>> shipsIntersecting(WorldAabb box) {
+            return ShipResult.of(List.of(handle));
+        }
+
+        @Override
+        public double maxIntersectionEdgeMetres() {
+            return 256.0;
+        }
+    }
+
+    /** One body on the +X line at a fixed entry. */
+    private static final class Bodies implements EntityImpactPort {
+        private final double x;
+        private final int capacity;
+        private final List<Integer> struck = new ArrayList<>();
+        private PersonnelEffect effect;
+
+        Bodies(double x, int capacity) {
+            this.x = x;
+            this.capacity = capacity;
+        }
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to, PersonnelEffect effect,
+                Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+            assertEquals(Optional.of(SHOOTER), shooter, "the shooter is never their own target");
+            double entry = (x - from.x()) / (to.x() - from.x());
+            return List.of(new BodyHit(new BodyInterception.Body(3L, entry, capacity), new WorldPoint(x, 0.5, 0.5)));
+        }
+
+        @Override
+        public boolean strike(DimensionKey dimension, long bodyId, int energy, PersonnelEffect effect,
+                WorldPoint from, Optional<DamageProvenance> provenance, boolean shipBeam) {
+            assertFalse(shipBeam);
+            this.effect = effect;
+            struck.add(energy);
+            return true;
+        }
+    }
+
+    /** One world block at x = 1. */
+    private static final class Terrain implements WorldBlockImpactPort {
+        private final String material;
+        private int broken;
+
+        Terrain(String material) {
+            this.material = material;
+        }
+
+        @Override
+        public Optional<Hit> firstHit(DimensionKey dimension, WorldPoint from, WorldPoint to) {
+            double entry = (1.0 - from.x()) / (to.x() - from.x());
+            return Optional.of(new Hit(new WorldPoint(1.0, 0.5, 0.5), entry, new BlockCell(1, 0, 0),
+                    Optional.of(new BlockTypeId("minecraft", material)), true));
+        }
+
+        @Override
+        public boolean breakBlock(DimensionKey dimension, Hit hit, Optional<DamageProvenance> provenance) {
+            broken++;
+            return true;
+        }
+
+        @Override
+        public void explode(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+                Optional<DamageProvenance> provenance) {
+            throw new AssertionError("a phaser does not explode terrain");
+        }
+    }
+}

@@ -1,33 +1,41 @@
 name: Release
 
 # Publishes a playable mod jar as a GitHub Release every time a pull request is
-# merged into main.
+# merged into main, develop, or qa. ADR-0128 D3 authorises this as an internal
+# channel for the development team while the repository is private: testers get
+# the jar from the website, and no public channel is published to from here. Each branch is its own release channel:
+# tags encode the channel so run numbers never collide across branches.
 #
-# `push` to main rather than `pull_request: closed`, deliberately: every merge
-# method — merge commit, squash, rebase — lands as a push to main, and so does a
+# `push` rather than `pull_request: closed`, deliberately: every merge
+# method — merge commit, squash, rebase — lands as a push, and so does a
 # direct push, so this trigger is the superset that cannot miss a release. A
 # `pull_request` event would also run against a stale merge ref rather than the
 # branch state that actually shipped.
 on:
   push:
-    branches: [main]
+    branches: [main, develop, qa]
   workflow_dispatch:
 
-# The one workflow in this repository that is not read-only, and the reason is
-# the whole job: creating a release and uploading an asset needs write access to
-# repository contents. Nothing else is granted — no packages, no actions, no
-# id-token — which is docs/RUNNERS.md's "opt into the smallest additional
-# permission needed" applied literally.
+# Read-only for the whole workflow. Only the release job opts into write access
+# (creating a release and uploading an asset needs it), and nothing else is granted —
+# no packages, no actions, no id-token — which is docs/RUNNERS.md's "opt into the
+# smallest additional permission needed" applied literally.
 permissions:
-  contents: write
+  contents: read
 
-# NOT the shared `voidcraft-prime-shared-runner` group, and that is not an
-# attempt to bypass the limit docs/RUNNERS.md sets. This workflow runs on
-# GitHub-hosted infrastructure (see the `runs-on` note below), so it never
-# occupies the 6-vCPU VM that group exists to protect. Its own group still
-# serialises releases against each other.
+env:
+  # Same bound CI applies to the runner identity's own ~/.gradle (see ci.yml).
+  GRADLE_CACHE_LIMIT_MIB: '12288'
+
+# Per-channel serialisation of whole releases, so develop/qa/main do not block each
+# other. The release job is deliberately NOT in the shared `voidcraft-prime-shared-runner`
+# group: a group holds one running and one pending run, and a newer pending run cancels the
+# older one, so sharing it made releases and CI cancel each other (CI runs for develop
+# commits were cancelled, and the deploy agent only deploys commits with a passing CI run).
+# CI runs only on open pull requests now, so a merge releases immediately: the PR's CI already built
+# the merged tree on this runner and --build-cache makes the build here near-instant.
 concurrency:
-  group: voidcraft-prime-release
+  group: voidcraft-prime-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -36,19 +44,44 @@ jobs:
     # A fork that copies this repository must not try to publish from it.
     if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'
 
-    # GitHub-hosted, NOT the self-hosted pool. docs/RUNNERS.md is explicit that
-    # the shared runners hold no secret and that "any future job that needs a
-    # build, publish, signing, or deployment credential must run on isolated
-    # infrastructure". A release job holds a write-scoped token, so it is exactly
-    # that job. Running it here also buys a genuine cold-cache build of every
-    # release: the hosted runner has no Gradle cache, so a dependency checksum
-    # missing from gradle/verification-metadata.xml fails the release rather than
-    # hiding behind a warm cache, which is the failure scripts/fresh-clone-build.sh
-    # exists to catch.
-    runs-on: ubuntu-latest
+    # Self-hosted. This used to run on `ubuntu-latest` so that the write-scoped token
+    # never reached the shared VM, but GitHub-hosted jobs are now refused outright
+    # ("an Actions budget is preventing further use"), which stopped every release
+    # from run #161 on. Releases therefore run on the voidcraft-prime pool, with these
+    # compensations for the isolation that was given up:
+    #   - the job only ever runs for pushes to main/develop/qa (reviewed, merged code),
+    #     never for pull requests, forks or other refs;
+    #   - the checkout keeps no credential, and the write-scoped token is handed ONLY to
+    #     the two steps that call the Releases API, never to the build;
+    #   - the build uses the runner identity's own ~/.gradle, which the other
+    #     repositories' listeners cannot read (docs/RUNNERS.md).
+    # It also makes the release build warm-cache (see the build step) instead of a
+    # cold ~10 min hosted build.
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    permissions:
+      contents: write
     timeout-minutes: 90
 
     steps:
+      - name: Reset the workspace and bound the cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A persistent runner workspace is not an isolation boundary
+          # (docs/RUNNERS.md): start from a known build state, and discard the
+          # dependency cache whole once it passes the bound, as CI does.
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+          gradle_home="${HOME}/.gradle"
+          if [ -d "${gradle_home}" ]; then
+            size_mib="$(du -sm "${gradle_home}" | cut -f1)"
+            echo "Gradle cache: ${size_mib} MiB (limit ${GRADLE_CACHE_LIMIT_MIB} MiB)"
+            if [ "${size_mib}" -gt "${GRADLE_CACHE_LIMIT_MIB}" ]; then
+              echo "Over the limit; discarding the cache."
+              rm -rf "${gradle_home}"
+            fi
+          fi
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,10 +112,14 @@ jobs:
           # both architecture gates, the dependency pin check, and every module's
           # tests. A jar is only ever published from a tree that passed them.
           #
-          # No --write-locks and no --refresh-dependencies, for the same reason CI
-          # passes neither: a lock or checksum that no longer matches must fail
-          # this job rather than be rewritten by it.
-          ./gradlew build --no-daemon --console=plain --stacktrace
+          # --build-cache reuses the outputs CI's identical build of this commit
+          # already produced in the runner's own ~/.gradle (task inputs are hashed, so
+          # a hit means the very same inputs already passed the same gate), which
+          # turns this into a near-instant step after CI instead of a second full
+          # build. No --write-locks and no --refresh-dependencies, for the same
+          # reason CI passes neither: a lock or checksum that no longer matches must
+          # fail this job rather than be rewritten by it.
+          ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
 
       - name: Identify the release
         id: identify
@@ -120,14 +157,29 @@ jobs:
             echo "${jar} does not bundle the inward modules" >&2
             exit 1
           }
+          # ADR-0128: a published jar must carry the licence it is distributed under.
+          unzip -l "${jar}" | grep -q 'META-INF/LICENSE' || {
+            echo "${jar} has no META-INF/LICENSE (ADR-0128)" >&2
+            exit 1
+          }
 
           # One release per merge, so the tag carries the run number. The build
           # metadata makes it a SemVer prerelease of mod_version, which is what a
-          # 0.x development build honestly is.
-          tag="v${mod_version}-build.${GITHUB_RUN_NUMBER}"
+          # 0.x development build honestly is. develop and qa encode the channel
+          # in the tag so their run numbers never collide with main's.
+          channel="${GITHUB_REF_NAME}"
+          if [ "${channel}" = "main" ]; then
+            tag="v${mod_version}-build.${GITHUB_RUN_NUMBER}"
+            title_channel="build ${GITHUB_RUN_NUMBER}"
+          else
+            tag="v${mod_version}-${channel}.build.${GITHUB_RUN_NUMBER}"
+            title_channel="${channel} build ${GITHUB_RUN_NUMBER}"
+          fi
 
           {
             echo "tag=${tag}"
+            echo "channel=${channel}"
+            echo "title_channel=${title_channel}"
             echo "mod_version=${mod_version}"
             echo "jar=${jar}"
             echo "jar_name=$(basename "${jar}")"
@@ -143,6 +195,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ steps.identify.outputs.tag }}
+          CHANNEL: ${{ steps.identify.outputs.channel }}
           MINECRAFT_VERSION: ${{ steps.identify.outputs.minecraft_version }}
           LOADER_VERSION: ${{ steps.identify.outputs.loader_version }}
           FABRIC_API_VERSION: ${{ steps.identify.outputs.fabric_api_version }}
@@ -154,7 +207,7 @@ jobs:
           commit_subject="$(git log -1 --pretty=%s)"
 
           cat > "${notes_file}" <<NOTES
-          Automated build of \`main\` at [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}).
+          Automated build of \`${CHANNEL}\` at [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}).
 
           > ${commit_subject}
 
@@ -171,9 +224,13 @@ jobs:
 
           The same jar runs on a client and on a dedicated server.
 
+          ## Licence
+
+          Internal development-team build. Voidcraft Prime is free to play, closed source and all rights reserved under [\`LICENSE\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/LICENSE) ([ADR-0128](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/decisions/0128-licence-distribution-and-release-channels.md)). Do not share this jar outside the team; testers get it from the Voidcraft website.
+
           ## What this build is
 
-          A development build, not a finished game. It is published from every merge into \`main\` so the current state is always installable and testable — see [\`VISION.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/VISION.md) for exactly which systems are implemented, which are partial, and what each one's documented limits are. Worlds created with a development build are not guaranteed to survive a later one.
+          A development build, not a finished game. It is published from every merge into \`${CHANNEL}\` so that channel's current state is always installable and testable — see [\`VISION.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/VISION.md) for exactly which systems are implemented, which are partial, and what each one's documented limits are. Worlds created with a development build are not guaranteed to survive a later one.
 
           To exercise the implemented systems in game, start the server with \`-Dvoidcraft.devCommands=true\` and use \`/voidcraftdev\` as a permission-level-4 operator; the command tree does not exist without that flag. See [\`docs/dev-commands.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/dev-commands.md).
 
@@ -223,7 +280,7 @@ jobs:
           # download page would be the first dishonest thing in this repository.
           gh release create "${TAG}" \
             --target "${GITHUB_SHA}" \
-            --title "Voidcraft Prime ${MOD_VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --title "Voidcraft Prime ${MOD_VERSION} (${{ steps.identify.outputs.title_channel }})" \
             --notes-file "${NOTES_FILE}" \
             --prerelease \
             "${assets[@]}"
@@ -247,3 +304,12 @@ jobs:
               echo "- No release was produced; the build did not reach the publish step."
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The dependency cache is deliberately kept; the working state is not.
+          rm -rf "${GITHUB_WORKSPACE}/run"
+          du -sh "${HOME}/.gradle" 2>/dev/null || true

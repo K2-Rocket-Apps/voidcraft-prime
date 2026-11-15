@@ -49,6 +49,30 @@ public final class FabricRepairAccess {
         if (!player.hasPermissions(2)) {
             return Optional.of(RepairFaultCode.ACTOR_UNAUTHORIZED);
         }
+        return physical(player, action, task);
+    }
+
+    /**
+     * The checks for a match ship's own crew (Issue #316, ADR-0143 D5), whom crew membership authorizes in place of
+     * operator level 2: a live player holding the exact tool, within reach, past spawn protection. A participant is in
+     * Adventure (ADR-0120 D8), so a build-capable game mode is not asked for; blocks are still never placed by hand,
+     * because the repair itself commits the replacement on the server.
+     *
+     * @param action the repair action
+     * @param task its server-issued task
+     * @return empty when it may proceed, otherwise the named refusal
+     */
+    public Optional<RepairFaultCode> validateCrew(RepairActionKey action, RepairTask task) {
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(task, "task");
+        ServerPlayer player = player(action.actor());
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            return Optional.of(RepairFaultCode.INTERRUPTED);
+        }
+        return physical(player, action, task);
+    }
+
+    private Optional<RepairFaultCode> physical(ServerPlayer player, RepairActionKey action, RepairTask task) {
         if (RepairToolItem.toolOf(player.getMainHandItem())
                 .filter(task.recipe().tool()::equals)
                 .isEmpty()) {

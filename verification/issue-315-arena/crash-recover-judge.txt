@@ -1,0 +1,34 @@
+PASS crash: the arena was checked and ready
+PASS crash: match 1 went LIVE
+PASS crash: both Endeavours were built: Endeavour A1, Endeavour B1
+PASS crash: side B was turned bow north within 5 degrees by /vs teleport: Endeavour B1 faces NORTH, 0.00 degrees off
+PASS crash: side A faces south within 5 degrees: Endeavour A1 faces SOUTH, 0.00 degrees off
+PASS crash: no pad was laid
+PASS crash: two tagged stand-ins stood before the kill: ssed, count: 2
+PASS crash: the match held chunks forced in voidcraft:space before the kill: 16 force loaded chunks were found
+PASS crash: the server was killed with kill -KILL mid-match
+PASS crash: the reset never ran
+PASS recover: the crash sweep ran before any match: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per-ship record file(s)
+PASS recover: the sweep names the dead match: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per-ship record file(s)
+PASS recover: the sweep deleted both ships: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per-ship record file(s)
+PASS recover: the sweep released the chunks the match forced: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per-ship record file(s)
+PASS recover: both tagged crew stand-ins were removed (by the sweep or the guard as their chunk loaded): sweep 0, guard 2
+PASS recover: nothing was left behind: match 1 was left by the last server: deleted 2 ship(s) [engine ship 5 (plate at 40000 128 40107 in voidcraft:space), engine ship 4 (plate at 40000 128 39894 in voidcraft:space)], released 16 forced chunk(s), removed 0 crew entities and 14 per-ship record file(s)
+PASS recover: forceload query in voidcraft:space is empty: ) No force loaded chunks were found in voidcraft:space
+PASS recover: forceload query in the overworld is empty:  force loaded chunks were found in minecraft:overworld
+PASS recover: no engine ship is named voidcraft-match-*: Engine ships: 0, named voidcraft-match-*: 0; crew entities: 0
+PASS recover: no crew entity is loaded
+PASS recover: the ledger is empty
+PASS recover: in the stand-ins' chunk, no tagged crew entity is left: t) Test failed
+PASS recover: ... and the untagged control stand is still there (the chunk's entities did load): ssed, count: 1
+PASS recover: ten consecutive matches ran to IDLE: 10 of 10
+PASS recover: each of the ten resets was verified clean: 10 of 10
+PASS recover: no reset reported a problem
+PASS recover: forceload query in voidcraft:space is empty after the ten: ) No force loaded chunks were found in voidcraft:space
+NOTE world folder bytes after each match: 0:4596778, 1:7648566, 2:7656836, 3:7656872, 4:7656879, 5:7656882, 6:7656884, 7:7656885, 8:7656887, 9:7656888, 10:7656883
+NOTE growth per match: mean 306010 B, each 3051788, 8270, 36, 7, 3, 2, 1, 2, 1, -5
+PASS recover: save growth per match was recorded over 10 matches: mean 306010 B
+NOTE recover: 22 deleted ships' shipyards purged, 173490176 bytes
+PASS recover: every deleted ship's saved shipyard was purged (22 ships): 22
+PASS recover: save growth per match is bounded: under 1 MB a match after the purge: mean 306010 B
+30/30 checks passed

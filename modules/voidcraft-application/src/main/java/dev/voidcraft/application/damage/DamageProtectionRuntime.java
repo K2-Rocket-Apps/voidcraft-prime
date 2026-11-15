@@ -1,5 +1,6 @@
 package dev.voidcraft.application.damage;
 
+import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.ProtectionVerdict;
 import java.nio.file.Path;
@@ -9,6 +10,7 @@ import java.util.Objects;
 public final class DamageProtectionRuntime {
 
     private final Path file;
+    private final java.util.Optional<java.util.Map<dev.voidcraft.model.ship.ShipKey, DamageClaim>> operatorClaims;
     private final DamageClaimRegistry claims = new DamageClaimRegistry();
     private final ScopedDamageClaims scoped = new ScopedDamageClaims();
     private final UnclaimedShips unclaimed;
@@ -38,10 +40,30 @@ public final class DamageProtectionRuntime {
      * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
      */
     public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed) {
+        this(file, unclaimed, MatchSides.NONE);
+    }
+
+    /**
+     * @param file the operator's claim file
+     * @param unclaimed what a ship no claim names answers (ADR-0067 D6)
+     * @param sides the side of every match ship, which is her claim while the file does not name her (Issue #314)
+     */
+    public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed, MatchSides sides) {
+        this(file, unclaimed, sides, java.util.Optional.empty());
+    }
+
+    /** Uses the config's validated claims in place of the save-local legacy file when supplied. */
+    public DamageProtectionRuntime(Path file, UnclaimedShips unclaimed, MatchSides sides,
+            java.util.Optional<java.util.Map<dev.voidcraft.model.ship.ShipKey, DamageClaim>> operatorClaims) {
         this.file = Objects.requireNonNull(file, "file");
+        this.operatorClaims = operatorClaims.map(java.util.Map::copyOf);
         this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
-        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed);
-        this.policy = hit -> invalidFile ? ProtectionVerdict.deny(INVALID_FILE_REASON) : configured.evaluate(hit);
+        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed, sides);
+        // Issue #314: a file that never parsed names no ship, so it cannot speak for a match ship either; her side
+        // still decides, and an operator's typo does not turn every match into one nobody can damage.
+        this.policy = hit -> invalidFile && !sides.owns(hit.ship().ship())
+                ? ProtectionVerdict.deny(INVALID_FILE_REASON)
+                : configured.evaluate(hit);
     }
 
     /** @return what a ship no claim names answers */
@@ -84,6 +106,10 @@ public final class DamageProtectionRuntime {
      * @throws IllegalArgumentException when the file does not parse
      */
     public boolean reload() {
+        if (operatorClaims.isPresent()) {
+            claims.replace(operatorClaims.orElseThrow());
+            return true;
+        }
         try {
             boolean loaded = DamageClaimFile.reload(file, claims);
             invalidFile = false;

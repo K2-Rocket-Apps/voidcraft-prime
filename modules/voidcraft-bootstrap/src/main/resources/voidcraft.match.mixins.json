@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.fabric.match.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "BlockItemPlaceMixin",
+    "BucketItemEmptyMixin",
+    "PlayerDropMixin",
+    "MinecraftServerOverloadAccessor",
+    "SlotMayPlaceMixin",
+    "ChunkMapInvoker",
+    "ChunkStorageAccessor",
+    "IOWorkerAccessor",
+    "RegionFileStorageAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

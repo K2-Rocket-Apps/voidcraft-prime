@@ -11,6 +11,7 @@ import dev.voidcraft.model.power.PowerDistribution;
 import dev.voidcraft.model.power.PowerFamily;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.transporter.InhibitorMode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -211,6 +212,358 @@ public sealed interface CommandPayload {
     record ShieldColourPayload(dev.voidcraft.model.shield.ShieldColour colour) implements CommandPayload {
         public ShieldColourPayload {
             Objects.requireNonNull(colour, "colour");
+        }
+    }
+
+    /**
+     * Whether the crew wants the ship's shield raised. The ship is the envelope's own; the target is
+     * {@link CommandTarget#NONE}. Both values are legal requests.
+     *
+     * @param enabled {@code true} to raise every region, {@code false} to stand them all down
+     */
+    record ShieldEnabledPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
+     * Hull polarization on or off (ADR-0148).
+     *
+     * @param enabled whether to energise the hull
+     */
+    record DefensePolarizationPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
+     * The polarization power level (ADR-0148).
+     *
+     * @param level 1 to 4
+     */
+    record DefensePowerPayload(int level) implements CommandPayload {
+        public DefensePowerPayload {
+            if (level < 1 || level > 4) {
+                throw new IllegalArgumentException("polarization power level must be 1..4, got " + level);
+            }
+        }
+    }
+
+    /**
+     * The stealth mode (ADR-0148).
+     *
+     * @param mode off, camouflage or cloak
+     */
+    record DefenseStealthPayload(dev.voidcraft.model.hullfield.StealthMode mode) implements CommandPayload {
+        public DefenseStealthPayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * A transporter installation's choice of pads (ADR-0152). The installation is named by its core's component key;
+     * the ship is the envelope's own.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the destination pad is on, 0 for the envelope's own ship
+     * @param destinationPad the pad they arrive on
+     */
+    record TransporterTargetPayload(long core, long sourcePad, long destinationShip, long destinationPad)
+            implements CommandPayload {
+        public TransporterTargetPayload {
+            if (core <= 0 || sourcePad <= 0 || destinationPad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip + ", " + destinationPad);
+            }
+            if (destinationShip == 0 && sourcePad == destinationPad) {
+                throw new IllegalArgumentException("a transport's source and destination differ, got " + sourcePad);
+            }
+        }
+
+        /**
+         * A choice of two pads on the envelope's own ship.
+         *
+         * @param core the installation's core
+         * @param sourcePad the pad passengers leave from
+         * @param destinationPad the pad they arrive on
+         */
+        public TransporterTargetPayload(long core, long sourcePad, long destinationPad) {
+            this(core, sourcePad, 0, destinationPad);
+        }
+    }
+
+    /**
+     * A transporter installation's choice of a source pad and a landing site (ADR-0152 Amendment 7): the floor cell a
+     * landing marker stands on, in the destination ship's model space. The server re-validates it at ENERGIZE and
+     * again at the commit; the client only ever sent the marker it picked.
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad passengers leave from
+     * @param destinationShip the ship the site is on, 0 for the envelope's own ship
+     * @param floorX the site's floor cell
+     * @param floorY the site's floor cell
+     * @param floorZ the site's floor cell
+     */
+    record TransporterSitePayload(long core, long sourcePad, long destinationShip, int floorX, int floorY, int floorZ)
+            implements CommandPayload {
+        public TransporterSitePayload {
+            if (core <= 0 || sourcePad <= 0 || destinationShip < 0) {
+                throw new IllegalArgumentException("component keys are positive and a ship key is not negative, got "
+                        + core + ", " + sourcePad + ", " + destinationShip);
+            }
+        }
+    }
+
+    /**
+     * A transport beacon, to land on or to extract from (ADR-0152 Amendment 23).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad a passenger leaves from when landing on it; ignored for an extraction
+     * @param beaconMost the beacon's identity, its most significant bits
+     * @param beaconLeast its least significant bits
+     */
+    record TransporterBeaconPayload(long core, long sourcePad, long beaconMost, long beaconLeast)
+            implements CommandPayload {
+        public TransporterBeaconPayload {
+            if (core <= 0 || sourcePad <= 0) {
+                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad);
+            }
+        }
+
+        /** @return the beacon's identity */
+        public java.util.UUID beacon() {
+            return new java.util.UUID(beaconMost, beaconLeast);
+        }
+    }
+
+    /**
+     * A station destination (ADR-0152 Amendment 22).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad the passenger leaves from
+     * @param stationNamespace the station's content key namespace, as the console was told it
+     * @param stationPath its path
+     * @param site a site's id in the station's catalog, or -1 for the station alone
+     */
+    record TransporterStationPayload(long core, long sourcePad, String stationNamespace, String stationPath,
+            int site) implements CommandPayload {
+        public TransporterStationPayload {
+            if (core <= 0 || sourcePad <= 0 || site < -1) {
+                throw new IllegalArgumentException("component keys are positive and a site is -1 or more, got "
+                        + core + ", " + sourcePad + ", " + site);
+            }
+            java.util.Objects.requireNonNull(stationNamespace, "stationNamespace");
+            java.util.Objects.requireNonNull(stationPath, "stationPath");
+        }
+    }
+
+    /**
+     * A space deployment from a source pad (ADR-0152 Amendment 21).
+     *
+     * @param core the installation's core
+     * @param sourcePad the pad the first passenger leaves from
+     */
+    record TransporterDeployPayload(long core, long sourcePad) implements CommandPayload {
+        public TransporterDeployPayload {
+            if (core <= 0 || sourcePad <= 0) {
+                throw new IllegalArgumentException("component keys are positive, got " + core + ", " + sourcePad);
+            }
+        }
+    }
+
+    /**
+     * A transporter scan of another ship (ADR-0155 D2).
+     *
+     * @param core the installation's core
+     * @param ship the ship to scan, 0 to stop scanning
+     */
+    record TransporterScanPayload(long core, long ship) implements CommandPayload {
+        public TransporterScanPayload {
+            if (core <= 0 || ship < 0) {
+                throw new IllegalArgumentException("a core key is positive and a ship key not negative, got " + core
+                        + ", " + ship);
+            }
+        }
+    }
+
+    /**
+     * A pattern lock on one tracked life sign (ADR-0155 D2, level 4), named by the number the console shows.
+     *
+     * @param core the installation's core
+     * @param label the life sign's number, 0 to release the lock
+     */
+    record TransporterPatternPayload(long core, int label) implements CommandPayload {
+        public TransporterPatternPayload {
+            if (core <= 0 || label < 0) {
+                throw new IllegalArgumentException("a core key is positive and a label not negative, got " + core
+                        + ", " + label);
+            }
+        }
+    }
+
+    /**
+     * An involuntary transport of the person an installation holds a pattern lock on (ADR-0156 D5).
+     *
+     * @param core the installation's core
+     * @param toBrig true for a brig receiver of the ship, false for a slot in open space
+     */
+    record TransporterInvoluntaryPayload(long core, boolean toBrig) implements CommandPayload {
+        public TransporterInvoluntaryPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * Tactical's answer to a transport window request (plan section 12.3, D-07).
+     *
+     * @param request the request's id
+     * @param approve whether to open the window
+     */
+    record TransportWindowAnswerPayload(long request, boolean approve) implements CommandPayload {
+        public TransportWindowAnswerPayload {
+            if (request <= 0) {
+                throw new IllegalArgumentException("a request id is positive, got " + request);
+            }
+        }
+    }
+
+    /**
+     * Whether a ship auto-approves friendly transport window requests (D-07).
+     *
+     * @param autoApprove whether a friendly request opens at once
+     */
+    record TransportWindowPolicyPayload(boolean autoApprove) implements CommandPayload {
+    }
+
+    /**
+     * Engineering's transporter switch (plan section 13.5).
+     *
+     * @param enabled false to stand every installation by, true to bring them back
+     */
+    record TransportersEnabledPayload(boolean enabled) implements CommandPayload {
+    }
+
+    /**
+     * A transport inhibitor's mode (plan section 5.8).
+     *
+     * @param inhibitor the inhibitor's component key
+     * @param mode the mode wanted
+     */
+    record TransporterInhibitorPayload(long inhibitor, InhibitorMode mode) implements CommandPayload {
+        public TransporterInhibitorPayload {
+            if (inhibitor <= 0) {
+                throw new IllegalArgumentException("an inhibitor key is positive, got " + inhibitor);
+            }
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * The Captain's authorization of involuntary transport (ADR-0156 D5).
+     *
+     * @param grant true to authorize for the next 60 s, false to withdraw
+     */
+    record InvoluntaryAuthorizationPayload(boolean grant) implements CommandPayload {
+    }
+
+    /**
+     * Beams a paired crew member home (ADR-0152 Amendment 8).
+     *
+     * @param communicator their communicator's id
+     * @param emergency whether it is an emergency extraction
+     */
+    record TransporterRecallPayload(long communicator, boolean emergency) implements CommandPayload {
+        public TransporterRecallPayload {
+            if (communicator <= 0) {
+                throw new IllegalArgumentException("a communicator id is positive, got " + communicator);
+            }
+        }
+    }
+
+    /**
+     * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
+     * raised again when the window closes.
+     *
+     * @param region the region
+     * @param durationTicks how long, 1 to 200 ticks
+     */
+    record TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks)
+            implements CommandPayload {
+
+        /** The longest window, in ticks. */
+        public static final int MAX_TICKS = 200;
+
+        public TransportWindowPayload {
+            Objects.requireNonNull(region, "region");
+            if (durationTicks < 1 || durationTicks > MAX_TICKS) {
+                throw new IllegalArgumentException("a transport window lasts 1.." + MAX_TICKS + " ticks, got "
+                        + durationTicks);
+            }
+        }
+    }
+
+    /**
+     * Energize a transporter installation (ADR-0152): now, or after a countdown the operator spends stepping onto the
+     * source pad.
+     *
+     * @param core the installation's core
+     * @param selfDelayTicks 0 to energize now, otherwise 20 to 200 ticks before energizing with the operator aboard
+     */
+    record TransporterEnergizePayload(long core, int selfDelayTicks) implements CommandPayload {
+
+        /** The shortest self-energize countdown, in ticks. */
+        public static final int MIN_SELF_DELAY = 20;
+        /** The longest self-energize countdown, in ticks. */
+        public static final int MAX_SELF_DELAY = 200;
+
+        public TransporterEnergizePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+            if (selfDelayTicks != 0 && (selfDelayTicks < MIN_SELF_DELAY || selfDelayTicks > MAX_SELF_DELAY)) {
+                throw new IllegalArgumentException("a self-energize countdown is 0 or " + MIN_SELF_DELAY + ".."
+                        + MAX_SELF_DELAY + " ticks, got " + selfDelayTicks);
+            }
+        }
+    }
+
+    /**
+     * One transporter installation, for a lock or an abort (ADR-0152).
+     *
+     * @param core the installation's core
+     */
+    record TransporterCorePayload(long core) implements CommandPayload {
+        public TransporterCorePayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * A transporter installation in or out of STANDBY (ADR-0152).
+     *
+     * @param core the installation's core
+     * @param standby whether it should stand by, drawing nothing
+     */
+    record TransporterStandbyPayload(long core, boolean standby) implements CommandPayload {
+        public TransporterStandbyPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
+        }
+    }
+
+    /**
+     * The operator's vacuum-hazard acknowledgement for one installation (plan section 7.2).
+     *
+     * @param core the installation's core key
+     * @param acknowledged whether the hazard is acknowledged
+     */
+    record TransporterVacuumPayload(long core, boolean acknowledged) implements CommandPayload {
+        public TransporterVacuumPayload {
+            if (core <= 0) {
+                throw new IllegalArgumentException("a core key is positive, got " + core);
+            }
         }
     }
 
@@ -527,6 +880,21 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The Captain taking, or handing back, the controls of one console's role on their own ship
+     * ({@code voidcraft:command.claim_console}, ADR-0132): every command domain that role holds and the Captain
+     * does not.
+     *
+     * @param console the console role whose domains are claimed or returned
+     * @param claim true to take them, false to hand them back
+     */
+    record ConsoleClaimPayload(StationRole console, boolean claim) implements CommandPayload {
+
+        public ConsoleClaimPayload {
+            Objects.requireNonNull(console, "console");
+        }
+    }
+
+    /**
      * A tractor emitter's tow length, in tenths of a metre (ADR-0081 D2): a setting, or a step from the
      * setting the emitter holds when the command is applied, as a strength step is. Only a plausible length
      * is a payload at all; the server clamps it to the emitter's own standoff and range, which the client
@@ -555,6 +923,18 @@ public sealed interface CommandPayload {
          */
         public TractorLengthPayload(int decimetres) {
             this(decimetres, false);
+        }
+    }
+
+    /**
+     * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
+     * her, and every rule in it was already bounded when it was built.
+     *
+     * @param edit the change
+     */
+    record AutomationEditPayload(dev.voidcraft.model.automation.AutomationEdit edit) implements CommandPayload {
+        public AutomationEditPayload {
+            Objects.requireNonNull(edit, "edit");
         }
     }
 }

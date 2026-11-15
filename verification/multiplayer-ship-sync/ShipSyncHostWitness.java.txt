@@ -1,0 +1,111 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.world.level.GameType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for the integrated-host mode of {@code scripts/multiplayer-ship-sync-smoke.sh}
+ * ({@code SHIP_SYNC_HOST=integrated}), copied in for a run and removed afterwards; never part of the mod.
+ *
+ * <p>The playtest was hosted the way most players host: one player's own client runs the server and opens it to LAN
+ * (the guest joined through a tunnel to that port). This witness does what that player did, without a person: once
+ * the singleplayer world is up it publishes it on the port in {@code ship-sync-host-port.txt}, then runs each line of
+ * {@code ship-sync-host-commands.txt} ({@code <sequence> <command>}, in order, once each) on the integrated server
+ * thread with the server's own console source, which is what the dedicated mode types at the server console. It also
+ * answers 1.20.1's experimental-settings prompt for a world with a datapack dimension, as the host does. The line
+ * {@code <sequence> !quit} stops the client, which saves and stops its server.
+ */
+public final class ShipSyncHostWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-sync-witness");
+    private static boolean published;
+    private static long executed;
+    private static int ticks;
+
+    private ShipSyncHostWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("SHIPSYNC-HOST harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(ShipSyncHostWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.screen instanceof BackupConfirmScreen prompt) {
+            // A world with a datapack dimension (voidcraft:space) is "experimental" to 1.20.1, which asks before
+            // loading it: a host clicks "I know what I'm doing!" once, and so does this.
+            String skip = Component.translatable("selectWorld.backupJoinSkipButton").getString();
+            for (var child : prompt.children()) {
+                if (child instanceof Button button && button.getMessage().getString().equals(skip)) {
+                    LOGGER.info("SHIPSYNC-HOST answered the experimental-settings prompt: {}", skip);
+                    button.onPress();
+                    return;
+                }
+            }
+        }
+        IntegratedServer server = client.getSingleplayerServer();
+        if (server == null || client.player == null || ++ticks % 5 != 0) {
+            return;
+        }
+        Path directory = client.gameDirectory.toPath();
+        if (!published) {
+            published = true;
+            int port;
+            try {
+                port = Integer.parseInt(Files.readString(directory.resolve("ship-sync-host-port.txt")).trim());
+            } catch (IOException | NumberFormatException unreadable) {
+                LOGGER.error("SHIPSYNC-HOST cannot read the port: {}", unreadable.toString());
+                return;
+            }
+            // The one way this host differs from a player's: development clients have no Mojang session, so the
+            // guest could not pass online-mode authentication. A dedicated run sets online-mode=false the same way.
+            server.setUsesAuthentication(false);
+            boolean ok = server.publishServer(GameType.CREATIVE, true, port);
+            LOGGER.info("SHIPSYNC-HOST published port={} ok={}", port, ok);
+        }
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(directory.resolve("ship-sync-host-commands.txt"), StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        for (String line : lines) {
+            int space = line.indexOf(' ');
+            if (space <= 0) {
+                continue;
+            }
+            long sequence;
+            try {
+                sequence = Long.parseLong(line.substring(0, space));
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            if (sequence <= executed) {
+                continue;
+            }
+            executed = sequence;
+            String command = line.substring(space + 1);
+            if (command.equals("!quit")) {
+                LOGGER.info("SHIPSYNC-HOST {} quitting", sequence);
+                client.stop();
+                return;
+            }
+            server.execute(() -> {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+                LOGGER.info("SHIPSYNC-HOST {} ran {}", sequence, command);
+            });
+        }
+    }
+}

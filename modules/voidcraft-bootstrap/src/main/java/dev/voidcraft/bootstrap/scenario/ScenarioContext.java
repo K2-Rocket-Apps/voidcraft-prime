@@ -21,7 +21,7 @@ public final class ScenarioContext {
     private final String scope;
     private final ScenarioSystems systems;
     private final ScenarioStage stage;
-    private final ScenarioStartRequest request;
+    private ScenarioStartRequest request;
     private final ScenarioResources resources = new ScenarioResources();
     private final ScriptedCrew crew;
     private final Map<String, ScenarioShip> ships = new LinkedHashMap<>();
@@ -30,13 +30,14 @@ public final class ScenarioContext {
     private List<ScenarioStage.ForcedChunks> arenaChunks = List.of();
     private boolean observed;
     private final int size;
+    private java.util.function.Consumer<String> audience;
 
     ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
             ScenarioStartRequest request) {
         this(runNumber, scope, systems, stage, request, 0);
     }
 
-    ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
+    public ScenarioContext(int runNumber, String scope, ScenarioSystems systems, ScenarioStage stage,
             ScenarioStartRequest request, int size) {
         this.size = size;
         this.runNumber = runNumber;
@@ -45,6 +46,26 @@ public final class ScenarioContext {
         this.stage = Objects.requireNonNull(stage, "stage");
         this.request = Objects.requireNonNull(request, "request");
         this.crew = new ScriptedCrew(systems, runNumber);
+        this.audience = line -> stage.announce(request.player(), line);
+    }
+
+    /**
+     * Tells the run's audience something: by default whoever started it, through the stage. A match (Issue #313)
+     * tells every participant instead ({@link #audience}).
+     *
+     * @param line what to say
+     */
+    public void announce(String line) {
+        audience.accept(Objects.requireNonNull(line, "line"));
+    }
+
+    /**
+     * Replaces who {@link #announce} tells.
+     *
+     * @param audience what each announcement is handed to
+     */
+    public void audience(java.util.function.Consumer<String> audience) {
+        this.audience = Objects.requireNonNull(audience, "audience");
     }
 
     /** @return this server's run counter at the time the run started */
@@ -67,6 +88,17 @@ public final class ScenarioContext {
 
     public ScenarioStartRequest request() {
         return request;
+    }
+
+    /**
+     * Replaces where and from whom the run was asked, before its survey: a copy measures the ship she copies once the
+     * ship has been read, which for a capital hull is long after the command was typed and may be a long way from
+     * where the ship was.
+     *
+     * @param refreshed the request the survey should judge
+     */
+    void rebase(ScenarioStartRequest refreshed) {
+        this.request = Objects.requireNonNull(refreshed, "refreshed");
     }
 
     /** @return the size this run was started with ({@link ScenarioDefinition#size}), or 0 for none */
@@ -101,6 +133,21 @@ public final class ScenarioContext {
         if (ships.putIfAbsent(ship.name(), ship) != null) {
             throw new IllegalStateException("a run already has a ship named " + ship.name());
         }
+        // ADR-0141 D4: the ship's computer says which ship she is by the name her run built her under. It is a display
+        // name only, kept for the server run: the engine's slug, which other systems find ships by, is never written.
+        namer.accept(ship.key(), ship.name());
+    }
+
+    private static volatile java.util.function.BiConsumer<dev.voidcraft.model.ship.ShipKey, String> namer =
+            (key, name) -> { };
+
+    /**
+     * Where a run's ship names go, once a server start: the ship computer says them (ADR-0141 D4).
+     *
+     * @param naming called with each ship a run builds and the name it builds her under
+     */
+    public static void useShipNamer(java.util.function.BiConsumer<dev.voidcraft.model.ship.ShipKey, String> naming) {
+        namer = java.util.Objects.requireNonNull(naming, "naming");
     }
 
     /**

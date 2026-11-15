@@ -4,6 +4,7 @@ import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentTypeId;
@@ -11,6 +12,7 @@ import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -150,6 +152,93 @@ public final class ScenarioBuild {
                 .asStaging();
     }
 
+    /** Blocks of clear space a fixed arena's spawn must have round the hull that will stand there. */
+    public static final int SPAWN_CLEARANCE = 8;
+
+    /**
+     * Takes a fixed arena instead of surveying for one (Issue #315, ADR-0124 D1): the site is where it was
+     * configured, every ship is built where the layout puts her, and the step only makes sure each spawn is clear.
+     * Each spawn's footprint, plus {@value #SPAWN_CLEARANCE} blocks, is force-loaded in the background and, once
+     * loaded, must hold no entity, no other ship and no space content that would be realized into it. Anything there
+     * fails the step by name: a fixed arena has nowhere else to go, so it never moves.
+     *
+     * <p>The chunks are held until {@link #releaseSpawns()} lets them go once every ship stands: a built ship keeps
+     * the chunks her physics needs loaded by herself (ADR-0030, as amended), so nothing else of the arena stays
+     * forced.
+     *
+     * @param dimension the arena's dimension
+     * @param centre its centre block; a ship's plate offset {@code (dx, dz)} is built at {@code centre + (dx, 0, dz)}
+     * @param plan the play volume as offsets from the centre
+     * @param footprints the world blocks each ship will cover
+     * @return the step
+     */
+    public static ScenarioStep fixedArena(DimensionKey dimension, BlockCell centre, ArenaPlan plan,
+            List<BlockRegion> footprints) {
+        List<BlockRegion> clear = new ArrayList<>();
+        for (BlockRegion print : footprints) {
+            clear.add(BlockRegion.between(print.min().offset(-SPAWN_CLEARANCE, -SPAWN_CLEARANCE, -SPAWN_CLEARANCE),
+                    print.max().offset(SPAWN_CLEARANCE, SPAWN_CLEARANCE, SPAWN_CLEARANCE)));
+        }
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "arena", "take the fixed arena and check every spawn is clear",
+                SURVEY_TIMEOUT,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    ctx.site(new ArenaSite(dimension, centre.x(), centre.y() - 1, centre.z(), plan));
+                    List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
+                    ctx.resources().hold("arena force-load", () -> {
+                        ctx.arenaChunks().forEach(ctx.stage()::release);
+                        ctx.arenaChunks(List.of());
+                    });
+                    for (BlockRegion region : clear) {
+                        forced.add(ctx.stage().forceLoadInBackground(dimension, region.min().x(), region.min().z(),
+                                region.max().x(), region.max().z()));
+                        ctx.arenaChunks(forced);
+                    }
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    for (BlockRegion region : clear) {
+                        if (!ctx.stage().areaLoaded(dimension, region.min().x(), region.min().z(), region.max().x(),
+                                region.max().z())) {
+                            return StepOutcome.CONTINUE;
+                        }
+                    }
+                    for (BlockRegion region : clear) {
+                        Optional<String> content = ctx.stage().reservedContent(dimension, region);
+                        if (content.isPresent()) {
+                            return StepOutcome.fail("ARENA_SPAWN_RESERVED: " + content.orElseThrow()
+                                    + " would be built into the spawn " + region);
+                        }
+                        Optional<String> inTheWay = ctx.stage().obstruction(dimension, region, Optional.empty());
+                        if (inTheWay.isPresent()) {
+                            return StepOutcome.fail("ARENA_SPAWN_OCCUPIED: " + inTheWay.orElseThrow()
+                                    + " is in the spawn " + region);
+                        }
+                    }
+                    int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
+                    run.beat("Arena: " + ctx.requireSite() + " in " + dimension + ", " + clear.size()
+                            + " spawns clear (" + chunks + " chunks loaded to check them)");
+                    return StepOutcome.DONE;
+                },
+                run -> "the spawns' chunks have not all loaded").asStaging();
+    }
+
+    /**
+     * Lets go of the chunks {@link #fixedArena} forced to check the spawns, once every ship stands: she keeps what
+     * her own physics needs loaded (ADR-0030), so the match holds no arena chunk of its own while it is fought.
+     *
+     * @return the step
+     */
+    public static ScenarioStep releaseSpawns() {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "arena-release", "let go of the spawns' chunks", run -> {
+            ScenarioContext ctx = run.context();
+            int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
+            ctx.arenaChunks().forEach(ctx.stage()::release);
+            ctx.arenaChunks(List.of());
+            run.note("released the " + chunks + " chunks the spawns were checked in; each ship keeps her own loaded");
+        }).asStaging();
+    }
+
     /**
      * Moves the observer, remembering where they were the first time.
      *
@@ -252,7 +341,7 @@ public final class ScenarioBuild {
                     if (arena.isEmpty() || ctx.ground().isEmpty()) {
                         return;
                     }
-                    if (Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+                    if (keepWholeArena(run)) {
                         run.note("arena kept whole (" + KEEP_WHOLE_ARENA_PROPERTY + ")");
                         return;
                     }
@@ -358,6 +447,8 @@ public final class ScenarioBuild {
                             plateExtent.min().y(),
                                     plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
                     ScenarioShip built = new ScenarioShip(name, ship, centre);
+                    dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                            dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
@@ -391,6 +482,8 @@ public final class ScenarioBuild {
                     var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
                             handle.orElseThrow(), new PlanId(PLAN_ID - ctx.runNumber()), blocks.mutationsAt(at)));
                     if (committed.isAvailable()) {
+                        // Plan section 7.3, step 4: the rooms her generator named, for the transporter's markers.
+                        blocks.roomsAt(at).forEach((cell, room) -> ctx.systems().rooms().name(ship.key(), cell, room));
                         run.note(name + ": committed " + blocks.size() + " blocks at hull origin " + at);
                         return StepOutcome.DONE;
                     }
@@ -415,13 +508,63 @@ public final class ScenarioBuild {
     }
 
     /**
+     * Turns a ship that is still her plate so her bow faces {@code bow}, then waits until her own frame says she does,
+     * within {@link SpawnOrientation#TOLERANCE_DEGREES} (Issue #315's spawn layout). Placed between her assembly and
+     * her fitting, so the turn moves 49 plate blocks rather than a hull, and every block committed after it lands in
+     * her own frame, bow along ship-local {@code +Z}, as every other build does.
+     *
+     * <p>A ship already facing south (yaw 0) is not turned; her orientation is still checked.
+     *
+     * @param phase setup or running
+     * @param label the step's label
+     * @param name the ship's scenario name
+     * @param bow where her bow should point
+     * @return the step
+     */
+    public static ScenarioStep turn(ScenarioLifecycle phase, String label, String name, BlockFacing bow) {
+        double yaw = SpawnOrientation.yawDegrees(bow);
+        Holder<Double> error = new Holder<>();
+        return ScenarioStep.of(phase, label, "turn " + name + " so her bow faces " + bow.name().toLowerCase(
+                java.util.Locale.ROOT), 200,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    error.value = null;
+                    if (yaw != 0.0 && !ctx.stage().turnShip(ctx.ship(name).key(), yaw)) {
+                        throw new ScenarioException(name + " could not be turned to face " + bow
+                                + ": the engine did not have her to turn");
+                    }
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+                    if (handle.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    var frame = ctx.systems().state().frameOf(handle.orElseThrow());
+                    if (!frame.isAvailable()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    error.value = SpawnOrientation.errorDegrees(
+                            frame.orElseThrow().toWorld(dev.voidcraft.model.helm.FlightController.FORWARD), bow);
+                    if (error.value > SpawnOrientation.TOLERANCE_DEGREES) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    run.note(String.format(java.util.Locale.ROOT, "%s faces %s, %.2f degrees off", name, bow,
+                            error.value));
+                    return StepOutcome.DONE;
+                },
+                run -> name + " never faced " + bow + (error.value == null ? " (no frame read)"
+                        : String.format(java.util.Locale.ROOT, " (%.1f degrees off)", error.value))).asStaging();
+    }
+
+    /**
      * Narrows a built ship's shipyard force-load from the margin she was built in to the chunks her blocks stand
      * in (task #54, ADR-0097 D3). The margin was room to build a blueprint of any size round her plate; a corvette
      * of twenty blocks kept 49 chunks ticking for it, and every forced chunk costs every server tick.
      */
     private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ScenarioStage.ForcedChunks> shipyard) {
         ScenarioContext ctx = run.context();
-        if (shipyard.value == null || Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+        if (shipyard.value == null || keepWholeArena(run)) {
             return;
         }
         Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
@@ -633,6 +776,10 @@ public final class ScenarioBuild {
                         at.value = origin.apply(run, ship);
                         ship.hullOrigin(at.value);
                         source.value = hull.apply(run, ship);
+                        BlockCell named = at.value;
+                        source.value.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
+                                new BlockCell(named.x() + cell.x(), named.y() + cell.y(), named.z() + cell.z()),
+                                room));
                         BlockRegion bounds = source.value.bounds();
                         // Her shipyard is forced a few chunks a tick and loaded in the background, and nothing is
                         // streamed into it until it has loaded (task #54: forced in one tick it stalled for 3.9 s).
@@ -684,7 +831,9 @@ public final class ScenarioBuild {
                     if (handle.isEmpty()) {
                         return StepOutcome.CONTINUE;
                     }
-                    int budget = buildMutationsPerTick();
+                    int budget = run.context().stage().buildTuning()
+                            .map(ScenarioStage.BuildTuning::mutationsPerTick)
+                            .orElseGet(ScenarioBuild::buildMutationsPerTick);
                     int committedThisTick = 0;
                     while (committedThisTick < budget && cursor.hasNext()) {
                         List<BlockMutation> mutations = cursor.peekPlan(at.value);
@@ -737,6 +886,11 @@ public final class ScenarioBuild {
         return steps;
     }
 
+    private static boolean keepWholeArena(ScenarioRun run) {
+        return run.context().stage().buildTuning().map(ScenarioStage.BuildTuning::keepWholeArena)
+                .orElseGet(() -> Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY));
+    }
+
     /**
      * The per-tick mutation budget of a streamed build: {@value #DEFAULT_BUILD_MUTATIONS_PER_TICK}, or
      * {@code -Dvoidcraft.scenario.buildMutationsPerTick} when it is a positive number.
@@ -782,6 +936,8 @@ public final class ScenarioBuild {
                 plateExtent.min().y(),
                 plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
         ScenarioShip built = new ScenarioShip(name, ship, centre);
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
         built.ticket(ticket);
         ctx.addShip(built);
         ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + ScenarioShip.keyOf(name));
@@ -830,9 +986,20 @@ public final class ScenarioBuild {
             int index = next;
             while (index < sections.size()) {
                 List<BlockMutation> section = new ArrayList<>();
-                source.fillSection(sections.get(index), (x, y, z, type, facing) -> section.add(
-                        new BlockMutation.SetBlock(
-                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing)));
+                source.fillSection(sections.get(index), new HullSource.Sink() {
+                    @Override
+                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+                        place(x, y, z, type, facing, BlockProperties.NONE);
+                    }
+
+                    @Override
+                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                            BlockProperties properties) {
+                        section.add(new BlockMutation.SetBlock(
+                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
+                                properties));
+                    }
+                });
                 if (taken > 0 && mutations.size() + section.size() > STREAMED_PLAN_MUTATIONS) {
                     break;
                 }

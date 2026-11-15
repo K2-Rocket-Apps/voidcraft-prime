@@ -538,6 +538,42 @@ public interface DevCommandGateway {
     }
 
     /**
+     * Starts a developer scenario with the ship cast in each of its roles (ADR-0138).
+     *
+     * @param id the scenario's name
+     * @param dimension the dimension to stage it in
+     * @param origin where the asker stands, or the position the console named
+     * @param yawDegrees which way the asker faces
+     * @param player the player who asked; empty from the console
+     * @param size the number typed after the name, if any
+     * @param ship the ship to command, one of {@link #scenarioShips}; empty for the scenario's default
+     * @param cast the ship named for each role, by role id, from {@link #scenarioRoles}; a role left out gets its
+     *     default
+     * @return the lines to show
+     * @throws DevCommandGatewayException when the scenario, a role or a ship is unknown, the number is out of
+     *     range, or another scenario is running
+     */
+    default List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship,
+            java.util.Map<String, String> cast) {
+        if (!cast.isEmpty()) {
+            throw new DevCommandGatewayException(id + " has no cast to choose");
+        }
+        return scenarioStart(id, dimension, origin, yawDegrees, player, size, ship);
+    }
+
+    /**
+     * The parts a scenario casts a ship in, each with its choices, the default first. A player who starts one of
+     * these scenarios without naming a cast is shown the cast picker (ADR-0138).
+     *
+     * @param id the scenario's name
+     * @return the roles; empty when the scenario casts none, or there is no such scenario
+     */
+    default List<ScenarioRoleOption> scenarioRoles(String id) {
+        return List.of();
+    }
+
+    /**
      * Stops the running scenario and gives back everything it took from the world.
      *
      * @return the lines to show
@@ -579,6 +615,11 @@ public interface DevCommandGateway {
      * @throws DevCommandGatewayException when another scenario holds the battlefield
      */
     List<String> scenarioStop(String id);
+
+    /** Developer-only access to one of the six comparison ships; never mounts or claims a station. */
+    default List<String> scenarioBoard(String id, UUID player, int number) {
+        throw new DevCommandGatewayException("scenario boarding is unavailable");
+    }
 
     /**
      * Every registered hangar bay (ADR-0076): its number, carrier, state, door and craft.
@@ -632,6 +673,46 @@ public interface DevCommandGateway {
     }
 
     /**
+     * Remembers the ship an operator will copy next ({@code /voidcraftdev ship select}). The selection is the
+     * operator's own, kept until the server stops; selecting again replaces it.
+     *
+     * @param actor who selected
+     * @param ship the ship, already resolved
+     * @return what was selected, with its size
+     * @throws DevCommandGatewayException when ships cannot be copied on this server
+     */
+    default String shipSelect(ActorKey actor, ShipHandle ship) {
+        throw new DevCommandGatewayException("ships cannot be copied on this server");
+    }
+
+    /**
+     * What an operator has selected, if anything.
+     *
+     * @param actor who asks
+     * @return the lines to show
+     */
+    default List<String> shipSelection(ActorKey actor) {
+        return List.of("ships cannot be copied on this server");
+    }
+
+    /**
+     * Builds a second ship from the blocks a ship holds now, beside her ({@code /voidcraftdev ship copy}): every block
+     * with its type, facing and built state, none of her runtime state, her components discovered afresh. An ordinary
+     * spawn, so {@link #shipSpawned()} lists it and {@link #shipDespawn} takes it away. The source is only read.
+     *
+     * @param actor who asks, whose selection is copied when {@code ship} is empty
+     * @param ship the ship to copy, or empty for the actor's selection
+     * @param yawDegrees which way the asker faces
+     * @param player who asked, told how the build goes; empty from the console
+     * @return what was started
+     * @throws DevCommandGatewayException when nothing is selected, the ship cannot be read, a spawn is still being
+     *     built, or the server holds as many spawned ships as it allows
+     */
+    default List<String> shipCopy(ActorKey actor, Optional<ShipHandle> ship, float yawDegrees, Optional<UUID> player) {
+        throw new DevCommandGatewayException("ships cannot be copied on this server");
+    }
+
+    /**
      * The ships {@link #shipSpawn} made, built or building, one line each with its number.
      *
      * @return the lines to show
@@ -650,5 +731,68 @@ public interface DevCommandGateway {
      */
     default List<String> shipDespawn(String which) {
         throw new DevCommandGatewayException("ships cannot be spawned on this server");
+    }
+
+    /**
+     * Returns one ship's authoritative combat status (ADR-0121) to a fresh, operational record: nothing
+     * fielded, nothing lost, her structure counted again from what she holds now. It is the way back
+     * from a status that should not stand, after a hand edit or a fixture rebuilt the hull; it changes no
+     * block, component or power state. {@code inspect status} reads the record before and after.
+     *
+     * @param ship the ship
+     * @return what was done
+     * @throws DevCommandGatewayException when the combat status is not composed on this server
+     */
+    default String combatStatusReset(ShipHandle ship) {
+        throw new DevCommandGatewayException("the combat status is not composed on this server");
+    }
+
+    /**
+     * {@code automation <ship> <verb> [arguments]} (ADR-0147): reads or changes one ship's automation as her
+     * Automation Console would, with a server-origin grant in place of a seat at the console. Verbs: {@code list},
+     * {@code add <template>}, {@code enable|disable|run|delete <rule>}, {@code switch <return_fire|course_keeper|
+     * custom_rules> <on|off>}. What the rules then do is decided by the station pipeline, as from the console.
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when the automation is not composed or the command is malformed
+     */
+    default String automation(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("ship automation is not composed on this server");
+    }
+
+    /**
+     * ADR-0148: one ship's hull fields, set as her Defense Console sets them ({@code polarize on|off},
+     * {@code power <1-4>}, {@code stealth off|camouflage|cloak}, {@code fields clear},
+     * {@code strike <section> <energy> [n]}).
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when hull fields are not composed or the command is malformed
+     */
+    default String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("hull fields are not composed on this server");
+    }
+
+    /**
+     * {@code transporter <ship> <verb> [arguments]} (ADR-0152, ADR-0157): {@code refit <endeavour|strake|bastion> <ox>
+     * <oy> <oz>} fits a ship built before the transporter fit-out with it, where her blueprint's origin is at the
+     * ship-local cell given, refusing whole when any target cell holds something the refit may not replace.
+     *
+     * @param ship the ship
+     * @param actor who asked
+     * @param verb what to do
+     * @param arguments the rest of the command, space-separated
+     * @return what was done
+     * @throws DevCommandGatewayException when the command is malformed or refused
+     */
+    default String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        throw new DevCommandGatewayException("transporters are not composed on this server");
     }
 }

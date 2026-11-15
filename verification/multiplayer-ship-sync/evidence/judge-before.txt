@@ -1,0 +1,70 @@
+PASS ShipSyncA's client witness reported: 431 lines
+PASS ShipSyncB's client witness reported: 248 lines
+PASS the server witness reported
+PASS the run reached at least one check: spawn, vacuum1-respawned, vacuum1-returned, vacuum2-respawned, vacuum2-returned, kill1-respawned, kill1-returned, despawn, travel-out, travel-back, reconnect-joined, reconnect-vacuum-respawned, reconnect-vacuum-returned
+PASS ShipSyncA's client held the spawned ships at the spawn check: [4, 5]
+PASS ShipSyncB's client held the spawned ships at the spawn check: [4, 5]
+PASS spawn: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS spawn: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum1-respawned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum1-respawned: ShipSyncB's client holds what the server thinks it holds: server minecraft:overworld [4, 5] key=packets; client minecraft:overworld [4, 5]
+PASS vacuum1-returned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum1-returned: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum2-respawned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum2-respawned: ShipSyncB's client holds what the server thinks it holds: server minecraft:overworld [4, 5] key=packets; client minecraft:overworld [4, 5]
+PASS vacuum2-returned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS vacuum2-returned: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS kill1-respawned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS kill1-respawned: ShipSyncB's client holds what the server thinks it holds: server minecraft:overworld [4, 5] key=packets; client minecraft:overworld [4, 5]
+PASS kill1-returned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS kill1-returned: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [4, 5] key=packets; client voidcraft:space [4, 5]
+PASS despawn: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS despawn: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS travel-out: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS travel-out: ShipSyncB's client holds what the server thinks it holds: server minecraft:overworld [] key=packets; client minecraft:overworld []
+PASS travel-back: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS travel-back: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS reconnect-joined: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS reconnect-joined: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS reconnect-vacuum-respawned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS reconnect-vacuum-respawned: ShipSyncB's client holds what the server thinks it holds: server minecraft:overworld [9, 10] key=packets; client minecraft:overworld [9, 10]
+PASS reconnect-vacuum-returned: ShipSyncA's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS reconnect-vacuum-returned: ShipSyncB's client holds what the server thinks it holds: server voidcraft:space [9, 10] key=packets; client voidcraft:space [9, 10]
+PASS spawn: ShipSyncA's client holds no ship of another dimension
+PASS spawn: ShipSyncB's client holds no ship of another dimension
+PASS vacuum1-respawned: ShipSyncA's client holds no ship of another dimension
+FAIL vacuum1-respawned: ShipSyncB's client holds no ship of another dimension: in minecraft:overworld, holds ['4@voidcraft:space', '5@voidcraft:space']
+PASS vacuum1-returned: ShipSyncA's client holds no ship of another dimension
+PASS vacuum1-returned: ShipSyncB's client holds no ship of another dimension
+PASS vacuum2-respawned: ShipSyncA's client holds no ship of another dimension
+FAIL vacuum2-respawned: ShipSyncB's client holds no ship of another dimension: in minecraft:overworld, holds ['4@voidcraft:space', '5@voidcraft:space']
+PASS vacuum2-returned: ShipSyncA's client holds no ship of another dimension
+PASS vacuum2-returned: ShipSyncB's client holds no ship of another dimension
+PASS kill1-respawned: ShipSyncA's client holds no ship of another dimension
+FAIL kill1-respawned: ShipSyncB's client holds no ship of another dimension: in minecraft:overworld, holds ['4@voidcraft:space', '5@voidcraft:space']
+PASS kill1-returned: ShipSyncA's client holds no ship of another dimension
+PASS kill1-returned: ShipSyncB's client holds no ship of another dimension
+PASS despawn: ShipSyncA's client holds no ship of another dimension
+PASS despawn: ShipSyncB's client holds no ship of another dimension
+PASS travel-out: ShipSyncA's client holds no ship of another dimension
+PASS travel-out: ShipSyncB's client holds no ship of another dimension
+PASS travel-back: ShipSyncA's client holds no ship of another dimension
+PASS travel-back: ShipSyncB's client holds no ship of another dimension
+PASS reconnect-joined: ShipSyncA's client holds no ship of another dimension
+PASS reconnect-joined: ShipSyncB's client holds no ship of another dimension
+PASS reconnect-vacuum-respawned: ShipSyncA's client holds no ship of another dimension
+FAIL reconnect-vacuum-respawned: ShipSyncB's client holds no ship of another dimension: in minecraft:overworld, holds ['9@voidcraft:space', '10@voidcraft:space']
+PASS reconnect-vacuum-returned: ShipSyncA's client holds no ship of another dimension
+PASS reconnect-vacuum-returned: ShipSyncB's client holds no ship of another dimension
+PASS ShipSyncA's client logged no duplicate create: 0 lines
+PASS ShipSyncA's client logged no delta for an unknown ship: 0 lines
+PASS ShipSyncA's client failed to remove only ships the server had deleted: 3 announcements of deleted ships
+FAIL ShipSyncB's client logged no duplicate create: 8 lines
+PASS ShipSyncB's client logged no delta for an unknown ship: 0 lines
+PASS ShipSyncB's client failed to remove only ships the server had deleted: 3 announcements of deleted ships
+FAIL the server addressed every ship packet to the player's own UUID: 247fe768-83af-4d90-b04e-92763a13ed8d as 247fe768-83af-4d90-b04e-92763a13ed8d; ShipSyncA as d1a40216-147d-4794-b791-ea26a922b00e; ShipSyncB as 1d9e9a48-b5e4-4971-9706-3f82b00a877d; ShipSyncB as 247fe768-83af-4d90-b04e-92763a13ed8d; ShipSyncB as 79ebf898-f477-4fd1-b0e9-ef0cd0a14b13; ShipSyncB as aa62b766-47d1-4778-957c-6c0d3fe4ad27
+FAIL the server sent no create for a ship it had already sent that client: create [4, 5] to ShipSyncB; create [4, 5] to ShipSyncB; create [4, 5] to ShipSyncB; create [9, 10] to ShipSyncB
+PASS every remove of a ship a client was never sent named a deleted ship: 2 deletion announcements to players who never held the ship
+PASS the server stopped cleanly: status 0
+PASS no wait timed out
+SUMMARY 62/69 passed

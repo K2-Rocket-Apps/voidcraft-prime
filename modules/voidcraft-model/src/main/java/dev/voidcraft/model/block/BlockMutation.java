@@ -41,17 +41,36 @@ public sealed interface BlockMutation {
      * ignored by the adapter rather than refused: a plan is authored against a block type, and
      * which state properties that type happens to declare is the platform's business.
      *
+     * <p><b>The other state properties follow the facing's rule</b> (ADR-0144). A plan that copies a structure from
+     * one ship to another carries each block's properties with it, so a stair keeps its half and a chair its flight
+     * style. A property the block type does not declare, or a value it does not allow, is ignored rather than
+     * refused, and a mutation that names none places the type's default state, as before.
+     *
      * @param cell the cell
      * @param type the type to place
      * @param facing the facing to restore, or empty for the type's default state
+     * @param properties the state properties other than the facing to restore, none for the defaults
      */
-    record SetBlock(BlockCell cell, BlockTypeId type, Optional<BlockFacing> facing)
+    record SetBlock(BlockCell cell, BlockTypeId type, Optional<BlockFacing> facing, BlockProperties properties)
             implements BlockMutation {
 
         public SetBlock {
             Objects.requireNonNull(cell, "cell");
             Objects.requireNonNull(type, "type");
             Objects.requireNonNull(facing, "facing");
+            Objects.requireNonNull(properties, "properties");
+        }
+
+        /**
+         * Put a block type into a cell, pointing the way it used to, with its other state properties in their
+         * defaults.
+         *
+         * @param cell the cell
+         * @param type the type to place
+         * @param facing the facing to restore, or empty for the type's default state
+         */
+        public SetBlock(BlockCell cell, BlockTypeId type, Optional<BlockFacing> facing) {
+            this(cell, type, facing, BlockProperties.NONE);
         }
 
         /**

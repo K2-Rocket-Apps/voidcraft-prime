@@ -281,6 +281,7 @@ final class CascadeRun {
         beforeLaunch.accept(harness);
         harness.settle();
 
+        harness.armTorpedoTube();
         CascadeRun run = new CascadeRun(harness, highSide, lowSide, sealedDeck, tickProfileSink);
         run.launched = harness.fireTorpedo(1L).isAvailable();
         run.fly();

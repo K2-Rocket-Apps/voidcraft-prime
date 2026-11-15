@@ -52,7 +52,8 @@ Tractor page (below, [ADR-0072](decisions/0072-tractor-beam-simulation.md)) subm
 `voidcraft:tractor.set_mode` and `voidcraft:tractor.set_strength`. The ENGAGE ALL key (below,
 [ADR-0087](decisions/0087-engage-all-ship-automation.md)) submits `voidcraft:weapon.set_engage_all`.
 
-**Pages.** The view selector on the designation row (the Plot button's place) steps what shows over
+**Pages.** The tabs on the alert band (ADR-0119) and the number keys 1 to 4 choose Combat, Plot, Banks and Target.
+The rest of this paragraph is history: before ADR-0119, the view selector on the designation row (the Plot button's place) steps what shows over
 the section boxes: **Sections → Plot → Banks → Tractor**, then back to Sections. Its label names the
 page a press shows next, and its tooltip names the page showing. Choosing a page sends nothing to the
 server. The pages are `TacticalPage`'s constants in order. While any of this hull's tractor beams
@@ -60,6 +61,87 @@ holds a hull, the selector's label carries `TOW` after the page name (`Sections 
 and its tooltip says why, so a beam left holding is never out of sight behind another page; the cue
 is text, not only colour. The selector is 70 px wide, the designation row's Next target and Release
 keys 64 and 48, so the widest cued label (`Sections TOW`) fits whole.
+
+## Target page
+
+Number key 4, or the fourth tab on the alert band, shows the designated target as a turning hologram
+([ADR-0135](decisions/0135-tactical-v3-target-page.md) and its Amendment 1, plan Phase 4b). Everything on the page
+comes from this seat's own sensor report, locks, silhouette store and eye, folded once by `TargetPageModel`; the page
+sends nothing.
+
+- **Left, 65% of the page:** the projector (`TargetProjector`, the command seat's pen).
+  - Once the server has sent the contact's own exterior shell ([ADR-0134](decisions/0134-hull-silhouette-knowledge-field.md)),
+    it shows that shell, captioned **SHAPE RESOLVED**.
+  - Until then it shows the class glyph, captioned **CLASS GLYPH - SHAPE NOT RESOLVED**.
+  - Otherwise it is empty, and the caption agrees with the read-out: **TARGET LOST**, **NO TARGET DESIGNATED** or
+    **NO SENSOR PICTURE**. The caption sits at the projector's top left.
+  - Colour is the disclosed relation, size the disclosed size band. The model turns slowly about its own vertical,
+    because no orientation is disclosed, and it dims while the report is stale. Every edge carries a soft glow pass.
+  - **Shields:** while `SHIELD_PRESENCE` is disclosed, an even bubble round the model, as bright as the disclosed
+    strength band, with that band as a segmented arc over it (`SHIELDS`). Raised with no band disclosed, the bubble is
+    at its dimmest and the arc is not drawn. No face is lit apart from another: the per-face charges name no face.
+  - **Hull:** the disclosed hull integrity band as segments along the ground ring (`HULL`); a plain ring when none
+    is disclosed.
+  - **Holo dressing:** faint scanlines; when the target changes or its shape resolves, the frame traces in and the
+    model assembles from the top over 0.6 s; a scan sweep passes over the model every few seconds.
+- **Right:** in large type, the lock (its word, its progress or quality, a bar), the range and the closing rate.
+  - The range is in metres from the operator's eye, rounded no finer than the fix's own error, or the disclosed band.
+  - The closing rate is labelled **OPENING** when it is negative, and **RANGE RATE: STEADY** under half a metre a
+    second.
+  - Under them, one labelled row each: SHIELDS, FACES (`N raised, weakest x%`, while shields are up), HULL, WEAK PTS,
+    MOUNTS and SUBSYS. A value that was not told reads UNKNOWN with its reason.
+  - Under a rule, smaller and dimmer, the full read-out every Tactical surface shows, then this seat's locks while they
+    fit whole (`+N more` beyond). Nothing is drawn under the command bar.
+- **Damage is counted, not placed.** Weak points (`STRUCTURAL_WEAKNESS`), located mounts (`WEAPON_MOUNT_CELLS`) and
+  resolved subsystems with how many read zero points (`SUBSYSTEM_INVENTORY`, `SUBSYSTEM_HEALTH`) are listed as counts.
+  Their cells are in the target's own block frame and the shell's placement over it is not disclosed, so they are not
+  marked on the model (ADR-0135 Amendment 1). On a Tactical seat the subsystem fields are Science's and read UNKNOWN
+  (role).
+
+## Plot page: 2D plot or radar
+
+The Plot page draws the 2D contact plot by default ([`tactical-plot.md`](tactical-plot.md)). Its **Radar** key, in
+the designation row's third place, draws the same report on a flat radar disc instead
+([ADR-0135 Amendment 2](decisions/0135-tactical-v3-target-page.md#amendment-2-2026-10-16-the-plot-pages-radar)),
+and **2D plot** turns back. The choice is local to the screen and sends nothing. The radar has the look of the
+command seat's Sensor Radar (`CockpitDash`); it is drawn by `RadarProjector` from `PlotRadar`'s picture.
+
+- **Left: the disc.** It is centred on the operator and heading up: up is her heading, the Helm's own, read off the
+  transform the client renders her with, and right is her heading plus 90 degrees. It lies on the world's level and
+  ignores her pitch and roll, because a bearing is a compass bearing on the level. So every contact stands where the
+  Helm's heading-up plot (`NavPlot`) puts it. The caption says `RADAR 250 M · HEADING UP`.
+  - Her ship is the one that owns the console block. Her last heading is held while her bow points nearly straight up
+    or down, and for a few frames without her transform.
+  - Off a ship, or with no heading to hold, it is north up instead and the caption says `NORTH UP`.
+  - Four range rings; the half-range and full-range rings are labelled. The range is the smallest of 250 m, 500 m,
+    1, 2, 5 and 10 km that holds every positioned contact, at one scale on both axes.
+  - Rim ticks every 10 degrees, longer every 30; a small amber triangle on the rim, labelled `N`, marks north.
+  - Her own mark at the centre: a dart pointing up her heading (a dot when north up).
+  - A sweep turns clockwise once every 4 s. It is presentation, not when the sensors looked.
+- **Contacts:**
+  - A contact with a disclosed estimated position stands at its horizontal place. A tick rises from it when it is
+    above her and falls when below, up to a quarter of the radius.
+  - A contact further than 10 km stands on the rim at its bearing with an outward chevron, never at a range it was
+    not told. One nearly straight above or below her stands at the centre with an up or down chevron.
+  - A contact with a bearing sector but no position is a strobe on the rim at the sector's middle, over a faint arc of
+    the whole sector, whether or not a range band was told. A band is not a distance, so it is never drawn at one,
+    and the frame's corner says `Rim strobe: bearing only`.
+  - A contact with a range band alone, or a LOST track, is not drawn (the 2D plot draws a band-only ring).
+  - At most 64 are drawn, the designated and then the locked first. The corner counts the report's contacts the disc
+    does not draw (`+N not on disc`) and says `Target not on disc` when the designated one is among them.
+  - Shape and colour are the disclosed relation: hostile a triangle, friendly a square, neutral a diamond, unknown a
+    circle, in the console's palette (colour-safe when that setting is on). A decoy reported as a contact is drawn
+    exactly as a contact with the same fields.
+  - An aged observation fades as on the 2D plot, and a degraded or stale track is drawn with broken edges.
+  - The designated contact is ringed. A lock is marked by its state: a turning lock ring when `LOCKED`, the same in the
+    warning colour when `DEGRADED`, one arc while `ACQUIRING`, and nothing when `BROKEN`.
+  - With no sensor report the disc is drawn empty and dim, with no sweep, and reads **NO FEED**. A report older than
+    two seconds dims the disc and the corner says `Stale report`.
+- **Accessibility.** Reduced motion stands the sweep still, pointing ahead, and stops the lock ring turning. Reduced
+  flashing steadies the acquiring arc's pulse. Every cue that colour carries is also carried by a shape or a word.
+- **Right:** the contacts as rows, the designated and the locked first, each with its relation, its range (or range
+  band) and its lock's state by name: `ACQ n%`, `LOCK`, `LOCK DEGRADED`, `LOCK BROKEN` or `NO LOCK`. A row that would
+  not fit whole is counted as `+N more`.
 
 ## Where every value comes from
 
@@ -92,7 +174,7 @@ It never reads server state directly, even on an integrated server.
 | Weapons | Status (READY / CYCLE / CHARGE / NO PWR / OVERHEAT / OFFLINE) | TR `weapons[i].blocking`, `cooldownSeconds`, `power` |
 | Weapons | Cap (charge and feed) / Heat | TR `weapons[i].capacitorPermille` + `power`, `heatPermille` + `alarm` |
 | Weapons | Firing feedback (`»` line) | FR `voidcraft:fire_result` latest result (ADR-0067) |
-| Ordnance | Status (ARMED / CYCLE / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `magazine.operational` |
+| Ordnance | Status (ARMED / CYCLE / CHARGE / NO PWR / OVERHEAT / MAG EMPTY / NO MAG / OFFLINE / MAG OFF) | TR `launchers[i].blocking`, `cooldownSeconds`, `power`, `magazine.operational`. Since Issue #239 a tube launches only once the last allocation served it its whole launch power (`UNPOWERED`): CHARGE while it is coming off its cycle or short, NO PWR when no network reaches it, as for a capacitor |
 | Ordnance | Mag | TR `launchers[i].magazine` (`rounds`, `capacity`, `reloadSeconds`) |
 | Ordnance | Heat | TR `launchers[i].heatPermille` + `alarm` |
 | Point defense | Array mode and counts | SR `pointDefense` (`off`, `auto`, `manual`) |
@@ -102,6 +184,7 @@ It never reads server state directly, even on an integrated server.
 | Own shields | Pwr | BR `tactical.regions[r].feed`, `feedPermille` |
 | Own shields | OC | BR `tactical.regions[r].overchargeTargetPermille` |
 | (title row) | Shields colour control | BR `tactical.colour` |
+| Own shields heading | Shield ON/OFF key | BR `tactical.regions[r].enabled` |
 | EWAR | Interference | SR `interference` |
 | EWAR | Jammed | SR `locks[*].cause` grouped as `LockIndicatorPresentation.CauseKind.JAMMED`, out of the live locks |
 | Alerts | Condition | BR `alerts.shipLevel` |
@@ -420,6 +503,23 @@ player looking at it ([ADR-0063 D13](decisions/0063-shield-balance-impact-locali
 - It stays live while the plot view is open, and hides with the rest of the panel in the overlay
   view. Its tooltip names the current colour and the one a press changes it to.
 
+## Shield ON/OFF
+
+The key at the right end of the Own shields heading row stands the ship's whole shield
+down and raises it again. While any face is raised it reads `SHD OFF`; once every face is down it
+reads `SHD ON`. It decides from this seat's own bridge readout (`tactical.regions[r].enabled`) and is
+inert until one arrives.
+
+- **What a press does.** Button id 74 (off) or 75 (on): an explicit desired state, not a toggle, so two
+  quick presses coalesce to the last. The press is `voidcraft:shield.set_enabled` (SHIELDS domain, aimed
+  at the ship), so it needs this console's lease and a seat without SHIELDS is refused.
+- **What it means.** A stood-down face holds nothing up and asks the power network for no recharge
+  power. Anything it holds above nominal (overcharge, its stress and its commanded target) is vented at once,
+  so an OFF shield cannot keep heating or collapse. Base charge, collapse state and the other commanded
+  levels are kept, so `SHD ON` resumes from them at nominal. The server
+  decides; a client origin is refused.
+- Covered by `ShieldStationHandlersTest`, `TacticalShieldPowerButtonTest` and `ShieldPowerControlTest`.
+
 ## ENGAGE ALL
 
 The key left of the shield colour control, on the title row, hands the ship to her own automation
@@ -489,7 +589,9 @@ firing line answers that seat's presses only (ADR-0096 D3).
   (`!`, `!!`, `~`, `#`, and so on), so no state is carried by colour alone.
 - **`colorSafePalette`**: switches every state colour through `ConsolePalette.stateArgb`.
 - **`flashReduced` and `motionReduced`**: reach the panel border and the embedded lock indicator
-  through their existing paths.
+  through their existing paths. On the Target page, `motionReduced` stills the hologram's turn, the scanlines' drift
+  and the scan sweep, and the boot-in fades the model in instead of assembling it; `flashReduced` removes the sweep and
+  the boot-in's flicker.
 - Every button has a tooltip. The small overcharge buttons (`N`, `B`) name the region and the
   preset in theirs.
 - The shield colour control shows its colour as a word (`BLUE`, `GREEN`, `AMBER`, `VIOLET`), so the

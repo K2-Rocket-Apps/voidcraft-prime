@@ -1,0 +1,681 @@
+package dev.voidcraft.adapter.fabric.client.appearance;
+
+import dev.voidcraft.adapter.fabric.appearance.AppearanceEntry;
+import dev.voidcraft.adapter.fabric.appearance.AppearanceService;
+import dev.voidcraft.adapter.fabric.appearance.ChunkAppearances;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the appearance tool. It must never be committed into the mod source tree; it lives
+ * in {@code verification/appearance-tool/} as a {@code .java.txt} and {@code capture.sh} copies it in for one run
+ * and takes it out again.
+ *
+ * <p>What it does is what a player does: it right-clicks blocks with the tool through
+ * {@code MultiPlayerGameMode.useItemOn} (as a mouse click does), left-clicks them through {@code startDestroyBlock},
+ * uses the tool in the air through {@code useItem}, holds Shift through the key binding, and presses the panel's
+ * own widgets with {@code mouseClicked} at their own positions. It reads the outcome from both sides: the integrated
+ * server's chunk records and blocks (on the server thread), and the client's records, preview, and blocks. Each
+ * decision is logged as {@code APPEARTOUR check <name> ok|FAIL <detail>}, and frames are grabbed for the judge.
+ */
+public final class AppearanceTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/appearance-tour");
+    private static final String TAG = "APPEARTOUR";
+    private static final String WORLD = "appearance-tour";
+
+    private static final BlockPos CENTRE = new BlockPos(0, -58, 0);
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int stepIndex;
+    private static int failures;
+    private static long shipId;
+    private static BlockPos shipBlock;
+    private static Block shipBlockType;
+    private static int sweepTicks = -1;
+    private static long sweepMaxTickNanos;
+    private static int sweepStartTick;
+    private static boolean reloaded;
+    private static int shipBoxCount;
+
+    private AppearanceTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(AppearanceTour::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            for (String line : message.getString().split("\n")) {
+                LOGGER.info("{} {}: {}", TAG, overlay ? "actionbar" : "reply", line);
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, RUN, RELOAD, REJOIN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        sampleSweep(client);
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case RUN -> next(client);
+            case RELOAD -> {
+                if (client.level == null && (client.screen instanceof TitleScreen || client.screen == null
+                        || client.screen instanceof GenericDirtMessageScreen)) {
+                    LOGGER.info("{} reopening the saved world", TAG);
+                    client.createWorldOpenFlows().loadLevel(new TitleScreen(), WORLD);
+                    phase = Phase.REJOIN;
+                    waitTicks = 40;
+                }
+            }
+            case REJOIN -> {
+                // The world holds Voidcraft's own dimension, so vanilla asks before loading it: press its proceed key.
+                if (client.screen != null && client.level == null) {
+                    for (GuiEventListener child : client.screen.children()) {
+                        if (child instanceof net.minecraft.client.gui.components.Button button
+                                && button.getMessage().getString().startsWith("I know what")) {
+                            LOGGER.info("{} confirmed the experimental-settings warning", TAG);
+                            button.onPress();
+                            waitTicks = 40;
+                            return;
+                        }
+                    }
+                }
+                if (client.level != null && client.player != null && client.player.connection != null) {
+                    reloaded = true;
+                    phase = Phase.RUN;
+                    waitTicks = 120;
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
+                        WorldDataConfiguration.DEFAULT),
+                new WorldOptions(77L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        script(client);
+        phase = Phase.RUN;
+        waitTicks = 60;
+    }
+
+    private static void next(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} {} with {} failed checks", TAG, failures == 0 ? "DONE" : "DONE-WITH-FAILURES", failures);
+            phase = Phase.DONE;
+            client.execute(() -> {
+                if (client.level != null) {
+                    client.level.disconnect();
+                }
+                client.clearLevel(new GenericDirtMessageScreen(Component.literal("done")));
+                client.stop();
+            });
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        LOGGER.info("{} step {}", TAG, step.label());
+        try {
+            step.action().run();
+        } catch (RuntimeException failure) {
+            failures++;
+            LOGGER.error("{} check step-{} FAIL threw {}", TAG, step.label(), failure.toString(), failure);
+        }
+        if (phase == Phase.RUN) {
+            waitTicks = step.delayTicks();
+        }
+    }
+
+    private static void step(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // The script
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static void script(Minecraft client) {
+        step("setup", 60, () -> {
+            command(client, "gamerule doDaylightCycle false");
+            command(client, "gamerule doWeatherCycle false");
+            command(client, "gamerule doMobSpawning false");
+            command(client, "weather clear");
+            command(client, "time set 6000");
+            command(client, "fill -4 -60 0 4 -56 0 minecraft:stone");
+            command(client, "item replace entity @s hotbar.0 with voidcraft:appearance_tool");
+            command(client, "item replace entity @s weapon.offhand with minecraft:gold_block");
+            command(client, "tp @s 0.5 -60 -6 0 0");
+            client.player.getInventory().selected = 0;
+        });
+        step("before", 30, () -> grab(client, "01-before"));
+
+        // Off-hand: the clicked block looks like the block in the off hand, at once.
+        step("offhand apply", 20, () -> use(client, CENTRE));
+        step("offhand check", 10, () -> {
+            check("offhand: the server records gold over stone", serverEntry(client, CENTRE),
+                    e -> e != null && e.original() == Blocks.STONE && e.appearance().is(Blocks.GOLD_BLOCK));
+            check("offhand: the client was told", ClientAppearances.wornAt(CENTRE) != null
+                    && ClientAppearances.wornAt(CENTRE).is(Blocks.GOLD_BLOCK), "" + ClientAppearances.wornAt(CENTRE));
+            check("offhand: the block is still stone on the server", serverBlock(client, CENTRE).is(Blocks.STONE),
+                    "" + serverBlock(client, CENTRE));
+            check("offhand: the block is still stone on the client", client.level.getBlockState(CENTRE)
+                    .is(Blocks.STONE), "" + client.level.getBlockState(CENTRE));
+            check("offhand: collision is the stone's full cube", client.level.getBlockState(CENTRE)
+                    .getCollisionShape(client.level, CENTRE, CollisionContext.empty()).bounds().getXsize() == 1.0,
+                    "");
+            check("offhand: the mesher draws gold", drawnAt(CENTRE).is(Blocks.GOLD_BLOCK), "" + drawnAt(CENTRE));
+            grab(client, "02-offhand-gold");
+        });
+
+        // Sneak + right-click restores.
+        step("sneak down", 4, () -> client.options.keyShift.setDown(true));
+        step("sneak restore", 15, () -> use(client, CENTRE));
+        step("sneak check", 5, () -> {
+            client.options.keyShift.setDown(false);
+            check("restore: the server dropped the record", serverEntry(client, CENTRE), e -> e == null);
+            check("restore: the client was told", ClientAppearances.wornAt(CENTRE) == null, "");
+            check("restore: the mesher draws stone", drawnAt(CENTRE).is(Blocks.STONE), "" + drawnAt(CENTRE));
+            grab(client, "03-restored");
+            command(client, "item replace entity @s weapon.offhand with minecraft:air");
+        });
+
+        // The panel: a 5x5x5 box around the clicked block, previewed, then applied.
+        step("open panel", 10, () -> use(client, CENTRE));
+        step("panel opened", 5, () -> {
+            check("panel: right-click opens the appearance panel", client.screen instanceof AppearanceScreen,
+                    "" + client.screen);
+            search(client, "minecraft:lapis_block");
+        });
+        step("choose lapis", 5, () -> clickGridFirst(client));
+        step("box mode", 5, () -> clickButton(client, "Box"));
+        step("preview on", 15, () -> clickButton(client, "Preview: off"));
+        step("preview check", 5, () -> {
+            ClientAppearances.Preview preview = ClientAppearances.preview();
+            check("preview: 25 wall blocks are previewed", preview != null && preview.cells().size() == 25,
+                    preview == null ? "none" : "" + preview.cells().size());
+            check("preview: the server has not been asked", serverEntry(client, CENTRE.east()), e -> e == null);
+            check("preview: the mesher draws lapis", drawnAt(CENTRE.east()).is(Blocks.LAPIS_BLOCK),
+                    "" + drawnAt(CENTRE.east()));
+            grab(client, "04-panel-preview");
+        });
+        step("apply", 20, () -> clickButton(client, "Apply"));
+        step("apply check", 5, () -> {
+            check("apply: the panel closed", client.screen == null, "" + client.screen);
+            check("apply: the preview is gone", ClientAppearances.preview() == null, "");
+            int count = countServer(client, -2, -60, 0, 2, -56, 0, Blocks.LAPIS_BLOCK);
+            check("apply: 25 wall blocks look like lapis on the server", count == 25, "" + count);
+            check("apply: no block outside the box changed", serverEntry(client, new BlockPos(3, -58, 0)),
+                    e -> e == null);
+            check("apply: the client drew lapis", drawnAt(CENTRE.west(2)).is(Blocks.LAPIS_BLOCK), "");
+            grab(client, "05-box-lapis");
+        });
+
+        // Corners: left-click A, sneak + left-click B, right-click the air, restyle the whole wall.
+        step("corner a", 5, () -> attack(client, new BlockPos(-4, -60, 0)));
+        step("sneak for b", 4, () -> client.options.keyShift.setDown(true));
+        step("corner b", 5, () -> attack(client, new BlockPos(4, -56, 0)));
+        step("corners check", 5, () -> {
+            client.options.keyShift.setDown(false);
+            check("corners: A marked", new BlockCell(-4, -60, 0).equals(AppearanceCorners.first()),
+                    "" + AppearanceCorners.first());
+            check("corners: B marked", new BlockCell(4, -56, 0).equals(AppearanceCorners.second()),
+                    "" + AppearanceCorners.second());
+            check("corners: left-click broke nothing", serverBlock(client, new BlockPos(-4, -60, 0))
+                    .is(Blocks.STONE), "");
+        });
+        step("use air", 8, () -> client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND));
+        step("area panel", 5, () -> {
+            check("corners: using the tool in the air opens the panel", client.screen instanceof AppearanceScreen,
+                    "" + client.screen);
+            search(client, "minecraft:diamond_block");
+        });
+        step("choose diamond", 5, () -> clickGridFirst(client));
+        step("grab area panel", 15, () -> grab(client, "06-corners-panel"));
+        step("apply area", 25, () -> clickButton(client, "Apply"));
+        step("area check", 5, () -> {
+            int count = countServer(client, -4, -60, 0, 4, -56, 0, Blocks.DIAMOND_BLOCK);
+            check("corners: all 45 wall blocks look like diamond", count == 45, "" + count);
+            grab(client, "07-corners-diamond");
+        });
+
+        // What happens to a record when its block changes.
+        step("replace with dirt", 10, () -> command(client, "setblock 3 -58 0 minecraft:dirt"));
+        step("dirt check", 2, () -> check("block change: a different block drops the record",
+                serverEntry(client, new BlockPos(3, -58, 0)), e -> e == null));
+        step("hole", 10, () -> command(client, "setblock 2 -58 0 minecraft:air"));
+        step("hole check", 2, () -> check("block change: a block destroyed by a command keeps its record for repair",
+                serverEntry(client, new BlockPos(2, -58, 0)), e -> e != null && e.original() == Blocks.STONE));
+        step("repair", 15, () -> command(client, "setblock 2 -58 0 minecraft:stone"));
+        step("repair check", 10, () -> {
+            check("block change: the repaired block looks as it did",
+                    drawnAt(new BlockPos(2, -58, 0)).is(Blocks.DIAMOND_BLOCK), "" + drawnAt(new BlockPos(2, -58, 0)));
+            client.player.getInventory().selected = 1;
+            command(client, "tp @s -2.5 -60 -2 0 0");
+        });
+        step("player break", 10, () -> attack(client, new BlockPos(-3, -58, 0)));
+        step("player break check", 2, () -> {
+            check("block change: the player's break broke the block", serverBlock(client, new BlockPos(-3, -58, 0))
+                    .isAir(), "" + serverBlock(client, new BlockPos(-3, -58, 0)));
+            check("block change: a block a player breaks loses its record",
+                    serverEntry(client, new BlockPos(-3, -58, 0)), e -> e == null);
+            client.player.getInventory().selected = 0;
+            command(client, "setblock -3 -58 0 minecraft:stone");
+            command(client, "tp @s 0.5 -60 -6 0 0");
+        });
+        step("rebuilt check", 10, () -> check("block change: a block placed again where a player broke one is plain",
+                drawnAt(new BlockPos(-3, -58, 0)).is(Blocks.STONE), "" + drawnAt(new BlockPos(-3, -58, 0))));
+
+        // A Valkyrien Skies ship: restyle one of her blocks, then turn and move her.
+        step("spawn drone", 400, () -> command(client, "voidcraftdev ship spawn drone 0 -50 30"));
+        step("find drone", 10, () -> findShip(client));
+        step("ship offhand", 4, () -> {
+            command(client, "item replace entity @s weapon.offhand with minecraft:gold_block");
+        });
+        step("ship look", 10, () -> standBeside(client));
+        step("ship apply", 20, () -> {
+            if (shipBlock != null) {
+                use(client, shipBlock);
+            }
+        });
+        step("ship check", 5, () -> {
+            check("ship: found a drone block to restyle", shipBlock != null, "" + shipBlock);
+            if (shipBlock == null) {
+                return;
+            }
+            check("ship: the server records gold in her shipyard chunk", serverEntry(client, shipBlock),
+                    e -> e != null && e.appearance().is(Blocks.GOLD_BLOCK) && e.original() == shipBlockType);
+            check("ship: the client was told", ClientAppearances.wornAt(shipBlock) != null, "");
+            check("ship: her block is unchanged", serverBlock(client, shipBlock).is(shipBlockType),
+                    "" + serverBlock(client, shipBlock));
+            command(client, "item replace entity @s weapon.offhand with minecraft:air");
+        });
+        // The panel on a ship: a 5 x 5 x 5 box around her block, measured in her own frame.
+        step("ship panel", 10, () -> use(client, shipBlock));
+        step("ship panel search", 5, () -> {
+            check("ship: right-click on her block opens the panel", client.screen instanceof AppearanceScreen,
+                    "" + client.screen);
+            search(client, "minecraft:gold_block");
+        });
+        step("ship panel pick", 5, () -> clickGridFirst(client));
+        step("ship panel box", 15, () -> clickButton(client, "Box"));
+        step("ship panel grab", 2, () -> grab(client, "08a-ship-panel"));
+        step("ship panel apply", 30, () -> clickButton(client, "Apply"));
+        step("ship box check", 5, () -> {
+            int count = countServer(client, shipBlock.getX() - 2, shipBlock.getY() - 2, shipBlock.getZ() - 2,
+                    shipBlock.getX() + 2, shipBlock.getY() + 2, shipBlock.getZ() + 2, Blocks.GOLD_BLOCK);
+            check("ship: the box restyled several of her blocks", count >= 5, "" + count);
+            shipBoxCount = count;
+            overview(client);
+        });
+        step("ship overview", 20, () -> grab(client, "08-ship-gold"));
+        step("ship turn", 80, () -> command(client, String.format(Locale.ROOT,
+                "vs teleport @v[id=%d] 20 -40 40 (0 90 30)", shipId)));
+        step("ship turned", 10, () -> overview(client));
+        step("ship turned check", 20, () -> {
+            if (shipBlock == null) {
+                return;
+            }
+            check("ship: turned and moved, her record is still on the same block", serverEntry(client, shipBlock),
+                    e -> e != null && e.appearance().is(Blocks.GOLD_BLOCK));
+            check("ship: turned and moved, the mesher still draws gold", drawnAt(shipBlock).is(Blocks.GOLD_BLOCK),
+                    "" + drawnAt(shipBlock));
+            int count = countServer(client, shipBlock.getX() - 2, shipBlock.getY() - 2, shipBlock.getZ() - 2,
+                    shipBlock.getX() + 2, shipBlock.getY() + 2, shipBlock.getZ() + 2, Blocks.GOLD_BLOCK);
+            check("ship: turned and moved, every record of the box is still there", count == shipBoxCount,
+                    count + " of " + shipBoxCount);
+            grab(client, "09-ship-turned");
+        });
+
+        // Save, quit and reopen the world: the records are saved with their chunks and sent again.
+        step("save and quit", 20, () -> {
+            command(client, "tp @s 0.5 -60 -6 0 0");
+        });
+        step("quit", 40, () -> {
+            LOGGER.info("{} saving and leaving the world", TAG);
+            client.level.disconnect();
+            client.clearLevel(new GenericDirtMessageScreen(Component.literal("saving")));
+            client.setScreen(new TitleScreen());
+            phase = Phase.RELOAD;
+            waitTicks = 40;
+        });
+        step("reload check", 10, () -> {
+            check("reload: the world was reopened", reloaded, "");
+            int count = countServer(client, -4, -60, 0, 4, -56, 0, Blocks.DIAMOND_BLOCK);
+            check("reload: the wall's 43 records came back from the save", count == 43, "" + count);
+            check("reload: the client was sent them again", ClientAppearances.wornAt(CENTRE) != null
+                    && ClientAppearances.wornAt(CENTRE).is(Blocks.DIAMOND_BLOCK), "" + ClientAppearances.wornAt(CENTRE));
+            if (shipBlock != null) {
+                check("reload: the ship's record came back", serverEntry(client, shipBlock),
+                        e -> e != null && e.appearance().is(Blocks.GOLD_BLOCK));
+            }
+            client.player.getInventory().selected = 0;
+            grab(client, "10-after-reload");
+        });
+
+        // A large selection: a 40 x 20 x 40 block of stone, 32,000 blocks, restyled through the panel.
+        step("big fill", 40, () -> {
+            command(client, "fill 10 -60 10 49 -41 49 minecraft:stone");
+            command(client, "tp @s 20 -38 2 30 30");
+        });
+        step("big corner a", 4, () -> attack(client, new BlockPos(10, -60, 10)));
+        step("big sneak", 4, () -> client.options.keyShift.setDown(true));
+        step("big corner b", 4, () -> attack(client, new BlockPos(49, -41, 49)));
+        step("big open", 8, () -> {
+            client.options.keyShift.setDown(false);
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+        });
+        step("big choose", 5, () -> search(client, "minecraft:oak_planks"));
+        step("big pick", 30, () -> clickGridFirst(client));
+        step("big apply", 1, () -> {
+            sweepStartTick = server(client).getTickCount();
+            sweepMaxTickNanos = 0;
+            sweepTicks = 0;
+            clickButton(client, "Apply");
+        });
+        step("big wait", 200, () -> { });
+        step("big check", 5, () -> {
+            int count = countServer(client, 10, -60, 10, 49, -41, 49, Blocks.OAK_PLANKS);
+            check("bulk: all 32,000 blocks were restyled", count == 32_000, "" + count);
+            check("bulk: the sweep finished", AppearanceService.runningSweeps() == 0, "");
+            LOGGER.info("{} bulk sweep: {} client ticks observed, slowest server tick {} ms", TAG, sweepTicks,
+                    String.format(Locale.ROOT, "%.2f", sweepMaxTickNanos / 1_000_000.0));
+            check("bulk: no server tick over 50 ms while it ran", sweepMaxTickNanos < 50_000_000L,
+                    String.format(Locale.ROOT, "%.2f ms", sweepMaxTickNanos / 1_000_000.0));
+            sweepTicks = -1;
+            grab(client, "11-bulk-planks");
+        });
+
+        // Restore the whole wall from its corners.
+        step("restore corner a", 4, () -> attack(client, new BlockPos(-4, -60, 0)));
+        step("restore sneak", 4, () -> client.options.keyShift.setDown(true));
+        step("restore corner b", 4, () -> attack(client, new BlockPos(4, -56, 0)));
+        step("restore tp", 10, () -> {
+            client.options.keyShift.setDown(false);
+            command(client, "tp @s 0.5 -60 -6 0 0");
+        });
+        step("restore open", 8, () -> client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND));
+        step("restore click", 25, () -> clickButton(client, "Restore"));
+        step("restore check", 5, () -> {
+            int count = countServer(client, -4, -60, 0, 4, -56, 0, null);
+            check("restore area: no record is left in the wall", count == 0, "" + count);
+            check("restore area: the mesher draws stone again", drawnAt(CENTRE).is(Blocks.STONE),
+                    "" + drawnAt(CENTRE));
+            grab(client, "12-restored-wall");
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static void sampleSweep(Minecraft client) {
+        if (sweepTicks < 0 || client.getSingleplayerServer() == null) {
+            return;
+        }
+        MinecraftServer server = client.getSingleplayerServer();
+        sweepTicks++;
+        int now = server.getTickCount();
+        long[] times = server.tickTimes;
+        for (int tick = Math.max(sweepStartTick, now - times.length + 1); tick < now; tick++) {
+            sweepMaxTickNanos = Math.max(sweepMaxTickNanos, times[tick % times.length]);
+        }
+    }
+
+    private static <T> void check(String name, T value, java.util.function.Predicate<T> test) {
+        check(name, test.test(value), "" + value);
+    }
+
+    private static void check(String name, boolean ok, String detail) {
+        if (!ok) {
+            failures++;
+        }
+        LOGGER.info("{} check {} {} {}", TAG, name.replace(' ', '_'), ok ? "ok" : "FAIL", detail);
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        client.gui.getChat().clearMessages(false);
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+
+    private static void use(Minecraft client, BlockPos pos) {
+        Vec3 hit = Vec3.atCenterOf(pos).relative(Direction.NORTH, 0.5);
+        var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, Direction.NORTH, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, pos, result);
+    }
+
+    private static void attack(Minecraft client, BlockPos pos) {
+        boolean started = client.gameMode.startDestroyBlock(pos, Direction.NORTH);
+        LOGGER.info("{} left-click {} -> {}", TAG, pos, started);
+    }
+
+    private static void search(Minecraft client, String text) {
+        for (GuiEventListener child : client.screen == null ? List.<GuiEventListener>of() : client.screen.children()) {
+            if (child instanceof EditBox box) {
+                box.setValue(text);
+                LOGGER.info("{} typed {}", TAG, text);
+                return;
+            }
+        }
+        check("panel: has a search field", false, "" + client.screen);
+    }
+
+    private static void clickGridFirst(Minecraft client) {
+        for (GuiEventListener child : client.screen == null ? List.<GuiEventListener>of() : client.screen.children()) {
+            if (child instanceof BlockPaletteGrid grid) {
+                var screen = client.screen;
+                screen.mouseClicked(grid.getX() + 4, grid.getY() + 4, 0);
+                screen.mouseReleased(grid.getX() + 4, grid.getY() + 4, 0);
+                LOGGER.info("{} clicked the first palette slot", TAG);
+                return;
+            }
+        }
+        check("panel: has a palette", false, "" + client.screen);
+    }
+
+    private static void clickButton(Minecraft client, String label) {
+        for (GuiEventListener child : client.screen == null ? List.<GuiEventListener>of() : client.screen.children()) {
+            if (child instanceof AbstractWidget widget && widget.getMessage().getString().equals(label)) {
+                double x = widget.getX() + widget.getWidth() / 2.0;
+                double y = widget.getY() + widget.getHeight() / 2.0;
+                var screen = client.screen;
+                screen.mouseClicked(x, y, 0);
+                screen.mouseReleased(x, y, 0);
+                LOGGER.info("{} clicked {}", TAG, label);
+                return;
+            }
+        }
+        check("panel: has a key " + label, false, "" + client.screen);
+    }
+
+    private static BlockState drawnAt(BlockPos pos) {
+        BlockState real = Minecraft.getInstance().level.getBlockState(pos);
+        return ClientAppearances.drawn(pos, real, ClientAppearances.view(pos.getX() >> 4, pos.getZ() >> 4),
+                ClientAppearances.preview());
+    }
+
+    private static MinecraftServer server(Minecraft client) {
+        return client.getSingleplayerServer();
+    }
+
+    private static <T> T onServer(Minecraft client, Supplier<T> question) {
+        try {
+            return server(client).submit(question).get(10, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static ServerLevel serverLevel(Minecraft client) {
+        return server(client).getLevel(client.level.dimension());
+    }
+
+    private static AppearanceEntry serverEntry(Minecraft client, BlockPos pos) {
+        return onServer(client, () -> {
+            LevelChunk chunk = serverLevel(client).getChunkAt(pos);
+            ChunkAppearances column = AppearanceService.appearancesOf(chunk);
+            return column == null ? null : column.get(ChunkAppearances.key(pos.getX(), pos.getY(), pos.getZ()));
+        });
+    }
+
+    private static BlockState serverBlock(Minecraft client, BlockPos pos) {
+        return onServer(client, () -> serverLevel(client).getBlockState(pos));
+    }
+
+    private static int countServer(Minecraft client, int x0, int y0, int z0, int x1, int y1, int z1, Block look) {
+        return onServer(client, () -> {
+            int count = 0;
+            for (BlockPos pos : BlockPos.betweenClosed(x0, y0, z0, x1, y1, z1)) {
+                LevelChunk chunk = serverLevel(client).getChunkAt(pos);
+                ChunkAppearances column = AppearanceService.appearancesOf(chunk);
+                AppearanceEntry entry = column == null ? null
+                        : column.get(ChunkAppearances.key(pos.getX(), pos.getY(), pos.getZ()));
+                if (entry != null && (look == null || entry.appearance().is(look))) {
+                    count++;
+                }
+            }
+            return count;
+        });
+    }
+
+    private static void findShip(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 128, at.y - 64, at.z - 128, at.x + 128, at.y + 96, at.z + 128))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            // The highest restylable block on her centre line: a hull block a player could reach and see.
+            int cx = (box.minX() + box.maxX()) / 2;
+            int cz = (box.minZ() + box.maxZ()) / 2;
+            for (int y = box.maxY(); y >= box.minY(); y--) {
+                BlockPos pos = new BlockPos(cx, y, cz);
+                BlockState state = client.level.getBlockState(pos);
+                if (dev.voidcraft.adapter.fabric.appearance.AppearanceStates.canRestyle(state)
+                        && !state.is(Blocks.GOLD_BLOCK)) {
+                    shipId = ship.getId();
+                    shipBlock = pos;
+                    shipBlockType = state.getBlock();
+                    LOGGER.info("{} found ship {} block {} ({})", TAG, shipId, pos, state);
+                    return;
+                }
+            }
+        }
+        LOGGER.info("{} found no ship block", TAG);
+    }
+
+    /** Puts the player well above and behind the ship block, looking down at it through her live frame. */
+    private static void overview(Minecraft client) {
+        place(client, 9.0, -9.0);
+    }
+
+    /** Puts the player two metres above and in front of the ship block, looking at it, through her live frame. */
+    private static void standBeside(Minecraft client) {
+        place(client, 3.0, -4.0);
+    }
+
+    private static void place(Minecraft client, double up, double back) {
+        if (shipBlock == null) {
+            return;
+        }
+        Matrix4dc toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId).orElse(null);
+        if (toWorld == null) {
+            return;
+        }
+        Vector3d centre = toWorld.transformPosition(new Vector3d(shipBlock.getX() + 0.5, shipBlock.getY() + 0.5,
+                shipBlock.getZ() + 0.5));
+        Vector3d eye = new Vector3d(centre.x, centre.y + up, centre.z + back);
+        double dx = centre.x - eye.x;
+        double dy = centre.y - eye.y;
+        double dz = centre.z - eye.z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", eye.x, eye.y - 1.62, eye.z, yaw,
+                pitch));
+    }
+}

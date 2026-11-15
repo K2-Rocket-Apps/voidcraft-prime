@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.vs.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "ClientLevelShipAnimateTickMixin",
+    "EntityRenderDispatcherHideMixin",
+    "LevelRendererHideMixin",
+    "ParticleEngineHideMixin",
+    "SoundEngineHideMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

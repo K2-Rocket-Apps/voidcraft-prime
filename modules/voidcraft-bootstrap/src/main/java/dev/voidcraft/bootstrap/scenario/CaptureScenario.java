@@ -6,8 +6,7 @@ import dev.voidcraft.application.damage.DamageClaim;
 import dev.voidcraft.bootstrap.devcommand.DevCommandException;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.power.PowerTypes;
-import dev.voidcraft.domain.shield.ShieldEmitterTypes;
-import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -31,7 +30,6 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
-import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
@@ -213,10 +211,38 @@ public final class CaptureScenario implements ScenarioDefinition {
     }
 
     @Override
+    public ArenaPlan arena(ScenarioRun run) {
+        return Layout.of(Cast.of(run)).arena();
+    }
+
+    /** The capturer: the ship whose keel beams grab, turn with and carry the runner. */
+    static final String CAPTURER_ROLE = "capturer";
+    /** The runner the capturer grabs and carries off. */
+    static final String CAPTURED_ROLE = "captured";
+    /** The shielded hull whose dorsal face refuses a capital beam. */
+    static final String SHIELDED_ROLE = "shielded";
+
+    @Override
+    public List<ScenarioRole> roles() {
+        return List.of(
+                new ScenarioRole(CAPTURER_ROLE, "Capturer", CastHull.options(CastHull.ENDEAVOUR, CastHull.STRAKE)),
+                new ScenarioRole(CAPTURED_ROLE, "Captured", CastHull.options(CastHull.CORVETTE)),
+                new ScenarioRole(SHIELDED_ROLE, "Shielded target", CastHull.options(CastHull.BASTION,
+                        CastHull.HALCYON, CastHull.ENDEAVOUR, CastHull.STRAKE)));
+    }
+
+    @Override
     public List<ScenarioStep> script(ScenarioRun run) {
-        CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
-        CrewedShip corvette = new CrewedShip(CORVETTE);
-        CrewedShip bastion = new CrewedShip(BASTION);
+        Cast cast = Cast.of(run);
+        CapturerFit fit = CapturerFit.of(cast.capturer());
+        Layout layout = Layout.of(cast);
+        List<String> names = cast.names();
+        String capturerName = names.get(0);
+        String capturedName = names.get(1);
+        String shieldedName = names.get(2);
+        CrewedShip endeavour = new CrewedShip(capturerName);
+        CrewedShip corvette = new CrewedShip(capturedName);
+        CrewedShip bastion = new CrewedShip(shieldedName);
         CrewedShip tender = new CrewedShip(TENDER);
         TowScenario.Tally tally = new TowScenario.Tally();
         Carry carry = new Carry();
@@ -226,31 +252,27 @@ public final class CaptureScenario implements ScenarioDefinition {
 
         // Pads: one long lane the Endeavour stands on and the corvette runs down and is carried back along, the
         // Bastion's to port of it, and the Tender's pad and the apron astern of her shuttle bay.
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "lane", r -> region(r, -14, -90, 14, 158)));
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad",
-                r -> region(r, BASTION_DX - 10, BASTION_DZ - 11, BASTION_DX + 10, BASTION_DZ + 11)));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "lane", r -> region(r, layout.lane()[0],
+                layout.lane()[1], layout.lane()[2], layout.lane()[3])));
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "bastion-pad", r -> region(r, layout.shieldedPad()[0],
+                layout.shieldedPad()[1], layout.shieldedPad()[2], layout.shieldedPad()[3])));
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "tender-pad",
                 r -> region(r, TENDER_DX - 15, -19, TENDER_DX + 9, 5)));
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "tender-apron",
                 r -> region(r, TENDER_DX - 10, -44, TENDER_DX + 10, -20)));
 
-        List<ScenarioStep> build = ScenarioBuild.ship(ScenarioLifecycle.SETUP, ENDEAVOUR,
+        List<ScenarioStep> build = ScenarioBuild.ship(ScenarioLifecycle.SETUP, capturerName,
                 r -> r.context().requireSite().cell(0, 1, 0),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> endeavour(), fitted());
+                (r, ship) -> ship.plateCentre(), (r, ship) -> fit.blueprint(), fit.fitted());
         steps.add(build.get(0));
         steps.add(build.get(1));
-        steps.add(trimPlate("endeavour-plate", endeavour));
+        steps.add(trimPlate("endeavour-plate", endeavour, fit));
         steps.add(build.get(2));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, CORVETTE,
-                r -> r.context().requireSite().cell(0, 1, CORVETTE_DZ),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> corvette(),
-                ScenarioBuild.fitted(List.of(StationRoles.HELM), ThrusterTypes.MAIN_ENGINE, 1,
-                        ThrusterTypes.MANEUVERING_THRUSTER, 2, PowerTypes.GENERATOR, 2)));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, BASTION,
-                r -> r.context().requireSite().cell(BASTION_DX, 1, BASTION_DZ),
-                (r, ship) -> ship.plateCentre(), (r, ship) -> ScenarioHulls.bastion(),
-                ScenarioBuild.fitted(List.of(), PowerTypes.GENERATOR, ScenarioHulls.BASTION_GENERATORS.size(),
-                        ShieldEmitterTypes.EMITTER, 6)));
+        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, capturedName,
+                r -> r.context().requireSite().cell(0, 1, layout.corvetteDz()),
+                (r, ship) -> ship.plateCentre(), (r, ship) -> corvette(), CastHull.CORVETTE.fitted()));
+        steps.addAll(cast.shielded().build(bastion, SHIELDED_ROLE, layout.shieldedDx(), layout.shieldedDz(),
+                cast.shielded().blueprint(), cast.shielded().fitted(), false));
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, TENDER,
                 r -> r.context().requireSite().cell(TENDER_DX, 1, 0),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> TenderHull.blueprint(), HangarScenario.fitted()));
@@ -271,13 +293,14 @@ public final class CaptureScenario implements ScenarioDefinition {
                 throw new ScenarioException(refused.getMessage());
             }
         }));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "built", "announce the ships", r -> r.beat(ENDEAVOUR
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "built", "announce the ships", r -> r.beat(capturerName
                 + " refitted with three tractor emitters in her keel (light aft, capital amidships and forward) and a"
-                + " capital core; " + CORVETTE + " ahead, " + BASTION + " to port, " + TENDER + " to starboard")));
+                + " capital core; " + capturedName + " ahead, " + shieldedName + " to port, " + TENDER
+                + " to starboard")));
 
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "endeavour-board", endeavour,
                 EnumSet.of(CombatSteps.Station.HELM, CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "endeavour-cores", endeavour, CORE_CAP_WATTS));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "endeavour-cores", endeavour, fit.capWatts()));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "corvette-board", corvette,
                 EnumSet.of(CombatSteps.Station.HELM)));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "tender-board", tender,
@@ -287,39 +310,39 @@ public final class CaptureScenario implements ScenarioDefinition {
         steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(corvette, bastion),
                 List.of(endeavour, tender)));
         steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, "bastion-shields",
-                "the Bastion's dorsal face, which a beam from above meets, to charge", 1_200,
+                "the " + shieldedName + "'s dorsal face, which a beam from above meets, to charge", 1_200,
                 r -> dorsalUp(r.context(), bastion),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(bastion.ship(r.context()).key())));
-        steps.add(towLength("tow-lengths", endeavour));
+        steps.add(towLength("tow-lengths", endeavour, fit));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "where", "say where to watch from", r -> {
             WorldPoint at = new ScenarioReadouts(r.context().systems()).frame(endeavour.ship(r.context()))
                     .map(ShipFrame::worldAnchor).orElse(WorldPoint.ORIGIN);
             r.beat(String.format(Locale.ROOT, "%s is at %.0f %.0f %.0f. Watch from about %.0f %.0f %.0f, off her"
-                    + " port bow.", ENDEAVOUR, at.x(), at.y(), at.z(), at.x() + 45, at.y() + 30, at.z() + 45));
+                    + " port bow.", capturerName, at.x(), at.y(), at.z(), at.x() + 45, at.y() + 30, at.z() + 45));
         }));
 
         // 1. Over the corvette, and a light beam that cannot hold it.
-        steps.add(approach("approach", endeavour, LIGHT_EMITTER, corvette, new BlockCell(0, 1, 0), HOVER_METRES,
+        steps.add(approach("approach", endeavour, fit.light(), corvette, new BlockCell(0, 1, 0), HOVER_METRES,
                 HOVER_TOLERANCE_METRES));
-        steps.add(TowScenario.engage("light-hold", endeavour, LIGHT_EMITTER, "light", TractorMode.HOLD, corvette,
+        steps.add(TowScenario.engage("light-hold", endeavour, fit.light(), "light", TractorMode.HOLD, corvette,
                 TowScenario.Expect.latched(), tally));
-        steps.add(run("corvette-runs", endeavour, corvette, tally));
+        steps.add(run("corvette-runs", endeavour, fit, corvette, tally));
 
         // 2. A capital beam that can, and a second one whose force adds to it, and lets go again.
-        steps.add(capture("capital-tow", endeavour, CAPITAL_EMITTER, "capital", corvette, carry));
-        steps.add(capture("second-tow", endeavour, SECOND_CAPITAL_EMITTER, "second capital", corvette, carry));
-        steps.add(adds("forces-add", endeavour, corvette));
-        steps.add(letGo("second-lets-go", endeavour, SECOND_CAPITAL_EMITTER, "second capital", corvette,
-                "the capital beam holds the " + CORVETTE + " alone"));
+        steps.add(capture("capital-tow", endeavour, fit.capital(), "capital", corvette, carry));
+        steps.add(capture("second-tow", endeavour, fit.secondCapital(), "second capital", corvette, carry));
+        steps.add(adds("forces-add", endeavour, fit, corvette));
+        steps.add(letGo("second-lets-go", endeavour, fit.secondCapital(), "second capital", corvette,
+                "the capital beam holds the " + capturedName + " alone"));
 
         // 3. Round she turns, and off she goes with it.
-        steps.add(carry("turn-and-carry", endeavour, corvette, carry));
-        steps.add(release("release", endeavour, corvette));
+        steps.add(carry("turn-and-carry", endeavour, fit, corvette, carry));
+        steps.add(release("release", endeavour, fit, corvette));
 
         // 4. Not even a capital beam reaches through a holding face.
-        steps.add(approach("bastion-approach", endeavour, CAPITAL_EMITTER, bastion, BASTION_TOP,
+        steps.add(approach("bastion-approach", endeavour, fit.capital(), bastion, layout.shieldedTop(),
                 BASTION_HOVER_METRES, BASTION_TOLERANCE_METRES));
-        steps.add(TowScenario.engage("shield-refused", endeavour, CAPITAL_EMITTER, "capital", TractorMode.HOLD,
+        steps.add(TowScenario.engage("shield-refused", endeavour, fit.capital(), "capital", TractorMode.HOLD,
                 bastion, TowScenario.Expect.refused(TractorFaultCode.TARGET_SHIELDED), tally));
 
         // 5. The shuttle comes home on the bay's beam.
@@ -331,10 +354,10 @@ public final class CaptureScenario implements ScenarioDefinition {
                 String.format(Locale.ROOT, "CAPTURE COMPLETE: the light beam broke OVERSTRAINED at %.0f m; two"
                         + " capital beams' forces added on the running %s, and one held it on a %.0f m tether through a"
                         + " %.0f degree turn and %.0f m (%.1f to %.1f m); %s refused TARGET_SHIELDED; the %s DOCKED"
-                        + " %.2f m and %.1f degrees off her dock cell and was recovered", tally.brokeAtMetres, CORVETTE,
-                        TOW_LENGTH_METRES,
+                        + " %.2f m and %.1f degrees off her dock cell and was recovered", tally.brokeAtMetres,
+                        capturedName, TOW_LENGTH_METRES,
                         carry.turnedDegrees, carry.travelledMetres, carry.shortestMetres, carry.longestMetres,
-                        BASTION, HangarCraft.SHUTTLE.name(), carry.dockedMetres, carry.dockedDegrees))));
+                        shieldedName, HangarCraft.SHUTTLE.name(), carry.dockedMetres, carry.dockedDegrees))));
         return steps;
     }
 
@@ -377,6 +400,181 @@ public final class CaptureScenario implements ScenarioDefinition {
         return ship;
     }
 
+    /**
+     * The Strake's capture refit (ADR-0138), plate-relative: three emitters looking down a cell under her keel, a metre
+     * to port of her centre line, in one line along it — light aft, capital at her waist, second capital forward —
+     * each under a keel cell turned to conduit, which joins a cross branch of the spine above it, six metres apart as
+     * the Endeavour's are about nine, so both capital tethers are about as long on a hull running under them. Under
+     * the keel rather than in it: her keel is solid plating, so a beam leaving a cell set into it at a tether's
+     * shallow angle would meet the keel's next cell ({@code OWN_HULL_OCCLUDED}), where the Endeavour's keel layer is
+     * open. (Set at her centre of mass, about {@code z = -6}, the capital beam held the corvette so squarely astern
+     * of her pivot that she could not finish her turn against it.)
+     */
+    public static final BlockCell STRAKE_LIGHT_EMITTER = new BlockCell(1, -1, -2);
+    public static final BlockCell STRAKE_CAPITAL_EMITTER = new BlockCell(1, -1, 4);
+    public static final BlockCell STRAKE_SECOND_CAPITAL_EMITTER = new BlockCell(1, -1, 10);
+    /** The capital core that feeds them, in her deck beside the spine. */
+    public static final BlockCell STRAKE_CAPITAL_CORE = new BlockCell(1, 1, 0);
+
+    /** The force the Endeavour's turning throttle pulls with: her four 2.5 MN main engines at 30 %. */
+    static final double TURN_FORCE_NEWTONS = 3.0e6;
+    /** The force her carrying throttle pulls with: 60 %. */
+    static final double CARRY_FORCE_NEWTONS = 6.0e6;
+    /**
+     * How far the corvette may stray from the tow length while the Strake carries it, per cent. Her hull is about four
+     * times the Endeavour's, and through the same turn and carry, at the same forces, her tether ran 60.2 to 69.4 m:
+     * a sixth over, where the Endeavour's stays inside {@value #TOW_TOLERANCE_PERCENT} %.
+     */
+    static final int STRAKE_TOW_TOLERANCE_PERCENT = 20;
+
+    /** The force each of her throttle steps adds to the tether: 10 %. */
+    static final double STEP_FORCE_NEWTONS = 1.0e6;
+
+    /**
+     * The Strake with the capture refit: {@link StrakeHull#blueprint()} with three tractor emitters hung under her
+     * keel, the keel cell over each turned to conduit, and a capital core in her deck beside the spine.
+     *
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint strake() {
+        Blueprint ship = StrakeHull.blueprint();
+        for (BlockCell emitter : List.of(STRAKE_LIGHT_EMITTER, STRAKE_CAPITAL_EMITTER, STRAKE_SECOND_CAPITAL_EMITTER)) {
+            ship.set(emitter.offset(0, 1, 0), PowerTypes.CONDUIT_BLOCK);
+        }
+        ship.set(STRAKE_LIGHT_EMITTER, TractorTypes.EMITTER_LIGHT_BLOCK, BlockFacing.DOWN);
+        ship.set(STRAKE_CAPITAL_EMITTER, TractorTypes.EMITTER_CAPITAL_BLOCK, BlockFacing.DOWN);
+        ship.set(STRAKE_SECOND_CAPITAL_EMITTER, TractorTypes.EMITTER_CAPITAL_BLOCK, BlockFacing.DOWN);
+        ship.set(STRAKE_CAPITAL_CORE, GradedBlocks.variant(PowerTypes.REACTOR_CORE_BLOCK, ComponentGrade.CAPITAL));
+        return ship;
+    }
+
+    /**
+     * The throttle that makes a ship's main engines pull with a force: the Endeavour's turn and carry pull with fixed
+     * forces against the corvette's resistance, so a capturer with more engines opens them less.
+     *
+     * @param forceNewtons the force wanted
+     * @param mainEngines how many main engines she has
+     * @return the throttle, per cent, 1..100
+     */
+    static int throttleFor(double forceNewtons, int mainEngines) {
+        double thrust = mainEngines * ThrusterDiscoveryRules.MAIN_ENGINE_MAX_THRUST_NEWTONS;
+        return (int) Math.max(1, Math.min(100, Math.round(100.0 * forceNewtons / thrust)));
+    }
+
+    // ------------------------------------------------------------------ the cast (ADR-0138)
+
+    /**
+     * The hull in each of the capture's roles. The Tender is not cast: she is the only hull whose bays are
+     * registered with the hangar service, and the dock is hers.
+     *
+     * @param capturer the hull whose keel beams grab and carry the runner
+     * @param captured the runner
+     * @param shielded the shielded hull to port
+     */
+    record Cast(CastHull capturer, CastHull captured, CastHull shielded) {
+
+        /** The capture as it was written: the Endeavour, the Corvette and the Bastion. */
+        static final Cast DEFAULT = new Cast(CastHull.ENDEAVOUR, CastHull.CORVETTE, CastHull.BASTION);
+
+        static Cast of(ScenarioRun run) {
+            return new Cast(CastHull.cast(run, CAPTURER_ROLE, DEFAULT.capturer()),
+                    CastHull.cast(run, CAPTURED_ROLE, DEFAULT.captured()),
+                    CastHull.cast(run, SHIELDED_ROLE, DEFAULT.shielded()));
+        }
+
+        /** @return each hull's name in the run, in role order */
+        List<String> names() {
+            return CastHull.names(List.of(capturer, captured, shielded));
+        }
+    }
+
+    /**
+     * The capturer as the capture builds it.
+     *
+     * @param light the light emitter, plate-relative, looking down
+     * @param capital the capital emitter at her waist
+     * @param secondCapital the second capital emitter, forward
+     * @param blueprint her blocks, refitted
+     * @param fitted what discovery must author on her
+     * @param turnThrottle the throttle she turns at while the tether pays out
+     * @param carryThrottle the throttle she carries at
+     * @param throttleStep how much more throttle she takes up the tow with at each step
+     * @param towTolerance how far the runner may stray from the tow length while she carries it, per cent
+     * @param capWatts the cap her engineer puts on her standard cores (#241)
+     */
+    record CapturerFit(BlockCell light, BlockCell capital, BlockCell secondCapital, Blueprint blueprint,
+            ScenarioBuild.Fitted fitted, int turnThrottle, int carryThrottle, int throttleStep, int towTolerance,
+            int capWatts) {
+
+        static CapturerFit of(CastHull capturer) {
+            return switch (capturer) {
+                case ENDEAVOUR -> new CapturerFit(LIGHT_EMITTER, CAPITAL_EMITTER, SECOND_CAPITAL_EMITTER, endeavour(),
+                        CaptureScenario.fitted(), TURN_THROTTLE_PERCENT, CARRY_THROTTLE_PERCENT, THROTTLE_STEP_PERCENT,
+                        TOW_TOLERANCE_PERCENT, CORE_CAP_WATTS);
+                case STRAKE -> new CapturerFit(STRAKE_LIGHT_EMITTER, STRAKE_CAPITAL_EMITTER,
+                        STRAKE_SECOND_CAPITAL_EMITTER, strake(),
+                        CastHull.plus(CastHull.plus(StrakeHull.fitted(), TractorTypes.EMITTER, 3),
+                                PowerTypes.GENERATOR, 1),
+                        throttleFor(TURN_FORCE_NEWTONS, StrakeHull.MAIN_ENGINES.size()),
+                        throttleFor(CARRY_FORCE_NEWTONS, StrakeHull.MAIN_ENGINES.size()),
+                        throttleFor(STEP_FORCE_NEWTONS, StrakeHull.MAIN_ENGINES.size()), STRAKE_TOW_TOLERANCE_PERCENT,
+                        SandboxScenario.STRAKE_CORE_CAP_WATTS);
+                default -> throw new ScenarioException(capturer.shipName() + " has no capture refit");
+            };
+        }
+    }
+
+    /**
+     * Where each ship and pad stands, from the arena origin (the capturer's plate). Every distance is the one the
+     * capture was written with, widened only as far as a larger hull needs, so the default cast lays out exactly as
+     * before.
+     *
+     * @param corvetteDz the runner's plate, south of the origin
+     * @param lane the lane the capturer stands on and the runner runs down: min x, min z, max x, max z
+     * @param shieldedDx the shielded hull's plate, east of the origin
+     * @param shieldedDz the shielded hull's plate, south of the origin
+     * @param shieldedPad its pad
+     * @param shieldedTop the cell of it the capital emitter hovers over, plate-relative
+     * @param height the arena's height
+     */
+    record Layout(int corvetteDz, int[] lane, int shieldedDx, int shieldedDz, int[] shieldedPad,
+            BlockCell shieldedTop, int height) {
+
+        static Layout of(Cast cast) {
+            BlockRegion capturer = CastHull.boundsOf(CapturerFit.of(cast.capturer()).blueprint());
+            BlockRegion shielded = cast.shielded().bounds();
+            int laneHalf = Math.max(14, Math.max(-capturer.min().x(), capturer.max().x()) + 1);
+            int corvetteDz = Math.max(CORVETTE_DZ, capturer.max().z() + 19);
+            int[] lane = {-laneHalf, -90 - (corvetteDz - CORVETTE_DZ), laneHalf, corvetteDz + 113};
+            int shieldedDx = Math.max(BASTION_DX, laneHalf + 3 + Math.max(10, 3 - shielded.min().x()));
+            int[] shieldedPad = {shieldedDx + Math.min(-10, shielded.min().x() - 3),
+                BASTION_DZ + Math.min(-11, shielded.min().z() - 3), shieldedDx + Math.max(10, shielded.max().x() + 3),
+                BASTION_DZ + Math.max(11, shielded.max().z() + 3)};
+            BlockCell top = cast.shielded() == CastHull.BASTION ? BASTION_TOP : topOf(cast.shielded().blueprint());
+            int height = Math.max(48, top.y() + (int) BASTION_HOVER_METRES + capturer.max().y() - capturer.min().y()
+                    + 8);
+            return new Layout(corvetteDz, lane, shieldedDx, BASTION_DZ, shieldedPad, top, height);
+        }
+
+        /** @return the room every pad and the hover over the shielded hull need */
+        ArenaPlan arena() {
+            return new ArenaPlan(Math.min(-82, lane[0] - 7), Math.max(50, shieldedPad[2] + 6),
+                    Math.min(-95, Math.min(lane[1], shieldedPad[1]) - 5), Math.max(160, lane[3] + 2), height);
+        }
+
+        /** The highest cell of a hull, nearest its centre line. */
+        private static BlockCell topOf(Blueprint blueprint) {
+            BlockCell best = null;
+            for (BlockCell cell : blueprint.blocks().keySet()) {
+                if (best == null || cell.y() > best.y() || cell.y() == best.y()
+                        && cell.x() * cell.x() + cell.z() * cell.z() < best.x() * best.x() + best.z() * best.z()) {
+                    best = cell;
+                }
+            }
+            return best;
+        }
+    }
+
     /** The sandbox's fitting, with the refit's core and three emitters. */
     static ScenarioBuild.Fitted fitted() {
         ScenarioBuild.Fitted base = SandboxScenario.fitted();
@@ -393,7 +591,7 @@ public final class CaptureScenario implements ScenarioDefinition {
      * she stands on her landing skids, and a beam leaving her keel at a shallow angle would otherwise meet her
      * own plate ({@code OWN_HULL_OCCLUDED}). Every cell of the plate her blueprint does not use is removed.
      */
-    static ScenarioStep trimPlate(String label, CrewedShip side) {
+    static ScenarioStep trimPlate(String label, CrewedShip side, CapturerFit fit) {
         return new ScenarioStep(label, "the " + side + "'s assembler plate to be taken off her keel",
                 ScenarioLifecycle.SETUP, 200, r -> { },
                 r -> {
@@ -412,7 +610,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                                 ? StepOutcome.CONTINUE
                                 : StepOutcome.fail("her plate cannot be read: " + samples.fault().orElseThrow().code());
                     }
-                    Set<BlockCell> used = endeavour().blocks().keySet();
+                    Set<BlockCell> used = fit.blueprint().blocks().keySet();
                     List<BlockMutation> removals = new ArrayList<>();
                     for (BlockSample sample : samples.orElseThrow()) {
                         BlockCell relative = new BlockCell(sample.cell().x() - centre.x(), 0,
@@ -480,14 +678,14 @@ public final class CaptureScenario implements ScenarioDefinition {
     }
 
     /** The Endeavour's gunner sets both capital emitters' tow length, and the step waits for both to carry it. */
-    static ScenarioStep towLength(String label, CrewedShip side) {
+    static ScenarioStep towLength(String label, CrewedShip side, CapturerFit fit) {
         ScenarioBuild.Holder<List<CrewAction>> presses = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.SETUP, label,
                 side + "'s gunner to set both capital beams' tow length to " + TOW_LENGTH_METRES + " m", 200,
                 r -> {
                     ScenarioContext ctx = r.context();
                     presses.value = new ArrayList<>();
-                    for (BlockCell cell : List.of(CAPITAL_EMITTER, SECOND_CAPITAL_EMITTER)) {
+                    for (BlockCell cell : List.of(fit.capital(), fit.secondCapital())) {
                         CrewAction press = ctx.crew().tractorLength(side.gunner(), TowScenario.slotOf(ctx, side, cell),
                                 TOW_LENGTH_METRES);
                         if (press.refusedLocally().isPresent()) {
@@ -507,7 +705,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                             return StepOutcome.fail(press.describe() + " -> " + drained.orElseThrow().status());
                         }
                     }
-                    for (BlockCell cell : List.of(CAPITAL_EMITTER, SECOND_CAPITAL_EMITTER)) {
+                    for (BlockCell cell : List.of(fit.capital(), fit.secondCapital())) {
                         if (TowScenario.emitter(ctx, side, cell).map(TractorViews.Emitter::towLengthSetting)
                                 .filter(length -> Math.abs(length - TOW_LENGTH_METRES) < 1e-6).isEmpty()) {
                             return StepOutcome.CONTINUE;
@@ -534,25 +732,13 @@ public final class CaptureScenario implements ScenarioDefinition {
             double height, double tolerance) {
         ScenarioBuild.Holder<CrewAction> go = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Integer> steady = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Integer> stalled = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
                 side + "'s pilot to fly her over the " + target + " on the autopilot", ScenarioStep.MAX_TIMEOUT_TICKS,
                 r -> {
-                    ScenarioContext ctx = r.context();
-                    ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
-                    WorldPoint deck = topOf(ctx, read, target, top);
-                    ShipFrame frame = read.frame(side.ship(ctx))
-                            .orElseThrow(() -> new ScenarioException(side + " has no readable frame"));
-                    WorldPoint beam = read.world(side.ship(ctx), side.ship(ctx).local(emitter)).orElseThrow();
-                    WorldVector toAnchor = frame.worldAnchor().minus(beam);
-                    WorldPoint waypoint = new WorldPoint(deck.x() + toAnchor.x(), deck.y() + height + toAnchor.y(),
-                            deck.z() + toAnchor.z());
-                    go.value = ctx.crew().goTo(side.pilot(), waypoint);
-                    if (go.value.refusedLocally().isPresent()) {
-                        throw new ScenarioException(go.value.describe());
-                    }
+                    go.value = pressOver(r, side, emitter, target, top, height);
                     steady.value = 0;
-                    r.beat(String.format(Locale.ROOT, "%s: pilot presses GO TO %.0f %.0f %.0f, over the %s", side,
-                            waypoint.x(), waypoint.y(), waypoint.z(), target));
+                    stalled.value = 0;
                 },
                 r -> {
                     ScenarioContext ctx = r.context();
@@ -565,9 +751,19 @@ public final class CaptureScenario implements ScenarioDefinition {
                     }
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     double[] off = offset(ctx, read, side, emitter, target, top);
+                    boolean resting = read.speed(side.ship(ctx)) < 0.3;
                     boolean over = Math.hypot(off[0], off[2]) <= tolerance
-                            && Math.abs(off[1] - height) <= 1.5 && read.speed(side.ship(ctx)) < 0.3;
+                            && Math.abs(off[1] - height) <= 1.5 && resting;
                     steady.value = over ? steady.value + 1 : 0;
+                    // The waypoint puts her anchor where it puts her emitter over the target as she was heading at
+                    // the press; a hull that turns on the way, with its emitter far from its anchor, comes to rest
+                    // with the emitter off it, and is sent again from where she rests (ADR-0138).
+                    stalled.value = resting && !over ? stalled.value + 1 : 0;
+                    if (stalled.value >= REAIM_TICKS) {
+                        go.value = pressOver(r, side, emitter, target, top, height);
+                        stalled.value = 0;
+                        return StepOutcome.CONTINUE;
+                    }
                     if (steady.value < 20) {
                         return StepOutcome.CONTINUE;
                     }
@@ -585,11 +781,36 @@ public final class CaptureScenario implements ScenarioDefinition {
                 });
     }
 
+    /** How long a capturer rests off her target before her pilot presses Go To again from where she is. */
+    static final int REAIM_TICKS = 40;
+
+    /** The pilot presses Go To for the point that puts her emitter the height over the target's cell. */
+    private static CrewAction pressOver(ScenarioRun r, CrewedShip side, BlockCell emitter, CrewedShip target,
+            BlockCell top, double height) {
+        ScenarioContext ctx = r.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        WorldPoint deck = topOf(ctx, read, target, top);
+        ShipFrame frame = read.frame(side.ship(ctx))
+                .orElseThrow(() -> new ScenarioException(side + " has no readable frame"));
+        WorldPoint beam = read.world(side.ship(ctx), side.ship(ctx).local(emitter)).orElseThrow();
+        WorldVector toAnchor = frame.worldAnchor().minus(beam);
+        WorldPoint waypoint = new WorldPoint(deck.x() + toAnchor.x(), deck.y() + height + toAnchor.y(),
+                deck.z() + toAnchor.z());
+        CrewAction press = ctx.crew().goTo(side.pilot(), waypoint);
+        if (press.refusedLocally().isPresent()) {
+            throw new ScenarioException(press.describe());
+        }
+        r.beat(String.format(Locale.ROOT, "%s: pilot presses GO TO %.0f %.0f %.0f, over the %s", side,
+                waypoint.x(), waypoint.y(), waypoint.z(), target));
+        return press;
+    }
+
     /**
      * The corvette's pilot runs at full thrust while the light beam holds it, until the beam is torn off, and
      * keeps running.
      */
-    static ScenarioStep run(String label, CrewedShip side, CrewedShip target, TowScenario.Tally tally) {
+    static ScenarioStep run(String label, CrewedShip side, CapturerFit fit, CrewedShip target,
+            TowScenario.Tally tally) {
         ScenarioBuild.Holder<CrewAction> forward = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Long> pressedAt = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
@@ -612,7 +833,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                     if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
                         return StepOutcome.fail(forward.value.describe() + " -> " + drained.orElseThrow().status());
                     }
-                    TractorViews.Emitter light = TowScenario.emitter(ctx, side, LIGHT_EMITTER).orElse(null);
+                    TractorViews.Emitter light = TowScenario.emitter(ctx, side, fit.light()).orElse(null);
                     if (light == null) {
                         return StepOutcome.fail(side + "'s light emitter is gone");
                     }
@@ -634,7 +855,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                             new ScenarioReadouts(ctx.systems()).speed(target.ship(ctx))));
                     return StepOutcome.DONE;
                 },
-                r -> TowScenario.describe(r.context(), side, LIGHT_EMITTER) + "; "
+                r -> TowScenario.describe(r.context(), side, fit.light()) + "; "
                         + r.context().crew().drainReport(forward.value));
     }
 
@@ -696,17 +917,17 @@ public final class CaptureScenario implements ScenarioDefinition {
     /**
      * Waits until both capital beams are pulling on the corvette at once, and says how their forces add.
      */
-    static ScenarioStep adds(String label, CrewedShip side, CrewedShip target) {
+    static ScenarioStep adds(String label, CrewedShip side, CapturerFit fit, CrewedShip target) {
         return ScenarioStep.await(ScenarioLifecycle.RUNNING, label,
                 "both capital beams to pull on the " + target + " at once", 400,
                 r -> {
                     ScenarioContext ctx = r.context();
-                    Optional<TractorViews.Link> first = TowScenario.link(ctx, side, CAPITAL_EMITTER);
-                    Optional<TractorViews.Link> second = TowScenario.link(ctx, side, SECOND_CAPITAL_EMITTER);
+                    Optional<TractorViews.Link> first = TowScenario.link(ctx, side, fit.capital());
+                    Optional<TractorViews.Link> second = TowScenario.link(ctx, side, fit.secondCapital());
                     if (first.isEmpty() || second.isEmpty()) {
                         throw new ScenarioException(side + " lost a capital beam before both pulled: "
-                                + TowScenario.describe(ctx, side, CAPITAL_EMITTER) + "; "
-                                + TowScenario.describe(ctx, side, SECOND_CAPITAL_EMITTER));
+                                + TowScenario.describe(ctx, side, fit.capital()) + "; "
+                                + TowScenario.describe(ctx, side, fit.secondCapital()));
                     }
                     double a = first.get().force().length();
                     double b = second.get().force().length();
@@ -718,8 +939,8 @@ public final class CaptureScenario implements ScenarioDefinition {
                             first.get().force().plus(second.get().force()).length() / 1e6));
                     return true;
                 },
-                r -> TowScenario.describe(r.context(), side, CAPITAL_EMITTER) + "; "
-                        + TowScenario.describe(r.context(), side, SECOND_CAPITAL_EMITTER));
+                r -> TowScenario.describe(r.context(), side, fit.capital()) + "; "
+                        + TowScenario.describe(r.context(), side, fit.secondCapital()));
     }
 
     /** How far a tether stands from the tow length, per cent. */
@@ -736,7 +957,7 @@ public final class CaptureScenario implements ScenarioDefinition {
      * strays more than {@value #TOW_TOLERANCE_PERCENT} % from the tow length, and is done once she has turned
      * {@value #TURN_DEGREES} degrees and then flown {@value #CARRY_METRES} m from where she had turned.
      */
-    static ScenarioStep carry(String label, CrewedShip side, CrewedShip target, Carry carry) {
+    static ScenarioStep carry(String label, CrewedShip side, CapturerFit fit, CrewedShip target, Carry carry) {
         ScenarioBuild.Holder<CrewAction> go = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
                 side + "'s pilot to turn her round and carry the " + target + " off", ScenarioStep.MAX_TIMEOUT_TICKS,
@@ -763,7 +984,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                     WorldPoint waypoint = new WorldPoint(carry.from.x() + CARRY_LEG_METRES * awayX / horizontal,
                             carry.from.y(), carry.from.z() + CARRY_LEG_METRES * awayZ / horizontal);
                     carry.paidOut = false;
-                    carry.throttle = TURN_THROTTLE_PERCENT;
+                    carry.throttle = fit.turnThrottle();
                     carry.throttledTick = 0L;
                     ctx.crew().throttle(side.pilot(), carry.throttle);
                     go.value = ctx.crew().goTo(side.pilot(), waypoint);
@@ -772,7 +993,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                     }
                     r.beat(String.format(Locale.ROOT, "%s: pilot sets the throttle to %d %% and presses GO TO %.0f %.0f"
                                     + " %.0f, %.0f m away from it: she turns round with the %s in tow", side,
-                            TURN_THROTTLE_PERCENT, waypoint.x(), waypoint.y(), waypoint.z(), CARRY_LEG_METRES,
+                            fit.turnThrottle(), waypoint.x(), waypoint.y(), waypoint.z(), CARRY_LEG_METRES,
                             target));
                     r.note(String.format(Locale.ROOT, "carry from %.1f %.1f %.1f heading %.1f, %s at %.1f %.1f %.1f",
                             carry.from.x(), carry.from.y(), carry.from.z(), carry.heading, target, corvetteAt.x(),
@@ -780,10 +1001,10 @@ public final class CaptureScenario implements ScenarioDefinition {
                 },
                 r -> {
                     ScenarioContext ctx = r.context();
-                    Optional<TractorViews.Link> link = TowScenario.link(ctx, side, CAPITAL_EMITTER);
+                    Optional<TractorViews.Link> link = TowScenario.link(ctx, side, fit.capital());
                     if (link.isEmpty()) {
                         return StepOutcome.fail(side + " lost the " + target + " during the carry: "
-                                + TowScenario.describe(ctx, side, CAPITAL_EMITTER));
+                                + TowScenario.describe(ctx, side, fit.capital()));
                     }
                     double tether = link.get().beamLength();
                     if (!carry.paidOut && Math.abs(link.get().holdLength() - TOW_LENGTH_METRES) < 1e-6) {
@@ -797,7 +1018,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                         carry.longestMetres = Math.max(carry.longestMetres, tether);
                     }
                     double stray = stray(tether);
-                    if (carry.paidOut && stray > TOW_TOLERANCE_PERCENT) {
+                    if (carry.paidOut && stray > fit.towTolerance()) {
                         return StepOutcome.fail(String.format(Locale.ROOT, "the %s strayed to %.1f m on a %.0f m"
                                 + " tether (%.0f %%) after %.0f degrees and %.0f m", target, tether, TOW_LENGTH_METRES,
                                 stray, carry.turnedDegrees, carry.travelledMetres));
@@ -819,9 +1040,9 @@ public final class CaptureScenario implements ScenarioDefinition {
                     if (carry.turnedAt == null) {
                         return StepOutcome.CONTINUE;
                     }
-                    if (carry.paidOut && carry.throttle < CARRY_THROTTLE_PERCENT
+                    if (carry.paidOut && carry.throttle < fit.carryThrottle()
                             && r.stepElapsedTicks() - carry.throttledTick >= THROTTLE_STEP_TICKS) {
-                        carry.throttle = Math.min(CARRY_THROTTLE_PERCENT, carry.throttle + THROTTLE_STEP_PERCENT);
+                        carry.throttle = Math.min(fit.carryThrottle(), carry.throttle + fit.throttleStep());
                         carry.throttledTick = r.stepElapsedTicks();
                         ctx.crew().throttle(side.pilot(), carry.throttle);
                         r.beat(String.format(Locale.ROOT, "%s: tether %.1f m, pulling %.2f MN; pilot opens the throttle"
@@ -841,7 +1062,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                 },
                 r -> String.format(Locale.ROOT, "turned %.0f degrees and travelled %.0f m; tether %.1f to %.1f m; %s;"
                                 + " %s", carry.turnedDegrees, carry.travelledMetres, carry.shortestMetres,
-                        carry.longestMetres, TowScenario.describe(r.context(), side, CAPITAL_EMITTER),
+                        carry.longestMetres, TowScenario.describe(r.context(), side, fit.capital()),
                         r.context().crew().drainReport(go.value)));
     }
 
@@ -850,8 +1071,8 @@ public final class CaptureScenario implements ScenarioDefinition {
      * gunner presses RELEASE on the capital beam, which ends {@code RELEASED_BY_CREW} on the tick it is
      * drained.
      */
-    static ScenarioStep release(String label, CrewedShip side, CrewedShip target) {
-        ScenarioStep letGo = letGo(label, side, CAPITAL_EMITTER, "capital", target, "the " + target + " is free");
+    static ScenarioStep release(String label, CrewedShip side, CapturerFit fit, CrewedShip target) {
+        ScenarioStep letGo = letGo(label, side, fit.capital(), "capital", target, "the " + target + " is free");
         return new ScenarioStep(letGo.label(), letGo.description(), letGo.phase(), letGo.timeoutTicks(),
                 r -> {
                     ScenarioContext ctx = r.context();

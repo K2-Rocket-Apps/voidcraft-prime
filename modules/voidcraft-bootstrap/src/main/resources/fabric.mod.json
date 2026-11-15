@@ -12,7 +12,8 @@
     "sources": "https://github.com/CrazyMan28/voidcraft-prime",
     "issues": "https://github.com/CrazyMan28/voidcraft-prime/issues"
   },
-  "license": "ARR",
+  "license": "LicenseRef-Voidcraft-Prime",
+  "icon": "assets/voidcraft/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -26,6 +27,9 @@
     "voidcraft.mixins.json",
     "voidcraft.damage.mixins.json",
     "voidcraft.space.mixins.json",
+    "voidcraft.match.mixins.json",
+    "voidcraft.seat.mixins.json",
+    "voidcraft.appearance.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
       "environment": "client"

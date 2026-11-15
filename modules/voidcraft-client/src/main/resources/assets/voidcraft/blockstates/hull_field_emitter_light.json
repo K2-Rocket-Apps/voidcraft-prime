@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "voidcraft:block/hull_field_emitter_light"
+    }
+  }
+}

@@ -68,6 +68,18 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Whether a step that builds the stage ({@link ScenarioStep#staging}) ends the tick it finishes in, so no two
+     * pieces of one-off world work (a survey, a pad, a plate, a blueprint's commit) share one server tick. The match
+     * runtime (Issue #313) needs it to keep every staging tick under its 1,000 ms budget; a developer scenario keeps
+     * finishing up to {@link ScenarioRun#MAX_TRANSITIONS_PER_TICK} steps a tick.
+     *
+     * @return true to finish at most one staging step a tick
+     */
+    default boolean oneStagingStepPerTick() {
+        return false;
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *
@@ -84,6 +96,17 @@ public interface ScenarioDefinition {
      * @return the choices; empty when the scenario has no command ship to choose
      */
     default List<ShipOption> ships() {
+        return List.of();
+    }
+
+    /**
+     * The parts this scenario casts a ship in, each with the ships that can play it, the default first (ADR-0138).
+     * A player who starts it naming no cast is asked to choose one; the console, and a cast that leaves a role
+     * out, get each role's default. A scenario offers {@link #ships()} or roles, never both.
+     *
+     * @return the roles, in the order the cast picker shows them; empty when the scenario casts nothing
+     */
+    default List<ScenarioRole> roles() {
         return List.of();
     }
 

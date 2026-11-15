@@ -24,6 +24,7 @@ import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
@@ -125,6 +126,7 @@ import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.ships.ServerShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.core.api.ships.properties.IShipActiveChunksSet;
 import org.valkyrienskies.core.api.world.PhysLevel;
@@ -242,8 +244,7 @@ public final class VsShipAdapter {
      * terrain under a hull and ahead of it) while keeping the shipyard half, so a live run can tell the two
      * apart.
      */
-    private static final boolean WORLD_RESIDENCY =
-            !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true"));
+    private final boolean worldResidency;
 
     /**
      * How long a ship may sit in {@code RECONCILING} before Issue #8's non-goal applies: "do not
@@ -358,15 +359,18 @@ public final class VsShipAdapter {
      * flag. Left ungated it was a velocity conversion and an immutable record per loaded ship per
      * physics step on every production server, for a diagnostic none of them could ever show.
      */
-    private static final boolean FLIGHT_PROBE_ENABLED = Boolean.getBoolean("voidcraft.devCommands");
+    private final boolean flightProbeEnabled;
 
     private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
     private Predicate<ShipHandle> indexPublicationGate = ignored -> true;
 
-    private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded) {
+    private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded,
+            boolean worldResidency, boolean flightProbeEnabled) {
         this.server = Objects.requireNonNull(server, "server");
+        this.worldResidency = worldResidency;
+        this.flightProbeEnabled = flightProbeEnabled;
         this.identityStore = Objects.requireNonNull(identityStore, "identityStore");
         this.identityRegistry = new ShipIdentityRegistry(loaded);
         this.admissionCursor = loaded.admissionCursor();
@@ -379,11 +383,17 @@ public final class VsShipAdapter {
      * <p>Call once, on the game thread, after the server has started.
      */
     public static VsShipAdapter attachTo(MinecraftServer server) {
+        return attachTo(server, !"false".equalsIgnoreCase(System.getProperty("voidcraft.vs.worldResidency", "true")),
+                Boolean.getBoolean("voidcraft.devCommands"));
+    }
+
+    /** Attaches using the world's effective world-residency setting. */
+    public static VsShipAdapter attachTo(MinecraftServer server, boolean worldResidency, boolean flightProbeEnabled) {
         Path identityFile = server.getWorldPath(LevelResource.ROOT).resolve(IDENTITY_FILE_RELATIVE_PATH);
         ShipIdentityStore identityStore = new FileShipIdentityStore(identityFile);
         ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
 
-        VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded);
+        VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded, worldResidency, flightProbeEnabled);
         ACTIVE_BY_SERVER.put(server, adapter);
         // The registration is kept, because the engine's emitter holds a strong reference to every
         // listener until it is unregistered. An integrated client starts a second world in the same
@@ -531,6 +541,31 @@ public final class VsShipAdapter {
         return ++publishedFrameVersions;
     }
 
+    /**
+     * Marks a ship Voidcraft has just deleted through the engine's own command (Issue #315), once the engine confirms
+     * it holds no ship of that id at all, loaded or not. The ship then leaves the loaded set as any unloaded ship does
+     * (QUIESCING, SUSPENDED once her mapping is written) and is retired on the next sweep instead of after
+     * {@link #RETENTION_WINDOW_TICKS}: Valkyrien Skies publishes no deletion event, and the window exists only because
+     * an unloaded ship may come back, which a deleted one cannot.
+     *
+     * @param engineId the engine id Voidcraft deleted
+     * @return whether the adapter tracked that ship and the engine no longer has it; false leaves her on the window
+     */
+    public boolean retireDeleted(long engineId) {
+        VsShipRecord record = byEngineId.get(engineId);
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (record == null || shipWorld == null) {
+            return false;
+        }
+        for (var ship : shipWorld.getAllShips()) {
+            if (ship.getId() == engineId) {
+                return false;
+            }
+        }
+        record.markDeletedThroughEngine();
+        return true;
+    }
+
     /** The handle Voidcraft minted for an engine ship id, if it has one. */
     public Optional<ShipHandle> handleForEngineId(long engineId) {
         VsShipRecord record = byEngineId.get(engineId);
@@ -557,6 +592,61 @@ public final class VsShipAdapter {
     }
 
     /**
+     * Every engine id the world has, loaded or not. A ship the assembler just created is in this set before it is
+     * loaded, which is the set {@link #loadedEngineIds()} reads.
+     *
+     * @return those ids
+     */
+    public Set<Long> knownEngineIds() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return Set.of();
+        }
+        Set<Long> ids = new java.util.HashSet<>();
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            ids.add(ship.getId());
+        }
+        return Set.copyOf(ids);
+    }
+
+    /** @return the engine ids Valkyrien Skies currently has loaded */
+    public Set<Long> loadedEngineIds() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return Set.of();
+        }
+        Set<Long> ids = new java.util.HashSet<>();
+        for (LoadedServerShip ship : shipWorld.getLoadedShips()) {
+            ids.add(ship.getId());
+        }
+        return Set.copyOf(ids);
+    }
+
+    /**
+     * @param engineId a Valkyrien Skies id
+     * @return the ship key bound to it, when this adapter is tracking that ship
+     */
+    public Optional<ShipKey> shipKeyForEngine(long engineId) {
+        VsShipRecord record = byEngineId.get(engineId);
+        return record == null ? Optional.empty() : Optional.of(record.key());
+    }
+
+    /**
+     * The name the engine keeps for a loaded ship (its slug), for the ship computer to say which ship it is
+     * (ADR-0141). Read only: Voidcraft's own builds give slugs that other systems find ships by (ADR-0111's vessel
+     * labels, a match's prefix), so the computer never writes one.
+     *
+     * @param ship the Voidcraft key
+     * @return the slug, empty when the ship is not loaded or the engine holds none
+     */
+    public Optional<String> nameOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        VsShipRecord record = byKey.get(ship);
+        LoadedServerShip loaded = record == null ? null : engineShipOf(record);
+        return loaded == null ? Optional.empty() : Optional.ofNullable(loaded.getSlug());
+    }
+
+    /**
      * The active ship a player is aboard, for Issue #161's HUD entitlement.
      *
      * <p>Candidates come from the same three questions, in the same order, that the client's
@@ -572,6 +662,11 @@ public final class VsShipAdapter {
      * is the answer, as it is on the client: an Endeavour beside the USS Cosco stands inside the
      * Cosco's bound, and a player on the Endeavour's deck is aboard the Endeavour.
      *
+     * <p>Valkyrien Skies' own collision code says that box is sometimes too small on a ship that was
+     * just created, so a player standing at the transform is not in it. When the box misses, ships
+     * in the same dimension are tested from the transform and the voxel bound. That read is one
+     * position per ship, and the voxel test runs only for a ship the player could actually reach.
+     *
      * @param player the player
      * @return the ship's key, empty when the player is aboard no active ship
      */
@@ -586,15 +681,106 @@ public final class VsShipAdapter {
         }
         Ship tightest = null;
         double smallest = Double.POSITIVE_INFINITY;
-        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(
-                player.level(), player.getX(), player.getY(), player.getZ())) {
+        net.minecraft.world.phys.AABB body = player.getBoundingBox().inflate(ABOARD_MARGIN_METRES);
+        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
+                new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
             double volume = aboardVolume(intersecting, position);
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = intersecting;
             }
         }
+        // Always compare the transform fallback: a just-created shuttle the spatial index missed
+        // must still beat a neighbouring capital whose inflated world box already hit.
+        Ship byTransform = aboardByTransform(player.serverLevel(), position);
+        if (byTransform != null) {
+            double transformVolume = aboardVolume(byTransform, position);
+            if (AboardCandidate.tighter(smallest, tightest != null, transformVolume)) {
+                tightest = byTransform;
+            }
+        }
         return tightest == null ? Optional.empty() : Optional.of(byEngineId.get(tightest.getId()).handle().ship());
+    }
+
+    /**
+     * A ship the spatial index missed whose transform still puts this point inside its voxel bound.
+     *
+     * @param level the player's level
+     * @param position the player's feet
+     * @return the tightest such ship, or null
+     */
+    private Ship aboardByTransform(ServerLevel level, WorldPoint position) {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return null;
+        }
+        String dimension = ValkyrienSkies.api().getDimensionId(level);
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            if (!dimension.equals(ship.getChunkClaimDimension()) || !nearTransform(ship, position)) {
+                continue;
+            }
+            double volume = aboardVolume(ship, position);
+            if (volume >= 0.0 && volume < smallest) {
+                smallest = volume;
+                tightest = ship;
+            }
+        }
+        return tightest;
+    }
+
+    /**
+     * Whether the point is inside the sphere that contains the voxel bound after the ship's rotation.
+     * A ship farther away cannot pass {@link #aboardVolume}.
+     */
+    private static boolean nearTransform(Ship ship, WorldPoint position) {
+        AABBic voxels = ship.getShipAABB();
+        Vector3dc world = ship.getTransform().getPosition();
+        Vector3dc model = ship.getTransform().getPositionInModel();
+        if (voxels == null || world == null || model == null) {
+            return false;
+        }
+        double reachX = Math.max(Math.abs(model.x() - voxels.minX()),
+                Math.abs(model.x() - (voxels.maxX() + 1))) + ABOARD_MARGIN_METRES;
+        double reachY = Math.max(Math.abs(model.y() - voxels.minY()),
+                Math.abs(model.y() - (voxels.maxY() + 1))) + ABOARD_MARGIN_METRES;
+        double reachZ = Math.max(Math.abs(model.z() - voxels.minZ()),
+                Math.abs(model.z() - (voxels.maxZ() + 1))) + ABOARD_MARGIN_METRES;
+        double dx = world.x() - position.x();
+        double dy = world.y() - position.y();
+        double dz = world.z() - position.z();
+        return dx * dx + dy * dy + dz * dz <= reachX * reachX + reachY * reachY + reachZ * reachZ;
+    }
+
+    /**
+     * The active ship whose seat a player rides, for ADR-0148's occupancy: a seat is certain, whatever the player's
+     * body overlaps.
+     *
+     * @param player the player
+     * @return the ship's key, empty when the player rides no seat on an active ship
+     */
+    public Optional<ShipKey> shipMountedBy(ServerPlayer player) {
+        Objects.requireNonNull(player, "player");
+        Ship mounted = ValkyrienSkies.api().getShipMountedTo(player);
+        if (mounted == null) {
+            return Optional.empty();
+        }
+        VsShipRecord managed = byEngineId.get(mounted.getId());
+        return managed == null ? Optional.empty() : Optional.of(managed.handle().ship());
+    }
+
+    /**
+     * Whether a block position lies in Valkyrien Skies' shipyard: where every ship's blocks are stored. A breach field
+     * block (ADR-0148) asks this when no live ship owns it, to tell "the ship is still loading" (wait) from "not on a
+     * ship at all" (remove it).
+     *
+     * @param level the level
+     * @param pos the block
+     * @return true in a shipyard chunk
+     */
+    public boolean inShipyard(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        return ValkyrienSkies.api().isChunkInShipyard(level, pos.getX() >> 4, pos.getZ() >> 4);
     }
 
     /**
@@ -939,7 +1125,7 @@ public final class VsShipAdapter {
                 ticketPhysics(level, chunkX, chunkZ);
             }
         });
-        if (!WORLD_RESIDENCY) {
+        if (!worldResidency) {
             return;
         }
         Vector3dc velocity = ship.getVelocity();
@@ -1099,9 +1285,13 @@ public final class VsShipAdapter {
             if (record.state() == ShipLifecycleState.RECONCILING && ticksInState >= RECONCILIATION_DEADLINE_TICKS) {
                 publish(record.transitionTo(
                         ShipLifecycleState.MISSING, LifecycleReason.RECONCILIATION_DEADLINE_EXPIRED, tick));
-            } else if (record.state() == ShipLifecycleState.SUSPENDED && ticksInState >= RETENTION_WINDOW_TICKS) {
-                publish(record.transitionTo(
-                        ShipLifecycleState.RETIRED, LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
+            } else if (record.state() == ShipLifecycleState.SUSPENDED
+                    && (ticksInState >= RETENTION_WINDOW_TICKS || record.deletedThroughEngine())) {
+                // Issue #315: a ship Voidcraft deleted, and that the engine confirmed it holds nowhere, cannot come
+                // back, so she does not wait out the window kept for a ship that might only be unloaded. Retiring her
+                // is what prunes every per-ship store keyed by her.
+                publish(record.transitionTo(ShipLifecycleState.RETIRED, record.deletedThroughEngine()
+                        ? LifecycleReason.DELETED_THROUGH_ENGINE : LifecycleReason.RETENTION_WINDOW_EXPIRED, tick));
                 byEngineId.remove(record.engineId());
                 byKey.remove(record.key());
                 // The two physics-thread maps are keyed by engine id and nothing else prunes them,
@@ -1313,7 +1503,7 @@ public final class VsShipAdapter {
             // when something can read it: the probe's one consumer is the developer command suite,
             // so on an ordinary server this is a boolean test rather than a conversion and an
             // allocation per ship per physics step.
-            ShipResult<WorldVector> beforeApply = FLIGHT_PROBE_ENABLED
+            ShipResult<WorldVector> beforeApply = flightProbeEnabled
                     ? VsConversions.worldVector(incarnation.ship(), physShip.getVelocity())
                     : null;
             // A wrench is applied only when there is one. An observation is published either way.
@@ -1322,7 +1512,7 @@ public final class VsShipAdapter {
             // was not thrusting.
             pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
-            if (FLIGHT_PROBE_ENABLED) {
+            if (flightProbeEnabled) {
                 captureFlightProbe(
                         physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
             }
@@ -2308,8 +2498,10 @@ public final class VsShipAdapter {
                 return BlockSection.Entry.AIR;
             }
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            // The state's other properties ride only the section read (ADR-0144): a per-cell sample is what the
+            // discovery rules read on every change, and none of them wants a property, so it does not pay for one.
             return new BlockSection.Entry(new BlockTypeId(id.getNamespace(), id.getPath()), true,
-                    VsBlockFacings.facingOf(state));
+                    VsBlockFacings.facingOf(state), VsBlockProperties.of(state));
         }
 
         // A Ship API commit is not a player's edit. Its writes go through Level.setBlock like anyone's, and
@@ -2380,6 +2572,7 @@ public final class VsShipAdapter {
                             mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
                     BlockState previous = level.getBlockState(pos);
                     BlockState desired;
+                    BlockProperties requested = BlockProperties.NONE;
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         desired = Blocks.AIR.defaultBlockState();
                         removed |= !previous.isAir();
@@ -2389,8 +2582,9 @@ public final class VsShipAdapter {
                         // The default state, unless the plan said which way the block points. A
                         // restoration that dropped the facing put a thruster back aimed north
                         // whatever the player had bolted on; see BlockMutation.SetBlock.
-                        desired = VsBlockFacings.applyFacing(
-                                block.defaultBlockState(), set.facing());
+                        desired = VsBlockProperties.apply(VsBlockFacings.applyFacing(
+                                block.defaultBlockState(), set.facing()), set.properties());
+                        requested = set.properties();
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {
@@ -2398,7 +2592,10 @@ public final class VsShipAdapter {
                                 "unknown block mutation " + mutation.getClass().getName());
                     }
                     level.setBlock(pos, desired, Block.UPDATE_ALL);
-                    if (!level.getBlockState(pos).equals(desired)) {
+                    // A plan that named state properties may meet a block that rewrites its own state when it is
+                    // placed (a hopper's enabled, a wire's power): ADR-0144 D3 says such a property is ignored, not
+                    // refused, so only the block and its facing must have taken.
+                    if (!VsBlockProperties.settledAs(desired, level.getBlockState(pos), requested)) {
                         throw new ShipApiContractViolation(
                                 "live block mutation did not take effect at " + pos);
                     }

@@ -47,12 +47,17 @@ public record KnowledgeBudget(
      * Worst-case wire cost of one contact below {@link ScanTier#DEEP}, measured against the real
      * payload format rather than estimated. {@code KnowledgeBudgetCostTest} in
      * {@code voidcraft-replication} encodes a maximally populated contact and fails if it grows
-     * past this.
+     * past this. 248 since ADR-0134's {@code HULL_SILHOUETTE} flag (two bytes) took a saturated {@code BETTER}
+     * Tactical contact to 242; every tier's refresh cycle still fits its share.
      */
-    public static final int CONTACT_BYTES = 240;
+    public static final int CONTACT_BYTES = 248;
 
-    /** Worst-case wire cost of one {@link ScanTier#DEEP} contact, measured the same way. */
-    public static final int DEEP_CONTACT_BYTES = 1536;
+    /**
+     * Worst-case wire cost of one {@link ScanTier#DEEP} contact, measured the same way. 1600 since ADR-0152 Amendment
+     * 9's life-sign fields (a presence flag and six banded region counts) took a saturated deep Science contact to
+     * 1592.
+     */
+    public static final int DEEP_CONTACT_BYTES = 1600;
 
     /** S — Patrol: 24 KiB/s per observer, 5% of it here. */
     public static final KnowledgeBudget PATROL = new KnowledgeBudget(

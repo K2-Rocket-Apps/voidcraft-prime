@@ -70,6 +70,17 @@ public final class BridgeMonitorWords {
     public static final int OPERATIONS_ALERT = 1;
     public static final int OPERATIONS_EMITTERS = 2;
 
+    // Defense (ADR-0148): the ship's public alert, polarization and its mean charge, the stealth field's mode and
+    // phase, how many breach fields hold her hull, and how many emitters work out of how many are fitted.
+    public static final int DEFENSE_ALERT = 1;
+    public static final int DEFENSE_POLARIZED = 2;
+    public static final int DEFENSE_CHARGE_PERMILLE = 3;
+    public static final int DEFENSE_STEALTH_MODE = 4;
+    public static final int DEFENSE_STEALTH_PHASE = 5;
+    public static final int DEFENSE_FIELDS = 6;
+    public static final int DEFENSE_EMITTERS_ONLINE = 7;
+    public static final int DEFENSE_EMITTERS = 8;
+
     private BridgeMonitorWords() {
     }
 
@@ -191,6 +202,36 @@ public final class BridgeMonitorWords {
         out[PRESENT] = 1;
         out[OPERATIONS_ALERT] = alert;
         out[OPERATIONS_EMITTERS] = Math.max(0, emitters);
+        return out;
+    }
+
+    /**
+     * The Defense Console's monitor (ADR-0148): what anyone at her bridge could read off her console's face.
+     *
+     * @param alert the ship's public alert level
+     * @param report her hull field report, empty when she has no hull field state
+     * @return the thirteen words
+     */
+    public static int[] defense(int alert, Optional<dev.voidcraft.model.hullfield.HullFieldReport> report) {
+        int[] out = new int[SIZE];
+        out[PRESENT] = 1;
+        out[DEFENSE_ALERT] = alert;
+        report.ifPresent(r -> {
+            long charge = 0;
+            long capacity = 0;
+            for (dev.voidcraft.model.hullfield.HullFieldReport.Section section : r.sections().values()) {
+                charge += Math.max(0, section.charge());
+                capacity += Math.max(0, section.capacity());
+            }
+            out[DEFENSE_POLARIZED] = r.polarized() ? 1 : 0;
+            out[DEFENSE_CHARGE_PERMILLE] = capacity <= 0 ? 0 : (int) Math.min(1000L, charge * 1000L / capacity);
+            out[DEFENSE_STEALTH_MODE] = r.stealth().mode().ordinal();
+            out[DEFENSE_STEALTH_PHASE] = r.stealth().phase().ordinal();
+            out[DEFENSE_FIELDS] = (int) r.fields().stream().filter(f -> f.phase().hasBlocks()).count();
+            out[DEFENSE_EMITTERS_ONLINE] = (int) r.emitters().stream()
+                    .filter(dev.voidcraft.model.hullfield.HullFieldReport.Emitter::online).count();
+            out[DEFENSE_EMITTERS] = r.emitters().size();
+        });
         return out;
     }
 

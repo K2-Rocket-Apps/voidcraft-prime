@@ -1,0 +1,463 @@
+[03:12:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP harness installed
+[03:14:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1400 player=HDAboard other=HDOutside hidden=false
+[03:14:11] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1420 player=HDAboard other=HDOutside hidden=false
+[03:14:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1440 player=HDAboard other=HDOutside hidden=false
+[03:14:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1460 player=HDAboard other=HDOutside hidden=false
+[03:14:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1480 player=HDAboard other=HDOutside hidden=false
+[03:14:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1500 player=HDAboard other=HDOutside hidden=false
+[03:14:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1520 player=HDAboard other=HDOutside hidden=false
+[03:14:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1540 player=HDAboard other=HDOutside hidden=false
+[03:14:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE spawn
+[03:14:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1560 player=HDAboard other=HDOutside hidden=false
+[03:14:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1580 player=HDAboard other=HDOutside hidden=false
+[03:14:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1600 player=HDAboard other=HDOutside hidden=false
+[03:14:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1620 player=HDAboard other=HDOutside hidden=false
+[03:14:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1640 player=HDAboard other=HDOutside hidden=false
+[03:14:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1660 player=HDAboard other=HDOutside hidden=false
+[03:14:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-FIRST player=HDAboard ship=4 frame=1551 mode=NORMAL/draw stealthKnown=false
+[03:14:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-MODE player=HDAboard ship=4 frame=1551 tick=1789 mode=NORMAL/draw aboard=false
+[03:14:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1680 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1680 player=HDAboard other=HDOutside hidden=false
+[03:14:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1700 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1700 player=HDAboard other=HDOutside hidden=false
+[03:14:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1720 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1720 player=HDAboard other=HDOutside hidden=false
+[03:14:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1740 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1740 player=HDAboard other=HDOutside hidden=false
+[03:14:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1760 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1760 player=HDAboard other=HDOutside hidden=false
+[03:14:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1780 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none detail=none
+[03:14:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1780 player=HDAboard other=HDOutside hidden=false
+[03:14:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1800 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1800 player=HDAboard other=HDOutside hidden=false
+[03:14:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1820 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1820 player=HDAboard other=HDOutside hidden=false
+[03:14:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1840 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1840 player=HDAboard other=HDOutside hidden=false
+[03:14:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1860 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1860 player=HDAboard other=HDOutside hidden=false
+[03:14:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1880 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1880 player=HDAboard other=HDOutside hidden=false
+[03:14:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1900 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1900 player=HDAboard other=HDOutside hidden=false
+[03:14:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1920 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1920 player=HDAboard other=HDOutside hidden=false
+[03:14:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1940 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1940 player=HDAboard other=HDOutside hidden=false
+[03:14:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1960 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1960 player=HDAboard other=HDOutside hidden=false
+[03:14:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=1980 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=1980 player=HDAboard other=HDOutside hidden=false
+[03:14:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2000 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2000 player=HDAboard other=HDOutside hidden=false
+[03:14:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2020 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2020 player=HDAboard other=HDOutside hidden=false
+[03:14:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2040 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2040 player=HDAboard other=HDOutside hidden=false
+[03:14:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2060 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2060 player=HDAboard other=HDOutside hidden=false
+[03:14:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2080 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2080 player=HDAboard other=HDOutside hidden=false
+[03:14:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2100 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2100 player=HDAboard other=HDOutside hidden=false
+[03:14:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2120 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2120 player=HDAboard other=HDOutside hidden=false
+[03:14:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2140 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2140 player=HDAboard other=HDOutside hidden=false
+[03:14:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2160 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2160 player=HDAboard other=HDOutside hidden=false
+[03:14:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2180 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2180 player=HDAboard other=HDOutside hidden=false
+[03:14:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2200 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2200 player=HDAboard other=HDOutside hidden=false
+[03:14:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2220 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2220 player=HDAboard other=HDOutside hidden=false
+[03:14:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2240 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2240 player=HDAboard other=HDOutside hidden=false
+[03:14:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 1 find
+[03:14:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHIP player=HDAboard id=4 origin=-28669952,128,12290047 world=149980,129,2873..150021,143,2973
+[03:14:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2260 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2260 player=HDAboard other=HDOutside hidden=false
+[03:14:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2280 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2280 player=HDAboard other=HDOutside hidden=false
+[03:14:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 3 local 0.5 2.0 26.5 0.5 3.5 40
+[03:14:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /tp @s 150000.500 131.000 2946.500 -0.00 0.51
+[03:14:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-PLACED player=HDAboard at=150000,131,2946
+[03:14:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2300 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=2300 player=HDAboard other=HDOutside hidden=false
+[03:14:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2320 player=HDAboard ship=4 mode=NORMAL aboard=false stealth=none sections=6 emitters=3 fields=0
+[03:14:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:14:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE before
+[03:15:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 6 shot before
+[03:15:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=before player=HDAboard file=screenshots/hdmp-before-HDAboard.png mode=NORMAL
+[03:15:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=before player=HDAboard 0 0 1280 720
+[03:15:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:11] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE camouflage
+[03:15:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ENGAGING sections=6 emitters=3 fields=0
+[03:15:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ENGAGING sections=6 emitters=3 fields=0
+[03:15:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ENGAGING sections=6 emitters=3 fields=0
+[03:15:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2960 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=2980 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 10 shot camouflage
+[03:15:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3000 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3020 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=camouflage player=HDAboard file=screenshots/hdmp-camouflage-HDAboard.png mode=NORMAL
+[03:15:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=camouflage player=HDAboard 0 0 1280 720
+[03:15:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3040 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/ACTIVE sections=6 emitters=3 fields=0
+[03:15:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3060 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/DISENGAGING sections=6 emitters=3 fields=0
+[03:15:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3080 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/DISENGAGING sections=6 emitters=3 fields=0
+[03:15:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3100 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CAMOUFLAGE/DISENGAGING sections=6 emitters=3 fields=0
+[03:15:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3120 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3140 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3240 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE cloak
+[03:15:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3260 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3280 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=0
+[03:15:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3300 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ENGAGING sections=6 emitters=3 fields=0
+[03:15:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3320 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ENGAGING sections=6 emitters=3 fields=0
+[03:15:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:15:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 14 shot cloak
+[03:16:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=cloak player=HDAboard file=screenshots/hdmp-cloak-HDAboard.png mode=NORMAL
+[03:16:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=cloak player=HDAboard 0 0 1280 720
+[03:16:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE walk-out
+[03:16:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 15 local -8.5 2.0 18.5 -14 2.5 18.5
+[03:16:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /tp @s 149991.500 131.000 2938.500 90.00 11.51
+[03:16:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-PLACED player=HDAboard at=149991,131,2938
+[03:16:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:11] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 16 shot airlock
+[03:16:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=airlock player=HDAboard file=screenshots/hdmp-airlock-HDAboard.png mode=NORMAL
+[03:16:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=airlock player=HDAboard 0 0 1280 720
+[03:16:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 17 gamemode spectator
+[03:16:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /gamemode spectator
+[03:16:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=3940 player=HDAboard other=HDOutside hidden=false
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 18 local -13.5 2.0 18.5 0 3 18.5
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /tp @s 149986.500 131.000 2938.500 -90.00 2.63
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-PLACED player=HDAboard at=149986,131,2938
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3960 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=3960 player=HDAboard other=HDOutside hidden=false
+[03:16:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-MODE player=HDAboard ship=4 frame=2867 tick=4079 mode=HIDDEN/hide aboard=false
+[03:16:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=3980 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=3980 player=HDAboard other=HDOutside hidden=false
+[03:16:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4000 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4000 player=HDAboard other=HDOutside hidden=false
+[03:16:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4020 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4020 player=HDAboard other=HDOutside hidden=false
+[03:16:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4040 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4040 player=HDAboard other=HDOutside hidden=false
+[03:16:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4060 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4060 player=HDAboard other=HDOutside hidden=false
+[03:16:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 19 shot outside
+[03:16:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4080 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4080 player=HDAboard other=HDOutside hidden=false
+[03:16:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4100 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4100 player=HDAboard other=HDOutside hidden=false
+[03:16:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=outside player=HDAboard file=screenshots/hdmp-outside-HDAboard.png mode=HIDDEN
+[03:16:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=outside player=HDAboard 0 0 1280 720
+[03:16:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4120 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4120 player=HDAboard other=HDOutside hidden=false
+[03:16:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 20 gamemode creative
+[03:16:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /gamemode creative
+[03:16:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4140 player=HDAboard ship=4 mode=HIDDEN aboard=false stealth=CLOAK/ACTIVE detail=none
+[03:16:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 21 local 0.5 2.0 26.5 0.5 3.5 40
+[03:16:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-COMMAND player=HDAboard /tp @s 150000.500 131.000 2946.500 -0.00 0.51
+[03:16:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-PLACED player=HDAboard at=150000,131,2946
+[03:16:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-MODE player=HDAboard ship=4 frame=2963 tick=4272 mode=NORMAL/draw aboard=true
+[03:16:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4240 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4260 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 22 shot back-aboard
+[03:16:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4280 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4300 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=back-aboard player=HDAboard file=screenshots/hdmp-back-aboard-HDAboard.png mode=NORMAL
+[03:16:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=back-aboard player=HDAboard 0 0 1280 720
+[03:16:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4320 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE outsider
+[03:16:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4700 player=HDAboard other=HDOutside hidden=false
+[03:16:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4720 player=HDAboard other=HDOutside hidden=false
+[03:16:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4740 player=HDAboard other=HDOutside hidden=false
+[03:16:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:16:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4760 player=HDAboard other=HDOutside hidden=false
+[03:17:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4780 player=HDAboard other=HDOutside hidden=false
+[03:17:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4800 player=HDAboard other=HDOutside hidden=false
+[03:17:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4820 player=HDAboard other=HDOutside hidden=false
+[03:17:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4840 player=HDAboard other=HDOutside hidden=false
+[03:17:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4860 player=HDAboard other=HDOutside hidden=false
+[03:17:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4880 player=HDAboard other=HDOutside hidden=false
+[03:17:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4900 player=HDAboard other=HDOutside hidden=false
+[03:17:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4920 player=HDAboard other=HDOutside hidden=false
+[03:17:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4940 player=HDAboard other=HDOutside hidden=false
+[03:17:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4960 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4960 player=HDAboard other=HDOutside hidden=false
+[03:17:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=4980 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-ENTITY t=4980 player=HDAboard other=HDOutside hidden=false
+[03:17:11] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5000 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5020 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5040 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5060 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5080 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5100 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5120 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5140 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE late-join
+[03:17:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5240 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5260 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5280 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5300 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5320 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:17:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5960 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=5980 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6000 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6020 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6040 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6060 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6080 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6100 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6120 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6140 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:11] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6240 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6260 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6280 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6300 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:17] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6320 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:20] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:24] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:32] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:46] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6960 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=6980 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7000 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:52] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7020 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7040 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:54] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7060 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:55] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7080 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:56] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7100 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:57] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7120 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:58] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7140 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:18:59] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:00] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:01] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:02] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE breach
+[03:19:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7240 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:04] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7260 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=0
+[03:19:05] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-EVENT player=HDAboard ship=4 kind=CLOAKED_HIT at=ModelPoint[x=-2.8669972E7, y=132.5, z=1.2290026E7]
+[03:19:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-EVENT player=HDAboard ship=4 kind=CLOAKED_HIT at=ModelPoint[x=-2.8669972E7, y=131.5, z=1.2290026E7]
+[03:19:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-EVENT player=HDAboard ship=4 kind=FIELD_COLLAPSE at=ModelPoint[x=-2.866997E7, y=132.5, z=1.2290026E7]
+[03:19:06] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7280 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7300 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:07] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7320 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:08] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7340 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:09] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7360 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:10] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7380 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7400 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:12] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7420 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=1
+[03:19:13] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7440 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:14] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7460 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:15] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7480 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:16] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7500 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE decloak
+[03:19:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7520 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:18] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7540 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/DISENGAGING sections=6 emitters=3 fields=2
+[03:19:19] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7560 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/DISENGAGING sections=6 emitters=3 fields=2
+[03:19:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7580 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:21] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7600 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:22] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7620 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:23] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7640 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7660 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:25] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7680 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:26] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7700 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:27] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7720 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:28] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7740 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:29] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7760 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:30] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7780 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:31] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7800 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:33] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7820 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7840 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:34] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7860 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:35] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7880 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:36] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7900 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 39 shot after
+[03:19:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7920 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:38] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7940 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=after player=HDAboard file=screenshots/hdmp-after-HDAboard.png mode=NORMAL
+[03:19:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=after player=HDAboard 0 0 1280 720
+[03:19:39] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7960 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE restart-prep
+[03:19:40] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=7980 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=none sections=6 emitters=3 fields=2
+[03:19:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8000 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ENGAGING sections=6 emitters=3 fields=2
+[03:19:42] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8020 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ENGAGING sections=6 emitters=3 fields=2
+[03:19:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8040 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ENGAGING sections=6 emitters=3 fields=2
+[03:19:44] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8060 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:45] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8080 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8100 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:47] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8120 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:48] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8140 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:49] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8160 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:50] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8180 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:51] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8200 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:19:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server] HDMP-PHASE end
+[03:19:53] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP t=8220 player=HDAboard ship=4 mode=NORMAL aboard=true stealth=CLOAK/ACTIVE sections=6 emitters=3 fields=2
+[03:21:03] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP harness installed
+[03:21:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 1 find
+[03:21:37] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHIP player=HDAboard none
+[03:21:41] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-REQUEST player=HDAboard 2 shot restart
+[03:21:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-SHOT label=restart player=HDAboard file=screenshots/hdmp-restart-HDAboard.png mode=?
+[03:21:43] [Render thread/INFO] (voidcraft/hull-defense-mp) HDMP-RECT label=restart player=HDAboard 0 0 1280 720

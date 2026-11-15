@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "voidcraft:block/hull_slope"
+    },
+    "facing=east": {
+      "model": "voidcraft:block/hull_slope",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "voidcraft:block/hull_slope",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "voidcraft:block/hull_slope",
+      "y": 270
+    }
+  }
+}

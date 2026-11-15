@@ -87,6 +87,36 @@ public final class BridgeRegistrations {
     public static final Block OPERATIONS_CONSOLE_BLOCK = new BridgeStationBlock(
             consoleProperties(), StationRoles.OPERATIONS, ControlSharing.SHARED);
 
+    /**
+     * The Computer Station (ADR-0136 D3): COMMAND and VIEWSCREEN, shared so several crew can talk to the computer at
+     * once. Every press and every Lumen request is still admitted against the seat's own lease.
+     */
+    public static final Block COMPUTER_STATION_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.COMPUTER, ControlSharing.SHARED);
+
+    /**
+     * The Automation Console (ADR-0147): the AUTOMATION domain and the shared viewer, shared so several crew can read
+     * and edit the ship's rules at once. Every edit is still admitted against the seat's own lease.
+     */
+    public static final Block AUTOMATION_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.AUTOMATION, ControlSharing.SHARED);
+
+    /**
+     * The Defense Console (ADR-0148): the DEFENSE domain, exclusive like the Tactical console, since the cloak and the
+     * hull's polarization are one officer's decision at a time.
+     */
+    public static final Block DEFENSE_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.DEFENSE, ControlSharing.EXCLUSIVE);
+
+    /**
+     * The Transporter Operations console (ADR-0152): the TRANSPORTER domain, exclusive, since a transport is one
+     * operator's sequence at a time.
+     */
+    public static final Block TRANSPORTER_CONSOLE_BLOCK = new BridgeStationBlock(
+            consoleProperties(), StationRoles.TRANSPORTER, ControlSharing.EXCLUSIVE);
+
+    private static BlockEntityType<BridgeStationBlockEntity> transporterConsoleBlockEntityType;
+    private static MenuType<TransporterConsoleMenu> transporterConsoleMenuType;
     private static BlockEntityType<BridgeStationBlockEntity> helmStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> engineeringStationBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> tacticalStationBlockEntityType;
@@ -97,6 +127,8 @@ public final class BridgeRegistrations {
     private static BlockEntityType<ViewscreenBlockEntity> viewscreenBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> viewscreenConsoleBlockEntityType;
     private static BlockEntityType<BridgeStationBlockEntity> operationsStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> computerStationBlockEntityType;
+    private static BlockEntityType<BridgeStationBlockEntity> automationConsoleBlockEntityType;
     private static MenuType<EngineeringConsoleMenu> engineeringMenuType;
     private static MenuType<HelmConsoleMenu> helmMenuType;
     private static MenuType<TacticalConsoleMenu> tacticalMenuType;
@@ -107,6 +139,10 @@ public final class BridgeRegistrations {
     private static MenuType<ViewscreenMenu> viewscreenMenuType;
     private static MenuType<ViewscreenConsoleMenu> viewscreenConsoleMenuType;
     private static MenuType<OperationsConsoleMenu> operationsMenuType;
+    private static MenuType<ComputerStationMenu> computerStationMenuType;
+    private static MenuType<AutomationConsoleMenu> automationConsoleMenuType;
+    private static BlockEntityType<BridgeStationBlockEntity> defenseConsoleBlockEntityType;
+    private static MenuType<DefenseConsoleMenu> defenseConsoleMenuType;
 
     private BridgeRegistrations() {
     }
@@ -125,6 +161,10 @@ public final class BridgeRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN, VIEWSCREEN_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.VIEWSCREEN_CONSOLE, VIEWSCREEN_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.OPERATIONS_CONSOLE, OPERATIONS_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.COMPUTER_STATION, COMPUTER_STATION_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.AUTOMATION_CONSOLE, AUTOMATION_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.DEFENSE_CONSOLE, DEFENSE_CONSOLE_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, BridgeIds.TRANSPORTER_CONSOLE, TRANSPORTER_CONSOLE_BLOCK);
 
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.HELM_CONSOLE,
                 new BlockItem(HELM_CONSOLE_BLOCK, new FabricItemSettings()));
@@ -148,6 +188,14 @@ public final class BridgeRegistrations {
                 new BlockItem(VIEWSCREEN_CONSOLE_BLOCK, new FabricItemSettings()));
         Registry.register(BuiltInRegistries.ITEM, BridgeIds.OPERATIONS_CONSOLE,
                 new BlockItem(OPERATIONS_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.COMPUTER_STATION,
+                new BlockItem(COMPUTER_STATION_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.AUTOMATION_CONSOLE,
+                new BlockItem(AUTOMATION_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.DEFENSE_CONSOLE,
+                new BlockItem(DEFENSE_CONSOLE_BLOCK, new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.ITEM, BridgeIds.TRANSPORTER_CONSOLE,
+                new BlockItem(TRANSPORTER_CONSOLE_BLOCK, new FabricItemSettings()));
 
         // Every role needs its own BlockEntityType: a block entity is reconstructed from saved
         // NBT on every chunk load, which calls this factory with no reference to which physical
@@ -225,6 +273,42 @@ public final class BridgeRegistrations {
                                         StationRoles.OPERATIONS, ControlSharing.SHARED),
                                 OPERATIONS_CONSOLE_BLOCK)
                         .build());
+        computerStationBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.COMPUTER_STATION,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        computerStationBlockEntityType, pos, state,
+                                        StationRoles.COMPUTER, ControlSharing.SHARED),
+                                COMPUTER_STATION_BLOCK)
+                        .build());
+        automationConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.AUTOMATION_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        automationConsoleBlockEntityType, pos, state,
+                                        StationRoles.AUTOMATION, ControlSharing.SHARED),
+                                AUTOMATION_CONSOLE_BLOCK)
+                        .build());
+        defenseConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.DEFENSE_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        defenseConsoleBlockEntityType, pos, state,
+                                        StationRoles.DEFENSE, ControlSharing.EXCLUSIVE),
+                                DEFENSE_CONSOLE_BLOCK)
+                        .build());
+        transporterConsoleBlockEntityType = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BridgeIds.TRANSPORTER_CONSOLE,
+                FabricBlockEntityTypeBuilder.create(
+                                (pos, state) -> new BridgeStationBlockEntity(
+                                        transporterConsoleBlockEntityType, pos, state,
+                                        StationRoles.TRANSPORTER, ControlSharing.EXCLUSIVE),
+                                TRANSPORTER_CONSOLE_BLOCK)
+                        .build());
         viewportBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 BridgeIds.VIEWPORT,
@@ -253,6 +337,14 @@ public final class BridgeRegistrations {
                 BridgeIds.VIEWSCREEN_CONSOLE, ViewscreenConsoleMenu::new);
         operationsMenuType = ScreenHandlerRegistry.registerSimple(
                 BridgeIds.OPERATIONS_CONSOLE, OperationsConsoleMenu::new);
+        computerStationMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.COMPUTER_STATION, ComputerStationMenu::new);
+        automationConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.AUTOMATION_CONSOLE, AutomationConsoleMenu::new);
+        defenseConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.DEFENSE_CONSOLE, DefenseConsoleMenu::new);
+        transporterConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                BridgeIds.TRANSPORTER_CONSOLE, TransporterConsoleMenu::new);
 
     }
 
@@ -353,6 +445,20 @@ public final class BridgeRegistrations {
             return viewscreenConsoleBlockEntityType;
         } else if (role.equals(StationRoles.OPERATIONS)) {
             return operationsStationBlockEntityType;
+        } else if (role.equals(StationRoles.COMPUTER)) {
+            // ADR-0136 D3. Without this branch the Computer Station could not be placed at all: newBlockEntity
+            // threw, and every built-in hull's fit step failed with it (ConsoleBlockEntityRegistrationTest).
+            return computerStationBlockEntityType;
+        } else if (role.equals(StationRoles.AUTOMATION)) {
+            // ADR-0147: without this branch the Automation Console could not be placed, and every hull fitted with
+            // one would fail its fit step.
+            return automationConsoleBlockEntityType;
+        } else if (role.equals(StationRoles.DEFENSE)) {
+            // ADR-0148: without this branch the Defense Console could not be placed.
+            return defenseConsoleBlockEntityType;
+        } else if (role.equals(StationRoles.TRANSPORTER)) {
+            // ADR-0152: without this branch the Transporter Operations console could not be placed.
+            return transporterConsoleBlockEntityType;
         }
         throw new IllegalArgumentException("no registered bridge station block entity type for " + role);
     }
@@ -382,6 +488,78 @@ public final class BridgeRegistrations {
      */
     public static MenuType<OperationsConsoleMenu> operationsMenuType() {
         return operationsMenuType;
+    }
+
+    /**
+     * The Computer Station's menu type (ADR-0136).
+     *
+     * @return the type
+     */
+    public static MenuType<ComputerStationMenu> computerStationMenuType() {
+        return computerStationMenuType;
+    }
+
+    /**
+     * The Transporter Operations console's menu type (ADR-0152).
+     *
+     * @return the type
+     */
+    public static MenuType<TransporterConsoleMenu> transporterConsoleMenuType() {
+        return transporterConsoleMenuType;
+    }
+
+    /**
+     * The Transporter Operations console's block entity type (ADR-0152).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> transporterConsoleBlockEntityType() {
+        return transporterConsoleBlockEntityType;
+    }
+
+    /**
+     * The Defense Console's menu type (ADR-0148).
+     *
+     * @return the type
+     */
+    public static MenuType<DefenseConsoleMenu> defenseConsoleMenuType() {
+        return defenseConsoleMenuType;
+    }
+
+    /**
+     * The Defense Console's block entity type (ADR-0148).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> defenseConsoleBlockEntityType() {
+        return defenseConsoleBlockEntityType;
+    }
+
+    /**
+     * The Automation Console's menu type (ADR-0147).
+     *
+     * @return the type
+     */
+    public static MenuType<AutomationConsoleMenu> automationConsoleMenuType() {
+        return automationConsoleMenuType;
+    }
+
+    /**
+     * The Automation Console's block entity type (ADR-0147).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> automationConsoleBlockEntityType() {
+        return automationConsoleBlockEntityType;
+    }
+
+    /**
+     * The Computer Station's block entity type (ADR-0136).
+     *
+     * @return the type
+     */
+    public static BlockEntityType<BridgeStationBlockEntity> computerStationBlockEntityType() {
+        return computerStationBlockEntityType;
     }
 
     /**

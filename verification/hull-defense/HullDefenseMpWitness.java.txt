@@ -1,0 +1,348 @@
+package dev.voidcraft.adapter.fabric.client.defense;
+
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.hullfield.HullFieldClientStore;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.world.entity.player.Player;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for {@code scripts/hull-defense-multiplayer-smoke.sh} (ADR-0148, Issue #548): copied into
+ * the client source tree for one run and removed afterwards; never part of the mod.
+ *
+ * <p>Two of these run, one in each real client. Each one:
+ * <ul>
+ *   <li>on every frame, before the level is drawn, logs {@code HDMP-FIRST} the first frame a ship exists in this
+ *       client's Valkyrien Skies ship world, with how this client would draw her in that frame: a late joiner's first
+ *       frame of a cloaked ship must already be HIDDEN, which is the proof that the stealth list arrived before Valkyrien
+ *       Skies' ship create. {@code HDMP-MODE} logs every change of a ship's draw mode;</li>
+ *   <li>once a second logs {@code HDMP} with each ship's mode, whether the server counts this player aboard, and how
+ *       many breach fields and sections of detail this client was told; and {@code HDMP-ENTITY} with whether each other
+ *       player's body is kept out of this client's frame;</li>
+ *   <li>logs {@code HDMP-EVENT} for every hull-field event this client was sent;</li>
+ *   <li>runs the script's requests from {@code hdmp-requests.txt} in its game directory, one line each,
+ *       {@code <sequence> <verb> <arguments>}: {@code find} (locate the Strake), {@code local fx fy fz tx ty tz} (stand
+ *       at a point of her, looking at another: ship-local, from her plate centre, as docs/uss-strake.md gives them),
+ *       {@code camera ex ey ez tx ty tz} (the same for the eye itself), {@code world x y z yaw pitch} (a fixed world
+ *       camera), {@code gamemode <mode>}, and {@code shot <label>}, which hides the HUD, lets the frame settle and saves
+ *       {@code screenshots/hdmp-<label>-<player>.png}.</li>
+ * </ul>
+ */
+public final class HullDefenseMpWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/hull-defense-mp");
+    /** docs/uss-strake.md: her blueprint reaches x -20..20 and z -47..52 from the plate centre. */
+    private static final int BLUEPRINT_MIN_X = -20;
+    private static final int BLUEPRINT_MIN_Z = -47;
+    private static final Map<Long, String> modes = new HashMap<>();
+    private static final Set<Long> seen = new HashSet<>();
+    private static final Set<HullFieldClientStore.Effect> logged = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static long frames;
+    private static int ticks;
+    private static long sequence;
+    private static long engineId = -1;
+    private static int[] origin;
+    private static String pendingShot;
+    private static String lastTeleport;
+    private static final Map<String, String> remembered = new HashMap<>();
+    private static int settle;
+    private static int busy;
+
+    private HullDefenseMpWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("HDMP harness installed");
+        WorldRenderEvents.START.register(context -> frame(Minecraft.getInstance()));
+        ClientTickEvents.END_CLIENT_TICK.register(HullDefenseMpWitness::tick);
+    }
+
+    private static String name(Minecraft client) {
+        return client.player == null ? "?" : client.player.getGameProfile().getName();
+    }
+
+    private static void frame(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            return;
+        }
+        frames++;
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            return;
+        }
+        long tick = HullFieldClient.clientTick();
+        for (ClientShip ship : world.getAllShips()) {
+            long id = ship.getId();
+            String mode = HullFieldClient.store().mode(id, tick) + (VsShipHide.hides(id) ? "/hide" : "/draw");
+            if (seen.add(id)) {
+                LOGGER.info("HDMP-FIRST player={} ship={} frame={} mode={} stealthKnown={}", name(client), id, frames,
+                        mode, HullFieldClient.store().stealth(id).isPresent());
+            }
+            if (!mode.equals(modes.put(id, mode))) {
+                LOGGER.info("HDMP-MODE player={} ship={} frame={} tick={} mode={} aboard={}", name(client), id, frames,
+                        tick, mode, HullFieldClient.store().aboard(id));
+            }
+        }
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            return;
+        }
+        ticks++;
+        events(client);
+        if (pendingShot != null) {
+            if (--settle <= 0) {
+                String file = "hdmp-" + pendingShot + "-" + name(client) + ".png";
+                Screenshot.grab(client.gameDirectory, file, client.getMainRenderTarget(), ignored -> { });
+                LOGGER.info("HDMP-SHOT label={} player={} file=screenshots/{} mode={}", pendingShot, name(client),
+                        file, engineId < 0 ? "?" : HullFieldClient.store().mode(engineId, HullFieldClient.clientTick()));
+                rect(client, pendingShot);
+                client.options.hideGui = false;
+                pendingShot = null;
+            }
+        } else if (busy > 0) {
+            busy--;
+        } else if (ticks % 4 == 0) {
+            request(client);
+        }
+        if (ticks % 20 == 0) {
+            census(client);
+        }
+    }
+
+    private static void census(Minecraft client) {
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            return;
+        }
+        long tick = HullFieldClient.clientTick();
+        for (ClientShip ship : world.getAllShips()) {
+            long id = ship.getId();
+            var state = HullFieldClient.store().state(id);
+            String detail = state.flatMap(s -> s.projection().detail())
+                    .map(d -> "sections=" + d.sections().size() + " emitters=" + d.emitters().size() + " fields="
+                            + d.fields().size())
+                    .orElse("detail=none");
+            LOGGER.info("HDMP t={} player={} ship={} mode={} aboard={} stealth={} {}", ticks, name(client), id,
+                    HullFieldClient.store().mode(id, tick), HullFieldClient.store().aboard(id),
+                    HullFieldClient.store().stealth(id).map(s -> s.mode() + "/" + s.phase()).orElse("none"), detail);
+        }
+        for (Player other : client.level.players()) {
+            if (other != client.player) {
+                LOGGER.info("HDMP-ENTITY t={} player={} other={} hidden={}", ticks, name(client),
+                        other.getGameProfile().getName(), VsShipHide.hidesEntity(other));
+            }
+        }
+    }
+
+    private static void events(Minecraft client) {
+        List<HullFieldClientStore.Effect> effects = HullFieldClient.store().effects();
+        for (HullFieldClientStore.Effect effect : effects) {
+            if (logged.add(effect)) {
+                LOGGER.info("HDMP-EVENT player={} ship={} kind={} at={}", name(client), effect.event().engineId(),
+                        effect.event().kind(), effect.event().point());
+            }
+        }
+        Set<HullFieldClientStore.Effect> current = Collections.newSetFromMap(new IdentityHashMap<>());
+        current.addAll(effects);
+        logged.retainAll(current);
+    }
+
+    private static void request(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("hdmp-requests.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length < 2) {
+                continue;
+            }
+            long at;
+            try {
+                at = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            if (at <= sequence) {
+                continue;
+            }
+            sequence = at;
+            LOGGER.info("HDMP-REQUEST player={} {}", name(client), line.trim());
+            run(client, parts);
+            return;
+        }
+    }
+
+    private static void run(Minecraft client, String[] parts) {
+        switch (parts[1]) {
+            case "find" -> find(client);
+            case "local" -> place(client, number(parts, 2, 8), 1.62);
+            case "camera" -> place(client, number(parts, 2, 8), 0.0);
+            case "world" -> {
+                double[] v = number(parts, 2, 7);
+                command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", v[0], v[1], v[2], v[3],
+                        v[4]));
+                busy = 20;
+            }
+            case "remember" -> remembered.put(parts[2], lastTeleport);
+            case "recall" -> {
+                String teleport = remembered.get(parts[2]);
+                if (teleport != null) {
+                    command(client, teleport);
+                }
+                busy = 20;
+            }
+            case "gamemode" -> {
+                command(client, "gamemode " + parts[2]);
+                busy = 10;
+            }
+            case "shot" -> {
+                client.options.hideGui = true;
+                pendingShot = parts[2];
+                settle = 40;
+            }
+            default -> LOGGER.warn("HDMP unknown request {}", String.join(" ", parts));
+        }
+    }
+
+    private static double[] number(String[] parts, int from, int to) {
+        double[] v = new double[to - from];
+        for (int i = from; i < to; i++) {
+            v[i - from] = Double.parseDouble(parts[i]);
+        }
+        return v;
+    }
+
+    private static void find(Minecraft client) {
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            LOGGER.info("HDMP-SHIP player={} none (no ship world)", name(client));
+            return;
+        }
+        for (ClientShip ship : world.getAllShips()) {
+            var box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 36 && box.maxZ() - box.minZ() >= 90) {
+                engineId = ship.getId();
+                origin = new int[] {box.minX() - BLUEPRINT_MIN_X, box.minY(), box.minZ() - BLUEPRINT_MIN_Z};
+                var worldBox = ship.getWorldAABB();
+                LOGGER.info("HDMP-SHIP player={} id={} origin={},{},{} world={},{},{}..{},{},{}", name(client),
+                        engineId, origin[0], origin[1], origin[2], (int) worldBox.minX(), (int) worldBox.minY(),
+                        (int) worldBox.minZ(), (int) worldBox.maxX(), (int) worldBox.maxY(), (int) worldBox.maxZ());
+                return;
+            }
+        }
+        LOGGER.info("HDMP-SHIP player={} none", name(client));
+    }
+
+    private static void place(Minecraft client, double[] v, double eyeHeight) {
+        if (origin == null) {
+            find(client);
+        }
+        Optional<Vector3d> from = shipWorld(client, v[0], v[1], v[2]);
+        Optional<Vector3d> to = shipWorld(client, v[3], v[4], v[5]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("HDMP no transform for the Strake");
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + eyeHeight);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        lastTeleport = String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch);
+        command(client, lastTeleport);
+        LOGGER.info("HDMP-PLACED player={} at={},{},{}", name(client), (int) at.x, (int) at.y, (int) at.z);
+        busy = 20;
+    }
+
+    /** Her world bounding box projected through this frame's camera, in pixels (the whole frame if behind it). */
+    private static void rect(Minecraft client, String label) {
+        int width = client.getWindow().getWidth();
+        int height = client.getWindow().getHeight();
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        ClientShip strake = null;
+        if (world != null) {
+            for (ClientShip ship : world.getAllShips()) {
+                if (ship.getId() == engineId) {
+                    strake = ship;
+                }
+            }
+        }
+        if (strake == null) {
+            LOGGER.info("HDMP-RECT label={} player={} 0 0 {} {}", label, name(client), width, height);
+            return;
+        }
+        var box = strake.getWorldAABB();
+        net.minecraft.client.Camera camera = client.gameRenderer.getMainCamera();
+        var eye = camera.getPosition();
+        org.joml.Vector3f look = camera.getLookVector();
+        org.joml.Vector3f up = camera.getUpVector();
+        org.joml.Vector3f left = camera.getLeftVector();
+        double scale = (height / 2.0) / Math.tan(Math.toRadians(client.options.fov().get()) / 2.0);
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        for (int corner = 0; corner < 8; corner++) {
+            double x = ((corner & 1) == 0 ? box.minX() : box.maxX()) - eye.x;
+            double y = ((corner & 2) == 0 ? box.minY() : box.maxY()) - eye.y;
+            double z = ((corner & 4) == 0 ? box.minZ() : box.maxZ()) - eye.z;
+            double forward = x * look.x() + y * look.y() + z * look.z();
+            if (forward <= 0.1) {
+                LOGGER.info("HDMP-RECT label={} player={} 0 0 {} {}", label, name(client), width, height);
+                return;
+            }
+            double sx = width / 2.0 - (x * left.x() + y * left.y() + z * left.z()) / forward * scale;
+            double sy = height / 2.0 - (x * up.x() + y * up.y() + z * up.z()) / forward * scale;
+            minX = Math.min(minX, sx);
+            minY = Math.min(minY, sy);
+            maxX = Math.max(maxX, sx);
+            maxY = Math.max(maxY, sy);
+        }
+        LOGGER.info("HDMP-RECT label={} player={} {} {} {} {}", label, name(client),
+                (int) Math.max(0, Math.floor(minX)), (int) Math.max(0, Math.floor(minY)),
+                (int) Math.min(width, Math.ceil(maxX)), (int) Math.min(height, Math.ceil(maxY)));
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        if (origin == null || engineId < 0) {
+            return Optional.empty();
+        }
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, engineId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(origin[0] + x, origin[1] + y, origin[2] + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        LOGGER.info("HDMP-COMMAND player={} /{}", name(client), command);
+        client.player.connection.sendCommand(command);
+    }
+}

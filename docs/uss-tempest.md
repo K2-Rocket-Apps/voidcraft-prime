@@ -23,16 +23,17 @@ The Cosco's numbers are beside them.
 |---|---|---|
 | Length (`HullProfile`) | **256** | 520 |
 | Size | **134 × 85 × 259** blocks (x −67..66, y 1..85, z −84..174; bow is +z) | 266 × 156 × 523 |
-| Blocks | **243,707**, in 304 sections | 1,180,242, in 1,334 sections |
+| Blocks | **243,709**, in 304 sections | 1,180,244, in 1,334 sections |
 | Voxel bound (the extent Valkyrien Skies keeps) | 2,950,010 cells | 21,702,408 cells |
 | Mass, as Valkyrien Skies reports it | 2.51 × 10⁸ kg | 1.195 × 10⁹ kg |
 | Plan | 15 decks, 401 rooms, 21 pressure zones, 9 stairwells, 8 airlocks, 13 lift banks | 29 decks, 2,310 rooms, 30 zones, 11 stairwells, 8 airlocks, 15 banks |
-| Components discovered from her blocks | **16,466** | 41,250 |
+| Components discovered from her blocks | **16,653** | 41,293 |
 | Planning time (off the server thread, dedicated server) | 5.2–5.5 s | 16.3–16.4 s |
 
 She sits inside the owner's 200,000–250,000 window with a 2.5% margin to the top. The length was chosen from
 generated counts: the shipped generator builds the Tempest at 252 (240,542 blocks), 254 (241,202), 256 (243,707),
-258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0110 D5).
+258 (249,765) and 260 (254,410), and refuses anything shorter than 252 (ADR-0110 D5). Those were taken before the Lumen
+computer fit-out (ADR-0136) added her two computer cores: at 256 she is now 243,709 blocks.
 
 ## Decks
 
@@ -40,15 +41,15 @@ Deck 1 is the top of the bridge module; deck 15 is the keel. Decks are five bloc
 
 | Deck | Floor y | Hull parts | What is there |
 |---:|---:|---|---|
-| 1 | 72 | bridge module | **Main bridge** (all seven consoles, main viewscreen), ready room, conference room |
+| 1 | 72 | bridge module | **Main bridge** (all eight consoles, main viewscreen), ready room, conference room |
 | 2 | 67 | saucer, nacelles | science labs, offices, briefing rooms, officers' quarters; life support and systems rooms; nacelle engine rooms and reactor plants; damage-control workshops |
 | 3 | 62 | saucer, nacelles | the captain's quarters, crew and officers' quarters, lounges; nacelle engine rooms, plants and life support |
 | 4 | 57 | saucer, nacelles | mess hall, sickbay, four transporter rooms, gymnasiums, impulse engineering, escape pod bays; nacelle engine rooms |
-| 5 | 52 | saucer | computer core, stellar cartography, arboretums, observation lounges, a reactor plant, shield generator rooms, the forward torpedo room |
+| 5 | 52 | saucer | the Computer Core room (two of its three decks) with the ship computer's two cores, stellar cartography, arboretums, observation lounges, a reactor plant, shield generator rooms, the forward torpedo room |
 | 6 | 47 | saucer, neck | quarters, offices, briefing rooms, lounges |
 | 7–9 | 42–32 | neck | turbolift banks, stairs, crew quarters, offices, lounges and briefing rooms |
 | 10 | 27 | secondary hull | quarters, offices, science labs, damage-control workshops |
-| 11 | 22 | secondary hull | **Battle bridge** (all seven consoles), the aft torpedo room, life support and systems rooms |
+| 11 | 22 | secondary hull | **Battle bridge** (all eight consoles), the aft torpedo room, life support and systems rooms |
 | 12 | 17 | secondary hull | **shuttle bay** (one deck tall), deflector control, a shield generator room, a reactor plant, escape pod bays, cargo holds |
 | 13 | 12 | secondary hull | a reactor plant, cargo holds, stores |
 | 14 | 7 | secondary hull | **main engineering**: the reactor plant and the warp core; cargo holds |
@@ -64,7 +65,8 @@ two power grids, bus A and bus B, grown through her structure to every one of th
 discovery authors from her blocks (`CapitalHullCountsTest`).
 
 - **Power.** 80 capital reactor cores (the Cosco's count too, in plants in the saucer, the secondary hull and both
-  nacelles, and the warp core). 13,959 conduit blocks. Two buses that never touch, joined by 91 cross-ties
+  nacelles, and the warp core). 14,144 conduit blocks (13,959 before the computer fit-out's two cores were fed).
+  Two buses that never touch, joined by 91 cross-ties
   (`voidcraft:power_breaker`, one or more in every pressure zone); her engineer opens every one when she is fitted.
   `CapitalSinglePointOfFailureTest` and `TempestSinglePointOfFailureTest` take each zone and each plant out of her in
   turn; the plan lays a run of a load's own bus round every loss it can.
@@ -76,7 +78,11 @@ discovery authors from her blocks (`CapitalHullCountsTest`).
 - **Shields.** 49 emitters.
 - **Sensors.** Four search arrays and three survey arrays, and a hull camera on every face (seven in all).
 - **Life.** 42 life-support units across her 21 zones and 41 artificial-gravity generators.
-- **Bridges.** Two, each with the seven consoles and a main viewscreen.
+- **The ship computer** ([ADR-0136](decisions/0136-lumen-ship-computer.md), [`lumen.md`](lumen.md)). Two
+  `voidcraft:computer_core` racks on the floor of her Computer Core room (deck 5), one on each bus, six cells apart,
+  as on the Cosco ([`uss-cosco.md`](uss-cosco.md), "Her systems").
+- **Bridges.** Two, each with the eight consoles (the seven and, since the Lumen computer fit-out, a Computer
+  Station opposite Damage Control) and a main viewscreen.
 - **Doors.** 1,081 door components: 1,009 interior blast doors, which her damage controllers put on automatic when
   she is built; the other 72 are her airlocks' pressure doors and the leaves of her great doors.
 
@@ -917,7 +923,7 @@ from `HullExpectations`):
 
 | Test | What it holds |
 |---|---|
-| `CoscoOutputPinTest` | the Cosco's blocks, in section order, with a full-width CRC, at length 200 (124,543 blocks, `25be37e7`), 230 (164,579, `ad657dcf`) and 520 (1,180,242, `9ad3c7a4`). These pins were updated after main's deliberate all-around armour change in #406; the earlier digests matched the pre-Tempest generator (`0b7291f`). One block moved now fails the pin. The Tempest's current digest (243,707 blocks, `e7a5ad13`) is pinned the same way; a Cosco plan that cannot hold its length is refused by name |
+| `CoscoOutputPinTest` | the Cosco's blocks, in section order, with a full-width CRC, at length 200 (124,543 blocks, `4d589fc6`), 230 (164,579, `167d1a0f`) and 520 (1,180,244, `96d9c75b`). These pins were updated after main's deliberate all-around armour change in #406 (`25be37e7`, `ad657dcf`, `9ad3c7a4` and 1,180,242 blocks), and again for the Lumen computer fit-out (ADR-0136: a Computer Station on each bridge, two computer cores where the hull has a Computer Core room); the earlier digests matched the pre-Tempest generator (`0b7291f`). One block moved now fails the pin. The Tempest's current digest (243,709 blocks, `b4ac51c1`; 243,707 and `e7a5ad13` before the computer fit-out) is pinned the same way; a Cosco plan that cannot hold its length is refused by name |
 | `CapitalHullCountsTest` | each hull's size, blocks, sections, plan counts and components by type, as this document and `docs/uss-cosco.md` quote them |
 | `CapitalNamedLossesTest` | what the plan asked for and could not place, the rooms left bare, a camera on every face, a sensor ahead and astern, a pair of emitters in every shield generator room, eleven shoulder retro engines a side, every zone short of a gravity generator named |
 | `CapitalFamilyInvariantsTest` | "the same ship" as ratios (saucer, secondary hull, nacelles, neck, aspect), bounded deviations for the human-scale floors, structure (every region present, nacelles apart, bridge on the crown, neck joins), and a plan that refuses a length it cannot hold |

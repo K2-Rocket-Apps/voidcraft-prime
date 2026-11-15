@@ -1,0 +1,51 @@
+{
+  "namespace": "voidcraft",
+  "name": "transporter_inhibitor_light",
+  "model": "transporter_inhibitor_light.bbmodel",
+  "textures": [
+    "transporter_inhibitor_light.png"
+  ],
+  "resolution": 128,
+  "quad_budget": 160,
+  "variants": {
+    "active": {
+      "model": "transporter_inhibitor_light_active.bbmodel",
+      "textures": [
+        "transporter_inhibitor_light_active.png"
+      ]
+    },
+    "damaged": {
+      "model": "transporter_inhibitor_light_damaged.bbmodel",
+      "textures": [
+        "transporter_inhibitor_light_damaged.png"
+      ]
+    }
+  },
+  "facings": {
+    "north": {},
+    "east": {
+      "y": 90
+    },
+    "south": {
+      "y": 180
+    },
+    "west": {
+      "y": 270
+    }
+  },
+  "blockstates": {
+    "condition=offline,facing=north": "default",
+    "condition=offline,facing=east": "default",
+    "condition=offline,facing=south": "default",
+    "condition=offline,facing=west": "default",
+    "condition=active,facing=north": "active",
+    "condition=active,facing=east": "active",
+    "condition=active,facing=south": "active",
+    "condition=active,facing=west": "active",
+    "condition=damaged,facing=north": "damaged",
+    "condition=damaged,facing=east": "damaged",
+    "condition=damaged,facing=south": "damaged",
+    "condition=damaged,facing=west": "damaged"
+  },
+  "item_variant": "active"
+}

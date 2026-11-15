@@ -45,6 +45,57 @@ class ShipSystemsCodecTest {
     }
 
     @Test
+    @DisplayName("ADR-0158: a defended hull's polarization, emitters, devices, fields and stealth field round-trip")
+    void defenseRoundTrips() {
+        ShipSystemsProjection projection = ShipSystemsFixtures.defendedFrigate();
+        ShipSystemsProjection decoded = codec.decode(codec.encode(projection));
+        assertEquals(projection, decoded);
+        assertTrue(decoded.defense().isPresent());
+        assertEquals(projection.defense(), decoded.defense());
+    }
+
+    @Test
+    @DisplayName("ADR-0158: the defense block alone at its caps still leaves the whole packet inside its budget")
+    void defenseAtCapsCountedInTheBudget() {
+        byte[] without = codec.encode(new ShipSystemsProjection(ShipSystemsFixtures.atCaps().types(),
+                ShipSystemsFixtures.atCaps().components(), ShipSystemsProjection.MAXIMUM_COUNT,
+                ShipSystemsFixtures.atCaps().shields(), ShipSystemsFixtures.atCaps().power(),
+                ShipSystemsFixtures.atCaps().reactors(), ShipSystemsProjection.MAXIMUM_COUNT,
+                ShipSystemsFixtures.atCaps().compartments(), ShipSystemsProjection.MAXIMUM_COUNT,
+                ShipSystemsFixtures.atCaps().breaches(), ShipSystemsProjection.MAXIMUM_COUNT,
+                ShipSystemsFixtures.atCaps().damage(), Integer.MAX_VALUE, ShieldColour.VIOLET,
+                ShipSystemsProjection.MAXIMUM_COUNT, Optional.empty()));
+        byte[] with = codec.encode(ShipSystemsFixtures.atCaps());
+        assertTrue(with.length - without.length > 400, "the defense block at its caps is " + (with.length
+                - without.length) + " bytes; the fixture is not at its caps");
+        assertTrue(with.length < PACKET_BUDGET, "it took " + with.length);
+    }
+
+    @Test
+    @DisplayName("ADR-0158: every truncation of a defended hull's payload is refused")
+    void defenseTruncationRefused() {
+        byte[] encoded = codec.encode(ShipSystemsFixtures.defendedFrigate());
+        for (int length = 0; length < encoded.length; length++) {
+            byte[] truncated = Arrays.copyOf(encoded, length);
+            assertThrows(MalformedShipSystemsException.class, () -> codec.decode(truncated), "truncated to " + length);
+        }
+    }
+
+    @Test
+    @DisplayName("ADR-0158: an undefined defense flag and an unknown fault code are refused")
+    void defenseUndefinedRefused() {
+        byte[] encoded = codec.encode(ShipSystemsFixtures.defendedFrigate());
+        // The trailer ends: the stealth field's fault (1), then demand (4) and served (4).
+        int fault = encoded.length - 4 - 4 - 1;
+        byte[] badFault = encoded.clone();
+        badFault[fault] = (byte) (dev.voidcraft.model.hullfield.HullFieldFaultCode.values().length + 1);
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badFault));
+        byte[] badPresence = codec.encode(ShipSystemsFixtures.frigate());
+        badPresence[badPresence.length - 1] = 2;
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badPresence));
+    }
+
+    @Test
     @DisplayName("a projection spanning more cells than the wire's offsets carry is refused, never wrapped")
     void overSpanRefused() {
         ShipSystemsProjection wide = new ShipSystemsProjection(
@@ -133,8 +184,9 @@ class ShipSystemsCodecTest {
         // breach cell's offset carries it past.
         java.nio.ByteBuffer.wrap(encoded, 1, 4).putInt(Integer.MAX_VALUE);
         // The trailer after the breach cell: the damage count (1), the damaged-block total (4) and, from
-        // codec version 2 (ADR-0068), the destroyed-block count (2).
-        int breachOffsetX = encoded.length - 2 - 4 - 1 - 6;
+        // codec version 2 (ADR-0068), the destroyed-block count (2) and, from version 3 (ADR-0158), the
+        // hull-defense flag (1).
+        int breachOffsetX = encoded.length - 1 - 2 - 4 - 1 - 6;
         encoded[breachOffsetX] = 0;
         encoded[breachOffsetX + 1] = 5;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));

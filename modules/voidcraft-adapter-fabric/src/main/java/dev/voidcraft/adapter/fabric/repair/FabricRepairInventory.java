@@ -47,8 +47,9 @@ public final class FabricRepairInventory {
         if (item == null || count(player.getInventory(), item) < material.count()) {
             return Optional.empty();
         }
-        remove(player.getInventory(), item, material.count());
-        held.put(action, new HeldMaterial(action.actor(), item, material.count(), State.HELD));
+        // A match kit's material (Issue #316) comes back a match item if it is refunded, never an ordinary one.
+        boolean matchItem = remove(player.getInventory(), item, material.count());
+        held.put(action, new HeldMaterial(action.actor(), item, material.count(), matchItem, State.HELD));
         return Optional.of(new RepairReservation(action));
     }
 
@@ -104,14 +105,16 @@ public final class FabricRepairInventory {
         return total;
     }
 
-    private static void remove(Inventory inventory, Item item, int required) {
+    private static boolean remove(Inventory inventory, Item item, int required) {
         int remaining = required;
+        boolean matchItem = false;
         for (int slot = 0; slot < inventory.getContainerSize() && remaining > 0; slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (!stack.is(item)) {
                 continue;
             }
             int consumed = Math.min(remaining, stack.getCount());
+            matchItem |= dev.voidcraft.adapter.fabric.match.MatchItems.isMatchItem(stack);
             stack.shrink(consumed);
             remaining -= consumed;
         }
@@ -119,17 +122,21 @@ public final class FabricRepairInventory {
             throw new IllegalStateException("repair escrow removed fewer materials than it counted");
         }
         inventory.setChanged();
+        return matchItem;
     }
 
     private static void restore(ServerPlayer player, HeldMaterial material) {
         ItemStack returned = new ItemStack(material.item(), material.count());
+        if (material.matchItem()) {
+            dev.voidcraft.adapter.fabric.match.MatchItems.mark(returned);
+        }
         player.getInventory().add(returned);
         if (!returned.isEmpty()) {
             player.drop(returned, false);
         }
     }
 
-    private record HeldMaterial(ActorKey actor, Item item, int count, State state) {
+    private record HeldMaterial(ActorKey actor, Item item, int count, boolean matchItem, State state) {
 
         private HeldMaterial {
             Objects.requireNonNull(actor, "actor");
@@ -141,7 +148,7 @@ public final class FabricRepairInventory {
         }
 
         private HeldMaterial withState(State next) {
-            return new HeldMaterial(actor, item, count, next);
+            return new HeldMaterial(actor, item, count, matchItem, next);
         }
     }
 

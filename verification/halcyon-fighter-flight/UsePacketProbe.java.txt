@@ -1,0 +1,40 @@
+package dev.voidcraft.adapter.fabric.seat.mixin;
+
+import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Temporary observation only; never changes a packet, distance check, lease, mount or pose. */
+@Mixin(ServerGamePacketListenerImpl.class)
+public abstract class UsePacketProbe {
+    @Shadow public ServerPlayer player;
+    @Shadow private Vec3 awaitingPositionFromClient;
+
+    @Inject(method = "handleUseItemOn", at = @At("HEAD"))
+    private void flight$observeUse(ServerboundUseItemOnPacket packet, CallbackInfo callback) {
+        if (!player.getServer().isSameThread()) {
+            return;
+        }
+        var pos = packet.getHitResult().getBlockPos();
+        var level = player.serverLevel();
+        if (!(level.getBlockState(pos).getBlock() instanceof CommandSeatBlock)) {
+            return;
+        }
+        var centre = Vec3.atCenterOf(pos);
+        LoggerFactory.getLogger("voidcraft/flight-probe").info(
+                "USEPROBE player={} pos={} chair={} hit={} pendingTeleport={} dist={} mayInteract={} passenger={}"
+                        + " spectator={} alive={} sneaking={} hand={}",
+                player.getGameProfile().getName(), player.position(), pos, packet.getHitResult().getLocation(),
+                awaitingPositionFromClient, player.distanceToSqr(centre.x, centre.y, centre.z),
+                level.mayInteract(player, pos), player.isPassenger(), player.isSpectator(), player.isAlive(),
+                player.isSecondaryUseActive(), player.getItemInHand(packet.getHand()));
+    }
+}

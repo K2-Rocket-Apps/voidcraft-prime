@@ -21,7 +21,10 @@ The scenario surveys an empty arena beside you, lays packed-ice pads, and builds
 small carrier with no engines. Her **shuttle bay** is open astern, with a shuttle docked in it and a
 Hangar Console against its forward wall. Her **pod bay** is through a doorway to starboard, with an
 escape pod docked facing its launch hatch, and a second Hangar Console and a Damage Control console
-against its forward wall. Ice aprons run astern and to starboard, where launched craft come down. You
+against its forward wall. The ship computer's core ([ADR-0136](decisions/0136-lumen-ship-computer.md),
+[`lumen.md`](lumen.md)) is set into the pod bay's deck between the hatch and the pod, on the pod bay reactor's
+conduit; she has no bridge, so no Computer Station, and the crew at her consoles talk to the computer from them.
+Ice aprons run astern and to starboard, where launched craft come down. You
 are switched to Creative where you stand, and nothing is guarded: the bays are yours. Chat gives the
 consoles' coordinates and the hatch's door ids.
 
@@ -63,7 +66,9 @@ A light-class craft, seven wide and nine long:
 - **Helm** at the bow. Any Helm key arms hover, so her eight lift engines hold her up.
 - Thrusters on every axis: two main engines astern, reverse thrusters at the bow corners, side
   thrusters fore and aft, and two down-thrusters in the roof.
-- A light reactor core and storage in the belly.
+- A light reactor core and storage in the belly, and the ship computer's core beside them (ADR-0136): one belly
+  cell for one, on the spine and the midships conduit, so her shell in the bay is the same. She carries no
+  Computer Station: her one console is the Helm, and her pilot talks to the computer from it.
 - A light life-support unit, and an artificial gravity generator.
 - A one-cell **rear airlock**. Walk up to the inner hatch from the cabin, or to the outer hatch from
   outside, and it cycles for you: "[HANGAR] Shuttle hatch: cycling to the exterior for you". It does
@@ -103,7 +108,8 @@ of the carrier's bays, or whose bay is busy. The tractor side is
 ## Escape pods
 
 **Launch Pod** builds the pod about 10 m outside its hatch. It is a small capsule with a light
-reactor core, life support and a beacon on its roof. It has no engines, no Helm and no hatch. It
+reactor core, life support and a beacon on its roof. It has no engines, no Helm and no hatch, and no ship
+computer: nobody crews it, so it carries neither a core nor a Computer Station. It
 drifts, and where there is gravity it falls to whatever is below. A pod is not recovered: its bay
 stays **OUT** until the scenario is stopped.
 

@@ -1,0 +1,4 @@
+conn_seat/asset.json: generated CRLF=60, baseline CRLF=0, equal after LF normalization=True
+conn_seat_back/asset.json: generated CRLF=60, baseline CRLF=0, equal after LF normalization=True
+command_chair/asset.json: generated CRLF=60, baseline CRLF=0, equal after LF normalization=True
+command_chair_back/asset.json: generated CRLF=60, baseline CRLF=0, equal after LF normalization=True

@@ -27,6 +27,80 @@ class FlightControllerTest {
 
     private static final AssistGains GAINS = new AssistGains(2.0, 0.4, 1.0, 1.0, 2.0, 0.5, 1.0);
 
+    @Test
+    void explicitFighterHandlingPreservesInversionAndSeparatesRateDampingFromCoast() {
+        for (boolean angular : new boolean[] {false, true}) {
+            for (boolean linear : new boolean[] {false, true}) {
+                HelmIntent intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 1, new AssistFlags(false, false, false, false, angular, linear, true),
+                        false, HelmIntent.Handling.FIGHTER);
+                var demand = FlightController.demand(intent,
+                        kinematics(new WorldVector(0, 3, 2), new WorldVector(0.1, 0.2, 0.3)),
+                        GAINS, Optional.empty());
+                assertEquals(angular ? new ModelVector(-0.4, -0.8, -1.2) : ModelVector.ZERO,
+                        demand.angularRadiansPerSecondSquared());
+                assertEquals(linear ? -3 : 0, demand.linearMetresPerSecondSquared().y(), 1e-12);
+                for (double tilt : new double[] {0, Math.PI / 2, Math.PI, 3 * Math.PI / 2}) {
+                    assertEquals(ModelVector.ZERO, FlightController.demand(intent,
+                            pitched(tilt, WorldVector.ZERO), GAINS, Optional.empty()).angularRadiansPerSecondSquared(),
+                            "rate stabilization holds an inverted attitude; automatic leveling was not selected");
+                }
+                HelmIntent brake = intent.emergencyStopped();
+                assertEquals(HelmIntent.Handling.FIGHTER, brake.handling());
+                assertEquals(-2, FlightController.demand(brake,
+                        kinematics(WorldVector.ZERO, new WorldVector(0, 1, 0)), GAINS, Optional.empty(), 0)
+                        .angularRadiansPerSecondSquared().y(), 1e-12);
+            }
+        }
+    }
+
+    @Test
+    void fighterDampingChoicesAreIndependentAndNeverLevelAttitude() {
+        for (boolean angular : new boolean[] {false, true}) {
+            for (boolean linear : new boolean[] {false, true}) {
+                AssistFlags flags = new AssistFlags(false, false, false, false, angular, linear, true);
+                HelmIntent intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                        Optional.empty(), 1.0, flags, false);
+                AccelerationRequest demand = FlightController.demand(intent,
+                        kinematics(new WorldVector(0, 3, 2), new WorldVector(0.2, 0.4, 0.6)),
+                        GAINS, Optional.empty());
+                assertEquals(linear ? -3.0 : 0.0, demand.linearMetresPerSecondSquared().y(), 1e-12);
+                assertEquals(linear ? -2.0 : 0.0, demand.linearMetresPerSecondSquared().z(), 1e-12);
+                assertEquals(angular ? -0.2 : 0.0, demand.angularRadiansPerSecondSquared().x(), 1e-12);
+                assertEquals(angular ? -0.6 : 0.0, demand.angularRadiansPerSecondSquared().z(), 1e-12);
+                assertEquals(DimensionGravity.metresPerSecondSquared(
+                        new DimensionKey("minecraft", "overworld")),
+                        demand.supportMetresPerSecondSquared().y(), 1e-12);
+                AccelerationRequest tilted = FlightController.demand(intent, pitched(0.4, WorldVector.ZERO),
+                        GAINS, Optional.empty());
+                assertEquals(ModelVector.ZERO, tilted.angularRadiansPerSecondSquared(),
+                        "weight support and stabilization do not level a fighter");
+            }
+        }
+    }
+
+    @Test
+    void fighterVerticalStickIsAccelerationAndBrakeWorksAtZeroThrottle() {
+        AssistFlags flags = new AssistFlags(false, false, false, false, false, false, true);
+        HelmIntent climb = new HelmIntent(new ModelVector(0, 1, 0), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, flags, false);
+        AccelerationRequest up = FlightController.demand(climb,
+                kinematics(new WorldVector(0, 30, 0), WorldVector.ZERO), GAINS, Optional.empty());
+        assertEquals(2.0, up.linearMetresPerSecondSquared().y(), 1e-12,
+                "a fighter is not flown by hover's ten metre per second climb servo");
+        HelmIntent brake = climb.emergencyStopped();
+        assertTrue(brake.assists().weightSupport());
+        assertTrue(!brake.assists().hover());
+        AccelerationRequest stopped = FlightController.demand(brake,
+                kinematics(new WorldVector(0, 2, 3), new WorldVector(0.1, 0.2, 0.3)),
+                GAINS, Optional.empty(), 0.0);
+        assertEquals(-3.0, stopped.linearMetresPerSecondSquared().z(), 1e-12);
+        assertEquals(-0.3, stopped.angularRadiansPerSecondSquared().z(), 1e-12);
+        assertTrue(stopped.supportMetresPerSecondSquared().y() > 0.0);
+        assertEquals(0.0, FlightController.demand(brake, pitched(0.4, WorldVector.ZERO),
+                GAINS, Optional.empty(), 0.0).angularRadiansPerSecondSquared().length(), 1e-12);
+    }
+
     private static ShipKinematics kinematics(WorldVector linear, WorldVector angular) {
         return kinematicsIn(new DimensionKey("minecraft", "overworld"), linear, angular);
     }
@@ -186,6 +260,62 @@ class FlightControllerTest {
         assertEquals(0.0, maneuver.y(), 1e-12, "no vertical term in what the cone judges");
         assertTrue(maneuver.z() != 0.0, drifting.toString());
         assertTrue(drifting.supportMetresPerSecondSquared().y() < 0.0, "the drift is still damped, as support");
+    }
+
+    @Test
+    @DisplayName("in space the hold keeps her at rest across the world too: nothing else would ever slow her")
+    void spaceHoldKeepsStation() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        double kd = GAINS.dampingLinearPerSecond();
+        AccelerationRequest drifting = FlightController.demand(stop,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(5, 2, 7), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(-kd * 5, drifting.linearMetresPerSecondSquared().x(), 1e-9, drifting.toString());
+        assertEquals(0.0, drifting.linearMetresPerSecondSquared().y(), 1e-9, "vertical is the climb hold's");
+        assertEquals(-kd * 7, drifting.linearMetresPerSecondSquared().z(), 1e-9, drifting.toString());
+        assertEquals(-kd * 2, drifting.supportMetresPerSecondSquared().y(), 1e-9, "and the climb is held too");
+    }
+
+    @Test
+    @DisplayName("in space a held Forward is the pilot's: no station keeping, so the mains' cone sees Forward alone")
+    void spaceHoldLeavesAHeldKeyAlone() {
+        // A review found the hold's sideways damping in the maneuver tipped Forward out of the mains' 15 degree
+        // cone at 7 m/s of drift, as the climb once did (spaceForwardStaysInTheMainsCone).
+        HelmIntent forward = new HelmIntent(new ModelVector(0, 0, 1), ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 1.0, AssistFlags.HOVER, false);
+        AccelerationRequest cruising = FlightController.demand(forward,
+                kinematicsIn(DimensionGravity.SPACE, new WorldVector(12, 0, 20), WorldVector.ZERO), GAINS,
+                Optional.empty());
+        assertEquals(new ModelVector(0, 0, GAINS.stickLinearMetresPerSecondSquared()),
+                cruising.linearMetresPerSecondSquared(), "full Forward and nothing else");
+    }
+
+    @Test
+    @DisplayName("in space the hold pushes only across the world, whatever her attitude")
+    void spaceHoldIsHorizontalWhenTilted() {
+        HelmIntent stop = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(), Optional.empty(),
+                0.0, AssistFlags.HOVER, false);
+        // Pitched 20 degrees, moving north at 20 m/s and not climbing.
+        double pitch = Math.toRadians(20.0);
+        Rotation tilted = new Rotation(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2));
+        ShipFrame frame = new ShipFrame(DimensionGravity.SPACE, new ModelPoint(8, 8, 8),
+                new WorldPoint(1000, 70, 2000), tilted, 1.0);
+        ShipKinematics kinematics = new ShipKinematics(new ShipHandle(new ShipKey(1), ShipEpoch.INITIAL), frame,
+                new MassProperties(1000.0, new ModelPoint(8, 8, 8)), new InertiaTensor(1000, 0, 0, 0, 1000, 0, 0, 0,
+                1000), new WorldVector(0, 0, 20), WorldVector.ZERO, new TickStamp(10), 3L);
+        AccelerationRequest holding = FlightController.demand(stop, kinematics, GAINS, Optional.empty());
+        WorldVector world = frame.toWorld(holding.linearMetresPerSecondSquared());
+        assertEquals(0.0, world.y(), 1e-9, "no vertical push from the horizontal hold");
+        assertEquals(-GAINS.dampingLinearPerSecond() * 20, world.z(), 1e-9, "she is braked along her motion");
+    }
+
+    @Test
+    @DisplayName("the flight environment follows the dimension: space where there is no gravity, atmosphere elsewhere")
+    void flightEnvironmentByDimension() {
+        assertEquals(FlightEnvironment.SPACE, FlightEnvironment.of(DimensionGravity.SPACE));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "overworld")));
+        assertEquals(FlightEnvironment.ATMOSPHERE, FlightEnvironment.of(new DimensionKey("minecraft", "the_end")));
     }
 
     @Test

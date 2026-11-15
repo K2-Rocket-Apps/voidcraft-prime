@@ -69,6 +69,10 @@ public record MunitionVisualStyle(
     private static final MunitionVisualStyle MISSILE = new MunitionVisualStyle(
             MunitionKind.MISSILE, 0.7, 0.14, 0.26, 0xFFC9BCA6, 0xFFFFA23C, 64.0);
 
+    /** Provisional Nullstar body: a dark core with a violet glow, refined by the client effects task. */
+    private static final MunitionVisualStyle NULLSTAR = new MunitionVisualStyle(
+            MunitionKind.NULLSTAR, 1.8, 0.4, 0.9, 0xFF20142E, 0xFFB070FF, 128.0);
+
     public MunitionVisualStyle {
         Objects.requireNonNull(kind, "kind");
         requirePositive(bodyHalfLengthMetres, "bodyHalfLengthMetres");
@@ -98,6 +102,7 @@ public record MunitionVisualStyle(
         return switch (kind) {
             case TORPEDO -> TORPEDO;
             case MISSILE -> MISSILE;
+            case NULLSTAR -> NULLSTAR;
         };
     }
 

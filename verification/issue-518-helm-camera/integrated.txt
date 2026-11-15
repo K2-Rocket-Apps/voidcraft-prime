@@ -1,0 +1,387 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava
+
+> Task :compileJava
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\.gradle\loom-cache\remapped_mods\loom_mappings_1_20_1_layered_hash_2198_v2\org\valkyrienskies\valkyrienskies-120-fabric\2.4.11\valkyrienskies-120-fabric-2.4.11.jar(/org/joml/primitives/AABBd.class): warning: [classfile] MethodParameters attribute introduced in version 52.0 class files is ignored in version 46.0 class files
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs\src\main\java\dev\voidcraft\adapter\vs\mixin\VsActiveChunksSerializationMixin.java:11: warning: Mixin target org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil is public and should be specified in value
+@Mixin(targets = "org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil", remap = false)
+^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:240: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.ENGINEERING_CONSOLE, EngineeringConsoleMenu::new);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:240: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.ENGINEERING_CONSOLE, EngineeringConsoleMenu::new);
+                                     ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:241: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        helmMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.HELM_CONSOLE, HelmConsoleMenu::new);
+                       ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:241: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        helmMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.HELM_CONSOLE, HelmConsoleMenu::new);
+                                            ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:243: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.TACTICAL_CONSOLE, TacticalConsoleMenu::new);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:243: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.TACTICAL_CONSOLE, TacticalConsoleMenu::new);
+                                     ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:245: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.SCIENCE_CONSOLE, ScienceConsoleMenu::new);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:245: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.SCIENCE_CONSOLE, ScienceConsoleMenu::new);
+                                     ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:247: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.CAPTAIN_CONSOLE, CaptainConsoleMenu::new);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:247: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+                ScreenHandlerRegistry.registerSimple(BridgeIds.CAPTAIN_CONSOLE, CaptainConsoleMenu::new);
+                                     ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:248: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        damageControlMenuType = ScreenHandlerRegistry.registerSimple(
+                                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:248: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        damageControlMenuType = ScreenHandlerRegistry.registerSimple(
+                                                     ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:250: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
+                           ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:250: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        viewportMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWPORT, BridgeViewportMenu::new);
+                                                ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:251: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        viewscreenMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWSCREEN, ViewscreenMenu::new);
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:251: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        viewscreenMenuType = ScreenHandlerRegistry.registerSimple(BridgeIds.VIEWSCREEN, ViewscreenMenu::new);
+                                                  ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:252: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        viewscreenConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                                    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:252: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        viewscreenConsoleMenuType = ScreenHandlerRegistry.registerSimple(
+                                                         ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:254: warning: [deprecation] ScreenHandlerRegistry in net.fabricmc.fabric.api.screenhandler.v1 has been deprecated
+        operationsMenuType = ScreenHandlerRegistry.registerSimple(
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeRegistrations.java:254: warning: [deprecation] <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>) in ScreenHandlerRegistry has been deprecated
+        operationsMenuType = ScreenHandlerRegistry.registerSimple(
+                                                  ^
+  where T is a type-variable:
+    T extends AbstractContainerMenu declared in method <T>registerSimple(ResourceLocation,SimpleClientHandlerFactory<T>)
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeStationBlock.java:100: warning: [deprecation] getOcclusionShape(BlockState,BlockGetter,BlockPos) in BlockBehaviour has been deprecated
+    public net.minecraft.world.phys.shapes.VoxelShape getOcclusionShape(
+                                                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeStationBlock.java:106: warning: [deprecation] getLightBlock(BlockState,BlockGetter,BlockPos) in BlockBehaviour has been deprecated
+    public int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+               ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeStationBlock.java:128: warning: [deprecation] onRemove(BlockState,Level,BlockPos,BlockState,boolean) in BlockBehaviour has been deprecated
+    public void onRemove(
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeStationBlock.java:133: warning: [deprecation] onRemove(BlockState,Level,BlockPos,BlockState,boolean) in BlockBehaviour has been deprecated
+        super.onRemove(state, level, pos, newState, isMoving);
+             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeStationBlock.java:137: warning: [deprecation] use(BlockState,Level,BlockPos,Player,InteractionHand,BlockHitResult) in BlockBehaviour has been deprecated
+    public InteractionResult use(
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\BridgeViewportBlock.java:79: warning: [deprecation] use(BlockState,Level,BlockPos,Player,InteractionHand,BlockHitResult) in BlockBehaviour has been deprecated
+    public InteractionResult use(
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\bridge\ViewscreenBlock.java:72: warning: [deprecation] use(BlockState,Level,BlockPos,Player,InteractionHand,BlockHitResult) in BlockBehaviour has been deprecated
+    public InteractionResult use(
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:74: warning: [deprecation] getShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:79: warning: [deprecation] useShapeForLightOcclusion(BlockState) in BlockBehaviour has been deprecated
+    public boolean useShapeForLightOcclusion(BlockState state) {
+                   ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:89: warning: [deprecation] getShadeBrightness(BlockState,BlockGetter,BlockPos) in BlockBehaviour has been deprecated
+    public float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+                 ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:90: warning: [deprecation] getShadeBrightness(BlockState,BlockGetter,BlockPos) in BlockBehaviour has been deprecated
+        return glass ? 1.0f : super.getShadeBrightness(state, level, pos);
+                                   ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:109: warning: [deprecation] skipRendering(BlockState,BlockState,Direction) in BlockBehaviour has been deprecated
+    public boolean skipRendering(BlockState state, BlockState adjacent, Direction direction) {
+                   ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:124: warning: [deprecation] skipRendering(BlockState,BlockState,Direction) in BlockBehaviour has been deprecated
+        return super.skipRendering(state, adjacent, direction);
+                    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:128: warning: [deprecation] getVisualShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:129: warning: [deprecation] getVisualShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+        return glass ? Shapes.empty() : super.getVisualShape(state, level, pos, context);
+                                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:133: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\hull\HullSlopeBlock.java:138: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\launcher\LauncherMountBlock.java:60: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\launcher\LauncherMountBlock.java:65: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'DoNotMock': class file for com.google.errorprone.annotations.DoNotMock not found
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith': class file for com.google.errorprone.annotations.CompatibleWith not found
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar(/com/google/common/collect/Multimap.class): warning: Cannot find annotation method 'value()' in type 'CompatibleWith'
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\pointdefense\PointDefenseMountBlock.java:60: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\pointdefense\PointDefenseMountBlock.java:65: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\propulsion\ThrusterBlock.java:87: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\propulsion\ThrusterBlock.java:92: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:105: warning: [deprecation] updateShape(BlockState,Direction,BlockState,LevelAccessor,BlockPos,BlockPos) in BlockBehaviour has been deprecated
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level,
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:111: warning: [deprecation] updateShape(BlockState,Direction,BlockState,LevelAccessor,BlockPos,BlockPos) in BlockBehaviour has been deprecated
+        return super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
+                    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:121: warning: [deprecation] getShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:127: warning: [deprecation] getCollisionShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:149: warning: [deprecation] onRemove(BlockState,Level,BlockPos,BlockState,boolean) in BlockBehaviour has been deprecated
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:159: warning: [deprecation] onRemove(BlockState,Level,BlockPos,BlockState,boolean) in BlockBehaviour has been deprecated
+        super.onRemove(state, level, pos, newState, isMoving);
+             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\CommandSeatBlock.java:163: warning: [deprecation] use(BlockState,Level,BlockPos,Player,InteractionHand,BlockHitResult) in BlockBehaviour has been deprecated
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\SeatBackBlock.java:48: warning: [deprecation] updateShape(BlockState,Direction,BlockState,LevelAccessor,BlockPos,BlockPos) in BlockBehaviour has been deprecated
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level,
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\SeatBackBlock.java:51: warning: [deprecation] updateShape(BlockState,Direction,BlockState,LevelAccessor,BlockPos,BlockPos) in BlockBehaviour has been deprecated
+            return super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
+                        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\SeatBackBlock.java:63: warning: [deprecation] getShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\SeatBackBlock.java:69: warning: [deprecation] getCollisionShape(BlockState,BlockGetter,BlockPos,CollisionContext) in BlockBehaviour has been deprecated
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\seat\SeatBackBlock.java:75: warning: [deprecation] use(BlockState,Level,BlockPos,Player,InteractionHand,BlockHitResult) in BlockBehaviour has been deprecated
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                             ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\sensor\SensorArrayBlock.java:63: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\sensor\SensorArrayBlock.java:68: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\tractor\TractorEmitterBlock.java:71: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\tractor\TractorEmitterBlock.java:76: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\weapon\WeaponMountBlock.java:70: warning: [deprecation] rotate(BlockState,Rotation) in BlockBehaviour has been deprecated
+    public BlockState rotate(BlockState state, Rotation rotation) {
+                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric\src\main\java\dev\voidcraft\adapter\fabric\weapon\WeaponMountBlock.java:75: warning: [deprecation] mirror(BlockState,Mirror) in BlockBehaviour has been deprecated
+    public BlockState mirror(BlockState state, Mirror mirror) {
+                      ^
+71 warnings
+
+> Task :processResources UP-TO-DATE
+> Task :classes
+
+> Task :compileClientJava
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\.gradle\loom-cache\remapped_mods\loom_mappings_1_20_1_layered_hash_2198_v2\org\valkyrienskies\valkyrienskies-120-fabric\2.4.11\valkyrienskies-120-fabric-2.4.11.jar(/org/joml/primitives/AABBd.class): warning: [classfile] MethodParameters attribute introduced in version 52.0 class files is ignored in version 46.0 class files
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\GameRendererGravityMixin.java:40: warning: Unable to locate method mapping for @At(INVOKE.<target>) 'Lcom/mojang/blaze3d/systems/RenderSystem;setInverseViewRotationMatrix(Lorg/joml/Matrix3f;)V'
+    @Inject(method = "renderLevel",
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\mixin\ClientLevelShipAnimateTickMixin.java:30: warning: Cannot find target for @Shadow method in net.minecraft.client.multiplayer.ClientLevel
+    @Shadow(remap = false)
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\mixin\RenderSystemAccessor.java:19: warning: Unable to locate obfuscation mapping for @Accessor target shaderLightDirections
+    @Accessor("shaderLightDirections")
+    ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:26: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                            ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-vs-client\src\main\java\dev\voidcraft\adapter\vs\client\camera\VsChaseCameraCollision.java:42: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                    pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
+                                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:36: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:38: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:40: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:42: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:44: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:46: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:48: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:50: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\BridgeClientRegistrations.java:52: warning: [deprecation] BlockEntityRendererRegistry in net.fabricmc.fabric.api.client.rendering.v1 has been deprecated
+        BlockEntityRendererRegistry.register(
+        ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\bridge\TacticalPlotView.java:79: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(() -> {
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\hud\TacticalOverlayView.java:147: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+        graphics.drawManaged(draw);
+                ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\model\StaticMeshModel.java:84: warning: [deprecation] LOCATION_BLOCKS in TextureAtlas has been deprecated
+        return sprites.apply(new Material(TextureAtlas.LOCATION_BLOCKS, new ResourceLocation(texture)));
+                                                      ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\propulsion\ThrusterPlumeRenderer.java:194: warning: [deprecation] hasChunkAt(BlockPos) in LevelReader has been deprecated
+                if (level.hasChunkAt(rawCell)) {
+                         ^
+C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules\voidcraft-adapter-fabric-client\src\main\java\dev\voidcraft\adapter\fabric\client\sensor\ScienceHud.java:154: warning: [deprecation] drawManaged(Runnable) in GuiGraphics has been deprecated
+            graphics.drawManaged(DRAW_PLOT);
+                    ^
+20 warnings
+
+> Task :processClientResources
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes
+> Task :voidcraft-contract:jar
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes
+> Task :voidcraft-replication:jar
+> Task :jar
+> Task :clientClasses
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+> Task :test
+> Task :jacocoTestReport
+> Task :voidcraft-build-tools:compileJava UP-TO-DATE
+> Task :voidcraft-build-tools:processResources NO-SOURCE
+> Task :voidcraft-build-tools:classes UP-TO-DATE
+
+> Task :checkArchitectureSources
+# boundary-rule-check report
+label: voidcraft-modules
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\modules
+modules: 14
+sourceFiles: 3429
+resourceFiles: 450
+sourceLines: 590472
+references: 58690
+violations: 0
+elapsedMillis: 3109
+CLEAN: no module boundary violations.
+
+> Task :checkArchitectureBytecode
+# bytecode-boundary-check report
+rules: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\verification\issue-2-architecture\rules\module-rules.txt
+classRoots: 10
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\classes\java\client
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-adapter-fake\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-application\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-contract\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-diagnostics\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-domain\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-model\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-persistence\classes\java\main
+  root: C:\Users\kihi2024\.codex\worktrees\5084\voidcraft-prime\build\subprojects\voidcraft-replication\classes\java\main
+violations: 0
+elapsedMillis: 8674
+CLEAN: no module boundary violations in compiled classes.
+
+> Task :processIncludeJars UP-TO-DATE
+
+> Task :verifySelectedPins
+verifySelectedPins: 7 pinned coordinates resolved exactly.
+
+> Task :checkLifecycleEvidence UP-TO-DATE
+> Task :checkForceEvidence UP-TO-DATE
+> Task :remapJar
+
+> Task :verifyClientOnlyPackaging
+verifyClientOnlyPackaging: 1477 client-only entries are kept off the server.
+
+[Incubating] Problems report is available at: file:///C:/Users/kihi2024/.codex/worktrees/5084/voidcraft-prime/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.12/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 17s
+33 actionable tasks: 16 executed, 17 up-to-date

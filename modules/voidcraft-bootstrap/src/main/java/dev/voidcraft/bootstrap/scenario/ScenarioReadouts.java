@@ -408,7 +408,7 @@ public final class ScenarioReadouts {
     }
 
     /**
-     * Whether a launcher is off cooldown and not destroyed.
+     * Whether a launcher is off cooldown, served its launch power (Issue #239) and not destroyed.
      *
      * @param ship the ship
      * @param launcher the launcher
@@ -420,7 +420,7 @@ public final class ScenarioReadouts {
                 .flatMap(record -> record.extension())
                 .filter(LauncherExtension.class::isInstance)
                 .map(LauncherExtension.class::cast)
-                .map(tube -> tube.state().cooldownRemainingTicks() == 0)
+                .map(tube -> tube.state().cooldownRemainingTicks() == 0 && tube.state().powered())
                 .orElse(false);
     }
 

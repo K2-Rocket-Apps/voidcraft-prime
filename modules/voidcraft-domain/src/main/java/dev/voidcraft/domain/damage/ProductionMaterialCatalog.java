@@ -5,6 +5,7 @@ import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.damage.SecondaryBlast;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Production damage materials. Unknown blocks use the bounded structural default. */
@@ -23,7 +24,36 @@ public final class ProductionMaterialCatalog {
                 "acacia_planks", "dark_oak_planks", "mangrove_planks", "cherry_planks"));
         register(catalog, inert("masonry", 5, 2, 2), List.of(
                 "stone", "cobblestone", "stone_bricks", "bricks", "deepslate",
-                "cobbled_deepslate", "deepslate_bricks", "deepslate_tiles"));
+                "cobbled_deepslate", "deepslate_bricks", "deepslate_tiles",
+                "sandstone", "red_sandstone", "terracotta", "andesite", "diorite", "granite",
+                "tuff", "calcite", "mossy_cobblestone"));
+        // Ordinary terrain (ADR-0149 Amendment 3): without rows of its own, soil, logs and concrete fell to the
+        // structural default (cost 15), harder than stone, so no handheld pistol setting could break dirt. Soft ground
+        // costs 2 (any shot), leaves 1, netherrack 4, logs 5 (a pistol's standard), concrete and terracotta stone's 12.
+        register(catalog, inert("soil", 1, 2, 0), List.of(
+                "dirt", "grass_block", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "mud",
+                "muddy_mangrove_roots", "farmland", "dirt_path", "sand", "red_sand", "gravel", "clay",
+                "snow_block", "snow", "soul_sand", "soul_soil", "moss_block"));
+        register(catalog, inert("foliage", 1, 1, 0), List.of(
+                "oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves", "acacia_leaves",
+                "dark_oak_leaves", "mangrove_leaves", "cherry_leaves", "azalea_leaves",
+                "flowering_azalea_leaves", "hay_block", "white_wool"));
+        register(catalog, inert("soft_rock", 3, 1, 1), List.of("netherrack"));
+        List<String> timber = new ArrayList<>();
+        for (String wood : List.of("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry")) {
+            timber.add(wood + "_log");
+            timber.add(wood + "_wood");
+            timber.add("stripped_" + wood + "_log");
+            timber.add("stripped_" + wood + "_wood");
+        }
+        register(catalog, inert("timber", 4, 1, 1), timber);
+        List<String> cast = new ArrayList<>();
+        for (String colour : List.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+                "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")) {
+            cast.add(colour + "_concrete");
+            cast.add(colour + "_terracotta");
+        }
+        register(catalog, inert("cast_masonry", 5, 2, 2), cast);
         register(catalog, inert("metal", 8, 3, 6), List.of(
                 "iron_block", "copper_block", "cut_copper", "gold_block",
                 "netherite_block"));
@@ -64,6 +94,12 @@ public final class ProductionMaterialCatalog {
         MaterialProfile hull = inert("hull_plate", 12, 5, 12);
         registerVoidcraft(catalog, "hull_plate", hull);
         registerVoidcraft(catalog, "hull_plating", hull);
+        registerVoidcraft(catalog, "hull_slope", hull);
+        registerVoidcraft(catalog, "hull_slope_inverted", hull);
+        // Canopy glass is the hull's weak skin: a beam that a plate stops goes through it.
+        MaterialProfile canopy = inert("canopy_glass", 6, 3, 6);
+        registerVoidcraft(catalog, "canopy_glass", canopy);
+        registerVoidcraft(catalog, "canopy_slope", canopy);
         registerVoidcraft(catalog, "belt_armor", inert("belt_armor", 40, 12, 40));
         registerVoidcraft(catalog, "spall_liner", inert("spall_liner", 6, 2, 0));
         registerVoidcraft(catalog, "structural_rib", inert("structural_rib", 20, 4, 8));
@@ -175,6 +211,10 @@ public final class ProductionMaterialCatalog {
                 "phaser_array",
                 "phaser_array_light",
                 "phaser_array_capital",
+                // ADR-0151: Nullstar launcher, priced as a weapon mount.
+                "nullstar_launcher",
+                "nullstar_launcher_light",
+                "nullstar_launcher_capital",
                 // ADR-0081 D1: the light and capital tractor emitters, priced as the standard one.
                 "tractor_emitter_light",
                 "tractor_emitter_capital")) {
@@ -198,6 +238,37 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
+        // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it
+        // damaged and still running rather than taking it straight from whole to gone; enough hits destroy it, and
+        // with it the ship's computer.
+        catalog.register(new BlockTypeId("voidcraft", "computer_core"), inert("computer_core", 100, 1, 0));
+        // A Computer Station is a bridge console like any other.
+        catalog.register(new BlockTypeId("voidcraft", "computer_station"), system);
+        // ADR-0149: a phaser armory rack is a ship fitting like any other, priced like one.
+        catalog.register(new BlockTypeId("voidcraft", "phaser_armory"), system);
+        // ADR-0147: an Automation Console is a bridge console like any other.
+        catalog.register(new BlockTypeId("voidcraft", "automation_console"), system);
+        // ADR-0148: hull field emitters and cloaking devices are ship equipment in all three classes, priced like
+        // every other component block; the Defense console is a bridge console like any other.
+        for (String path : List.of(
+                "hull_field_emitter", "hull_field_emitter_light", "hull_field_emitter_capital",
+                "cloaking_device", "cloaking_device_light", "cloaking_device_capital",
+                "defense_console")) {
+            catalog.register(new BlockTypeId("voidcraft", path), system);
+        }
+        // ADR-0152: the transporter's machinery is ship equipment priced like every other component block. A pad set
+        // into a deck still seals its cell (an unknown solid block seals, ProductionSealCatalog), so destroying it
+        // opens the deck as destroying any deck cell would.
+        for (String path : List.of(
+                "transporter_core", "transporter_core_light", "transporter_core_capital",
+                "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital",
+                "transporter_inhibitor", "transporter_inhibitor_light", "transporter_inhibitor_capital",
+                "holo_projector", "holo_projector_capital")) {
+            catalog.register(new BlockTypeId("voidcraft", path), system);
+        }
+        // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity
+        // before the walk, which then passes through its cells as the hole they are.
+        catalog.registerPassThrough(new BlockTypeId("voidcraft", "breach_field"));
     }
 
     private static void register(

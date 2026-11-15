@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.model.alert.ShipAlertKind;
+import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -181,7 +182,8 @@ public final class CombatSteps {
      * cool — done the way Issue #241 says a crew would: from the Engineering console, through
      * {@code reactor.set_target} and {@code reactor.restart}. One key per tick, as a person would.
      * Only standard cores are capped: a light or capital core is coolable at its whole declared output
-     * (Issue #271), so a ship refitted with one keeps all of it.
+     * (Issue #271), so a ship refitted with one keeps all of it. A ship with no standard core at all
+     * (Endeavour 2) has nothing to cap, and the step is done as soon as her cores are discovered.
      *
      * @param phase setup or running
      * @param label the step label
@@ -202,12 +204,24 @@ public final class CombatSteps {
                     ScenarioContext ctx = run.context();
                     ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
                     ShipKey ship = side.ship(ctx).key();
-                    List<ComponentRecord> cores = read.generators(ship).stream()
-                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
-                    Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
-                    if (cores.isEmpty()) {
+                    List<ComponentRecord> generators = read.generators(ship);
+                    if (generators.isEmpty()) {
+                        // Discovery has not authored her cores yet.
                         return StepOutcome.CONTINUE;
                     }
+                    List<ComponentRecord> cores = generators.stream()
+                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
+                    if (cores.isEmpty()) {
+                        // Every core is light or capital, coolable at its whole rating (Issue #271): nothing
+                        // to cap. Waiting for a standard core here would only run out the watchdog and roll
+                        // the whole build back (Endeavour 2, whose capital refit leaves her none).
+                        side.starvedAtStart.clear();
+                        side.starvedAtStart.addAll(read.starved(ship));
+                        run.beat(side + ": engineer left " + generators.size() + " warp cores at their full rating;"
+                                + " none is a standard core that needs a cap (#241, #271)");
+                        return StepOutcome.DONE;
+                    }
+                    Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
                     boolean settled = true;
                     for (ComponentRecord core : cores) {
                         ReactorStatus status = reactors.get(PowerNodeId.ofComponent(core.key()));
@@ -590,7 +604,10 @@ public final class CombatSteps {
                         Set<ProjectileKey> earlier = new HashSet<>();
                         read.rounds(ship).forEach(round -> earlier.add(round.key()));
                         inFlight.value = earlier;
-                        press.value = torpedo ? ctx.crew().launch(side.gunner()) : ctx.crew().fire(side.gunner());
+                        // The mount whose readiness was read, by its slot: W1 on a hull with one weapon.
+                        press.value = torpedo ? ctx.crew().launch(side.gunner())
+                                : side.weapon(ctx).map(mount -> ctx.crew().fire(side.gunner(), mount))
+                                        .orElseGet(() -> ctx.crew().fire(side.gunner()));
                         if (press.value.refusedLocally().isPresent()) {
                             return StepOutcome.fail(press.value.describe());
                         }
@@ -995,8 +1012,8 @@ public final class CombatSteps {
      * destroyed or served nothing, no generation serves the launcher's network, and the allocation
      * was actually read — a ship whose allocation cannot be read is not dark, it is unknown.
      *
-     * <p>"Unpowered" alone is not "cannot fire": #239 lets an unpowered tube launch, and a spinal
-     * mount keeps the charge it already holds. So this is only the first half of disabled;
+     * <p>"Unpowered" alone is not "cannot fire": a spinal mount keeps the charge it already holds.
+     * (A tube no longer launches unpowered since Issue #239.) So this is only the first half of disabled;
      * {@link #awaitDisabled} adds the halves that actually stop the next round and the next beam.
      *
      * @param ctx the context
@@ -1024,7 +1041,9 @@ public final class CombatSteps {
      *       still held has been spent — by its own gunner pressing Fire, through the pipeline — and a
      *       last Fire press is rejected;
      *   <li>its gunner's contact on the enemy has aged out of the plot;
-     *   <li>its gunner's Launch press is refused at the console for want of a designation.
+     *   <li>its gunner's Launch press is refused at the console for want of a designation;
+     *   <li>and the server's own combat status (Issue #312) says it is out of the fight, which is what the
+     *       outcome names.
      * </ol>
      *
      * @param label the step label
@@ -1121,7 +1140,14 @@ public final class CombatSteps {
                         return StepOutcome.fail(side + " is dark but its gunner's Launch was not refused for want of a"
                                 + " designation: " + launchPress.value.describe());
                     }
-                    run.outcome(side + " DISABLED: launcher and array unpowered ("
+                    // Issue #312: the outcome is the server's own answer. Everything above is what the crew
+                    // saw; the ship is called disabled once her combat status says she is out of the fight.
+                    Optional<ShipCombatRecord> status = ctx.systems().combat().record(ship);
+                    if (status.isEmpty() || status.orElseThrow().status().inTheFight()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    run.outcome(side + " DISABLED: " + status.orElseThrow().status() + ", "
+                            + status.orElseThrow().cause().describe() + "; launcher and array unpowered ("
                             + read.generators(ship).size() + " warp core(s) left), " + beam.value
                             + ", contact on " + enemy + " lost, Launch refused NO_DESIGNATION");
                     return StepOutcome.DONE;
@@ -1136,7 +1162,8 @@ public final class CombatSteps {
                             + " W, array " + side.array(ctx).map(a -> read.served(ship, a)).orElse(0)
                             + " W, spinal " + side.weapon(ctx).map(m -> read.weaponState(ship, m)).orElse("destroyed")
                             + ", beam " + (beam.value == null ? "not yet refused" : beam.value)
-                            + ", still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key());
+                            + ", still plots " + enemy + ": " + read.plots(side.gunner(), enemy.ship(ctx).key())
+                            + ", combat status " + ctx.systems().combat().status(ship);
                 });
     }
 

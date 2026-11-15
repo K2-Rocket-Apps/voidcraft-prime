@@ -318,7 +318,7 @@ final class CoscoSandbox {
         hull.componentCounts().forEach((type, count) -> components.put(type, Math.toIntExact(count)));
         return new ScenarioBuild.Fitted(components, List.of(StationRoles.HELM, StationRoles.TACTICAL,
                 StationRoles.ENGINEERING, StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL,
-                StationRoles.VIEWSCREEN));
+                StationRoles.VIEWSCREEN, StationRoles.COMPUTER));
     }
 
     /**
@@ -1020,9 +1020,9 @@ final class CoscoSandbox {
         WorldPoint battle = read.world(ship, ship.local(low.cell())).orElseThrow(
                 () -> new ScenarioException(name + " has no readable frame"));
         run.beat(String.format(Locale.ROOT, "Main bridge: deck %d, atop her saucer (%.0f %.0f %.0f). Battle"
-                        + " bridge: deck %d, in her secondary hull (%.0f %.0f %.0f). Each carries all seven consoles:"
+                        + " bridge: deck %d, in her secondary hull (%.0f %.0f %.0f). Each carries all eight consoles:"
                         + " Helm and Tactical facing the main viewscreen, Captain and the viewscreen console behind"
-                        + " them, Science, Engineering and Damage Control round the walls.",
+                        + " them, Science, Engineering, Damage Control and the Computer Station round the walls.",
                 layout.deckNumber(top.cell().y() - 1), bridge.x(), bridge.y(), bridge.z(),
                 layout.deckNumber(low.cell().y() - 1), battle.x(), battle.y(), battle.z()));
         run.beat("Turbolifts ride between her decks (" + layout.liftBanks().size() + " banks); stairwells join every"

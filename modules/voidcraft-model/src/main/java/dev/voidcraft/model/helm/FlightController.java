@@ -29,6 +29,11 @@ public final class FlightController {
 
     private static final double MAX_LINEAR_METRES_PER_SECOND_SQUARED = 50.0;
     private static final double MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED = 8.0;
+    /** Fighter full-stick target: ninety degrees per second, still limited by the installed thrusters. */
+    public static final double FIGHTER_TURN_RADIANS_PER_SECOND = Math.PI / 2;
+    /** Bounded rate error response; raw and stabilized flight share this physical acceleration ceiling. */
+    public static final double FIGHTER_ANGULAR_ACCELERATION = 2.0;
+    private static final double FIGHTER_RATE_GAIN = 4.0;
 
     private FlightController() {
     }
@@ -84,12 +89,15 @@ public final class FlightController {
         ShipFrame frame = kinematics.frame();
         ModelVector linearVelocity = frame.toModel(kinematics.linearVelocityMetresPerSecond());
         ModelVector angularVelocity = frame.toModel(kinematics.angularVelocityRadiansPerSecond());
+        boolean fighter = intent.handling() == HelmIntent.Handling.FIGHTER;
 
-        ModelVector support = intent.assists().hover() ? support(frame) : ModelVector.ZERO;
+        ModelVector support = intent.assists().hover() || intent.assists().weightSupport()
+                ? support(frame) : ModelVector.ZERO;
         if (intent.emergencyStop()) {
             // In the air an emergency stop keeps her weight carried and levels her as it damps every
             // rate (ADR-0064 D10); without hover it only damps.
-            ModelVector angular = intent.assists().hover()
+            ModelVector angular = fighter ? fighterAngular(ModelVector.ZERO, angularVelocity, true)
+                    : intent.assists().hover()
                     ? stabilise(frame, angularVelocity, ModelVector.ZERO, gains)
                     : angularVelocity.scaled(-gains.dampingAngularPerSecond());
             return new AccelerationRequest(
@@ -109,7 +117,9 @@ public final class FlightController {
                 stickTranslation.scaled(
                         intent.throttle() * stickScale * gains.stickLinearMetresPerSecondSquared()),
                 MAX_LINEAR_METRES_PER_SECOND_SQUARED);
-        ModelVector angular = clamp(new ModelVector(
+        ModelVector angular = fighter
+                ? fighterAngular(stickRotation, angularVelocity, assists.angularDamping() || assists.damping())
+                : clamp(new ModelVector(
                 stickRotation.x() * gains.stickAngularRadiansPerSecondSquared(),
                 stickRotation.y() * gains.stickAngularRadiansPerSecondSquared(),
                 stickRotation.z() * gains.stickAngularRadiansPerSecondSquared()),
@@ -117,7 +127,16 @@ public final class FlightController {
 
         if (assists.damping()) {
             linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
-            angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            if (!fighter) {
+                angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            }
+        } else {
+            if (assists.linearDamping()) {
+                linear = linear.plus(linearVelocity.scaled(-gains.dampingLinearPerSecond()));
+            }
+            if (assists.angularDamping() && !fighter) {
+                angular = angular.plus(angularVelocity.scaled(-gains.dampingAngularPerSecond()));
+            }
         }
         if (hovering) {
             // Hover flies attitude for the pilot: pitch and roll by angle, yaw by rate, and whatever
@@ -130,12 +149,17 @@ public final class FlightController {
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
                 ModelVector climb = climb(
                         frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains);
-                if (DimensionGravity.metresPerSecondSquared(frame.dimension()) == 0.0) {
+                if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
                     // point that way. It still rides as support rather than maneuver, for the reason
                     // above: in the maneuver it tipped Forward out of the mains' cone here too.
                     support = climb;
+                    if (!assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
+                        // And nothing in space slows her across the world either, so with no translation
+                        // key held the hold keeps her at rest there too (see stationKeeping).
+                        linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
+                    }
                 } else {
                     support = carried(frame, climb);
                 }
@@ -155,8 +179,16 @@ public final class FlightController {
         }
         return new AccelerationRequest(
                 clamp(linear, MAX_LINEAR_METRES_PER_SECOND_SQUARED),
-                clamp(angular, MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
+                clamp(angular, fighter ? FIGHTER_ANGULAR_ACCELERATION : MAX_ANGULAR_RADIANS_PER_SECOND_SQUARED),
                 support);
+    }
+
+    private static ModelVector fighterAngular(ModelVector stick, ModelVector velocity, boolean stabilized) {
+        // Rate targets replace patrol gains (0.4 / 1.2 = 19 degrees/s). Real allocation still limits the response.
+        ModelVector demand = stabilized
+                ? stick.scaled(FIGHTER_TURN_RADIANS_PER_SECOND).minus(velocity).scaled(FIGHTER_RATE_GAIN)
+                : stick.scaled(FIGHTER_ANGULAR_ACCELERATION);
+        return clamp(demand, FIGHTER_ANGULAR_ACCELERATION);
     }
 
     /**
@@ -258,6 +290,26 @@ public final class FlightController {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         return up.scaled(gains.dampingLinearPerSecond()
                 * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+    }
+
+    /**
+     * Hover's hold across the world in {@link FlightEnvironment#SPACE}: the hull's velocity off the
+     * world's vertical (which {@link #climb} holds), damped through the linear damping gain. It is
+     * asked for only while no translation key is held, so it never tips a held Forward out of the main
+     * engines' alignment cone, and it pushes only across the world, whatever her attitude.
+     *
+     * <p>Under gravity a hovering hull coasts horizontally, as All Stop documents, and drag-free air is
+     * what the pilot expects. In space it meant a hull let go at speed was never at rest again.
+     *
+     * @param frame the tick's frame
+     * @param linearVelocity the hull's velocity on ship axes
+     * @param gains linear damping gain
+     * @return the linear acceleration on ship axes
+     */
+    static ModelVector stationKeeping(ShipFrame frame, ModelVector linearVelocity, AssistGains gains) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        ModelVector across = linearVelocity.minus(up.scaled(up.dot(linearVelocity)));
+        return across.scaled(-gains.dampingLinearPerSecond());
     }
 
     /**

@@ -1,5 +1,8 @@
 package dev.voidcraft.persistence.crew;
 
+import dev.voidcraft.model.crew.CrewShipSnapshot;
+import dev.voidcraft.model.helm.AssistFlags;
+import dev.voidcraft.model.helm.HelmIntent;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -47,7 +50,12 @@ final class RecordCodec {
     }
 
     static Object read(DataInputStream in, Type type) throws IOException {
-        return read(in, type, 0);
+        return read(in, type, 0, CrewCodec.VERSION);
+    }
+
+    /** Reads historical assist and handling shapes without consuming the following record fields. */
+    static CrewShipSnapshot readLegacySnapshot(DataInputStream in, int schema) throws IOException {
+        return (CrewShipSnapshot) read(in, CrewShipSnapshot.class, 0, schema);
     }
 
     /**
@@ -148,7 +156,7 @@ final class RecordCodec {
         }
     }
 
-    private static Object read(DataInputStream in, Type type, int depth) throws IOException {
+    private static Object read(DataInputStream in, Type type, int depth, int schema) throws IOException {
         if (depth > MAX_DEPTH) {
             throw new CorruptCrewDataException("value nests deeper than " + MAX_DEPTH);
         }
@@ -180,7 +188,8 @@ final class RecordCodec {
             }
             throw new CorruptCrewDataException("no " + raw.getSimpleName() + " named " + name);
         } else if (raw == Optional.class) {
-            return in.readBoolean() ? Optional.of(read(in, argument(type), depth + 1)) : Optional.empty();
+            return in.readBoolean() ? Optional.of(read(in, argument(type), depth + 1, schema))
+                    : Optional.empty();
         } else if (raw == OptionalLong.class) {
             return in.readBoolean() ? OptionalLong.of(in.readLong()) : OptionalLong.empty();
         } else if (raw == OptionalInt.class) {
@@ -196,7 +205,7 @@ final class RecordCodec {
             Type element = argument(type);
             List<Object> elements = new ArrayList<>(size);
             for (int index = 0; index < size; index++) {
-                elements.add(read(in, element, depth + 1));
+                elements.add(read(in, element, depth + 1, schema));
             }
             if (raw == List.class) {
                 return List.copyOf(elements);
@@ -206,13 +215,19 @@ final class RecordCodec {
                 throw new CorruptCrewDataException("set repeats an element");
             }
             return set;
+        } else if (raw == AssistFlags.class && schema == 1) {
+            // V1 stores exactly these four bits. The compatibility constructor defaults the new three to false;
+            // reading the current record shape here would consume emergencyStop and the following task fields.
+            return new AssistFlags(in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readBoolean());
         } else if (raw.isRecord()) {
             RecordComponent[] components = raw.getRecordComponents();
             Class<?>[] types = new Class<?>[components.length];
             Object[] parts = new Object[components.length];
             for (int index = 0; index < components.length; index++) {
                 types[index] = components[index].getType();
-                parts[index] = read(in, components[index].getGenericType(), depth + 1);
+                parts[index] = raw == HelmIntent.class && schema < 3 && components[index].getName().equals("handling")
+                        ? HelmIntent.Handling.LEGACY
+                        : read(in, components[index].getGenericType(), depth + 1, schema);
             }
             try {
                 Constructor<?> canonical = raw.getDeclaredConstructor(types);
@@ -229,7 +244,7 @@ final class RecordCodec {
             if (concrete == null) {
                 throw new CorruptCrewDataException("no " + raw.getSimpleName() + " named " + name);
             }
-            return read(in, concrete, depth + 1);
+            return read(in, concrete, depth + 1, schema);
         }
         throw new CorruptCrewDataException(type.getTypeName() + " is not a decodable shape");
     }

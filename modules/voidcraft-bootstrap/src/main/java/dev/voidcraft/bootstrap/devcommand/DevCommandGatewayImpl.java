@@ -16,10 +16,12 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Implements {@link DevCommandGateway} by delegating to the pure logic classes in this package,
@@ -37,6 +39,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     private final DevHangarControl hangars;
     private final DevShipSpawnControl spawns;
     private final SimulationClock clock;
+    /** The ship each operator will copy next: theirs, for as long as the server runs. */
+    private final Map<ActorKey, ShipKey> selections = new ConcurrentHashMap<>();
 
     /**
      * @param ctx the live systems
@@ -83,6 +87,59 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     public List<String> shipSpawn(String kind, DimensionKey dimension, WorldPoint origin, float yawDegrees,
             Optional<UUID> player) {
         return translating(() -> spawns.spawn(kind, dimension, origin, yawDegrees, player));
+    }
+
+    @Override
+    public String shipSelect(ActorKey actor, ShipHandle ship) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(ship, "ship");
+        selections.put(actor, ship.ship());
+        return "selected " + describe(ship) + "; /voidcraftdev ship copy builds a copy beside her";
+    }
+
+    @Override
+    public List<String> shipSelection(ActorKey actor) {
+        Objects.requireNonNull(actor, "actor");
+        ShipKey selected = selections.get(actor);
+        if (selected == null) {
+            return List.of("no ship selected; /voidcraftdev ship select <here|id>");
+        }
+        var resolved = ctx.shipDirectory().resolve(selected);
+        return List.of(resolved.isAvailable()
+                ? "selected " + describe(resolved.orElseThrow())
+                : "selected ship#" + selected.value() + " is not usable now: " + resolved.fault().orElseThrow().code()
+                        + "; select another with /voidcraftdev ship select <here|id>");
+    }
+
+    @Override
+    public List<String> shipCopy(ActorKey actor, Optional<ShipHandle> ship, float yawDegrees, Optional<UUID> player) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(ship, "ship");
+        return translating(() -> {
+            ShipKey source = ship.map(ShipHandle::ship).orElseGet(() -> {
+                ShipKey selected = selections.get(actor);
+                if (selected == null) {
+                    throw new DevCommandException("no ship selected; /voidcraftdev ship select <here|id> first, or"
+                            + " name one: /voidcraftdev ship copy <here|id>");
+                }
+                return selected;
+            });
+            // Resolved again, not trusted from the selection: the ship may have been unloaded or deleted since.
+            DevShips.resolve(ctx, source.value());
+            return spawns.copy(source, yawDegrees, player);
+        });
+    }
+
+    /** A ship as an operator is told of her: key, size and how many components discovery has authored. */
+    private String describe(ShipHandle ship) {
+        var extent = ctx.shipBlocks().extentOf(ship);
+        String size = extent.isAvailable()
+                ? (extent.orElseThrow().max().x() - extent.orElseThrow().min().x() + 1) + " x "
+                        + (extent.orElseThrow().max().y() - extent.orElseThrow().min().y() + 1) + " x "
+                        + (extent.orElseThrow().max().z() - extent.orElseThrow().min().z() + 1) + " cells"
+                : "extent unreadable now (" + extent.fault().orElseThrow().code() + ")";
+        return "ship#" + ship.ship().value() + " (" + size + ", " + ctx.registry().recordsOf(ship.ship()).size()
+                + " components)";
     }
 
     @Override
@@ -142,6 +199,18 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship,
+            java.util.Map<String, String> cast) {
+        return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size, ship, cast));
+    }
+
+    @Override
+    public List<dev.voidcraft.application.devcommand.ScenarioRoleOption> scenarioRoles(String id) {
+        return scenarios.roles(id);
+    }
+
+    @Override
     public List<String> scenarioStop() {
         return translating(scenarios::stop);
     }
@@ -159,6 +228,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public List<String> scenarioStatus(String id) {
         return translating(() -> scenarios.status(id));
+    }
+
+    @Override
+    public List<String> scenarioBoard(String id, UUID player, int number) {
+        return translating(() -> scenarios.board(id, player, number));
     }
 
     @Override
@@ -244,6 +318,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "airlock" -> DevInspections.airlock(ctx, ship.ship());
             case "hazard" -> DevInspections.hazard(ctx, ship.ship());
             case "condition" -> DevInspections.condition(ctx, ship.ship());
+            case "status" -> DevInspections.combatStatus(ctx, ship.ship());
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());
@@ -257,8 +332,27 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
+            case "automation" -> DevAutomation.inspect(ctx, ship.ship());
+            case "defense" -> DevDefense.inspect(ctx, ship.ship());
+            case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
+    }
+
+    @Override
+    public String combatStatusReset(ShipHandle ship) {
+        return translating(() -> {
+            var combat = combatStatusOf();
+            String before = combat.status(ship.ship()).name();
+            combat.reset(ship.ship(), ctx.tick().tick());
+            return "combat status of " + ship.ship() + " reset (was " + before
+                    + "); her structure is counted again on the next derivation";
+        });
+    }
+
+    private dev.voidcraft.domain.combat.ShipCombatStatusSystem combatStatusOf() {
+        return ctx.combatStatus().orElseThrow(
+                () -> new DevCommandException("the combat status is not composed on this server"));
     }
 
     @Override
@@ -315,6 +409,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             }
             return ctx.stationCommands().tractorMode(ctx, ship, actor, emitter, parsedMode, parsedAim);
         });
+    }
+
+    @Override
+    public String automation(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevAutomation.run(ctx, ship.ship(), actor, verb, arguments));
+    }
+
+    @Override
+    public String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevDefense.run(ctx, ship, verb, arguments));
+    }
+
+    @Override
+    public String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
+        return translating(() -> DevTransporter.run(ctx, ship, verb, arguments));
     }
 
     @Override

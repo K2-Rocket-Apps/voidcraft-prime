@@ -105,6 +105,11 @@ public final class HullImpactBroadcast {
             if (!ServerPlayNetworking.canSend(player, HullImpactPacket.CHANNEL)) {
                 continue;
             }
+            // ADR-0148: sparks off a cloaked or camouflaged hull would show where she is; the field's own ripple is
+            // the one thing an outsider is told of a hit on her.
+            if (dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.hiddenFrom(visualPayload.shipId(), player)) {
+                continue;
+            }
             HullImpactPacket.Payload payload =
                     damageControlEntitled.test(player) ? stationPayload : visualPayload;
             FriendlyByteBuf buf = PacketByteBufs.create();

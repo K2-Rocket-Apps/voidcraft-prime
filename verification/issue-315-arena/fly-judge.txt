@@ -1,0 +1,16 @@
+PASS fly: match 1 went LIVE
+PASS fly: Endeavour A1's pose kept changing as she flew to the edge: 8 readings, z from 39894.5 to 39622.0
+PASS fly: she was read inside the edge warning, still loaded and moving: 1 NEAR_EDGE readings
+PASS fly: her crew were warned near the edge
+PASS fly: she left the arena
+PASS fly: she was counted out 10 s after leaving
+PASS fly: everyone was told she is out of the fight
+NOTE fly: live match, 40 s, nobody flying: server whole tick: samples=800 p50Ms=10.34 p95Ms=17.64 maxMs=43.38 over50Ms=0 (vanilla's tally above ends before Voidcraft's end-of-tick work; this one includes it); server chunks loaded: minecraft:overworld=2209 voidcraft:space=5768 minecraft:the_end=0 minecraft:the_nether=0; forced: 16 force loaded chunks were found in voidcraft:space
+PASS fly: the live match's tick and chunk numbers were recorded
+PASS fly: outside past the grace she stands MISSION_KILLED in the match, and her side's repair window is open: ide B Endeavour B1=ship#25 OPERATIONAL, crew 0, INSIDE 128 m inside, at 40000.5 128.5 40107.5
+NOTE fly: the match ended ABANDONED, no winner: no participant was connected for 60 s (verdicts {A=NONE, B=NONE}) (headless, nobody is connected, so ADR-0120 D4 rule 6 abandons it at 60 s, before the repair window)
+PASS fly: the reset after the flight was verified clean
+NOTE #294 poses: built=(60000.43, -54.62, 60051.47), rest-1=(59999.99, -33.98, 59600.0), rest-2=(59999.98, -33.98, 59600.0), move-1=(60001.37, -33.96, 59530.69), move-2=(60008.29, -33.87, 59200.01)
+PASS fly #294: the spawned Endeavour flew away from where she was built: (59999.33, -44.93, 60049.48) -> (60000.0, -34.0, 59600.0)
+PASS fly #294: at rest outside every forced chunk, she moved again when flown: rest drift 0.01 m, then 400.08 m under thrust
+12/12 checks passed
