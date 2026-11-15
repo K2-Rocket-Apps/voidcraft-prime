@@ -524,3 +524,11 @@ tasks.register("checkBridgeScreens", Exec) {
 tasks.named("check") {
     dependsOn tasks.named("checkBridgeScreens")
 }
+
+// Issue #659: negative collision evidence is part of build, not an optional script-only assertion.
+tasks.register("checkCollisionRangeJudge", Exec) {
+    group = "verification"
+    description = "Checks collision judge negatives (lost samples, overflow, changed digest, wrong speed)."
+    commandLine "python3", "scripts/test_collision_range_judge.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }

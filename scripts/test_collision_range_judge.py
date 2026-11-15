@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Negative evidence must fail the same judge used by the live server run."""
+import copy
+import importlib.util
+import pathlib
+import unittest
+
+spec = importlib.util.spec_from_file_location("judge", pathlib.Path(__file__).with_name("collision-range-judge.py"))
+judge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(judge)
+
+
+class CollisionJudgeTest(unittest.TestCase):
+    def records(self):
+        return [
+            {"type": "start", "case": "speed", "speed": 10, "ticks": 3, "bodies": [1],
+             "plane": 20, "axis": "z", "direction": 1},
+            {"type": "physics", "ship": 1, "step": 1, "tick": 1,
+             "position": [0, 80, 18], "velocity": [0, 0, 10], "spin": [0, 0, 0], "mass": 122500,
+             "bounds": [-3.5, 79.5, 14.5, 3.5, 80.5, 21.5]},
+            {"type": "physics", "ship": 1, "step": 2, "tick": 2,
+             "position": [0, 80, 18], "velocity": [0, 0, 0], "spin": [0, 0, 0], "mass": 122500,
+             "bounds": [-3.5, 79.5, 14.5, 3.5, 80.5, 21.5]},
+            *[{"type": "blocks", "ship": 1, "tick": t, "count": 49, "digest": "abc"}
+              for t in range(1, 4)],
+            {"type": "end", "ticks": 3, "dropped": 0, "writerDropped": 0, "costNanos": 20000},
+        ]
+
+    def test_contact_speed_uses_measured_velocity(self):
+        rows = self.records()
+        self.assertTrue(judge.judge(rows)["passed"])
+        rows[1]["velocity"][2] = 5
+        self.assertFalse(judge.judge(rows)["passed"])
+
+    def test_missing_or_overflowing_evidence_fails_closed(self):
+        for mutate in [lambda r: r.pop(), lambda r: r[-1].update(dropped=1),
+                       lambda r: r[-1].update(writerDropped=1), lambda r: r.pop(2),
+                       lambda r: r[1].update(mass=float("nan")), lambda r: r.pop(3)]:
+            rows = copy.deepcopy(self.records())
+            mutate(rows)
+            self.assertFalse(judge.judge(rows)["passed"])
+
+    def test_diagonal_speed_is_not_mistaken_for_its_axial_component(self):
+        rows = self.records()
+        rows[1]["velocity"] = [50 ** .5, 0, 50 ** .5]
+        self.assertTrue(judge.judge(rows)["passed"])
+
+    def test_slowdown_beside_a_distant_ship_is_not_contact(self):
+        rows = self.records()
+        rows[0]["bodies"] = [1, 2]
+        for r in rows[1:3]:
+            r["globalStep"] = r["step"]
+        peer = []
+        for r in rows[1:3]:
+            sample = copy.deepcopy(r)
+            sample.update(ship=2, position=[100, 80, 25], bounds=[97, 79, 21.5, 103, 81, 28.5])
+            peer.append(sample)
+        blocks = [dict(r, ship=2) for r in rows if r["type"] == "blocks"]
+        rows[-1:-1] = peer + blocks
+        self.assertFalse(judge.judge(rows)["passed"])
+
+    def test_a_drop_frozen_above_the_pad_is_not_a_landing(self):
+        rows = self.records()
+        start = dict(rows[0], case="drop", ticks=100)
+        physics = []
+        for t in range(1, 101):
+            sample = copy.deepcopy(rows[1])
+            sample.update(tick=t, step=t, position=[0, 100 if t == 1 else 99, 0], velocity=[0, 0, 0],
+                          bounds=[-1, 98.5, -1, 1, 99.5, 1])
+            physics.append(sample)
+        blocks = [dict(rows[3], tick=t) for t in range(1, 101)]
+        self.assertFalse(judge.judge([start, *physics, *blocks, dict(rows[-1], ticks=100)])["passed"])
+
+    def test_miss_cannot_hide_an_overlap_between_two_game_ticks(self):
+        rows = self.records()
+        start = dict(rows[0], case="miss", ticks=1, bodies=[1, 2])
+        samples = []
+        for ship, positions in ((1, [(0, -20), (0, 0), (0, 20)]), (2, [(10, 0), (0, 0), (10, 0)])):
+            for step, (x, z) in enumerate(positions, 1):
+                sample = copy.deepcopy(rows[1])
+                sample.update(ship=ship, step=step, globalStep=step, tick=1, position=[x, 80, z],
+                              bounds=[x - 1, 79, z - 1, x + 1, 81, z + 1])
+                samples.append(sample)
+        blocks = [dict(rows[3], ship=ship, tick=1) for ship in (1, 2)]
+        self.assertFalse(judge.judge([start, *samples, *blocks, dict(rows[-1], ticks=1)])["passed"])
+
+    def test_rest_requires_ten_thousand_distinct_ticks_and_unchanged_digest(self):
+        rows = self.records()
+        rows[0].update(case="rest", ticks=10000)
+        self.assertFalse(judge.judge(rows)["passed"])
+        rows = [rows[0], rows[1], rows[2]]
+        rows[1]["velocity"] = [0, 0, 0]
+        rows.extend({"type": "blocks", "ship": 1, "tick": t, "count": 49, "digest": "abc"}
+                    for t in range(1, 10001))
+        rows.append({"type": "end", "ticks": 10000, "dropped": 0, "writerDropped": 0, "costNanos": 1})
+        self.assertFalse(judge.judge(rows)["passed"], "physics cannot disappear after tick two")
+        for t in range(3, 10001):
+            sample = copy.deepcopy(rows[1])
+            sample.update(tick=t, step=t)
+            rows.insert(t, sample)
+        self.assertTrue(judge.judge(rows)["passed"])
+        next(r for r in rows if r["type"] == "blocks" and r["tick"] == 4000)["digest"] = "changed"
+        self.assertFalse(judge.judge(rows)["passed"])
+
+
+if __name__ == "__main__":
+    unittest.main()

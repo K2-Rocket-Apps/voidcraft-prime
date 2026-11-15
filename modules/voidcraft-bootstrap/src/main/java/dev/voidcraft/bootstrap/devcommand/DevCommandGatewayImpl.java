@@ -78,6 +78,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+
+    public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
+        collisionRange = range;
+    }
+
+    @Override
+    public List<String> collide(String request, DimensionKey dimension) {
+        if (collisionRange == null) { throw new DevCommandGatewayException("collision range is not composed"); }
+        try { return collisionRange.execute(request, dimension); }
+        catch (IllegalArgumentException | IllegalStateException refused) {
+            throw new DevCommandGatewayException(refused.getMessage());
+        }
+    }
+
     @Override
     public List<String> shipSpawnKinds() {
         return spawns.kinds();

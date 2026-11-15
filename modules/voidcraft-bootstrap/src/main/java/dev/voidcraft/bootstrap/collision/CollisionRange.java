@@ -1,0 +1,250 @@
+package dev.voidcraft.bootstrap.collision;
+
+import com.google.gson.Gson;
+import dev.voidcraft.domain.collision.CollisionBodyPort;
+import dev.voidcraft.domain.collision.CollisionCommand;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** One developer range per server; no work between recording cases. The engine alone integrates motion. */
+public final class CollisionRange {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-collision-range");
+    private final CollisionBodyPort port;
+    private final Path directory;
+    private final Gson gson = new Gson();
+    private final List<CompletableFuture<Path>> reports = new ArrayList<>();
+    private CollisionReportWriter writer;
+    private List<CollisionBodyPort.Body> bodies = List.of();
+    private int duration = 400;
+    private int ticks;
+    private int runs;
+    private long cost;
+    private long maxCost;
+    private String last = "none";
+
+    public CollisionRange(CollisionBodyPort port, Path directory) {
+        this.port = port;
+        this.directory = directory;
+    }
+
+    public List<String> execute(String text, DimensionKey dimension) {
+        CollisionCommand command = CollisionCommand.parse(text);
+        if (command instanceof CollisionCommand.Simple simple) {
+            return switch (simple.verb()) {
+                case "status" -> {
+                    List<String> status = new ArrayList<>();
+                    status.add("collision recording=" + (writer != null) + " tick=" + ticks
+                            + " duration=" + duration + " last=" + last);
+                    status.addAll(port.ownedShips());
+                    yield status;
+                }
+                case "stop" -> { finish("stopped"); yield List.of("collision stopped"); }
+                case "reset" -> { finish("reset"); yield List.of(port.reset()); }
+                default -> throw new IllegalArgumentException("unknown collide verb");
+            };
+        }
+        if (writer != null) { throw new IllegalStateException("a collision case is running; stop or wait first"); }
+        if (command instanceof CollisionCommand.Record record) {
+            duration = record.ticks();
+            return List.of("collision recording duration=" + duration + " ticks for the next case");
+        }
+        if (command instanceof CollisionCommand.Fixture fixture) { return List.of(port.fixture(fixture, dimension)); }
+        if (command instanceof CollisionCommand.Target target) {
+            var body = port.body(target.ship());
+            WorldVector velocity = switch (target.mode()) {
+                case "away" -> new WorldVector(0, 0, target.speed());
+                case "toward" -> new WorldVector(0, 0, -target.speed());
+                default -> WorldVector.ZERO;
+            };
+            WorldVector spin = target.mode().equals("spin") ? new WorldVector(0, target.speed(), 0) : WorldVector.ZERO;
+            port.move(body, body.frame().worldAnchor(), velocity, spin);
+            return List.of("collision target=" + target.ship() + " mode=" + target.mode() + " value=" + target.speed());
+        }
+        if (command instanceof CollisionCommand.Drop drop) {
+            var body = port.body(drop.ship());
+            double support = port.supportHeight(body);
+            double bottomOffset = body.extent().min().y() - body.frame().modelAnchor().y();
+            WorldPoint anchor = body.frame().worldAnchor();
+            WorldPoint start = new WorldPoint(anchor.x(), support - bottomOffset + drop.height(), anchor.z());
+            begin(text, "drop", List.of(body), 0, support, "y", -1);
+            launch(body, start, new WorldVector(0, drop.vy(), 0), WorldVector.ZERO);
+        } else if (command instanceof CollisionCommand.Rest rest) {
+            var body = port.body(rest.ship());
+            // Rest observes the ship as she stands: it does not pin, teleport or zero her measured motion.
+            begin(text, "rest", List.of(body), 0, 0, "y", 0);
+        } else if (command instanceof CollisionCommand.Ram ram) {
+            ram(text, ram, null);
+        } else if (command instanceof CollisionCommand.Graze graze) {
+            ram(text, new CollisionCommand.Ram(graze.ship(), graze.target(), null, graze.speed(), WorldVector.ZERO,
+                    WorldVector.ZERO), graze.angle());
+        }
+        return List.of("collision started report=" + last + " ticks=" + duration);
+    }
+
+    private void ram(String text, CollisionCommand.Ram ram, Double graze) {
+        var body = port.body(ram.ship());
+        var target = ram.target() == null ? null : port.body(ram.target());
+        if (target != null && (!body.frame().dimension().equals(target.frame().dimension())
+                || body.ship().equals(target.ship()))) {
+            throw new IllegalArgumentException("collision target must be another ship in the same dimension");
+        }
+        WorldPoint aim = target == null ? ram.point() : target.frame().worldAnchor();
+        WorldPoint origin = body.frame().worldAnchor();
+        WorldVector direction = aim.minus(origin);
+        if (direction.length() < 0.01) { throw new IllegalArgumentException("collision run-up has zero length"); }
+        direction = direction.scaled(1.0 / direction.length());
+        if (graze != null) {
+            var angled = dev.voidcraft.domain.collision.CollisionLaunch.graze(origin, aim, ram.speed(), graze);
+            origin = angled.origin();
+            direction = ram.speed() == 0 ? direction : angled.velocity().scaled(1.0 / ram.speed());
+        }
+        boolean miss = ram.offset().length() > 0;
+        String axis = Math.abs(direction.x()) > Math.abs(direction.z()) ? "x" : "z";
+        double plane = axis.equals("x") ? aim.x() : aim.z();
+        begin(text, miss ? "miss" : "speed", target == null ? List.of(body) : List.of(body, target), ram.speed(),
+                plane, axis, axis.equals("x") ? Math.signum(direction.x()) : Math.signum(direction.z()));
+        launch(body, origin.plus(ram.offset()), direction.scaled(ram.speed()), ram.spin());
+    }
+
+    private void launch(CollisionBodyPort.Body body, WorldPoint point, WorldVector velocity, WorldVector spin) {
+        try { port.move(body, point, velocity, spin); }
+        catch (RuntimeException failure) { finish("launch-refused: " + failure.getMessage()); throw failure; }
+    }
+
+    private void begin(String command, String kind, List<CollisionBodyPort.Body> selected, double speed,
+            double plane, String axis, double direction) {
+        if (++runs > 64) { throw new IllegalStateException("range report limit (64) reached for this server"); }
+        port.observe(selected.stream().map(CollisionBodyPort.Body::ship).toList());
+        try {
+            // Count/index once; subsequent ticks consume bounded dirty regions plus a <=729-cell digest.
+            for (int i = 0; i < selected.size(); i++) {
+                port.struckFace(selected.get(i), axis, i == 0 ? direction : -direction);
+                port.blocks(selected.get(i));
+            }
+            last = "range-" + Instant.now().toEpochMilli() + "-" + runs + ".jsonl";
+            writer = new CollisionReportWriter(directory.resolve(last));
+        } catch (IOException | RuntimeException failure) {
+            port.observe(List.of());
+            throw new IllegalStateException("cannot start collision recorder", failure);
+        }
+        bodies = List.copyOf(selected);
+        ticks = 0;
+        cost = 0;
+        maxCost = 0;
+        Map<String, Object> start = new LinkedHashMap<>();
+        start.put("type", "start"); start.put("schema", 1); start.put("case", kind); start.put("command", command);
+        start.put("speed", speed);
+        start.put("plane", plane);
+        start.put("axis", axis);
+        start.put("direction", direction);
+        start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
+        start.put("witness", "A1 unavailable; geometric proximity plus measured velocity response only");
+        start.put("dimension", selected.get(0).frame().dimension().toString());
+        start.put("java", System.getProperty("java.version"));
+        start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
+        writer.offer(gson.toJson(start));
+    }
+
+    public void tick() {
+        if (writer == null) { return; }
+        long began = System.nanoTime();
+        ticks++;
+        try {
+            for (var observation : port.drain()) {
+                ShipKinematics sample = observation.kinematics();
+                var body = bodies.stream().filter(b -> b.ship().equals(sample.ship())).findFirst().orElseThrow();
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("type", "physics"); row.put("tick", ticks); row.put("step", sample.physTickIndex());
+                row.put("globalStep", observation.globalStep()); row.put("deltaSeconds", observation.deltaSeconds());
+                row.put("sourceTick", sample.sourceTick().tick()); row.put("ship", sample.ship().ship().value());
+                row.put("epoch", sample.ship().epoch().value());
+                var at = sample.frame().worldAnchor();
+                row.put("position", new double[] {at.x(), at.y(), at.z()});
+                var rotation = sample.frame().rotation();
+                row.put("rotation", new double[] {rotation.x(), rotation.y(), rotation.z(), rotation.w()});
+                var v = sample.linearVelocityMetresPerSecond();
+                var w = sample.angularVelocityRadiansPerSecond();
+                row.put("velocity", new double[] {v.x(), v.y(), v.z()});
+                row.put("spin", new double[] {w.x(), w.y(), w.z()});
+                row.put("mass", sample.mass().massKg());
+                row.put("bounds", bounds(body, sample));
+                writer.offer(gson.toJson(row));
+            }
+            for (var body : bodies) {
+                var live = port.body(Long.toString(body.ship().ship().value()));
+                if (!live.ship().equals(body.ship())) {
+                    throw new IllegalStateException("recorded ship incarnation changed");
+                }
+                var blocks = port.blocks(body);
+                writer.offer(gson.toJson(Map.of("type", "blocks", "ship", body.ship().ship().value(), "tick", ticks,
+                        "count", blocks.count(), "digest", blocks.digest(), "regionCells", blocks.regionCells(),
+                        "regionDigest", blocks.regionDigest())));
+            }
+        } catch (RuntimeException failure) {
+            finish("observation-refused: " + failure.getMessage());
+            LOGGER.error("collision observation refused", failure);
+            return;
+        }
+        long elapsed = System.nanoTime() - began;
+        cost += elapsed;
+        maxCost = Math.max(maxCost, elapsed);
+        if (ticks >= duration) { finish("complete"); }
+    }
+
+    private static double[] bounds(CollisionBodyPort.Body body, ShipKinematics sample) {
+        double[] box = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        var min = body.extent().min(); var max = body.extent().max();
+        for (int x : new int[] {min.x(), max.x() + 1}) {
+            for (int y : new int[] {min.y(), max.y() + 1}) {
+                for (int z : new int[] {min.z(), max.z() + 1}) {
+                    WorldPoint p = sample.frame().toWorld(new ModelPoint(x, y, z));
+                    double[] v = {p.x(), p.y(), p.z()};
+                    for (int i = 0; i < 3; i++) {
+                        box[i] = Math.min(box[i], v[i]);
+                        box[i + 3] = Math.max(box[i + 3], v[i]);
+                    }
+                }
+            }
+        }
+        return box;
+    }
+
+    public void finish(String reason) {
+        if (writer == null) { return; }
+        writer.offer(gson.toJson(Map.of("type", "end", "reason", reason, "ticks", ticks, "dropped", port.dropped(),
+                "writerDropped", writer.dropped(), "costNanos", cost, "maxCostNanos", maxCost)));
+        var report = writer.finish();
+        reports.add(report);
+        report.whenComplete((path, failure) -> {
+            if (failure == null) { LOGGER.info("COLLISION-REPORT {} reason={}", path, reason); }
+            else { LOGGER.error("COLLISION-REPORT failed", failure); }
+        });
+        writer = null;
+        bodies = List.of();
+        port.observe(List.of());
+    }
+
+    public void shutdown() {
+        finish("shutdown");
+        try { port.reset(); }
+        catch (RuntimeException failure) { LOGGER.error("collision range cleanup failed", failure); }
+        for (var report : reports) {
+            try { report.get(10, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (Exception failure) { LOGGER.error("collision report did not settle at shutdown", failure); }
+        }
+    }
+}

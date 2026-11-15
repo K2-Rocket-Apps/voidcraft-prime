@@ -62,6 +62,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
+  | `scripts/collision-range-smoke.sh [case ...]` | Issue #659/A6's real collision range: drop, 10,000-tick rest, miss, 5/10/30/100 m/s, three repetitions with variance; `collision-range-judge.py` refuses incomplete/overflowed traces. `COLLISION_CLIENT=1` adds a real Xvfb camera (free display >=101). `scripts/gate-failure-experiments.sh --collision-only` halves the real launch in a disposable source copy and requires measured-speed failure. Shares Gradle outputs: run nothing else meanwhile; see [`docs/collision-range.md`](docs/collision-range.md) |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
   | `scripts/world-block-weapons-smoke.sh` | Issue #410's dedicated-server and real-client check: a beam removes one ordinary glass world block, an unbreakable bedrock wall stops the next shot intact, and both authoritative tracer endpoints land at the wall. |
@@ -117,6 +118,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/vcadmin`, and match health records.
 
 ## Developer tooling
+
+- **Collision range** (#659/A6): `/voidcraftdev collide` builds its own terrain/material fixtures, launches or observes
+  one/two ships and records raw physics steps and bounded block digests. Reset owns only its fixtures, ships and new
+  chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A1/A2 witness and no capital
+  claim while #599 is open. `CollisionBodyPort` is the developer seam; engine types remain in `VsCollisionBodies`.
 
 - `python scripts/helm-camera-smoke.py --prepare` runs Issue #518's real-client moving-hull camera checks;
   `--negative` reproduces the unchecked eye in generated classes only. Run without concurrent Gradle work.

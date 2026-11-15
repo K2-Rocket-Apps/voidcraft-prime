@@ -91,6 +91,7 @@ public final class DevCommands {
                 .then(settingsCommands("setting"))
                 .then(settingsCommands("settings"))
                 .then(shipCommands())
+                .then(collisionCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
                 .then(lintCommands())
@@ -114,6 +115,17 @@ public final class DevCommands {
                 .then(scenarioCommands())
                 .then(hangarCommands())
                 .then(timescaleCommands());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {
+        return Commands.literal("collide")
+                .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
+                        runReporting(ctx, () -> {
+                            ResourceLocation id = ctx.getSource().getLevel().dimension().location();
+                            return String.join("\n", requireGateway().collide(
+                                    StringArgumentType.getString(ctx, "request"),
+                                    new DimensionKey(id.getNamespace(), id.getPath())));
+                        })));
     }
 
     // -----------------------------------------------------------------

@@ -26,22 +26,23 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-07, except the commit count (2026-11-04). They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-14 (including this collision-range change); commit count is the base on `develop`. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 770, through `8a7f878e` |
+| Commits on `develop` | 1,169, through `3a50d976` |
 | ADR files | 165, numbered through 0161 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 2,943 production and 1,414 test-source |
-| Test classes (files containing `@Test`) | 1,291 |
+| Java files under `modules/` | 3,008 production and 1,438 test-source |
+| Test classes (files containing `@Test`) | 1,315 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 52 |
-| Directories under `verification/` | 134 |
-| Scripts under `scripts/` | 124 tracked files |
+| Directories under `verification/` | 137 |
+| Scripts under `scripts/` | 134 files |
 
 | System | State | Evidence |
 |---|---|---|
+| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |

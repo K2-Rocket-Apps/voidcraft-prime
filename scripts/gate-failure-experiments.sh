@@ -13,6 +13,11 @@
 
 set -euo pipefail
 
+# Issue #659 can be exercised alone without rerunning the unrelated twenty baseline mutations.
+if [ "${1:-}" = "--collision-only" ]; then
+    exec "$(dirname "${BASH_SOURCE[0]}")/collision-range-gate-experiment.sh"
+fi
+
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repository_root}"
 
@@ -41,6 +46,22 @@ cleanup() {
 trap cleanup EXIT
 
 failures=0
+
+# Collision judge unit negatives run on every gate experiment; the source mutation needs a live server.
+if python3 scripts/test_collision_range_judge.py > "${report_dir}/collision-judge.log" 2>&1; then
+    echo 'ok   collision judge: missing, changing, wrong-speed and overflow evidence refused' >> "${summary}"
+else
+    echo 'FAIL collision judge negatives' >> "${summary}"
+    failures=$((failures + 1))
+fi
+if [ "${VOIDCRAFT_LIVE_GATE_EXPERIMENTS:-0}" = 1 ]; then
+    if scripts/collision-range-gate-experiment.sh > "${report_dir}/collision-live-seed.log" 2>&1; then
+        echo 'ok   collision live seed: halved launch rejected' >> "${summary}"
+    else
+        echo 'FAIL collision live seed' >> "${summary}"
+        failures=$((failures + 1))
+    fi
+fi
 
 record() {
     echo "$1" | tee -a "${summary}"
