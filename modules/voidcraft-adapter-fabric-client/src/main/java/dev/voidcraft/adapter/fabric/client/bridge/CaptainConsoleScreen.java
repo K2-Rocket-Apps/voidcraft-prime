@@ -369,6 +369,9 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (crewPage && crew.mouseScrolled(mouseX, mouseY, delta)) {
+            return true;
+        }
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             view.zoom(Math.pow(1.12, delta));
             return true;
