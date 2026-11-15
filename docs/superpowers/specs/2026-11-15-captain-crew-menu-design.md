@@ -19,7 +19,7 @@ Improve the Crew page inside the Captain's Master Systems Display so it feels li
 
 ## Implementation calls
 
-Parse the existing roster lines into the current ship, crew-member, and invitation sections for presentation only. Render crew entries as compact rows with name, role, and online/offline state; distinguish owned ships and pending invitations with section styling. Place policy controls and the existing typed-player actions in a separate card. Long rosters scroll within their card. Keep button hit behavior and confirmation timing intact, and use the existing crew accent and console chrome.
+Parse the existing roster lines into the current ship, crew-member, and invitation sections for presentation only. Render crew entries as compact rows with name, role, and online/offline state; distinguish owned ships and pending invitations with section styling. Place policy controls and the existing typed-player actions in a separate card. Long rosters scroll within their card, and compact-height Crew viewports scroll management controls inside their card so no key overlaps the bottom tabs. Keep button hit behavior and confirmation timing intact, and use the existing crew accent and console chrome.
 
 ## Non-goals
 

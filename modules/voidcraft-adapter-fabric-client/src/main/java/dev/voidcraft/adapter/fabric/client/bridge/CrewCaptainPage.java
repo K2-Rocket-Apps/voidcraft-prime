@@ -31,8 +31,12 @@ final class CrewCaptainPage {
     private String parsedRosterText;
     private List<RosterRow> rosterRows = List.of();
     private Rect rosterClip = new Rect(0, 0, 0, 0);
+    private Rect controlsClip = new Rect(0, 0, 0, 0);
+    private Rect policyBounds = new Rect(0, 0, 0, 0);
     private int scrollOffset;
     private int maxScroll;
+    private int controlsScrollOffset;
+    private int controlsMaxScroll;
 
     /** @return the name field, created once */
     EditBox field(Font font) {
@@ -132,6 +136,7 @@ final class CrewCaptainPage {
         Rect controlsCard = new Rect(rosterCard.right() + gap, cardY, controlsWidth, cardHeight);
 
         int policyGap = 5;
+        policyBounds = new Rect(left, policyY, width, 15);
         int policyWidth = Math.max(28, (width - 2 * policyGap) / 3);
         int cursor = left;
         cursor = place(cursor, policyY, policyWidth, right, 15,
@@ -147,6 +152,7 @@ final class CrewCaptainPage {
 
         drawRoster(graphics, font, rosterCard);
         drawControls(graphics, font, controlsCard, mouseX, mouseY);
+        drawPolicyButtons(graphics, font, mouseX, mouseY);
     }
 
     private void drawRoster(GuiGraphics graphics, Font font, Rect card) {
@@ -237,9 +243,10 @@ final class CrewCaptainPage {
         int x = card.x() + 9;
         int right = card.right() - 8;
         int width = Math.max(1, right - x);
+        controlsClip = new Rect(x - 3, card.y() + 13, Math.max(1, width + 6), Math.max(1, card.height() - 18));
         boolean compact = card.height() < 178;
         boolean dense = card.height() < 92;
-        int y = card.y() + (dense ? 13 : compact ? 15 : 20);
+        int y = card.y() + (dense ? 15 : compact ? 15 : 20) - controlsScrollOffset;
         if (!compact) {
             graphics.drawString(font, Component.literal("PLAYER"), x, y, MUTED, false);
             y += 10;
@@ -284,9 +291,51 @@ final class CrewCaptainPage {
         y += actionHeight + (dense ? 1 : compact ? 2 : 3);
         place(x, y, width, right, actionHeight, "LEAVE SHIP", () -> CrewClientNetworking.act(controls.leave()),
                 DANGER_ACCENT);
-        for (Button button : buttons) {
-            HoloChrome.key(graphics, font, button.x, button.y, button.width, button.height,
-                    Component.literal(button.label), true, button.contains(mouseX, mouseY), button.accentRgb);
+        int contentBottom = y + controlsScrollOffset + actionHeight;
+        controlsMaxScroll = Math.max(0, contentBottom - controlsClip.bottom());
+        controlsScrollOffset = Math.min(controlsScrollOffset, controlsMaxScroll);
+        if (name != null) {
+            boolean fieldVisible = name.getY() >= controlsClip.y()
+                    && name.getY() + name.getHeight() <= controlsClip.bottom();
+            name.visible = fieldVisible;
+            if (!fieldVisible) {
+                name.setFocused(false);
+            }
+        }
+        graphics.enableScissor(controlsClip.x(), controlsClip.y(), controlsClip.right(), controlsClip.bottom());
+        try {
+            for (Button button : buttons) {
+                if (controlsClip.contains(button.x + button.width / 2.0, button.y + button.height / 2.0)) {
+                    HoloChrome.key(graphics, font, button.x, button.y, button.width, button.height,
+                            Component.literal(button.label), true, button.contains(mouseX, mouseY), button.accentRgb);
+                }
+            }
+        } finally {
+            graphics.disableScissor();
+        }
+        if (controlsMaxScroll > 0) {
+            int trackX = card.right() - 5;
+            int trackHeight = controlsClip.height();
+            int contentHeight = trackHeight + controlsMaxScroll;
+            int thumbHeight = Math.max(10, trackHeight * trackHeight / contentHeight);
+            int thumbTravel = Math.max(0, trackHeight - thumbHeight);
+            int thumbY = controlsClip.y() + thumbTravel * controlsScrollOffset / controlsMaxScroll;
+            graphics.fill(trackX, controlsClip.y(), trackX + 1, controlsClip.bottom(), 0x443B91A4);
+            graphics.fill(trackX - 1, thumbY, trackX + 2, thumbY + thumbHeight, 0xFF65CBE6);
+        }
+    }
+
+    private void drawPolicyButtons(GuiGraphics graphics, Font font, int mouseX, int mouseY) {
+        graphics.enableScissor(policyBounds.x(), policyBounds.y(), policyBounds.right(), policyBounds.bottom());
+        try {
+            for (Button button : buttons) {
+                if (policyBounds.contains(button.x + button.width / 2.0, button.y + button.height / 2.0)) {
+                    HoloChrome.key(graphics, font, button.x, button.y, button.width, button.height,
+                            Component.literal(button.label), true, button.contains(mouseX, mouseY), button.accentRgb);
+                }
+            }
+        } finally {
+            graphics.disableScissor();
         }
     }
 
@@ -393,13 +442,27 @@ final class CrewCaptainPage {
             scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - (int) Math.signum(delta) * 3));
             return true;
         }
+        if (controlsClip.contains(mouseX, mouseY) && controlsMaxScroll > 0) {
+            controlsScrollOffset = Math.max(0,
+                    Math.min(controlsMaxScroll, controlsScrollOffset - (int) Math.signum(delta) * 12));
+            return true;
+        }
         return false;
+    }
+
+    boolean fieldFocused() {
+        return name != null && name.visible && name.isFocused();
     }
 
     /**
      * @return whether a button took the click
      */
     boolean mouseClicked(double mouseX, double mouseY) {
+        boolean insideControl = controlsClip.contains(mouseX, mouseY);
+        boolean insidePolicy = policyBounds.contains(mouseX, mouseY);
+        if (!insideControl && !insidePolicy) {
+            return false;
+        }
         for (Button button : buttons) {
             if (button.contains(mouseX, mouseY)) {
                 button.press.run();

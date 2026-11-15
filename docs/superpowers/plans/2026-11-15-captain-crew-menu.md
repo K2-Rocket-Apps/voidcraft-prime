@@ -40,6 +40,6 @@
 - [ ] Replace the single raw text dump with presentation-only parsing into owned-ship, member, and invitation sections; keep the original roster string unchanged in client state and on the wire.
 - [ ] Render the roster and invitations in a spacious, scrollable card area, using role and online/offline markers in separate visual columns and fitting all server text to its card width.
 - [ ] Render ship policy toggles and typed-player actions in a distinct management card; retain the current field, selected-role cycle, confirm labels, action callbacks, and click behavior.
-- [ ] Use the existing Crew accent, holographic card/key treatments, and console typography; place every element using the viewport bounds and reserve space for the existing bottom tabs.
+- [ ] Use the existing Crew accent, holographic card/key treatments, and console typography; keep short-height management controls scrollable inside their card and reserve space for the existing bottom tabs.
 - [ ] Review the diff for unchanged command/network calls and run `./gradlew :voidcraft-adapter-fabric-client:compileClientJava` (or the repository-equivalent task if module task naming differs); inspect `git diff --check`.
 - [ ] Commit the completed Crew page change.
