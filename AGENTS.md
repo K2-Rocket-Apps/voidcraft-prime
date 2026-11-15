@@ -771,6 +771,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
   through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
   reports a hard-to-reproduce bug, ask for that ZIP first.
+- **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
+  [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
+  `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
+  (part of `build`) fails when a new mixin, crew record, Lumen-rendered record or screen is not in the inventory;
+  run `./gradlew writeObfuscationInventory` and review the diff.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
