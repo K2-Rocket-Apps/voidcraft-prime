@@ -224,9 +224,14 @@ class Rig:
     def transfer(self, trigger: str, label: str, timeout: float = 180) -> str:
         mark = self.s.mark()
         self.s.send(trigger)
-        found = self.s.wait(ENDED + r"|QUARANTINE|could not be contained|hull refused|stood down", timeout, mark)
+        found = self.s.wait(ENDED + r"|QUARANTINE|could not be contained|hull refused|stood down|refuses rather",
+                            timeout, mark)
         outcome = found.group(0) if found else "TIMEOUT"
         record(f"TRANSFER {label} {outcome}")
+        if "ended DESTINATION" not in outcome:
+            # A crossing that did not happen leaves the rest of the choreography meaningless: stop, and let the
+            # judge fail every assertion that depended on it.
+            raise SystemExit(f"FAIL {label}: {outcome}")
         return outcome
 
     def status(self, label: str) -> None:
@@ -347,8 +352,10 @@ def round_trip() -> int:
             mark = server.mark()
             time.sleep(0.2)
             board()
-            ended = server.wait(ENDED + r"|QUARANTINE|stood down|hull refused", 180, mark)
+            ended = server.wait(ENDED + r"|QUARANTINE|stood down|hull refused|refuses rather", 180, mark)
             record(f"TRANSFER round1-ascend {ended.group(0) if ended else 'TIMEOUT'}")
+            if not ended or "ended DESTINATION" not in ended.group(0):
+                raise SystemExit("FAIL round1-ascend did not cross")
             time.sleep(10)
             dim = rig.where("round1-released")
             rig.census("round1-released", dim)
