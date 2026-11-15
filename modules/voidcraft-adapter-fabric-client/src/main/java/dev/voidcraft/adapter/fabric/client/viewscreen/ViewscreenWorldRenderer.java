@@ -116,6 +116,8 @@ final class ViewscreenWorldRenderer {
         RenderPass.enterSecondary(target);
         boolean drawn = false;
         try {
+            RenderSystem.disableScissor();
+            RenderSystem.disablePolygonOffset();
             target.clear(Minecraft.ON_OSX);
             // RenderTarget.clear deliberately unbinds its framebuffer. Bind again before the
             // nested LevelRenderer pass or that pass paints Minecraft's main target and leaves
@@ -218,8 +220,17 @@ final class ViewscreenWorldRenderer {
     private static final class RenderState {
         private final int[] viewport = new int[4];
         private int framebuffer;
+        private int readFramebuffer;
+        private final int[] scissorBox = new int[4];
+        private final float[] clearColour = new float[4];
+        private final java.nio.ByteBuffer colourMask = org.lwjgl.BufferUtils.createByteBuffer(4);
+        private boolean scissor;
+        private boolean polygonOffset;
+        private float polygonFactor;
+        private float polygonUnits;
         private boolean depthTest;
         private boolean depthMask;
+        private double clearDepth;
         private int depthFunction;
         private boolean blend;
         private int blendSourceRgb;
@@ -234,8 +245,17 @@ final class ViewscreenWorldRenderer {
         private void capture() {
             GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
             framebuffer = GlStateManager.getBoundFramebuffer();
+            readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox);
+            GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColour);
+            GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, colourMask);
+            polygonOffset = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
+            polygonFactor = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR);
+            polygonUnits = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS);
             depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
             depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+            clearDepth = GL11.glGetDouble(GL11.GL_DEPTH_CLEAR_VALUE);
             depthFunction = GlStateManager._getInteger(GL11.GL_DEPTH_FUNC);
             blend = GL11.glIsEnabled(GL11.GL_BLEND);
             blendSourceRgb = GlStateManager._getInteger(GL14.GL_BLEND_SRC_RGB);
@@ -250,13 +270,23 @@ final class ViewscreenWorldRenderer {
 
         private void restore() {
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
             RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            RenderSystem.enableScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
+            if (!scissor) RenderSystem.disableScissor();
+            RenderSystem.polygonOffset(polygonFactor, polygonUnits);
+            if (polygonOffset) RenderSystem.enablePolygonOffset();
+            else RenderSystem.disablePolygonOffset();
+            RenderSystem.clearColor(clearColour[0], clearColour[1], clearColour[2], clearColour[3]);
+            RenderSystem.colorMask(colourMask.get(0) != 0, colourMask.get(1) != 0,
+                    colourMask.get(2) != 0, colourMask.get(3) != 0);
             if (depthTest) {
                 RenderSystem.enableDepthTest();
             } else {
                 RenderSystem.disableDepthTest();
             }
             RenderSystem.depthMask(depthMask);
+            RenderSystem.clearDepth(clearDepth);
             RenderSystem.depthFunc(depthFunction);
             if (blend) {
                 RenderSystem.enableBlend();

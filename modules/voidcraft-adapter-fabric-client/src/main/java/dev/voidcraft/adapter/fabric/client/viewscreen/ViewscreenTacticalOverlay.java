@@ -63,7 +63,7 @@ import org.lwjgl.opengl.GL11;
 final class ViewscreenTacticalOverlay {
 
     /** Real pixels per overlay pixel on Issue #215's picture. */
-    static final int SCALE = ViewscreenImage.SMALLEST.scale();
+    static final double SCALE = ViewscreenImage.SMALLEST.scale();
 
     /** The overlay's logical width on a small panel: Issue #215's layout. */
     static final int WIDTH = ViewscreenImage.SMALLEST.overlayWidth();

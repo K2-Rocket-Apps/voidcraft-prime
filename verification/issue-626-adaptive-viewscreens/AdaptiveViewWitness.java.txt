@@ -1,0 +1,170 @@
+package dev.voidcraft.adapter.fabric.client.viewscreen;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.adapter.fabric.client.graphics.RecoverableRenderTarget;
+import dev.voidcraft.client.graphics.GraphicsPreset;
+import dev.voidcraft.client.graphics.GraphicsSettings;
+import java.util.Arrays;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Evidence-only fixture; compiled into an isolated copy of the client, never into the shipped mod. */
+public final class AdaptiveViewWitness implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/adaptive-witness");
+    private static final int SAMPLES = Integer.getInteger("voidcraft.adaptive.samples", 120);
+    private static final long[] FRAMES = new long[SAMPLES];
+    private static boolean started;
+    private static boolean off;
+    private static int tier;
+    private static int count;
+    private static int toggles;
+    private static long lastFrame;
+    private static boolean cycling;
+    private static long waitUntil;
+
+    @Override public void onInitializeClient() {
+        ViewerTour.register();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
+        WorldRenderEvents.START.register(context -> frame());
+    }
+
+    public static void begin(Minecraft client) {
+        LOG.info("ADAPTIVE host os={} java={} renderer={} vendor={} version={} limit={}",
+                System.getProperty("os.name"), System.getProperty("java.version"),
+                GL11.glGetString(GL11.GL_RENDERER), GL11.glGetString(GL11.GL_VENDOR),
+                GL11.glGetString(GL11.GL_VERSION), GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE));
+        verifyAllocationState(client);
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 3840, 2160);
+        started = true;
+        select(GraphicsPreset.LOW_PC);
+    }
+
+    private static void select(GraphicsPreset preset) {
+        GraphicsSettingsHolder.set(GraphicsSettings.forPreset(preset));
+        ViewscreenRenderer.passesEnabled(true);
+        count = 0;
+        lastFrame = 0;
+        waitUntil = System.nanoTime() + 2_000_000_000L;
+        LOG.info("ADAPTIVE selected={}", preset.id());
+    }
+
+    private static boolean atSize(int width) {
+        return ViewscreenRenderer.targetStatus().stream().anyMatch(slot -> slot.ready()
+                && slot.targetWidth() == width && slot.pictureWidth() == width
+                && slot.targetHeight() == width / 16 * 9 && slot.pictureHeight() == width / 16 * 9);
+    }
+
+    private static void tick(Minecraft client) {
+        if (!started || System.nanoTime() < waitUntil) return;
+        if (cycling) {
+            int expected = toggles % 2 == 0 ? 3840 : 512;
+            if (!atSize(expected)) return;
+            LOG.info("ADAPTIVE toggle={} slots={} allocations={}", toggles,
+                    ViewscreenRenderer.targetStatus(), ViewscreenRenderer.allocations());
+            if (++toggles == 50) {
+                LOG.info("ADAPTIVE PASS native-tiers=6 toggles=50 final={}", ViewscreenRenderer.targetStatus());
+                client.stop();
+                return;
+            }
+            select(toggles % 2 == 0 ? GraphicsPreset.CINEMATIC : GraphicsPreset.LOW_PC);
+        }
+    }
+
+    private static void frame() {
+        if (!started || cycling || System.nanoTime() < waitUntil) return;
+        int width = GraphicsPreset.named().get(tier).profile().viewscreenWidth();
+        if (!off && !atSize(width)) return;
+        long now = System.nanoTime();
+        if (lastFrame != 0) FRAMES[count++] = now - lastFrame;
+        lastFrame = now;
+        if (count < SAMPLES) return;
+        long[] sorted = FRAMES.clone();
+        Arrays.sort(sorted);
+        LOG.info("ADAPTIVE measured tier={} pass={} frames={} p50ms={} p95ms={} p99ms={} slots={} allocations={}"
+                        + " nearHz={} farHz={}", GraphicsPreset.named().get(tier).id(), off ? "off" : "on",
+                SAMPLES, percentile(sorted, .50), percentile(sorted, .95), percentile(sorted, .99),
+                ViewscreenRenderer.targetStatus(), ViewscreenRenderer.allocations(),
+                ViewscreenRenderer.passScheduler().nearHz(), ViewscreenRenderer.passScheduler().distantHz());
+        if (!off) {
+            Minecraft client = Minecraft.getInstance();
+            Screenshot.grab(client.gameDirectory, "adaptive-" + GraphicsPreset.named().get(tier).id() + ".png",
+                    client.getMainRenderTarget(), ignored -> { });
+            ViewscreenRenderer.passesEnabled(false);
+            off = true;
+            count = 0;
+            lastFrame = 0;
+            waitUntil = now + 2_000_000_000L;
+        } else if (++tier < GraphicsPreset.named().size()) {
+            off = false;
+            select(GraphicsPreset.named().get(tier));
+        } else {
+            cycling = true;
+            select(GraphicsPreset.CINEMATIC);
+        }
+    }
+
+    private static double percentile(long[] sorted, double quantile) {
+        return sorted[Math.max(0, (int) Math.ceil(sorted.length * quantile) - 1)] / 1_000_000.0;
+    }
+
+    private static void verifyAllocationState(Minecraft client) {
+        RenderTarget outer = RecoverableRenderTarget.create(64, 64);
+        outer.bindWrite(true);
+        RenderSystem.viewport(2, 3, 40, 41);
+        RenderSystem.clearColor(.2f, .3f, .4f, .5f);
+        RenderSystem.clearDepth(.25);
+        RenderSystem.depthMask(false);
+        RenderSystem.enableScissor(3, 4, 5, 6);
+        RenderTarget replacement = null;
+        try {
+            replacement = RecoverableRenderTarget.create(32, 32);
+            assertOuter(outer.frameBufferId);
+            RecoverableRenderTarget.destroy(replacement);
+            replacement = null;
+            assertOuter(outer.frameBufferId);
+            boolean rejected = false;
+            try {
+                RecoverableRenderTarget.create(GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE) + 1, 32);
+            } catch (RuntimeException expected) {
+                rejected = true;
+            }
+            if (!rejected) throw new IllegalStateException("oversized target was accepted");
+            assertOuter(outer.frameBufferId);
+            LOG.info("ADAPTIVE allocation-state PASS create/delete/failure fbo viewport clear-colour depth scissor");
+        } finally {
+            if (replacement != null) RecoverableRenderTarget.destroy(replacement);
+            RenderSystem.disableScissor();
+            RenderSystem.depthMask(true);
+            RenderSystem.clearDepth(1);
+            client.getMainRenderTarget().bindWrite(true);
+            RecoverableRenderTarget.destroy(outer);
+        }
+    }
+
+    private static void assertOuter(int framebuffer) {
+        int[] viewport = new int[4];
+        int[] scissor = new int[4];
+        float[] clear = new float[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissor);
+        GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clear);
+        if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) != framebuffer
+                || !Arrays.equals(viewport, new int[] {2, 3, 40, 41})
+                || !Arrays.equals(scissor, new int[] {3, 4, 5, 6}) || !GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)
+                || GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
+                || Math.abs(GL11.glGetDouble(GL11.GL_DEPTH_CLEAR_VALUE) - .25) > .00001
+                || Math.abs(clear[0] - .2) > .00001 || Math.abs(clear[3] - .5) > .00001) {
+            throw new IllegalStateException("allocation corrupted outer GL state");
+        }
+    }
+}

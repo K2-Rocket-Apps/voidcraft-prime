@@ -52,6 +52,18 @@ final class GraphicsPage implements MenuPage {
             form.liveParagraph(2, () -> Component.translatable("screen.voidcraft.menu.graphics.cap.effective",
                     GraphicsSettingsHolder.effective().viewscreenWidth(),
                     GraphicsSettingsHolder.effective().viewscreenHeight()), () -> MenuForm.NOTE);
+            form.liveParagraph(3, () -> {
+                var slots = dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.targetStatus();
+                String pictures = slots.stream().filter(slot -> slot.ready())
+                        .map(slot -> slot.pictureWidth() + " × " + slot.pictureHeight())
+                        .collect(java.util.stream.Collectors.joining(", "));
+                boolean fallback = slots.stream().anyMatch(slot -> slot.panelId() != 0
+                        && slot.allocationLimit() < GraphicsSettingsHolder.effective().viewscreenWidth());
+                String state = "off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", "on"))
+                        ? "disabled" : !dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.supported()
+                        ? "unsupported" : fallback ? "fallback" : pictures.isEmpty() ? "idle" : "active";
+                return Component.translatable("screen.voidcraft.menu.graphics.viewscreen." + state, pictures);
+            }, () -> MenuForm.NOTE);
             targetChoice(form, "coverage", settings.profile().targets().coveragePercent(),
                     new int[] {50, 75, 100}, "%", value -> currentTargets().withCoveragePercent(value));
             List<Component> shares = List.of(Component.literal("5%"), Component.literal("6%"),
