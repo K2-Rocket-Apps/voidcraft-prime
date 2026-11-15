@@ -111,8 +111,6 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private static final TicketType<ChunkPos> TICKET = TicketType.create(
             "voidcraft_planet_transfer", Comparator.comparingLong(ChunkPos::toLong));
     private static final int MAX_TICKETS = 64;
-    /** Space content this close to a predicted space destination refuses an ascent rather than land in it. */
-    private static final double SPACE_CLEARANCE_METRES = 512;
 
     private final MinecraftServer server;
     private final VsShipAdapter ships;
@@ -342,15 +340,23 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 + (status.fault() == Fault.NONE ? "" : " (" + status.fault() + ")") + " in "
                 + (System.nanoTime() - done.startedNanos) / 1_000_000 + " ms");
         transfer = null;
+        if (watch != null && watch.ship.equals(done.ship) && outcome != PlanetTransfer.Outcome.DESTINATION) {
+            // A refused or cancelled crossing is not retried by itself: the approach must be admitted again.
+            note("approach of ship " + done.ship.value() + " stood down after " + outcome + ": " + lastDiagnostic);
+            watch = null;
+        }
         if (watch != null && watch.ship.equals(done.ship)) {
             if (outcome == PlanetTransfer.Outcome.DESTINATION) {
                 if (done.direction == Direction.DESCEND) {
                     watch.region = PlanetRegion.UPPER_ORBIT;
                     tellCrew(done.ship, "Captured by Earth: upper orbit, flying relative to the planet");
                 } else {
-                    watch.region = PlanetRegion.SPACE;
-                    watch.space = PlanetApproach.State.idle();
+                    // Released with her own (pilot) velocity and none of Earth's carry, Earth's spin sweeps the face
+                    // back over a slow hull within seconds. A completed ascent therefore ends the approach rather
+                    // than re-capturing her; flying away from a moving body is #41's approach controller.
                     tellCrew(done.ship, "Released from Earth's orbit into space");
+                    note("approach of ship " + done.ship.value() + " complete; admit it again to approach");
+                    watch = null;
                 }
             }
         }
@@ -576,8 +582,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     /**
      * Never clears a landing site. A surface destination above the world's build height cannot hold a block, so it is
      * clear without loading anything; one below it is refused, because the prototype's capture height is 46,400 m and
-     * a lower one would need the bounded obstruction walk #41 owns. A space destination is refused when space content
-     * stands within {@link #SPACE_CLEARANCE_METRES} of where Earth's frame would put it.
+     * a lower one would need the bounded obstruction walk #41 owns. A space destination overlapping the space
+     * dimension's build band, where content can stand, is refused the same way.
      */
     private Fault destinationClear(Request request, Motion destination) {
         Optional<ServerLevel> level = levelOf(destination.frame().dimension());
@@ -594,8 +600,10 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             return Fault.NONE;
         }
         ServerLevel space = level.orElseThrow();
-        if (box.minY <= space.getMinBuildHeight() || box.maxY >= space.getMaxBuildHeight()) {
-            lastDiagnostic = "space destination leaves the space dimension's build band";
+        // Space content (stations, rocks, wrecks) can only stand inside the build band. A destination wholly above or
+        // below it cannot meet a block; one that overlaps it is refused rather than walked, which is #41's work.
+        if (box.maxY >= space.getMinBuildHeight() && box.minY <= space.getMaxBuildHeight()) {
+            lastDiagnostic = "space destination overlaps the space dimension's build band; refused rather than cleared";
             return Fault.CONFLICT;
         }
         return Fault.NONE;
@@ -968,7 +976,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     /**
      * {@code /voidcraftdev planet <request>}: {@code bind-earth},
-     * {@code park <ship> <POS_X|NEG_X|POS_Y|NEG_Y|POS_Z|NEG_Z> <u> <v> <height>},
+     * {@code park <ship> <face> <u> <v> <height> [vx vy vz [wx wy wz]]} (face: POS_X ... NEG_Z),
      * {@code approach <ship>}, {@code status}, {@code cancel}, {@code where <ship>}.
      *
      * @param request the words after {@code planet}
@@ -1028,14 +1036,23 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 () -> new IllegalStateException("no such ship"));
         ShipFrame current = ships.state().frameOf(handle).value().orElseThrow(
                 () -> new IllegalStateException("ship has no readable pose"));
-        PlanetGeometry earth = geometry.apply(binding.body(), tick.tick()).orElseThrow();
+        WorldVector linear = words.length > 8 ? new WorldVector(Double.parseDouble(words[6]),
+                Double.parseDouble(words[7]), Double.parseDouble(words[8])) : new WorldVector(0, 0, 0);
+        WorldVector angular = words.length > 11 ? new WorldVector(Double.parseDouble(words[9]),
+                Double.parseDouble(words[10]), Double.parseDouble(words[11])) : new WorldVector(0, 0, 0);
         SurfaceMotion chart = new SurfaceMotion(new PlanetAddress(binding.body(), binding.revision(), face, u, v),
-                height, current.modelAnchor(), Rotation.IDENTITY, new WorldVector(0, 0, 0), new WorldVector(0, 0, 0),
-                VelocityPolicy.ASSISTED_PILOT);
-        Motion target = PlanetTransforms.releaseAssisted(binding, earth.frame(), chart);
+                height, current.modelAnchor(), Rotation.IDENTITY, linear, angular, VelocityPolicy.ASSISTED_PILOT);
+        Motion target;
+        if (current.dimension().equals(binding.surface())) {
+            // On the surface leg the chart's axes are the world's: the same chart pose a capture would produce.
+            target = new Motion(PlanetTransforms.surfaceFrame(binding, chart), linear, angular);
+        } else {
+            PlanetGeometry earth = geometry.apply(binding.body(), tick.tick()).orElseThrow();
+            target = PlanetTransforms.releaseAssisted(binding, earth.frame(), chart);
+        }
         ships.placeForFixture(handle, target);
-        return List.of("parked ship " + ship.value() + " at " + face + " (" + u + ", " + v + ") " + height
-                + " m above Earth: " + target.frame().worldAnchor());
+        return List.of("parked ship " + ship.value() + " in " + target.frame().dimension() + " at " + face + " (" + u
+                + ", " + v + ") " + height + " m above Earth: " + target.frame().worldAnchor());
     }
 
     private List<String> approach(String[] words) {
@@ -1058,8 +1075,14 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     private List<String> where(String[] words, TickStamp tick) {
         ShipKey ship = new ShipKey(Long.parseLong(words[1]));
-        ShipHandle handle = ships.directory().resolve(ship).value().orElseThrow();
-        ShipFrame frame = ships.state().frameOf(handle).value().orElseThrow();
+        ShipHandle handle = ships.directory().resolve(ship).value().orElseThrow(
+                () -> new IllegalStateException("no such ship"));
+        Optional<ShipFrame> readable = ships.state().frameOf(handle).value();
+        if (readable.isEmpty()) {
+            return List.of("ship " + ship.value() + " epoch " + handle.epoch().value() + " state "
+                    + ships.directory().stateOf(ship).value().map(Enum::name).orElse("?") + ": no readable pose");
+        }
+        ShipFrame frame = readable.orElseThrow();
         List<String> out = new ArrayList<>();
         out.add("ship " + ship.value() + " epoch " + handle.epoch().value() + " in " + frame.dimension() + " at "
                 + frame.worldAnchor());

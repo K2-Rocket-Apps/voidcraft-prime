@@ -1878,8 +1878,12 @@ public final class VsShipAdapter {
         @Override public void release(VsShipRecord record) {
             if (!record.seenThisReconciliation()) { releaseWorldResidency(record); }
         }
+        /**
+         * The transfer's own gate only. The ordinary gate is how the composition root keeps an unresolved transfer's
+         * ship from being promoted by the normal path; consulting it here would also refuse the one resume allowed to.
+         */
         @Override public boolean indexesReady(ShipHandle handle) {
-            return transferIndexPublicationGate.test(handle) && indexPublicationGate.test(handle);
+            return transferIndexPublicationGate.test(handle);
         }
 
         @Override public void move(VsShipRecord record, Motion destination) {
