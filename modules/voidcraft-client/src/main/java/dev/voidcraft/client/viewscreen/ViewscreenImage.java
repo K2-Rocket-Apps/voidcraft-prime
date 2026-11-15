@@ -14,10 +14,10 @@ public record ViewscreenImage(Layout layout, int width, int height) {
     /** The pixel density a panel's picture is sized for, per tile across. */
     public static final int PIXELS_PER_TILE = 64;
 
-    /** The widest picture rendered. */
+    /** Default (Medium) picture width; higher selected profiles use independent caps. */
     public static final int MAX_WIDTH = 1280;
 
-    /** The tallest picture rendered. */
+    /** Default (Medium) picture height. */
     public static final int MAX_HEIGHT = 720;
 
     /** Largest configurable cap, before the actual GPU limit is applied. */
@@ -26,7 +26,7 @@ public record ViewscreenImage(Layout layout, int width, int height) {
     /** Largest configurable height. */
     public static final int HARD_MAX_HEIGHT = 2160;
 
-    /** The fewest real pixels per overlay pixel: Issue #215's. */
+    /** Minimum whole scale for legacy intrinsic-density callers; coverage sizing is independent. */
     public static final int MIN_SCALE = 2;
 
     /** Issue #215's picture: 512×288, overlay 256×144 at 2×. */

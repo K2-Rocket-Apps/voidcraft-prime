@@ -413,7 +413,7 @@ public final class ViewscreenRenderTargets {
         slot.ready = true;
         if (changedSize && VERBOSE) {
             LOGGER.info("viewscreen target slot={} actual={}x{} picture={}x{} selectedCap={}x{} allocationLimit={}"
-                            + " residentBytes={}", index, working.width, working.height, image.width(), image.height(),
+                            + " estimatedResidentBytes={}", index, working.width, working.height, image.width(), image.height(),
                     graphics.viewscreenWidth(), graphics.viewscreenHeight(), slot.policy.limit(),
                     (long) working.width * working.height * 8);
         }

@@ -31,11 +31,14 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
     private static long lastFrame;
     private static boolean cycling;
     private static long waitUntil;
+    private static boolean nestedChecked;
+    private static boolean nestedChecking;
 
     @Override public void onInitializeClient() {
         ViewerTour.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
         WorldRenderEvents.START.register(context -> frame());
+        WorldRenderEvents.END.register(context -> verifyNestedState(Minecraft.getInstance(), context.tickDelta()));
     }
 
     public static void begin(Minecraft client) {
@@ -81,7 +84,8 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
     }
 
     private static void frame() {
-        if (!started || cycling || System.nanoTime() < waitUntil) return;
+        if (!started || cycling || dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()
+                || System.nanoTime() < waitUntil) return;
         int width = GraphicsPreset.named().get(tier).profile().viewscreenWidth();
         if (!off && !atSize(width)) return;
         long now = System.nanoTime();
@@ -96,6 +100,7 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
                 ViewscreenRenderer.targetStatus(), ViewscreenRenderer.allocations(),
                 ViewscreenRenderer.passScheduler().nearHz(), ViewscreenRenderer.passScheduler().distantHz());
         if (!off) {
+            describeFormats();
             Minecraft client = Minecraft.getInstance();
             Screenshot.grab(client.gameDirectory, "adaptive-" + GraphicsPreset.named().get(tier).id() + ".png",
                     client.getMainRenderTarget(), ignored -> { });
@@ -115,6 +120,97 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
 
     private static double percentile(long[] sorted, double quantile) {
         return sorted[Math.max(0, (int) Math.ceil(sorted.length * quantile) - 1)] / 1_000_000.0;
+    }
+
+    private static void verifyNestedState(Minecraft client, float partialTick) {
+        if (!started || nestedChecked || nestedChecking) return;
+        nestedChecking = true;
+        RenderTarget outer = null;
+        RenderTarget picture = null;
+        try {
+            var poolField = ViewscreenRenderer.class.getDeclaredField("TARGETS");
+            poolField.setAccessible(true);
+            var slotsField = ViewscreenRenderTargets.class.getDeclaredField("slots");
+            slotsField.setAccessible(true);
+            var slots = (ViewscreenRenderTargets.Slot[]) slotsField.get(poolField.get(null));
+            var poseField = ViewscreenRenderTargets.Slot.class.getDeclaredField("pose");
+            poseField.setAccessible(true);
+            dev.voidcraft.client.viewscreen.ViewscreenPose pose = null;
+            for (var slot : slots) {
+                if (slot.ready) pose = (dev.voidcraft.client.viewscreen.ViewscreenPose) poseField.get(slot);
+            }
+            if (pose == null) return;
+            outer = RecoverableRenderTarget.create(64, 64);
+            picture = RecoverableRenderTarget.create(512, 288);
+            outer.bindWrite(true);
+            RenderSystem.viewport(2, 3, 40, 41);
+            RenderSystem.clearColor(.2f, .3f, .4f, .5f);
+            RenderSystem.clearDepth(.25);
+            RenderSystem.depthMask(false);
+            RenderSystem.enableScissor(3, 4, 5, 6);
+            if (!ViewscreenWorldRenderer.render(picture, pose, 70, partialTick)) {
+                throw new IllegalStateException("nested pass unavailable");
+            }
+            ViewscreenWorldRenderer.finish(picture);
+            assertOuter(outer.frameBufferId);
+            RenderTarget failed = new RenderTarget(true) {
+                @Override public void clear(boolean mac) { throw new IllegalStateException("injected nested failure"); }
+            };
+            failed.viewWidth = 512;
+            failed.viewHeight = 288;
+            boolean rejected = false;
+            try {
+                ViewscreenWorldRenderer.render(failed, pose, 70, partialTick);
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            if (!rejected) throw new IllegalStateException("nested failure was not exercised");
+            assertOuter(outer.frameBufferId);
+            nestedChecked = true;
+            LOG.info("ADAPTIVE nested-state PASS success/failure non-main fbo viewport clear/depth/scissor");
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        } finally {
+            nestedChecking = false;
+            if (outer != null) {
+                RenderSystem.disableScissor();
+                RenderSystem.depthMask(true);
+                RenderSystem.clearDepth(1);
+                client.getMainRenderTarget().bindWrite(true);
+                if (picture != null) RecoverableRenderTarget.destroy(picture);
+                RecoverableRenderTarget.destroy(outer);
+            }
+        }
+    }
+
+    private static void describeFormats() {
+        int saved = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            var poolField = ViewscreenRenderer.class.getDeclaredField("TARGETS");
+            poolField.setAccessible(true);
+            var slotsField = ViewscreenRenderTargets.class.getDeclaredField("slots");
+            slotsField.setAccessible(true);
+            var slots = (ViewscreenRenderTargets.Slot[]) slotsField.get(poolField.get(null));
+            for (var slot : slots) {
+                RenderTarget target = slot.target;
+                if (target == null) continue;
+                com.mojang.blaze3d.platform.GlStateManager._bindTexture(target.getColorTextureId());
+                int colour = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+                int red = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_RED_SIZE);
+                int green = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_GREEN_SIZE);
+                int blue = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_BLUE_SIZE);
+                int alpha = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_ALPHA_SIZE);
+                com.mojang.blaze3d.platform.GlStateManager._bindTexture(target.getDepthTextureId());
+                int depth = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL14.GL_TEXTURE_DEPTH_SIZE);
+                int depthFormat = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+                LOG.info("ADAPTIVE format target={}x{} colourFormat={} colourBits={} depthFormat={} depthBits={}",
+                        target.width, target.height, colour, red + green + blue + alpha, depthFormat, depth);
+            }
+        } catch (ReflectiveOperationException failed) {
+            throw new IllegalStateException("target format witness no longer matches the pool", failed);
+        } finally {
+            com.mojang.blaze3d.platform.GlStateManager._bindTexture(saved);
+        }
     }
 
     private static void verifyAllocationState(Minecraft client) {
