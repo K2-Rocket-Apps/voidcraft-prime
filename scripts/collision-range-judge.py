@@ -111,8 +111,10 @@ def judge(rows):
                     peer = next((r for r in other if r["globalStep"] == before["globalStep"]), None)
                     near = peer is not None and abs(front - peer["bounds"][axis + (0 if sign > 0 else 3)]) <= 4
                     if peer is not None:
-                        near &= all(before["bounds"][j] <= peer["bounds"][j + 3]
-                                    and peer["bounds"][j] <= before["bounds"][j + 3]
+                        # VS responds at a small positive separation (0.012 m in the live 45-degree fixture).
+                        # Require transverse proximity within 5 cm, rather than requiring penetration.
+                        near &= all(before["bounds"][j] <= peer["bounds"][j + 3] + .05
+                                    and peer["bounds"][j] <= before["bounds"][j + 3] + .05
                                     for j in range(3) if j != axis)
                 response = after["velocity"][axis] * sign <= previous_normal_speed * 0.8
                 if near and response and previous_normal_speed > 0.1:

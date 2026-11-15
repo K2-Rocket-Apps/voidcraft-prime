@@ -59,6 +59,21 @@ class CollisionJudgeTest(unittest.TestCase):
         rows[-1:-1] = peer + blocks
         self.assertFalse(judge.judge(rows)["passed"])
 
+    def test_backend_collision_margin_does_not_require_interpenetrating_bounds(self):
+        rows = self.records()
+        rows[0]["bodies"] = [1, 2]
+        for r in rows[1:3]:
+            r["globalStep"] = r["step"]
+        peers = []
+        for r in rows[1:3]:
+            sample = copy.deepcopy(r)
+            # Real 45-degree graze: the pre-response boxes are separated transversely by 0.012 m.
+            sample.update(ship=2, position=[7.012, 80, 25], bounds=[3.512, 79, 21.5, 10.512, 81, 28.5])
+            peers.append(sample)
+        blocks = [dict(r, ship=2) for r in rows if r["type"] == "blocks"]
+        rows[-1:-1] = peers + blocks
+        self.assertTrue(judge.judge(rows)["passed"])
+
     def test_a_drop_frozen_above_the_pad_is_not_a_landing(self):
         rows = self.records()
         start = dict(rows[0], case="drop", ticks=100)

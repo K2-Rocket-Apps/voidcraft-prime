@@ -65,7 +65,8 @@ These timings are from the machine named in that JSON, not reference-server budg
 Before A1, **contact is a labelled proxy**, not an invented native witness: hull bounds come within four metres
 of the target's surface and the next measured normal velocity drops by at least 20%. The speed comparison uses
 the measured pre-response velocity magnitude, with tolerance `max(0.75 m/s, 10% commanded)`. Moving ship targets
-use their observed surface at the same common callback step. This range reports a miss/tunnel or missing contact
+use their observed surface at the same common callback step, with at most 5 cm transverse separation: the real
+45° fixture responds with about 1.2 cm between the hull bounds, before interpenetration. This range reports a miss/tunnel or missing contact
 as failure; it never fabricates an impact or smooths a violent launch.
 
 The judge requires consecutive per-body physics steps and coverage at both ends of the game-tick recording.
