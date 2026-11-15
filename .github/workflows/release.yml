@@ -15,6 +15,17 @@ on:
   push:
     branches: [main, develop, qa]
   workflow_dispatch:
+    inputs:
+      build_protected_jar:
+        description: >-
+          Issue #702 / ADR-0162: also build and verify the rename-only protected jar, attach it to this internal
+          Release, and archive its ProGuard mapping as a restricted, access-controlled artifact (never a Release
+          asset). OFF by default. A push never sets this, so every automatic release is byte-for-byte what it is
+          today. This does NOT remove the sources jar and does NOT change what the website serves players; those
+          are the owner-approved public-release switch, which lives in the website repository and stays off until
+          ADR-0162 D6 is approved (docs/obfuscation-release.md).
+        type: boolean
+        default: false
 
 # Read-only for the whole workflow. Only the release job opts into write access
 # (creating a release and uploading an asset needs it), and nothing else is granted —
@@ -120,6 +131,26 @@ jobs:
           # reason CI passes neither: a lock or checksum that no longer matches must
           # fail this job rather than be rewritten by it.
           ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+
+      - name: Build and verify the protected jar
+        # OFF by default: only a manual run that sets build_protected_jar builds it. Every automatic release
+        # (every push) skips this entirely, so the published assets are exactly today's. Issue #702, ADR-0162.
+        if: github.event_name == 'workflow_dispatch' && inputs.build_protected_jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ProGuard (rename only) after remapJar, then scripts/protected-jar-check.py against the input jar.
+          ./gradlew verifyProtectedJar --build-cache --no-daemon --console=plain --stacktrace
+          version="$(awk -F= '$1 == "mod_version" { print $2 }' gradle.properties)"
+          name="$(awk -F= '$1 == "archives_base_name" { print $2 }' gradle.properties)"
+          jar="build/libs/${name}-${version}-protected.jar"
+          # The check a website operator runs before upload: it is a protected jar, carries its licence, ships no
+          # source or mapping, and its SHA-256 is the one just built.
+          python3 scripts/check-player-download.py "${jar}" \
+            --sha256 "$(sha256sum "${jar}" | cut -d' ' -f1)" \
+            --report build/reports/obfuscation/player-download-check.txt
+          sha256sum "${jar}" | tee "build/libs/${name}-${version}-protected.jar.sha256"
+          echo "PROTECTED_JAR=${jar}" >> "${GITHUB_ENV}"
 
       - name: Identify the release
         id: identify
@@ -274,6 +305,13 @@ jobs:
           if [ -s "${SOURCES_JAR}" ]; then
             assets+=("${SOURCES_JAR}")
           fi
+          # Issue #702: when the manual protected build ran, the protected jar and its SHA-256 go on this
+          # INTERNAL Release beside the others (the dev team already has the source). The mapping is NEVER a
+          # Release asset — it is archived by the step below as a restricted artifact. This does not change the
+          # website's player-facing download, which stays on the unprotected jar until ADR-0162 D6 is approved.
+          if [ -n "${PROTECTED_JAR:-}" ] && [ -s "${PROTECTED_JAR}" ]; then
+            assets+=("${PROTECTED_JAR}" "${PROTECTED_JAR}.sha256")
+          fi
 
           # --prerelease unconditionally while the project is 0.x: nothing here
           # has been through a release-readiness gate, and saying otherwise on the
@@ -286,6 +324,23 @@ jobs:
             "${assets[@]}"
 
           echo "Published ${TAG}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: Archive the ProGuard mapping as a restricted artifact
+        # The mapping turns a renamed crash report back into source names (ReTrace). It is access-controlled
+        # diagnostic metadata, not a Release asset: an Actions artifact is downloadable only by people with
+        # repository access, which the dev team has and players do not. Indexed by the release tag. It is never
+        # committed (build/ is .gitignored). Issue #702, ADR-0162 D4.
+        if: github.event_name == 'workflow_dispatch' && inputs.build_protected_jar
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: proguard-mapping-${{ steps.identify.outputs.tag }}
+          path: |
+            build/obfuscation/mapping.txt
+            build/obfuscation/seeds.txt
+            build/reports/obfuscation/player-download-check.txt
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Summarise the release
         if: always()
