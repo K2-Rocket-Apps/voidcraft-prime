@@ -313,6 +313,13 @@ public final class VsShipAdapter {
     private final Map<ShipKey, VsShipRecord> byKey = new LinkedHashMap<>();
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
+    // Null on ordinary servers and between range cases: no extra physics observation work.
+    private volatile dev.voidcraft.domain.collision.CollisionObservations collisionObservations;
+
+    public void observeCollisionPhysics(dev.voidcraft.domain.collision.CollisionObservations observations) {
+        collisionObservations = observations;
+    }
+
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
@@ -1476,7 +1483,7 @@ public final class VsShipAdapter {
      * writes is one immutable result frame into a bounded ring.
      */
     private void onPhysicsTick(PhysLevel level, double delta) {
-        physicsFirings.incrementAndGet();
+        long collisionStep = physicsFirings.incrementAndGet();
         lastPhysTickDeltaSeconds.set(delta);
         List<PhysicsShipView> views = physicsViews.get();
         DiagnosticForceAt diagnostic = diagnosticForceAt.get();
@@ -1516,7 +1523,7 @@ public final class VsShipAdapter {
                 captureFlightProbe(
                         physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
             }
-            publishResult(physShip, view, incarnation, pending.orElse(null));
+            publishResult(physShip, view, incarnation, pending.orElse(null), collisionStep, delta);
         }
     }
 
@@ -1640,7 +1647,7 @@ public final class VsShipAdapter {
     private void publishResult(PhysShip physShip,
                                PhysicsShipView view,
                                ShipPhysicsBridge.Incarnation incarnation,
-                               ActuatorFrame frame) {
+                               ActuatorFrame frame, long collisionStep, double delta) {
         ShipHandle handle = incarnation.ship();
         ShipResult<ShipFrame> shipFrame =
                 VsConversions.frameOf(handle, view.dimension(), physShip.getTransform());
@@ -1685,22 +1692,13 @@ public final class VsShipAdapter {
         // for exactly the reason it writes into a ring nobody drains.
         long physTickIndex = incarnation.physTickIndex().incrementAndGet();
 
-        view.bridge().acceptResult(
-                incarnation,
-                new PhysicsResultFrame(
-                        handle,
-                        frameVersion,
-                        generation,
-                        new ShipKinematics(
-                                handle,
-                                shipFrame.orElseThrow(),
-                                new MassProperties(mass, view.centreOfMassInModel()),
-                                inertia.orElseThrow(),
-                                linear.orElseThrow(),
-                                angular.orElseThrow(),
-                                sourceTick,
-                                physTickIndex)),
-                System.nanoTime());
+        ShipKinematics observation = new ShipKinematics(handle, shipFrame.orElseThrow(),
+                new MassProperties(mass, view.centreOfMassInModel()), inertia.orElseThrow(),
+                linear.orElseThrow(), angular.orElseThrow(), sourceTick, physTickIndex);
+        view.bridge().acceptResult(incarnation,
+                new PhysicsResultFrame(handle, frameVersion, generation, observation), System.nanoTime());
+        dev.voidcraft.domain.collision.CollisionObservations recorder = collisionObservations;
+        if (recorder != null) { recorder.accept(observation, collisionStep, delta); }
     }
 
     // -----------------------------------------------------------------

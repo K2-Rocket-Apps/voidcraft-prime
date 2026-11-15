@@ -464,6 +464,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
+    private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -3279,8 +3280,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 spawns.exclusiveWith(composedMatch::holding);
                 composedMatch.exclusiveWith(() -> scenarios.holding().or(spawns::holding));
             }
-            DevCommandBridge.install(
-                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock));
+            collisionRange = new dev.voidcraft.bootstrap.collision.CollisionRange(
+                    new dev.voidcraft.adapter.vs.VsCollisionBodies(server, ships),
+                    java.nio.file.Path.of("../build/reports/runtime/collision-range"));
+            DevCommandGatewayImpl devGateway =
+                    new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
+            devGateway.attachCollision(collisionRange);
+            DevCommandBridge.install(devGateway);
         }
     }
 
@@ -3513,6 +3519,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private void endTick(MinecraftServer server) {
         try {
             runEndTick(server);
+            if (collisionRange != null) { collisionRange.tick(); }
         } finally {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
@@ -3894,6 +3901,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void stopRuntime(MinecraftServer server) {
+        if (collisionRange != null) { collisionRange.shutdown(); collisionRange = null; }
         adminControl = null;
         dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;
         bugRecorder = null;

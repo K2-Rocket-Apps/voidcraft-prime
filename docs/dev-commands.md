@@ -34,6 +34,14 @@ or final state. Fault injection here is scoped to existing systems:
 reactor cooling damage, bounded pipeline damage, breaker and priority changes, actuator
 power-fraction overrides, and synthetic shield impacts.
 
+## Collision test range (`collide`)
+
+Issue #659 adds scripted drop, ram, graze, rest, material plates, terrain targets, moving/spinning targets,
+recording and reset through the existing developer/permission gate. See [the command reference and report
+contract](collision-range.md). `scripts/collision-range-smoke.sh` runs the dedicated-server acceptance cases;
+`scripts/gate-failure-experiments.sh --collision-only` proves a silently halved launch fails the live judge.
+These scripts own Gradle's build outputs while running. No damage or production contact witness is added.
+
 ## Enabling it
 
 Two independent gates, both required:

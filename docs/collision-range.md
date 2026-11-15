@@ -1,0 +1,107 @@
+# Collision test range (issue #659, A6)
+
+This developer range measures real Valkyrien Skies motion on a dedicated server. It adds no damage, contact detector,
+physics correction, or player feature. A1 (#644) will supply native collision witnesses if the pinned engine exposes
+them; A2 owns production witnesses. #599 remains open, so this tool makes no capital-readiness claim.
+
+## Commands
+
+Enable the normal developer suite and use permission level 4. All coordinates, velocities (m/s), and angular
+velocities (rad/s) are on world axes. A launch normalises orientation to world axes using the same supported VS
+teleport command that the existing test-ship turn seam uses. No VS type leaves its adapter.
+
+```
+/voidcraftdev collide fixture <stone|bedrock|step|ramp|wall|overhang|thin|water> <x> <y> <z>
+/voidcraftdev collide hull <hull_plate|belt_armor|capital_hull_plate|capital_armor|slag|canopy_glass|structural_rib> <x> <y> <z>
+/voidcraftdev collide status
+/voidcraftdev collide record <1..10000 ticks>
+/voidcraftdev collide drop <ship> <height above range pad> [vy]
+/voidcraftdev collide ram <ship> <target-ship> <speed> [offset x y z] [spin wx wy wz]
+/voidcraftdev collide ram <ship> <x> <y> <z> <speed> [offset x y z] [spin wx wy wz]
+/voidcraftdev collide graze <ship> <target-ship> <speed> <angle-deg>
+/voidcraftdev collide target <ship> <stationary|away|toward|spin> <speed-or-spin>
+/voidcraftdev collide rest <ship>
+/voidcraftdev collide stop
+/voidcraftdev collide reset
+```
+
+Use the ship# reported by `status`, once discovery has completed. Numeric ship targets and coordinate triples are
+distinct forms; malformed, repeated, trailing, non-finite and out-of-bound arguments are refused before mutation.
+Speed is bounded to 1,000 m/s, spin components to ±10 rad/s, offsets to ±256 m and drop height to 256 m. These are
+tool resource limits, not promises about what the engine can detect. Graze rotates the aim direction horizontally
+by 0–90 degrees. Moving targets use +Z for away and −Z for toward; spin is about world Y. Rest only observes:
+it does not pin the body, zero its velocity or prevent a collision from changing it.
+
+`record` sets the next case's duration (default 400 game ticks). A launch/rest starts one recorder, limited to two
+bodies. Stop/reset abort an unfinished case, which the acceptance judge refuses as incomplete. Drop requires a
+range-owned solid pad under the ship, sets her lowest cell to the requested height above its surface and releases
+her with `vy` (default zero). Supplied ships' blocks are never changed. The uniform material plates are 7×7×1,
+assembled through the existing test assembler; capital *material* on this plate is not a capital-sized hull.
+
+Fixtures require empty world cells. Pads are 33×33; a step adds one layer to its forward half, the 45° ramp rises
+one block per forward metre, the wall is three blocks thick, the thin wall one, the overhang has a roof and one
+supporting wall, and the pool has a solid bottom and sides. Use `execute in voidcraft:space run ...` for space
+fixtures. Water in zero gravity is a fixture observation, not a claim about water physics. Reset restores only
+unchanged range terrain or cells already back to their original state, deletes only ships the range created,
+and releases only chunk tickets the range acquired. Changed foreign blocks are retained and reported as incomplete
+cleanup, with the ledger retained for a retry.
+
+## Evidence and limits
+
+Reports are under `build/reports/runtime/collision-range/`. Each JSONL file begins with schema, command, speed,
+dimension, duration and body ids; physics rows retain the raw immutable pose, velocities, spin, mass, source game
+tick, per-body step, common physics callback step, monotonic elapsed nanoseconds, and transformed hull bounds.
+Schema 2 timestamps each physics observation when published, before game-thread draining; the end row retains
+elapsed nanoseconds from before selection began. Block rows retain a whole-hull
+count/digest and the selected struck face's region digest every game tick. Resting whole-hull digests are cached
+and invalidated by bounded structure-change regions; the face read is at most 729 cells. No whole hull is scanned
+every tick. Initial census is limited to 1,000,000 extent cells; oversized cases are refused explicitly.
+
+The physics queue and writer queue each hold at most 8,192 records. Reports are limited to 160,000 rows, 128 MiB
+each and 64 per server lifecycle. Overflow, stale incarnations, missing data and I/O errors cannot produce a passing
+recording. The writer drains off the game thread and publishes its `.jsonl` name only after closing; unfinished
+files keep `.partial`. Recorder tick time is reported as mean/max nanoseconds; it runs only during a case.
+Keep raw JSONL/logs with the judge output and environment JSON (commit, seed 659, Java, host and backend config).
+These timings are from the machine named in that JSON, not reference-server budgets.
+
+Before A1, **contact is a labelled proxy**, not an invented native witness: hull bounds come within four metres
+of the target's surface and the next measured normal velocity drops by at least 20%. The speed comparison uses
+the measured pre-response velocity magnitude, with tolerance `max(0.75 m/s, 10% commanded)`. Moving ship targets
+use their observed surface at the same common callback step, with at most 5 cm transverse separation: the real
+45° fixture responds with about 1.2 cm between the hull bounds, before interpenetration. This range reports a miss/tunnel or missing contact
+as failure; it never fabricates an impact or smooths a violent launch.
+
+The judge requires consecutive per-body physics steps and coverage at both ends of the game-tick recording.
+Game and physics clocks are independent: vanilla catch-up can advance 45 game ticks between adjacent physics
+steps without a corresponding wall-clock pause. Schema 2 requires monotonic coverage within one real second at
+either end and no gap longer than two real seconds. Missing, negative, non-increasing or after-end timestamps fail.
+Schema 1 retains its conservative 20/40-game-tick limits; old failures are never retroactively reinterpreted.
+The 10,000-tick rest case additionally requires unchanged whole-hull count/digest and low measured velocity.
+Misses compare both bodies at the same common callback, including multiple physics steps inside one game tick.
+A partial first/last callback is compared against the nearest peer with conservative linear/angular-motion padding;
+unmatched interior callbacks fail.
+
+## Running it
+
+Run nothing else under Gradle while any smoke is running. Java 17 is required.
+
+```
+scripts/collision-range-smoke.sh
+COLLISION_REPEATS=1 scripts/collision-range-smoke.sh drop miss speed5 speed10 speed30 speed100 commands
+scripts/gate-failure-experiments.sh --collision-only
+python3 scripts/test_collision_range_judge.py
+```
+
+The default runs drop, 10,000-tick rest, miss, 5/10/30/100/300 m/s and all-command coverage three times, prints PASS/FAIL
+per assertion and reports the measured speed variance/spread. Each run uses a fresh world, a random loopback port
+and preserves the existing server config/properties/EULA bytes. The minimal offline protocol participant only
+keeps a player connected for VS physics activation; it produces no evidence and judges nothing.
+
+`COLLISION_CLIENT=1` additionally starts one real development client under a free Xvfb display from :101 upward,
+uses it only as a spectator camera, and retains PNG framebuffers. It requires Xvfb and Pillow. No test here uses
+the occupied :89–:100 displays. Existing `scripts/client-smoke.sh` separately verifies client startup.
+
+The seeded gate makes a disposable source copy, halves the actual launch velocity without changing the command,
+runs the real speed10 smoke and requires the judge to fail specifically on measured speed. The ordinary gate
+experiment suite runs the judge's negative tests; `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` also runs this live source
+mutation. It never adds a fault flag or fake success path to production code.

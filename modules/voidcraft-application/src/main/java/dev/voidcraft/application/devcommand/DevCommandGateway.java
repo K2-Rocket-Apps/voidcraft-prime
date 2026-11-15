@@ -795,4 +795,9 @@ public interface DevCommandGateway {
     default String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         throw new DevCommandGatewayException("transporters are not composed on this server");
     }
+    /** Permission-4, developer-only collision measurements. */
+    default List<String> collide(String request, DimensionKey dimension) {
+        throw new DevCommandGatewayException("collision range is not composed");
+    }
+
 }
