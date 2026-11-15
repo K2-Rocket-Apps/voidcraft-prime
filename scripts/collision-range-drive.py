@@ -124,6 +124,9 @@ def main():
             "spawn-npcs=false\nspawn-animals=false\nspawn-monsters=false\nsync-chunk-writes=false\n")
         server = Server(log)
         server.wait("For help, type", timeout=900)
+        metadata["backendConfig"] = {p.name: p.read_text() for p in (RUN / "config/valkyrienskies").glob("*.toml")
+                                     if p.name in ("vs-core-server.toml", "valkyrienskies-server.toml")}
+        (OUT / f"environment-{tag}.json").write_text(json.dumps(metadata, indent=2) + "\n")
         participant_log = (OUT / f"participant-{tag}.log").open("w")
         children.append(subprocess.Popen([sys.executable, "-u", "scripts/collision-range-participant.py", str(port)],
                                          cwd=ROOT, stdout=participant_log, stderr=subprocess.STDOUT))
@@ -190,6 +193,10 @@ def main():
             result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             print(result.stdout)
             (OUT / f"judge-{tag}.txt").write_text(result.stdout)
+            (OUT / f"matrix-{tag}.json").write_text(json.dumps({
+                "environment": f"environment-{tag}.json", "serverLog": log.name,
+                "acceptanceReports": [p.name for p in reports], "repetitions": repeats,
+                "cases": cases, "judgeExit": result.returncode}, indent=2) + "\n")
             return result.returncode
         return 0
     finally:
@@ -236,6 +243,18 @@ def command_checks(server):
     target = server.hull(z=40)
     for mode, speed in (("away", 5), ("toward", 5), ("spin", 1), ("stationary", 0)):
         server.collide(f"target {target} {mode} {speed}", expect=r"collision target=")
+        path = server.record(f"rest {target}", 80)
+        samples = [json.loads(line) for line in path.read_text().splitlines()]
+        samples = [r for r in samples if r["type"] == "physics"]
+        if len(samples) < 2:
+            raise AssertionError("target " + mode + " has no measured physics")
+        actual = samples[-1]
+        want_velocity = {"away": [0, 0, 5], "toward": [0, 0, -5]}.get(mode, [0, 0, 0])
+        want_spin = [0, 1, 0] if mode == "spin" else [0, 0, 0]
+        if any(abs(a - b) > .5 for a, b in zip(actual["velocity"], want_velocity)) or any(
+                abs(a - b) > .15 for a, b in zip(actual["spin"], want_spin)):
+            raise AssertionError(f"target {mode} measured velocity/spin {actual['velocity']} {actual['spin']}")
+        print(f"PASS target {mode}: measured velocity={actual['velocity']} spin={actual['spin']}", flush=True)
     graze = server.record(f"graze {ship} {target} 10 45", 400)
     subprocess.run([sys.executable, "scripts/collision-range-judge.py", str(graze)], cwd=ROOT, check=True)
     server.collide("record 100", expect=r"collision recording duration=")
