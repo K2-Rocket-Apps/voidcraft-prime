@@ -2,11 +2,14 @@ package dev.voidcraft.persistence.power;
 
 import dev.voidcraft.domain.power.PowerGraphPersistState;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
+import dev.voidcraft.model.planet.PlanetTransfer.Checkpoint;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
+import dev.voidcraft.persistence.planet.PlanetCheckpointFence;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,9 +19,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Writes only dirty power graphs and stages persisted graphs into a {@link PowerNetworkSystem}.
@@ -36,6 +41,7 @@ public final class PowerPersister {
     private final PowerStore store;
     /** The writer, or null when every save is made on the calling thread. */
     private final ExecutorService writer;
+    private final PlanetCheckpointFence transferFence;
     private final int captureInterval;
     private final ConcurrentLinkedQueue<Written> written = new ConcurrentLinkedQueue<>();
     private final Set<ShipKey> inFlight = new HashSet<>();
@@ -55,6 +61,7 @@ public final class PowerPersister {
     public PowerPersister(PowerStore store) {
         this.store = Objects.requireNonNull(store, "store");
         this.writer = null;
+        this.transferFence = new PlanetCheckpointFence(Runnable::run);
         this.captureInterval = 1;
     }
 
@@ -69,6 +76,7 @@ public final class PowerPersister {
             thread.setDaemon(true);
             return thread;
         });
+        this.transferFence = new PlanetCheckpointFence(writer);
     }
 
     /**
@@ -88,6 +96,54 @@ public final class PowerPersister {
     public static PowerPersister offThread(PowerStore store, int captureInterval) {
         return new PowerPersister(store, captureInterval);
     }
+
+    /** Blocks new ordinary captures/deletes; completes asynchronously after older writes on this same writer. */
+    public CompletionStage<Void> fenceForTransfer(Id request, ShipKey ship) {
+        return transferFence.hold(request, ship);
+    }
+
+    /** One immutable checkpoint on the existing writer. Its retained journal payload supplies durable provenance. */
+    public CompletionStage<Void> writeTransferCheckpoint(Id request, PowerGraphPersistState captured) {
+        Objects.requireNonNull(captured, "captured");
+        return transferFence.write(request, captured.ship(), () -> store.save(captured));
+    }
+
+    /** Flattens owned pages and encodes on the existing FIFO writer, never by reading the live graph there. */
+    public CompletionStage<Checkpoint> retainTransferCheckpoint(
+            Id request, PowerCheckpointCodec.Graph captured, long generation, PowerCheckpointCodec codec) {
+        var retained = new AtomicReference<Checkpoint>();
+        return transferFence.write(request, captured.ship(), () -> {
+            var state = preserveMints(captured.flatten(), captured.nodeMint(), captured.edgeMint());
+            var checkpoint = codec.graph(state, generation);
+            store.save(state);
+            retained.set(checkpoint);
+        }).thenApply(ignored -> retained.get());
+    }
+
+    /** Keeps original payload provenance while raising only the stored mint floor to avoid identity reuse. */
+    public CompletionStage<Checkpoint> restoreTransferCheckpoint(Id request, ShipKey ship, Checkpoint checkpoint,
+            long minimumNodeMint, long minimumEdgeMint, PowerCheckpointCodec codec) {
+        return transferFence.write(request, ship, () -> {
+            var state = codec.graph(checkpoint, ship);
+            store.save(preserveMints(state, minimumNodeMint, minimumEdgeMint));
+        }).thenApply(ignored -> checkpoint);
+    }
+
+    private PowerGraphPersistState preserveMints(PowerGraphPersistState state, long nodeFloor, long edgeFloor) {
+        if (nodeFloor < 1 || edgeFloor < 1) { throw new IllegalArgumentException("invalid checkpoint mint floor"); }
+        var previous = store.loadForTransfer(state.ship());
+        if (previous.filter(value -> !value.ship().equals(state.ship())).isPresent()) {
+            throw new IllegalArgumentException("power file belongs to another ship");
+        }
+        return new PowerGraphPersistState(state.ship(), state.snapshot(),
+                Math.max(Math.max(state.nodeMint(), nodeFloor),
+                        previous.map(PowerGraphPersistState::nodeMint).orElse(1L)),
+                Math.max(Math.max(state.edgeMint(), edgeFloor),
+                        previous.map(PowerGraphPersistState::edgeMint).orElse(1L)));
+    }
+
+    /** Release follows the coordinator's independently resolved ownership and durable receipt. */
+    public void releaseTransferFence(Id request, ShipKey ship) { transferFence.release(request, ship); }
 
     /**
      * Persists currently dirty graphs and acknowledges the captures that were written. Off the
@@ -144,7 +200,7 @@ public final class PowerPersister {
         calls++;
         RuntimeException failure = acknowledgeWritten(system);
         for (ShipKey ship : system.persistDirtyShips()) {
-            if (inFlight.contains(ship) || deleting.contains(ship)
+            if (!transferFence.allows(ship) || inFlight.contains(ship) || deleting.contains(ship)
                     || calls - capturedAt.getOrDefault(ship, Long.MIN_VALUE / 2) < captureInterval) {
                 continue;
             }
@@ -165,6 +221,7 @@ public final class PowerPersister {
             });
         }
         for (ShipKey ship : system.retired()) {
+            if (!transferFence.allows(ship)) { continue; }
             if (!deleting.add(ship)) {
                 continue;
             }
@@ -207,14 +264,15 @@ public final class PowerPersister {
     }
 
     private void saveNow(PowerNetworkSystem system) {
-        List<PowerGraphPersistState> dirty = system.snapshotDirtyGraphs();
+        List<PowerGraphPersistState> dirty = system.snapshotDirtyGraphs(transferFence::allows);
         for (PowerGraphPersistState state : dirty) {
             store.save(state);
         }
         if (!dirty.isEmpty()) {
             system.acknowledge(dirty);
         }
-        Set<ShipKey> retired = system.retired();
+        Set<ShipKey> retired = new HashSet<>(system.retired());
+        retired.removeIf(ship -> !transferFence.allows(ship));
         for (ShipKey ship : retired) {
             store.delete(ship);
         }

@@ -6,9 +6,9 @@ package dev.voidcraft.model.space;
  *
  * <p>There is exactly one rotation in the Ship API and it points one way, so the two conversions
  * are named {@link #rotate(ModelVector)} and {@link #unrotate(WorldVector)} rather than left to a
- * caller to compose. A general-purpose quaternion algebra is deliberately absent: no approved
- * consumer composes rotations, and an unused {@code compose} is where a silent convention error
- * would live.
+ * caller to compose. A general-purpose quaternion algebra is deliberately absent. Issue #39's
+ * planet/chart conversion owns its composition inside that named boundary, with proper-basis and
+ * round-trip tests; general gameplay callers still use the named conversions here.
  *
  * @param x the imaginary x component
  * @param y the imaginary y component

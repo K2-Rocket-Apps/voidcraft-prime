@@ -59,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Authoritative Issue #17 reactor, heat, coolant, and overload behavior.
@@ -97,6 +98,8 @@ public final class ReactorThermalSystem
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, ReactorPersistState> pendingInstall = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> persistVersions = new LinkedHashMap<>();
+    private long nextPersistVersion = 1;
 
     /**
      * @param components the registry generator, conduit, and breaker components live in
@@ -157,6 +160,7 @@ public final class ReactorThermalSystem
                     ship.ship(), ReactorThermalView.empty(ship.ship())));
         }
         PowerPublishedView published = publishedView.get();
+        changedPersistedState(ship.ship());
         PowerAllocator.Index index = indexes.get(ship.ship());
         if (index == null || !index.isFor(published)) {
             index = PowerAllocator.index(published);
@@ -460,13 +464,42 @@ public final class ReactorThermalSystem
     }
 
     /**
+     * Opens a constant-work cursor only for initialized, settled live stocks. Check this before a lifecycle fence
+     * too: a fence cancels queued commands, which must never be mistaken for proof that no accepted intent existed.
+     * The caller holds the lifecycle fence during capture and shares one per-tick allowance across participants.
+     */
+    public Optional<ReactorCapture> captureForPersist(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        ShipHandle handle = liveHandles.get(ship);
+        if (handle == null || !checkpointSettled(ship)) { return Optional.empty(); }
+        long version = persistVersions.getOrDefault(ship, 0L);
+        return Optional.of(new ReactorCapture(ship, reactors.get(ship), breakerStress.get(ship),
+                unprotectedTicks.get(ship), () -> handle.equals(liveHandles.get(ship))
+                        && persistVersions.getOrDefault(ship, 0L) == version && checkpointSettled(ship)));
+    }
+
+    private boolean checkpointSettled(ShipKey ship) {
+        return reactors.containsKey(ship) && breakerStress.containsKey(ship) && unprotectedTicks.containsKey(ship)
+                && !pendingInstall.containsKey(ship) && pendingFlush.getOrDefault(ship, Set.of()).isEmpty()
+                && queuedTrips.getOrDefault(ship, List.of()).isEmpty()
+                && queuedDamage.getOrDefault(ship, List.of()).isEmpty();
+    }
+
+    /**
      * Dirty reactor snapshots waiting to be written.
      *
      * @return per-ship durable state
      */
     public List<ReactorPersistState> snapshotDirty() {
+        return snapshotDirty(ship -> true);
+    }
+
+    /** Applies writer ownership before copying any live state for a ship. */
+    public List<ReactorPersistState> snapshotDirty(Predicate<ShipKey> allowed) {
+        Objects.requireNonNull(allowed, "allowed");
         List<ReactorPersistState> snapshots = new ArrayList<>();
         for (ShipKey ship : persistDirty) {
+            if (!allowed.test(ship)) { continue; }
             snapshots.add(new ReactorPersistState(
                     ship,
                     reactors.getOrDefault(ship, Map.of()),
@@ -509,6 +542,7 @@ public final class ReactorThermalSystem
         Objects.requireNonNull(event, "event");
         if (event instanceof ComponentEvent.Removed removed) {
             ShipKey ship = removed.record().ship();
+            changedPersistedState(ship);
             PowerNodeId node = PowerNodeId.ofComponent(removed.record().key());
             // Removal dirties the ship: an un-persisted deletion would resurrect the dead
             // reactor's heat and mode after a restart, and a rebuilt generator reusing the
@@ -520,6 +554,8 @@ public final class ReactorThermalSystem
             }
             removeNode(lastJournaled.get(ship), node);
         } else if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
+            changedPersistedState(transferred.before().ship());
+            changedPersistedState(transferred.after().ship());
             PowerNodeId node = PowerNodeId.ofComponent(transferred.after().key());
             migrate(reactors, transferred.before().ship(), transferred.after().ship(), node);
             migrate(breakerStress, transferred.before().ship(), transferred.after().ship(), node);
@@ -549,6 +585,7 @@ public final class ReactorThermalSystem
         if (transition.to() == ShipLifecycleState.RETIRED) {
             drop(key);
             liveHandles.remove(key);
+            persistVersions.remove(key);
             retiredShips.add(key);
         }
     }
@@ -777,6 +814,7 @@ public final class ReactorThermalSystem
                 .orElse(0);
         ReactorProfile profile = tuning.profileFor(declared, record.grade());
         PowerNodeId node = PowerNodeId.ofComponent(reactor);
+        changedPersistedState(ship.ship());
         Map<PowerNodeId, ReactorState> states =
                 reactors.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>());
         ReactorState state = states.computeIfAbsent(
@@ -855,12 +893,14 @@ public final class ReactorThermalSystem
     }
 
     private void adopt(ReactorPersistState state) {
+        changedPersistedState(state.ship());
         reactors.put(state.ship(), new LinkedHashMap<>(state.reactors()));
         breakerStress.put(state.ship(), new LinkedHashMap<>(state.breakerStress()));
         unprotectedTicks.put(state.ship(), new LinkedHashMap<>(state.unprotectedTicks()));
     }
 
     private void drop(ShipKey ship) {
+        changedPersistedState(ship);
         indexes.remove(ship);
         reactors.remove(ship);
         breakerStress.remove(ship);
@@ -873,6 +913,13 @@ public final class ReactorThermalSystem
         journalSequences.remove(ship);
         persistDirty.remove(ship);
         pendingInstall.remove(ship);
+    }
+
+    private void changedPersistedState(ShipKey ship) {
+        if (!liveHandles.containsKey(ship)) { return; }
+        long version = nextPersistVersion;
+        nextPersistVersion = Math.addExact(version, 1);
+        persistVersions.put(ship, version);
     }
 
     private static <V> boolean removeNode(Map<PowerNodeId, V> byNode, PowerNodeId node) {

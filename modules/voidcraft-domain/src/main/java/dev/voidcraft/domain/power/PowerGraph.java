@@ -15,11 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 /**
  * Authoritative per-ship power graph.
  *
- * <p>Mutations run on the game thread. {@link #snapshot()} is the only value a worker may see.
+ * <p>Mutations run on the game thread. Workers receive immutable snapshots or capture pages only.
  * Derived connectivity lives in a {@link ConnectivityEngine}, not here.
  */
 @CalledOn(ThreadRole.GAME)
@@ -300,6 +301,19 @@ public final class PowerGraph {
     /** Immutable copy safe for a worker. */
     public PowerGraphSnapshot snapshot() {
         return new PowerGraphSnapshot(version, nodes(), edges());
+    }
+
+    /** Starts an O(1) owner-thread cursor; each page copies at most 128 node/edge values in total. */
+    public PowerGraphCapture captureForPersist() { return captureForPersist(() -> true); }
+
+    PowerGraphCapture captureForPersist(BooleanSupplier stillOwned) {
+        long capturedVersion = version;
+        long capturedNodeMint = nextNodeId;
+        long capturedEdgeMint = nextEdgeId;
+        return new PowerGraphCapture(ship, version, nextNodeId, nextEdgeId, size(),
+                nodes.values().iterator(), edges.values().iterator(),
+                () -> stillOwned.getAsBoolean() && version == capturedVersion
+                        && nextNodeId == capturedNodeMint && nextEdgeId == capturedEdgeMint);
     }
 
     /**

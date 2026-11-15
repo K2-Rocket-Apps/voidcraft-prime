@@ -22,6 +22,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -34,6 +35,9 @@ import dev.voidcraft.model.time.TickStamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.UUID;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +50,87 @@ class PowerAllocationPersistenceTest {
 
     private static final ModelVector UP = new ModelVector(0, 1, 0);
     private static final TickStamp TICK = new TickStamp(1L);
+
+    @Test
+    void transferRetainsEnergyAndPriorityWhileOrdinarySavesAndRetirementStayFenced(@TempDir Path directory) {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(39);
+        ShipHandle active = admitReturning(fixture, ship);
+        register(fixture.registry(), ship, PowerTypes.GENERATOR, 0, 64);
+        register(fixture.registry(), ship, PowerTypes.STORAGE, 1, 32);
+        var consumer = register(fixture.registry(), ship, PowerTypes.CONSUMER, 2, 8);
+        drain(fixture.topology(), ship);
+        fixture.allocation().setPriority(active, consumer.key(), PowerPriority.CRITICAL).orElseThrow();
+        fixture.allocation().solve(active, TICK).orElseThrow();
+        var captured = fixture.allocation().snapshotForPersist(ship).orElseThrow();
+        assertEquals(List.of(32), List.copyOf(captured.storedEnergy().values()));
+        var jobs = new ArrayDeque<Runnable>();
+        var store = new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec());
+        var persister = new PowerAllocationPersister(store, jobs::add);
+        var id = new Id(new UUID(39, 1), 1);
+        var barrier = persister.fenceForTransfer(id, ship).toCompletableFuture();
+        assertThrows(IllegalStateException.class, () -> persister.writeTransferCheckpoint(id, captured));
+        assertEquals(1, jobs.size());
+        jobs.remove().run();
+        assertTrue(barrier.isDone());
+        var write = persister.writeTransferCheckpoint(id, captured).toCompletableFuture();
+        assertThrows(IllegalStateException.class, () -> persister.releaseTransferFence(id, ship));
+        jobs.remove().run();
+        assertTrue(write.isDone());
+        fixture.allocation().setPriority(active, consumer.key(), PowerPriority.LOW).orElseThrow();
+        persister.saveDirty(fixture.allocation());
+        assertEquals(captured, store.load(ship).orElseThrow());
+        assertEquals(1, fixture.allocation().snapshotDirty().size(), "a skipped capture is never acknowledged");
+
+        ShipHandle retired = new ShipHandle(ship, active.epoch().next());
+        fixture.allocation().onLifecycleTransition(new ShipLifecycleTransition(active, retired,
+                ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED,
+                LifecycleReason.RETENTION_WINDOW_EXPIRED, TICK));
+        persister.saveDirty(fixture.allocation());
+        assertEquals(captured, store.load(ship).orElseThrow());
+        assertTrue(fixture.allocation().retired().contains(ship));
+        assertThrows(IllegalStateException.class,
+                () -> persister.releaseTransferFence(new Id(id.journal(), 2), ship));
+        persister.releaseTransferFence(id, ship);
+        persister.saveDirty(fixture.allocation());
+        assertTrue(store.load(ship).isEmpty());
+    }
+
+    @Test
+    void failedAllocationCheckpointRemainsFencedAndOtherShipsStillSave(@TempDir Path directory) {
+        Fixture fixture = Fixture.create();
+        ShipKey held = new ShipKey(39);
+        ShipKey other = new ShipKey(40);
+        for (ShipKey ship : List.of(held, other)) {
+            var handle = admitReturning(fixture, ship);
+            register(fixture.registry(), ship, PowerTypes.GENERATOR, 0, 64);
+            register(fixture.registry(), ship, PowerTypes.STORAGE, 1, 32);
+            drain(fixture.topology(), ship);
+            fixture.allocation().solve(handle, TICK).orElseThrow();
+        }
+        var fileStore = new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec());
+        int[] attempts = {0};
+        var store = new PowerAllocationStore() {
+            public Optional<PowerAllocationPersistState> load(ShipKey ship) { return fileStore.load(ship); }
+            public List<PowerAllocationPersistState> loadAll() { return fileStore.loadAll(); }
+            public void delete(ShipKey ship) { fileStore.delete(ship); }
+            public void save(PowerAllocationPersistState state) {
+                if (state.ship().equals(held)) { attempts[0]++; throw new IllegalStateException("disk failed"); }
+                fileStore.save(state);
+            }
+        };
+        var persister = new PowerAllocationPersister(store);
+        var id = new Id(new UUID(39, 1), 1);
+        persister.fenceForTransfer(id, held);
+        var captured = fixture.allocation().snapshotForPersist(held).orElseThrow();
+        assertTrue(persister.writeTransferCheckpoint(id, captured).toCompletableFuture().isCompletedExceptionally());
+        assertThrows(IllegalStateException.class, () -> persister.writeTransferCheckpoint(id, captured));
+        persister.saveDirty(fixture.allocation());
+        assertEquals(1, attempts[0], "an ordinary save must not retry an unresolved checkpoint");
+        assertEquals(List.of(held), fixture.allocation().snapshotDirty().stream()
+                .map(PowerAllocationPersistState::ship).toList());
+        assertTrue(fileStore.load(other).isPresent());
+    }
 
     @Test
     void roundTripPreservesStoredEnergyAndPriority(@TempDir Path directory) {

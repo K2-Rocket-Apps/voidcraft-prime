@@ -1,0 +1,18 @@
+package dev.voidcraft.probe.mixin;
+
+import dev.voidcraft.adapter.vs.PlanetTransferWitness;
+import dev.voidcraft.application.component.ComponentTickDriver;
+import dev.voidcraft.domain.component.DiscoveryTickResult;
+import dev.voidcraft.model.time.TickStamp;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(value = ComponentTickDriver.class, remap = false)
+public class PlanetTransferCommitMixin {
+    @Inject(method = "commitOwnership", at = @At("HEAD"))
+    private void issue39Commit(TickStamp tick, CallbackInfoReturnable<DiscoveryTickResult> callback) {
+        PlanetTransferWitness.commit(tick);
+    }
+}

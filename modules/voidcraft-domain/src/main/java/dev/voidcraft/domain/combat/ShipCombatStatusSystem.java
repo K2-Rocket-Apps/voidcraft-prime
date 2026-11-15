@@ -161,6 +161,23 @@ public final class ShipCombatStatusSystem
     }
 
     /**
+     * Constant-work admission for a checkpoint that retains only the published record. Empty means missing or
+     * unsettled state, never permission to substitute a fresh record. Pending derivation, grace and live provenance
+     * are not fully represented by the bounded saved history, so this prototype refuses them before moving a hull.
+     * The caller must separately hold the lifecycle and interaction fences and recheck until the writer finishes.
+     */
+    public Optional<ShipCombatRecord> checkpointRecord(ShipKey ship) {
+        Ship state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null || state.record == null || dirty.contains(ship) || state.structureDirty
+                || state.pendingSince != Long.MIN_VALUE || state.unsolvableSince != Long.MIN_VALUE
+                || state.withdrawnGenerators != 0 || state.rebaseline || state.structuralStrike != null
+                || !state.removed.isEmpty() || !state.struck.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(state.record);
+    }
+
+    /**
      * Whether a loss of power is being held in its grace for a ship, and since when.
      *
      * @param ship the ship

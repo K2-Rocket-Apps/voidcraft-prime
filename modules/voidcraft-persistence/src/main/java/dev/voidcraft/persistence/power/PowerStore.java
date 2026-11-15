@@ -16,6 +16,9 @@ public interface PowerStore {
      */
     Optional<PowerGraphPersistState> load(ShipKey ship);
 
+    /** In-memory stores may reuse load; file stores must bound transfer reads and decoding to the 1 MiB bundle cap. */
+    default Optional<PowerGraphPersistState> loadForTransfer(ShipKey ship) { return load(ship); }
+
     /**
      * Writes one ship's graph.
      *

@@ -537,6 +537,69 @@ class ShipCombatStatusSystemTest {
 
     // ------------------------------------------------------------------ helpers
 
+    @Test
+    void checkpointNeedsSettledDerivationAndStructureRatherThanJustACleanSave() {
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        fit();
+        blocks = OptionalInt.of(200);
+        tick(1);
+        ShipCombatRecord before = system.record(SHIP).orElseThrow();
+        assertTrue(system.checkpointRecord(SHIP).orElseThrow() == before, "retain the immutable published value");
+        system.acknowledge(List.of(before));
+        assertTrue(system.checkpointRecord(SHIP).isPresent(), "clean history still needs a checkpoint");
+        structureChanged();
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        tick(1);
+        assertTrue(system.record(SHIP).orElseThrow() == before, "the delayed recount has not changed the record");
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS);
+        assertTrue(system.checkpointRecord(SHIP).isPresent());
+        system.reset(SHIP, now);
+        assertTrue(system.checkpointRecord(SHIP).isEmpty(), "a fresh record is not a settled derivation");
+    }
+
+    @Test
+    void checkpointRefusesUnretainedPowerGraceAndUnsolvableTopology() {
+        fit();
+        tick(1);
+        assertTrue(system.checkpointRecord(SHIP).isPresent());
+        generation = 0;
+        topologyVersion++;
+        tick(1);
+        assertTrue(system.pendingSince(SHIP).isPresent());
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        generation = 1_000;
+        topologyVersion++;
+        tick(1);
+        assertTrue(system.checkpointRecord(SHIP).isPresent());
+        solvable = false;
+        tick(1);
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        solvable = true;
+        tick(1);
+        assertTrue(system.checkpointRecord(SHIP).isPresent());
+    }
+
+    @Test
+    void checkpointRefusesPendingDamageProvenanceEvenWhenTheRecordIsAlreadySaved() {
+        fit();
+        blocks = OptionalInt.of(200);
+        tick(1);
+        system.onDamageOutcome(committedRemoval(new ShipKey(99), "hostile"));
+        assertTrue(system.checkpointRecord(SHIP).isEmpty());
+        tick(1);
+        system.acknowledge(system.snapshotDirty());
+        assertTrue(system.checkpointRecord(SHIP).isEmpty(), "uncounted strike provenance remains live");
+        structureChanged();
+        tick(ShipCombatStatusSystem.RECOUNT_INTERVAL_TICKS);
+        assertTrue(system.checkpointRecord(SHIP).isPresent());
+        ComponentRecord gun = gun();
+        registry.remove(gun.key(), SHIP, gun.revision(), ComponentCause.DAMAGE, stamp()).orElseThrow();
+        tick(1);
+        system.acknowledge(system.snapshotDirty());
+        assertTrue(system.checkpointRecord(SHIP).isEmpty(), "the removal ledger is not the bounded display history");
+    }
+
     /** A generator, one beam mount charged with nothing, a thruster, all on the grid. */
     private void fit() {
         register(PowerTypes.GENERATOR, new BlockCell(5, 0, 0), generator());

@@ -8,20 +8,25 @@ import dev.voidcraft.domain.component.ComponentRecordChunk;
 import dev.voidcraft.domain.component.ComponentShipPersist;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
+import dev.voidcraft.model.planet.PlanetTransfer.Checkpoint;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.persistence.planet.PlanetCheckpointFence;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /** Bounded game-thread snapshot capture with serialized off-thread component file writes. */
@@ -40,6 +45,8 @@ public final class AsyncComponentPersistence {
         return thread;
     });
     private final ConcurrentLinkedQueue<Completion> completions = new ConcurrentLinkedQueue<>();
+    private final PlanetCheckpointFence transferFence = new PlanetCheckpointFence(writer);
+    private volatile TransferWrites transferWrites;
     private Optional<CaptureState> captureState = Optional.empty();
     private Optional<ComponentPersistTarget> rejectedTarget = Optional.empty();
     private Optional<ShipKey> lastSubmitted = Optional.empty();
@@ -71,6 +78,63 @@ public final class AsyncComponentPersistence {
         persister.loadAll(Objects.requireNonNull(registry, "registry"));
     }
 
+    /** Discards a partial ordinary capture and waits asynchronously for this writer's older jobs. */
+    public CompletionStage<Void> fenceForTransfer(Id request, ShipKey ship) {
+        CompletionStage<Void> barrier = transferFence.hold(request, ship);
+        if (transferWrites == null) { transferWrites = new TransferWrites(); }
+        if (captureState.filter(capture -> capture.target().ship().equals(ship)).isPresent()) {
+            captureState = Optional.empty();
+        }
+        return barrier;
+    }
+
+    /** Writes exactly one retained ship snapshot through the ordinary writer, while new captures remain fenced. */
+    public CompletionStage<Void> writeTransferCheckpoint(Id request, ComponentPersistBatch captured) {
+        Objects.requireNonNull(captured, "captured");
+        if (captured.ships().size() != 1 || captured.ships().get(0).deleted()) {
+            throw new IllegalArgumentException("component transfer checkpoint must contain exactly one live ship");
+        }
+        return transferFence.write(request, captured.ships().get(0).ship(),
+                () -> guardedWrite(() -> persister.saveTransferCheckpoint(captured)));
+    }
+
+    /** Release follows the coordinator's independently resolved ownership and durable receipt. */
+    public void releaseTransferFence(Id request, ShipKey ship) {
+        transferFence.release(request, ship);
+        transferWrites = null;
+    }
+
+    /** Encodes owned record pages and writes them on the existing writer, returning a retained journal payload. */
+    public CompletionStage<Checkpoint> retainTransferCheckpoint(
+            Id request, ComponentPersistBatch captured, long generation, ComponentCheckpointCodec codec) {
+        if (captured.ships().size() != 1 || captured.ships().get(0).deleted()) {
+            throw new IllegalArgumentException("component transfer checkpoint requires one live ship");
+        }
+        ShipKey ship = captured.ships().get(0).ship();
+        var retained = new AtomicReference<Checkpoint>();
+        return transferFence.write(request, ship, () -> guardedWrite(() -> {
+            var checkpoint = new Checkpoint(
+                    "components", generation, "components/" + ship.value(), codec.encode(captured));
+            persister.saveTransferCheckpoint(captured);
+            retained.set(checkpoint);
+        })).thenApply(ignored -> retained.get());
+    }
+
+    /** Replays the retained scoped state, never a fresh capture; preserves the greater current/stored mint floor. */
+    public CompletionStage<Checkpoint> restoreTransferCheckpoint(
+            Id request, ShipKey ship, Checkpoint checkpoint,
+            long minimumNextKey, ComponentCheckpointCodec codec) {
+        return transferFence.write(request, ship, () -> guardedWrite(() -> {
+            var payload = codec.decode(checkpoint.payload());
+            if (!checkpoint.participant().equals("components") || checkpoint.generation() <= 0
+                    || !checkpoint.provenance().equals("components/" + ship.value())
+                    || !payload.ship().ship().equals(ship)) {
+                throw new IllegalArgumentException("component checkpoint belongs to another participant or ship");
+            }
+            persister.saveTransferCheckpoint(payload.writeBatch(minimumNextKey));
+        })).thenApply(ignored -> checkpoint);
+    }
+
     /**
      * Captures no more than the configured number of immutable records during one P10 call.
      *
@@ -91,6 +155,10 @@ public final class AsyncComponentPersistence {
                 return 0;
             }
             ComponentPersistTarget target = selected.orElseThrow();
+            if (!transferFence.allows(target.ship())) {
+                lastSubmitted = Optional.of(target.ship());
+                return 0;
+            }
             if (sameGeneration(rejectedTarget, target)) {
                 lastSubmitted = Optional.of(target.ship());
                 return 0;
@@ -174,8 +242,11 @@ public final class AsyncComponentPersistence {
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(failureSink, "failureSink");
         captureState = Optional.empty();
-        Optional<ComponentPersistBatch> snapshot = registry.snapshotDirty();
-        Future<?> finalWrite = writer.submit(() -> snapshot.ifPresent(persister::saveBatch));
+        Optional<ComponentPersistBatch> snapshot = registry.snapshotDirty().map(batch -> new ComponentPersistBatch(
+                batch.catalogGeneration(), batch.catalogDirty(), batch.nextKeyValue(),
+                batch.ships().stream().filter(ship -> transferFence.allows(ship.ship())).toList()));
+        Future<?> finalWrite = writer.submit(() -> snapshot.ifPresent(
+                batch -> guardedWrite(() -> persister.saveBatch(batch))));
         writer.shutdown();
         try {
             finalWrite.get(30, TimeUnit.SECONDS);
@@ -199,7 +270,7 @@ public final class AsyncComponentPersistence {
         writer.execute(() -> {
             Throwable failure = null;
             try {
-                persister.saveBatch(batch);
+                guardedWrite(() -> persister.saveBatch(batch));
             } catch (RuntimeException | Error thrown) {
                 failure = thrown;
             }
@@ -215,6 +286,23 @@ public final class AsyncComponentPersistence {
     }
 
     private record Completion(ComponentPersistBatch batch, Throwable failure) {
+    }
+
+    /** The catalog is shared: no ordinary writer may erase a failed file while transfer ownership is unresolved. */
+    private void guardedWrite(Runnable write) {
+        TransferWrites held = transferWrites;
+        if (held != null && held.failure != null) {
+            throw new IllegalStateException("component checkpoint has an unresolved write failure", held.failure);
+        }
+        try { write.run(); }
+        catch (RuntimeException | Error failed) {
+            if (held != null) { held.failure = failed; }
+            throw failed;
+        }
+    }
+
+    private static final class TransferWrites {
+        volatile Throwable failure;
     }
 
     private static final class CaptureState {

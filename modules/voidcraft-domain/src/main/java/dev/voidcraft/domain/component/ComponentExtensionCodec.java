@@ -9,6 +9,9 @@ import dev.voidcraft.model.component.ComponentTypeId;
  * <p>The type owns the schema: the registry and the persistence codec both ask this object to
  * turn a typed extension into bytes and back. An unknown type or schema is a refusal, not a blob
  * stored for later.
+ *
+ * <p>Implementations must hold immutable configuration and no mutable per-call state. A persistence
+ * codec's frozen type catalog can invoke this codec on a worker while the game thread uses the same descriptor.
  */
 public interface ComponentExtensionCodec {
 

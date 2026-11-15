@@ -2,6 +2,7 @@ package dev.voidcraft.domain.power;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -78,6 +79,45 @@ class PowerAllocationSystemTest {
         commands = new PowerAllocationCommands(allocation, (actor, ship) -> actor.equals(CHIEF));
         registry.addListener(topology);
         registry.addListener(allocation);
+    }
+
+    @Test
+    void incrementalPersistenceDetectsChargingAndInPlacePriorityChanges() {
+        ShipKey ship = admit(39);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        register(ship, PowerTypes.STORAGE, cell(1), 32, 16);
+        ComponentRecord consumer = register(ship, PowerTypes.CONSUMER, cell(2), 8, 16);
+        drain(ship);
+        var beforeCharge = allocation.captureForPersist(ship).orElseThrow();
+        allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertFalse(beforeCharge.valid());
+        assertThrows(IllegalStateException.class, () -> beforeCharge.next(128));
+
+        allocation.setPriority(handle(ship), consumer.key(), PowerPriority.HIGH).orElseThrow();
+        var beforePriority = allocation.captureForPersist(ship).orElseThrow();
+        var captured = beforePriority.next(128);
+        allocation.setPriority(handle(ship), consumer.key(), PowerPriority.LOW).orElseThrow();
+        assertFalse(beforePriority.valid(), "replacing a value leaves the map's size and iterator unchanged");
+        assertEquals(PowerPriority.HIGH, captured.priorities().get(node(consumer.key())));
+        assertThrows(IllegalStateException.class, () -> beforePriority.next(128));
+    }
+
+    @Test
+    void incrementalPersistenceDetectsComponentRemovalAndBothEndsOfOwnershipTransfer() {
+        ShipKey source = admit(39);
+        ShipKey target = admit(40);
+        ComponentRecord consumer = register(source, PowerTypes.CONSUMER, cell(0), 8, 16);
+        allocation.setPriority(handle(source), consumer.key(), PowerPriority.HIGH).orElseThrow();
+        var from = allocation.captureForPersist(source).orElseThrow();
+        var to = allocation.captureForPersist(target).orElseThrow();
+        consumer = registry.transferOwnership(consumer.key(), source, consumer.revision(), target,
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+        assertFalse(from.valid());
+        assertFalse(to.valid());
+        var beforeRemoval = allocation.captureForPersist(target).orElseThrow();
+        assertEquals(PowerPriority.HIGH, beforeRemoval.next(128).priorities().get(node(consumer.key())));
+        registry.remove(consumer.key(), target, consumer.revision(), ComponentCause.FIXTURE, stamp()).orElseThrow();
+        assertFalse(beforeRemoval.valid());
     }
 
     @Test

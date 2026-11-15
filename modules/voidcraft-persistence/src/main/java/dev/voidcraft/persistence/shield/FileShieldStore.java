@@ -74,6 +74,22 @@ public final class FileShieldStore implements ShieldStore {
     }
 
     @Override
+    public Optional<ShieldBankSnapshot> loadForTransfer(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Path file = shipFile(ship);
+        synchronized (lockFor(file)) {
+            try (var input = Files.newInputStream(file)) {
+                byte[] bytes = input.readNBytes(ShieldCheckpointCodec.MAX_BYTES + 1);
+                return Optional.of(ShieldCheckpointCodec.decodeFile(bytes, ship));
+            } catch (java.nio.file.NoSuchFileException absent) {
+                return Optional.empty();
+            } catch (IOException failed) {
+                throw new UncheckedIOException("cannot inspect shield participant file " + file, failed);
+            }
+        }
+    }
+
+    @Override
     public void delete(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         Path file = shipFile(ship);

@@ -313,9 +313,16 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
      */
     @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
     public List<PowerGraphPersistState> snapshotDirtyGraphs() {
+        return snapshotDirtyGraphs(ship -> true);
+    }
+
+    /** Select before copying, so an ordinary/shutdown save never snapshots a transfer-owned graph. */
+    @CalledIn(TickPhase.P10_PERSIST_AND_PUBLISH)
+    public List<PowerGraphPersistState> snapshotDirtyGraphs(java.util.function.Predicate<ShipKey> allowed) {
+        Objects.requireNonNull(allowed, "allowed");
         List<PowerGraphPersistState> dirty = new ArrayList<>();
         for (ShipKey ship : persistDirty) {
-            snapshotForPersist(ship).ifPresent(dirty::add);
+            if (allowed.test(ship)) { snapshotForPersist(ship).ifPresent(dirty::add); }
         }
         return List.copyOf(dirty);
     }
@@ -343,6 +350,14 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
             return Optional.of(PowerGraphPersistState.of(graph.get()));
         }
         return Optional.ofNullable(pendingInstall.get(ship));
+    }
+
+    /** Bounded capture of an admitted graph; replacement/unload invalidates even an equal-version graph. */
+    public Optional<PowerGraphCapture> captureForPersist(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        ShipHandle handle = liveHandles.get(ship);
+        return scheduler.graph(ship).map(graph -> graph.captureForPersist(
+                () -> scheduler.graph(ship).orElse(null) == graph && Objects.equals(handle, liveHandles.get(ship))));
     }
 
     /**

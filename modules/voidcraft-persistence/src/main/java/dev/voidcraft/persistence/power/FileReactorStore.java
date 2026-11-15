@@ -46,6 +46,19 @@ public final class FileReactorStore implements ReactorStore {
     }
 
     @Override
+    public Optional<ReactorPersistState> loadForTransfer(ShipKey ship) {
+        Path file = shipFile(Objects.requireNonNull(ship, "ship"));
+        try (var input = Files.newInputStream(file)) {
+            return Optional.of(ReactorCheckpointCodec.decodeFile(
+                    input.readNBytes(ReactorCheckpointCodec.MAX_BYTES + 1), ship));
+        } catch (java.nio.file.NoSuchFileException absent) {
+            return Optional.empty();
+        } catch (IOException failure) {
+            throw new UncheckedIOException("cannot inspect reactor participant file " + file, failure);
+        }
+    }
+
+    @Override
     public void save(ReactorPersistState state) {
         Objects.requireNonNull(state, "state");
         write(shipFile(state.ship()), codec.encode(state));

@@ -1,0 +1,16 @@
+package dev.voidcraft.probe.mixin;
+
+import dev.voidcraft.adapter.vs.PlanetTransferWitness;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(value = VsShipAdapter.class, remap = false)
+public class PlanetTransferPhaseMixin {
+    @Inject(method = "reconcileLifecycle", at = @At("TAIL"))
+    private void issue39Lifecycle(CallbackInfo callback) {
+        PlanetTransferWitness.lifecycle((VsShipAdapter) (Object) this);
+    }
+}

@@ -46,6 +46,15 @@ public final class ComponentPersister {
         registry.acknowledge(batch);
     }
 
+    /**
+     * A scoped transfer snapshot may predate ordinary saves for other ships. Preserve their newer mint counter on
+     * this same serial writer; restoring one ship must never allow another ship's component IDs to be reused.
+     */
+    void saveTransferCheckpoint(ComponentPersistBatch captured) {
+        long next = Math.max(captured.nextKeyValue(), store.loadCatalog().nextKeyValue());
+        saveBatch(new ComponentPersistBatch(captured.catalogGeneration(), true, next, captured.ships()));
+    }
+
     /** Writes one immutable game-thread snapshot; safe for a dedicated writer thread. */
     void saveBatch(ComponentPersistBatch batch) {
         Objects.requireNonNull(batch, "batch");

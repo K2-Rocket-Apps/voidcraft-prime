@@ -16,6 +16,9 @@ public interface ShieldStore {
      */
     Optional<ShieldBankSnapshot> load(ShipKey ship);
 
+    /** Selected transfer file, with bounded reads and owner validation in filesystem implementations. */
+    default Optional<ShieldBankSnapshot> loadForTransfer(ShipKey ship) { return load(ship); }
+
     /**
      * Writes one ship's bank.
      *

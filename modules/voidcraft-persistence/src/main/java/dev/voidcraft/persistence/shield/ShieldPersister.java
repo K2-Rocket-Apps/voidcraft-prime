@@ -1,8 +1,11 @@
 package dev.voidcraft.persistence.shield;
 
 import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.model.planet.PlanetTransfer.Checkpoint;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.planet.PlanetCheckpointFence;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,6 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -22,6 +28,7 @@ public final class ShieldPersister {
 
     private static final int TICK_ENTRY_BUDGET = 64;
     private final ShieldStore store;
+    private final PlanetCheckpointFence transferFence;
     private final Map<ShipKey, Retry> retries = new HashMap<>();
     private long calls;
     private int cursor;
@@ -37,8 +44,52 @@ public final class ShieldPersister {
      * @param store the durable store
      */
     public ShieldPersister(ShieldStore store) {
-        this.store = Objects.requireNonNull(store, "store");
+        this(store, Runnable::run);
     }
+
+    /** Ordinary writes remain synchronous; transfer encoding and writes use the supplied bounded storage worker. */
+    public ShieldPersister(ShieldStore store, Executor checkpointWriter) {
+        this.store = Objects.requireNonNull(store, "store");
+        transferFence = new PlanetCheckpointFence(checkpointWriter);
+    }
+
+    /** Older synchronous saves have completed; immediately excludes ordinary saves, retries and retirement. */
+    public CompletionStage<Void> fenceForTransfer(Id request, ShipKey ship) {
+        return transferFence.hold(request, ship);
+    }
+
+    /** Retains one immutable bank, including clean state, without acknowledging a later ordinary mutation. */
+    public CompletionStage<Checkpoint> retainTransferCheckpoint(
+            Id request, ShieldBankSnapshot captured, long generation, ShieldCheckpointCodec codec) {
+        Objects.requireNonNull(captured, "captured"); Objects.requireNonNull(codec, "codec");
+        var retained = new AtomicReference<Checkpoint>();
+        return transferFence.write(request, captured.ship(), () -> {
+            var checkpoint = codec.encode(captured, generation);
+            requireReadableOwner(captured.ship());
+            store.save(captured);
+            retained.set(checkpoint);
+        }).thenApply(ignored -> retained.get());
+    }
+
+    /** Writes the original retained charge and settings once, keeping the journal's generation and bytes. */
+    public CompletionStage<Checkpoint> restoreTransferCheckpoint(
+            Id request, ShipKey ship, Checkpoint checkpoint, ShieldCheckpointCodec codec) {
+        Objects.requireNonNull(checkpoint, "checkpoint"); Objects.requireNonNull(codec, "codec");
+        return transferFence.write(request, ship, () -> {
+            var state = codec.decode(checkpoint, ship);
+            requireReadableOwner(ship);
+            store.save(state);
+        }).thenApply(ignored -> checkpoint);
+    }
+
+    private void requireReadableOwner(ShipKey ship) {
+        if (store.loadForTransfer(ship).filter(value -> !value.ship().equals(ship)).isPresent()) {
+            throw new IllegalArgumentException("shield participant file belongs to another ship");
+        }
+    }
+
+    /** Caller must first independently resolve ownership; a failure or late completion alone does not release. */
+    public void releaseTransferFence(Id request, ShipKey ship) { transferFence.release(request, ship); }
 
     /**
      * Persists currently dirty banks and acknowledges the snapshots that were written.
@@ -95,6 +146,9 @@ public final class ShieldPersister {
             boolean delete = index >= dirty.size();
             ShieldBankSnapshot snapshot = delete ? null : dirty.get(index);
             ShipKey ship = delete ? retired.get(index - dirty.size()) : snapshot.ship();
+            if (!transferFence.allows(ship)) {
+                continue;
+            }
             if (!force && waiting(ship, delete)) {
                 continue;
             }

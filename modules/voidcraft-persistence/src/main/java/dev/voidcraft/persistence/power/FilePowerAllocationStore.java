@@ -46,6 +46,13 @@ public final class FilePowerAllocationStore implements PowerAllocationStore {
     }
 
     @Override
+    public Optional<PowerAllocationPersistState> loadForTransfer(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return PowerCheckpointFiles.read(shipFile(ship))
+                .map(bytes -> new PowerCheckpointCodec().allocationFile(bytes, ship));
+    }
+
+    @Override
     public void save(PowerAllocationPersistState state) {
         Objects.requireNonNull(state, "state");
         write(shipFile(state.ship()), codec.encode(state));

@@ -108,6 +108,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
+    /** Capture generations are independent of dirty acknowledgements and never reused after drop/restore. */
+    private final Map<ShipKey, Long> persistVersions = new LinkedHashMap<>();
+    private long nextPersistVersion = 1;
     private Optional<GenerationGovernor> governor = Optional.empty();
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
 
@@ -192,6 +195,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
         if (!view.storedEnergy().equals(previousStored)) {
+            changedPersistedState(ship.ship());
             persistDirty.add(ship.ship());
         }
         writeActuatorFractions(ship.ship(), view, actuators.unpowerable(), tick);
@@ -267,6 +271,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             priorities.computeIfAbsent(ship.ship(), ignored -> new LinkedHashMap<>())
                     .put(node, priority);
         }
+        changedPersistedState(ship.ship());
         persistDirty.add(ship.ship());
         return PowerResult.of(priority);
     }
@@ -340,14 +345,41 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      * @return per-ship durable state
      */
     public List<PowerAllocationPersistState> snapshotDirty() {
+        return snapshotDirty(ship -> true);
+    }
+
+    /** Select before copying: a transfer-owned hull must not enter an ordinary capture or acknowledgement. */
+    public List<PowerAllocationPersistState> snapshotDirty(java.util.function.Predicate<ShipKey> allowed) {
+        Objects.requireNonNull(allowed, "allowed");
         List<PowerAllocationPersistState> snapshots = new ArrayList<>();
         for (ShipKey ship : persistDirty) {
-            snapshots.add(new PowerAllocationPersistState(
-                    ship,
-                    stored.getOrDefault(ship, Map.of()),
-                    priorities.getOrDefault(ship, Map.of())));
+            if (allowed.test(ship)) {
+                snapshots.add(new PowerAllocationPersistState(ship,
+                        stored.getOrDefault(ship, Map.of()), priorities.getOrDefault(ship, Map.of())));
+            }
         }
         return List.copyOf(snapshots);
+    }
+
+    /** One admitted or staged ship's owned durable values, including when its ordinary save is already clean. */
+    public Optional<PowerAllocationPersistState> snapshotForPersist(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (liveHandles.containsKey(ship)) {
+            return Optional.of(new PowerAllocationPersistState(ship,
+                    stored.getOrDefault(ship, Map.of()), priorities.getOrDefault(ship, Map.of())));
+        }
+        return Optional.ofNullable(pendingInstall.get(ship));
+    }
+
+    /** Opens a constant-work cursor for an admitted ship; no state map is copied until a bounded page is requested. */
+    public Optional<PowerAllocationCapture> captureForPersist(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        ShipHandle handle = liveHandles.get(ship);
+        if (handle == null) { return Optional.empty(); }
+        long version = persistVersions.getOrDefault(ship, 0L);
+        return Optional.of(new PowerAllocationCapture(ship,
+                stored.getOrDefault(ship, Map.of()), priorities.getOrDefault(ship, Map.of()),
+                () -> handle.equals(liveHandles.get(ship)) && persistVersions.getOrDefault(ship, 0L) == version));
     }
 
     /**
@@ -397,6 +429,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             if (ranks != null) {
                 ranks.remove(node);
             }
+            changedPersistedState(ship);
         }
     }
 
@@ -419,6 +452,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (transition.to() == ShipLifecycleState.RETIRED) {
             drop(key);
             liveHandles.remove(key);
+            persistVersions.remove(key);
             retiredShips.add(key);
         }
     }
@@ -937,11 +971,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     private void adopt(PowerAllocationPersistState state) {
+        changedPersistedState(state.ship());
         stored.put(state.ship(), new LinkedHashMap<>(state.storedEnergy()));
         priorities.put(state.ship(), new LinkedHashMap<>(state.priorities()));
     }
 
     private void drop(ShipKey ship) {
+        // A dropped empty state must also invalidate a cursor that started with the implicit generation zero.
+        changedPersistedState(ship);
         indexes.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);
@@ -954,11 +991,20 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     private void migrate(ShipKey source, ShipKey target, PowerNodeId node) {
+        changedPersistedState(source);
+        changedPersistedState(target);
         move(stored, source, target, node);
         move(priorities, source, target, node);
         move(transients, source, target, node);
         persistDirty.add(source);
         persistDirty.add(target);
+    }
+
+    private void changedPersistedState(ShipKey ship) {
+        if (!liveHandles.containsKey(ship)) { return; }
+        long version = nextPersistVersion;
+        nextPersistVersion = Math.addExact(nextPersistVersion, 1);
+        persistVersions.put(ship, version);
     }
 
     private static <V> void move(

@@ -71,6 +71,8 @@ public final class ComponentRegistry {
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> liveVersions = new LinkedHashMap<>();
+    private long nextLiveVersion = 1;
     private final List<ComponentListener> listeners = new ArrayList<>();
     private final List<ComponentListener> commitListeners = new ArrayList<>();
     private long nextKeyValue;
@@ -118,6 +120,14 @@ public final class ComponentRegistry {
      */
     public long nextKeyValue() {
         return nextKeyValue;
+    }
+
+    /**
+     * Process-local capture stamp, independent of dirty acknowledgements. Rehydrating the same keys gets a new
+     * stamp; empty ships have zero and retain no tombstone. It never becomes a persisted component identity.
+     */
+    public long liveVersion(ShipKey ship) {
+        return liveVersions.getOrDefault(Objects.requireNonNull(ship, "ship"), 0L);
     }
 
     /**
@@ -936,6 +946,7 @@ public final class ComponentRegistry {
             }
         }
         retiredShips.remove(ship);
+        noteLiveChanged(ship);
         return ComponentResult.of(incoming);
     }
 
@@ -962,6 +973,7 @@ public final class ComponentRegistry {
         dirtyShips.remove(ship);
         dirtyGeneration.remove(ship);
         retiredShips.remove(ship);
+        liveVersions.remove(ship);
         return records;
     }
 
@@ -976,6 +988,7 @@ public final class ComponentRegistry {
             unindex(record);
         }
         retiredShips.add(ship);
+        liveVersions.remove(ship);
         markDirty(ship);
     }
 
@@ -1142,6 +1155,7 @@ public final class ComponentRegistry {
         capabilityByShip.clear();
         dirtyShips.clear();
         dirtyGeneration.clear();
+        liveVersions.clear();
         retiredShips.clear();
         catalogDirty = false;
         catalogGeneration = 0L;
@@ -1346,9 +1360,21 @@ public final class ComponentRegistry {
     }
 
     private void publishCommitted(ComponentEvent event) {
+        noteLiveChanged(event.ship());
+        if (event instanceof ComponentEvent.OwnershipTransferred moved) { noteLiveChanged(moved.before().ship()); }
         List<ComponentListener> snapshot = List.copyOf(commitListeners);
         for (ComponentListener listener : snapshot) {
             listener.onComponentEvent(event);
+        }
+    }
+
+    private void noteLiveChanged(ShipKey ship) {
+        if (byShip.containsKey(ship)) {
+            long version = nextLiveVersion;
+            nextLiveVersion = Math.incrementExact(nextLiveVersion);
+            liveVersions.put(ship, version);
+        } else {
+            liveVersions.remove(ship);
         }
     }
 }

@@ -1,0 +1,304 @@
+package dev.voidcraft.adapter.vs;
+
+import com.google.gson.Gson;
+import dev.voidcraft.domain.planet.PlanetTransferPorts.Invocation;
+import dev.voidcraft.domain.planet.PlanetTransferPorts.Progress;
+import dev.voidcraft.domain.planet.PlanetTransferPorts.WorkBudget;
+import dev.voidcraft.domain.ship.ShipTransferPort.Inspection;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.planet.CubeFace;
+import dev.voidcraft.model.planet.PlanetAddress;
+import dev.voidcraft.model.planet.PlanetBinding;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
+import dev.voidcraft.model.planet.PlanetFrames.SurfaceMotion;
+import dev.voidcraft.model.planet.PlanetFrames.VelocityPolicy;
+import dev.voidcraft.model.planet.PlanetTransfer.*;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.*;
+import dev.voidcraft.model.time.TickStamp;
+import java.nio.file.*;
+import java.util.*;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.valkyrienskies.core.api.ships.ServerShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/** Disposable dedicated-server witness. Production code is exercised at its actual P0/P8 hooks. */
+public final class PlanetTransferWitness implements ModInitializer {
+    private static final Path OUT = Path.of(System.getProperty("voidcraft.probe.out"));
+    private static final DimensionKey OW = new DimensionKey("minecraft", "overworld");
+    private static final DimensionKey SPACE = new DimensionKey("voidcraft", "space");
+    private static final PlanetBinding BINDING = new PlanetBinding(new CelestialKey("voidcraft", "sol/earth"),
+            1, OW, 145_000, 5800, 0, 0);
+    private static MinecraftServer server;
+    private static VsShipAdapter adapter;
+    private static VsShipRecord record;
+    private static long engineId;
+    private static int caseIndex;
+    private static int spawnedAt = 20;
+    private static final Set<Long> seen = new HashSet<>();
+    private static int readyAt = Integer.MAX_VALUE;
+    private static int stage;
+    private static int nativeCalls;
+    private static int maxInspected;
+    private static int originX, originY, originZ;
+    private static boolean failed, complete;
+    private static Manifest manifest;
+    private static ShipHandle fenced;
+    private static Motion reloaded;
+    private static long reloadedAt;
+    private static Id id() { return new Id(new UUID(0, 39), caseIndex + 1); }
+
+    @Override public void onInitialize() {
+        ServerLifecycleEvents.SERVER_STARTED.register(value -> server = value);
+        ServerTickEvents.END_SERVER_TICK.register(value -> {
+            try {
+                if (value.getTickCount() == 20) {
+                    command(value.overworld(), "gamerule doMobSpawning false");
+                    command(value.overworld(), "voidcraftdev ship spawnfixture 0 100 0");
+                }
+                if (value.getTickCount() == spawnedAt + 60) {
+                    ServerShip ship = null;
+                    for (var candidate : ValkyrienSkies.getShipWorld(value).getAllShips()) {
+                        if (!seen.contains(candidate.getId())) {
+                            require(ship == null, "one new fixture"); ship = candidate;
+                        }
+                    }
+                    require(ship != null, "new fixture present"); seen.add(ship.getId());
+                    engineId = ship.getId(); ship.setStatic(true);
+                    var field = VsShipAdapter.class.getDeclaredField("byEngineId");
+                    field.setAccessible(true);
+                    record = (VsShipRecord) ((Map<?, ?>) field.get(adapter)).get(engineId);
+                    var box = ship.getShipAABB();
+                    originX = Math.floorDiv(box.minX(), 16) * 16;
+                    originY = box.minY();
+                    originZ = Math.floorDiv(box.minZ(), 16) * 16;
+                    setup();
+                }
+                if (value.getTickCount() > 900 && !complete) { throw new IllegalStateException("witness timeout"); }
+            } catch (Throwable failure) { fail(failure); }
+        });
+    }
+
+    public static void lifecycle(VsShipAdapter ships) {
+        adapter = ships;
+        if (failed || complete || stage != 1 && stage != 4) { return; }
+        try {
+            if (stage == 4) {
+                require(adapter.transfers().resume(id(), fenced, SPACE, ships.tick()).progress() == Progress.PENDING,
+                        "unset rebuilt-index gate prevents activation");
+                require(record.state() == ShipLifecycleState.RECONCILING && record.handle().equals(fenced),
+                        "transfer retains its fence");
+                Files.writeString(OUT.resolve("result.json"), new Gson().toJson(Map.of("passed", true,
+                        "native_calls", nativeCalls, "cases", 3, "max_inspected_per_tick", maxInspected)));
+                complete = true; server.halt(false); return;
+            }
+            var fence = ships.transfers().fence(id(), record.handle(), record.handle().epoch(), false, ships.tick());
+            require(fence.progress() == Progress.READY, "P0 fence ready");
+            fenced = fence.handle();
+            manifest = new Manifest(manifest.request(), manifest.requestFingerprint(), fenced, manifest.hullBlocks(),
+                    manifest.occupiedColumns(), manifest.hullFingerprint(), List.of(), List.of());
+            require(record.state() == ShipLifecycleState.RECONCILING, "P0 fenced lifecycle");
+            stage = 2;
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    public static void commit(TickStamp tick) {
+        if (server == null || record == null || failed || complete || server.getTickCount() < readyAt) { return; }
+        try {
+            if (stage == 0) {
+                var nativeShip = ValkyrienSkies.getShipWorld(server).getAllShips().getById(engineId);
+                if (server.getTickCount() == readyAt) {
+                    List<String> chunks = new ArrayList<>();
+                    nativeShip.getActiveChunksSet().forEach((x, z) -> chunks.add(x + "," + z));
+                    event(Map.of("event", "native_shape", "case", caseIndex,
+                            "size", nativeShip.getActiveChunksSet().getSize(), "columns", chunks,
+                            "bounds", nativeShip.getShipAABB().toString()));
+                }
+                Inspection inspection = adapter.transfers().inspect(id(), record.handle(), WorkBudget.standard(), tick);
+                maxInspected = Math.max(maxInspected, inspection.usage().cells());
+                require(inspection.usage().cells() <= 128, "bounded census");
+                if (inspection.progress() == Progress.PENDING) { return; }
+                event(Map.of("event", "inspection", "case", caseIndex, "progress", inspection.progress(),
+                        "blocks", inspection.hullBlocks(), "columns", inspection.occupiedColumns(),
+                        "fault", inspection.fault(), "native_calls", nativeCalls));
+                if (caseIndex < 2) {
+                    require(inspection.progress() == Progress.REFUSED && inspection.fault() == Fault.CAPACITY,
+                            caseIndex == 0 ? "five columns refused" : "513 blocks refused");
+                    require(inspection.occupiedColumns() == (caseIndex == 0 ? 5 : 4), "exact occupied column boundary");
+                    if (caseIndex == 1) { require(inspection.hullBlocks() == 513, "actual 513-block census"); }
+                    var fence = adapter.transfers().fence(id(), record.handle(), record.handle().epoch(), false, tick);
+                    require(fence.progress() == Progress.REFUSED, "refused hull cannot fence");
+                    require(nativeCalls == 0, "rejected case did not invoke");
+                    adapter.transfers().release(id());
+                    caseIndex++; record = null; spawnedAt = server.getTickCount(); readyAt = Integer.MAX_VALUE;
+                    command(server.overworld(), "voidcraftdev ship spawnfixture " + (caseIndex * 500) + " 100 0");
+                    return;
+                }
+                require(inspection.progress() == Progress.READY && inspection.hullBlocks() == 512
+                        && inspection.occupiedColumns() == 4, "512 blocks across four columns admitted");
+                Motion source = inspection.motion().orElseThrow();
+                Motion destination = new Motion(new ShipFrame(SPACE, source.frame().modelAnchor(),
+                        new WorldPoint(1000.125, 200.25, -300.5), Rotation.ofAxisAngle(1, 2, 3, 0.8), 1),
+                        new WorldVector(3, -4, 12), new WorldVector(0.1, 0.2, 0.3));
+                SurfaceMotion relative = new SurfaceMotion(new PlanetAddress(BINDING.body(), 1, CubeFace.POS_Y, 0, 0),
+                        36, source.frame().modelAnchor(), source.frame().rotation(), source.linearVelocity(),
+                        source.angularVelocity(), VelocityPolicy.ASSISTED_PILOT);
+                Request request = new Request(id(), record.handle(), inspection.adapterBinding(), BINDING,
+                        Direction.ASCEND, source, destination, relative, tick.tick());
+                manifest = new Manifest(request, "ab".repeat(32), record.handle(), 512, 4,
+                        inspection.hullFingerprint(), List.of(), List.of());
+                stage = 1;
+            } else if (stage == 2) {
+                Inspection now = adapter.transfers().inspect(id(), fenced, WorkBudget.standard(), tick);
+                require(now.progress() == Progress.READY, "fenced census unchanged");
+                var invocation = new Invocation(manifest, fenced, now.motion().orElseThrow(),
+                        manifest.request().destination(), tick.tick());
+                ValkyrienSkies.getShipWorld(server).getAllShips().getById(engineId).setStatic(false);
+                long began = System.nanoTime();
+                var moved = adapter.transfers().moveOnce(invocation, tick); nativeCalls++;
+                if (Boolean.getBoolean("voidcraft.probe.seedReloadLoss")) { VsTransferReload.disarm(engineId); }
+                require(moved.fault() == Fault.NONE, "native call admitted");
+                long elapsed = System.nanoTime() - began;
+                var actual = ValkyrienSkies.getShipWorld(server).getAllShips().getById(engineId);
+                var space = server.getLevel(ResourceKey.create(Registries.DIMENSION, new ResourceLocation("voidcraft:space")));
+                require(actual != null && actual.getChunkClaimDimension().equals(ValkyrienSkies.getDimensionId(space)),
+                        "same native hull in destination");
+                Motion expected = invocation.destination();
+                var frame = VsConversions.frameOf(fenced, SPACE, actual.getTransform()).orElseThrow();
+                require(frame.modelAnchor().equals(expected.frame().modelAnchor()), "model anchor preserved");
+                require(frame.worldAnchor().minus(expected.frame().worldAnchor()).length() < 1e-7, "world anchor exact");
+                var q = frame.rotation(); var wanted = expected.frame().rotation();
+                double basisError = 0;
+                for (Vector3d axis : List.of(new Vector3d(1, 0, 0), new Vector3d(0, 1, 0), new Vector3d(0, 0, 1))) {
+                    basisError = Math.max(basisError, new Quaterniond(q.x(), q.y(), q.z(), q.w()).transform(new Vector3d(axis))
+                            .distance(new Quaterniond(wanted.x(), wanted.y(), wanted.z(), wanted.w()).transform(new Vector3d(axis))));
+                }
+                require(basisError < 1e-12, "orientation exact");
+                require(actual.getVelocity().distance(new Vector3d(3, -4, 12)) < 1e-12, "linear velocity exact");
+                require(actual.getAngularVelocity().distance(new Vector3d(0.1, 0.2, 0.3)) < 1e-12, "angular velocity exact");
+                event(Map.of("event", "native_motion", "engine_id", engineId, "handle", fenced.toString(),
+                        "model_anchor", frame.modelAnchor(), "world_anchor", frame.worldAnchor(),
+                        "rotation", frame.rotation(), "velocity", List.of(actual.getVelocity().x(),
+                                actual.getVelocity().y(), actual.getVelocity().z()),
+                        "angular_velocity", List.of(actual.getAngularVelocity().x(), actual.getAngularVelocity().y(),
+                                actual.getAngularVelocity().z()), "static", actual.isStatic()));
+                int sourceBlocks = count(server.overworld()), destinationBlocks = count(space);
+                require(sourceBlocks == 0 && destinationBlocks == 512, "one terrain owner");
+                var chest = (ChestBlockEntity) space.getBlockEntity(new BlockPos(originX, originY, originZ + 8));
+                require(chest != null && chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 13,
+                        "one chest with all 13 diamonds");
+                require(adapter.transfers().moveOnce(invocation, tick).fault() == Fault.CONFLICT, "duplicate refused");
+                event(Map.of("event", "native_result", "elapsed_ns", elapsed, "basis_error", basisError,
+                        "source_blocks", sourceBlocks, "destination_blocks", destinationBlocks,
+                        "diamonds", 13, "native_calls", nativeCalls, "max_inspected_per_tick", maxInspected));
+                stage = 3;
+            } else if (stage == 3) {
+                var observed = adapter.transfers().inspect(id(), fenced, WorkBudget.standard(), tick);
+                require(observed.progress() != Progress.REFUSED, "destination census remains valid");
+                if (observed.progress() == Progress.READY) {
+                    require(observed.hullFingerprint().equals(manifest.hullFingerprint()), "destination fingerprint exact");
+                    var nativeHull = ValkyrienSkies.getShipWorld(server).getAllShips().getById(engineId);
+                    if (reloaded == null) {
+                        reloaded = observed.motion().orElseThrow(); reloadedAt = tick.tick();
+                        event(Map.of("event", "reload_motion", "tick", tick.tick(), "static", nativeHull.isStatic(),
+                                "motion", reloaded, "velocity", nativeHull.getVelocity().toString(),
+                                "omega", nativeHull.getAngularVelocity().toString()));
+                    }
+                    require(observed.motion().orElseThrow().linearVelocity().length() > 1,
+                            "hull keeps moving after native reload");
+                    require(observed.motion().orElseThrow().angularVelocity().length() > 0.01,
+                            "hull keeps rotating after native reload");
+                    if (tick.tick() - reloadedAt < 60) { return; }
+                    double displacement = observed.motion().orElseThrow().frame().worldAnchor()
+                            .minus(reloaded.frame().worldAnchor()).length();
+                    var q = observed.motion().orElseThrow().frame().rotation(); var before = reloaded.frame().rotation();
+                    double rotated = new Quaterniond(q.x(), q.y(), q.z(), q.w()).transform(new Vector3d(1, 0, 0))
+                            .distance(new Quaterniond(before.x(), before.y(), before.z(), before.w())
+                                    .transform(new Vector3d(1, 0, 0)));
+                    require(displacement > 1 && rotated > 0.01, "native physics integrates both velocities after reload");
+                    event(Map.of("event", "destination_observed", "blocks", observed.hullBlocks(),
+                            "linear_speed", observed.motion().orElseThrow().linearVelocity().length(),
+                            "angular_speed", observed.motion().orElseThrow().angularVelocity().length(),
+                            "elapsed_ticks", tick.tick() - reloadedAt, "displacement", displacement,
+                            "rotated_basis_distance", rotated));
+                    stage = 4;
+                }
+            }
+        } catch (Throwable failure) { fail(failure); }
+    }
+
+    private static void setup() throws Exception {
+        var ship = ValkyrienSkies.getShipWorld(server).getAllShips().getById(engineId);
+        var box = ship.getShipAABB();
+        for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(),
+                box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)) {
+            server.overworld().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+        int minX = originX;
+        int maxX = minX + 31;
+        int maxZ = originZ + (caseIndex == 0 ? 16 : 23);
+        for (BlockPos pos : BlockPos.betweenClosed(minX, originY, originZ + 8, maxX, originY, maxZ)) {
+            server.overworld().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        if (caseIndex == 0) {
+            server.overworld().setBlockAndUpdate(new BlockPos(originX + 32, originY, originZ + 8),
+                    Blocks.STONE.defaultBlockState());
+        }
+        if (caseIndex == 1) {
+            server.overworld().setBlockAndUpdate(new BlockPos(originX, originY + 1, originZ + 8),
+                    Blocks.STONE.defaultBlockState());
+        }
+        if (caseIndex == 2) {
+            BlockPos pos = new BlockPos(originX, originY, originZ + 8);
+            server.overworld().setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+            ((ChestBlockEntity) server.overworld().getBlockEntity(pos)).setItem(0, new ItemStack(Items.DIAMOND, 13));
+        }
+        stage = 0; readyAt = server.getTickCount() + 50;
+        event(Map.of("event", "fixture", "case", caseIndex, "engine_id", engineId,
+                "origin", List.of(originX, originY, originZ)));
+    }
+
+    private static int count(ServerLevel level) {
+        int count = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(originX, originY, originZ + 8,
+                originX + 31, originY, originZ + 23)) {
+            if (!level.getBlockState(pos).isAir()) { count++; }
+        }
+        return count;
+    }
+
+    private static void command(ServerLevel level, String text) throws Exception {
+        server.getCommands().getDispatcher().execute(text, server.createCommandSourceStack().withLevel(level).withPermission(4));
+    }
+    private static void require(boolean condition, String assertion) {
+        if (!condition) { throw new IllegalStateException(assertion); }
+    }
+    private static void event(Map<String, Object> value) throws Exception {
+        Files.writeString(OUT.resolve("events.jsonl"), new Gson().toJson(value) + "\n",
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+    private static void fail(Throwable failure) {
+        if (failed) { return; }
+        failed = true; failure.printStackTrace();
+        try { Files.writeString(OUT.resolve("result.json"), new Gson().toJson(Map.of("passed", false,
+                "failure", failure.toString(), "case", caseIndex, "stage", stage))); }
+        catch (Exception ignored) { }
+        if (server != null) { server.halt(false); }
+    }
+}

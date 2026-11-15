@@ -16,6 +16,11 @@ public interface ReactorStore {
      */
     Optional<ReactorPersistState> load(ShipKey ship);
 
+    /** A transfer requires a bounded selected-file read; unsupported stores must refuse rather than scan. */
+    default Optional<ReactorPersistState> loadForTransfer(ShipKey ship) {
+        throw new UnsupportedOperationException("selected reactor reads are unavailable");
+    }
+
     /**
      * Writes one ship's reactor state.
      *

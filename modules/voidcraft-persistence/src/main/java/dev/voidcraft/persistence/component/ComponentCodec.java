@@ -40,6 +40,9 @@ import java.util.zip.CRC32;
  * payloads are encoded by the type's own codec from the catalog; an unknown type or schema is a
  * refusal, not a blob stored for later.
  *
+ * <p>Construction captures the registered schema set for background persistence. Finish type registration
+ * before creating a codec; a later type requires a new codec rather than changing an in-flight reader or writer.
+ *
  * <p>Record layouts by version: version 1 has no origin byte (origin is derived from the cause);
  * version 2 adds one origin byte after the cause; version 3 (Issue #271) adds one
  * {@link ComponentGrade#wireCode()} byte after the origin. A version 1 or 2 body decodes every
@@ -58,7 +61,7 @@ public final class ComponentCodec {
      * operating state, tick, cause, and two ints for a missing extension. A declared count that
      * could not fit that many records is corrupt, checked before {@code new ArrayList<>(count)}.
      */
-    private static final int MIN_RECORD_BYTES = 83;
+    static final int MIN_RECORD_BYTES = 83;
 
     private final ComponentTypeCatalog catalog;
     private final List<ComponentSchemaMigration> migrations;
@@ -77,7 +80,7 @@ public final class ComponentCodec {
      * @param migrations the migration chain to walk on decode
      */
     ComponentCodec(ComponentTypeCatalog catalog, List<ComponentSchemaMigration> migrations) {
-        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.catalog = Objects.requireNonNull(catalog, "catalog").frozenCopy();
         this.migrations = List.copyOf(migrations);
     }
 

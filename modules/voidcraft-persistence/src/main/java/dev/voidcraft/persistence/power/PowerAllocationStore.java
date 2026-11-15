@@ -16,6 +16,9 @@ public interface PowerAllocationStore {
      */
     Optional<PowerAllocationPersistState> load(ShipKey ship);
 
+    /** In-memory stores may reuse load; file stores must bound transfer reads and decoding to the 1 MiB bundle cap. */
+    default Optional<PowerAllocationPersistState> loadForTransfer(ShipKey ship) { return load(ship); }
+
     /**
      * Writes one ship's allocation state.
      *

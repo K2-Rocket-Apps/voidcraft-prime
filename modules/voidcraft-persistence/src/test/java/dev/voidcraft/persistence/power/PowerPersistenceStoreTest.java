@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.power;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,7 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.power.PowerEdge;
 import dev.voidcraft.model.power.PowerEdgeId;
 import dev.voidcraft.model.power.PowerGraphMutation;
@@ -41,6 +43,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -188,11 +193,71 @@ class PowerPersistenceStoreTest {
         assertTrue(other.system().persistDirtyShips().isEmpty());
     }
 
+    @Test
+    void transferCheckpointFollowsAnOlderPowerWriteAndExcludesOrdinaryAndShutdownSaves() throws Exception {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(14);
+        admit(fixture.system(), ship);
+        conduit(fixture.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        ConcurrentPowerStore store = new ConcurrentPowerStore(true);
+        PowerPersister persister = PowerPersister.offThread(store, 1);
+        Id id = new Id(new UUID(1, 2), 1);
+        try {
+            persister.saveDirty(fixture.system());
+            assertTrue(store.entered.await(5, TimeUnit.SECONDS));
+            var barrier = persister.fenceForTransfer(id, ship);
+            assertFalse(barrier.toCompletableFuture().isDone());
+            conduit(fixture.registry(), ship, 1, ComponentOperatingState.OPERATIONAL);
+            var checkpoint = fixture.system().snapshotForPersist(ship).orElseThrow();
+            assertThrows(IllegalStateException.class, () -> persister.writeTransferCheckpoint(id, checkpoint));
+            store.unblock.countDown();
+            barrier.toCompletableFuture().get(5, TimeUnit.SECONDS);
+            persister.writeTransferCheckpoint(id, checkpoint).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            conduit(fixture.registry(), ship, 2, ComponentOperatingState.OPERATIONAL);
+            ShipKey other = new ShipKey(15);
+            admit(fixture.system(), other);
+            conduit(fixture.registry(), other, 0, ComponentOperatingState.OPERATIONAL);
+            persister.saveDirty(fixture.system());
+            persister.flush(fixture.system());
+            assertEquals(2, store.load(ship).orElseThrow().snapshot().nodes().size());
+            assertEquals(1, store.load(other).orElseThrow().snapshot().nodes().size());
+            assertTrue(fixture.system().persistDirtyShips().contains(ship));
+        } finally {
+            store.unblock.countDown();
+        }
+    }
+
+    @Test
+    void retirementCannotDeleteTheUnresolvedCheckpointIncludingDuringShutdown() throws Exception {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(16);
+        ShipHandle active = admit(fixture.system(), ship);
+        conduit(fixture.registry(), ship, 0, ComponentOperatingState.OPERATIONAL);
+        ConcurrentPowerStore store = new ConcurrentPowerStore();
+        PowerPersister persister = PowerPersister.offThread(store, 1);
+        Id id = new Id(new UUID(1, 2), 1);
+        persister.fenceForTransfer(id, ship).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        persister.writeTransferCheckpoint(id, fixture.system().snapshotForPersist(ship).orElseThrow())
+                .toCompletableFuture().get(5, TimeUnit.SECONDS);
+        fixture.system().onLifecycleTransition(new ShipLifecycleTransition(active,
+                new ShipHandle(ship, active.epoch().next()), ShipLifecycleState.ACTIVE, ShipLifecycleState.RETIRED,
+                LifecycleReason.RETENTION_WINDOW_EXPIRED, TICK));
+        persister.saveDirty(fixture.system());
+        persister.flush(fixture.system());
+        assertTrue(store.load(ship).isPresent());
+        assertTrue(fixture.system().retired().contains(ship));
+    }
+
     /** A store the writer thread and the test can share. */
     private static final class ConcurrentPowerStore implements PowerStore {
 
         private final Map<ShipKey, PowerGraphPersistState> saved = new java.util.concurrent.ConcurrentHashMap<>();
         private final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch unblock = new CountDownLatch(1);
+
+        ConcurrentPowerStore() { this(false); }
+        ConcurrentPowerStore(boolean blocked) { if (!blocked) { unblock.countDown(); } }
 
         int saves() {
             return saves.get();
@@ -205,6 +270,11 @@ class PowerPersistenceStoreTest {
 
         @Override
         public void save(PowerGraphPersistState state) {
+            entered.countDown();
+            try { assertTrue(unblock.await(5, TimeUnit.SECONDS)); }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt(); throw new AssertionError(interrupted);
+            }
             saved.put(state.ship(), state);
             saves.incrementAndGet();
         }

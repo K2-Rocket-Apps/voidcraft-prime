@@ -94,11 +94,12 @@ class ShipLifecycleStateTest {
     }
 
     @Test
-    @DisplayName("the transition table is exactly the ADR-0002 D4 diagram")
+    @DisplayName("the transition table follows ADR-0002 D4 with ADR-0128's recovery-before-activation edge")
     void transitionTable() {
         assertTransitions(ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED);
         assertTransitions(ShipLifecycleState.DISCOVERED,
-                ShipLifecycleState.ACTIVE, ShipLifecycleState.MISSING, ShipLifecycleState.QUIESCING);
+                ShipLifecycleState.ACTIVE, ShipLifecycleState.MISSING, ShipLifecycleState.QUIESCING,
+                ShipLifecycleState.RECONCILING);
         assertTransitions(ShipLifecycleState.ACTIVE,
                 ShipLifecycleState.QUIESCING, ShipLifecycleState.RECONCILING,
                 ShipLifecycleState.MISSING, ShipLifecycleState.RETIRED);

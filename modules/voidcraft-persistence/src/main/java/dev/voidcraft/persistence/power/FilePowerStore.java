@@ -46,6 +46,13 @@ public final class FilePowerStore implements PowerStore {
     }
 
     @Override
+    public Optional<PowerGraphPersistState> loadForTransfer(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return PowerCheckpointFiles.read(shipFile(ship))
+                .map(bytes -> new PowerCheckpointCodec().graphFile(bytes, ship));
+    }
+
+    @Override
     public void save(PowerGraphPersistState state) {
         Objects.requireNonNull(state, "state");
         write(shipFile(state.ship()), codec.encode(state));

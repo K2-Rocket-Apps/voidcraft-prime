@@ -2,6 +2,7 @@ package dev.voidcraft.domain.power;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -40,6 +41,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -518,6 +520,80 @@ class ReactorThermalSystemTest {
             tickShip(ship);
         }
         throw new AssertionError("coolant never drained");
+    }
+
+    @Test
+    void cleanThermalCaptureIsInvalidatedByEngineeringCommandsAndBySimulation() {
+        ShipKey ship = admit(39);
+        var reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        assertTrue(thermal.captureForPersist(ship).isEmpty(), "no published thermal state yet");
+        drain(ship);
+        tickShip(ship);
+        thermal.acknowledge(thermal.snapshotDirty());
+        var captured = thermal.captureForPersist(ship).orElseThrow();
+        assertTrue(captured.valid());
+        assertEquals(1, captured.next(128).reactors().size());
+        thermal.setTarget(handle(ship), reactor.key(), 0).orElseThrow();
+        assertFalse(captured.valid());
+        assertThrows(IllegalStateException.class, () -> captured.next(1));
+        var next = thermal.captureForPersist(ship).orElseThrow();
+        tickShip(ship);
+        assertFalse(next.valid(), "later thermal simulation invalidates even a completed cursor");
+    }
+
+    @Test
+    void recoveredCleanStocksStressAndCountersAreAllCapturedAndDropCannotReviveAnOldCursor() {
+        ShipKey ship = new ShipKey(39);
+        var node = new PowerNodeId(5);
+        var state = ReactorState.initialRunning(64, testTuning().auxiliary());
+        thermal.install(new ReactorPersistState(ship, Map.of(node, state), Map.of(node, 7), Map.of(2L, 9)));
+        assertTrue(thermal.captureForPersist(ship).isEmpty(), "staged state is not live state");
+        admit(39);
+        var capture = thermal.captureForPersist(ship).orElseThrow();
+        assertEquals(3, capture.size());
+        var page = capture.next(128);
+        assertEquals(Map.of(node, state), page.reactors());
+        assertEquals(Map.of(node, 7), page.breakerStress());
+        assertEquals(Map.of(2L, 9), page.unprotectedTicks());
+        thermal.uninstall(ship);
+        assertFalse(capture.valid());
+        assertTrue(thermal.captureForPersist(ship).isEmpty(), "uninstalled memory is not an empty checkpoint");
+        thermal.install(new ReactorPersistState(ship, Map.of(node, state), Map.of(node, 7), Map.of(2L, 9)));
+        assertFalse(capture.valid(), "equal replacement must not restore a captured generation");
+        assertTrue(thermal.captureForPersist(ship).isEmpty(), "pending installation must settle first");
+    }
+
+    @Test
+    void acceptedCoolantFlushMustSettleBeforeThermalCapture() {
+        ShipKey ship = admit(39);
+        var reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        drain(ship);
+        tickShip(ship);
+        var captured = thermal.captureForPersist(ship).orElseThrow();
+        thermal.flushCoolant(handle(ship), reactor.key()).orElseThrow();
+        assertFalse(captured.valid());
+        assertTrue(thermal.captureForPersist(ship).isEmpty(), "accepted flush intent is not in durable stocks yet");
+        tickShip(ship);
+        assertTrue(thermal.captureForPersist(ship).isPresent());
+    }
+
+    @Test
+    void componentRemovalAndEpochChangeInvalidateCleanThermalCursors() {
+        ShipKey ship = admit(39);
+        var reactor = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        drain(ship);
+        tickShip(ship);
+        thermal.acknowledge(thermal.snapshotDirty());
+        var removed = thermal.captureForPersist(ship).orElseThrow();
+        registry.remove(reactor.key(), ship, reactor.revision(), ComponentCause.DAMAGE, stamp()).orElseThrow();
+        assertFalse(removed.valid());
+        var changedEpoch = thermal.captureForPersist(ship).orElseThrow();
+        ShipHandle before = handle(ship);
+        thermal.onLifecycleTransition(new ShipLifecycleTransition(before,
+                new ShipHandle(ship, before.epoch().next()), ShipLifecycleState.ACTIVE, ShipLifecycleState.RECONCILING,
+                LifecycleReason.DIMENSION_CHANGED, stamp()));
+        assertFalse(changedEpoch.valid());
+        assertTrue(thermal.captureForPersist(ship).isPresent(), "the lifecycle fence keeps the actual durable stocks");
     }
 
     private ShipKey admit(long key) {

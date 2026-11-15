@@ -14,11 +14,22 @@ import java.util.Optional;
  * duplicate type id is a caller defect and is thrown rather than overwritten, so a later subsystem
  * cannot silently replace another type's schema.
  *
- * <p>Not thread-safe. ADR-0002 confines component state to the game thread.
+ * <p>The live catalog is not thread-safe. ADR-0002 confines registration to the game thread;
+ * {@link #frozenCopy()} owns the schema set for background persistence without consulting that live map.
  */
 public final class ComponentTypeCatalog {
 
-    private final Map<ComponentTypeId, ComponentTypeDescriptor> byType = new LinkedHashMap<>();
+    private final Map<ComponentTypeId, ComponentTypeDescriptor> byType;
+
+    public ComponentTypeCatalog() { byType = new LinkedHashMap<>(); }
+
+    private ComponentTypeCatalog(Map<ComponentTypeId, ComponentTypeDescriptor> byType) { this.byType = byType; }
+
+    /**
+     * Capture the registered immutable descriptors on the game thread before handing a codec to a worker.
+     * Later registration cannot change the captured schema set. Extension codecs must remain stateless.
+     */
+    public ComponentTypeCatalog frozenCopy() { return new ComponentTypeCatalog(Map.copyOf(byType)); }
 
     /**
      * Adds a type. Refuses a second descriptor for the same id.
