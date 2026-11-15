@@ -73,6 +73,8 @@ Game and physics clocks are independent: measured live pauses of 6–14 game tic
 step. The capture ceiling is 20 game ticks at either end and 40 between observations; a longer pause fails.
 The 10,000-tick rest case additionally requires unchanged whole-hull count/digest and low measured velocity.
 Misses compare both bodies at the same common callback, including multiple physics steps inside one game tick.
+A partial first/last callback is compared against the nearest peer with conservative linear/angular-motion padding;
+unmatched interior callbacks fail.
 
 ## Running it
 
@@ -85,7 +87,7 @@ scripts/gate-failure-experiments.sh --collision-only
 python3 scripts/test_collision_range_judge.py
 ```
 
-The default runs drop, 10,000-tick rest, miss, 5/10/30/100 m/s and all-command coverage three times, prints PASS/FAIL
+The default runs drop, 10,000-tick rest, miss, 5/10/30/100/300 m/s and all-command coverage three times, prints PASS/FAIL
 per assertion and reports the measured speed variance/spread. Each run uses a fresh world, a random loopback port
 and preserves the existing server config/properties/EULA bytes. The minimal offline protocol participant only
 keeps a player connected for VS physics activation; it produces no evidence and judges nothing.

@@ -15,7 +15,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/reports/runtime/collision-range"
 RUN = ROOT / "run"
-CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "commands"]
+CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "speed300", "commands"]
 
 
 class Server:

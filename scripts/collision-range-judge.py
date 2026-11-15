@@ -71,13 +71,25 @@ def judge(rows):
             other = physics.get(expected[-1], [])
             separated = bool(first and other)
             peers = {r["globalStep"]: r for r in other}
+            common = {r["globalStep"] for r in first} & peers.keys()
             for sample in first:
                 peer = peers.get(sample["globalStep"])
+                margin = 0
                 if peer is None:
-                    separated = False
-                    continue
+                    if not common or min(common) < sample["globalStep"] < max(common):
+                        separated = False
+                        continue
+                    # Selection/drain can bisect the first or last callback's per-body publications.
+                    # Use its nearest complete peer with conservative motion padding; never ignore it.
+                    peer = min(other, key=lambda r: abs(r["globalStep"] - sample["globalStep"]))
+                    dt = abs(peer["globalStep"] - sample["globalStep"]) * max(
+                        sample.get("deltaSeconds", 1 / 60), peer.get("deltaSeconds", 1 / 60))
+                    for body in (sample, peer):
+                        radius = math.dist(body["bounds"][:3], body["bounds"][3:]) / 2
+                        margin += dt * (math.dist(body["velocity"], [0, 0, 0])
+                                        + radius * math.dist(body["spin"], [0, 0, 0]))
                 a, b = sample["bounds"], peer["bounds"]
-                separated &= any(a[i + 3] < b[i] or b[i + 3] < a[i] for i in range(3))
+                separated &= any(a[i + 3] + margin < b[i] or b[i + 3] + margin < a[i] for i in range(3))
             check("miss courses never overlap", separated)
             check("miss ship traverses target", bool(first) and math.dist(first[0]["position"], first[-1]["position"])
                   >= 10 and min(r["position"][2] for r in first) < other[0]["position"][2]

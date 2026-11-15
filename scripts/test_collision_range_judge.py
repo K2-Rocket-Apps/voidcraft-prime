@@ -84,6 +84,32 @@ class CollisionJudgeTest(unittest.TestCase):
         blocks = [dict(rows[3], ship=ship, tick=1) for ship in (1, 2)]
         self.assertFalse(judge.judge([start, *samples, *blocks, dict(rows[-1], ticks=1)])["passed"])
 
+    def miss_records(self):
+        rows = self.records()
+        start = dict(rows[0], case="miss", ticks=3, bodies=[1, 2])
+        samples = []
+        for ship in (1, 2):
+            for step in range(1, 4):
+                x, z = (0, (step - 2) * 20) if ship == 1 else (10, 0)
+                sample = copy.deepcopy(rows[1])
+                sample.update(ship=ship, step=step, globalStep=step, tick=step, position=[x, 80, z],
+                              bounds=[x - 1, 79, z - 1, x + 1, 81, z + 1])
+                samples.append(sample)
+        blocks = [dict(r, ship=ship) for ship in (1, 2) for r in rows if r["type"] == "blocks"]
+        return [start, *samples, *blocks, rows[-1]]
+
+    def test_partial_final_callback_uses_conservative_boundary_separation(self):
+        rows = self.miss_records()
+        self.assertTrue(judge.judge(rows)["passed"])
+        rows = [r for r in rows if not (r["type"] == "physics" and r["ship"] == 2 and r["step"] == 3)]
+        self.assertTrue(judge.judge(rows)["passed"])
+
+    def test_unmatched_interior_callback_is_never_ignored(self):
+        rows = self.miss_records()
+        rows = [r for r in rows if not (r["type"] == "physics" and r["ship"] == 2 and r["step"] == 2)]
+        next(r for r in rows if r["type"] == "physics" and r["ship"] == 2 and r["step"] == 3)["step"] = 2
+        self.assertFalse(judge.judge(rows)["passed"])
+
     def test_rest_requires_ten_thousand_distinct_ticks_and_unchanged_digest(self):
         rows = self.records()
         rows[0].update(case="rest", ticks=10000)
