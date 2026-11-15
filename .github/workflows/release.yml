@@ -1,10 +1,15 @@
 name: Release
 
-# Publishes a playable mod jar as a GitHub Release every time a pull request is
+# Publishes playable mod jars as a GitHub Release every time a pull request is
 # merged into main, develop, or qa. ADR-0128 D3 authorises this as an internal
 # channel for the development team while the repository is private: testers get
 # the jar from the website, and no public channel is published to from here. Each branch is its own release channel:
 # tags encode the channel so run numbers never collide across branches.
+#
+# Issue #702 / ADR-0162 (owner-approved 2026-11-15): every release attaches BOTH the ordinary jar and the
+# rename-only protected (obfuscated) jar, built and tested from the same commit, so the dev team can download
+# and compare both. The ProGuard mapping is archived as a restricted Actions artifact, never a Release asset.
+# This is the internal channel only; the website's player-facing download is unchanged (ADR-0162 D6).
 #
 # `push` rather than `pull_request: closed`, deliberately: every merge
 # method — merge commit, squash, rebase — lands as a push, and so does a
@@ -16,14 +21,13 @@ on:
     branches: [main, develop, qa]
   workflow_dispatch:
     inputs:
-      build_protected_jar:
+      skip_protected_jar:
         description: >-
-          Issue #702 / ADR-0162: also build and verify the rename-only protected jar, attach it to this internal
-          Release, and archive its ProGuard mapping as a restricted, access-controlled artifact (never a Release
-          asset). OFF by default. A push never sets this, so every automatic release is byte-for-byte what it is
-          today. This does NOT remove the sources jar and does NOT change what the website serves players; those
-          are the owner-approved public-release switch, which lives in the website repository and stays off until
-          ADR-0162 D6 is approved (docs/obfuscation-release.md).
+          Emergency escape hatch only. Every release (push or manual) builds BOTH the unprotected jar and the
+          rename-only protected jar and attaches both, by the owner's 2026-11-15 approval of ADR-0162. Tick this
+          on a manual run only to publish without the protected jar if ProGuard itself is ever broken. This is the
+          INTERNAL dev-team channel; it does not change what the website serves players (ADR-0162 D6, the
+          player-facing switch, lives in the website repository — see docs/obfuscation-release.md).
         type: boolean
         default: false
 
@@ -133,9 +137,10 @@ jobs:
           ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
 
       - name: Build and verify the protected jar
-        # OFF by default: only a manual run that sets build_protected_jar builds it. Every automatic release
-        # (every push) skips this entirely, so the published assets are exactly today's. Issue #702, ADR-0162.
-        if: github.event_name == 'workflow_dispatch' && inputs.build_protected_jar
+        # ON by default for every release (push or manual), by the owner's 2026-11-15 approval of ADR-0162.
+        # Both the unprotected jar and this protected jar are attached to the internal Release. The escape
+        # hatch skips it only on a manual run if ProGuard is ever broken. Issue #702, ADR-0162.
+        if: inputs.skip_protected_jar != true
         shell: bash
         run: |
           set -euo pipefail
@@ -214,6 +219,7 @@ jobs:
             echo "mod_version=${mod_version}"
             echo "jar=${jar}"
             echo "jar_name=$(basename "${jar}")"
+            echo "jar_name_protected=${archives_base_name}-${mod_version}-protected.jar"
             echo "sources_jar=${sources_jar}"
             echo "minecraft_version=$(read_property minecraft_version)"
             echo "loader_version=$(read_property loader_version)"
@@ -254,6 +260,14 @@ jobs:
           | Valkyrien Skies 2 | ${VS_VERSION} or newer |
 
           The same jar runs on a client and on a dedicated server.
+
+          ### Two jars are attached (Issue #702, ADR-0162)
+
+          - \`${{ steps.identify.outputs.jar_name }}\` — the ordinary build, with readable class names.
+          - \`${{ steps.identify.outputs.jar_name_protected }}\` — the **rename-only obfuscated** build. Same mod,
+            same behaviour; its class/method/field names are scrambled so the jar is much harder to decompile.
+            Both are built from this same commit and tested; install **one** of them. Internal dev-team channel
+            only — this does not change what the website serves players.
 
           ## Licence
 
@@ -305,10 +319,10 @@ jobs:
           if [ -s "${SOURCES_JAR}" ]; then
             assets+=("${SOURCES_JAR}")
           fi
-          # Issue #702: when the manual protected build ran, the protected jar and its SHA-256 go on this
-          # INTERNAL Release beside the others (the dev team already has the source). The mapping is NEVER a
-          # Release asset — it is archived by the step below as a restricted artifact. This does not change the
-          # website's player-facing download, which stays on the unprotected jar until ADR-0162 D6 is approved.
+          # Issue #702 (owner-approved): the protected jar and its SHA-256 go on this INTERNAL Release beside the
+          # others on every build (the dev team already has the source). The mapping is NEVER a Release asset — it
+          # is archived by the step below as a restricted artifact. This does not change the website's
+          # player-facing download, which stays on the unprotected jar until ADR-0162 D6 is approved there.
           if [ -n "${PROTECTED_JAR:-}" ] && [ -s "${PROTECTED_JAR}" ]; then
             assets+=("${PROTECTED_JAR}" "${PROTECTED_JAR}.sha256")
           fi
@@ -330,7 +344,7 @@ jobs:
         # diagnostic metadata, not a Release asset: an Actions artifact is downloadable only by people with
         # repository access, which the dev team has and players do not. Indexed by the release tag. It is never
         # committed (build/ is .gitignored). Issue #702, ADR-0162 D4.
-        if: github.event_name == 'workflow_dispatch' && inputs.build_protected_jar
+        if: inputs.skip_protected_jar != true
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

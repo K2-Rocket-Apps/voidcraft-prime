@@ -34,23 +34,22 @@ Unchanged. `./gradlew build`, `check` and `assemble` never run ProGuard; their t
 before this work (160 / 128 / 67 tasks). The `proguard` configuration is locked and checksummed like every other,
 and no normal build resolves it.
 
-## Producing a protected jar and its mapping for a release
+## Every internal release publishes both jars (owner-approved, ADR-0162 Amendment 1)
 
-The internal GitHub Releases of ADR-0128 D3 keep publishing the unprotected jar and the sources jar on every push,
-unchanged. To also produce a protected jar for a specific build, run the Release workflow by hand:
+On **every** release — every merge into `main`, `develop` or `qa` — the internal GitHub Release (ADR-0128 D3; the dev
+team, not players) now carries **both** jars, built and tested from the same commit:
 
-> **Actions → Release → Run workflow**, on the branch for the build, with **build_protected_jar** ticked.
+- `voidcraft-prime-<version>.jar` — the ordinary build (readable names), plus the sources jar, as before;
+- `voidcraft-prime-<version>-protected.jar` and its `.sha256` — the rename-only obfuscated build. `release.yml` runs
+  `verifyProtectedJar` and `scripts/check-player-download.py` on it first.
 
-That run, and only that run, additionally:
+So you can download and compare both from the same release. The ProGuard `mapping.txt` (and `seeds.txt` and the
+check report) is archived as a **restricted Actions artifact** `proguard-mapping-<tag>`, kept 90 days — downloadable
+only by people with repository access, the dev team and not players — and is **never** a Release asset and never
+committed.
 
-- builds and verifies the protected jar, and runs `scripts/check-player-download.py` on it;
-- attaches `…-protected.jar` and `…-protected.jar.sha256` to that **internal** Release (the dev team already has
-  the source, so this exposes nothing new);
-- archives `mapping.txt` (and `seeds.txt` and the check report) as a **restricted Actions artifact**,
-  `proguard-mapping-<tag>`, kept 90 days. It is downloadable only by people with repository access — the dev team,
-  not players — and is **never** a Release asset and never committed.
-
-A push never sets `build_protected_jar`, so automatic releases are byte-for-byte what they are today.
+Escape hatch: if ProGuard is ever broken, a manual **Actions → Release → Run workflow** with **skip_protected_jar**
+ticked publishes the ordinary jar without the protected one. A normal merge never sets it, so both jars ship.
 
 ### Reading a player's crash report
 
