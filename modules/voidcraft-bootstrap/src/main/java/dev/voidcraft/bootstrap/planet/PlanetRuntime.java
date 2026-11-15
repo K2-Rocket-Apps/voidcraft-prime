@@ -270,45 +270,77 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         return transfer != null && transfer.ship.equals(ship);
     }
 
-    /** Refuses a login while ownership is quarantined, and places a crew member who missed her ship's move. */
+    /** Where a player was when she logged out, read once from her entity on the thread Fabric told us on. */
+    private record Departure(UUID player, String name, DimensionKey dimension, WorldPoint at) { }
+
+    private final java.util.concurrent.ConcurrentLinkedQueue<UUID> joins =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.concurrent.ConcurrentLinkedQueue<Departure> departures =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /**
+     * Refuses a login while ownership is quarantined, and queues the player for P8, where the Ship API's pose may be
+     * read, to be placed aboard if her ship moved without her.
+     */
     public void onJoin(ServerPlayer player) {
         if (quarantined) {
             PlanetPlayers.disconnect(player, "Voidcraft: a planet transfer is quarantined; see the log");
             return;
         }
-        Arrival arrival = arrivals.get(player.getUUID());
-        if (arrival == null || holds(arrival.ship())) {
-            return; // An arrival waits while its ship's transfer is still unresolved.
-        }
-        Optional<ShipHandle> handle = ships.directory().resolve(arrival.ship()).value();
-        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
-        if (frame.isEmpty()) {
-            return;
-        }
-        arrivals.remove(player.getUUID());
-        if (!levelKey(player.level()).equals(frame.orElseThrow().dimension())) {
-            place(player, frame.orElseThrow(), arrival.local());
-            note("placed returning crew " + player.getGameProfile().getName() + " aboard ship " + arrival.ship().value()
-                    + " in " + frame.orElseThrow().dimension());
-        }
-        saveArrivals();
+        joins.add(player.getUUID());
     }
 
-    /** A player logging out aboard the watched ship is remembered, so a crossing made without her still carries her. */
+    /**
+     * Fabric reports a disconnect on a network thread: only her identity and last position are taken here, and P8
+     * decides on the server thread whether she logged out aboard the watched ship.
+     */
     public void onDisconnect(ServerPlayer player) {
-        if (watch == null || quarantined) { return; }
-        Optional<ShipHandle> handle = ships.directory().resolve(watch.ship).value();
-        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
-        if (frame.isEmpty() || !levelKey(player.level()).equals(frame.orElseThrow().dimension())) { return; }
-        for (var crew : crewAboard(handle.orElseThrow(), frame.orElseThrow())) {
-            if (crew.getKey() == player) {
-                arrivals.put(player.getUUID(), new Arrival(player.getUUID(), watch.ship, crew.getValue(),
-                        frame.orElseThrow().dimension()));
+        ResourceLocation id = player.level().dimension().location();
+        departures.add(new Departure(player.getUUID(), player.getGameProfile().getName(),
+                new DimensionKey(id.getNamespace(), id.getPath()),
+                new WorldPoint(player.getX(), player.getY(), player.getZ())));
+    }
+
+    private void handleDepartures() {
+        Departure departure;
+        while ((departure = departures.poll()) != null) {
+            if (watch == null || quarantined) { continue; }
+            Optional<ShipHandle> handle = ships.directory().resolve(watch.ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (frame.isEmpty() || extent.isEmpty() || !departure.dimension().equals(frame.orElseThrow().dimension())) {
+                continue;
+            }
+            ModelPoint local = frame.orElseThrow().toModel(departure.at());
+            if (inside(extent.orElseThrow(), local)) {
+                arrivals.put(departure.player(), new Arrival(departure.player(), watch.ship, local,
+                        departure.dimension()));
                 saveArrivals();
-                note("crew " + player.getGameProfile().getName() + " logged out aboard ship " + watch.ship.value());
-                return;
+                note("crew " + departure.name() + " logged out aboard ship " + watch.ship.value());
             }
         }
+    }
+
+    private void handleJoins() {
+        UUID joined;
+        List<UUID> later = new ArrayList<>();
+        while ((joined = joins.poll()) != null) {
+            ServerPlayer player = server.getPlayerList().getPlayer(joined);
+            Arrival arrival = arrivals.get(joined);
+            if (player == null || arrival == null) { continue; }
+            if (holds(arrival.ship())) { later.add(joined); continue; } // Waits for its ship's transfer to resolve.
+            Optional<ShipHandle> handle = ships.directory().resolve(arrival.ship()).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            if (frame.isEmpty()) { later.add(joined); continue; }
+            arrivals.remove(joined);
+            if (!levelKey(player.level()).equals(frame.orElseThrow().dimension())) {
+                place(player, frame.orElseThrow(), arrival.local());
+                note("placed returning crew " + player.getGameProfile().getName() + " aboard ship "
+                        + arrival.ship().value() + " in " + frame.orElseThrow().dimension());
+            }
+            saveArrivals();
+        }
+        joins.addAll(later);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -368,6 +400,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     /** P8: approach classification, survey, then the coordinator's world work. */
     public void p8(TickStamp tick) {
         settle();
+        handleDepartures();
+        handleJoins();
         if (haltRequested || holding()) { return; }
         if (transfer == null) {
             observeApproach(tick);
@@ -1267,6 +1301,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         List<String> out = new ArrayList<>();
         out.add("ship " + ship.value() + " epoch " + handle.epoch().value() + " in " + frame.dimension() + " at "
                 + frame.worldAnchor());
+        ships.state().kinematicsOf(handle).value().ifPresent(k -> out.add("velocity linear="
+                + k.linearVelocityMetresPerSecond() + " angular=" + k.angularVelocityRadiansPerSecond()));
         bindings.bindings().stream().filter(b -> b.body().equals(EARTH)).findFirst().ifPresent(binding -> {
             if (frame.dimension().equals(binding.surface())) {
                 binding.addressAt(frame.dimension(), frame.worldAnchor()).ifPresent(address -> out.add(

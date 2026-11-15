@@ -1876,6 +1876,7 @@ public final class VsShipAdapter {
 
         /** The source dimension's physics tickets were held for the fence; hand back any the move left behind. */
         @Override public void release(VsShipRecord record) {
+            VsTransferReload.disarm(record.engineId());
             if (!record.seenThisReconciliation()) { releaseWorldResidency(record); }
         }
         /**
@@ -1898,8 +1899,8 @@ public final class VsShipAdapter {
                         server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
                         VsTransferCommand.encode(record.engineId(), destination));
             } finally {
-                // Whether or not the body was created, the hook never outlives this one operation.
-                VsTransferReload.disarm(record.engineId());
+                // Not disarmed here: VS builds the destination body's creation frame on a later game tick. The hook
+                // is spent by that one creation, or disarmed when this transfer releases its resources.
                 LOGGER.info("planet native transfer ship={} elapsedNanos={}",
                         record.key(), System.nanoTime() - started);
             }

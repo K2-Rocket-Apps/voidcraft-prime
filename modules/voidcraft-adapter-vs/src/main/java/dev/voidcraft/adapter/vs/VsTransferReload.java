@@ -34,9 +34,16 @@ public final class VsTransferReload {
      */
     public static boolean claim(long engineId, String dimension) {
         Pending pending = PENDING.get();
-        if (pending == null || pending.engineId() != engineId || !pending.dimension().equals(dimension)) {
+        if (pending == null) {
             return false;
         }
+        if (pending.engineId() != engineId || !pending.dimension().equals(dimension)) {
+            org.slf4j.LoggerFactory.getLogger("voidcraft/planet").info("PLANET-RELOAD body {} in {} is not the armed "
+                    + "transfer {} in {}", engineId, dimension, pending.engineId(), pending.dimension());
+            return false;
+        }
+        org.slf4j.LoggerFactory.getLogger("voidcraft/planet").info("PLANET-RELOAD repaired body {} in {}", engineId,
+                dimension);
         PENDING.remove();
         return true;
     }
