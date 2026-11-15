@@ -47,15 +47,22 @@ class PlanetRecoveryGuardTest {
     private static final UUID JOURNAL = new UUID(39, 1);
 
     @Test
-    void onlyAResolvedJournalMayOpenWithoutIndependentRecoveryProof(@TempDir Path root) throws Exception {
+    void anUnresolvedTransferOpensForLiveRecoveryButAQuarantineKeepsTheSaveClosed(@TempDir Path root)
+            throws Exception {
         assertDoesNotThrow(() -> PlanetRecoveryGuard.requireSafeStartup(root));
         var state = new JournalState(JOURNAL, 1, 1, 0, 1,
                 Optional.of(new Record(manifest(), Stage.INTENT_DURABLE, true, 1)), List.of());
         byte[] bytes = new PlanetJournalCodec().encode(state).copy();
         Path file = journal(root, bytes);
+        assertDoesNotThrow(() -> PlanetRecoveryGuard.requireSafeStartup(root));
+        assertArrayEquals(bytes, Files.readAllBytes(file));
+        var quarantined = new JournalState(JOURNAL, 2, 1, 0, 1,
+                Optional.of(new Record(manifest(), Stage.QUARANTINED, true, 1)), List.of());
+        byte[] held = new PlanetJournalCodec().encode(quarantined).copy();
+        journal(root, held);
         var refusal = assertThrows(IllegalStateException.class, () -> PlanetRecoveryGuard.requireSafeStartup(root));
         assertTrue(refusal.getMessage().contains("VOIDCRAFT_PLANET_STARTUP_REFUSED"));
-        assertArrayEquals(bytes, Files.readAllBytes(file));
+        assertArrayEquals(held, Files.readAllBytes(file));
         assertFalse(Files.exists(root.resolve("session.lock")));
     }
 

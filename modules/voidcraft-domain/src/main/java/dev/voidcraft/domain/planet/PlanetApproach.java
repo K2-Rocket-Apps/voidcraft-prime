@@ -198,6 +198,36 @@ public final class PlanetApproach {
                 - binding.radiusMetres();
     }
 
+    /**
+     * The same bands and hysteresis as {@link #advance}, for a hull already moved into the surface world: its height
+     * is its chart height ({@code y - PlanetBinding.SURFACE_DATUM_Y}). {@link PlanetRegion#SPACE} means the hull has
+     * climbed past the release height and belongs back in space. Pure; no event is implied by the result.
+     *
+     * @param binding the frozen binding
+     * @param previous the region the hull was last classified in, never SPACE while it is on the surface side
+     * @param height the hull's chart height in metres
+     * @return the region now
+     */
+    public static PlanetRegion surfaceRegion(PlanetBinding binding, PlanetRegion previous, double height) {
+        Objects.requireNonNull(binding, "binding");
+        Objects.requireNonNull(previous, "previous");
+        if (!Double.isFinite(height)) {
+            throw new IllegalArgumentException("surface height must be finite");
+        }
+        Bands bands = bands(binding);
+        int region = bands.regions().indexOf(previous);
+        if (region <= 0) {
+            throw new IllegalArgumentException("a surface-side hull is never classified from space");
+        }
+        while (region < bands.thresholds().length && height <= bands.thresholds()[region]) {
+            region++;
+        }
+        while (region > 0 && height >= bands.thresholds()[region - 1] + HYSTERESIS) {
+            region--;
+        }
+        return bands.regions().get(region);
+    }
+
     private record Bands(List<PlanetRegion> regions, double[] thresholds) { }
 
     private static Bands bands(PlanetBinding binding) {

@@ -465,6 +465,23 @@ public final class VsShipAdapter {
 
     public ShipTransferPort transfers() { return transfers; }
 
+    /**
+     * Developer fixture only (Issue #39's {@code planet park}): moves a ship within her own dimension to a pose, with
+     * the given velocities, by the same qualified native route a transfer uses. Not a gameplay movement path.
+     */
+    public void placeForFixture(ShipHandle handle, Motion target) {
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null || !record.handle().equals(handle) || record.transferOwned()
+                || !record.dimension().equals(target.frame().dimension())) {
+            throw new IllegalStateException("fixture placement needs the current incarnation in its own dimension");
+        }
+        ServerLevel level = levelOf(record.dimension());
+        if (level == null) { throw new IllegalStateException("ship dimension is not loaded"); }
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                VsTransferCommand.encode(record.engineId(), target));
+    }
+
     /** Transfer indexes require explicit rebuilt-epoch evidence; the normal no-discovery-job gate is insufficient. */
     public void setTransferIndexPublicationGate(Predicate<ShipHandle> gate) {
         transferIndexPublicationGate = Objects.requireNonNull(gate, "gate");
@@ -1869,12 +1886,16 @@ public final class VsShipAdapter {
             ServerLevel level = levelOf(destination.frame().dimension());
             if (level == null) { throw new IllegalStateException("transfer destination unavailable"); }
             long started = System.nanoTime();
+            // ADR-0128's one-use momentum repair: VS 2.4.11 builds the destination body from a zero-velocity pose.
+            VsTransferReload.arm(record.engineId(), ValkyrienSkies.api().getDimensionId(level));
             try {
                 // Actual engine ownership is inspected afterwards, independently of the dispatcher's return text/code.
                 server.getCommands().performPrefixedCommand(
                         server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
                         VsTransferCommand.encode(record.engineId(), destination));
             } finally {
+                // Whether or not the body was created, the hook never outlives this one operation.
+                VsTransferReload.disarm(record.engineId());
                 LOGGER.info("planet native transfer ship={} elapsedNanos={}",
                         record.key(), System.nanoTime() - started);
             }

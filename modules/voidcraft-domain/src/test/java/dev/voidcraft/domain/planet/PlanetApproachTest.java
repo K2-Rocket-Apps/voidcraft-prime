@@ -140,4 +140,28 @@ class PlanetApproachTest {
         assertThrows(IllegalArgumentException.class, () -> PlanetApproach.advance(State.idle(),
                 sample(new WorldPoint(0, R + 100, 0), 0, true), 1));
     }
+
+    @Test
+    void theSurfaceLegUsesTheSameBandsAndHysteresisAndReleasesPastTheCaptureHeight() {
+        PlanetBinding earth = new PlanetBinding(EARTH, 1, OVERWORLD, R, 5_800, 0, 0);
+        assertEquals(PlanetRegion.UPPER_ORBIT, PlanetApproach.surfaceRegion(earth, PlanetRegion.UPPER_ORBIT, 46_400));
+        assertEquals(PlanetRegion.LOW_ORBIT, PlanetApproach.surfaceRegion(earth, PlanetRegion.UPPER_ORBIT, 23_200));
+        assertEquals(PlanetRegion.ATMOSPHERE, PlanetApproach.surfaceRegion(earth, PlanetRegion.LOW_ORBIT, 5_800));
+        assertEquals(PlanetRegion.SURFACE, PlanetApproach.surfaceRegion(earth, PlanetRegion.ATMOSPHERE, 0));
+        // Climbing back out needs the 128 m hysteresis above each threshold, never the threshold itself.
+        assertEquals(PlanetRegion.SURFACE, PlanetApproach.surfaceRegion(earth, PlanetRegion.SURFACE, 512 + 127));
+        assertEquals(PlanetRegion.ATMOSPHERE, PlanetApproach.surfaceRegion(earth, PlanetRegion.SURFACE, 512 + 128));
+        assertEquals(PlanetRegion.UPPER_ORBIT, PlanetApproach.surfaceRegion(earth, PlanetRegion.UPPER_ORBIT,
+                46_400 + 127));
+        assertEquals(PlanetRegion.SPACE, PlanetApproach.surfaceRegion(earth, PlanetRegion.UPPER_ORBIT, 46_528));
+        // A fast hull crossing every band in one sample lands in the innermost one it reached.
+        assertEquals(PlanetRegion.SURFACE, PlanetApproach.surfaceRegion(earth, PlanetRegion.UPPER_ORBIT, 10));
+        assertEquals(PlanetRegion.SPACE, PlanetApproach.surfaceRegion(earth, PlanetRegion.SURFACE, 60_000));
+        assertThrows(IllegalArgumentException.class,
+                () -> PlanetApproach.surfaceRegion(earth, PlanetRegion.SPACE, 1_000));
+        assertThrows(IllegalArgumentException.class,
+                () -> PlanetApproach.surfaceRegion(earth, PlanetRegion.SURFACE, Double.NaN));
+        PlanetBinding airless = new PlanetBinding(EARTH, 1, OVERWORLD, R, 0, 0, 0);
+        assertEquals(PlanetRegion.SURFACE, PlanetApproach.surfaceRegion(airless, PlanetRegion.LOW_ORBIT, 100));
+    }
 }

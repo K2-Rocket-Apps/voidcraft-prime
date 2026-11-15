@@ -498,6 +498,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
+    /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
+    private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
     /** Issue #414: the ships content declares, built once each; null when space did not start. */
     private volatile dev.voidcraft.bootstrap.vessel.VesselRuntime vessels;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
@@ -725,6 +727,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+            if (planets != null) {
+                planets.onJoin(handler.getPlayer());
+            }
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairInventory().deliverPending(handler.getPlayer());
@@ -2476,6 +2482,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     running.onBlockTouched(x, y, z);
                 }
             });
+            // Issue #39, ADR-0163: before any ship can activate, a transfer the last run left unresolved is fenced and
+            // its owner proved from the live world. A failure here leaves the server without planet transfers.
+            dev.voidcraft.bootstrap.space.SpaceRuntime planetSpace = space;
+            try {
+                planet = dev.voidcraft.bootstrap.planet.PlanetRuntime.start(server, ships, registry, power,
+                        (body, tick) -> planetSpace.planetGeometry(body, tick),
+                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
+            } catch (RuntimeException failure) {
+                planet = null;
+                LOGGER.error("Issue #39 planet transfers could not start; none will be admitted", failure);
+            }
             // Issue #414, ADR-0111: a vessel content declares with a spawn is built once, from its template, and
             // found again by its label after a restart. Production, not a developer command: only the two commands
             // that look at it and despawn it sit behind the developer flag. Its own failure to start leaves space
@@ -2682,7 +2699,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         scienceReplication.useLumen(lumenRuntime.seats());
         fireResults.useLumen(lumenRuntime.seats());
 
-        ships.setIndexPublicationGate(discovery::readyForActivation);
+        // Issue #39: a ship named by an unresolved planet transfer is never promoted by the ordinary path; only the
+        // transfer's own resume (after its owner is proved) activates it, and then with rebuilt indexes.
+        ships.setIndexPublicationGate(handle -> {
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+            return discovery.readyForActivation(handle) && (planets == null || !planets.holds(handle.ship()));
+        });
+        ships.setTransferIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
 
@@ -3286,6 +3309,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
+            devGateway.attachPlanet(() -> planet);
             DevCommandBridge.install(devGateway);
         }
     }
@@ -3330,6 +3354,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ? server.getTickCount()
                 : clock.simulationTick(server.getTickCount()));
         active.ships().reconcileLifecycle();
+        dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+        if (planets != null) {
+            planets.p0(active.ships().tick());
+        }
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
@@ -3744,6 +3772,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             committingFields.commit(active.ships().tick());
         }
         active.tickDriver().commitOwnership(active.ships().tick());
+        dev.voidcraft.bootstrap.planet.PlanetRuntime committingPlanets = planet;
+        if (committingPlanets != null) {
+            // P8: Issue #39's approach regions, hull census and the one native planet transfer.
+            committingPlanets.p8(active.ships().tick());
+        }
         dev.voidcraft.domain.transporter.TransportOperations committingTransports = transportOperations;
         if (committingTransports != null) {
             // P8: each resolved transport moves its passengers, each at most once (ADR-0152, plan section 19.2).
@@ -3890,6 +3923,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // cadence rather than every tick.
         active.thrusterPlumes().publish(
                 active.ships().directory().activeShips(), active.ships().tick());
+        dev.voidcraft.bootstrap.planet.PlanetRuntime persistingPlanets = planet;
+        if (persistingPlanets != null) {
+            // P10: Issue #39's acknowledged journal writes, completion and quarantine.
+            persistingPlanets.p10(active.ships().tick());
+        }
         // P10, after the P8 commit told it every latch and end: each towing ship's beams, on the
         // tractor cadence (immediate on a transition, a band change at most every 4 ticks, a keep-alive).
         active.tractorBeams().publish(active.ships().tick());
@@ -4009,6 +4047,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
+            dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
+            planet = null;
+            if (stoppingPlanet != null) {
+                stoppingPlanet.stop();
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -4266,6 +4309,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
+            dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
+            planet = null;
+            if (stoppingPlanet != null) {
+                stoppingPlanet.stop();
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;

@@ -79,6 +79,18 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.planet.PlanetRuntime> planets = () -> null;
+
+    public void attachPlanet(java.util.function.Supplier<dev.voidcraft.bootstrap.planet.PlanetRuntime> runtime) {
+        planets = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> planet(String request) {
+        dev.voidcraft.bootstrap.planet.PlanetRuntime runtime = planets.get();
+        if (runtime == null) { throw new DevCommandGatewayException("planet transfers are not composed"); }
+        return runtime.execute(request);
+    }
 
     public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
         collisionRange = range;
