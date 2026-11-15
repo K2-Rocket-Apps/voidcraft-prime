@@ -952,7 +952,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 generations.put(checkpoint.participant(), checkpoint.generation());
                 if (checkpoint.participant().equals("cargo")) { cargoVerified = true; }
             } else {
-                lastDiagnostic = "checkpoint " + checkpoint.participant() + " does not match after the move";
+                lastDiagnostic = "checkpoint " + checkpoint.participant() + " does not match after the move"
+                        + (checkpoint.participant().equals("cargo") ? " (" + lastCargoLines + " filled slots read)" : "");
             }
         }
         boolean rosterVerified = rosterAccountedFor(manifest);
@@ -1114,13 +1115,18 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     }
 
     /** Every container in the hull's chunk columns within its extent: item, count and components. */
+    private static int lastCargoLines;
+
     private static Optional<String> cargoDigest(ServerLevel level, BlockRegion extent) {
         List<String> lines = new ArrayList<>();
         for (int cx = extent.min().x() >> 4; cx <= extent.max().x() >> 4; cx++) {
             for (int cz = extent.min().z() >> 4; cz <= extent.max().z() >> 4; cz++) {
                 if (!level.hasChunk(cx, cz)) { return Optional.empty(); }
-                for (BlockEntity entity : level.getChunk(cx, cz).getBlockEntities().values()) {
-                    BlockPos pos = entity.getBlockPos();
+                // Positions, pending ones included: a chunk VS has just written the hull into can hold its chests as
+                // pending block entities, which getBlockEntities() leaves out and nothing in empty space promotes.
+                for (BlockPos pos : level.getChunk(cx, cz).getBlockEntitiesPos()) {
+                    BlockEntity entity = level.getBlockEntity(pos);
+                    if (entity == null) { continue; }
                     if (pos.getX() < extent.min().x() || pos.getX() > extent.max().x()
                             || pos.getY() < extent.min().y() || pos.getY() > extent.max().y()
                             || pos.getZ() < extent.min().z() || pos.getZ() > extent.max().z()
@@ -1136,6 +1142,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             }
         }
         lines.sort(null);
+        LOGGER.debug("PLANET-CARGO {} in {}: {}", lines.size(), level.dimension().location(), lines);
+        lastCargoLines = lines.size();
         return Optional.of(sha256(lines));
     }
 

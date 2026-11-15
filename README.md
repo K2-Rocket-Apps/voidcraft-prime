@@ -20,7 +20,7 @@ physical repair task. The bridge reports those real failures to the crew.
 > two-side match with `/vcmatch`. Every ship has her own computer, Lumen, which carries out her crew's orders through
 > her own consoles, by the same station commands a crew member's keys send. It runs on a model on the player's own
 > machine or a cloud provider they choose, and holds nothing a station does not. Enemy
-> crews are scripted developer seats, not AI. Planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
+> crews are scripted developer seats, not AI. Playable planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
 > built. `VISION.md` is the canonical progress tracker, and its checkboxes
 > are the authority on what is implemented, partial, or planned; this README summarises it.
 
@@ -78,7 +78,8 @@ Snapshot counts as of 2026-11-14 (including this collision-range change); commit
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, seats, boarding, role kits, results | Implemented as the production match runtime. Each participant is put at their own console with their seat's kit and given everything back after (#316); NPC crew in unheld seats (#336) and the M1 exit gate (#320, a multi-client live match) are still open | ADR-0120 (accepted), ADR-0122 to ADR-0125, ADR-0142 (Lumen off in a match), ADR-0143; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh`, `scripts/match-block-guard-smoke.sh`, `scripts/match-crew-smoke.py` |
 | Space dimension, sector lattice, celestial registry, space content, vessels | **Phase 12 complete** ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38); both checked in `VISION.md`). `voidcraft:space` is live with zero gravity and a per-player sky. Content is realized near players and vessels are built from templates. **Cross-sector ship relocation is still unsupported** (`ShipRelocationPort.unsupported()`); completing Phase 12 does not mean warp or playable planetary surfaces exist | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
-| Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
+| Planet, orbit and surface transitions | **Staged prototype** ([#39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39)): Earth's six faces map to six Overworld regions; a hull of up to 512 blocks is captured from upper orbit into the Overworld and released back to space at Earth's current pose, each crossing one journalled, recoverable native move with its crew, cargo, components, power and velocities preserved. Developer-only (`/voidcraftdev planet`); the crossing shows Minecraft's dimension-change screen. Final planet visuals (#40), production and seamless handoff and flight to a moving planet (#41) are not built | ADR-0163; `scripts/planet-transition-smoke.py` (two clients, fault matrix) |
+| Warp, NPC crew, enemy AI | **Not built** (Phases 14–16, #42–#47) | `VISION.md` Phases 14–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
 
 **Hulls you can build today.** The USS Endeavour (a bridge with every console role and a main viewscreen),
