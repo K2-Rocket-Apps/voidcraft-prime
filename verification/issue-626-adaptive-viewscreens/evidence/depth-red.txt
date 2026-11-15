@@ -1,0 +1,9 @@
+Software OpenGL regression before write-mask initialization (base renderer at 19944e51).
+Fixture poisons a 512x288 target depth to zero, disables outer depth writes, then renders.
+Expected: nested pass clears depth despite outer mask; the outer mask/state is restored.
+Observed: the stale zero depth survived. This is a failing real-GL assertion, not a GPU benchmark.
+
+[15:27:07] [Render thread/INFO] (voidcraft/adaptive-witness) ADAPTIVE host os=Linux java=17.0.17 renderer=llvmpipe (LLVM 19.1.7, 256 bits) vendor=Mesa version=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 limit=16384
+[15:27:07] [Render thread/INFO] (voidcraft/adaptive-witness) ADAPTIVE allocation-state PASS create/delete/failure fbo viewport clear-colour depth scissor
+java.lang.IllegalStateException: nested pass did not clear stale depth
+java.lang.IllegalStateException: nested pass did not clear stale depth

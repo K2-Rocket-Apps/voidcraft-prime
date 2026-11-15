@@ -118,6 +118,9 @@ final class ViewscreenWorldRenderer {
         try {
             RenderSystem.disableScissor();
             RenderSystem.disablePolygonOffset();
+            // glClear respects write masks; an outer transparent pass may have disabled depth writes.
+            RenderSystem.depthMask(true);
+            RenderSystem.colorMask(true, true, true, true);
             target.clear(Minecraft.ON_OSX);
             // RenderTarget.clear deliberately unbinds its framebuffer. Bind again before the
             // nested LevelRenderer pass or that pass paints Minecraft's main target and leaves

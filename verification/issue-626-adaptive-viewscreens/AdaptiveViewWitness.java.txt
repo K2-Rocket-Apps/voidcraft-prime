@@ -33,15 +33,23 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
     private static long waitUntil;
     private static boolean nestedChecked;
     private static boolean nestedChecking;
+    private static String pendingCapture;
 
     @Override public void onInitializeClient() {
         ViewerTour.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
         WorldRenderEvents.START.register(context -> frame());
-        WorldRenderEvents.END.register(context -> verifyNestedState(Minecraft.getInstance(), context.tickDelta()));
+        var phase = new net.minecraft.resources.ResourceLocation("voidcraft", "adaptive_witness");
+        WorldRenderEvents.END.addPhaseOrdering(
+                new net.minecraft.resources.ResourceLocation("voidcraft", "viewscreen_pass"), phase);
+        WorldRenderEvents.END.register(phase,
+                context -> verifyNestedState(Minecraft.getInstance(), context.tickDelta()));
     }
 
     public static void begin(Minecraft client) {
+        if (!(client.screen instanceof ViewscreenConsoleScreen screen) || !screen.fullView()) {
+            throw new IllegalStateException("fixture did not open the real console FULL VIEW");
+        }
         LOG.info("ADAPTIVE host os={} java={} renderer={} vendor={} version={} limit={}",
                 System.getProperty("os.name"), System.getProperty("java.version"),
                 GL11.glGetString(GL11.GL_RENDERER), GL11.glGetString(GL11.GL_VENDOR),
@@ -69,6 +77,17 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
 
     private static void tick(Minecraft client) {
         if (!started || System.nanoTime() < waitUntil) return;
+        if (pendingCapture != null) {
+            Screenshot.grab(client.gameDirectory, "adaptive-" + pendingCapture + ".png",
+                    client.getMainRenderTarget(), ignored -> { });
+            pendingCapture = null;
+            ViewscreenRenderer.passesEnabled(false);
+            off = true;
+            count = 0;
+            lastFrame = 0;
+            waitUntil = System.nanoTime() + 2_000_000_000L;
+            return;
+        }
         if (cycling) {
             int expected = toggles % 2 == 0 ? 3840 : 512;
             if (!atSize(expected)) return;
@@ -84,11 +103,13 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
     }
 
     private static void frame() {
-        if (!started || cycling || dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()
+        if (!started || cycling || pendingCapture != null
+                || dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()
                 || System.nanoTime() < waitUntil) return;
         int width = GraphicsPreset.named().get(tier).profile().viewscreenWidth();
         if (!off && !atSize(width)) return;
         long now = System.nanoTime();
+        if (lastFrame == 0) ViewscreenRenderer.passTimings().clear();
         if (lastFrame != 0) FRAMES[count++] = now - lastFrame;
         lastFrame = now;
         if (count < SAMPLES) return;
@@ -99,16 +120,12 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
                 SAMPLES, percentile(sorted, .50), percentile(sorted, .95), percentile(sorted, .99),
                 ViewscreenRenderer.targetStatus(), ViewscreenRenderer.allocations(),
                 ViewscreenRenderer.passScheduler().nearHz(), ViewscreenRenderer.passScheduler().distantHz());
+        LOG.info("ADAPTIVE passes tier={} enabled={} {}", GraphicsPreset.named().get(tier).id(), !off,
+                ViewscreenRenderer.passTimings().summary().line());
         if (!off) {
             describeFormats();
-            Minecraft client = Minecraft.getInstance();
-            Screenshot.grab(client.gameDirectory, "adaptive-" + GraphicsPreset.named().get(tier).id() + ".png",
-                    client.getMainRenderTarget(), ignored -> { });
-            ViewscreenRenderer.passesEnabled(false);
-            off = true;
-            count = 0;
-            lastFrame = 0;
-            waitUntil = now + 2_000_000_000L;
+            // Capture at the next tick, after this on-frame's world and GUI have finished drawing.
+            pendingCapture = GraphicsPreset.named().get(tier).id();
         } else if (++tier < GraphicsPreset.named().size()) {
             off = false;
             select(GraphicsPreset.named().get(tier));
@@ -142,6 +159,10 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
             if (pose == null) return;
             outer = RecoverableRenderTarget.create(64, 64);
             picture = RecoverableRenderTarget.create(512, 288);
+            picture.bindWrite(true);
+            RenderSystem.depthMask(true);
+            RenderSystem.clearDepth(0);
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             outer.bindWrite(true);
             RenderSystem.viewport(2, 3, 40, 41);
             RenderSystem.clearColor(.2f, .3f, .4f, .5f);
@@ -153,6 +174,11 @@ public final class AdaptiveViewWitness implements ClientModInitializer {
             }
             ViewscreenWorldRenderer.finish(picture);
             assertOuter(outer.frameBufferId);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, picture.frameBufferId);
+            java.nio.FloatBuffer depth = org.lwjgl.BufferUtils.createFloatBuffer(1);
+            GL11.glReadPixels(256, 287, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depth);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, outer.frameBufferId);
+            if (depth.get(0) <= .5f) throw new IllegalStateException("nested pass did not clear stale depth");
             RenderTarget failed = new RenderTarget(true) {
                 @Override public void clear(boolean mac) { throw new IllegalStateException("injected nested failure"); }
             };
