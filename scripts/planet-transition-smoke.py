@@ -288,16 +288,37 @@ def round_trip() -> int:
             time.sleep(3)
 
             # ---- round 1: both aboard for the whole round trip -------------------------------------------------
+            # A crewed hull is never moved by the fixture: a client standing aboard drags its own player by the
+            # teleport. Crew step off (and wait out VS's 25-tick drag), the hull is parked, then they board.
+            decks = {"PlanetA": "1 4.5 -1", "PlanetB": "-1 4.5 1"}
+
+            def board() -> None:
+                for name, offset in decks.items():
+                    record("BOARD " + (rig.reply(f"voidcraftdev planet board {rig.ship} {name} {offset}",
+                                                 r"boarded .*|planet: .*", 20) or re.match("x", "x")).group(0))
+
+            def step_off(dimension: str, x: float, y: float, z: float) -> None:
+                for i, name in enumerate(decks):
+                    server.send(f"execute in {dimension} run tp {name} {x + 40 + 3 * i} {y} {z}")
+                time.sleep(4)
+
+            def surface_point() -> tuple[float, float, float] | None:
+                found = rig.reply("voidcraftdev planet where " + rig.ship,
+                                  r"at WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\]", 20)
+                return tuple(float(found.group(i)) for i in (1, 2, 3)) if found else None
+
             rig.say("round1-board")
-            for name, (dx, dz) in (("PlanetA", (1.5, -1.5)), ("PlanetB", (-1.5, 1.5))):
-                x, y, z = rig.deck2_world(dx, dz)
-                server.send(SPACE + f"tp {name} {x} {y} {z}")
-            time.sleep(8)
+            for i, name in enumerate(decks):
+                server.send(SPACE + f"tp {name} {3 * i} 140 40")
+            time.sleep(4)
             for name in gifts:
                 rig.inventory("before", name)
             rig.census("before", "voidcraft:space")
             rig.power("before")
-            rig.park("POS_Y", 0, 0, 46_600, "0 -80 0 0 0.02 0")
+            rig.park("POS_Y", 0, 0, 46_600, "0 -30 0 0 0.02 0")
+            time.sleep(1)
+            board()
+            time.sleep(2)
             rig.say("round1-descend")
             rig.transfer(f"voidcraftdev planet approach {rig.ship}", "round1-descend")
             time.sleep(10)
@@ -305,15 +326,29 @@ def round_trip() -> int:
             rig.census("round1-captured", dim)
             rig.power("round1-captured")
             rig.status("round1-captured")
+            for name in gifts:
+                rig.inventory("round1-captured", name)
             rig.say("round1-atmosphere")
+            point = surface_point()
+            step_off("minecraft:overworld", point[0], -59, point[2])
             rig.park("POS_Y", 400, -300, 3_000)
             time.sleep(6)
             rig.park("POS_Y", 400, -300, 80)
             rig.say("round1-surface")
             touchdown(rig)
             rig.where("round1-landed")
+            board()
+            time.sleep(6)
             rig.say("round1-ascend")
-            rig.transfer(f"voidcraftdev planet park {rig.ship} POS_Y 400 -300 46600 0 20 0", "round1-ascend")
+            point = surface_point()
+            step_off("minecraft:overworld", point[0], point[1], point[2])
+            # 48 m under the release height at +50 m/s: Overworld gravity still carries her ~125 m up, past it.
+            rig.park("POS_Y", 400, -300, 46_480, "0 50 0")
+            mark = server.mark()
+            time.sleep(0.2)
+            board()
+            ended = server.wait(ENDED + r"|QUARANTINE|stood down|hull refused", 180, mark)
+            record(f"TRANSFER round1-ascend {ended.group(0) if ended else 'TIMEOUT'}")
             time.sleep(10)
             dim = rig.where("round1-released")
             rig.census("round1-released", dim)
@@ -323,22 +358,28 @@ def round_trip() -> int:
 
             # ---- round 2: B left behind in space, then on the surface; A logs out aboard and back in ------------
             rig.say("round2-b-stays-in-space")
-            x, y, z = rig.deck2_world()
-            server.send(SPACE + "tp PlanetB 0 100 40")
-            time.sleep(6)
-            rig.park("POS_Y", 0, 0, 46_600, "0 -80 0 0 0.02 0")
+            point = surface_point()
+            step_off("voidcraft:space", point[0], point[1], point[2])
+            server.send(SPACE + "tp PlanetB 0 140 40")
+            rig.park("POS_Y", 0, 0, 46_600, "0 -30 0 0 0.02 0")
+            time.sleep(1)
+            record("BOARD " + (rig.reply(f"voidcraftdev planet board {rig.ship} PlanetA {decks['PlanetA']}",
+                                         r"boarded .*|planet: .*", 20) or re.match("x", "x")).group(0))
+            time.sleep(2)
             rig.say("round2-descend")
             rig.transfer(f"voidcraftdev planet approach {rig.ship}", "round2-descend")
             time.sleep(10)
             rig.where("round2-captured")
+            point = surface_point()
+            server.send(f"execute in minecraft:overworld run tp PlanetA {point[0] + 40} -59 {point[2]}")
+            time.sleep(4)
             rig.park("POS_Y", -200, 500, 80)
             touchdown(rig)
-            frame = rig.reply("voidcraftdev planet where " + rig.ship, r"at WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), "
-                              r"z=([-0-9.E]+)\]", 20)
+            record("BOARD " + (rig.reply(f"voidcraftdev planet board {rig.ship} PlanetA {decks['PlanetA']}",
+                                         r"boarded .*|planet: .*", 20) or re.match("x", "x")).group(0))
+            point = surface_point()
             rig.say("round2-b-goes-to-the-surface")
-            if frame:
-                server.send(f"execute in minecraft:overworld run tp PlanetB {float(frame.group(1)) + 30} "
-                            f"{float(frame.group(2)) + 2} {float(frame.group(3))}")
+            server.send(f"execute in minecraft:overworld run tp PlanetB {point[0] + 30} {point[1] + 2} {point[2]}")
             time.sleep(15)
             rig.say("round2-a-logs-out-aboard")
             a.stop()

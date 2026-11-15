@@ -124,6 +124,13 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private final PlanetTransferCoordinator coordinator;
     private final Map<UUID, Arrival> arrivals = new LinkedHashMap<>();
     private final List<String> events = new ArrayList<>();
+    private static final int SETTLE_TICKS = 3;
+    /**
+     * Observations a digest may disagree for before it counts: seen live, the moved containers' block entities reach
+     * the destination chunk a few ticks after its blocks, so the first census can read the hull without its cargo.
+     */
+    private static final int DIGEST_SETTLE_OBSERVATIONS = 40;
+    private final Map<UUID, Integer> settling = new HashMap<>();
 
     private Watch watch;
     private Transfer transfer;
@@ -174,6 +181,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         PlanetCensus destination;
         final List<ChunkTicket> tickets = new ArrayList<>();
         boolean saved;
+        int digestWaits;
         long invokedAt = -1;
         long startedNanos = System.nanoTime();
         long invokedNanos;
@@ -359,6 +367,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     /** P8: approach classification, survey, then the coordinator's world work. */
     public void p8(TickStamp tick) {
+        settle();
         if (haltRequested || holding()) { return; }
         if (transfer == null) {
             observeApproach(tick);
@@ -907,6 +916,14 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             }
         }
         boolean rosterVerified = rosterAccountedFor(manifest);
+        boolean settled = generations.size() == manifest.checkpoints().size();
+        if (!settled && (storage == Ownership.SOURCE || storage == Ownership.DESTINATION)
+                && t.digestWaits++ < DIGEST_SETTLE_OBSERVATIONS) {
+            // Bounded: the coordinator's stage deadline still applies, and a mismatch that persists is quarantined.
+            t.source = null;
+            t.destination = null;
+            return incomplete(manifest, handle, tick, usage);
+        }
         LOGGER.info("PLANET-EVIDENCE transfer={} engine={} storage={} sourceBlocks={} destinationBlocks={} "
                 + "generations={} cargo={} roster={} observed={}", id.sequence(), engine, storage, t.source.blocks(),
                 t.destination.blocks(), generations, cargoVerified, rosterVerified, inspection.motion().orElseThrow());
@@ -963,8 +980,27 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private void place(ServerPlayer player, ShipFrame frame, ModelPoint local) {
         ServerLevel level = levelOf(frame.dimension()).orElseThrow();
         WorldPoint at = frame.toWorld(local);
+        dev.voidcraft.adapter.vs.VsEntityDragging.forget(player);
         player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
         player.setDeltaMovement(0, 0, 0);
+        dev.voidcraft.adapter.vs.VsEntityDragging.forget(player);
+        settling.put(player.getUUID(), SETTLE_TICKS);
+    }
+
+    /** A placed player's drag state is forgotten for a few more ticks, until the hull's teleport is behind her. */
+    private void settle() {
+        if (settling.isEmpty()) { return; }
+        var entries = settling.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player != null) { dev.voidcraft.adapter.vs.VsEntityDragging.forget(player); }
+            if (player == null || entry.getValue() <= 1) {
+                entries.remove();
+            } else {
+                entry.setValue(entry.getValue() - 1);
+            }
+        }
     }
 
     /**
@@ -1097,6 +1133,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 case "bind-earth" -> bindEarth(tick);
                 case "park" -> park(words, tick);
                 case "approach" -> approach(words);
+                case "board" -> board(words);
                 case "cancel" -> cancel();
                 case "where" -> where(words, tick);
                 case "status" -> status();
@@ -1157,14 +1194,34 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             PlanetGeometry earth = geometry.apply(binding.body(), tick.tick()).orElseThrow();
             target = PlanetTransforms.releaseAssisted(binding, earth.frame(), chart);
         }
-        List<Map.Entry<ServerPlayer, ModelPoint>> aboard = crewAboard(handle, current);
-        ships.placeForFixture(handle, target);
-        for (var crew : aboard) {
-            // A fixture convenience: those standing aboard keep their deck positions in the hull's new pose.
-            place(crew.getKey(), target.frame(), crew.getValue());
+        if (!crewAboard(handle, current).isEmpty()) {
+            // Seen live: a client standing aboard drags its own player by the hull's whole teleport and flings her a
+            // million metres. Clear the hull, park it, then put the crew back with `planet board`.
+            throw new IllegalStateException("crew are aboard ship " + ship.value() + "; move them off before a park");
         }
+        ships.placeForFixture(handle, target);
         return List.of("parked ship " + ship.value() + " in " + target.frame().dimension() + " at " + face + " (" + u
                 + ", " + v + ") " + height + " m above Earth: " + target.frame().worldAnchor());
+    }
+
+    /**
+     * Test fixture: puts a player aboard a ship at a ship-local offset from her model anchor (the plate's centre), in
+     * her current pose, by the same placement crew get after a transfer.
+     */
+    private List<String> board(String[] words) {
+        ShipKey ship = new ShipKey(Long.parseLong(words[1]));
+        ServerPlayer player = server.getPlayerList().getPlayerByName(words[2]);
+        if (player == null) { throw new IllegalStateException("no such player online"); }
+        ShipHandle handle = ships.directory().resolve(ship).value().orElseThrow(
+                () -> new IllegalStateException("no such ship"));
+        ShipFrame frame = ships.state().frameOf(handle).value().orElseThrow(
+                () -> new IllegalStateException("ship has no readable pose"));
+        ModelPoint anchor = frame.modelAnchor();
+        ModelPoint local = new ModelPoint(anchor.x() + Double.parseDouble(words[3]),
+                anchor.y() + Double.parseDouble(words[4]), anchor.z() + Double.parseDouble(words[5]));
+        place(player, frame, local);
+        return List.of("boarded " + player.getGameProfile().getName() + " onto ship " + ship.value() + " in "
+                + frame.dimension() + " at " + frame.toWorld(local));
     }
 
     private List<Map.Entry<ServerPlayer, ModelPoint>> crewAboard(ShipHandle handle, ShipFrame frame) {

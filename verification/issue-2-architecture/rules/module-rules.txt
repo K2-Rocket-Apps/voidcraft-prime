@@ -193,13 +193,17 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.util.serializati
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.ShipActiveChunksSet
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
-# ADR-0128 / Issue #39: exact pinned world/joint index, read-only constraint refusal within the adapter.
+# ADR-0163 / Issue #39: exact pinned world/joint index, read-only constraint refusal within the adapter.
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Et
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Ek
-# ADR-0128: one owned transfer's native body-creation frame preserves its already-authored velocities.
+# ADR-0163: one owned transfer's native body-creation frame preserves its already-authored velocities.
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.FC
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Hg
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.ShipPhysicsData
+# ADR-0163: a crew member placed aboard a teleported hull forgets the ship she last stood on, or VS's entity dragger
+# applies the whole teleport to her as motion (VsEntityDragging; the two exact classes only).
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.EntityDraggingInformation
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
 # Qualification constructs real joints and round-trips the engine's command conversion; tests only.
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSFixedJoint
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointMaxForceTorque

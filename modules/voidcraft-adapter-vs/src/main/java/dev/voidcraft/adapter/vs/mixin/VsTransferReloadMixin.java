@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.valkyrienskies.core.impl.game.ships.ShipPhysicsData;
 import org.valkyrienskies.core.impl.shadow.Hg;
 
-/** ADR-0128: repair only the owned transfer's new physics body, before its creation frame is published. */
+/** ADR-0163: repair only the owned transfer's new physics body, before its creation frame is published. */
 @Mixin(targets = "org.valkyrienskies.core.impl.shadow.FC", remap = false)
 public abstract class VsTransferReloadMixin {
     @Shadow @Final private long a;

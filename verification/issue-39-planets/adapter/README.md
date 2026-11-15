@@ -3,7 +3,7 @@
 This disposable dedicated-server test exercises the production `ShipTransferPort` at its actual
 P0 lifecycle and P8 world-mutation hooks. It qualifies the small native transfer and lifecycle fence;
 it does not qualify the durable coordinator, passengers, recovery isolation or client presentation.
-Those remain separate Issue #39 gates. See [ADR-0128](../../../docs/decisions/0128-planet-transfer-lifecycle-and-recovery.md).
+Those remain separate Issue #39 gates. See [ADR-0163](../../../docs/decisions/0163-planet-orbit-and-surface-transitions.md).
 
 ## Run
 
@@ -49,7 +49,7 @@ invocation log, instead of trusting only the witness's final `passed` field.
 It exposed three native-boundary mistakes: empty resident columns were counted as occupied; native
 reload temporarily removes the ship from the loaded set; and VS 2.4.11 starts its new physics body
 with zero velocities even though its game-side transfer data has the requested values. The first two
-have adapter regression tests. ADR-0128 documents the narrow one-use momentum repair and its
+have adapter regression tests. ADR-0163 documents the narrow one-use momentum repair and its
 thread/identity/destination scope, along with the native implementation classes it needs. The seeded
 run proves the live motion assertion rejects the original loss. Command duration is recorded as an
 opaque blocking cost, not called incremental or presented as a performance improvement.

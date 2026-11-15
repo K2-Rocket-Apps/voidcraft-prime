@@ -1890,7 +1890,7 @@ public final class VsShipAdapter {
             ServerLevel level = levelOf(destination.frame().dimension());
             if (level == null) { throw new IllegalStateException("transfer destination unavailable"); }
             long started = System.nanoTime();
-            // ADR-0128's one-use momentum repair: VS 2.4.11 builds the destination body from a zero-velocity pose.
+            // ADR-0163's one-use momentum repair: VS 2.4.11 builds the destination body from a zero-velocity pose.
             VsTransferReload.arm(record.engineId(), ValkyrienSkies.api().getDimensionId(level));
             try {
                 // Actual engine ownership is inspected afterwards, independently of the dispatcher's return text/code.

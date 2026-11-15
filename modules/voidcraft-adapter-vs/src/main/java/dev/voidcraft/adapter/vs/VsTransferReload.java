@@ -6,7 +6,7 @@ import org.joml.Vector3d;
 import org.valkyrienskies.core.impl.game.ships.ShipPhysicsData;
 import org.valkyrienskies.core.impl.shadow.Hg;
 
-/** One game-thread native frame, scoped to the owned dimension transfer. ADR-0128. */
+/** One game-thread native frame, scoped to the owned dimension transfer. ADR-0163. */
 public final class VsTransferReload {
     private record Pending(long engineId, String dimension) { }
     private static final ThreadLocal<Pending> PENDING = new ThreadLocal<>();

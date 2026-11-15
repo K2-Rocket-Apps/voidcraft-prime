@@ -31,7 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** One game-thread operation, one bounded census, and at most one native invocation. ADR-0128. */
+/** One game-thread operation, one bounded census, and at most one native invocation. ADR-0163. */
 final class VsShipTransfer implements ShipTransferPort {
     record Sample(Motion motion, BlockRegion bounds, int nativeColumns, long structureVersion,
             String binding, VsTransferConstraints.State constraints) { }
@@ -199,7 +199,7 @@ final class VsShipTransfer implements ShipTransferPort {
             return Fault.UNRESOLVED;
         }
         // VS's active set includes empty resident columns around the hull. The census measures occupied columns;
-        // the native set independently bounds how much terrain the engine can attempt to move (ADR-0128).
+        // the native set independently bounds how much terrain the engine can attempt to move (ADR-0163).
         return sample.nativeColumns() < 1 || sample.nativeColumns() > 64
                 ? Fault.CAPACITY : Fault.NONE;
     }

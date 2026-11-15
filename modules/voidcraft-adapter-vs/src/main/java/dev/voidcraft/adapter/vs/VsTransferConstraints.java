@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.valkyrienskies.core.impl.shadow.Ek;
 import org.valkyrienskies.core.impl.shadow.Et;
 
-/** Pinned, read-only access to the live per-body joint index; ADR-0128. Never traverses a connected component. */
+/** Pinned, read-only access to the live per-body joint index; ADR-0163. Never traverses a connected component. */
 final class VsTransferConstraints {
     enum State { CLEAR, ATTACHED, UNKNOWN }
 

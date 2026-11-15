@@ -94,7 +94,7 @@ class ShipLifecycleStateTest {
     }
 
     @Test
-    @DisplayName("the transition table follows ADR-0002 D4 with ADR-0128's recovery-before-activation edge")
+    @DisplayName("the transition table follows ADR-0002 D4 with ADR-0163's recovery-before-activation edge")
     void transitionTable() {
         assertTransitions(ShipLifecycleState.UNTRACKED, ShipLifecycleState.DISCOVERED);
         assertTransitions(ShipLifecycleState.DISCOVERED,
