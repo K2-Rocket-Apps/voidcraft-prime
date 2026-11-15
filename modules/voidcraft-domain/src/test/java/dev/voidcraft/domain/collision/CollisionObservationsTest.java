@@ -16,9 +16,24 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class CollisionObservationsTest {
+    @Test
+    void recordsPublicationTimeRatherThanDelayedDrainTime() {
+        var clock = new AtomicLong(1000);
+        var observations = new CollisionObservations(2, clock::get);
+        var sample = sample(1, 1);
+        observations.select(List.of(sample.ship()));
+        observations.accept(sample, 1, 1.0 / 60);
+        clock.set(2000);
+        observations.accept(sample, 2, 1.0 / 60);
+        clock.set(3000);
+        assertEquals(List.of(1000L, 2000L), observations.drain().stream()
+                .map(CollisionBodyPort.Observation::capturedNanos).toList());
+    }
+
     @Test
     void boundedQueueCountsLossAndKeepsGlobalPhysicsIdentity() {
         var observations = new CollisionObservations(2);

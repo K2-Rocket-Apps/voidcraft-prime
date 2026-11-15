@@ -34,13 +34,13 @@ to bounded reports. No damage or contact-witness algorithm is introduced.
 
 - [x] 1. Add failing parser/layout tests, execute them, implement pure commands and deterministic terrain layouts.
   Files: domain `collision/CollisionCommand.java`, `CollisionFixtures.java`, corresponding domain tests.
-- [ ] 2. Add motion/fixture port and bounded telemetry tests. Implement VS adapter using the existing teleport seam;
+- [x] 2. Add motion/fixture port and bounded telemetry tests. Implement VS adapter using the existing teleport seam;
   tap every selected body's physics observations without consuming the production bridge. Add recorder and command
   integration, including cleanup, bounds, refusal reporting and cost measurements. Verify targeted JVM tests.
-- [ ] 3. Write judge tests with missing, corrupt, wrong-speed and changing-digest evidence; execute red, implement the
+- [x] 3. Write judge tests with missing, corrupt, wrong-speed and changing-digest evidence; execute red, implement the
   judge and smoke driver. Exercise drop/rest(10,000 ticks)/miss/speeds(5,10,30,100) three times, command/fixture
   coverage, optional Xvfb camera, and seeded half-speed defect. Add gate-failure entry.
-- [ ] 4. Document commands, report schema, tolerance, measured variance/cost and environment. Update AGENTS/README
+- [x] 4. Document commands, report schema, tolerance, measured variance/cost and environment. Update AGENTS/README
   where this work changes their claims. Independently review the branch; fix findings and rerun relevant checks.
 - [ ] 5. Push and open a PR to develop before the final local checks (owner's AGENTS rule), attach it, then run
   `./gradlew build checkFormat checkArchitectureSources checkArchitectureBytecode`, dedicated-server smoke and live
@@ -65,3 +65,7 @@ to bounded reports. No damage or contact-witness algorithm is introduced.
   missed overlaps, axial-versus-total speed, stale fixture cleanup, direction-selected digests, angled launch
   geometry, moving-target transverse proximity and source-copy provenance. Regression tests retain these cases.
 - Final full verification and three-repetition runtime evidence remain pending; do not close #659 before these pass.
+- Final-driver CI passed every job. A complete live sequence passed physical/command assertions but rejected one
+  miss capture: game ticks caught up 116 to 161 between adjacent physics steps. The evidence lacks a wall-clock
+  timestamp, so its strict failure is preserved. Schema 2 adds monotonic publication/end timestamps, retaining
+  equivalent one/two-second coverage limits and strict legacy judging. Fresh CI/live verification is required.

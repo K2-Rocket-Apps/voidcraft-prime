@@ -14,6 +14,51 @@ spec.loader.exec_module(judge)
 
 
 class CollisionJudgeTest(unittest.TestCase):
+    def timed_records(self, catch_up=False, stall=False):
+        rows = self.records()
+        start = dict(rows[0], schema=2, ticks=200)
+        physics = []
+        for t in range(1, 201):
+            sample = copy.deepcopy(rows[1 if t == 1 else 2])
+            tick = min(200, t + 44) if catch_up and t > 116 else t
+            elapsed = t * 20_000_000 + (2_100_000_000 if stall and t > 116 else 0)
+            sample.update(step=t, tick=tick, elapsedNanos=elapsed)
+            physics.append(sample)
+        blocks = [dict(rows[3], tick=t) for t in range(1, 201)]
+        return [start, *physics, *blocks, dict(rows[-1], ticks=200,
+                elapsedNanos=physics[-1]['elapsedNanos'] + 20_000_000)]
+
+    def test_monotonic_coverage_distinguishes_game_catchup_from_a_real_pause(self):
+        caught_up = self.timed_records(catch_up=True)
+        self.assertTrue(judge.judge(caught_up)['passed'])
+        caught_up[0]['schema'] = 1
+        self.assertFalse(judge.judge(caught_up)['passed'], 'old evidence retains its original strict verdict')
+        stalled = judge.judge(self.timed_records(stall=True))
+        self.assertEqual([('ship 1 physics covers recording', False)], [c for c in stalled['checks'] if not c[1]])
+        sparse = self.timed_records()
+        sparse[0].update(case='rest', ticks=10000)
+        sparse[-1].update(ticks=10000, elapsedNanos=500_000_000_000)
+        sparse[3:201] = []
+        for sample in sparse[1:3]:
+            sample['velocity'] = [0, 0, 0]
+        sparse[3:-1] = [dict(sparse[3], tick=t) for t in range(1, 10001)]
+        sparse_result = judge.judge(sparse)
+        self.assertEqual([('ship 1 physics covers recording', False)],
+                         [c for c in sparse_result['checks'] if not c[1]])
+
+    def test_schema_two_cannot_hide_missing_invalid_or_nonmonotonic_times(self):
+        self.assertTrue(judge.judge(self.timed_records())['passed'])
+        mutations = [lambda r: r[1].pop('elapsedNanos'), lambda r: r[-1].pop('elapsedNanos'),
+                     lambda r: r[1].update(elapsedNanos=-1), lambda r: r[2].update(elapsedNanos=1),
+                     lambda r: r[1].update(elapsedNanos=True),
+                     lambda r: r[0].update(schema=3),
+                     lambda r: r[1].update(elapsedNanos=r[-1]['elapsedNanos'] + 1)]
+        for mutate in mutations:
+            with self.subTest(mutation=mutate):
+                rows = self.timed_records()
+                mutate(rows)
+                self.assertFalse(judge.judge(rows)['passed'])
+
     def test_driver_waits_for_active_lifecycle_before_using_a_discovered_hull(self):
         driver_spec = importlib.util.spec_from_file_location(
             "driver", pathlib.Path(__file__).with_name("collision-range-drive.py"))

@@ -33,6 +33,7 @@ public final class CollisionRange {
     private int runs;
     private long cost;
     private long maxCost;
+    private long startedNanos;
     private String last = "none";
 
     public CollisionRange(CollisionBodyPort port, Path directory) {
@@ -127,6 +128,7 @@ public final class CollisionRange {
     private void begin(String command, String kind, List<CollisionBodyPort.Body> selected, double speed,
             double plane, String axis, double direction) {
         if (++runs > 64) { throw new IllegalStateException("range report limit (64) reached for this server"); }
+        startedNanos = System.nanoTime();
         port.observe(selected.stream().map(CollisionBodyPort.Body::ship).toList());
         try {
             // Count/index once; subsequent ticks consume bounded dirty regions plus a <=729-cell digest.
@@ -145,7 +147,7 @@ public final class CollisionRange {
         cost = 0;
         maxCost = 0;
         Map<String, Object> start = new LinkedHashMap<>();
-        start.put("type", "start"); start.put("schema", 1); start.put("case", kind); start.put("command", command);
+        start.put("type", "start"); start.put("schema", 2); start.put("case", kind); start.put("command", command);
         start.put("speed", speed);
         start.put("plane", plane);
         start.put("axis", axis);
@@ -169,6 +171,7 @@ public final class CollisionRange {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("type", "physics"); row.put("tick", ticks); row.put("step", sample.physTickIndex());
                 row.put("globalStep", observation.globalStep()); row.put("deltaSeconds", observation.deltaSeconds());
+                row.put("elapsedNanos", observation.capturedNanos() - startedNanos);
                 row.put("sourceTick", sample.sourceTick().tick()); row.put("ship", sample.ship().ship().value());
                 row.put("epoch", sample.ship().epoch().value());
                 var at = sample.frame().worldAnchor();
@@ -226,7 +229,8 @@ public final class CollisionRange {
     public void finish(String reason) {
         if (writer == null) { return; }
         writer.offer(gson.toJson(Map.of("type", "end", "reason", reason, "ticks", ticks, "dropped", port.dropped(),
-                "writerDropped", writer.dropped(), "costNanos", cost, "maxCostNanos", maxCost)));
+                "writerDropped", writer.dropped(), "costNanos", cost, "maxCostNanos", maxCost,
+                "elapsedNanos", System.nanoTime() - startedNanos)));
         var report = writer.finish();
         reports.add(report);
         report.whenComplete((path, failure) -> {

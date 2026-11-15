@@ -50,7 +50,9 @@ cleanup, with the ledger retained for a retry.
 
 Reports are under `build/reports/runtime/collision-range/`. Each JSONL file begins with schema, command, speed,
 dimension, duration and body ids; physics rows retain the raw immutable pose, velocities, spin, mass, source game
-tick, per-body step, common physics callback step, and transformed hull bounds. Block rows retain a whole-hull
+tick, per-body step, common physics callback step, monotonic elapsed nanoseconds, and transformed hull bounds.
+Schema 2 timestamps each physics observation when published, before game-thread draining; the end row retains
+elapsed nanoseconds from before selection began. Block rows retain a whole-hull
 count/digest and the selected struck face's region digest every game tick. Resting whole-hull digests are cached
 and invalidated by bounded structure-change regions; the face read is at most 729 cells. No whole hull is scanned
 every tick. Initial census is limited to 1,000,000 extent cells; oversized cases are refused explicitly.
@@ -70,8 +72,10 @@ use their observed surface at the same common callback step, with at most 5 cm t
 as failure; it never fabricates an impact or smooths a violent launch.
 
 The judge requires consecutive per-body physics steps and coverage at both ends of the game-tick recording.
-Game and physics clocks are independent: measured live pauses of 6–14 game ticks contained no missing physics
-step. The capture ceiling is 20 game ticks at either end and 40 between observations; a longer pause fails.
+Game and physics clocks are independent: vanilla catch-up can advance 45 game ticks between adjacent physics
+steps without a corresponding wall-clock pause. Schema 2 requires monotonic coverage within one real second at
+either end and no gap longer than two real seconds. Missing, negative, non-increasing or after-end timestamps fail.
+Schema 1 retains its conservative 20/40-game-tick limits; old failures are never retroactively reinterpreted.
 The 10,000-tick rest case additionally requires unchanged whole-hull count/digest and low measured velocity.
 Misses compare both bodies at the same common callback, including multiple physics steps inside one game tick.
 A partial first/last callback is compared against the nearest peer with conservative linear/angular-motion padding;

@@ -26,6 +26,8 @@ def judge(rows):
               and sum(r["type"] == "end" for r in rows) == 1)
         check("no telemetry lost", end["dropped"] == 0 and end["writerDropped"] == 0)
         expected = start["bodies"]
+        schema = start.get("schema", 1)
+        check("supported recording schema", type(schema) is int and schema in (1, 2))
         check("one or two distinct bodies", 1 <= len(expected) <= 2 and len(set(expected)) == len(expected))
         physics = {ship: [r for r in rows if r["type"] == "physics" and r["ship"] == ship] for ship in expected}
         blocks = {ship: [r for r in rows if r["type"] == "blocks" and r["ship"] == ship] for ship in expected}
@@ -34,12 +36,19 @@ def judge(rows):
             check(f"ship {ship} physics advances", len(samples) >= 2
                   and all(a["step"] + 1 == b["step"] for a, b in zip(samples, samples[1:])))
             observed_ticks = sorted({r["tick"] for r in samples})
-            # Backend and game clocks are independent. The live backend can pause for several game ticks
-            # without producing a physics step. Require every per-body step and coverage at both ends;
-            # refuse pauses longer than two game seconds rather than certifying a frozen recording.
-            check(f"ship {ship} physics covers recording", bool(observed_ticks)
-                  and observed_ticks[0] <= 20 and observed_ticks[-1] >= start["ticks"] - 20
-                  and all(0 < b - a <= 40 for a, b in zip(observed_ticks, observed_ticks[1:])))
+            # Game ticks can catch up rapidly after a stall. Schema 2 measures real capture time;
+            # old recordings retain their conservative game-clock verdict, never an inferred timestamp.
+            if schema == 2:
+                elapsed = end.get("elapsedNanos")
+                times = [r.get("elapsedNanos") for r in samples]
+                valid_times = type(elapsed) is int and elapsed > 0 and bool(times) and all(
+                    type(t) is int and 0 <= t <= elapsed for t in times)
+                covered = valid_times and times[0] <= 1_000_000_000 and times[-1] >= elapsed - 1_000_000_000
+                covered = covered and all(0 < b - a <= 2_000_000_000 for a, b in zip(times, times[1:]))
+            else:
+                covered = bool(observed_ticks) and observed_ticks[0] <= 20 and observed_ticks[-1] >= start["ticks"] - 20
+                covered = covered and all(0 < b - a <= 40 for a, b in zip(observed_ticks, observed_ticks[1:]))
+            check(f"ship {ship} physics covers recording", covered)
             check(f"ship {ship} finite physics", all(
                 all(math.isfinite(x) for key in ("position", "velocity", "spin", "bounds") for x in r[key])
                 and math.isfinite(r["mass"]) and r["mass"] > 0 for r in samples))

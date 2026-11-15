@@ -12,7 +12,7 @@ import java.util.List;
 /** Measurement-only developer seam; no engine types, and no changes to supplied ships' blocks. */
 public interface CollisionBodyPort {
     record Body(ShipHandle ship, ShipFrame frame, BlockRegion extent) { }
-    record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds) { }
+    record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds, long capturedNanos) { }
     record Blocks(long count, String digest, int regionCells, String regionDigest) { }
     Body body(String token);
     void struckFace(Body body, String axis, double direction);
