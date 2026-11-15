@@ -237,8 +237,12 @@ Surveyed across `modules/**/src/main`: 2 `Class.forName`, 3 `getDeclaredField`, 
 - **[Verified] CI** (`.github/workflows/ci.yml`): on PRs to `main`/`develop`/`qa`, a self-hosted
   chain `repository-integrity → build → dedicated-server-smoke → hull-client-evidence →
   shield-boundary-tnt-live`. `./gradlew build` runs the whole gate set. Reusable building blocks for
-  testing a protected jar already exist: `scripts/dedicated-server-smoke.sh`, `scripts/client-smoke.sh`,
+  testing a protected jar can be adapted from: `scripts/dedicated-server-smoke.sh`, `scripts/client-smoke.sh`,
   `scripts/shield-boundary-tnt-smoke.sh`, and the long list of live smokes in `AGENTS.md`.
+  **But today the first two scripts call `./gradlew runServer` / `./gradlew runClient`** and thereby
+  test the *development* classes, not an installed protected JAR. They need a separate, proven
+  packaged-JAR test launcher or a deliberate artifact-path mode before they can be cited as
+  evidence for obfuscation.
 - **[Verified]** PR CI uses the `voidcraft-prime-shared-runner` concurrency group. **Release uses
   its own per-channel `voidcraft-prime-release-${{ github.ref_name }}` group**, by explicit design:
   sharing the group previously caused pending release and CI runs to cancel each other. Both still
@@ -326,18 +330,20 @@ to be decided during implementation; both are compatible with the lockfile flow 
 
 ### 4.2 Metadata / debug-attribute stripping — **recommended, selective**
 
-- **What it protects:** removing `SourceFile`, `LocalVariableTable`, `LocalVariableTypeTable`, and
-  parameter-name tables denies the decompiler the original file names, local variable names, and
-  parameter names — a real comprehension cost on top of renaming.
+- **What it protects:** replacing the original `SourceFile` value and removing
+  `LocalVariableTable`, `LocalVariableTypeTable`, and parameter-name tables denies the decompiler
+  the original file names, local variable names, and parameter names — a real comprehension cost on top of renaming.
 - **Tradeoff with crash reporting:** **keep `LineNumberTable`** (so stack traces still carry line
   numbers) and **keep/retain a renamed `SourceFile`**, but strip local-variable and parameter tables.
   With `LineNumberTable` + the ProGuard `mapping.txt`, ReTrace can fully reconstruct a human-readable
   stack trace from a player's crash report. Stripping line numbers too would maximise obscurity but
   make production crashes nearly uninterpretable — not worth it for an alpha you need to debug.
-- **Attributes that must be *kept*** (non-negotiable): `Record` (for `RecordCodec`), `Signature`
-  (generics — the architecture gate and some Fabric/Mixin code rely on generic signatures),
-  `*Annotation*` (Mixin annotations, Fabric), `InnerClasses`/`EnclosingMethod` (sealed hierarchies,
-  nested VS event classes like `VSGameEvents$ShipRenderEvent`), `Exceptions`.
+- **Attributes that must be *kept*** (non-negotiable): `Record` (record reflection),
+  `PermittedSubclasses` (sealed hierarchy reflection), `Signature` (generic component types),
+  `*Annotation*` (Mixin/Fabric annotations), `InnerClasses`, `EnclosingMethod`, `Exceptions`,
+  `SourceFile`, and `LineNumberTable` (crash retracing). ProGuard's
+  `-renamesourcefileattribute` only changes an existing `SourceFile`; it cannot recreate one that
+  `-keepattributes` discarded. Check these names against the pinned ProGuard version.
 
 ### 4.3 The keep set (the heart of the basic tier) — **[Proposal]**
 
@@ -421,10 +427,10 @@ satisfy; the facts they rest on are **[Verified]** per §2.
    Do not rewrite `*.mixins.json` or the refmap — the keep rules make rewriting unnecessary, which is
    far safer than trying to post-process them.
 4. **Keep both Fabric entrypoints un-renamed**, so `fabric.mod.json` stays valid without editing.
-5. **Preserve the `Record` attribute and record-reflection surface** for `RecordCodec`; **keep the
-   simple names of `RecordCodec`-reachable sealed subtypes** so persisted crew/match data stays
-   loadable (§2.4). Document explicitly that save compatibility is *mapping-scoped* unless these names
-   are kept — this is the subtle multiplayer/persistence trap.
+5. **Preserve `Record`, `PermittedSubclasses`, `Signature` and the record-reflection surface** for
+   `RecordCodec`; **keep the simple names of persisted sealed subtypes and name-sensitive component
+   names such as `HelmIntent.handling`**. Test old V1/V2/V3 on-disk fixtures, old plain-JAR saves,
+   and new protected builds before declaring crew/match persistence compatible (§2.4).
 6. **Access wideners:** **[Verified]** the repo currently ships **none** (`find … -name
    '*.accesswidener'` → empty; `fabric.mod.json` has no `accessWidener` key). If one is added later it
    would reference Minecraft members by intermediary name in a resource file — not a Voidcraft rename
@@ -432,9 +438,10 @@ satisfy; the facts they rest on are **[Verified]** per §2.
 7. **Networking:** no action needed beyond §4.4's string caveat — channel IDs are strings, payloads
    are buffer-coded (§2.5). Protected↔unprotected wire compatibility holds.
 8. **Registries/assets:** string-keyed; unaffected. Re-confirm at implementation time.
-9. **Client-only vs dedicated-server paths:** **[Verified]** the split source sets mean client-only
-   classes (renderers, Sodium/Iris reflection, seat/camera mixins) exist only on the client side of
-   the jar. The obfuscation config must keep client mixins and client reflection working *and* must
+9. **Client-only vs dedicated-server paths:** **[Verified]** split source sets control the
+   dedicated-server runtime classpath and class loading; they do **not** establish that a shared
+   distributable JAR contains only client code. The artifact contains common/server and client
+   implementation classes. The obfuscation config must keep client mixins and client reflection working *and* must
    not assume server presence of client classes. Validate both environments separately (§9), as
    `AGENTS.md` already requires for anything touching rendering/networking/classloading.
 10. **One jar, two roles:** **[Verified]** the release notes state "The same jar runs on a client and
@@ -482,10 +489,11 @@ compile → gates (format, architecture src+bytecode, evidence, tests) → jar (
 # ---- Posture: rename only, no shrink, no optimise ----
 -dontshrink
 -dontoptimize
--dontwarn                      # scope precisely during implementation; blanket -dontwarn hides real
-                               # unresolved refs, so narrow it to known library noise before shipping
--keepattributes Record,Signature,*Annotation*,InnerClasses,EnclosingMethod,Exceptions,LineNumberTable
--renamesourcefileattribute SourceFile   # keep a (renamed) SourceFile so ReTrace works; drop locals/params
+# NO blanket -dontwarn or -ignorewarnings; investigate unresolved class references first.
+# Exception filters, if required, must be specific and justified in the implementation PR.
+-keepattributes Record,PermittedSubclasses,Signature,*Annotation*,InnerClasses,EnclosingMethod,Exceptions,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-printmapping build/obfuscation/mapping.txt  # Gradle must declare/archive this exact output
 
 # ---- Fabric entrypoints (named in fabric.mod.json) ----
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
@@ -500,7 +508,9 @@ compile → gates (format, architecture src+bytecode, evidence, tests) → jar (
 
 # ---- RecordCodec-reachable persistence: keep names so saved data stays loadable ----
 -keepnames class dev.voidcraft.persistence.crew.** { *; }
-# …and the model/domain record+sealed types RecordCodec serialises (enumerate at implementation time)
+-keep class dev.voidcraft.model.helm.HelmIntent { *; } # includes legacy component "handling"
+# …plus ALL reachable model/domain record/sealed classes, components and canonical constructors
+# mechanically enumerated from the codec's complete type graph; do not leave this as an ellipsis.
 -keepclassmembers enum * { public static **[] values(); public static ** valueOf(java.lang.String); }
 
 # ---- Library jars (never obfuscated): Minecraft(intermediary), Fabric, FAPI, VS, VS Core, JDK ----
@@ -508,7 +518,10 @@ compile → gates (format, architecture src+bytecode, evidence, tests) → jar (
 ```
 
 This is a sketch to convey shape and intent. The real file must be derived mechanically from the
-eight mixin configs and a `RecordCodec`-reachability audit, then reviewed.
+eight mixin configs and a `RecordCodec`-reachability audit, then reviewed. Also audit
+Voidcraft-owned targets referenced by mixin annotations, string descriptors, and refmaps: keeping
+a mixin class alone does not protect an obfuscated *target* referenced by literal name. Validate
+the full classfile/JAR output before adopting the illustrative rules.
 
 ### 6.4 Artifact naming and the sources jar
 
@@ -522,29 +535,39 @@ eight mixin configs and a `RecordCodec`-reachability audit, then reviewed.
 
 ## 7. GitHub Actions integration
 
-**[Verified] baseline:** CI = PR gate chain; Release = build + publish on push to `main`/`develop`/`qa`,
-self-hosted, shared concurrency, publishes jar + sources jar with path-based jar assertions.
+**[Verified] baseline:** CI = PR gate chain using `voidcraft-prime-shared-runner`;
+Release = build + internal publish on push to `main`/`develop`/`qa`, using its **different**
+per-channel release concurrency group. Both run on the self-hosted runner pool. Releases attach
+jar + sources jar and assert package paths. The tester website is a separate delivery path whose
+actual artifact provenance must be audited before it changes.
 
-**[Proposal] changes (minimal, additive, honouring the single shared runner group):**
+**[Proposal] changes (minimal, additive; preserve both existing concurrency groups):**
 
 1. **Release workflow** (`release.yml`):
-   - After the existing `./gradlew build`, add one step: `./gradlew proguardReleaseJar
-     -Pvoidcraft.release`.
-   - In the "Identify the release" step, point `jar=` at `…-protected.jar`.
+   - **First** determine whether the public-alpha website publishes from this workflow at all;
+     do not modify another website/repo or internal releases without explicit approval.
+   - For an approved protected channel only, after existing `./gradlew build` add
+     `./gradlew proguardReleaseJar -Pvoidcraft.release` and verify the protected artifact.
+   - Point the public-channel `jar=` selection at `…-protected.jar` only after the protected
+     integration gates pass; preserve current internal artifact behavior unless the ADR explicitly
+     changes it.
    - **Rewrite the jar-content assertions:** the current `grep -q 'dev/voidcraft/model/'` will fail
      under renaming. Replace with assertions on *stable kept markers*: `fabric.mod.json` present,
      the kept entrypoint class path `dev/voidcraft/bootstrap/VoidcraftBootstrap.class` present, the
      kept mixin packages present, and `META-INF/LICENSE` present. Add a positive assertion that the
      jar **does not** contain original inward-module source/debug give-aways (a sanity check that
      obfuscation actually ran).
-   - **Remove the sources jar from the published assets** for the public channel.
+   - **Remove the sources jar from all player-facing assets**, including the website's actual
+     delivery chain. Keep internal developer sources available only on appropriately restricted
+     internal channels.
    - **Archive the `mapping.txt` as a restricted artifact** (see §10) — *not* on the public Release,
      but as a retained, access-controlled store keyed by the release tag.
 2. **CI workflow** (`ci.yml`):
    - Add a **protected-jar smoke job** that runs *after* `build`, inside the existing dependency
      chain (not a new concurrency group): build the protected jar, then run
-     `scripts/dedicated-server-smoke.sh` and `scripts/client-smoke.sh` **against the protected jar**,
-     plus the persistence round-trip test (§9). Keep it behind the same `head.repo == repository`
+     **new packaged-JAR** server/client tests (or adapted existing scripts with a verified
+     artifact-path mode) **against the actual protected jar**, plus old-fixture persistence (§9).
+     Do not claim the existing Gradle `runServer`/`runClient` smoke scripts test the release jar. Keep it behind the same `head.repo == repository`
      fork guard the other jobs use.
    - Because obfuscation is opt-in and off by default, every *existing* job keeps testing the plain
      dev jar exactly as today — the protected path is an *addition*, so a regression in obfuscation
@@ -578,13 +601,16 @@ Nothing here is to be done as part of this research task.
 ### Phase 2 — Opt-in Gradle task (dev builds provably unchanged)
 - Add `gradle/obfuscation.gradle` + `proguardReleaseJar`, wired after `remapJar`, **not** into
   `build`/`check`. Pin ProGuard through the dependency-lock/verification flow.
-- Prove `./gradlew build` byte-compatible with today (same tasks, same outputs); the task only adds a
-  new artifact when explicitly requested.
+- Prove `./gradlew build` retains the same task graph, gate verdicts, and relevant output content.
+  **Do not demand byte-for-byte identity across independent builds:** `processResources` currently
+  writes randomized UUID-derived `fabric.mod.json` version metadata. Compare a controlled build
+  baseline or normalized artifact contents, explicitly excluding intentionally variable metadata.
 
 ### Phase 3 — Functional bring-up on the protected jar
 - Iterate keep rules until the protected jar: loads on a client, loads on a dedicated server, applies
-  every mixin (`required=true` means a missing mixin crashes loudly — a good signal), and passes
-  `dedicated-server-smoke.sh` + `client-smoke.sh`.
+  every mixin (do not assume `required=true` detects every silent injection miss), and passes
+  **packaged-JAR** dedicated-server and client startup tests. A test that only invokes Gradle
+  `runServer` or `runClient` is insufficient.
 
 ### Phase 4 — Persistence and multiplayer correctness
 - Crew/match `RecordCodec` round-trip within the protected build; cross-build save-compat check and
@@ -614,16 +640,18 @@ Nothing here is to be done as part of this research task.
 
 | Test | Mechanism (existing) | Acceptance criterion |
 |---|---|---|
-| Client startup | `scripts/client-smoke.sh` under Xvfb | Protected client starts, no missing-mixin/classload errors |
-| Dedicated server startup | `scripts/dedicated-server-smoke.sh` | Boots, loads the mod, shuts down cleanly |
+| Client startup | **New packaged-Fabric-client test** under Xvfb (may reuse existing assertions, not `runClient`) | Install and launch the exact protected JAR; no missing-mixin/classload errors |
+| Dedicated server startup | **New packaged-Fabric-server test** (may reuse existing assertions, not `runServer`) | Install and launch the exact protected JAR; boots and shuts down cleanly |
 | Mixin application | `required=true` configs + a positive assertion in logs | Every one of the ~48 mixins applies; no silent no-op |
 | Rendering / client-only paths | `hull-client-evidence`, Sodium/Iris reflection (`VsShipHide`, `SpaceVisualSettings`) | Hull renders; Sodium hide path and Iris detection still work |
 | Ship systems / combat | `scripts/shield-boundary-tnt-smoke.sh`, `scripts/combat-scenario-smoke.sh` | Same PASS/FAIL verdicts as the dev jar |
-| Persistence round-trip | crew board + match record write/read via `RecordCodec` | Data written by the protected jar re-reads identically; documented behaviour across mappings |
+| Persistence migration | V1/V2/V3 **pre-obfuscation** crew fixtures, match records, plus protected write/read | Old bytes load correctly; new bytes re-read; `HelmIntent.handling` survives and old/new mappings remain compatible |
 | Multiplayer wire | protected↔protected and protected↔dev | Connect, spawn ships, sync; `multiplayer-ship-sync`/`-columns` smokes pass |
 | Capital-hull performance | spawn Cosco/Tempest, read tick stats | No per-tick regression vs dev jar |
 | Crash retrace | throw+ReTrace with `mapping.txt` | Obfuscated trace → original names/lines |
 | VS coexistence | load beside the obfuscated VS jar | No conflict; VS short-name references intact |
+| Reverse-engineering sanity | Decompile **the exact protected artifact** with CFR/Vineflower, inspect class/member names and resources | Significant semantic identifiers are renamed, original sources absent, and no private mapping/sources jar ships publicly |
+| Artifact provenance | Hash and inspect the actual website/downloaded JAR, compare to CI-verified protected artifact | Public asset matches a tested protected JAR by SHA-256; no sources, mappings or accidental plain-JAR fallback |
 
 **Global acceptance:** in-game behaviour is indistinguishable from the dev jar across all of the
 above, on vanilla + Sodium + Sodium/Iris; the protected jar is a single client+server artifact; the
@@ -665,8 +693,10 @@ Be honest with yourself and with players:
   system given time; obfuscation raises the hours required, it does not create a wall.
 - **What actually protects gameplay** is the **[Verified]** server-authoritative architecture, not the
   obfuscator: hits, damage, shields, power, atmosphere, and ship-system outcomes are decided on the
-  server. The client jar — the thing players download — contains prediction/rendering/UI, which is the
-  *least* sensitive code. This is the strongest point in your favour and should anchor expectations.
+  server. The player-distributed JAR includes client **and common/server implementation classes**. Players
+  can study server algorithms offline even when server-authoritative rules prevent cheating. That
+  distinction is why code obfuscation is relevant for IP deterrence, but cannot replace runtime
+  validation. This is the strongest point in your favour and should anchor expectations.
 - **Obfuscation is not anti-cheat and not licensing enforcement.** It does not stop modified clients,
   memory inspection, or packet tampering (those are addressed by server-side validation, which you
   already do).
@@ -725,7 +755,8 @@ multiplayer mod and I do not recommend it for the alpha. Everything beyond (1)+(
 1. **Adopt the basic tier: ProGuard, rename-only, `-dontshrink -dontoptimize`,** applied after
    `remapJar` as an opt-in release task; dev builds and the gate set untouched.
 2. **Keep** entrypoints, all mixins/accessors/config-plugins, and the `RecordCodec`-reachable
-   record/sealed types (names + `Record` attribute). Keep line numbers; strip local/param tables.
+   record/sealed types (names plus `Record`/`PermittedSubclasses`/`Signature` attributes) and
+   `HelmIntent.handling`. Keep line numbers and renamed source filenames; strip locals/parameters.
 3. **Fix the two release-pipeline issues regardless of anything else:** stop publishing the sources
    jar on player-facing releases, and rewrite the `dev/voidcraft/model/` path assertion.
 4. **Archive the mapping file as a secret** and wire ReTrace, so you can still debug the alpha.
@@ -744,6 +775,33 @@ multiplayer mod and I do not recommend it for the alpha. Everything beyond (1)+(
   algorithm, never the whole mod.
 - Lean on the **server-authoritative architecture** as the real protection for anything that matters;
   treat obfuscation as defence-in-depth and deterrence, not as a security boundary.
+
+---
+
+### 13.3 Implementation-review acceptance blockers (2026-11-15)
+
+**No code changes or release-channel switches are authorized by this plan revision.** An implementing
+issue/ADR/PR must close the following before publishing an obfuscated build:
+
+1. Build a complete machine-checked **reflection and Mixin target reachability inventory**, including
+   Voidcraft-owned targets specified via literal descriptors and name-sensitive record components.
+2. Confirm the protected artifact is derived from Loom's **production intermediary** JAR and that
+   ProGuard's library classpath has the same runtime namespace and resolved dependency set.
+3. Retain `Record`, `PermittedSubclasses`, `Signature`, `SourceFile`, and `LineNumberTable` as shown
+   in §6.3, use an explicit `-printmapping` output, and reject blanket `-dontwarn`.
+4. Launch a packaged client and server from the **exact protected JAR**, not `runClient`/`runServer`.
+   Run positive mixin application/injection assertions, Sodium/Iris, combat, and multiplayer paths.
+5. Load **pre-obfuscation** persisted V1/V2/V3 crew/match fixtures, not just protected round-trips.
+   Pin the `HelmIntent.handling` legacy name and persisted sealed discriminators.
+6. Audit the website's real file-delivery chain. Separate internal `develop`/`qa`/`main` releases
+   from player-facing artifacts and do not add the website repo to this implementation scope.
+7. Compare normalized build outputs rather than random-UUID-bearing `fabric.mod.json` bytes across
+   independent builds. Hash the protected JAR and check the player-download hash against it.
+8. Decompile a protected sample using CFR/Vineflower and inspect what is still exposed. Keep the
+   mapping private for ReTrace and keep sources off player-facing downloads.
+
+**Primary tool references:** [ProGuard attributes](https://github.com/Guardsquare/proguard/blob/master/docs/md/manual/configuration/attributes.md)
+and [ProGuard usage/keep rules](https://github.com/Guardsquare/proguard/blob/master/docs/md/manual/configuration/usage.md).
 
 ---
 
