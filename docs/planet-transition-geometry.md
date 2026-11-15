@@ -1,5 +1,7 @@
 # Planet coordinate contract (Issue #39)
 
+> **Current decision:** [ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md) records what Issue #39 built and accepted. This file is the October 2026 record recovered from PR #706; where they differ, ADR-0163 wins (it does not adopt the seamless handoff, normal-flight approach controller or per-system checkpoint participants, which are #41's or not needed).
+
 This implements Task 2 of the [approved plan](superpowers/plans/2026-10-15-planet-transitions.md).
 It is an engine-neutral contract, not an enabled route to the Overworld. Binding persistence,
 authoritative transfer, recovery and client presentation are later tasks. The final ADR and PR

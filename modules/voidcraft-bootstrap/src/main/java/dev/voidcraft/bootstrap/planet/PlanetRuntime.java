@@ -953,7 +953,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 if (checkpoint.participant().equals("cargo")) { cargoVerified = true; }
             } else {
                 lastDiagnostic = "checkpoint " + checkpoint.participant() + " does not match after the move"
-                        + (checkpoint.participant().equals("cargo") ? " (" + lastCargoLines + " filled slots read)" : "");
+                        + (checkpoint.participant().equals("cargo")
+                                ? " (" + lastCargoLines + " filled slots read)" : "");
             }
         }
         boolean rosterVerified = rosterAccountedFor(manifest);

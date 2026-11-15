@@ -1,5 +1,7 @@
 # Issue #39: planet frames and recoverable flight prototype
 
+> **Current decision:** [ADR-0163](../../decisions/0163-planet-orbit-and-surface-transitions.md) records what Issue #39 built and accepted. This file is the October 2026 record recovered from PR #706; where they differ, ADR-0163 wins (it does not adopt the seamless handoff, normal-flight approach controller or per-system checkpoint participants, which are #41's or not needed).
+
 **Status: design approved 2026-10-15; plan and native execution approved 2026-10-16.**
 
 Issue: [#39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39).

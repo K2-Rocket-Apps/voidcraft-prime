@@ -1,5 +1,7 @@
 # Issue #39: planet transition feasibility and design inputs
 
+> **Current decision:** [ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md) records what Issue #39 built and accepted. This file is the October 2026 record recovered from PR #706; where they differ, ADR-0163 wins (it does not adopt the seamless handoff, normal-flight approach controller or per-system checkpoint participants, which are #41's or not needed).
+
 Status: **research in progress; not an accepted ADR or completed prototype**. This records the
 2026-10-15 investigation for [Issue #39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39).
 The implementation branch starts from `develop` at `113c9649dd2171109a66fa5affb5e22051b7aa39`.

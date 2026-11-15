@@ -242,8 +242,8 @@ class Rig:
             record(f"STATUS {label} {line.split('] ', 2)[-1]}")
 
 
-def joined(server: Server, name: str, timeout: float) -> bool:
-    return bool(server.wait(rf"{name} joined the game", timeout))
+def joined(server: Server, name: str, timeout: float, since: int = 0) -> bool:
+    return bool(server.wait(rf"{name} joined the game", timeout, since))
 
 
 def touchdown(rig: Rig, timeout: float = 60) -> None:
@@ -398,8 +398,9 @@ def round_trip() -> int:
             rig.where("round2-released")
             rig.status("round2-released")
             rig.say("round2-a-logs-back-in")
+            rejoin = server.mark()
             a.start()
-            if not joined(server, a.name, 900):
+            if not joined(server, a.name, 900, rejoin):
                 record("FAIL client PlanetA did not rejoin")
             time.sleep(25)
             for name in gifts:
