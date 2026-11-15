@@ -154,6 +154,14 @@ class ProtectedJarCheckTest(unittest.TestCase):
         self.assertTrue(any("classes renamed" in line for line in failed))
         self.assertTrue(any("SourceFile" in line for line in failed))
 
+    def test_a_resource_naming_a_renamed_class_fails(self):
+        # The defect stage 3 found: Loom's Fabric-Loom-Client-Only-Entries listed original class paths.
+        resources = {"fabric.mod.json": b"{}", "META-INF/LICENSE": b"terms",
+                     "META-INF/client-entries.txt": b"dev/voidcraft/demo/Worker3.class;assets/x.png"}
+        self.input = self.jar("input2", ORIGINAL, debug="lines,source,vars", resources=resources)
+        self.protected = self.jar("protected5", RENAMED, debug="lines,source", resources=resources)
+        self.assertTrue(any("names a renamed class" in line for line in self.failures(self.check())))
+
     def test_a_source_file_in_the_jar_fails(self):
         with zipfile.ZipFile(self.protected, "a") as out:
             out.writestr("dev/voidcraft/demo/Kept.java", "class Kept {}")

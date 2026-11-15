@@ -249,6 +249,56 @@ def protectedJar = tasks.register("protectedJar", JavaExec) {
         protectedJarFile.get().asFile.delete()
     }
     args "@" + configFile.get().asFile.absolutePath
+
+    // Loom writes Fabric-Loom-Client-Only-Entries into the manifest: every entry of the client source set,
+    // by its path, which Loom's JarSplitter reads when another split-environment project depends on the
+    // jar (Fabric Loader never reads it). ProGuard renames the classes but cannot edit that list, so it
+    // would name about a third of the original classes, none of which exist in the protected jar. The
+    // list is rewritten through the mapping, so it stays true and names no original class.
+    doLast {
+        def renamed = [:]
+        mapping.get().asFile.eachLine { line ->
+            def match = line =~ /^(\S+) -> (\S+):$/
+            if (match.matches() && match.group(1) != match.group(2)) {
+                renamed[match.group(1).replace('.', '/') + ".class"] = match.group(2).replace('.', '/') + ".class"
+            }
+        }
+        def jarFile = protectedJarFile.get().asFile
+        def rewritten = new File(jarFile.parentFile, jarFile.name + ".tmp")
+        int mapped = 0
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(rewritten)).withCloseable { out ->
+                zip.entries().each { entry ->
+                    def bytes = zip.getInputStream(entry).bytes
+                    if (entry.name == "META-INF/MANIFEST.MF") {
+                        def manifest = new java.util.jar.Manifest(new ByteArrayInputStream(bytes))
+                        def key = new java.util.jar.Attributes.Name("Fabric-Loom-Client-Only-Entries")
+                        def entries = manifest.mainAttributes.getValue(key)
+                        if (entries != null) {
+                            manifest.mainAttributes.put(key, entries.split(";").collect { name ->
+                                def target = renamed[name]
+                                if (target != null) {
+                                    mapped++
+                                }
+                                target ?: name
+                            }.join(";"))
+                            def buffer = new ByteArrayOutputStream()
+                            manifest.write(buffer)
+                            bytes = buffer.toByteArray()
+                        }
+                    }
+                    def copy = new java.util.zip.ZipEntry(entry.name)
+                    copy.time = entry.time
+                    out.putNextEntry(copy)
+                    out.write(bytes)
+                    out.closeEntry()
+                }
+            }
+        }
+        java.nio.file.Files.move(rewritten.toPath(), jarFile.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("Fabric-Loom-Client-Only-Entries: ${mapped} renamed classes rewritten through the mapping")
+    }
 }
 
 // The checker's own seeded-defect tests: a faithful pair passes, and a renamed kept class, a

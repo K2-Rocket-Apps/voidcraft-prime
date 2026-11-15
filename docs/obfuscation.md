@@ -52,6 +52,11 @@ What `protectedJar` does:
 
    ProGuard keeps the first copy of a duplicated library class, so Minecraft's own libraries come before a mod's
    older copy (fastutil 8.5.9 before 8.2.1), as at run time.
+5. **The manifest's client entry list is rewritten.** Loom writes `Fabric-Loom-Client-Only-Entries`: every client
+   source-set entry by path, which Loom's `JarSplitter` reads when another project depends on the jar. Fabric
+   Loader never reads it. ProGuard renames those classes but cannot edit the list, which would then name 1,304
+   original classes that no longer exist in the jar. `protectedJar` rewrites the list through the mapping after
+   ProGuard runs. Stage 3's decompilation found this leak.
 
 ProGuard reports **no warnings** on this library path. Its notes are duplicate library classes only. A warning fails
 the task: nothing suppresses one.
@@ -74,7 +79,9 @@ and byte-identical mappings.
 `scripts/protected-jar-check.py` compares the protected jar with its input, using the mapping and the inventory, and
 prints PASS or FAIL for each check:
 
-- the same resources, byte for byte, and the same classes, each the renaming of one input class;
+- the same resources, byte for byte, and the same classes, each the renaming of one input class (the manifest
+  is the input's, with its client entry list rewritten through the mapping);
+- no resource names a renamed class;
 - every `-keep` class keeps its name and every member name;
 - every `-keepclassmembernames` record keeps its member names;
 - every `-keepnames` class keeps its name;
@@ -86,7 +93,7 @@ prints PASS or FAIL for each check:
 - no `.java` file or mapping is in the jar.
 
 Its seeded-defect tests (`./gradlew testProtectedJarCheck`) build small jars with `javac` and show that each of
-these failures is caught. On 2026-11-15 the real jar passed 23 of 23 checks:
+these failures is caught. On 2026-11-15 the real jar passed 25 of 25 checks:
 
 - 5,072 of 5,365 classes renamed (94.5%);
 - 33,151 of 42,250 methods renamed (78.5%);

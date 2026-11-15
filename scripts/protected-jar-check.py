@@ -182,6 +182,21 @@ def read_inventory(path):
     return rules
 
 
+def read_manifest(data):
+    """Main attributes of a manifest, with continuation lines joined."""
+    attributes = {}
+    current = None
+    for line in data.decode("utf-8").replace("\r\n", "\n").split("\n"):
+        if not line:
+            break
+        if line.startswith(" ") and current:
+            attributes[current] += line[1:]
+        elif ":" in line:
+            current, value = line.split(":", 1)
+            attributes[current] = value.strip()
+    return attributes
+
+
 # ------------------------------------------------------------------- checks
 
 class Report:
@@ -212,10 +227,22 @@ def run(args):
         source_classes = [n for n in source_names if n.endswith(".class")]
         resources = [n for n in source_names if not n.endswith(".class")]
 
-        differing = [n for n in resources if n not in protected_names or
-                     hashlib.sha256(source.read(n)).digest() != hashlib.sha256(protected.read(n)).digest()]
-        report.check(not differing, "every resource is present and byte-identical (%d)" % len(resources),
-                     ", ".join(differing[:5]))
+        manifest = "META-INF/MANIFEST.MF"
+        differing = [n for n in resources if n != manifest and (n not in protected_names or
+                     hashlib.sha256(source.read(n)).digest() != hashlib.sha256(protected.read(n)).digest())]
+        report.check(not differing, "every resource but the manifest is present and byte-identical (%d)"
+                     % (len(resources) - (manifest in resources)), ", ".join(differing[:5]))
+        if manifest in resources:
+            before = read_manifest(source.read(manifest))
+            after = read_manifest(protected.read(manifest))
+            key = "Fabric-Loom-Client-Only-Entries"
+            expected = dict(before)
+            if key in before:
+                expected[key] = ";".join(entry_of(classes.get(name[:-6].replace("/", "."), name[:-6]))
+                                         if name.endswith(".class") else name for name in before[key].split(";"))
+            report.check(after == expected, "the manifest is the input's, with %s rewritten through the mapping"
+                         % key, ", ".join(sorted(k for k in set(expected) | set(after)
+                                                if expected.get(k) != after.get(k))))
         protected_classes = [n for n in protected_names if n.endswith(".class")]
         report.check(len(protected_classes) == len(source_classes),
                      "the same number of classes (%d in, %d out)" % (len(source_classes), len(protected_classes)))
@@ -285,6 +312,22 @@ def run(args):
                     and attribute not in shapes[name][1].attributes]
             had = sum(1 for name in voidcraft if attribute in shapes[name][0].attributes)
             report.check(not lost, "%s kept on all %d classes that had it" % (attribute, had), ", ".join(lost[:5]))
+
+        # No resource may name a renamed class: that would undo the renaming for anyone reading it.
+        renamed_names = {name for name, obfuscated in classes.items()
+                         if name.startswith("dev.voidcraft.") and name != obfuscated}
+        needles = re.compile("|".join(re.escape(name.replace(".", "/")) + r"(?:\.class|[;$\s\"]|$)"
+                                      for name in sorted(renamed_names, key=len, reverse=True)))
+        leaking = []
+        for name in sorted(protected_names):
+            if name.endswith(".class"):
+                continue
+            text = protected.read(name).decode("utf-8", "replace").replace("\r\n ", "").replace("\n ", "")
+            hit = needles.search(text) or (name.endswith(".json") and any(
+                ('"%s"' % original) in text for original in renamed_names))
+            if hit:
+                leaking.append(name)
+        report.check(not leaking, "no resource names a renamed class", ", ".join(leaking[:5]))
 
         give_aways = sorted(n for n in protected_names if n.endswith(".java") or "mapping" in n.lower()
                             and n.endswith(".txt"))
