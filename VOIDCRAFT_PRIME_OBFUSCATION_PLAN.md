@@ -1,8 +1,9 @@
 # Voidcraft Prime — Bytecode Obfuscation Plan for the Public Alpha
 
-**Status:** Research and planning only. Nothing in this document has been implemented. No build
-script, workflow, or source file has been modified in producing it. It is a proposal for you to
-read, evaluate, and decide whether to approve.
+**Status:** Research and planning only; reviewed and corrected on 2026-11-15. **No obfuscation
+has been implemented.** This revision changes this Markdown plan only. Build scripts, workflows,
+source code, artifacts, and runtime behavior remain unchanged. The sample ProGuard rules below
+remain illustrative and require implementation-time audits.
 
 **Scope:** How to make the *distributed* Voidcraft Prime mod JAR meaningfully harder to decompile
 into understandable Java, while keeping every Minecraft/Fabric/Valkyrien Skies feature working, not
@@ -42,8 +43,10 @@ later, incrementally, behind the same smoke-test matrix.
   important part: **[Verified]** `AGENTS.md`'s non-negotiable rules make critical simulation state
   *server-authoritative* ("Clients may predict, interpolate, cache, and render; they do not decide
   hits, damage, shield state, atmosphere, power, inventory cost, or ship-system outcomes"). The
-  client JAR therefore contains far less that is worth stealing or exploiting than a naive client
-  would. Obfuscation is a deterrent and a cost-raiser layered on top of that, not a security control.
+  **single distributable JAR includes common/server code as well as client code**. Players who
+  receive it can examine server-side algorithms even though clients cannot legitimately decide
+  authoritative gameplay outcomes. Obfuscation raises the cost of reading both sides of the
+  codebase; it is not a gameplay integrity boundary or an anti-cheat mechanism.
 - It **can** make casual copying, re-skinning, and "learn the whole design by decompiling" much more
   tedious, and it signals intent consistent with your **[Verified]** `LICENSE` ("All rights
   reserved", closed source, ADR-0128).
@@ -51,8 +54,9 @@ later, incrementally, behind the same smoke-test matrix.
 ### 1.3 Recommended decision
 
 Ship the **basic (rename-only) tier** for the public alpha, delivered as a new, opt-in Gradle task
-that the Release workflow invokes, producing a `-protected` JAR alongside (eventually instead of) the
-current artifact. Keep the full existing gate set exactly as it is for development builds. Treat the
+that the Release workflow invokes, producing a `-protected` JAR alongside today's artifact until a separately approved,
+channel-specific cutover. **Do not silently change existing internal release channels or the
+player-facing website delivery path.** Keep the full existing gate set exactly as it is for development builds. Treat the
 ProGuard mapping file as a release secret so production crashes stay interpretable. Drive the actual
 implementation through a GitHub issue and a small ADR, and have it independently reviewed, per the
 repository's own process rules — this document is the input to that issue, not a substitute for it.
@@ -169,10 +173,14 @@ Surveyed across `modules/**/src/main`: 2 `Class.forName`, 3 `getDeclaredField`, 
     preserved.
   - **Enums** are serialised by `name()` (lines 182–189) — ProGuard does not rename enum constant
     names by default, but the standard enum keep rule must be present.
-  - **Implication (firm):** the record/sealed types reachable through `RecordCodec` (crew + match
-    persistence graphs) must be **kept by name** (`-keepnames`), with `Record` and relevant
-    annotation attributes retained, and their canonical constructors and record-component accessors
-    kept. See §4.3 and §6.
+  - **Additional verified legacy-data hazard:** during reads of schemas older than V3, `RecordCodec`
+    tests `raw == HelmIntent.class && schema < 3 && components[index].getName().equals("handling")`.
+    Renaming that record component prevents the legacy default and can misparse V1/V2 data.
+  - **Implication (firm):** keep on-disk sealed discriminators stable and preserve `Record`,
+    `PermittedSubclasses`, and `Signature` metadata, canonical record constructors, accessors, and
+    every name-sensitive record component. **Explicitly keep `dev.voidcraft.model.helm.HelmIntent`
+    and its members** until a narrower rule is empirically proven safe. Test V1/V2/V3 save fixtures,
+    not just current-build round-trips; `-applymapping` is not a substitute for save compatibility.
 - **[Verified] Reflection into *external* mods, by hard-coded external names:**
   - `VsShipHide` → `Class.forName("me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer")`
     then `getDeclaredField("renderSectionManager")` (Sodium).
@@ -212,15 +220,17 @@ Surveyed across `modules/**/src/main`: 2 `Class.forName`, 3 `getDeclaredField`, 
 
 - **[Verified] Release** (`.github/workflows/release.yml`): on push to `main`/`develop`/`qa`, a
   self-hosted runner (`voidcraft-prime` pool) runs `./gradlew build --build-cache`, then publishes a
-  GitHub Release whose assets are:
+  **currently internal development-team** GitHub Release whose assets are:
   1. the remapped mod jar `build/libs/voidcraft-prime-0.1.0.jar`, **and**
   2. **the sources jar `voidcraft-prime-0.1.0-sources.jar`** (produced because `withSourcesJar()` is
      applied to every project, `build.gradle` 27).
   - It asserts the jar contains `fabric.mod.json`, `dev/voidcraft/model/`, and `META-INF/LICENSE`.
   - **[Critical finding]** Publishing the **sources jar completely defeats obfuscation** — it ships
-    the original source. For any channel that reaches players, the sources jar must not be attached
-    (see §6, §7). ADR-0128 currently frames releases as an internal development-team channel; the
-    public-alpha decision changes that, which is exactly why this needs an explicit ADR update.
+    the original source. For any **player-facing** release or website download, the sources jar must
+    not be provided. Existing GitHub Releases describe themselves as **internal**; the website's
+    separate download/deploy path must be traced before assuming this workflow serves players.
+    Change publishing only for the explicitly approved public-alpha channel, and record that split
+    in an ADR (see §6, §7).
   - **[Finding]** the `dev/voidcraft/model/` path assertion (`release.yml` 156) encodes the current
     package layout and **will fail under package renaming**; it must be rewritten to assert a stable
     kept marker instead.
@@ -229,9 +239,12 @@ Surveyed across `modules/**/src/main`: 2 `Class.forName`, 3 `getDeclaredField`, 
   shield-boundary-tnt-live`. `./gradlew build` runs the whole gate set. Reusable building blocks for
   testing a protected jar already exist: `scripts/dedicated-server-smoke.sh`, `scripts/client-smoke.sh`,
   `scripts/shield-boundary-tnt-smoke.sh`, and the long list of live smokes in `AGENTS.md`.
-- **[Verified]** A single shared concurrency group `voidcraft-prime-shared-runner` on a 6-vCPU VM;
-  `AGENTS.md` forbids adding a second group to dodge the queue. Any new obfuscation/verification job
-  must live inside the existing serialisation, not alongside it.
+- **[Verified]** PR CI uses the `voidcraft-prime-shared-runner` concurrency group. **Release uses
+  its own per-channel `voidcraft-prime-release-${{ github.ref_name }}` group**, by explicit design:
+  sharing the group previously caused pending release and CI runs to cancel each other. Both still
+  use the same self-hosted runner pool. Add protected-JAR verification within the existing PR CI
+  chain, and public publication within the existing release/delivery path; **do not change or merge
+  these groups or introduce another group to bypass queueing**.
 
 ### 2.7 Quality gates that interact with obfuscation
 
