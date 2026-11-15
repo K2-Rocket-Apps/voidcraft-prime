@@ -62,16 +62,22 @@ class Server:
         return offset
 
     def hull(self, material="hull_plate", z=0, dimension="voidcraft:space", x=0, y=80):
+        offset = len(self.lines)
         engine = self.collide(f"hull {material} {x} {y} {z}", dimension,
                               r"collision hull engine=(\d+) material=")[1]
-        # Discovery is asynchronous; status is the authority for the new engine-id to ship-key map.
-        for _ in range(60):
-            offset = self.collide("status", dimension)
-            time.sleep(0.15)
-            matches = re.findall(r"collision hull engine=(" + engine + r") ship=ship#(\d+)",
-                                 "".join(self.lines[offset:]))
-            if matches:
-                return max(matches, key=lambda m: int(m[0]))[1]
+        # Retain the whole response window: a delayed status reply must not be discarded by the next poll.
+        # A discovered handle is not ACTIVE yet. Await the lifecycle event, giving the game tick room to run.
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            self.collide("status", dimension)
+            try:
+                match = self.wait(r"collision hull engine=" + re.escape(engine) + r" ship=ship#(\d+)",
+                                  offset, timeout=1)
+            except TimeoutError:
+                continue
+            ship = match[1]
+            self.wait(r"lifecycle ship " + ship + r" ACTIVE", offset, timeout=120)
+            return ship
         raise TimeoutError("fixture hull did not become a Voidcraft ship")
 
     def record(self, request, ticks, dimension="voidcraft:space"):
@@ -232,9 +238,10 @@ def command_checks(server):
     server.wait(r"Changed the block", offset)
     server.collide("reset", expect=r"collision reset .*remaining=0")
     for dimension in ("minecraft:overworld", "voidcraft:space"):
-        for i, kind in enumerate(("stone", "bedrock", "step", "ramp", "wall", "overhang", "thin", "water")):
-            server.collide(f"fixture {kind} {i * 48} 100 160", dimension, "collision fixture=" + kind)
-        server.collide("reset", expect=r"collision reset .*remaining=0")
+        for kind in ("stone", "bedrock", "step", "ramp", "wall", "overhang", "thin", "water"):
+            # Reuse one site, rather than holding a strip of terrain and its chunk halos at once.
+            server.collide(f"fixture {kind} 0 100 160", dimension, "collision fixture=" + kind)
+            server.collide("reset", expect=r"collision reset .*remaining=0")
     for material in ("hull_plate", "belt_armor", "capital_hull_plate", "capital_armor", "slag", "canopy_glass",
                      "structural_rib"):
         server.hull(material)

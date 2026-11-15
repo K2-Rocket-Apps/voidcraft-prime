@@ -3,6 +3,9 @@
 import copy
 import importlib.util
 import pathlib
+import re
+import threading
+import types
 import unittest
 
 spec = importlib.util.spec_from_file_location("judge", pathlib.Path(__file__).with_name("collision-range-judge.py"))
@@ -11,6 +14,38 @@ spec.loader.exec_module(judge)
 
 
 class CollisionJudgeTest(unittest.TestCase):
+    def test_driver_waits_for_active_lifecycle_before_using_a_discovered_hull(self):
+        driver_spec = importlib.util.spec_from_file_location(
+            "driver", pathlib.Path(__file__).with_name("collision-range-drive.py"))
+        driver = importlib.util.module_from_spec(driver_spec)
+        driver_spec.loader.exec_module(driver)
+        server = object.__new__(driver.Server)
+        server.lines = []
+        server.condition = threading.Condition()
+        server.process = types.SimpleNamespace(poll=lambda: None)
+        active = threading.Event()
+
+        def activate():
+            with server.condition:
+                server.lines.append("lifecycle ship 17 ACTIVE\n")
+                active.set()
+                server.condition.notify_all()
+
+        timer = threading.Timer(.35, activate)
+        self.addCleanup(timer.cancel)
+
+        def collide(request, dimension, expect=None):
+            if request.startswith("hull "):
+                timer.start()
+                return re.search(expect, "collision hull engine=8 material=hull_plate")
+            offset = len(server.lines)
+            server.lines.append("collision hull engine=8 ship=ship#17\n")
+            return offset
+
+        server.collide = collide
+        self.assertEqual("17", server.hull())
+        self.assertTrue(active.is_set(), "a DISCOVERED handle cannot yet be launched or reset as an ACTIVE ship")
+
     def records(self):
         return [
             {"type": "start", "case": "speed", "speed": 10, "ticks": 3, "bodies": [1],
