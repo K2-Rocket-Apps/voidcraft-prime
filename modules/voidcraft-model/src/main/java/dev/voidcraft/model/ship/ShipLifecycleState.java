@@ -63,7 +63,8 @@ public enum ShipLifecycleState {
     private static Map<ShipLifecycleState, Set<ShipLifecycleState>> successors() {
         Map<ShipLifecycleState, Set<ShipLifecycleState>> map = new EnumMap<>(ShipLifecycleState.class);
         map.put(UNTRACKED, EnumSet.of(DISCOVERED));
-        map.put(DISCOVERED, EnumSet.of(ACTIVE, MISSING, QUIESCING));
+        // ADR-0128: recovery fences a newly discovered hull before gameplay or ordinary physics can activate it.
+        map.put(DISCOVERED, EnumSet.of(ACTIVE, MISSING, QUIESCING, RECONCILING));
         // ACTIVE -> RETIRED is in ADR-0002's diagram, but the record separately forbids retiring a
         // ship that is still in the loaded set: it was rediscovered with no state and crashed the
         // next solver phase. That guard is a runtime precondition on the transition, not a reason
