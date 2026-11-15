@@ -132,10 +132,23 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private boolean haltRequested;
     private String lastDiagnostic = "";
     private TickStamp now = new TickStamp(0);
+    /**
+     * Test-only fault point ({@code -Dvoidcraft.planet.faultPause=<stage>|SAVE_PARTIAL|SAVED}, honoured only with the
+     * developer flag): once that stage is durable the coordinator stops advancing, or the server thread blocks at that
+     * point of the scoped save, so a harness can {@code kill -KILL} the server exactly there.
+     */
+    private final String faultPause = Boolean.getBoolean("voidcraft.devCommands")
+            ? System.getProperty("voidcraft.planet.faultPause", "") : "";
+    private boolean faultReported;
+    private final List<Long> transferTicks = new ArrayList<>();
     private final Metrics metrics = new Metrics();
 
-    /** A crew member who was offline when her ship moved: placed aboard when she next joins. */
-    private record Arrival(UUID player, ShipKey ship, ModelPoint local) { }
+    /**
+     * A crew member who logged out aboard the watched ship: her UUID, ship, deck position and the dimension she was
+     * saved in. A transfer carries her in its roster without an entity; when she next joins in a dimension her ship has
+     * left, she is placed aboard, never duplicated.
+     */
+    private record Arrival(UUID player, ShipKey ship, ModelPoint local, DimensionKey dimension) { }
 
     /** The one admitted approach. */
     private static final class Watch {
@@ -264,19 +277,70 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         if (frame.isEmpty()) {
             return;
         }
-        place(player, frame.orElseThrow(), arrival.local());
         arrivals.remove(player.getUUID());
+        if (!levelKey(player.level()).equals(frame.orElseThrow().dimension())) {
+            place(player, frame.orElseThrow(), arrival.local());
+            note("placed returning crew " + player.getGameProfile().getName() + " aboard ship " + arrival.ship().value()
+                    + " in " + frame.orElseThrow().dimension());
+        }
         saveArrivals();
-        note("placed returning crew " + player.getGameProfile().getName() + " aboard ship " + arrival.ship().value());
+    }
+
+    /** A player logging out aboard the watched ship is remembered, so a crossing made without her still carries her. */
+    public void onDisconnect(ServerPlayer player) {
+        if (watch == null || quarantined) { return; }
+        Optional<ShipHandle> handle = ships.directory().resolve(watch.ship).value();
+        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        if (frame.isEmpty() || !levelKey(player.level()).equals(frame.orElseThrow().dimension())) { return; }
+        for (var crew : crewAboard(handle.orElseThrow(), frame.orElseThrow())) {
+            if (crew.getKey() == player) {
+                arrivals.put(player.getUUID(), new Arrival(player.getUUID(), watch.ship, crew.getValue(),
+                        frame.orElseThrow().dimension()));
+                saveArrivals();
+                note("crew " + player.getGameProfile().getName() + " logged out aboard ship " + watch.ship.value());
+                return;
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------
     // tick phases
     // ------------------------------------------------------------------------------------------------------------
 
+    private boolean holding() {
+        if (faultPause.isEmpty() || transfer == null || transfer.id == null) { return false; }
+        boolean reached = journal.snapshot().active()
+                .filter(record -> record.stage().name().equals(faultPause)).isPresent();
+        if (reached && !faultReported) {
+            faultReported = true;
+            LOGGER.info("PLANET-FAULT-POINT {} durable for transfer {}; holding", faultPause, transfer.id.sequence());
+        }
+        return reached;
+    }
+
+    private void blockAt(String point) {
+        if (!faultPause.equals(point)) { return; }
+        LOGGER.info("PLANET-FAULT-POINT {} reached for transfer {}; blocking the server thread", point,
+                transfer.id.sequence());
+        while (true) {
+            try {
+                Thread.sleep(1_000);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    /** The whole server tick, measured by the composition root: kept for every tick a transfer is in flight. */
+    public void recordWholeTick(long nanos) {
+        if (transfer != null && transferTicks.size() < 20_000) { transferTicks.add(nanos); }
+    }
+
     /** P0, after lifecycle reconciliation: allocation acknowledgements, then the coordinator's lifecycle work. */
     public void p0(TickStamp tick) {
         now = tick;
+        if (holding()) { return; }
         if (allocationToken != 0) {
             for (var completion : journal.drain()) {
                 if (completion.token() != allocationToken) { continue; }
@@ -295,7 +359,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     /** P8: approach classification, survey, then the coordinator's world work. */
     public void p8(TickStamp tick) {
-        if (haltRequested) { return; }
+        if (haltRequested || holding()) { return; }
         if (transfer == null) {
             observeApproach(tick);
         } else if (transfer.request == null && transfer.id != null) {
@@ -308,6 +372,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     /** P10: the coordinator's durable writes, then completion and containment. */
     public void p10(TickStamp tick) {
+        if (holding()) { return; }
         if (allocationToken == 0) {
             coordinator.advance(tick, System.nanoTime(), TickPhase.P10_PERSIST_AND_PUBLISH);
         }
@@ -327,6 +392,19 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         }
     }
 
+    private static double percentile(List<Long> sorted, int percent) {
+        int index = (int) Math.ceil(percent / 100.0 * sorted.size()) - 1;
+        return sorted.get(Math.max(0, Math.min(sorted.size() - 1, index))) / 1e6;
+    }
+
+    private static long fileSize(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException absent) {
+            return -1;
+        }
+    }
+
     private boolean journalSettled(Stage stage) {
         return journal.snapshot().active().filter(record -> record.stage() == stage).isPresent();
     }
@@ -339,6 +417,19 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         note("planet transfer " + done.id.sequence() + " " + done.direction + " ended " + outcome
                 + (status.fault() == Fault.NONE ? "" : " (" + status.fault() + ")") + " in "
                 + (System.nanoTime() - done.startedNanos) / 1_000_000 + " ms");
+        List<Long> sorted = new ArrayList<>(transferTicks);
+        sorted.sort(null);
+        if (!sorted.isEmpty()) {
+            LOGGER.info("PLANET-TICKS transfer={} samples={} p50Ms={} p95Ms={} p99Ms={} maxMs={}", done.id.sequence(),
+                    sorted.size(), percentile(sorted, 50), percentile(sorted, 95), percentile(sorted, 99),
+                    sorted.get(sorted.size() - 1) / 1e6);
+        }
+        transferTicks.clear();
+        LOGGER.info("PLANET-COST transfer={} direction={} outcome={} admitToInvokeTicks={} invokeToTerminalTicks={} "
+                + "nativeMs={} scopedSaveMs={} journalBytes={} wallMs={}", done.id.sequence(), done.direction, outcome,
+                metrics.lastAdmitToInvokeTicks, metrics.lastInvokeToTerminalTicks, metrics.lastNativeNanos / 1e6,
+                metrics.lastSaveNanos / 1e6, fileSize(directory.resolve("journal.dat")),
+                (System.nanoTime() - done.startedNanos) / 1e6);
         transfer = null;
         if (watch != null && watch.ship.equals(done.ship) && outcome != PlanetTransfer.Outcome.DESTINATION) {
             // A refused or cancelled crossing is not retried by itself: the approach must be admitted again.
@@ -523,6 +614,12 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             abandon("an entity occupies the hull's shipyard region: the prototype refuses rather than leave it");
             return Optional.empty();
         }
+        for (Arrival absent : arrivals.values()) {
+            if (absent.ship().equals(transfer.ship) && absent.dimension().equals(frame.dimension())
+                    && server.getPlayerList().getPlayer(absent.player()) == null) {
+                passengers.add(new Passenger(absent.player(), PassengerKind.PLAYER, absent.local(), Optional.empty()));
+            }
+        }
         if (passengers.size() > PlanetTransfer.MAX_PASSENGERS) {
             abandon("more than " + PlanetTransfer.MAX_PASSENGERS + " passengers aboard");
             return Optional.empty();
@@ -696,6 +793,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         if (clear != Fault.NONE) { return new Completion(id, handle, Progress.REFUSED, Usage.none(), clear); }
         for (Passenger passenger : manifest.passengers()) {
             ServerPlayer player = server.getPlayerList().getPlayer(passenger.id());
+            if (player == null && arrivals.containsKey(passenger.id())) { continue; } // Offline crew: placed on join.
             if (player == null || player.isPassenger() || !levelKey(player.level()).equals(
                     manifest.request().source().frame().dimension())) {
                 lastDiagnostic = "a rostered crew member left, sat down or changed dimension before the move";
@@ -728,6 +826,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         Transfer t = transfer;
         t.invokedAt = invocation.bodyTick();
         metrics.lastAdmitToInvokeTicks = invocation.bodyTick() - invocation.manifest().request().bodyTick();
+        LOGGER.info("PLANET-MOTION transfer={} invoke source={} destination={}", invocation.manifest().request().id()
+                .sequence(), invocation.source(), invocation.destination());
         long started = System.nanoTime();
         try {
             return transfers.moveOnce(invocation, new TickStamp(invocation.bodyTick()));
@@ -807,6 +907,9 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             }
         }
         boolean rosterVerified = rosterAccountedFor(manifest);
+        LOGGER.info("PLANET-EVIDENCE transfer={} engine={} storage={} sourceBlocks={} destinationBlocks={} "
+                + "generations={} cargo={} roster={} observed={}", id.sequence(), engine, storage, t.source.blocks(),
+                t.destination.blocks(), generations, cargoVerified, rosterVerified, inspection.motion().orElseThrow());
         // Clear the censuses so a later observation reads the world afresh rather than trusting this one.
         t.source = null;
         t.destination = null;
@@ -845,8 +948,9 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             ServerPlayer player = server.getPlayerList().getPlayer(passenger.id());
             if (player == null) {
                 // Offline: placed aboard when she next joins (onJoin), never duplicated by a second entity.
-                if (arrivals.putIfAbsent(passenger.id(), new Arrival(passenger.id(), manifest.fenced().ship(),
-                        passenger.localPosition())) == null) { wroteArrival = true; }
+                Arrival owed = new Arrival(passenger.id(), manifest.fenced().ship(), passenger.localPosition(),
+                        manifest.request().source().frame().dimension());
+                if (!owed.equals(arrivals.put(passenger.id(), owed))) { wroteArrival = true; }
                 continue;
             }
             if (levelKey(player.level()).equals(frame.dimension())) { continue; } // Already placed (idempotent).
@@ -879,11 +983,14 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             List<DimensionKey> levels = new ArrayList<>(List.of(manifest.request().source().frame().dimension(),
                     manifest.request().destination().frame().dimension()));
             if (!levels.contains(OVERWORLD)) { levels.add(OVERWORLD); }
+            boolean first = true;
             for (DimensionKey dimension : levels) {
                 levelOf(dimension).ifPresent(level -> level.save(null, true, false));
+                if (first) { blockAt("SAVE_PARTIAL"); first = false; }
             }
             t.saved = true;
             metrics.lastSaveNanos = System.nanoTime() - started;
+            blockAt("SAVED");
         }
         DimensionKey dimension = owner == Ownership.DESTINATION
                 ? manifest.request().destination().frame().dimension()
@@ -1050,9 +1157,26 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             PlanetGeometry earth = geometry.apply(binding.body(), tick.tick()).orElseThrow();
             target = PlanetTransforms.releaseAssisted(binding, earth.frame(), chart);
         }
+        List<Map.Entry<ServerPlayer, ModelPoint>> aboard = crewAboard(handle, current);
         ships.placeForFixture(handle, target);
+        for (var crew : aboard) {
+            // A fixture convenience: those standing aboard keep their deck positions in the hull's new pose.
+            place(crew.getKey(), target.frame(), crew.getValue());
+        }
         return List.of("parked ship " + ship.value() + " in " + target.frame().dimension() + " at " + face + " (" + u
                 + ", " + v + ") " + height + " m above Earth: " + target.frame().worldAnchor());
+    }
+
+    private List<Map.Entry<ServerPlayer, ModelPoint>> crewAboard(ShipHandle handle, ShipFrame frame) {
+        Optional<BlockRegion> extent = ships.blocks().extentOf(handle).value();
+        Optional<ServerLevel> level = levelOf(frame.dimension());
+        if (extent.isEmpty() || level.isEmpty()) { return List.of(); }
+        List<Map.Entry<ServerPlayer, ModelPoint>> aboard = new ArrayList<>();
+        for (ServerPlayer player : level.orElseThrow().players()) {
+            ModelPoint local = frame.toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            if (inside(extent.orElseThrow(), local)) { aboard.add(Map.entry(player, local)); }
+        }
+        return aboard;
     }
 
     private List<String> approach(String[] words) {
@@ -1181,9 +1305,10 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         for (String name : properties.stringPropertyNames()) {
             String[] parts = properties.getProperty(name).split(",");
             UUID player = UUID.fromString(name);
+            String[] dimension = parts[4].split(":", 2);
             arrivals.put(player, new Arrival(player, new ShipKey(Long.parseLong(parts[0])),
                     new ModelPoint(Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
-                            Double.parseDouble(parts[3]))));
+                            Double.parseDouble(parts[3])), new DimensionKey(dimension[0], dimension[1])));
         }
     }
 
@@ -1194,7 +1319,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         StringBuilder text = new StringBuilder();
         arrivals.values().forEach(a -> text.append(a.player()).append('=').append(a.ship().value()).append(',')
                 .append(a.local().x()).append(',').append(a.local().y()).append(',').append(a.local().z())
-                .append('\n'));
+                .append(',').append(a.dimension().namespace()).append(':').append(a.dimension().path()).append('\n'));
         try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
             channel.write(ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.ISO_8859_1)));

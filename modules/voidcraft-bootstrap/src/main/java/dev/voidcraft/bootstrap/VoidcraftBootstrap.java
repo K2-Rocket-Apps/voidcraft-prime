@@ -717,6 +717,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (lifeSupportHook != null) {
                 lifeSupportHook.disconnect(handler.getPlayer());
             }
+            dev.voidcraft.bootstrap.planet.PlanetRuntime leavingPlanets = planet;
+            if (leavingPlanets != null) {
+                leavingPlanets.onDisconnect(handler.getPlayer());
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             if (spaceRuntime != null) {
                 spaceRuntime.disconnect(handler.getPlayer());
@@ -3553,6 +3557,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
             if (spaceRuntime != null && wholeTick >= 0L) {
                 spaceRuntime.recordWholeTick(wholeTick);
+            }
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planetTicks = planet;
+            if (planetTicks != null && wholeTick >= 0L) {
+                planetTicks.recordWholeTick(wholeTick);
             }
             dev.voidcraft.bootstrap.match.MatchRuntime matchTicks = matchRuntime;
             if (matchTicks != null && wholeTick >= 0L) {
