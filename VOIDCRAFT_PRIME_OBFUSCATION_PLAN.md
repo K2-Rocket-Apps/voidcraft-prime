@@ -363,8 +363,9 @@ Conceptually (exact ProGuard syntax in §6):
 4. **Reflection-reached persistence/record types** — `-keepnames` the sealed/record hierarchies
    reachable through `RecordCodec` (crew board graph in `dev.voidcraft.persistence.crew` and the
    `model`/`domain` record/sealed types it serialises; the match graph used by `MatchRecordCodec`).
-   Keep `Record` attribute, record-component accessors, and canonical constructors. Keep the standard
-   enum `values()`/`valueOf()` members for enums serialised by name.
+   Keep `Record`, `PermittedSubclasses`, and `Signature` attributes, record-component accessors
+   and canonical constructors. Preserve literal name-sensitive component names, especially
+   `HelmIntent.handling` for schema V1/V2. Keep the standard enum `values()`/`valueOf()` members.
 5. **External reflection strings** — no keep needed for the basic (rename-only) tier (ProGuard does
    not touch string literals); this becomes a hard constraint only if string encryption is added.
 6. **Anything a confirmatory audit finds** that is loaded/looked-up by name at runtime (e.g. any
@@ -613,9 +614,11 @@ Nothing here is to be done as part of this research task.
   `runServer` or `runClient` is insufficient.
 
 ### Phase 4 — Persistence and multiplayer correctness
-- Crew/match `RecordCodec` round-trip within the protected build; cross-build save-compat check and
-  documentation of the mapping-scoped-save constraint; protected-client↔protected-server and
-  protected-client↔dev-server multiplayer smoke (wire compatibility).
+- Crew/match `RecordCodec` round-trip within the protected build **and actual reads of older
+  pre-obfuscation V1/V2/V3 crew and match fixtures**, including `HelmIntent.handling` migration.
+  Demonstrate protected-client↔protected-server and protected-client↔dev-server multiplayer wire
+  compatibility. Treat name-stability keep rules as requirements, not merely an optional
+  mapping-scoped compatibility policy.
 
 ### Phase 5 — Live smoke matrix + performance
 - Run the relevant live smokes from `AGENTS.md` against the protected jar (shield-boundary TNT,
@@ -665,15 +668,17 @@ full existing gate set remains green on dev builds; and every production crash i
   - Produce one mapping **per released build**, named by the release tag.
   - **Never** publish it on the public Release or commit it (add its path to `.gitignore`). Store it
     in an access-controlled location (a restricted GitHub Actions artifact with short public-facing
-    retention but a separate durable private copy, or a private bucket). Treat it like a signing
-    secret: whoever holds it can deobfuscate player crash reports.
+    retention but a separate durable private copy, or a private bucket). Treat it as
+    **access-controlled diagnostic metadata, not a cryptographic signing key**: anyone holding it
+    can translate the renamed classes/members in crash reports.
   - Keep `LineNumberTable` and a renamed `SourceFile` in the jar (§4.2) so traces carry line numbers.
   - Developer workflow: `retrace mapping-<tag>.txt player-crash.txt` → readable trace.
-- **Mapping stability option (consider):** ProGuard's `-applymapping` can reuse a prior mapping so
-  obfuscated names stay stable across releases. This makes crash triage easier *and* keeps
-  `RecordCodec` save-compat across versions — but it slightly lowers protection (stable names leak a
-  little over time) and must be weighed. For an alpha, per-build mappings with `-applymapping` to keep
-  persisted-type names stable is a reasonable middle path.
+- **Mapping stability option (consider):** ProGuard's `-applymapping` can reuse a prior mapping for
+  stable obfuscated names; it may ease diffing and crash triage. **It is not a safe substitute for
+  `RecordCodec` keep rules or schema migration tests**: previous files contain names and component
+  shapes from older builds, and a changed mapping cannot repair schema changes. Prefer explicit
+  stable persisted names and old-file tests first; decide separately whether incremental mapping
+  is useful for non-persisted classes.
 
 ---
 
@@ -717,7 +722,7 @@ multiplayer mod and I do not recommend it for the alpha. Everything beyond (1)+(
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | A mixin gets renamed → injections fail | Med if keep rules wrong | High (crash or silent no-op) | Keep whole mixin packages; `required=true` surfaces failures loudly in smoke |
-| `RecordCodec` save corruption across mappings | Med | High (lost crew/match data) | `-keepnames` persisted types; `-applymapping` to stabilise; documented save-compat policy |
+| `RecordCodec` save corruption across mappings | Med | High (lost crew/match data) | Keep persisted sealed names and `HelmIntent.handling`, retain `PermittedSubclasses`/`Record`/`Signature`, and test old V1/V2/V3 fixtures; never rely on `-applymapping` alone |
 | Shrinking/optimisation removes/relocates reflectively-reached code | High if enabled | High | `-dontshrink -dontoptimize` for the alpha |
 | Obfuscating before remap corrupts refmap | High if mis-ordered | High | Task depends on `remapJar`; obfuscate its output only |
 | Sources jar published alongside | **Already true today** | **Total defeat** | Remove sources jar from public assets |
@@ -743,8 +748,9 @@ multiplayer mod and I do not recommend it for the alpha. Everything beyond (1)+(
   or a tiny build-time assertion that every `RecordCodec`-reachable type is covered by a keep rule.
 - **Gradle upgrades:** keep the task independent of any ProGuard *plugin* where practical (invoke the
   pinned artifact) to reduce exposure to plugin-API churn.
-- **Mapping lifecycle:** decide early whether to stabilise names across releases (`-applymapping`).
-  Changing that policy later is disruptive to save-compat, so set it in the ADR.
+- **Mapping lifecycle:** decide whether to stabilize non-persisted class names across releases with
+  `-applymapping`; archived per-release mappings remain necessary for crash retrace. Save compatibility
+  is controlled independently by kept persisted names and tested codecs, not this optional switch.
 
 ---
 
@@ -760,14 +766,16 @@ multiplayer mod and I do not recommend it for the alpha. Everything beyond (1)+(
 3. **Fix the two release-pipeline issues regardless of anything else:** stop publishing the sources
    jar on player-facing releases, and rewrite the `dev/voidcraft/model/` path assertion.
 4. **Archive the mapping file as a secret** and wire ReTrace, so you can still debug the alpha.
-5. **Validate against the existing smoke matrix** (client, server, combat, shields, persistence,
-   multiplayer, capital-hull timing) on vanilla + Sodium + Iris before the first public jar ships.
+5. **Validate the actual protected-JAR build** using adapted packaged-Fabric launchers, old-save
+   fixtures, mixin checks, combat, shields, persistence, multiplayer and capital-hull timing on
+   vanilla + Sodium + Iris before any public distribution.
 6. **Do it through an issue + ADR + independent review**, per the repository's own process — this
    document is the research input to that, not a replacement for it.
 
 ### 13.2 For future versions
 
-- Consider `-applymapping` to stabilise names (eases crash triage and persisted-save compatibility).
+- Consider `-applymapping` only to stabilise non-persisted names for easier crash comparison; do
+  not claim it guarantees persisted-save compatibility.
 - Consider **string encryption of the inward modules only** once the basic tier is proven stable,
   with a strict external-string allowlist.
 - Keep **control-flow obfuscation off** unless a specific, small, genuinely sensitive algorithm
