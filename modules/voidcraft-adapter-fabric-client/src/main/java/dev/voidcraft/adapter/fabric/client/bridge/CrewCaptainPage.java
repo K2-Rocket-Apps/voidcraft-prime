@@ -258,7 +258,6 @@ final class CrewCaptainPage {
             name.setX(x + 4);
             name.setY(y + 1);
             name.setWidth(Math.max(24, width - 8));
-            name.setHeight(fieldHeight - 2);
         }
         y += fieldHeight + (dense ? 1 : compact ? 2 : 6);
         if (!compact) {
