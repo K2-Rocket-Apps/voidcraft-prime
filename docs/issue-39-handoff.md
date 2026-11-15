@@ -21,6 +21,13 @@ The user stopped implementation and requested a handoff into `develop`.
 - The historical decision record eventually used ADR number 0150. Treat it as a record of the prototype
   branch and check numbering and links against current `develop` before reintegrating.
 
+## Approved implementation plan
+
+The [complete ten-task plan](superpowers/plans/2026-10-15-planet-transitions.md) matches the owner's
+attachment byte for byte. Its checklist preserves the original planning snapshot. The progress
+record in this handoff is current as of the checkout deletion. The plan links to the standalone
+[approved design specification](superpowers/specs/2026-10-15-planet-transitions-design.md).
+
 ## Approved design
 
 The intended experience is uninterrupted flight from space to terrain, with visual continuity tested
