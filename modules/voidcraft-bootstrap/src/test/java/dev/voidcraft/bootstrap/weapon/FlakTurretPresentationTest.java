@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
+import dev.voidcraft.domain.projectile.FlakBurstEvent;
+import dev.voidcraft.domain.projectile.FlakFuseTrigger;
 import dev.voidcraft.domain.projectile.FlakShotEvent;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentCause;
@@ -66,6 +68,7 @@ class FlakTurretPresentationTest {
         assertEquals(4094, shot.z());
         assertEquals(ComponentGrade.CAPITAL.ordinal(), shot.grade());
         assertEquals(2, shot.barrageIndex());
+        assertEquals(5L, shot.shellId(), "the tracer is matched to its class by the shell's visual id");
         // World +x is model +z on this hull: the turret is turned in the frame it is drawn in.
         assertEquals(0.0, shot.headingX(), 1e-6);
         assertEquals(0.0, shot.headingY(), 1e-6);
@@ -75,6 +78,22 @@ class FlakTurretPresentationTest {
                 new TickStamp(41));
         assertEquals(-1, FlakTurretPresentation.shotOf(77L, CELL, single, TURNED).barrageIndex(),
                 "a single shot names no barrage barrel");
+    }
+
+    @Test
+    void aBurstCarriesItsWorldPointClassSeedAndFuse() {
+        FlakBurstEvent event = new FlakBurstEvent(new ProjectileKey(12L), SPACE, ComponentGrade.CAPITAL,
+                new WorldPoint(10.5, 70.25, -3.0), FlakFuseTrigger.PROXIMITY, new TickStamp(9),
+                java.util.List.of(new FlakBurstEvent.Hit(Optional.of(new ShipKey(8L)), new WorldPoint(11, 70, -3), 200,
+                        false, false)), 600);
+        FlakTurretPackets.Burst burst = FlakTurretPresentation.burstOf(event);
+        assertEquals(12L, burst.shellId());
+        assertEquals(10.5, burst.x(), 1e-9);
+        assertEquals(70.25, burst.y(), 1e-9);
+        assertEquals(-3.0, burst.z(), 1e-9);
+        assertEquals(ComponentGrade.CAPITAL.ordinal(), burst.grade());
+        assertEquals(FlakFuseTrigger.PROXIMITY.ordinal(), burst.trigger());
+        assertEquals(1, burst.shipHits());
     }
 
     @Test

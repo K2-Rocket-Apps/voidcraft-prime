@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
+import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
@@ -147,6 +148,8 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         poses.translate(0.0, h * 0.6, 0.0);
         poses.mulPose(Axis.XP.rotationDegrees((float) -pose.elevation()));
         float half = shape.barrelWidth() / 2f;
+        FlakShellLook look = FlakShellLook.of(mount.grade());
+        double flashScale = AccessibilityHolder.get().flashReduced() ? 0.45 : 1.0;
         float length = shape.barrelLength();
         float[] offsets = shape.barrelOffsets();
         // A mantlet the barrels pass through.
@@ -163,10 +166,133 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             double heat = i < pose.heat().length ? pose.heat()[i] : 0.0;
             if (heat > 0.01) {
                 glowBox(glow, poses, x - half - 0.3f, -half - 0.3f, z1 - 3f, x + half + 0.3f, half + 0.3f, z1 + 0.05f,
-                        HEAT_RGB, (float) (0.9 * heat));
+                        HEAT_RGB, (float) (0.5 * heat));
             }
+            double since = i < pose.sinceShot().length ? pose.sinceShot()[i] : -1.0;
+            muzzle(buffers, poses, look, x, z1, half, since, flashScale, overlay);
         }
         poses.popPose();
+    }
+
+    private static final ResourceLocation FX = new ResourceLocation("voidcraft", "textures/effect/flak_fx.png");
+    /** The same tiles with the shape in the colour: eyes adds colour and ignores alpha. */
+    private static final ResourceLocation FX_ADD = new ResourceLocation("voidcraft",
+            "textures/effect/flak_fx_add.png");
+
+    /**
+     * The layered muzzle flash at one barrel's tip, in the barrel's frame (+Z out of the muzzle): a forward
+     * flame of crossed planes, a star disc across the bore, flame petals thrown off at an angle, side jets
+     * from a capital's muzzle brake, and a smoke puff that lingers after the flash. Drawn in the ship's
+     * frame with the turret, so it stays on the barrel on a moving hull.
+     */
+    private static void muzzle(MultiBufferSource buffers, PoseStack poses, FlakShellLook look, float x, float tip,
+            float half, double since, double flashScale, int overlay) {
+        double flash = look.flash(since) * flashScale;
+        double smoke = look.smoke(since);
+        if (flash <= 0.0 && smoke <= 0.0) {
+            return;
+        }
+        poses.pushPose();
+        poses.translate(x, 0.0, tip);
+        int full = 0xF000F0;
+        if (flash > 0.0) {
+            VertexConsumer add = buffers.getBuffer(RenderType.eyes(FX_ADD));
+            float t = (float) (since / look.flashTicks());
+            float length = (float) (look.flashLength() * (0.7 + 0.5 * t));
+            float width = (float) (look.flashWidth() * (1.0 - 0.3 * t));
+            float a = (float) flash;
+            for (int plane = 0; plane < 3; plane++) {
+                poses.pushPose();
+                poses.mulPose(Axis.ZP.rotationDegrees(plane * 60f + (float) since * 25f));
+                fxGlow(add, poses, -width / 2, 0f, -length * 0.2f, width / 2, 0f, length, 0, 0xFFE6A0, a, overlay,
+                        full);
+                fxGlow(add, poses, -width / 4, 0f, -length * 0.15f, width / 4, 0f, length * 0.55f, 0, 0xFFFFF0, a,
+                        overlay,
+                        full);
+                poses.popPose();
+            }
+            // The star across the bore, seen from ahead as the flash itself.
+            float disc = width * 1.8f;
+            fxDisc(add, poses, disc * 1.6f, 0, 0xFF9A40, a * 0.7f, overlay, full);
+            fxDisc(add, poses, disc, 1, 0xFFF4D0, a, overlay, full);
+            for (int petal = 0; petal < look.flashPetals(); petal++) {
+                poses.pushPose();
+                poses.mulPose(Axis.ZP.rotationDegrees(360f * petal / look.flashPetals() + 17f));
+                poses.mulPose(Axis.XP.rotationDegrees(-38f));
+                fxGlow(add, poses, -width / 5, 0f, 0f, width / 5, 0f, length * 0.45f, 0, 0xFFB050, a * 0.8f, overlay,
+                        full);
+                poses.popPose();
+            }
+            if (look.sideJets()) {
+                for (int side = -1; side <= 1; side += 2) {
+                    poses.pushPose();
+                    poses.mulPose(Axis.YP.rotationDegrees(side * 90f));
+                    fxGlow(add, poses, -width / 4, 0f, 0f, width / 4, 0f, width * 1.3f, 0, 0xFFC060, a * 0.9f,
+                            overlay, full);
+                    poses.popPose();
+                }
+            }
+        }
+        if (smoke > 0.0) {
+            VertexConsumer haze = buffers.getBuffer(RenderType.entityTranslucent(FX));
+            float grow = (float) (since / look.smokeTicks());
+            float size = (float) (look.flashWidth() * (1.0 + 2.2 * grow));
+            poses.pushPose();
+            poses.translate(0.0, 0.0, look.flashLength() * (0.2 + 0.6 * grow));
+            for (int plane = 0; plane < 3; plane++) {
+                poses.pushPose();
+                if (plane == 1) {
+                    poses.mulPose(Axis.YP.rotationDegrees(90f));
+                } else if (plane == 2) {
+                    poses.mulPose(Axis.XP.rotationDegrees(90f));
+                }
+                poses.mulPose(Axis.ZP.rotationDegrees(grow * 40f + plane * 33f));
+                fxQuad(haze, poses, -size / 2, -size / 2, 0f, size / 2, size / 2, 0f, 2 + (plane & 1), 0x8A8680,
+                        (float) smoke, overlay, 0xF000F0);
+                poses.popPose();
+            }
+            poses.popPose();
+        }
+        poses.popPose();
+    }
+
+    /** A flat quad from one corner to the other in the XY or XZ plane, textured by one atlas tile. */
+    private static void fxQuad(VertexConsumer out, PoseStack poses, float x0, float y0, float z0, float x1, float y1,
+            float z1, int tile, int rgb, float alpha, int overlay, int light) {
+        Matrix4f m = poses.last().pose();
+        Matrix3f n = poses.last().normal();
+        float u0 = (tile % 2) * 0.5f + 1f / 128f;
+        float v0 = (tile / 2) * 0.5f + 1f / 128f;
+        float u1 = u0 + 0.5f - 2f / 128f;
+        float v1 = v0 + 0.5f - 2f / 128f;
+        float r = ((rgb >> 16) & 0xFF) / 255f;
+        float g = ((rgb >> 8) & 0xFF) / 255f;
+        float b = (rgb & 0xFF) / 255f;
+        // Either a plane along the bore (y fixed, x across, z along) or a plane across it (z fixed).
+        float[][] corners = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z1}, {x0, y1, z1}};
+        float[][] uv = {{u0, v1}, {u1, v1}, {u1, v0}, {u0, v0}};
+        // Both windings: the effect render types cull back faces, and a flash is seen from every side.
+        for (int k = 0; k < 8; k++) {
+            int i = k < 4 ? k : 7 - k;
+            out.vertex(m, corners[i][0], corners[i][1], corners[i][2]).color(r, g, b, alpha).uv(uv[i][0], uv[i][1])
+                    .overlayCoords(overlay).uv2(light).normal(n, 0f, 1f, 0f).endVertex();
+        }
+    }
+
+    /** An additive quad: the fade goes into the colour, since the eyes blend ignores alpha. */
+    private static void fxGlow(VertexConsumer out, PoseStack poses, float x0, float y0, float z0, float x1, float y1,
+            float z1, int tile, int rgb, float alpha, int overlay, int light) {
+        float a = Math.max(0f, Math.min(1f, alpha));
+        int r = Math.round(((rgb >> 16) & 0xFF) * a);
+        int g = Math.round(((rgb >> 8) & 0xFF) * a);
+        int b = Math.round((rgb & 0xFF) * a);
+        fxQuad(out, poses, x0, y0, z0, x1, y1, z1, tile, (r << 16) | (g << 8) | b, 1f, overlay, light);
+    }
+
+    /** An additive square across the bore, centred on it. */
+    private static void fxDisc(VertexConsumer out, PoseStack poses, float size, int tile, int rgb, float alpha,
+            int overlay, int light) {
+        fxGlow(out, poses, -size / 2, -size / 2, 0.05f, size / 2, size / 2, 0.05f, tile, rgb, alpha, overlay, light);
     }
 
     private static ResourceLocation texture(String name) {

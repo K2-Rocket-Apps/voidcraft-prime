@@ -16,13 +16,24 @@ class FlakTurretPacketsTest {
 
     @Test
     void aShotRoundTrips() {
-        FlakTurretPackets.Shot shot = new FlakTurretPackets.Shot(42L, -28_669_955, 64, 1_200, 2, 1, 0.6f, 0.8f, 0f);
+        FlakTurretPackets.Shot shot = new FlakTurretPackets.Shot(42L, -28_669_955, 64, 1_200, 2, 1, 0.6f, 0.8f, 0f,
+                99L);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         FlakTurretPackets.write(buf, shot);
         assertEquals(shot, FlakTurretPackets.readShot(buf));
-        FlakTurretPackets.Shot single = new FlakTurretPackets.Shot(42L, 1, 2, 3, 0, -1, 0f, 1f, 0f);
+        FlakTurretPackets.Shot single = new FlakTurretPackets.Shot(42L, 1, 2, 3, 0, -1, 0f, 1f, 0f, 100L);
         FlakTurretPackets.write(buf, single);
         assertEquals(-1, FlakTurretPackets.readShot(buf).barrageIndex());
+    }
+
+    @Test
+    void aBurstRoundTrips() {
+        FlakTurretPackets.Burst burst = new FlakTurretPackets.Burst(5L, 1_000.25, 90.5, -4_000.75, 2, 1, 3);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        FlakTurretPackets.write(buf, burst);
+        assertEquals(burst, FlakTurretPackets.readBurst(buf));
+        assertTrue(FlakTurretBroadcast.BURST_RADIUS_METRES > FlakTurretBroadcast.SHOT_RADIUS_METRES,
+                "a burst is seen farther than a shot");
     }
 
     @Test

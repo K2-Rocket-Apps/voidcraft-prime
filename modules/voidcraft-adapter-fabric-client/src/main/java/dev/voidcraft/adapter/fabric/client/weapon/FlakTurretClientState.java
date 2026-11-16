@@ -53,9 +53,10 @@ public final class FlakTurretClientState {
      * @param housingKick sixteenths of a block
      * @param charge 0 to 1
      * @param tracking whether it is laid on a target
+     * @param sinceShot per barrel, ticks since its last shot with the partial tick, negative for never
      */
     public record Pose(double yaw, double elevation, double[] recoil, double[] heat, double housingKick,
-            double charge, boolean tracking) {
+            double charge, boolean tracking, double[] sinceShot) {
     }
 
     private static final class Track {
@@ -158,20 +159,22 @@ public final class FlakTurretClientState {
         Track track = TRACKS.get(pos);
         double[] recoil = new double[spec.barrels()];
         double[] heat = new double[spec.barrels()];
+        double[] since = new double[spec.barrels()];
+        java.util.Arrays.fill(since, -1.0);
         if (track == null || !track.servo.placed()) {
             return new Pose(FlakTurretMotion.idleYaw(time, pos, spec, reducedMotion),
                     FlakTurretMotion.idleElevation(time, pos, spec, reducedMotion), recoil, heat, 0.0,
-                    FlakTurretMotion.chargeGlow(0.0, time, true), false);
+                    FlakTurretMotion.chargeGlow(0.0, time, true), false, since);
         }
         double kick = 0.0;
         for (int barrel = 0; barrel < spec.barrels(); barrel++) {
-            double since = track.shotTick[barrel] <= NEVER ? -1.0 : clientTick - track.shotTick[barrel] + partialTick;
-            recoil[barrel] = FlakTurretMotion.recoil(since, spec);
-            heat[barrel] = FlakTurretMotion.heat(since);
-            kick = Math.max(kick, FlakTurretMotion.housingKick(since, spec));
+            since[barrel] = track.shotTick[barrel] <= NEVER ? -1.0 : clientTick - track.shotTick[barrel] + partialTick;
+            recoil[barrel] = FlakTurretMotion.recoil(since[barrel], spec);
+            heat[barrel] = FlakTurretMotion.heat(since[barrel]);
+            kick = Math.max(kick, FlakTurretMotion.housingKick(since[barrel], spec));
         }
         return new Pose(track.servo.yaw(partialTick), track.servo.elevation(partialTick), recoil, heat, kick,
-                FlakTurretMotion.chargeGlow(track.charge, time, reducedMotion), isTracking(track));
+                FlakTurretMotion.chargeGlow(track.charge, time, reducedMotion), isTracking(track), since);
     }
 
     /** Forgets everything: a new connection. */

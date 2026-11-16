@@ -19,6 +19,9 @@ public final class FlakTurretBroadcast {
     /** How far a shot is announced: the weapon-fire radius. */
     public static final double SHOT_RADIUS_METRES = WeaponFireBroadcast.INTEREST_RADIUS_METRES;
 
+    /** How far a burst is announced: a capital burst is seen across a battle. */
+    public static final double BURST_RADIUS_METRES = 320.0;
+
     /** How far a turret's lay and charge are streamed. */
     public static final double STATUS_RADIUS_METRES = 128.0;
 
@@ -30,6 +33,13 @@ public final class FlakTurretBroadcast {
             double worldX, double worldY, double worldZ, FlakTurretPackets.Shot shot) {
         return send(server, dimensionNamespace, dimensionPath, worldX, worldY, worldZ, SHOT_RADIUS_METRES,
                 FlakTurretPackets.SHOT_CHANNEL, buf -> FlakTurretPackets.write(buf, shot));
+    }
+
+    /** @return how many players were told */
+    public static int burst(MinecraftServer server, String dimensionNamespace, String dimensionPath,
+            FlakTurretPackets.Burst burst) {
+        return send(server, dimensionNamespace, dimensionPath, burst.x(), burst.y(), burst.z(), BURST_RADIUS_METRES,
+                FlakTurretPackets.BURST_CHANNEL, buf -> FlakTurretPackets.write(buf, burst));
     }
 
     /** @return how many players were told */

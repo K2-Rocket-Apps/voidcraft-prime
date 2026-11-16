@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.weapon.FlakTurretBroadcast;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.projectile.FlakBurstEvent;
 import dev.voidcraft.domain.projectile.FlakShotEvent;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
 import dev.voidcraft.domain.weapon.NullstarLaunch;
@@ -85,6 +86,12 @@ public final class FlakTurretPresentation implements ProjectileEffectHook {
                 frame.get());
         FlakTurretBroadcast.shot(server, event.dimension().namespace(), event.dimension().path(),
                 event.muzzle().x(), event.muzzle().y(), event.muzzle().z(), shot);
+    }
+
+    @Override
+    public void onFlakBurst(FlakBurstEvent event) {
+        Objects.requireNonNull(event, "event");
+        FlakTurretBroadcast.burst(server, event.dimension().namespace(), event.dimension().path(), burstOf(event));
     }
 
     /**
@@ -175,7 +182,19 @@ public final class FlakTurretPresentation implements ProjectileEffectHook {
         ModelVector heading = unit(frame.toModel(event.velocity()));
         return new FlakTurretPackets.Shot(shipId, cell.x(), cell.y(), cell.z(), event.grade().ordinal(),
                 event.barrage() ? event.barrageIndex() : -1,
-                (float) heading.x(), (float) heading.y(), (float) heading.z());
+                (float) heading.x(), (float) heading.y(), (float) heading.z(), event.key().value());
+    }
+
+    /**
+     * The burst packet for one shell: where it went off, its class and seed.
+     *
+     * @param event the burst
+     * @return the packet
+     */
+    static FlakTurretPackets.Burst burstOf(FlakBurstEvent event) {
+        int ships = (int) event.hits().stream().filter(hit -> !hit.terrain()).count();
+        return new FlakTurretPackets.Burst(event.key().value(), event.point().x(), event.point().y(),
+                event.point().z(), event.grade().ordinal(), event.trigger().ordinal(), ships);
     }
 
     /**

@@ -23,6 +23,9 @@ public final class FlakTurretPackets {
     /** One shell fired. */
     public static final ResourceLocation SHOT_CHANNEL = new ResourceLocation("voidcraft", "flak_shot");
 
+    /** One shell's burst. */
+    public static final ResourceLocation BURST_CHANNEL = new ResourceLocation("voidcraft", "flak_burst");
+
     /** One ship's turret lay and charge. */
     public static final ResourceLocation STATUS_CHANNEL = new ResourceLocation("voidcraft", "flak_turret");
 
@@ -44,9 +47,24 @@ public final class FlakTurretPackets {
      * @param headingX ship-local heading x
      * @param headingY ship-local heading y
      * @param headingZ ship-local heading z
+     * @param shellId the shell's projectile visual id, so its tracer is drawn at its class's size
      */
     public record Shot(long shipId, int x, int y, int z, int grade, int barrageIndex,
-            float headingX, float headingY, float headingZ) {
+            float headingX, float headingY, float headingZ, long shellId) {
+    }
+
+    /**
+     * One shell's burst, in world space.
+     *
+     * @param shellId the shell's projectile visual id, the burst's seed
+     * @param x world x
+     * @param y world y
+     * @param z world z
+     * @param grade the class ordinal
+     * @param trigger the fuse that fired it, {@code FlakFuseTrigger} ordinal
+     * @param shipHits how many hulls it reached
+     */
+    public record Burst(long shellId, double x, double y, double z, int grade, int trigger, int shipHits) {
     }
 
     /**
@@ -90,11 +108,27 @@ public final class FlakTurretPackets {
         buf.writeFloat(shot.headingX());
         buf.writeFloat(shot.headingY());
         buf.writeFloat(shot.headingZ());
+        buf.writeLong(shot.shellId());
     }
 
     public static Shot readShot(FriendlyByteBuf buf) {
         return new Shot(buf.readLong(), buf.readInt(), buf.readInt(), buf.readInt(), buf.readByte(), buf.readByte(),
-                buf.readFloat(), buf.readFloat(), buf.readFloat());
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readLong());
+    }
+
+    public static void write(FriendlyByteBuf buf, Burst burst) {
+        buf.writeLong(burst.shellId());
+        buf.writeDouble(burst.x());
+        buf.writeDouble(burst.y());
+        buf.writeDouble(burst.z());
+        buf.writeByte(burst.grade());
+        buf.writeByte(burst.trigger());
+        buf.writeByte(Math.max(0, Math.min(127, burst.shipHits())));
+    }
+
+    public static Burst readBurst(FriendlyByteBuf buf) {
+        return new Burst(buf.readLong(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readByte(),
+                buf.readByte(), buf.readByte());
     }
 
     public static void write(FriendlyByteBuf buf, Status status) {
