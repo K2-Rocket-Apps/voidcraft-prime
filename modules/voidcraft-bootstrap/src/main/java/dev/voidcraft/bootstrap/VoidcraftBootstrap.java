@@ -1177,12 +1177,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
         // watts from the allocation solve, so there is nothing else for it to subscribe to.
+        // Landed in open air the outside of a door is not vacuum. The gas flow, the door interlock,
+        // the airlock cycle and decompression all read it from this one port.
+        dev.voidcraft.domain.atmosphere.ExteriorAirPort exteriorAir =
+                dev.voidcraft.domain.atmosphere.ExteriorAirPort.byDimension(ships.state());
         CompartmentAtmosphereSystem atmosphereGas = new CompartmentAtmosphereSystem(
                 atmosphere,
                 registry,
                 allocation,
                 AtmosphereTuning.defaults(),
-                Optional.of(discovery.journal()));
+                Optional.of(discovery.journal()),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(atmosphereGas);
         AtmosphereTickDriver atmosphereDriver =
                 new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
@@ -1194,7 +1199,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation,
                 ships.state(),
                 ships.entityEffects(),
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults(),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(decompression);
         // Issue #129: the airlock cycle rides on the same published topology and the same gas
         // system, and drives doors through the door intake the station path already owns rather
@@ -1208,7 +1214,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 decompression,
                 decompression,
                 AirlockTuning.defaults(),
-                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals(),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(airlocks);
         // Issue #279, ADR-0049 D8: doors for people. A walk-up and a hand on a door both reach the door
         // intake above, with the interlock in front of it; this only says who is standing where.

@@ -85,6 +85,27 @@ public final class AtmosphereFlowMath {
             Collection<CompartmentConnection> connections,
             double stepTicks,
             AtmosphereTuning tuning) {
+        return step(compartments, connections, stepTicks, tuning, 0.0);
+    }
+
+    /**
+     * As {@link #step(Map, Collection, double, AtmosphereTuning)}, with the exterior at a given
+     * pressure instead of vacuum, for a ship landed in open air.
+     *
+     * <p>A room above the exterior vents down toward it and the excess is the step's {@code
+     * vacuumLoss}, so the conservation ledger is unchanged. Nothing flows <em>in</em>: that would
+     * create gas the ledger has no term for, and a room below ambient is refilled by the ship's own
+     * life support and airlock pumps rather than by the sky. A room at or under ambient is
+     * therefore left alone, which is what stops an open door in breathable air draining the ship.
+     *
+     * @param exteriorPascals the exterior pressure; zero (or not finite, or negative) is vacuum
+     */
+    public static AtmosphereFlowResult step(
+            Map<CompartmentId, CompartmentGasState> compartments,
+            Collection<CompartmentConnection> connections,
+            double stepTicks,
+            AtmosphereTuning tuning,
+            double exteriorPascals) {
         Objects.requireNonNull(compartments, "compartments");
         Objects.requireNonNull(connections, "connections");
         Objects.requireNonNull(tuning, "tuning");
@@ -139,7 +160,10 @@ public final class AtmosphereFlowMath {
                             : tuning.stabilityFactor() / exchangeShare);
         }
 
-        Transfers transfers = new Transfers(compartments);
+        double exterior = Double.isFinite(exteriorPascals) && exteriorPascals > 0.0
+                ? exteriorPascals
+                : 0.0;
+        Transfers transfers = new Transfers(compartments, exterior);
         int active = 0;
         for (Conducting connection : conducting) {
             if (transfers.apply(connection, pressure, damping, stepTicks, tuning)) {
@@ -204,10 +228,12 @@ public final class AtmosphereFlowMath {
         private final Map<CompartmentId, CompartmentGasState> startingState;
         private final Map<CompartmentId, double[]> deltas;
         private final Map<CompartmentId, Double> outflow = new HashMap<>();
+        private final double exterior;
         private double vacuumOxygen;
         private double vacuumInert;
 
-        private Transfers(Map<CompartmentId, CompartmentGasState> compartments) {
+        private Transfers(Map<CompartmentId, CompartmentGasState> compartments, double exterior) {
+            this.exterior = exterior;
             this.startingState = compartments;
             deltas = new LinkedHashMap<>(compartments.size() * 2);
             for (CompartmentId id : compartments.keySet()) {
@@ -276,9 +302,9 @@ public final class AtmosphereFlowMath {
                 Map<CompartmentId, Double> damping,
                 double stepTicks,
                 AtmosphereTuning tuning) {
-            // The exterior is vacuum at zero pascals, so the difference is the room's own pressure
-            // and it can never be negative: nothing ever flows in from space.
-            double difference = pressure.get(room);
+            // The exterior is vacuum unless the caller gave it a pressure, so the difference is the
+            // room's pressure above that and it can never be negative: nothing ever flows in.
+            double difference = pressure.get(room) - exterior;
             if (difference <= tuning.equilibriumPressurePascals()) {
                 return false;
             }
