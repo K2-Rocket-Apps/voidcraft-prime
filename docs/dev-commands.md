@@ -1543,6 +1543,29 @@ seconds to the outcome (`DURATION_1`), returns to 1.0 without a restart, and fig
 at normal speed (`DURATION_2`). The design and measurements are
 [ADR-0059](decisions/0059-developer-simulation-timescale.md).
 
+## Planet transitions (`planet`)
+
+Issue #39's staged space-to-surface prototype ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)).
+Admission is behind the developer flag and permission level 4; recovery of a transfer a previous run left unresolved
+always runs.
+
+| Command | What it does |
+|---|---|
+| `/voidcraftdev planet bind-earth` | Freezes Earth's binding in `<world>/voidcraft/planets/bindings.dat`: half-extent and atmosphere from Earth's drawn look, six 290 km Overworld face regions, the `+Y` chart centred on the world spawn snapped to a chunk. Idempotent; a changed spawn later moves nothing. |
+| `/voidcraftdev planet park <ship> <face> <u> <v> <height> [vx vy vz [wx wy wz]]` | **Fixture.** In space, puts a hull at a chart address and height above Earth's face in Earth's frame *at this tick*, with the given pilot velocities in chart axes; on the Overworld leg, at that chart pose directly. Refused while anyone stands aboard; clear the deck first and `board` afterwards. Earth moves 7.8 km/s through the space dimension, which no hull can match under thrust: flying there is #41's. |
+| `/voidcraftdev planet board <ship> <player> <dx> <dy> <dz>` | **Fixture.** Puts an online player aboard at a ship-local offset from the hull's model anchor (the plate's centre), by the same placement crew get after a transfer. A crewed hull is never moved by `park` (it refuses): a client standing aboard drags its own player by the teleport. |
+| `/voidcraftdev planet approach <ship>` | Watches one hull through Earth's approach regions. Crossing 46,400 m above a face in space captures her (one native move to the Overworld, `64 + h` blocks up); climbing past 46,528 m on the Overworld leg releases her (one native move back to space at Earth's current pose). Region changes reach the crew on the action bar. A refused, cancelled or completed ascent ends the watch. |
+| `/voidcraftdev planet where <ship>` | The hull's dimension, epoch and position, with its chart address (Overworld) or body-frame address and height (space). |
+| `/voidcraftdev planet status` | The journal (generation, allocations, receipts, any active stage), the watch, the transfer in flight, the last measured costs, owed crew placements and the last dozen events. |
+| `/voidcraftdev planet cancel` | Asks to cancel the transfer in flight; honoured only before the native move. |
+
+A hull over 512 blocks or four occupied shipyard columns, a seated player or any other entity aboard, or a
+destination the prototype cannot prove clear is refused by name before any engine call. Each transfer logs
+`PLANET-MOTION`, `PLANET-EVIDENCE`, `PLANET-COST` and `PLANET-TICKS` lines on `voidcraft/planet`.
+`-Dvoidcraft.planet.faultPause=<STAGE|SAVE_PARTIAL|SAVED>` (developer flag only) holds a transfer at that durable
+point so a harness can kill the server there. `scripts/planet-transition-smoke.py` is the live acceptance, judged by
+`scripts/planet-transition-judge.py`; see `verification/issue-39-planets/runtime/README.md`.
+
 ## Manual test walkthrough
 
 1. Start (or restart) a dedicated or integrated server with `-Dvoidcraft.devCommands=true`, as an

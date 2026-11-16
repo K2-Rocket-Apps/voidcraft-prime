@@ -10,7 +10,8 @@
     "MinecraftPlayerIdentityMixin",
     "ServerPlayerVsIdentityMixin",
     "VsShipDeltaFanOutMixin",
-    "AssemblerAttributionMixin"
+    "AssemblerAttributionMixin",
+    "VsTransferReloadMixin"
   ],
   "injectors": {
     "defaultRequire": 1

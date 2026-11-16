@@ -1,0 +1,457 @@
+package dev.voidcraft.probe;
+
+import com.google.gson.Gson;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Map;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import org.joml.primitives.AABBd;
+import org.joml.Vector3d;
+import org.joml.Matrix4d;
+import org.valkyrienskies.core.api.ships.ServerShip;
+import org.valkyrienskies.core.api.ships.ShipPhysicsListener;
+import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.world.PhysLevel;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/** Disposable dedicated-server witness. Never packaged in the product. */
+public final class PlanetHandoffWitness implements ModInitializer {
+    public static final ResourceLocation CHANNEL = new ResourceLocation("issue39", "handoff");
+    public static final ResourceLocation INPUT = new ResourceLocation("issue39", "input");
+    public static final ResourceLocation PREVIEW = new ResourceLocation("issue39", "preview");
+    public static final ResourceLocation READY = new ResourceLocation("issue39", "ready");
+    private static final ResourceKey<Level> SPACE = ResourceKey.create(Registries.DIMENSION,
+            new ResourceLocation("voidcraft", "space"));
+    private static final Gson JSON = new Gson();
+    private static final Map<String, Integer> ACKS = new HashMap<>();
+    private static final Path OUT = Path.of(System.getProperty("voidcraft.probe.out"));
+    private static int ticks;
+    private static long id;
+    private static BlockPos chest;
+    private static BlockPos hullOrigin;
+    private static String crossing = "";
+    private static boolean failed;
+    private static final boolean PREVIEW_ENABLED = Boolean.getBoolean("voidcraft.probe.preview");
+    private static final HashSet<String> READY_CLIENTS = new HashSet<>();
+    private static final HashSet<String> REMOVED_CLIENTS = new HashSet<>();
+    private static final HashSet<String> NATIVE_CLIENTS = new HashSet<>();
+    private static final HashSet<String> RELOADED_CLIENTS = new HashSet<>();
+    private static final HashSet<String> DUPLICATE_CLIENTS = new HashSet<>();
+    private static boolean duplicateSent;
+    private static int request;
+    private static boolean crewMoved;
+    private static int readinessTicks;
+    private static MinecraftServer currentServer;
+
+    @Override
+    public void onInitialize() {
+        var attachment = ValkyrienSkies.api().newAttachmentRegistrationBuilder(MotionProbe.class);
+        attachment.useTransientSerializer();
+        ValkyrienSkies.api().registerAttachment(attachment.build());
+        ServerPlayNetworking.registerGlobalReceiver(INPUT, (server, player, handler, buffer, sender) -> {
+            int sequence = buffer.readInt();
+            server.execute(() -> ACKS.merge(player.getGameProfile().getName(), sequence, Math::max));
+        });
+        ServerPlayNetworking.registerGlobalReceiver(READY, (server, player, handler, buffer, sender) -> {
+            int expected = buffer.readInt();
+            int kind = buffer.readInt();
+            server.execute(() -> {
+                if (expected == request && kind >= 1 && kind <= 5) {
+                    (kind == 1 ? READY_CLIENTS : kind == 2 ? REMOVED_CLIENTS
+                            : kind == 3 ? NATIVE_CLIENTS : kind == 4 ? RELOADED_CLIENTS : DUPLICATE_CLIENTS)
+                            .add(player.getGameProfile().getName());
+                }
+            });
+        });
+        ServerTickEvents.END_SERVER_TICK.register(PlanetHandoffWitness::tick);
+    }
+
+    public static void event(Map<String, Object> values) {
+        try {
+            Files.writeString(OUT.resolve("server.jsonl"), JSON.toJson(values) + "\n",
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    public static void nativePacket(java.util.List<Long> ids,
+            org.valkyrienskies.core.internal.world.VsiPlayer player) {
+        if (currentServer == null) {
+            return;
+        }
+        var changes = ((org.valkyrienskies.core.impl.shadow.Et)
+                ValkyrienSkies.getShipWorld(currentServer)).d.a.e;
+        var values = new HashMap<String, Object>();
+        values.put("player", player.getUuid().toString());
+        values.put("remove", ids);
+        values.put("unwatched", changes.c.getOrDefault(player, java.util.Set.of()).stream()
+                .map(s -> s.getId()).toList());
+        values.put("global_removed", changes.d.stream().map(s -> s.getId()).toList());
+        values.put("watching", changes.a.getOrDefault(player, Map.of()).keySet().stream()
+                .map(s -> s.getId()).toList());
+        values.put("stack", StackWalker.getInstance().walk(frames -> frames.limit(10)
+                .map(frame -> frame.getClassName() + "." + frame.getMethodName()).toList()));
+        values.put("event", "native_packet");
+        values.put("tick", ticks);
+        values.put("crossing", crossing);
+        event(values);
+    }
+
+    private static int command(MinecraftServer server, ServerLevel level, String command) {
+        try {
+            return server.getCommands().getDispatcher().execute(command, server.createCommandSourceStack()
+                    .withLevel(level).withPermission(4));
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            throw new IllegalStateException("probe command refused: " + command, failure);
+        }
+    }
+
+    private static void tick(MinecraftServer server) {
+        currentServer = server;
+        if (failed || (ticks == 0 && server.getPlayerList().getPlayerCount() < 2)) {
+            return;
+        }
+        try {
+            ticks++;
+            if (PREVIEW_ENABLED && (ticks == 260 || ticks == 400) && NATIVE_CLIENTS.size() != 2
+                    && readinessTicks++ < 1200) {
+                ticks--;
+            }
+            if (PREVIEW_ENABLED && ticks == 440 && RELOADED_CLIENTS.size() != 2 && readinessTicks++ < 1200) {
+                ticks--;
+            }
+            if (ticks == 20) {
+                command(server, server.overworld(), "gamerule doMobSpawning false");
+                command(server, server.overworld(), "time set noon");
+                command(server, server.overworld(), "voidcraftdev ship spawnfixture 0 100 0");
+            }
+            if (ticks == 80) {
+                ServerShip found = null;
+                for (var candidate : ValkyrienSkies.getShipsIntersecting(server.overworld(),
+                        new AABBd(-100, -100, -100, 100, 200, 100))) {
+                    if (candidate instanceof ServerShip value) {
+                        found = value;
+                        break;
+                    }
+                }
+                if (found == null) {
+                    throw new IllegalStateException("fixture missing");
+                }
+                found.setStatic(true);
+                id = found.getId();
+                command(server, server.overworld(), "vs teleport @v[id=" + id
+                        + "] 0 100 0 (0 0 0) (0 0 0) (0 0 0)");
+                var bounds = found.getShipAABB();
+                for (BlockPos pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
+                        bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
+                    if (!server.overworld().getBlockState(pos).isAir()) {
+                        server.overworld().setBlockAndUpdate(pos, Blocks.MAGENTA_CONCRETE.defaultBlockState());
+                    }
+                }
+                chest = new BlockPos(bounds.minX(), bounds.minY() + 1, bounds.minZ());
+                hullOrigin = new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ());
+                server.overworld().setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+                ((ChestBlockEntity) server.overworld().getBlockEntity(chest)).setItem(0,
+                        new ItemStack(Items.DIAMOND, 13));
+                for (ServerLevel level : new ServerLevel[] {server.overworld(), server.getLevel(SPACE)}) {
+                    for (BlockPos pos : BlockPos.betweenClosed(-16, 85, -16, 16, 85, 16)) {
+                        level.setBlockAndUpdate(pos, Blocks.LIME_CONCRETE.defaultBlockState());
+                    }
+                }
+                event(Map.of("event", "scenario", "clients", new String[] {"A", "B"}, "engine_id", id));
+                placePlayers(server, server.overworld());
+            }
+            if (ticks == 120) {
+                if (countHull(server.overworld(), chest) != 50) {
+                    throw new IllegalStateException("source fixture census is not 50 blocks");
+                }
+                var ship = ValkyrienSkies.getShipWorld(server).getLoadedShips().getById(id);
+                ship.setAttachment(new MotionProbe(ValkyrienSkies.getDimensionId(server.getLevel(SPACE))));
+                ship.setStatic(false);
+            }
+            if (ticks == 160) {
+                crossing = "outbound";
+            }
+            if (ticks == 180) {
+                prepare(server, server.overworld(), server.getLevel(SPACE));
+            }
+            if (ticks == 200) {
+                transfer(server, server.getLevel(SPACE));
+            }
+            if ((!PREVIEW_ENABLED && ticks == 205) || (PREVIEW_ENABLED && ticks > 200 && ticks < 260
+                    && !crewMoved && REMOVED_CLIENTS.size() == 2 && sourceUnwatched(server, server.overworld())
+                    && duplicateChecked(server))) {
+                placePlayers(server, server.getLevel(SPACE));
+                crewMoved = true;
+            }
+            if (ticks == 260) {
+                verify(server, server.getLevel(SPACE), server.overworld());
+                crossing = "";
+            }
+            if (ticks == 300) {
+                crossing = "return";
+            }
+            if (ticks == 320) {
+                prepare(server, server.getLevel(SPACE), server.overworld());
+            }
+            if (ticks == 340) {
+                transfer(server, server.overworld());
+            }
+            if ((!PREVIEW_ENABLED && ticks == 345) || (PREVIEW_ENABLED && ticks > 340 && ticks < 400
+                    && !crewMoved && REMOVED_CLIENTS.size() == 2 && sourceUnwatched(server, server.getLevel(SPACE))
+                    && duplicateChecked(server))) {
+                placePlayers(server, server.overworld());
+                crewMoved = true;
+            }
+            if (ticks == 400) {
+                verify(server, server.overworld(), server.getLevel(SPACE));
+                crossing = PREVIEW_ENABLED ? "" : "done";
+            }
+            if (PREVIEW_ENABLED && (ticks == 410 || ticks == 450)) {
+                prepare(server, server.overworld(), server.overworld());
+            }
+            if (PREVIEW_ENABLED && ticks == 415) {
+                crossing = "resize";
+            }
+            if (PREVIEW_ENABLED && ticks == 430) {
+                crossing = "reload";
+            }
+            if (PREVIEW_ENABLED && ticks == 440 && RELOADED_CLIENTS.size() != 2) {
+                throw new IllegalStateException("reload check did not finish");
+            }
+            if (PREVIEW_ENABLED && ticks == 465) {
+                crossing = "disconnect";
+            }
+            if (chest != null) {
+                for (var player : server.getPlayerList().getPlayers()) {
+                    var packet = PacketByteBufs.create();
+                    packet.writeUtf(crossing);
+                    packet.writeLong(id);
+                    packet.writeBlockPos(chest);
+                    packet.writeInt(ACKS.getOrDefault(player.getGameProfile().getName(), 0));
+                    packet.writeFloat(player.getYRot());
+                    packet.writeInt(request);
+                    var ship = ValkyrienSkies.getShipWorld(server).getAllShips().getById(id);
+                    double[] matrix = new Matrix4d(ship.getTransform().getShipToWorld())
+                            .translate(hullOrigin.getX(), hullOrigin.getY(), hullOrigin.getZ()).get(new double[16]);
+                    for (double value : matrix) {
+                        packet.writeDouble(value);
+                    }
+                    ServerPlayNetworking.send(player, CHANNEL, packet);
+                }
+            }
+            if (ticks == (PREVIEW_ENABLED ? 500 : 440)) {
+                event(Map.of("event", "done"));
+                server.halt(false);
+            }
+        } catch (Throwable failure) {
+            failed = true;
+            failure.printStackTrace();
+            event(Map.of("event", "error", "message", failure.toString()));
+            server.halt(false);
+        }
+    }
+
+    private static void placePlayers(MinecraftServer server, ServerLevel level) {
+        for (var player : server.getPlayerList().getPlayers()) {
+            player.setGameMode(GameType.SPECTATOR);
+            player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 20000, 0, false, false));
+            player.teleportTo(level, 0, 110, -16, 0, 30);
+        }
+    }
+
+    private static boolean sourceUnwatched(MinecraftServer server, ServerLevel source) {
+        var world = (org.valkyrienskies.core.internal.world.VsiServerShipWorld) ValkyrienSkies.getShipWorld(server);
+        String dimension = ValkyrienSkies.getDimensionId(source);
+        for (int x = hullOrigin.getX() >> 4; x <= (hullOrigin.getX() + 6) >> 4; x++) {
+            for (int z = hullOrigin.getZ() >> 4; z <= (hullOrigin.getZ() + 6) >> 4; z++) {
+                if (world.getIPlayersWatchingShipChunk(x, z, dimension).hasNext()) {
+                    return false;
+                }
+            }
+        }
+        event(Map.of("event", "source_unwatched", "crossing", crossing, "tick", ticks));
+        return true;
+    }
+
+    private static boolean duplicateChecked(MinecraftServer server) {
+        if (!duplicateSent) {
+            var world = (org.valkyrienskies.core.impl.shadow.Et) ValkyrienSkies.getShipWorld(server);
+            event(Map.of("event", "inject_duplicate", "request", request, "tick", ticks, "engine_id", id));
+            for (var player : world.getPlayers()) {
+                world.d.a.b.sendToClient(new org.valkyrienskies.core.impl.networking.impl.PacketShipRemove(
+                        java.util.List.of(id)), player);
+            }
+            duplicateSent = true;
+        }
+        return DUPLICATE_CLIENTS.size() == 2;
+    }
+
+    private static void transfer(MinecraftServer server, ServerLevel destination) {
+        if (PREVIEW_ENABLED && READY_CLIENTS.size() != 2) {
+            throw new IllegalStateException("two-client preview readiness missing");
+        }
+        var ship = ValkyrienSkies.getShipWorld(server).getAllShips().getById(id);
+        var p = ship.getTransform().getPositionInWorld();
+        var v = ship.getVelocity();
+        var w = ship.getAngularVelocity();
+        long before = System.nanoTime();
+        int moved = command(server, destination, "vs teleport @v[id=" + id + "] " + vector(p)
+                + " (0 0 0) (" + vector(v) + ") (" + vector(w) + ")");
+        if (moved != 1) {
+            throw new IllegalStateException("native command did not move exactly one hull");
+        }
+        event(Map.of("event", "engine_call", "crossing", crossing, "nano", before,
+                "duration_ns", System.nanoTime() - before, "x", p.x(), "velocity_x", v.x(),
+                "static", ((ServerShip) ship).isStatic()));
+    }
+
+    private static String vector(org.joml.Vector3dc value) {
+        return String.format(java.util.Locale.ROOT, "%.9f %.9f %.9f", value.x(), value.y(), value.z());
+    }
+
+    private static void prepare(MinecraftServer server, ServerLevel source, ServerLevel destination) {
+        if (!PREVIEW_ENABLED) {
+            return;
+        }
+        request = ticks;
+        crewMoved = false;
+        readinessTicks = 0;
+        READY_CLIENTS.clear();
+        REMOVED_CLIENTS.clear();
+        NATIVE_CLIENTS.clear();
+        DUPLICATE_CLIENTS.clear();
+        duplicateSent = false;
+        var cells = new ArrayList<float[]>();
+        var ship = ValkyrienSkies.getShipById(source, id);
+        var bounds = ship.getShipAABB();
+        for (BlockPos pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
+                bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
+            if (!source.getBlockState(pos).isAir()) {
+                cells.add(new float[] {pos.getX() - hullOrigin.getX(), pos.getY() - hullOrigin.getY(),
+                        pos.getZ() - hullOrigin.getZ(), 1});
+            }
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(-16, 85, -16, 16, 85, 16)) {
+            if (destination.getBlockState(pos).is(Blocks.LIME_CONCRETE)) {
+                cells.add(new float[] {pos.getX(), pos.getY(), pos.getZ(), 0});
+            }
+        }
+        if (cells.size() > 2048) {
+            throw new IllegalStateException("preview exceeds cell cap");
+        }
+        for (var player : server.getPlayerList().getPlayers()) {
+            var buffer = PacketByteBufs.create();
+            buffer.writeInt(request);
+            buffer.writeLong(id);
+            buffer.writeLong(1); // One fixture incarnation; production epochs belong to task 5.
+            buffer.writeUtf(source.dimension().location().toString());
+            buffer.writeUtf(destination.dimension().location().toString());
+            buffer.writeBoolean(source != destination);
+            double[] matrix = new Matrix4d(ship.getTransform().getShipToWorld())
+                    .translate(hullOrigin.getX(), hullOrigin.getY(), hullOrigin.getZ()).get(new double[16]);
+            for (double value : matrix) {
+                buffer.writeDouble(value);
+            }
+            buffer.writeInt(cells.size());
+            for (float[] cell : cells) {
+                buffer.writeFloat(cell[0]);
+                buffer.writeFloat(cell[1]);
+                buffer.writeFloat(cell[2]);
+                buffer.writeBoolean(cell[3] == 1);
+            }
+            ServerPlayNetworking.send(player, PREVIEW, buffer);
+            if (source != destination) {
+                for (int fault = 0; fault < 4; fault++) {
+                    var invalid = PacketByteBufs.create();
+                    invalid.writeInt(fault == 1 ? request - 1 : request + 1);
+                    invalid.writeLong(fault == 3 ? id + 100 : id);
+                    invalid.writeLong(fault == 2 ? 2 : 1);
+                    invalid.writeUtf(fault == 0 ? "minecraft:the_nether" : source.dimension().location().toString());
+                    invalid.writeUtf(destination.dimension().location().toString());
+                    invalid.writeBoolean(true);
+                    for (double value : matrix) {
+                        invalid.writeDouble(value);
+                    }
+                    invalid.writeInt(0);
+                    ServerPlayNetworking.send(player, PREVIEW, invalid);
+                }
+            }
+        }
+        event(Map.of("event", "preview", "request", request, "cells", cells.size()));
+    }
+
+    private static void verify(MinecraftServer server, ServerLevel destination, ServerLevel source) {
+        if (PREVIEW_ENABLED && NATIVE_CLIENTS.size() != 2) {
+            throw new IllegalStateException("destination native rendering not ready for both clients");
+        }
+        var ship = ValkyrienSkies.getShipById(destination, id);
+        int cargo = destination.getBlockEntity(chest) instanceof ChestBlockEntity inventory
+                ? inventory.getItem(0).getCount() : 0;
+        int sourceCargo = source.getBlockEntity(chest) instanceof ChestBlockEntity inventory
+                ? inventory.getItem(0).getCount() : 0;
+        event(Map.of("event", "result", "crossing", crossing, "engine_id", id,
+                "dimension", ship != null && ship.getChunkClaimDimension().equals(ValkyrienSkies.getDimensionId(destination))
+                        ? destination.dimension().location().toString() : "wrong-native-dimension",
+                "hulls", ValkyrienSkies.getShipWorld(server).getAllShips().size(),
+                "cargo", cargo, "source_cargo", sourceCargo, "hull_blocks", countHull(destination, chest),
+                "source_blocks", countHull(source, chest)));
+    }
+
+    public static int countHull(Level level, BlockPos chestPosition) {
+        if (level == null || chestPosition == null) {
+            return 0;
+        }
+        int count = 0;
+        for (int x = 0; x < 7; x++) {
+            for (int z = 0; z < 7; z++) {
+                if (level.getBlockState(chestPosition.offset(x, -1, z)).is(Blocks.MAGENTA_CONCRETE)) {
+                    count++;
+                }
+            }
+        }
+        return count + (level.getBlockState(chestPosition).is(Blocks.CHEST) ? 1 : 0);
+    }
+
+    /** Bounded physics-only fixture drive, not a gameplay thruster or transfer implementation. */
+    public static final class MotionProbe implements ShipPhysicsListener {
+        private final String space;
+
+        public MotionProbe(String space) {
+            this.space = space;
+        }
+
+        @Override
+        public void physTick(PhysShip ship, PhysLevel level) {
+            var p = ship.getTransform().getPositionInWorld();
+            var v = ship.getVelocity();
+            double mass = ship.getMass();
+            double gravity = space.equals(level.getDimension()) ? 0 : 10;
+            ship.applyWorldForce(new Vector3d(2 * (0.25 - v.x()),
+                    gravity + 2 * (100 - p.y()) - 2 * v.y(), -2 * p.z() - 2 * v.z()).mul(mass),
+                    ship.getTransform().getPosition());
+        }
+    }
+}

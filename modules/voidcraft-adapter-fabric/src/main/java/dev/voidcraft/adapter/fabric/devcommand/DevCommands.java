@@ -92,6 +92,7 @@ public final class DevCommands {
                 .then(settingsCommands("settings"))
                 .then(shipCommands())
                 .then(collisionCommands())
+                .then(planetCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
                 .then(lintCommands())
@@ -115,6 +116,13 @@ public final class DevCommands {
                 .then(scenarioCommands())
                 .then(hangarCommands())
                 .then(timescaleCommands());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> planetCommands() {
+        return Commands.literal("planet")
+                .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
+                        runReporting(ctx, () -> String.join("\n", requireGateway().planet(
+                                StringArgumentType.getString(ctx, "request"))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {

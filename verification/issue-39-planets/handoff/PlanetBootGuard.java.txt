@@ -1,0 +1,16 @@
+package dev.voidcraft.probe;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
+
+/** Feasibility proof: refusal before any world is loaded, independent of dev-command admission. */
+public final class PlanetBootGuard implements PreLaunchEntrypoint {
+    @Override
+    public void onPreLaunch() {
+        if (Files.exists(Path.of("issue39-unresolved.json"))) {
+            System.err.println("ISSUE39_GUARD: refusing world startup; unresolved ownership preserved");
+            throw new IllegalStateException("ISSUE39_GUARD: unresolved ownership");
+        }
+    }
+}

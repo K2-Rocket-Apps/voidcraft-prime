@@ -3,6 +3,8 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.json text eol=lf
+# Generated contact-sheet bytes are hashed by the asset pipeline on every platform.
+modules/voidcraft-client/src/main/resources/assets/voidcraft/contact_sheets/*.svg text eol=lf
 *.properties text eol=lf
 *.gradle text eol=lf
 *.java text eol=lf
@@ -16,4 +18,14 @@
 *.sh text eol=lf
 gradlew text eol=lf
 gradle/wrapper/gradle-wrapper.jar binary
+
+# Hashed runtime observations keep their original bytes, including upstream log whitespace.
+verification/issue-39-planets/handoff/evidence/**/*.log -text whitespace=-blank-at-eol
+verification/issue-39-planets/handoff/evidence/**/*.jsonl -text
+verification/issue-39-planets/adapter/evidence/**/*.log -text whitespace=-blank-at-eol
+verification/issue-39-planets/recovery/evidence/** -text whitespace=cr-at-eol
+verification/issue-39-planets/recovery/evidence/**/*.log -text whitespace=-blank-at-eol
+scripts/planet-boot-guard-probe.py text eol=lf
+verification/issue-39-planets/recovery/*.java.txt text eol=lf
+verification/issue-39-planets/adapter/evidence/**/*.jsonl -text
 
