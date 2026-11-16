@@ -21,7 +21,7 @@ public abstract class ClientLevelHullSkinMixin {
     private void voidcraft$hullSkinChanged(BlockPos pos, BlockState before, BlockState after, int flags,
             CallbackInfo callback) {
         if (before != after) {
-            HullFieldRenderer.blockChanged(pos);
+            HullFieldRenderer.blockChanged(pos, before, after);
         }
     }
 }

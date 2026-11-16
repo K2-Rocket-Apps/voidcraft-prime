@@ -145,6 +145,8 @@ public final class HullFieldRenderer {
         long usedTick;
         boolean dirty;
         boolean warnedTooLarge;
+        boolean warnedWaiting;
+        long loggedTick = -1;
         BlockRegion region;
         int cursor;
         boolean[] solid;
@@ -220,9 +222,12 @@ public final class HullFieldRenderer {
      * server's shell. Render thread.
      *
      * @param pos the block
+     * @param before its state before
+     * @param after its state now
      */
-    public static void blockChanged(BlockPos pos) {
-        if (SKINS.isEmpty()) {
+    public static void blockChanged(BlockPos pos, BlockState before, BlockState after) {
+        if (SKINS.isEmpty() || kind(before) == kind(after)) {
+            // A door opening, a light switching, a console turning: still hull, as the server's shell counts it.
             return;
         }
         int x = pos.getX();
@@ -235,6 +240,14 @@ public final class HullFieldRenderer {
                 entry.dirty = true;
             }
         }
+    }
+
+    /** What a block is to a skin: 0 air, 1 a breach field (shut, not hull), 2 hull. */
+    private static int kind(BlockState state) {
+        if (state.isAir()) {
+            return 0;
+        }
+        return state.is(DefenseRegistrations.BREACH_FIELD_BLOCK) ? 1 : 2;
     }
 
     private static void chunkLoaded(int chunkX, int chunkZ) {
@@ -287,6 +300,10 @@ public final class HullFieldRenderer {
             Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, ship);
             Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
             if (transform.isEmpty() || extent.isEmpty()) {
+                if (DIAGNOSTICS && tick % 100 == 0) {
+                    LOG.info("ADR-0148 ship {}: no render transform ({}) or extent ({}) on this client", ship,
+                            transform.isPresent(), extent.isPresent());
+                }
                 continue;
             }
             BlockRegion box = extent.orElseThrow();
@@ -328,6 +345,14 @@ public final class HullFieldRenderer {
             boolean wantsSkin = mode == CloakVisibility.Mode.GHOST || stealth.isPresent() || near || !moments.isEmpty();
             ShipSkin entry = SKINS.computeIfAbsent(ship, k -> new ShipSkin());
             entry.usedTick = tick;
+            if (DIAGNOSTICS && tick % 100 == 0 && tick != entry.loggedTick) {
+                entry.loggedTick = tick;
+                LOG.info("ADR-0148 ship {}: {} m, mode {}, state {}, detail {}, polarized {}, skin {}, mesh {}, "
+                        + "snapshot {}/{}", ship, Math.round(distance), mode, state.isPresent(), detail.isPresent(),
+                        state.map(s -> s.projection().polarized()).orElse(false),
+                        entry.skin == null ? "none" : entry.skin.size() + " faces", entry.mesh != null,
+                        entry.cursor, entry.solid == null ? "-" : "reading");
+            }
             uploaded += adopt(entry);
             if (wantsSkin) {
                 advanceSnapshot(level, ship, entry, box, detail, tick);
@@ -463,7 +488,9 @@ public final class HullFieldRenderer {
         String wanted = key.toString();
         boolean stale = !wanted.equals(entry.builtFor) || (entry.dirty && tick - entry.builtTick >= CHANGE_REBUILD_TICKS)
                 || tick - entry.builtTick > REBUILD_TICKS;
-        if (entry.building || (!stale && entry.skin != null) || (!stale && entry.built.get() != null)) {
+        // A snapshot under way for this same box is finished whatever the triggers say now: it was wanted when begun.
+        boolean underWay = entry.solid != null && wanted.equals(entry.snapshotFor);
+        if (entry.building || (!underWay && !stale && (entry.skin != null || entry.built.get() != null))) {
             return;
         }
         if (entry.solid == null || !wanted.equals(entry.snapshotFor)) {
@@ -487,7 +514,13 @@ public final class HullFieldRenderer {
         }
         BlockRegion region = entry.region;
         if (entry.cursor == 0) {
-            if (!chunksLoaded(level, region)) {
+            // Her own columns only: the one-cell pad is air by construction, and the shipyard column it may fall in
+            // holds none of her blocks, so the server need never send it.
+            if (!chunksLoaded(level, box)) {
+                if ((DIAGNOSTICS || HullFieldProfile.ENABLED) && !entry.warnedWaiting) {
+                    entry.warnedWaiting = true;
+                    LOG.info("ADR-0148 skin for ship {} waits for her chunks to arrive ({})", ship, box);
+                }
                 // Her blocks are still arriving: a snapshot now would read the missing chunks as air, letting the
                 // outside into her rooms until the next build.
                 return;
@@ -514,7 +547,17 @@ public final class HullFieldRenderer {
             int sy = sy0 + (c / nx) % ny;
             int sz = sz0 + c / (nx * ny);
             snapshotVisits--;
-            LevelChunk chunk = level.getChunkSource().getChunk(sx, sz, false);
+            boolean hers = sx >= box.min().x() >> 4 && sx <= box.max().x() >> 4 && sz >= box.min().z() >> 4
+                    && sz <= box.max().z() >> 4;
+            boolean loaded = level.hasChunk(sx, sz);
+            if (!loaded && !hers) {
+                // A column only the pad reaches into: air, as the pad is.
+                entry.cursor++;
+                continue;
+            }
+            // The same accessor level.getBlockState reads through, so Valkyrien Skies' shipyard chunks resolve here
+            // exactly as they do there (its client cache answers hasChunk and Level#getChunk, not a raw lookup).
+            LevelChunk chunk = loaded ? level.getChunk(sx, sz) : null;
             if (chunk == null) {
                 // A chunk of hers went away mid-read: start again, from fresh arrays, once it is back.
                 entry.cursor = 0;
