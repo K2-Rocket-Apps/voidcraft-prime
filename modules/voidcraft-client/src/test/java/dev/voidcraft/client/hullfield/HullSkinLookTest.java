@@ -32,7 +32,8 @@ class HullSkinLookTest {
         double[] base = new double[6];
         boolean[] flicker = new boolean[6];
         for (int d = 0; d < 6; d++) {
-            base[d] = HullSkinLook.base(new HullFieldStateProjection.Section(SectionState.ACTIVE, HullFieldBand.STRONG));
+            base[d] = HullSkinLook.base(
+                    new HullFieldStateProjection.Section(SectionState.ACTIVE, HullFieldBand.STRONG));
         }
         return new HullSkinLook.Polarization(now, emitters, fronts, base, flicker, fade);
     }

@@ -136,8 +136,9 @@ public final class HullFieldSystem
     public static final int IMPACT_REACH_BLOCKS = 2;
 
     /**
-     * The most emitters one hull's coverage is coordinated over: each takes one bit of a cell's coverage mask. An emitter
-     * fitted beyond these covers nothing, and is presented to clients as offline so none draws it covering (Issue #600).
+     * The most emitters one hull's coverage is coordinated over: each takes one bit of a cell's coverage mask. An
+     * emitter fitted beyond these covers nothing, and is presented to clients as offline so none draws it covering
+     * (Issue #600).
      */
     public static final int MAX_COVERING_EMITTERS = 63;
 

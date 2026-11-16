@@ -147,6 +147,13 @@ public final class HullFieldRenderer {
         boolean warnedTooLarge;
         boolean warnedWaiting;
         long loggedTick = -1;
+        /**
+         * How far her snapshot box reaches past the box Valkyrien Skies' client gives her, per side (-x, +x, -y, +y,
+         * -z, +z): that box can lag her blocks, and a box short of her slices her open, lets the outside into her
+         * rooms through the cut and leaves the far part of her unskinned.
+         */
+        final int[] grow = new int[6];
+        String growFor = "";
         BlockRegion region;
         int cursor;
         boolean[] solid;
@@ -486,16 +493,23 @@ public final class HullFieldRenderer {
             }
         });
         String wanted = key.toString();
-        boolean stale = !wanted.equals(entry.builtFor) || (entry.dirty && tick - entry.builtTick >= CHANGE_REBUILD_TICKS)
+        boolean stale = !wanted.equals(entry.builtFor)
+                || (entry.dirty && tick - entry.builtTick >= CHANGE_REBUILD_TICKS)
                 || tick - entry.builtTick > REBUILD_TICKS;
         // A snapshot under way for this same box is finished whatever the triggers say now: it was wanted when begun.
         boolean underWay = entry.solid != null && wanted.equals(entry.snapshotFor);
         if (entry.building || (!underWay && !stale && (entry.skin != null || entry.built.get() != null))) {
             return;
         }
+        if (!wanted.equals(entry.growFor)) {
+            java.util.Arrays.fill(entry.grow, 0);
+            entry.growFor = wanted;
+        }
+        int[] grow = entry.grow;
         if (entry.solid == null || !wanted.equals(entry.snapshotFor)) {
-            long cells = (long) (box.max().x() - box.min().x() + 3) * (box.max().y() - box.min().y() + 3)
-                    * (box.max().z() - box.min().z() + 3);
+            long cells = (long) (box.max().x() - box.min().x() + 3 + grow[0] + grow[1])
+                    * (box.max().y() - box.min().y() + 3 + grow[2] + grow[3])
+                    * (box.max().z() - box.min().z() + 3 + grow[4] + grow[5]);
             if (cells > HullSkin.MAX_CELLS) {
                 if (!entry.warnedTooLarge) {
                     entry.warnedTooLarge = true;
@@ -504,8 +518,11 @@ public final class HullFieldRenderer {
                 }
                 return;
             }
-            entry.region = BlockRegion.between(new BlockCell(box.min().x() - 1, box.min().y() - 1, box.min().z() - 1),
-                    new BlockCell(box.max().x() + 1, box.max().y() + 1, box.max().z() + 1));
+            entry.region = BlockRegion.between(
+                    new BlockCell(box.min().x() - 1 - grow[0], box.min().y() - 1 - grow[2],
+                            box.min().z() - 1 - grow[4]),
+                    new BlockCell(box.max().x() + 1 + grow[1], box.max().y() + 1 + grow[3],
+                            box.max().z() + 1 + grow[5]));
             entry.solid = new boolean[(int) cells];
             entry.colour = new int[(int) cells];
             entry.sealed = new boolean[(int) cells];
@@ -608,6 +625,28 @@ public final class HullFieldRenderer {
         if (entry.cursor < total) {
             return;
         }
+        int sizeZ = region.max().z() - minZ + 1;
+        boolean[] cut = HullSkin.padHolds(entry.solid, sizeX, sizeY, sizeZ);
+        boolean grown = false;
+        for (int side = 0; side < 6; side++) {
+            if (cut[side] && grow[side] < MAX_GROW) {
+                // Doubling: a box the size of her assembly plate reaches a capital hull in a few reads.
+                grow[side] = Math.min(MAX_GROW, Math.max(16, grow[side] * 2));
+                grown = true;
+            }
+        }
+        if (grown) {
+            // Her blocks reach the pad, which must be open space: the box is short of her. Read again, wider.
+            if (DIAGNOSTICS || HullFieldProfile.ENABLED) {
+                LOG.info("ADR-0148 skin for ship {}: her blocks reach past her client box {} on sides {}; reading "
+                        + "again {} wider", ship, box, java.util.Arrays.toString(cut), java.util.Arrays.toString(grow));
+            }
+            entry.solid = null;
+            entry.colour = null;
+            entry.sealed = null;
+            entry.cursor = 0;
+            return;
+        }
         HullSkin.Snapshot snapshot = new HullSkin.Snapshot(minX, minY, minZ, sizeX, sizeY,
                 region.max().z() - minZ + 1, entry.solid, entry.colour, entry.sealed);
         entry.solid = null;
@@ -632,8 +671,24 @@ public final class HullFieldRenderer {
                     }
                 }
                 if (DIAGNOSTICS || HullFieldProfile.ENABLED) {
-                    LOG.info("ADR-0148 skin for ship {}: {} exterior faces over {} cells in {} ms", ship, skin.size(),
-                            snapshot.solid().length, (System.nanoTime() - begun) / 1_000_000);
+                    // Exterior cells, comparable cell for cell with the server's shell (inspect defense: shell=N).
+                    java.util.BitSet cells = new java.util.BitSet(snapshot.solid().length);
+                    for (int face = 0; face < skin.size(); face++) {
+                        cells.set((skin.x(face) - snapshot.minX()) + snapshot.sizeX() * ((skin.y(face)
+                                - snapshot.minY()) + snapshot.sizeY() * (skin.z(face) - snapshot.minZ())));
+                    }
+                    int solid = 0;
+                    for (boolean s : snapshot.solid()) {
+                        solid += s ? 1 : 0;
+                    }
+                    if (Boolean.getBoolean("voidcraft.defense.dumpSkin")) {
+                        dump(ship, snapshot);
+                    }
+                    LOG.info("ADR-0148 skin for ship {}: {} exterior faces on {} exterior cells, {} hull blocks, "
+                            + "box {} cells {}, in {} ms", ship, skin.size(), cells.cardinality(), solid,
+                            snapshot.solid().length, snapshot.minX() + "," + snapshot.minY() + "," + snapshot.minZ()
+                            + " size " + snapshot.sizeX() + "x" + snapshot.sizeY() + "x" + snapshot.sizeZ(),
+                            (System.nanoTime() - begun) / 1_000_000);
                 }
             } catch (RuntimeException | OutOfMemoryError failure) {
                 LOG.warn("ADR-0148 skin for ship {} could not be built: {}", ship, failure.toString());
@@ -641,6 +696,31 @@ public final class HullFieldRenderer {
                 entry.building = false;
             }
         });
+    }
+
+    /**
+     * The most a snapshot box is grown past her client box on one side, in blocks: past any hull this mod fits;
+     * {@link HullSkin#MAX_CELLS} bounds the box as a whole.
+     */
+    private static final int MAX_GROW = 512;
+
+    /** Dev only ({@code -Dvoidcraft.defense.dumpSkin=true}): a snapshot's box and hull bits, for offline comparison. */
+    private static void dump(long ship, HullSkin.Snapshot snapshot) {
+        java.nio.file.Path path = java.nio.file.Path.of("voidcraft", "hull-skin-" + ship + ".txt");
+        try {
+            java.nio.file.Files.createDirectories(path.getParent());
+            StringBuilder out = new StringBuilder();
+            out.append(snapshot.minX()).append(' ').append(snapshot.minY()).append(' ').append(snapshot.minZ())
+                    .append(' ').append(snapshot.sizeX()).append(' ').append(snapshot.sizeY()).append(' ')
+                    .append(snapshot.sizeZ()).append('\n');
+            boolean[] solid = snapshot.solid();
+            for (int i = 0; i < solid.length; i++) {
+                out.append(solid[i] ? '1' : (snapshot.sealed()[i] ? '2' : '0'));
+            }
+            java.nio.file.Files.writeString(path, out);
+        } catch (java.io.IOException failure) {
+            LOG.warn("could not dump the skin snapshot: {}", failure.toString());
+        }
     }
 
     private static boolean chunksLoaded(ClientLevel level, BlockRegion region) {

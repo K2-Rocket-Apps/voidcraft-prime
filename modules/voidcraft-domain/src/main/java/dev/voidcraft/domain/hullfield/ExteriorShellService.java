@@ -37,14 +37,14 @@ import java.util.Optional;
  *
  * <p><b>The flood is bounded too</b> (Issue #600). Once the last section is read, seeding the padding, the flood that
  * finds outside air, picking out the exterior cells and marking enclosed air all advance at most
- * {@link #FLOOD_CELLS_PER_TICK} cells a tick across every hull, so a capital hull's exterior is found exactly over a few
- * ticks rather than in one long one. Until it finishes, the hull keeps its previous shell.
+ * {@link #FLOOD_CELLS_PER_TICK} cells a tick across every hull, so a capital hull's exterior is found exactly over a
+ * few ticks rather than in one long one. Until it finishes, the hull keeps its previous shell.
  *
  * <p><b>Large hulls.</b> Up to {@link #MAX_FLOOD_CELLS} padded cells (the same bound the client builds its drawn skin
  * to) the exterior is exact. Above it the flood is skipped and every block counts as exterior
- * ({@link ExteriorShell#coarse()}): an overestimate of what is covered, never an unbounded walk. It used to be 2,000,000
- * cells, under a Tempest-class hull (3.1 million), so hers counted her corridors, floors and machinery as polarized hull
- * while her crew saw (and were meant to see) only her outside lit.
+ * ({@link ExteriorShell#coarse()}): an overestimate of what is covered, never an unbounded walk. It used to be
+ * 2,000,000 cells, under a Tempest-class hull (3.1 million), so hers counted her corridors, floors and machinery as
+ * polarized hull while her crew saw (and were meant to see) only her outside lit.
  */
 @CalledOn(ThreadRole.GAME)
 public final class ExteriorShellService implements ShipStructureListener {

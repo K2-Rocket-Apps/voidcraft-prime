@@ -381,6 +381,40 @@ public final class HullSkin {
         return (float) Math.sqrt((double) squared);
     }
 
+    /**
+     * Which of a snapshot box's six one-cell faces hold a hull block (-x, +x, -y, +y, -z, +z). A renderer reads her
+     * client box padded by a cell, so that pad must be open space: a block there means the box is short of her
+     * (Valkyrien Skies' client box can lag her blocks), and a skin built from it would slice her open, letting the
+     * outside into her rooms through the cut and leaving the far part of her unskinned (Issue #600).
+     *
+     * @param solid whether each cell is hull, x fastest
+     * @param sizeX the box's size in x
+     * @param sizeY the box's size in y
+     * @param sizeZ the box's size in z
+     * @return one flag a side
+     */
+    public static boolean[] padHolds(boolean[] solid, int sizeX, int sizeY, int sizeZ) {
+        boolean[] holds = new boolean[6];
+        for (int z = 0; z < sizeZ; z++) {
+            for (int y = 0; y < sizeY; y++) {
+                int row = sizeX * (y + sizeY * z);
+                holds[0] |= solid[row];
+                holds[1] |= solid[row + sizeX - 1];
+                if (y == 0 || y == sizeY - 1 || z == 0 || z == sizeZ - 1) {
+                    for (int x = 0; x < sizeX; x++) {
+                        if (solid[row + x]) {
+                            holds[2] |= y == 0;
+                            holds[3] |= y == sizeY - 1;
+                            holds[4] |= z == 0;
+                            holds[5] |= z == sizeZ - 1;
+                        }
+                    }
+                }
+            }
+        }
+        return holds;
+    }
+
     /** @return the box's least x: the origin a renderer's local coordinates are measured from */
     public int originX() {
         return minX;

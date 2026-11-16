@@ -155,6 +155,39 @@ class HullSkinTest {
     }
 
     @Test
+    @DisplayName("Issue #600: a box short of her is caught at its pad, on the side she runs past it")
+    void aShortBoxIsCaught() {
+        boolean[] closed = hollowCube(false).solid();
+        // The cube fills its own box wall to wall: read as a padded box, every side's pad holds hull.
+        boolean[] all = HullSkin.padHolds(closed, 6, 6, 6);
+        for (boolean side : all) {
+            assertTrue(side);
+        }
+        // Properly padded (one cell of air all round), nothing is caught.
+        int s = 8;
+        boolean[] padded = new boolean[s * s * s];
+        for (int z = 1; z < s - 1; z++) {
+            for (int y = 1; y < s - 1; y++) {
+                for (int x = 1; x < s - 1; x++) {
+                    padded[x + s * (y + s * z)] = closed[(x - 1) + 6 * ((y - 1) + 6 * (z - 1))];
+                }
+            }
+        }
+        assertEquals(List.of(false, false, false, false, false, false), asList(HullSkin.padHolds(padded, s, s, s)));
+        // Her bow pokes through the +z pad only.
+        padded[3 + s * (3 + s * (s - 1))] = true;
+        assertEquals(List.of(false, false, false, false, false, true), asList(HullSkin.padHolds(padded, s, s, s)));
+    }
+
+    private static List<Boolean> asList(boolean[] flags) {
+        List<Boolean> out = new java.util.ArrayList<>();
+        for (boolean flag : flags) {
+            out.add(flag);
+        }
+        return out;
+    }
+
+    @Test
     @DisplayName("Issue #600: a skin of more faces than the old 60,000 cap builds whole")
     void moreThanTheOldCap() {
         // Separate blocks, each with all six faces exposed: 200 x 60 = 12,000 of them, 72,000 faces.
