@@ -6,8 +6,9 @@
 # 1. Fabric entrypoints named in fabric.mod.json (Loader loads them by name).
 -keep class dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
+-keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 8 mixin configs, 72 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 9 mixin configs, 74 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -62,6 +63,7 @@
 -keep class dev.voidcraft.adapter.fabric.match.mixin.PlayerDropMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin { *; }  # voidcraft.match.mixins.json
+-keep class dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin { *; }  # voidcraft.planet.mixins.json
 -keep class dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin { *; }  # voidcraft.seat.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.LivingEntityAirSupplyMixin { *; }  # voidcraft.space.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.PlayerTravelWeightlessMixin { *; }  # voidcraft.space.mixins.json
@@ -80,6 +82,7 @@
 -keep class dev.voidcraft.adapter.vs.mixin.VsActiveChunksSerializationMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsPacketServerThreadMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsShipDeltaFanOutMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.VsTransferReloadMixin { *; }  # voidcraft.mixins.json
 
 # 3. Voidcraft interfaces a mixin copies onto a Minecraft or Valkyrien Skies class.
 -keep class dev.voidcraft.adapter.fabric.client.appearance.AppearanceRegion { *; }

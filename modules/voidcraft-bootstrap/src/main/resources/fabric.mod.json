@@ -16,6 +16,9 @@
   "icon": "assets/voidcraft/icon.png",
   "environment": "*",
   "entrypoints": {
+    "preLaunch": [
+      "dev.voidcraft.bootstrap.planet.PlanetPreLaunch"
+    ],
     "main": [
       "dev.voidcraft.bootstrap.VoidcraftBootstrap"
     ],
@@ -28,6 +31,7 @@
     "voidcraft.damage.mixins.json",
     "voidcraft.space.mixins.json",
     "voidcraft.match.mixins.json",
+    "voidcraft.planet.mixins.json",
     "voidcraft.seat.mixins.json",
     "voidcraft.appearance.mixins.json",
     {

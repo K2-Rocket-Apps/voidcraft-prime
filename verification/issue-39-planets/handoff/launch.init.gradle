@@ -1,0 +1,11 @@
+allprojects { afterEvaluate { p -> if (p == rootProject) {
+    tasks.register('exportPlanetHandoffLaunch') {
+        dependsOn 'clientClasses', 'configureClientLaunch'
+        doLast {
+            def launch = tasks.named('runClient').get()
+            p.file('build/planet-handoff-launch.json').text = groovy.json.JsonOutput.toJson([
+                classpath: launch.classpath.asPath, jvmArgs: launch.jvmArgs,
+                args: launch.args, mainClass: launch.mainClass.get()])
+        }
+    }
+} } }

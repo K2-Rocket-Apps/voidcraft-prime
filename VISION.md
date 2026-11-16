@@ -306,7 +306,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 13 — Planets and orbit
 
-- [ ] [#39 Approve and prototype the planet/orbit/surface transition architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/39)
+- [x] [#39 Approve and prototype the planet/orbit/surface transition architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/39) — ADR-0163: a surface world per planet mapped by six face charts (Earth is the Overworld), a staged, journalled, recoverable capture/release with one native move per crossing; live with two clients (57/57), a SIGKILL at every durable stage (65/65) and the boot guard (4/4). The seamless handoff and flight to a moving planet are #41
 - [ ] [#40 Implement data-driven planet categories, visuals, rotation, atmosphere, clouds, rings, moons, and day/night](https://github.com/CrazyMan28/voidcraft-prime/issues/40)
 - [ ] [#41 Implement authoritative orbit-to-surface handoff, persistence, reconnect, and recovery](https://github.com/CrazyMan28/voidcraft-prime/issues/41)
 

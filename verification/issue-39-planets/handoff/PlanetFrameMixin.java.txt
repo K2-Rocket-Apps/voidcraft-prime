@@ -1,0 +1,17 @@
+package dev.voidcraft.probe.mixin;
+
+import dev.voidcraft.probe.PlanetHandoffClient;
+import net.minecraft.client.renderer.GameRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Every rendered frame, including screens that do not run world render callbacks. */
+@Mixin(GameRenderer.class)
+public abstract class PlanetFrameMixin {
+    @Inject(method = "render", at = @At("TAIL"), remap = false)
+    private void probe$frame(float partial, long nano, boolean tick, CallbackInfo callback) {
+        PlanetHandoffClient.frame();
+    }
+}
