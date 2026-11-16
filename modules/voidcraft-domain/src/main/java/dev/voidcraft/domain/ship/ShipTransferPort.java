@@ -44,6 +44,12 @@ public interface ShipTransferPort {
     @CalledIn(TickPhase.P8_COMMIT)
     Inspection inspect(Id request, ShipHandle handle, WorkBudget budget, TickStamp tick);
 
+    /**
+     * The engine adapter's current incarnation of a ship in any lifecycle state, DISCOVERED included: recovery must
+     * fence a hull before it can activate, while {@code ShipDirectory} resolves only active ships.
+     */
+    Optional<ShipHandle> handleOf(dev.voidcraft.model.ship.ShipKey ship);
+
     /** Recovery may fence DISCOVERED before any activation, adopting the saved epoch floor. */
     @CalledIn(TickPhase.P0_RECONCILE_LIFECYCLE)
     Fence fence(Id request, ShipHandle handle, ShipEpoch minimumEpoch, boolean recovery, TickStamp tick);

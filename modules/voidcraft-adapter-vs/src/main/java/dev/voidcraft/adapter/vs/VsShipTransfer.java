@@ -97,6 +97,13 @@ final class VsShipTransfer implements ShipTransferPort {
     }
 
     @Override
+    public Optional<ShipHandle> handleOf(ShipKey key) {
+        requireOwner();
+        VsShipRecord record = host.record(Objects.requireNonNull(key, "key"));
+        return record == null ? Optional.empty() : Optional.of(record.handle());
+    }
+
+    @Override
     public Fence fence(Id id, ShipHandle handle, ShipEpoch minimumEpoch, boolean recovering, TickStamp tick) {
         requireOwner();
         VsShipRecord record = current(handle);

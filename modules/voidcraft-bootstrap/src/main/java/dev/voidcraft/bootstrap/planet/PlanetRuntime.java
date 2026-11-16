@@ -853,7 +853,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     public Fence fence(Manifest manifest, boolean recovery, TickStamp tick) {
         Transfer t = transfer;
         if (recovery) {
-            Optional<ShipHandle> live = ships.directory().resolve(manifest.fenced().ship()).value();
+            Optional<ShipHandle> live = transfers.handleOf(manifest.fenced().ship());
             if (live.isEmpty()) {
                 // Not discovered yet after boot; it cannot activate while holds() keeps it from promotion.
                 return new Fence(manifest.request().id(), Progress.PENDING, manifest.fenced(), Fault.NONE);
