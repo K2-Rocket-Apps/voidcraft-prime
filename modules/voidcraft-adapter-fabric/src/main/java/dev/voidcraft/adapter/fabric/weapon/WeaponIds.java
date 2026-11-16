@@ -34,6 +34,11 @@ public final class WeaponIds {
     public static final ResourceLocation NULLSTAR_LAUNCHER_LIGHT = id("nullstar_launcher_light");
     public static final ResourceLocation NULLSTAR_LAUNCHER_CAPITAL = id("nullstar_launcher_capital");
 
+    /** Flak cannon (Issue #716), all three classes ({@code WeaponTypes.FLAK_CANNON_BLOCK}). */
+    public static final ResourceLocation FLAK_CANNON = id("flak_cannon");
+    public static final ResourceLocation FLAK_CANNON_LIGHT = id("flak_cannon_light");
+    public static final ResourceLocation FLAK_CANNON_CAPITAL = id("flak_cannon_capital");
+
     private WeaponIds() {
     }
 

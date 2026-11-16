@@ -248,6 +248,18 @@ public final class EndeavourHull {
 
     static final BlockTypeId NULLSTAR_LIGHT =
             GradedBlocks.variant(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, ComponentGrade.LIGHT);
+    /**
+     * The light flak cannon (Issue #716): a dorsal turret on her spine, aft of the dorsal engines and
+     * the dorsal camera, facing up so its 70 degree half-arc covers the whole upper hemisphere above
+     * her deck line and clears every block of her own. It sits on the last cell of {@link #FLAK_FEED},
+     * which carries the dorsal trunk at {@code (0, 6, 2)} aft along the spine.
+     */
+    public static final BlockCell FLAK = new BlockCell(0, 7, -2);
+    /** The spine conduit feeding {@link #FLAK}, laid in her dorsal skin from the dorsal trunk aft. */
+    public static final List<BlockCell> FLAK_FEED = List.of(new BlockCell(0, 6, 1), new BlockCell(0, 6, 0),
+            new BlockCell(0, 6, -1), new BlockCell(0, 6, -2));
+
+    static final BlockTypeId FLAK_LIGHT = GradedBlocks.variant(WeaponTypes.FLAK_CANNON_BLOCK, ComponentGrade.LIGHT);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-3, 3, 22), new BlockCell(-3, 2, 23));
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
@@ -407,6 +419,7 @@ public final class EndeavourHull {
         power(ship);
         outside(ship);
         exterior(ship);
+        flak(ship);
         // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
         ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
         ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");
@@ -756,6 +769,17 @@ public final class EndeavourHull {
         for (int z = 2; z <= 4; z++) {
             ship.set(new BlockCell(0, 6, z), CONDUIT);
         }
+    }
+
+    /**
+     * Issue #716: her dorsal flak turret and its feed. Laid after the exterior skin, because the feed
+     * replaces four cells of the spine's plate stripe, exactly as the dorsal trunk ahead of it does.
+     */
+    private static void flak(Blueprint ship) {
+        for (BlockCell feed : FLAK_FEED) {
+            ship.set(feed, CONDUIT);
+        }
+        ship.set(FLAK, FLAK_LIGHT, BlockFacing.UP);
     }
 
     private static void branch(Blueprint ship, int z, int fromX, int toX) {
