@@ -42,7 +42,8 @@
     "GuiPersonalSightMixin",
     "EntityRenderDispatcherTransportMixin",
     "EntityRenderDispatcherDissolveMixin",
-    "ItemInHandRendererDissolveMixin"
+    "ItemInHandRendererDissolveMixin",
+    "ClientLevelHullSkinMixin"
   ],
   "injectors": {
     "defaultRequire": 1

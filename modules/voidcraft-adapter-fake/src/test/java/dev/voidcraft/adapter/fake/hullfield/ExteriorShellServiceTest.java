@@ -132,6 +132,44 @@ class ExteriorShellServiceTest {
     }
 
     @Test
+    @DisplayName("Issue #600: a capital hull past the old 2M-cell bound gets an exact shell, over ticks, within budget")
+    void capitalHullIsExactAndBounded() {
+        // A Tempest-sized hull: 132 x 82 x 262 padded = 2.84 million cells, above the old coarse bound, with a
+        // reactor standing in her hold.
+        Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 129, 79, 259);
+        BlockCell machinery = new BlockCell(60, 1, 120);
+        blocks.put(machinery, PLATE);
+        long padded = 132L * 82 * 262;
+        assertTrue(padded > 2_000_000L && padded <= ExteriorShellService.MAX_FLOOD_CELLS);
+        ShipKey ship = add(blocks);
+        ExteriorShellService service = service();
+        long lastRead = -1;
+        int ticksAfterReading = 0;
+        ExteriorShell shell = null;
+        for (int i = 0; i < 4000 && shell == null; i++) {
+            long reads = service.sectionsRead();
+            service.demand(ship, now());
+            service.tick(now());
+            if (service.sectionsRead() == reads && reads > 0) {
+                ticksAfterReading++;
+            } else {
+                lastRead = service.sectionsRead();
+            }
+            if (service.shell(ship).isPresent() && !service.scanning(ship)) {
+                shell = service.shell(ship).orElseThrow();
+            }
+        }
+        assertTrue(shell != null && lastRead > 0, "the shell was built");
+        assertFalse(shell.coarse(), "flooded exactly, not every block counted as exterior");
+        assertFalse(shell.isExterior(machinery), "her reactor is not hull she polarizes");
+        assertTrue(shell.isInterior(new BlockCell(60, 40, 130)), "her hold is enclosed air");
+        assertEquals(blocks.size() - 1, shell.exteriorCount(), "every plate of her outer walls, nothing more");
+        assertTrue(ticksAfterReading >= 2,
+                "the flood was spread over ticks, " + ExteriorShellService.FLOOD_CELLS_PER_TICK + " cells a tick: "
+                        + ticksAfterReading);
+    }
+
+    @Test
     @DisplayName("the struck cell of an impact on the skin is the exterior cell under it")
     void struck() {
         Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 9, 7, 13);
