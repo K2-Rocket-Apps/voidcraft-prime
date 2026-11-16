@@ -471,6 +471,11 @@ def fault_matrix(points: list[str]) -> int:
             dim = rig.where(f"{point}-after")
             rig.census(f"{point}-after", dim)
             rig.status(f"{point}-after")
+            if dim == "minecraft:overworld":
+                # A hull proved in the Overworld arrives ~40 km up; land her before the next point's boot.
+                rig.park("POS_Y", 0, 0, 80)
+                time.sleep(25)
+                recovered.ask("save-all flush", r"Saved the game", 60)
             record(f"server exit {recovered.stop()}")
         else:
             record(f"FAULT {point} server stopped itself")
