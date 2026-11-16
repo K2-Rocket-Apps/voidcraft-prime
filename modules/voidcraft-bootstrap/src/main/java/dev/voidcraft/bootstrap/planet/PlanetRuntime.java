@@ -996,7 +996,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                     ? (atSource ? Ownership.SOURCE : Ownership.DESTINATION) : Ownership.PARTIAL;
         }
         Map<String, Long> generations = new HashMap<>();
-        boolean cargoVerified = false;
+        // Before CHECKPOINTING there is no cargo checkpoint: the move was never armed, so nothing can have moved.
+        boolean cargoVerified = manifest.checkpoints().stream().noneMatch(c -> c.participant().equals("cargo"));
         for (Checkpoint checkpoint : manifest.checkpoints()) {
             String expected = new String(checkpoint.payload().copy(), StandardCharsets.US_ASCII);
             Optional<String> actual = switch (checkpoint.participant()) {

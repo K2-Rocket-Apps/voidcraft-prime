@@ -75,8 +75,11 @@ class Server:
         assert self.process and self.process.stdin
         with self.log.open("a", encoding="utf-8") as handle:
             handle.write(f">>> {command}\n")
-        self.process.stdin.write(command + "\n")
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(command + "\n")
+            self.process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass  # The server stopped itself (a quarantine halts it); its log already says why.
 
     def mark(self) -> int:
         with self._lock:

@@ -466,7 +466,8 @@ def fault_matrix(points: list[str]) -> int:
         booted = recovered.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED|Planet startup", 1200)
         settled = recovered.wait(ENDED + r"|QUARANTINE|could not be contained|stopping the server", 240)
         record(f"FAULT {point} recovery={settled.group(0) if settled else 'none'}")
-        if recovered.alive():
+        stopped = recovered.wait(r"stopping the server with every file kept", 10)
+        if recovered.alive() and not stopped:
             time.sleep(10)
             dim = rig.where(f"{point}-after")
             rig.census(f"{point}-after", dim)
@@ -478,6 +479,7 @@ def fault_matrix(points: list[str]) -> int:
                 recovered.ask("save-all flush", r"Saved the game", 60)
             record(f"server exit {recovered.stop()}")
         else:
+            recovered.process.wait(120)
             record(f"FAULT {point} server stopped itself")
             guard = Server(world, log, port)
             guard.write_properties(fresh=False)
