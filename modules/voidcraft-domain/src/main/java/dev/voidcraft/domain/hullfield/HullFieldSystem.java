@@ -135,6 +135,13 @@ public final class HullFieldSystem
     /** How far an impact may be from an exterior cell and still be on it. */
     public static final int IMPACT_REACH_BLOCKS = 2;
 
+    /**
+     * The most emitters one hull's coverage is coordinated over: each takes one bit of a cell's coverage mask. An
+     * emitter fitted beyond these covers nothing, and is presented to clients as offline so none draws it covering
+     * (Issue #600).
+     */
+    public static final int MAX_COVERING_EMITTERS = 63;
+
     private static final int[][] FACES = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1},
     };
@@ -740,7 +747,7 @@ public final class HullFieldSystem
         }
         int slot = 0;
         for (Emitter emitter : state.emitters.values()) {
-            emitter.slot = slot < 63 ? slot++ : -1;
+            emitter.slot = slot < MAX_COVERING_EMITTERS ? slot++ : -1;
             emitter.covered = Set.of();
             emitter.coveredCells = 0;
             emitter.sectionCells.clear();
@@ -2208,8 +2215,10 @@ public final class HullFieldSystem
         }
         List<HullFieldPresentation.Emitter> emitters = new ArrayList<>();
         for (Emitter emitter : state.emitters.values()) {
+            // Lit as the server counts it: online, polarized, and holding a coverage slot (HullFieldSystem#reached).
             emitters.add(new HullFieldPresentation.Emitter(emitter.cell, emitter.tuning.grade(),
-                    emitter.online() && state.polarize, state.polarize ? emitter.activationTick : -1,
+                    emitter.online() && state.polarize && emitter.slot >= 0,
+                    state.polarize ? emitter.activationTick : -1,
                     emitter.tuning.coverageRadiusBlocks()));
         }
         List<HullFieldPresentation.Field> fields = new ArrayList<>();
