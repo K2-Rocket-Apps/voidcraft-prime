@@ -935,12 +935,18 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         LOGGER.info("PLANET-MOTION transfer={} invoke source={} destination={}", invocation.manifest().request().id()
                 .sequence(), invocation.source(), invocation.destination());
         long started = System.nanoTime();
+        Invoked invoked;
         try {
-            return transfers.moveOnce(invocation, new TickStamp(invocation.bodyTick()));
+            invoked = transfers.moveOnce(invocation, new TickStamp(invocation.bodyTick()));
         } finally {
             metrics.lastNativeNanos = System.nanoTime() - started;
             t.invokedNanos = metrics.lastNativeNanos;
         }
+        // In the move's own tick, destination first. Seen under a real SIGKILL: the cleared source shipyard reached
+        // disk before a later save, and the hull was on disk in neither world. Saving now leaves her at the
+        // destination or in both (which recovery quarantines), never in neither; observation still proves which.
+        if (invoked.fault() == Fault.NONE) { scopedSave(invocation.manifest()); }
+        return invoked;
     }
 
     @Override
@@ -1116,27 +1122,34 @@ public final class PlanetRuntime implements PlanetTransferPorts {
      * leaves the disk at its previous save on both sides, which recovery then proves and resumes. Measured, and
      * blocking: it is the same save the server's own autosave makes, limited to these levels.
      */
+    /**
+     * Saves the two worlds this transfer touched, destination first and source last, and the Overworld (VS's ship
+     * data), flushed, with the players. Measured, and blocking.
+     */
+    private void scopedSave(Manifest manifest) {
+        Transfer t = transfer;
+        long started = System.nanoTime();
+        List<DimensionKey> levels = new ArrayList<>(List.of(manifest.request().destination().frame().dimension(),
+                manifest.request().source().frame().dimension()));
+        if (!levels.contains(OVERWORLD)) { levels.add(OVERWORLD); }
+        boolean first = true;
+        for (DimensionKey dimension : levels) {
+            levelOf(dimension).ifPresent(level -> level.save(null, true, false));
+            if (first) { blockAt("SAVE_PARTIAL"); first = false; }
+        }
+        server.getPlayerList().saveAll();
+        t.saved = true;
+        metrics.lastSaveNanos = System.nanoTime() - started;
+        blockAt("SAVED");
+    }
+
     @Override
     public Completion reactivate(Manifest manifest, ShipHandle handle, Ownership owner, TickStamp tick) {
         Transfer t = transfer;
         Id id = manifest.request().id();
-        if (!t.saved) {
-            long started = System.nanoTime();
-            server.getPlayerList().saveAll();
-            // Destination first, source last: an interrupted save then leaves the hull on disk in both worlds, which
-            // recovery quarantines, never in neither. The Overworld (VS's ship data) is in the list either way.
-            List<DimensionKey> levels = new ArrayList<>(List.of(manifest.request().destination().frame().dimension(),
-                    manifest.request().source().frame().dimension()));
-            if (!levels.contains(OVERWORLD)) { levels.add(OVERWORLD); }
-            boolean first = true;
-            for (DimensionKey dimension : levels) {
-                levelOf(dimension).ifPresent(level -> level.save(null, true, false));
-                if (first) { blockAt("SAVE_PARTIAL"); first = false; }
-            }
-            t.saved = true;
-            metrics.lastSaveNanos = System.nanoTime() - started;
-            blockAt("SAVED");
-        }
+        // Normally saved in the move's own tick (moveOnce); a transfer recovered after a restart saves here.
+        if (!t.saved) { scopedSave(manifest); }
+        server.getPlayerList().saveAll();
         DimensionKey dimension = owner == Ownership.DESTINATION
                 ? manifest.request().destination().frame().dimension()
                 : manifest.request().source().frame().dimension();
