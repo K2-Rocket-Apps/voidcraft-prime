@@ -713,7 +713,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         if (!inYard.isEmpty()) {
             Entity first = inYard.get(0);
             abandon(inYard.size() + " entities occupy the hull's shipyard region, first "
-                    + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " " + first.getName().getString() + " at "
+                    + BuiltInRegistries.ENTITY_TYPE.getKey(first.getType()) + " " + first.getUUID() + " at "
                     + first.position() + ": the prototype refuses rather than leave them");
             return Optional.empty();
         }
