@@ -106,7 +106,8 @@ class AirlockSystemTest {
     private ComponentKey controller;
     private ComponentKey innerDoor;
     private ComponentKey outerDoor;
-    private ExteriorAirPort exteriorAir = ExteriorAirPort.VACUUM;
+    /** What the outside of the exterior door reads; zero is space, which every older test assumes. */
+    private double ambientPascals;
     private double vacuumLoss;
     private double lifeSupportAdded;
     private double lifeSupportRemoved;
@@ -140,7 +141,7 @@ class AirlockSystemTest {
     @Test
     @DisplayName("landed in open air a lock at a safe pressure opens outward without pumping down")
     void aLockInOpenAirOpensWithoutPumpingDown() {
-        exteriorAir = ship -> AtmosphereTuning.SEA_LEVEL_PASCALS;
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
         build(FAST, true);
         step();
         double before = pressureOf(LOCK);
@@ -159,7 +160,7 @@ class AirlockSystemTest {
     @Test
     @DisplayName("landed in open air an evacuated lock is still brought to a safe pressure first")
     void anEvacuatedLockInOpenAirStillEqualises() {
-        exteriorAir = ship -> AtmosphereTuning.SEA_LEVEL_PASCALS;
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
         build(FAST, true);
         evacuateTheLock();
 
@@ -172,6 +173,126 @@ class AirlockSystemTest {
         assertTrue(pumped > 0.0, "gas was pumped into the evacuated lock");
         assertTrue(outerOpen(), "and then the door opened across a safe differential");
         assertTrue(pressureOf(LOCK) > 90_000.0, "the lock is not left in vacuum: " + pressureOf(LOCK));
+    }
+    // ---------------------------------------------------------------- after the door opens
+
+    @Test
+    @DisplayName("open air: a door opened onto the atmosphere neither drains the ship nor sounds a breach")
+    void anExteriorDoorInOpenAirDoesNotDrainTheShip() {
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        double before = settle();
+        double interiorBefore = pressureOf(INTERIOR);
+
+        assertTrue(decompression.overrideDoor(handle, outerDoor, stamp()).isAccepted());
+        for (int i = 0; i < 60; i++) {
+            step();
+            assertTrue(decompression.last(SHIP).orElseThrow().sources().isEmpty(),
+                    "no pressure difference, so no decompression source on tick " + i);
+        }
+
+        assertTrue(outerOpen(), "the door is open");
+        assertEquals(0.0, vacuumLoss, 0.0, "nothing left the ship");
+        assertEquals(before, totalMoles(), 1.0e-9, "every mole is still aboard");
+        assertEquals(interiorBefore, pressureOf(INTERIOR), 1.0, "the ship kept its air");
+        assertEquals(AtmosphereTuning.SEA_LEVEL_PASCALS, pressureOf(LOCK), 1.0,
+                "the lock sits at ambient with its door open");
+    }
+
+    @Test
+    @DisplayName("open air: only the excess over ambient vents, the ledger closes, and the rush is reported")
+    void anOverPressurisedRoomVentsDownToAmbientOnly() {
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        gas.install(SHIP, List.of(
+                new CompartmentGasRecord(
+                        LOCK_AIR,
+                        LOCK_CELLS,
+                        AtmosphereTuning.defaults().nominalAtmosphere(LOCK_CELLS * 3)),
+                new CompartmentGasRecord(
+                        INTERIOR_AIR,
+                        INTERIOR_CELLS,
+                        AtmosphereTuning.defaults().nominalAtmosphere(INTERIOR_CELLS))));
+        double before = settle();
+        assertTrue(pressureOf(LOCK) > 2.5 * AtmosphereTuning.SEA_LEVEL_PASCALS);
+
+        assertTrue(decompression.overrideDoor(handle, outerDoor, stamp()).isAccepted());
+        step();
+        step();
+        assertFalse(decompression.last(SHIP).orElseThrow().sources().isEmpty(),
+                "a real pressure difference still decompresses");
+        for (int i = 0; i < 400; i++) {
+            step();
+        }
+
+        assertEquals(AtmosphereTuning.SEA_LEVEL_PASCALS, pressureOf(LOCK), 100.0,
+                "the lock settles at ambient, not at vacuum");
+        assertTrue(vacuumLoss > 0.0, "the excess left through the door");
+        assertEquals(before, totalMoles() + vacuumLoss, 1.0e-6, "and the ledger closes");
+        assertTrue(decompression.last(SHIP).orElseThrow().sources().isEmpty(),
+                "the effect ends once the difference has gone");
+    }
+
+    @Test
+    @DisplayName("open air: an evacuated lock is still refused its outer door by the interlock")
+    void anEvacuatedLockStillRefusesItsOuterDoorInOpenAir() {
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        evacuateTheLock();
+
+        assertEquals(
+                DoorRequestFault.PRESSURE_INTERLOCK,
+                decompression
+                        .requestDoor(
+                                handle,
+                                outerDoor,
+                                dev.voidcraft.model.atmosphere.DoorControlCommand.OPEN,
+                                stamp())
+                        .fault()
+                        .orElseThrow(),
+                "a real differential across the hull door is still refused");
+    }
+
+    @Test
+    @DisplayName("space: an open exterior door still vents the lock to nothing, with a decompression source")
+    void anExteriorDoorInSpaceStillVents() {
+        double before = settle();
+
+        assertTrue(decompression.overrideDoor(handle, outerDoor, stamp()).isAccepted());
+        step();
+        step();
+        assertTrue(decompression.last(SHIP).orElseThrow().sources().stream()
+                        .anyMatch(source -> source.vacuum()),
+                "the breach is reported as venting to vacuum");
+        for (int i = 0; i < 400; i++) {
+            step();
+        }
+
+        assertTrue(pressureOf(LOCK) < 100.0, "the lock is empty: " + pressureOf(LOCK));
+        assertEquals(before, totalMoles() + vacuumLoss, 1.0e-6, "the ledger closes");
+        assertTrue(vacuumLoss > 0.0);
+    }
+
+    @Test
+    @DisplayName("leaving the atmosphere with a door open: a sleeping open door wakes and vents in space")
+    void aDoorLeftOpenVentsOnceTheShipIsInSpace() {
+        ambientPascals = AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        settle();
+        assertTrue(decompression.overrideDoor(handle, outerDoor, stamp()).isAccepted());
+        for (int i = 0; i < 30; i++) {
+            step();
+        }
+        assertEquals(0.0, vacuumLoss, 0.0, "nothing vented while landed");
+        double landed = totalMoles();
+
+        ambientPascals = 0.0;
+        for (int i = 0; i < 400; i++) {
+            step();
+        }
+
+        assertTrue(pressureOf(LOCK) < 100.0, "once in space the lock empties: " + pressureOf(LOCK));
+        assertEquals(landed, totalMoles() + vacuumLoss, 1.0e-6, "the ledger closes");
     }
     @Test
     @DisplayName("and gets aboard: the lock repressurises and opens inward without venting the ship")
@@ -704,8 +825,10 @@ class AirlockSystemTest {
         registry.addListener(powerTopology);
         registry.addListener(allocation);
         topology = new AtmosphereTopologyStub();
+        ExteriorAirPort exteriorAir = ship -> ambientPascals;
         gas = new CompartmentAtmosphereSystem(
-                topology, registry, allocation, AtmosphereTuning.defaults(), Optional.empty());
+                topology, registry, allocation, AtmosphereTuning.defaults(), Optional.empty(),
+                exteriorAir);
         entities = new ObstructionPort();
         decompression = new DecompressionSystem(
                 registry,

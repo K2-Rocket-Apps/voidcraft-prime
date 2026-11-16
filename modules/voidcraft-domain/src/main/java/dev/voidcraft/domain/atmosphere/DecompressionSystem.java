@@ -571,12 +571,13 @@ public final class DecompressionSystem
             return new SourceBatch(List.of(), false);
         }
         work.sourceCursor = active.nextCursor();
+        double exterior = work.handle == null ? 0.0 : exteriorAir.pressurePascals(work.handle);
         for (ConnectionId id : active.ids()) {
             CompartmentConnection connection = view.connections().get(id);
             if (connection == null || !connection.open()) {
                 continue;
             }
-            PressureSides sides = pressureSides(view.ship(), connection);
+            PressureSides sides = pressureSides(view.ship(), connection, exterior);
             if (sides == null || sides.gradient() < tuning.minimumPressureGradientPascals()) {
                 continue;
             }
@@ -977,11 +978,17 @@ public final class DecompressionSystem
         work.failedOriginals.clear();
     }
 
-    private PressureSides pressureSides(ShipKey ship, CompartmentConnection connection) {
+    /**
+     * The high side and the gradient of one aperture. The exterior side of a vacuum-facing one is
+     * at {@code exteriorPascals}: zero in space, the atmosphere when landed. Gas only ever leaves,
+     * as in the flow solve, so a room at or under the exterior has no gradient and no source.
+     */
+    private PressureSides pressureSides(
+            ShipKey ship, CompartmentConnection connection, double exteriorPascals) {
         CompartmentId high = null;
         CompartmentId low = null;
         double highPressure = -1.0;
-        double lowPressure = connection.vacuum() ? 0.0 : Double.POSITIVE_INFINITY;
+        double lowPressure = connection.vacuum() ? exteriorPascals : Double.POSITIVE_INFINITY;
         for (CompartmentId endpoint : connection.endpoints()) {
             Optional<CompartmentAtmosphereStatus> status = atmosphere.status(ship, endpoint);
             if (status.isEmpty()) {

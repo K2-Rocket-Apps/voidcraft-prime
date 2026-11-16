@@ -1177,19 +1177,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
         // watts from the allocation solve, so there is nothing else for it to subscribe to.
+        // Landed in open air the outside of a door is not vacuum. The gas flow, the door interlock,
+        // the airlock cycle and decompression all read it from this one port.
+        dev.voidcraft.domain.atmosphere.ExteriorAirPort exteriorAir =
+                dev.voidcraft.domain.atmosphere.ExteriorAirPort.byDimension(ships.state());
         CompartmentAtmosphereSystem atmosphereGas = new CompartmentAtmosphereSystem(
                 atmosphere,
                 registry,
                 allocation,
                 AtmosphereTuning.defaults(),
-                Optional.of(discovery.journal()));
+                Optional.of(discovery.journal()),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(atmosphereGas);
         AtmosphereTickDriver atmosphereDriver =
                 new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
-        // Landed in open air the outside of a door is not vacuum; the door interlock and the airlock
-        // cycle both read it from this one port.
-        dev.voidcraft.domain.atmosphere.ExteriorAirPort exteriorAir =
-                dev.voidcraft.domain.atmosphere.ExteriorAirPort.byDimension(ships.state());
         DecompressionSystem decompression = new DecompressionSystem(
                 registry,
                 atmosphere,
