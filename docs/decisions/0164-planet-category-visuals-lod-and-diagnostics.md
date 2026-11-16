@@ -196,13 +196,16 @@ Live, on a real GPU, with results and their limits in
 | `... --scenario cap-disc`, `... --scenario cubes-off` | the two settings, and the frame time of the same view three ways |
 | `python scripts/planet-two-clients-live.py` | two real clients over LAN and a restart of one: each turns a planet by the game time alone, to under 0.001 rad |
 
-Measured, once: the showcase's nine-body sky is 543 bytes (271.5 B/s of the 4,915.2 B/s sky share); nine maps held are
-3.38 MiB; the celestial pass is a median of 0.09 ms on the render thread; drawing every planet as a full cube costs about
-0.6 ms a frame over drawing none at 1600 x 900 on that GPU.
+Measured: the showcase's nine-body sky is 543 bytes (271.5 B/s of the 4,915.2 B/s sky share); nine maps held are
+3.38 MiB; the celestial pass is a median of 0.11 to 0.15 ms on the render thread. **The cost of drawing the planets as
+cubes was not resolved**: the frame is about 2 ms with cubes, with plain discs and with none, and run-to-run noise on
+that machine (10 to 50%) is larger than the difference. An earlier batch that appeared to show 0.6 ms was noise, as the next
+batch showed; the record says so. The level of detail is claimed to do what it says, not to save a measured amount.
 
-What went wrong first, and was fixed because the live run said so: the showcase's outermost planet was refused by
-`VisualClearance` against the default pack's belt (the unit test had judged the pack alone), and a check written to be
-vacuous had to be rewritten. Both are in the record.
+What went wrong first, and was fixed because the live run or a reviewer said so: the showcase's outermost planet was
+refused by `VisualClearance` against the default pack's belt (the unit test had judged the pack alone); a check written to
+be vacuous had to be rewritten; a planet the camera is inside was culled when the camera looked away, which D4 says cannot
+happen; small far bodies were drawn over nearer cubes; and four tests could not fail. All are in the record, with the fixes.
 
 ## Consequences
 

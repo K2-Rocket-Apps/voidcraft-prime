@@ -10,8 +10,8 @@ and what it decides, with PASS/FAIL per assertion, it decides from the client's 
     its frame) names every surface category the pack holds;
   * the level of detail by distance: Gaia is simple at 1,200 km and full at 400 and 120 km, growing by perspective; Luna and
     Jove are full cubes close up;
-  * culling: looking straight up from the middle of the system culls bodies as off screen, and standing 100 km from Gaia
-    on the line from Dune culls Dune as occluded and still draws Gaia;
+  * culling: looking straight up from the middle of the system culls bodies as off screen, and standing 150 km from Gaia
+    on the line from Glare culls Glare as occluded and still draws Gaia;
   * a real resource reload with a wrong-size map on the pack list, and the external (third-person) view;
   * the server's `space bodies` names the nine bodies and refuses no look;
   * the frame rate is sampled at the home view, and the log holds no space-sky error or shader failure.
@@ -47,7 +47,7 @@ WORLD = "PlanetsLive"
 # The showcase system: root at the centre of sector (5, 0, 0), 1,000,000 m a sector, planets compressed 100,000:1.
 ROOT_X = 5_000_000.0
 GAIA = {"orbit": 510_000.0, "period": 17_000, "phase": 8_000}
-DUNE = {"orbit": 330_000.0, "period": 11_000, "phase": 4_000}
+GLARE = {"orbit": 1_020_000.0, "period": 38_000, "phase": 20_000}
 JOVE = {"orbit": 1_170_000.0, "period": 52_000, "phase": 30_000}
 LUNA = {"orbit": 95_000.0, "period": 3_600, "phase": 900}
 CATEGORIES = {"terran", "desert", "frozen", "volcanic", "oceanic", "barren", "irradiated", "gas_giant", "stellar"}
@@ -159,8 +159,8 @@ def gaia_at(tick):
     return ROOT_X + x, z
 
 
-def dune_at(tick):
-    x, z = position_at(DUNE, tick)
+def glare_at(tick):
+    x, z = position_at(GLARE, tick)
     return ROOT_X + x, z
 
 
@@ -382,15 +382,17 @@ def main():
             witness("pixels", "lod-jove")
             inspect("lod-jove")
 
-            # Occlusion: stand 100 km from Gaia on the line from Dune through Gaia, so Dune is behind it. Both are
-            # large enough to be presented, Gaia's solid disc (22 degrees) is wider than the reach of Dune's drawing
-            # (about 15 degrees), and the alignment is predicted for the middle of the window the shot takes.
+            # Occlusion: stand 150 km from Gaia on the line from Glare through Gaia, so Glare is behind it. Both are
+            # presented from there; Gaia's solid disc (15 degrees) is wider than the corner of the square that draws
+            # Glare (about 7 degrees), with the margin the planets' motion needs, and the alignment is predicted for
+            # the middle of the window the shot takes. (A nearer or larger background body, such as Dune, leaves too
+            # little margin: a drawing's reach is its cube's circumscribed sphere, not its inscribed radius.)
             t = game_time() + 90
             gx, gz = gaia_at(t)
-            dx, dz = dune_at(t)
+            dx, dz = glare_at(t)
             ux, uz = gx - dx, gz - dz
             length = math.hypot(ux, uz)
-            stand(gx + ux / length * 100_000.0, 128.5, gz + uz / length * 100_000.0)
+            stand(gx + ux / length * 150_000.0, 128.5, gz + uz / length * 150_000.0)
             time.sleep(3.0)
             witness("look", "voidcraft:prism/gaia")
             time.sleep(0.8)
@@ -466,9 +468,9 @@ def finish(report, args, client_dir):
     # lines only: Minecraft logs each reply a second time as chat, which would double every count.
     culled_up = re.findall(r"SKYINSPECT   (voidcraft:\S+) \S+ rank \d+: .*CULLED_OFF_SCREEN", up)
     check(len(set(culled_up)) >= 3, f"looking straight up culls bodies as off screen ({len(set(culled_up))} bodies)")
-    behind, front = tier_of("occluded", "voidcraft:prism/dune"), tier_of("occluded", gaia)
+    behind, front = tier_of("occluded", "voidcraft:prism/glare"), tier_of("occluded", gaia)
     check(behind is not None and behind[2] == "CULLED_OCCLUDED",
-          f"standing 100 km from Gaia on the line from Dune, Dune is culled as occluded ({behind})")
+          f"standing 150 km from Gaia on the line from Glare, Glare is culled as occluded ({behind})")
     check(front is not None and front[2] == "CUBE", f"and Gaia, in front, is still drawn ({front})")
 
     fps = re.search(r"FPS home ticks=(\d+) min=(\d+) mean=([0-9.]+) max=(\d+)", log)

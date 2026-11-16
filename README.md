@@ -38,7 +38,7 @@ Snapshot counts as of 2026-11-16 (including Issue #39's planet transition protot
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 52 |
 | Directories under `verification/` | 141 |
-| Scripts under `scripts/` | 146 files |
+| Scripts under `scripts/` | 147 files |
 
 | System | State | Evidence |
 |---|---|---|
