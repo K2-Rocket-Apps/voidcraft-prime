@@ -274,6 +274,8 @@ public final class ImpactEffectStyle {
             case MISSILE -> WarheadSpec.missileDefaults();
             // Placeholder until the Nullstar client effects task gives it its own impact style.
             case NULLSTAR -> WarheadSpec.heavyTorpedoDefaults();
+            // A flak burst is drawn by its own starburst; this only scales a fallback impact.
+            case FLAK -> WarheadSpec.missileDefaults();
         };
         return spec.blastRadiusCells() / (double) WarheadSpec.missileDefaults().blastRadiusCells();
     }

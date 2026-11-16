@@ -36,6 +36,12 @@ public final class WeaponTypes {
      */
     public static final ComponentTypeId NULLSTAR_MOUNT = new ComponentTypeId("voidcraft", "weapon/nullstar_mount");
 
+    /**
+     * A flak cannon (Issue #716). A weapon mount, not a magazine launcher: each shot's capacitor energy
+     * rides one unguided explosive shell through the shared projectile registry.
+     */
+    public static final ComponentTypeId FLAK_MOUNT = new ComponentTypeId("voidcraft", "weapon/flak_mount");
+
     /** Declared by every mount type; the power allocator's and station handler's capability query. */
     public static final CapabilityId WEAPON_MOUNT = new CapabilityId("voidcraft", "weapon/mount");
 
@@ -57,6 +63,12 @@ public final class WeaponTypes {
      */
     public static final BlockTypeId NULLSTAR_LAUNCHER_BLOCK = new BlockTypeId("voidcraft", "nullstar_launcher");
 
+    /**
+     * The block a placed flak cannon is; its classes are {@code flak_cannon_light} and
+     * {@code flak_cannon_capital} ({@code GradedBlocks} leaves the standard path bare).
+     */
+    public static final BlockTypeId FLAK_CANNON_BLOCK = new BlockTypeId("voidcraft", "flak_cannon");
+
     /** The classes a beam mount is built in (Issue #271): all three. */
     public static final Set<ComponentGrade> BEAM_GRADES = ComponentGrade.all();
 
@@ -68,6 +80,9 @@ public final class WeaponTypes {
 
     /** The classes a Nullstar launcher is built in: all three (20,000 / 60,000 / 250,000 EU). */
     public static final Set<ComponentGrade> NULLSTAR_GRADES = ComponentGrade.all();
+
+    /** The classes a flak cannon is built in (Issue #716): all three (150 / 300 / 600 EU shells). */
+    public static final Set<ComponentGrade> FLAK_GRADES = ComponentGrade.all();
 
     private WeaponTypes() {
     }
@@ -96,6 +111,12 @@ public final class WeaponTypes {
                 .withSupportedGrades(NULLSTAR_GRADES);
     }
 
+    public static ComponentTypeDescriptor flakDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                FLAK_MOUNT, Set.of(WEAPON_MOUNT), new WeaponExtensionCodec(FLAK_MOUNT))
+                .withSupportedGrades(FLAK_GRADES);
+    }
+
     public static ComponentTypeCatalog catalog() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         registerInto(catalog);
@@ -107,6 +128,7 @@ public final class WeaponTypes {
         catalog.register(spinalDescriptor());
         catalog.register(phaserArrayDescriptor());
         catalog.register(nullstarDescriptor());
+        catalog.register(flakDescriptor());
     }
 
     /**
@@ -114,12 +136,12 @@ public final class WeaponTypes {
      * {@code WeaponExtension}.
      *
      * @param type the type
-     * @return true for a beam mount, a spinal mount, a phaser array or a Nullstar launcher
+     * @return true for a beam mount, a spinal mount, a phaser array, a Nullstar launcher or a flak cannon
      */
     public static boolean isMountType(ComponentTypeId type) {
         Objects.requireNonNull(type, "type");
         return type.equals(BEAM_MOUNT) || type.equals(SPINAL_MOUNT) || type.equals(PHASER_ARRAY)
-                || type.equals(NULLSTAR_MOUNT);
+                || type.equals(NULLSTAR_MOUNT) || type.equals(FLAK_MOUNT);
     }
 
     /**
@@ -134,6 +156,7 @@ public final class WeaponTypes {
             case SPINAL -> SPINAL_MOUNT;
             case PHASER_ARRAY -> PHASER_ARRAY;
             case NULLSTAR -> NULLSTAR_MOUNT;
+            case FLAK -> FLAK_MOUNT;
         };
     }
 

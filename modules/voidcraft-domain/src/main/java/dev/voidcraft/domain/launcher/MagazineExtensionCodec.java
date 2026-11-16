@@ -79,6 +79,8 @@ public final class MagazineExtensionCodec implements ComponentExtensionCodec {
             case MISSILE -> 1;
             case NULLSTAR -> throw new IllegalArgumentException(
                     "a Nullstar is fired by a weapon mount and never encoded here");
+            case FLAK -> throw new IllegalArgumentException(
+                    "a flak shell is fired by a weapon mount and never encoded here");
         };
     }
 

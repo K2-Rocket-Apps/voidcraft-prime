@@ -2105,8 +2105,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // firing ship's own guiding lock (any of her seats; lowest observer id wins, never herself),
         // and its contact hands the locked budget to the detonation system, which spends it only
         // through DamageEngine requests and books every EU into a per-shot ledger.
-        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
-                projectileRegistry,
+        dev.voidcraft.domain.weapon.NullstarLaunch.LockLookup firingLocks =
                 firer -> lockRegistry.all().stream()
                         .filter(dev.voidcraft.domain.lock.LockRecord::guiding)
                         .filter(lock -> !lock.target().equals(firer))
@@ -2115,7 +2114,31 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 .orElse(false))
                         .min(java.util.Comparator.comparingLong(
                                 (dev.voidcraft.domain.lock.LockRecord lock) -> lock.observer().value()))
-                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target())),
+                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target()));
+        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
+                projectileRegistry, firingLocks,
+                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
+        // Issue #716: a flak cannon's shell rides the same registry, unguided. Its fuse is set by the
+        // server from the same lock: the distance along the line of fire to the locked ship's closest
+        // approach. With no lock it is fused at the class's maximum range. The shell's burst reaches
+        // the damage engine only through ProjectileSystem's flak resolver.
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry,
+                (firer, dimension, muzzle, heading) -> firingLocks.lockFor(firer)
+                        .flatMap(target -> {
+                            var handle = ships.directory().resolve(target.ship());
+                            if (!handle.isAvailable()) {
+                                return Optional.empty();
+                            }
+                            var frame = ships.state().frameOf(handle.orElseThrow());
+                            if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(dimension)) {
+                                return Optional.empty();
+                            }
+                            double along = frame.orElseThrow().worldAnchor().minus(muzzle).dot(heading);
+                            return along > 0.0 ? Optional.of(along) : Optional.empty();
+                        })
+                        .map(java.util.OptionalDouble::of)
+                        .orElseGet(java.util.OptionalDouble::empty),
                 Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
         dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
                 new dev.voidcraft.domain.weapon.NullstarDetonationSystem(

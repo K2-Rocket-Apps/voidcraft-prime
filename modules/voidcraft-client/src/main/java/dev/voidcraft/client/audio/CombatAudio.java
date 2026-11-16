@@ -72,6 +72,8 @@ public final class CombatAudio {
             case PHASER_ARRAY -> play(CombatCue.PHASER_FIRE, PHASER_WEIGHT, NATURAL_PITCH, config);
             // Placeholder until the Nullstar client effects task gives it its own launch cue.
             case NULLSTAR -> play(CombatCue.TORPEDO_LAUNCH, SPINAL_WEIGHT, TORPEDO_PITCH, config);
+            // Issue #716: the flak cannon's own firing cues replace this in its audio stage.
+            case FLAK -> play(CombatCue.TORPEDO_LAUNCH, BEAM_WEIGHT, MISSILE_PITCH, config);
         };
     }
 
@@ -131,6 +133,7 @@ public final class CombatAudio {
             case MISSILE -> MISSILE_PITCH;
             // Placeholder until the Nullstar client effects task gives it its own launch cue.
             case NULLSTAR -> TORPEDO_PITCH;
+            case FLAK -> MISSILE_PITCH;
         };
         return play(CombatCue.TORPEDO_LAUNCH, 1.0, pitch, config);
     }

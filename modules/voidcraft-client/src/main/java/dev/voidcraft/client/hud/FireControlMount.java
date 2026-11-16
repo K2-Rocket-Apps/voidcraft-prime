@@ -50,6 +50,8 @@ public final class FireControlMount {
                     case BEAM, SPINAL, PHASER_ARRAY -> LeadSolution.HITSCAN;
                     // A Nullstar homes on its own lock or flies to its aim point: no lead pip.
                     case NULLSTAR -> Double.NaN;
+                    // Issue #716: a flak shell is ballistic, not hitscan; its lead is Stage 6's.
+                    case FLAK -> Double.NaN;
                 };
             }
         }
