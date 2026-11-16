@@ -82,3 +82,32 @@ sets a 2.5x cooldown. Refusals are the normal ones (power, heat, cooldown, arc, 
 5. VFX: muzzle flash, shell body + tracer, layered starburst, sub-bursts, shock ring, aftermath.
 6. Shield pepper, hull sparks, audio, camera kick, tactical integration, Barrage control.
 7. Quality presets/LOD, live-combat scenario, dedicated-server + real-client evidence, ADR, docs.
+
+## 5. Stage 4: the animated turret (as built)
+
+- **Block and block entity.** `FlakCannonBlock` extends `WeaponMountBlock` (now non-final with a protected
+  constructor), so every rule that reads a weapon mount (orientation meaning, discovery, arc) still applies.
+  It adds a `FlakCannonBlockEntity` that holds, saves and syncs nothing. The block model is now only the fixed
+  base and traverse ring. The item models keep the full static turret so inventory icons are unchanged.
+- **Server, presentation only** (`bootstrap/weapon/FlakTurretPresentation`):
+  - `voidcraft:flak_shot` is sent from the same `FlakShotEvent` the shell was registered from (via
+    `HookFanout`). It carries the VS ship id, the mount's shipyard cell, the class, the Barrage index and the
+    shell's heading turned into the ship's frame. Interest is the weapon-fire radius (192 m).
+  - `voidcraft:flak_turret` is each ship's turret lay toward its guiding lock (the same lock the fuse is cut
+    from), a tracking flag and the capacitor as a byte. It is checked every 4 server ticks, sent only on change
+    (quantised to 1/64 and 1/255) or every 40 ticks, capped at 32 turrets, over a 128 m interest radius.
+- **Client** (`FlakTurretClientState`, `FlakCannonRenderer`, `voidcraft-client` `FlakTurretMotion`):
+  - Per-class servo traverse and elevation rates (light 12/10, standard 8/7, capital 5/4 °/tick).
+  - Elevation is clamped to `90° − arc tolerance` (20°, 30° and 35°).
+  - Per-turret seeded idle scan, which holds still under reduced motion.
+  - Class recoil (2, 2.75 and 3.75 px; the capital housing also rocks). A Barrage shell recoils its own
+    barrel, and single shots walk across the barrels.
+  - Muzzle heat glow fades over 30 ticks. The capacitor glow strips turn amber while tracking.
+  - A shot packet snaps the turret onto the shell's real heading, so recoil and aim agree with the server.
+- **Moving and rotating ships.** Every direction on the wire is ship-local and VS draws a ship's block
+  entities in the ship's own frame, so a laid turret stays on target however the hull moves or turns.
+- **No nested-viewscreen duplicates.** State is advanced only on `END_CLIENT_TICK`, and rendering is a
+  pure read with the partial tick. A viewscreen's nested pass draws the same turret pose again and never
+  advances or creates a second one (tested).
+- **Evidence.** `verification/issue-716-flak-cannon/capture.sh` photographs the three classes in a real client.
+  It injects turret state into the same client table the packets fill.

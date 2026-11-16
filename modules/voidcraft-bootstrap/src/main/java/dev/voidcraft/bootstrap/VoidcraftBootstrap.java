@@ -494,6 +494,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
+    private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
@@ -2122,6 +2124,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // server from the same lock: the distance along the line of fire to the locked ship's closest
         // approach. With no lock it is fused at the class's maximum range. The shell's burst reaches
         // the damage engine only through ProjectileSystem's flak resolver.
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks =
+                new dev.voidcraft.bootstrap.weapon.FlakTurretPresentation(server, ships, registry, firingLocks);
+        flakTurrets = turretLooks;
         weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
                 projectileRegistry,
                 (firer, dimension, muzzle, heading) -> firingLocks.lockFor(firer)
@@ -2139,7 +2144,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         })
                         .map(java.util.OptionalDouble::of)
                         .orElseGet(java.util.OptionalDouble::empty),
-                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
+                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks))));
         dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
                 new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
                         dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage),
@@ -3760,6 +3765,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.fireResults().ledger().launched(
                     active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
         }
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks = flakTurrets;
+        if (turretLooks != null) {
+            // Issue #716, after this tick's locks and shots: where each flak turret is laying, only when it changed.
+            turretLooks.tick(server.getTickCount());
+        }
         dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem resolvingPersonal = personalWeapons;
         if (resolvingPersonal != null) {
             // P7, beside the ship weapons and before the damage queue resolves: handheld shots paid for since the last
@@ -4018,6 +4028,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             matchRuntime = null;
             crewGravity = null;
             emissive = null;
+            flakTurrets = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -4280,6 +4291,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             emissive = null;
+            flakTurrets = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {

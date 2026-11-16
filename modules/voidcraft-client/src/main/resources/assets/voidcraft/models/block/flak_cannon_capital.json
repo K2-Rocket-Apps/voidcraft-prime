@@ -2,10 +2,7 @@
   "parent": "block/block",
   "textures": {
     "particle": "voidcraft:block/flak_cannon_base_capital",
-    "base": "voidcraft:block/flak_cannon_base_capital",
-    "housing": "voidcraft:block/flak_cannon_housing_capital",
-    "barrel": "voidcraft:block/flak_cannon_barrel_capital",
-    "muzzle": "voidcraft:block/flak_cannon_muzzle"
+    "base": "voidcraft:block/flak_cannon_base_capital"
   },
   "elements": [
     {
@@ -69,134 +66,6 @@
         },
         "down": {
           "texture": "#base"
-        }
-      }
-    },
-    {
-      "from": [
-        2,
-        2,
-        2
-      ],
-      "to": [
-        14,
-        14,
-        8
-      ],
-      "faces": {
-        "north": {
-          "texture": "#housing"
-        },
-        "south": {
-          "texture": "#housing"
-        },
-        "east": {
-          "texture": "#housing"
-        },
-        "west": {
-          "texture": "#housing"
-        },
-        "up": {
-          "texture": "#housing"
-        },
-        "down": {
-          "texture": "#housing"
-        }
-      }
-    },
-    {
-      "from": [
-        3.5,
-        7,
-        0
-      ],
-      "to": [
-        5.5,
-        9,
-        2
-      ],
-      "faces": {
-        "north": {
-          "texture": "#muzzle"
-        },
-        "south": {
-          "texture": "#barrel"
-        },
-        "east": {
-          "texture": "#barrel"
-        },
-        "west": {
-          "texture": "#barrel"
-        },
-        "up": {
-          "texture": "#barrel"
-        },
-        "down": {
-          "texture": "#barrel"
-        }
-      }
-    },
-    {
-      "from": [
-        7,
-        7,
-        0
-      ],
-      "to": [
-        9,
-        9,
-        2
-      ],
-      "faces": {
-        "north": {
-          "texture": "#muzzle"
-        },
-        "south": {
-          "texture": "#barrel"
-        },
-        "east": {
-          "texture": "#barrel"
-        },
-        "west": {
-          "texture": "#barrel"
-        },
-        "up": {
-          "texture": "#barrel"
-        },
-        "down": {
-          "texture": "#barrel"
-        }
-      }
-    },
-    {
-      "from": [
-        10.5,
-        7,
-        0
-      ],
-      "to": [
-        12.5,
-        9,
-        2
-      ],
-      "faces": {
-        "north": {
-          "texture": "#muzzle"
-        },
-        "south": {
-          "texture": "#barrel"
-        },
-        "east": {
-          "texture": "#barrel"
-        },
-        "west": {
-          "texture": "#barrel"
-        },
-        "up": {
-          "texture": "#barrel"
-        },
-        "down": {
-          "texture": "#barrel"
         }
       }
     }

@@ -1,0 +1,236 @@
+package dev.voidcraft.adapter.fabric.client.weapon;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
+import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
+import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
+import dev.voidcraft.client.weapon.FlakTurretMotion;
+import dev.voidcraft.model.component.ComponentGrade;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+
+/**
+ * Draws a flak cannon's turret (Issue #716): the housing that traverses about the block's facing, the
+ * barrels that elevate inside the class's arc and recoil one by one on the server's shots, the capacitor
+ * glow along the housing and the heat at each muzzle. The fixed base and traverse ring are the block
+ * model. Everything it draws comes from a pure read of {@link FlakTurretClientState}; it moves nothing, so
+ * a viewscreen's nested pass draws the same turret again rather than a second one a tick ahead.
+ */
+public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonBlockEntity> {
+
+    private static final int CHARGE_RGB = 0x4FD8FF;
+    private static final int TRACK_RGB = 0xFF9A3C;
+    private static final int HEAT_RGB = 0xFF6A1E;
+
+    /** Housing half-width, height, barrel count spacing, barrel width and length, in sixteenths. */
+    private record Shape(float halfWidth, float height, float[] barrelOffsets, float barrelWidth, float barrelLength,
+            String suffix) {
+    }
+
+    private static final Shape LIGHT = new Shape(4f, 5f, new float[] {0f}, 2f, 10f, "_light");
+    private static final Shape STANDARD = new Shape(5f, 5f, new float[] {-2.5f, 2.5f}, 2f, 11f, "");
+    private static final Shape CAPITAL = new Shape(6f, 6f, new float[] {-3.75f, 0f, 3.75f}, 2.5f, 13f, "_capital");
+
+    @SuppressWarnings("deprecation")
+    static void registerAll() {
+        BlockEntityRendererRegistry.register(FlakCannonBlockEntity.type(), context -> new FlakCannonRenderer());
+    }
+
+    /**
+     * @param block a block
+     * @return its flak class, or null when it is not a flak cannon
+     */
+    static ComponentGrade gradeOf(Block block) {
+        if (block == WeaponRegistrations.FLAK_CANNON_LIGHT_BLOCK) {
+            return ComponentGrade.LIGHT;
+        }
+        if (block == WeaponRegistrations.FLAK_CANNON_BLOCK) {
+            return ComponentGrade.STANDARD;
+        }
+        if (block == WeaponRegistrations.FLAK_CANNON_CAPITAL_BLOCK) {
+            return ComponentGrade.CAPITAL;
+        }
+        return null;
+    }
+
+    /**
+     * @param state a block state
+     * @return the flak mount it is, or null
+     */
+    static FlakTurretClientState.Mount mountOf(BlockState state) {
+        ComponentGrade grade = gradeOf(state.getBlock());
+        if (grade == null || !state.hasProperty(WeaponMountBlock.FACING)) {
+            return null;
+        }
+        return new FlakTurretClientState.Mount(state.getValue(WeaponMountBlock.FACING).get3DDataValue(), grade);
+    }
+
+    @Override
+    public void render(FlakCannonBlockEntity entity, float partialTick, PoseStack poses, MultiBufferSource buffers,
+            int light, int overlay) {
+        FlakTurretClientState.Mount mount = mountOf(entity.getBlockState());
+        if (mount == null) {
+            return;
+        }
+        boolean reduced = AccessibilityHolder.get().motionReduced();
+        FlakTurretClientState.Pose pose = FlakTurretClientState.pose(entity.getBlockPos().asLong(), mount,
+                partialTick, reduced);
+        draw(mount, pose, poses, buffers, light, overlay);
+    }
+
+    /**
+     * Draws one turret in a pose; also used by the preview harness.
+     *
+     * @param mount the block's facing and class
+     * @param pose what to draw
+     * @param poses the pose stack, at the block's corner
+     * @param buffers the buffers
+     * @param light packed light
+     * @param overlay packed overlay
+     */
+    public static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
+            MultiBufferSource buffers, int light, int overlay) {
+        Shape shape = switch (mount.grade()) {
+            case LIGHT -> LIGHT;
+            case STANDARD -> STANDARD;
+            case CAPITAL -> CAPITAL;
+        };
+        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        TextureAtlasSprite housing = atlas.apply(texture("flak_cannon_housing" + shape.suffix()));
+        TextureAtlasSprite barrel = atlas.apply(texture("flak_cannon_barrel" + shape.suffix()));
+        TextureAtlasSprite muzzle = atlas.apply(texture("flak_cannon_muzzle"));
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
+
+        poses.pushPose();
+        poses.translate(0.5, 0.5, 0.5);
+        switch (mount.facing()) {
+            case 0 -> poses.mulPose(Axis.XP.rotationDegrees(180f));
+            case 2 -> poses.mulPose(Axis.XP.rotationDegrees(-90f));
+            case 3 -> poses.mulPose(Axis.XP.rotationDegrees(90f));
+            case 4 -> poses.mulPose(Axis.ZP.rotationDegrees(90f));
+            case 5 -> poses.mulPose(Axis.ZP.rotationDegrees(-90f));
+            default -> {
+            }
+        }
+        poses.scale(1f / 16f, 1f / 16f, 1f / 16f);
+        poses.mulPose(Axis.YP.rotationDegrees((float) pose.yaw()));
+        poses.translate(0.0, 0.0, -pose.housingKick());
+
+        float w = shape.halfWidth();
+        float h = shape.height();
+        box(solid, poses, -w, 0f, -w, w, h, w, housing, light, overlay, 1f);
+        // Trunnion cheeks either side of the barrels.
+        float cheek = w + 0.01f;
+        box(solid, poses, -cheek, h * 0.35f, -1.5f, -w + 1f, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
+        box(solid, poses, w - 1f, h * 0.35f, -1.5f, cheek, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
+
+        VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+        int strip = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
+        float alpha = (float) (0.75 * pose.charge());
+        glowBox(glow, poses, -w - 0.05f, 0.8f, -w + 1f, -w + 0.15f, 1.6f, w - 1f, strip, alpha);
+        glowBox(glow, poses, w - 0.15f, 0.8f, -w + 1f, w + 0.05f, 1.6f, w - 1f, strip, alpha);
+        glowBox(glow, poses, -w + 1f, 0.8f, -w - 0.05f, w - 1f, 1.6f, -w + 0.15f, strip, alpha);
+
+        poses.translate(0.0, h * 0.6, 0.0);
+        poses.mulPose(Axis.XP.rotationDegrees((float) -pose.elevation()));
+        float half = shape.barrelWidth() / 2f;
+        float length = shape.barrelLength();
+        float[] offsets = shape.barrelOffsets();
+        // A mantlet the barrels pass through.
+        box(solid, poses, offsets[0] - half - 1f, -half - 1f, -2f, offsets[offsets.length - 1] + half + 1f,
+                half + 1f, 1.5f, housing, light, overlay, 0.9f);
+        for (int i = 0; i < offsets.length; i++) {
+            float back = (float) (i < pose.recoil().length ? pose.recoil()[i] : 0.0);
+            float x = offsets[i];
+            float z0 = -3f - back;
+            float z1 = length - back;
+            box(solid, poses, x - half, -half, z0, x + half, half, z1 - 1f, barrel, light, overlay, 1f);
+            box(solid, poses, x - half - 0.25f, -half - 0.25f, z1 - 1f, x + half + 0.25f, half + 0.25f, z1, muzzle,
+                    light, overlay, 1f);
+            double heat = i < pose.heat().length ? pose.heat()[i] : 0.0;
+            if (heat > 0.01) {
+                glowBox(glow, poses, x - half - 0.3f, -half - 0.3f, z1 - 3f, x + half + 0.3f, half + 0.3f, z1 + 0.05f,
+                        HEAT_RGB, (float) (0.9 * heat));
+            }
+        }
+        poses.popPose();
+    }
+
+    private static ResourceLocation texture(String name) {
+        return new ResourceLocation("voidcraft", "block/" + name);
+    }
+
+    private static void box(VertexConsumer out, PoseStack poses, float x0, float y0, float z0, float x1, float y1,
+            float z1, TextureAtlasSprite sprite, int light, int overlay, float shade) {
+        Matrix4f m = poses.last().pose();
+        Matrix3f n = poses.last().normal();
+        float u0 = sprite.getU0();
+        float u1 = sprite.getU1();
+        float v0 = sprite.getV0();
+        float v1 = sprite.getV1();
+        quad(out, m, n, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, 0, 1, 0, u0, u1, v0, v1, light, overlay, shade);
+        quad(out, m, n, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, u0, u1, v0, v1, light, overlay,
+                shade * 0.5f);
+        quad(out, m, n, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, u0, u1, v0, v1, light, overlay,
+                shade * 0.8f);
+        quad(out, m, n, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, 0, 0, -1, u0, u1, v0, v1, light, overlay,
+                shade * 0.8f);
+        quad(out, m, n, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, 1, 0, 0, u0, u1, v0, v1, light, overlay,
+                shade * 0.6f);
+        quad(out, m, n, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, u0, u1, v0, v1, light, overlay,
+                shade * 0.6f);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    private static void quad(VertexConsumer out, Matrix4f m, Matrix3f n, float ax, float ay, float az, float bx,
+            float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz, float nx, float ny,
+            float nz, float u0, float u1, float v0, float v1, int light, int overlay, float shade) {
+        float c = Math.max(0f, Math.min(1f, shade));
+        out.vertex(m, ax, ay, az).color(c, c, c, 1f).uv(u0, v0).overlayCoords(overlay).uv2(light)
+                .normal(n, nx, ny, nz).endVertex();
+        out.vertex(m, bx, by, bz).color(c, c, c, 1f).uv(u0, v1).overlayCoords(overlay).uv2(light)
+                .normal(n, nx, ny, nz).endVertex();
+        out.vertex(m, cx, cy, cz).color(c, c, c, 1f).uv(u1, v1).overlayCoords(overlay).uv2(light)
+                .normal(n, nx, ny, nz).endVertex();
+        out.vertex(m, dx, dy, dz).color(c, c, c, 1f).uv(u1, v0).overlayCoords(overlay).uv2(light)
+                .normal(n, nx, ny, nz).endVertex();
+    }
+
+    private static void glowBox(VertexConsumer out, PoseStack poses, float x0, float y0, float z0, float x1,
+            float y1, float z1, int rgb, float alpha) {
+        if (alpha <= 0.01f) {
+            return;
+        }
+        Matrix4f m = poses.last().pose();
+        float r = ((rgb >> 16) & 0xFF) / 255f;
+        float g = ((rgb >> 8) & 0xFF) / 255f;
+        float b = (rgb & 0xFF) / 255f;
+        float a = Math.min(1f, alpha);
+        float[][] faces = {
+            {x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0},
+            {x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1},
+            {x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1},
+            {x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0},
+            {x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1},
+            {x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0},
+        };
+        for (float[] f : faces) {
+            for (int v = 0; v < 12; v += 3) {
+                out.vertex(m, f[v], f[v + 1], f[v + 2]).color(r, g, b, a).endVertex();
+            }
+        }
+    }
+}

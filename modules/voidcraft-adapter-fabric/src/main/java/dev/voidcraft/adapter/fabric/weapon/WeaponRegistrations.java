@@ -68,12 +68,12 @@ public final class WeaponRegistrations {
      * is the centre of its arc). Its model is not a full cube, so it does not hide its neighbours'
      * faces; its collision is still the whole cell.
      */
-    public static final Block FLAK_CANNON_BLOCK =
-            flak(3.5f, 10.0f, ComponentClassStats.flakCannon(ComponentGrade.STANDARD));
-    public static final Block FLAK_CANNON_LIGHT_BLOCK =
-            flak(2.5f, 8.0f, ComponentClassStats.flakCannon(ComponentGrade.LIGHT));
-    public static final Block FLAK_CANNON_CAPITAL_BLOCK =
-            flak(5.5f, 16.0f, ComponentClassStats.flakCannon(ComponentGrade.CAPITAL));
+    public static final Block FLAK_CANNON_BLOCK = new FlakCannonBlock(
+            flakProperties(3.5f, 10.0f), ComponentClassStats.flakCannon(ComponentGrade.STANDARD));
+    public static final Block FLAK_CANNON_LIGHT_BLOCK = new FlakCannonBlock(
+            flakProperties(2.5f, 8.0f), ComponentClassStats.flakCannon(ComponentGrade.LIGHT));
+    public static final Block FLAK_CANNON_CAPITAL_BLOCK = new FlakCannonBlock(
+            flakProperties(5.5f, 16.0f), ComponentClassStats.flakCannon(ComponentGrade.CAPITAL));
 
     private WeaponRegistrations() {
     }
@@ -94,6 +94,11 @@ public final class WeaponRegistrations {
         registerBlock(WeaponIds.FLAK_CANNON, FLAK_CANNON_BLOCK);
         registerBlock(WeaponIds.FLAK_CANNON_LIGHT, FLAK_CANNON_LIGHT_BLOCK);
         registerBlock(WeaponIds.FLAK_CANNON_CAPITAL, FLAK_CANNON_CAPITAL_BLOCK);
+        // Issue #716: the turret is drawn by a block entity renderer; the entity itself holds nothing.
+        FlakCannonBlockEntity.use(Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, WeaponIds.FLAK_CANNON,
+                net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
+                        FlakCannonBlockEntity::new, FLAK_CANNON_LIGHT_BLOCK, FLAK_CANNON_BLOCK,
+                        FLAK_CANNON_CAPITAL_BLOCK).build()));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(BEAM_MOUNT_BLOCK);
             entries.accept(SPINAL_MOUNT_BLOCK);
@@ -117,13 +122,13 @@ public final class WeaponRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static WeaponMountBlock flak(float strength, float resistance, ComponentClassTooltip tooltip) {
-        return new WeaponMountBlock(BlockBehaviour.Properties.of()
+    private static BlockBehaviour.Properties flakProperties(float strength, float resistance) {
+        return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.COLOR_GRAY)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
                 .noOcclusion()
-                .requiresCorrectToolForDrops(), tooltip);
+                .requiresCorrectToolForDrops();
     }
 
     private static WeaponMountBlock mount(
