@@ -34,25 +34,23 @@ class VsSavedTransferTest {
 
     @Test
     void readsTheActualPinnedEngineSaveFromTheSuccessfulNativeTransfer(@TempDir Path root) throws Exception {
+        // The Overworld's data/vs_ship_data.dat written by the pinned engine at the end of the 2026-11-16 two-client
+        // round trip (verification/issue-39-planets/runtime): engine ship 4, the 119-block two-deck hull, last
+        // released back into voidcraft:space. Its plate's centre cell is (-28669952, 128, 12290047) in the shipyard.
         Path fixture = Path.of("verification/issue-39-planets/recovery/evidence/native-saved-format/vs_ship_data.dat");
         Path file = root.resolve("data/vs_ship_data.dat");
         Files.createDirectories(file.getParent());
         Files.copy(fixture, file);
         byte[] before = Files.readAllBytes(file);
         var reader = new VsSavedTransfer();
-        var moved = reader.inspect(root, "vs-2.4.11/6");
-        assertEquals(State.FOUND, moved.state());
+        var moved = reader.inspect(root, "vs-2.4.11/4");
+        assertEquals(State.FOUND, moved.state(), moved.diagnostic());
         var saved = moved.ship().orElseThrow();
         assertEquals(new DimensionKey("voidcraft", "space"), saved.motion().frame().dimension());
-        assertEquals(512, saved.extent().cellCount());
-        assertEquals(-28_661_776, saved.extent().min().x());
-        for (long other : List.of(4L, 5L)) {
-            var stationary = reader.inspect(root, "vs-2.4.11/" + other);
-            assertEquals(new DimensionKey("minecraft", "overworld"),
-                    stationary.ship().orElseThrow().motion().frame().dimension());
-            assertEquals(moved.fileFingerprint(), stationary.fileFingerprint());
-        }
-        assertEquals(State.ABSENT, reader.inspect(root, "vs-2.4.11/7").state());
+        var plate = new dev.voidcraft.model.space.BlockCell(-28_669_952, 128, 12_290_047);
+        assertTrue(saved.extent().contains(plate), "saved extent " + saved.extent() + " holds the plate");
+        assertTrue(saved.extent().cellCount() >= 119 && saved.extent().cellCount() < 4 * 16 * 16 * 1024);
+        assertEquals(State.ABSENT, reader.inspect(root, "vs-2.4.11/5").state());
         assertArrayEquals(before, Files.readAllBytes(file));
     }
 

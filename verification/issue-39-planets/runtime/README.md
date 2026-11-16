@@ -63,7 +63,6 @@ every census; both players' inventories unchanged; the four region-feedback line
 held the hull twice or logged a duplicate ship create; each client's own dimension sequence; and A placed aboard on
 rejoin.
 
-**Result: see "Recorded runs" below.**
 
 ## Fault matrix (`--fault-matrix`)
 
@@ -103,6 +102,37 @@ outliving a missing record, and a roster check that proved less than its name.
 
 ## Recorded runs
 
-Filled in from the final runs; hardware: 4 vCPU Intel Xeon @ 2.10 GHz, 15 GiB, OpenJDK 17.0.21, Linux container,
-Xvfb software rendering, both clients and the server on one host. No frame times are claimed (software rendering), and
-no absolute budget claim is made: ADR-0003's reference server is the R710, not this container.
+Final runs on 2026-11-16, on the branch's final code (after the independent review's fixes and the scoped-save fix),
+judged by `scripts/planet-transition-judge.py`:
+
+| Run | Result |
+|---|---|
+| `--round-trip` (two real clients) | **57/57 passed**: four crossings ended `DESTINATION` by four native moves, ownership evidence agreed each time, velocities survived, one ship identity (`ship#1`, epochs 3 to 11), 13 diamonds and 5 iron once at every census, both inventories unchanged, two touchdowns, no client held the hull twice or logged a duplicate create, and PlanetA (offline during the ascent) placed aboard in space on rejoin |
+| `--fault-matrix` (SIGKILL of the server JVM, confirmed gone, at 11 points) | **65/65 passed**. `ADMITTED`, `PREPARING`, `FENCED`, `CHECKPOINTING`, `INTENT_DURABLE`, `INVOKING`: recovered `SOURCE`. `RECONCILING`, `DESTINATION_READY`, `SAVED`, `TERMINAL`: recovered `DESTINATION` (the scoped save is in the move's tick). `SAVE_PARTIAL`: the hull on disk in both worlds (119 blocks each), quarantined, the server stopped, and the next boot refused. One hull and the cargo exactly once after every recovery |
+| `--boot-guard` | **4/4 passed**: corrupt and newer-schema journals refuse the world and are left byte for byte |
+
+Two earlier fault matrices are not counted. The first killed Gradle's process group, which missed the forked server
+JVM, so its "crashes" were graceful shutdowns that saved the world; the rig now kills the JVM itself. The second
+(real SIGKILLs) found the hull on disk in neither world after a kill at `DESTINATION_READY`, the save-order defect fixed
+above.
+
+### Measurements (final round trip)
+
+Per crossing, from the server's own `PLANET-COST` and `PLANET-TICKS` lines and the client witness's raw byte counter:
+
+| Crossing | Admit to move | Native move | Scoped save | Move to receipt | Whole-server tick p50 / p95 / max during it | Bytes received, A / B |
+|---|---|---|---|---|---|---|
+| 1 descend | 21 ticks | 298 ms | 3,193 ms | 13 ticks | 19 / 210 / 3,533 ms | 34.3 kB / 32.5 kB |
+| 2 ascend | 14 ticks | 40 ms | 592 ms | 9 ticks | 18 / 141 / 649 ms | 164.4 kB / 137.8 kB |
+| 3 descend | 20 ticks | 36 ms | 709 ms | 16 ticks | 21 / 276 / 778 ms | 39.5 kB / 2.7 kB (B left in space) |
+| 4 ascend | 14 ticks | 22 ms | 485 ms | 13 ticks | 7 / 73 / 513 ms | (A offline) / 4.0 kB (B left on the surface) |
+
+The journal file grew from 198 to 501 bytes over the four receipts. The native move and the flushed scoped save are
+opaque blocking calls in one tick: they are reported, not called bounded, and they are why the prototype refuses hulls
+over 512 blocks. The first save of a fresh world is the slowest (3.2 s); later ones are 0.5 to 0.7 s. Each crewed
+client spent 7 to 10 witness samples (0.5 s each) on Minecraft's dimension-change screen per run: the crossing is
+staged (ADR-0163 D6).
+
+Hardware: 4 vCPU Intel Xeon @ 2.10 GHz, 15 GiB, OpenJDK 17.0.21, a Linux container, Xvfb software rendering, the server
+and both clients on one host. These are this container's numbers, not ADR-0003's reference server's; no frame time and
+no absolute budget claim is made.

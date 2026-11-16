@@ -326,6 +326,19 @@ This is not an unbounded replay log. Retention and aggregation are budgeted. It 
 
 On the client, how committed outcomes become pixels is [ADR-0060](decisions/0060-client-presentation-pipeline.md)'s (Proposed): one Voidcraft-owned pipeline of ordered passes over Fabric's world-render events, one frame context shared by the main and viewscreen passes, ship render transforms resolved once per ship per frame, materials with a guaranteed vanilla fallback, and budgets that rank effects by importance using only data already on the wire. [`RENDERING_PLAN.md`](RENDERING_PLAN.md) is the audit and the staged migration behind it.
 
+## Planet, orbit and surface transitions
+
+Issue #39's [ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md) is the contract #40 and #41 build on.
+A planet is its celestial identity plus a frozen `PlanetBinding` (surface dimension, drawn half-extent, atmosphere,
+six face charts; Earth's surface is the Overworld). Positions name their frame (space, body frame at a tick, face
+chart, surface world, ship-local), converted by `PlanetTransforms`; upper orbit, low orbit, atmosphere and surface are
+height bands of one approach (`PlanetApproach`), not dimensions. A hull crosses at capture and at release by one
+journalled, engine-neutral transfer (`PlanetTransferCoordinator` over `PlanetTransferPorts`, composed by
+`bootstrap.planet.PlanetRuntime`): fence, verification digests, durable intent, one native move behind
+`ShipTransferPort` (the VS adapter's `VsShipTransfer`), a scoped save in the move's tick, an independent census of
+both worlds, crew placement, a terminal receipt; any doubt is a quarantine that keeps the world closed. The crossing is
+staged; a continuous handoff is #41's.
+
 ## Persistence and lifecycle
 
 Issue #491's [shield persistence policy](shield-persistence.md) isolates recoverable
