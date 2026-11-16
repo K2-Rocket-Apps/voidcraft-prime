@@ -182,6 +182,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         PlanetCensus source;
         PlanetCensus destination;
         final List<ChunkTicket> tickets = new ArrayList<>();
+        final List<ChunkTicket> recoveryTickets = new ArrayList<>();
         boolean saved;
         int digestWaits;
         long surveyStarted = -1;
@@ -262,10 +263,50 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             runtime.transfer.request = manifest.request();
             runtime.transfer.passengers = manifest.passengers();
             runtime.coordinator.recover(saved);
+            runtime.loadForRecovery(world, manifest);
             runtime.note("recovering transfer " + manifest.request().id().sequence() + " from " + record.stage()
                     + " for ship " + manifest.fenced().ship().value());
         }
         return runtime;
+    }
+
+    /**
+     * After a restart Valkyrien Skies loads a ship only while a player is near her or her own chunks hold tickets,
+     * and a hull parked at Earth's distance has neither: recovery's fence would wait for good. Her saved pose and
+     * shipyard extent are read from VS's own save (read-only, {@code VsSavedTransfer}) and exactly her chunks are
+     * ticketed in both worlds the transfer touches, ticking, so the engine loads her wherever she was saved. Bounded by
+     * the prototype's four columns; released with the transfer's other tickets.
+     */
+    private void loadForRecovery(Path world, Manifest manifest) {
+        var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(world, manifest.request().adapterBinding());
+        if (saved.ship().isEmpty()) {
+            note("recovery could not read the hull's saved pose (" + saved.state() + ", " + saved.diagnostic()
+                    + "); it is loaded when a player comes near");
+            return;
+        }
+        var ship = saved.ship().orElseThrow();
+        transfer.extent = ship.extent();
+        List<ChunkTicket> wanted = new ArrayList<>();
+        for (DimensionKey dimension : List.of(manifest.request().source().frame().dimension(),
+                manifest.request().destination().frame().dimension())) {
+            levelOf(dimension).ifPresent(level -> {
+                for (int cx = ship.extent().min().x() >> 4; cx <= ship.extent().max().x() >> 4; cx++) {
+                    for (int cz = ship.extent().min().z() >> 4; cz <= ship.extent().max().z() >> 4; cz++) {
+                        wanted.add(new ChunkTicket(level, new ChunkPos(cx, cz)));
+                    }
+                }
+            });
+        }
+        WorldPoint at = ship.motion().frame().worldAnchor();
+        levelOf(ship.motion().frame().dimension()).ifPresent(level -> wanted.add(new ChunkTicket(level,
+                new ChunkPos(((int) Math.floor(at.x())) >> 4, ((int) Math.floor(at.z())) >> 4))));
+        for (ChunkTicket ticket : wanted) {
+            // Ticking (distance 1) at its own position: what VS's physics world and ship loading count.
+            ticket.level().getChunkSource().addRegionTicket(TICKET, ticket.pos(), 1, ticket.pos());
+            transfer.recoveryTickets.add(ticket);
+        }
+        note("recovery ticketed " + wanted.size() + " chunks for the hull saved in " + ship.motion().frame().dimension()
+                + " at " + at);
     }
 
     /** False when the journal could not be read or written: nothing is admitted and recovery cannot run. */
@@ -798,6 +839,10 @@ public final class PlanetRuntime implements PlanetTransferPorts {
 
     private void releaseTickets(Transfer t) {
         if (t == null) { return; }
+        for (ChunkTicket ticket : t.recoveryTickets) {
+            ticket.level().getChunkSource().removeRegionTicket(TICKET, ticket.pos(), 1, ticket.pos());
+        }
+        t.recoveryTickets.clear();
         for (ChunkTicket ticket : t.tickets) {
             ticket.level().getChunkSource().removeRegionTicket(TICKET, ticket.pos(), 0, ticket.pos());
         }
