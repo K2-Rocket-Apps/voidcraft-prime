@@ -83,9 +83,9 @@ One `PlanetTransferCoordinator` owns every transfer on the server thread, over e
 | `FENCED`, `CHECKPOINTING` | the lifecycle fence (`RECONCILING`, new epoch; stale commands, jobs and physics frames refused) and verification digests of components, power graph and every container in the hull | as above |
 | `INTENT_DURABLE`, `INVOKING` | acknowledged before the one native move; the crew must still be aboard and the destination still clear | the move may or may not have happened: always observe, never retry blindly |
 | `RECONCILING` | an independent census of both dimensions' shipyard cells, the engine's claimed dimension, and the digests | prove source, prove destination, or quarantine |
-| `DESTINATION_READY` | crew placed by UUID; offline crew owed a placement on rejoin; a flushed save of the touched levels and the players; resume through the transfer's own rebuilt-index gate | until that save the disk still shows the previous save on both sides, which recovery proves |
+| `DESTINATION_READY` | crew placed by UUID; offline crew owed a placement on rejoin; a flushed save of the touched levels (destination first, source last) and the players; resume through the transfer's own rebuilt-index gate | before that save the disk may hold either side (chunk unloads write on their own: a kill after the move was proved `DESTINATION` live); an interrupted save leaves the hull in both worlds, never in neither, and recovery quarantines it |
 | `TERMINAL` | a receipt keyed by request identity and fingerprint | a retry returns the recorded result |
-| `QUARANTINED` | players disconnected, logins refused, the hull kept fenced, nothing deleted, then the server stops | the pre-launch guard refuses the world until an operator resolves it |
+| `QUARANTINED` | players disconnected, logins refused, the hull kept fenced, no file deleted or rewritten, then the server stops | the pre-launch guard refuses the world until an operator resolves it; a duplicate left by an interrupted save is safe only because nothing can open it |
 
 Minecraft, Valkyrien Skies and Voidcraft stores are not one atomic database and nothing here claims otherwise.
 Recovery reconciles independently durable facts. Voidcraft's domain state is keyed by the stable `ShipKey`,
@@ -96,7 +96,11 @@ The engine adapter keeps one native operation behind `ShipTransferPort` (`VsShip
 512 blocks, more than four occupied shipyard columns, a non-unit scale or a constrained ship before any engine call,
 fences the lifecycle, and repairs Valkyrien Skies 2.4.11's zero-velocity body creation once for the armed move only
 (`VsTransferReload`). A world with an unresolved transfer opens normally: the composition root's promotion gate keeps
-that ship from activating until the coordinator has fenced it and proved its owner. An unreadable or newer-schema
+that ship from activating until the coordinator has fenced it and proved its owner, and it fails closed (the ship the
+journal names is read at boot on its own, and stays fenced if the runtime or its journal is unavailable). After a
+restart Valkyrien Skies loads a ship only near a player or while her own chunks hold tickets, so recovery reads her
+saved pose and extent from VS's own save, read-only (`VsSavedTransfer`), tickets exactly those chunks, and fences the
+DISCOVERED hull (`ShipTransferPort.handleOf`); the recovery fence waits for that load without a deadline. An unreadable or newer-schema
 journal, or a quarantine, keeps the world closed before its save is touched (`PlanetPreLaunch`,
 `LevelStorageSourceMixin`).
 
@@ -122,7 +126,8 @@ no final planet art (#40) is part of it.
 ### D7. Bounded work and its limits
 
 One transfer at a time; a hull of at most 512 blocks in four occupied columns and 16 passengers; 128 census cells and
-one new chunk ticket a tick, 64 tickets in all; a manifest bundle of at most 1 MiB; 1,200 ticks for any stage and a
+one new single-chunk ticket a tick, 64 tickets in all (recovery adds the hull's own columns and her saved position);
+1,200 ticks for the pre-admission survey; a manifest bundle of at most 1 MiB; 1,200 ticks for any stage and a
 10 s storage deadline. The native move and the flushed save are opaque blocking calls: they are measured, not called
 incremental, and capital hulls are refused rather than moved. The destination check never clears terrain: a surface
 destination below the build height and a space destination overlapping the space build band are refused before

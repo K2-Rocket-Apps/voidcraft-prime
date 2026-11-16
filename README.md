@@ -26,19 +26,19 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-14 (including this collision-range change); commit count is the base on `develop`. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-16 (including Issue #39's planet transition prototype); commit count is the base on `develop`. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 1,169, through `3a50d976` |
-| ADR files | 166, numbered through 0162 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 3,008 production and 1,438 test-source |
-| Test classes (files containing `@Test`) | 1,315 |
+| ADR files | 167, numbered through 0163 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 3,042 production and 1,455 test-source |
+| Test classes (files containing `@Test`) | 1,330 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 52 |
-| Directories under `verification/` | 137 |
-| Scripts under `scripts/` | 134 files |
+| Directories under `verification/` | 139 |
+| Scripts under `scripts/` | 145 files |
 
 | System | State | Evidence |
 |---|---|---|
