@@ -106,6 +106,7 @@ class AirlockSystemTest {
     private ComponentKey controller;
     private ComponentKey innerDoor;
     private ComponentKey outerDoor;
+    private ExteriorAirPort exteriorAir = ExteriorAirPort.VACUUM;
     private double vacuumLoss;
     private double lifeSupportAdded;
     private double lifeSupportRemoved;
@@ -136,6 +137,42 @@ class AirlockSystemTest {
         assertEquals(AirlockStall.NONE, status().stall());
     }
 
+    @Test
+    @DisplayName("landed in open air a lock at a safe pressure opens outward without pumping down")
+    void aLockInOpenAirOpensWithoutPumpingDown() {
+        exteriorAir = ship -> AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        step();
+        double before = pressureOf(LOCK);
+
+        cycle(AirlockSide.EXTERIOR);
+        double pumped = 0.0;
+        for (int i = 0; i < 6 && !outerOpen(); i++) {
+            pumped += run(1).pumpedMoles();
+        }
+
+        assertTrue(outerOpen(), "the outer door opened");
+        assertEquals(0.0, pumped, 0.0, "no pressurisation cycle ran");
+        assertEquals(before, pressureOf(LOCK), 1.0, "the lock was never pumped down");
+    }
+
+    @Test
+    @DisplayName("landed in open air an evacuated lock is still brought to a safe pressure first")
+    void anEvacuatedLockInOpenAirStillEqualises() {
+        exteriorAir = ship -> AtmosphereTuning.SEA_LEVEL_PASCALS;
+        build(FAST, true);
+        evacuateTheLock();
+
+        cycle(AirlockSide.EXTERIOR);
+        double pumped = 0.0;
+        for (int i = 0; i < 30 && !outerOpen(); i++) {
+            pumped += run(1).pumpedMoles();
+        }
+
+        assertTrue(pumped > 0.0, "gas was pumped into the evacuated lock");
+        assertTrue(outerOpen(), "and then the door opened across a safe differential");
+        assertTrue(pressureOf(LOCK) > 90_000.0, "the lock is not left in vacuum: " + pressureOf(LOCK));
+    }
     @Test
     @DisplayName("and gets aboard: the lock repressurises and opens inward without venting the ship")
     void aFullInwardCycleRunsAndReseals() {
@@ -678,7 +715,8 @@ class AirlockSystemTest {
                 allocation,
                 new FixedStatePort(),
                 entities,
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults(),
+                exteriorAir);
         airlocks = new AirlockSystem(
                 registry,
                 topology,
@@ -687,7 +725,8 @@ class AirlockSystemTest {
                 decompression,
                 decompression,
                 tuning,
-                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals(),
+                exteriorAir);
         admit();
 
         publishedInnerOpen = false;

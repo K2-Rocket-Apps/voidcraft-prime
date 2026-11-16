@@ -78,6 +78,7 @@ public final class DecompressionSystem
     private final ShipStatePort shipState;
     private final DecompressionEntityPort entities;
     private final DecompressionTuning tuning;
+    private final ExteriorAirPort exteriorAir;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     public DecompressionSystem(
@@ -89,6 +90,22 @@ public final class DecompressionSystem
             ShipStatePort shipState,
             DecompressionEntityPort entities,
             DecompressionTuning tuning) {
+        this(components, topology, topologyMutations, atmosphere, allocation, shipState, entities,
+                tuning, ExteriorAirPort.VACUUM);
+    }
+
+    /** As above, with the pressure outside the vacuum-facing doors supplied (open air when landed). */
+    public DecompressionSystem(
+            ComponentRegistry components,
+            CompartmentTopologySource topology,
+            DoorMutationPort topologyMutations,
+            CompartmentAtmosphereSystem atmosphere,
+            PowerAllocationSystem allocation,
+            ShipStatePort shipState,
+            DecompressionEntityPort entities,
+            DecompressionTuning tuning,
+            ExteriorAirPort exteriorAir) {
+        this.exteriorAir = Objects.requireNonNull(exteriorAir, "exteriorAir");
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.topologyMutations = Objects.requireNonNull(topologyMutations, "topologyMutations");
@@ -762,6 +779,7 @@ public final class DecompressionSystem
                 ? DoorInterlock.evaluate(
                         connection,
                         endpoint -> pressureOf(ship.ship(), endpoint),
+                        exteriorAir.pressurePascals(ship),
                         tuning.pressureInterlockThresholdPascals(),
                         override)
                 : PressureInterlock.notEvaluated();
@@ -833,9 +851,14 @@ public final class DecompressionSystem
         if (connection == null) {
             return PressureInterlock.notEvaluated();
         }
+        ShipWork work = ships.get(ship);
+        double exterior = work == null || work.handle == null
+                ? 0.0
+                : exteriorAir.pressurePascals(work.handle);
         return DoorInterlock.evaluate(
                 connection,
                 endpoint -> pressureOf(ship, endpoint),
+                exterior,
                 tuning.pressureInterlockThresholdPascals(),
                 override);
     }
