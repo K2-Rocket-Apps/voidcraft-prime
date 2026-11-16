@@ -200,7 +200,10 @@ public final class PlanetTransferCoordinator {
                     || result.fault() != Fault.NONE || result.progress() == Progress.REFUSED) {
                 fail(Fault.CONFLICT); return;
             }
-            if (result.progress() == Progress.PENDING) { checkDeadline(tick); return; }
+            if (result.progress() == Progress.PENDING) {
+                if (!recovering) { checkDeadline(tick); }
+                return;
+            }
             handle = result.handle();
             fenced = true;
             workStarted = tick.tick();
@@ -364,6 +367,9 @@ public final class PlanetTransferCoordinator {
     }
 
     private boolean deadlineApplies() {
+        // Recovery waits for the engine to load the named hull (VS loads ships near players); nothing has been
+        // mutated by this run, and the composition root keeps that hull fenced, so waiting cannot expose either copy.
+        if (recovering && action == Action.FENCE) { return false; }
         return switch (action) {
             case PREPARE, FENCE, CHECKPOINT, READY, INVOKE, OBSERVE, CREW, REACTIVATE -> true;
             default -> false;

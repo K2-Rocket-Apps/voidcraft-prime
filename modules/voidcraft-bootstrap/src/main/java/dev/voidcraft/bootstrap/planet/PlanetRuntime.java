@@ -125,6 +125,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private final Map<UUID, Arrival> arrivals = new LinkedHashMap<>();
     private final List<String> events = new ArrayList<>();
     private static final int SETTLE_TICKS = 3;
+    /** The hull census before admission has the same bound as every coordinator stage. */
+    private static final int SURVEY_TICKS = 1_200;
     /**
      * Observations a digest may disagree for before it counts: seen live, the moved containers' block entities reach
      * the destination chunk a few ticks after its blocks, so the first census can read the hull without its cargo.
@@ -182,6 +184,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         final List<ChunkTicket> tickets = new ArrayList<>();
         boolean saved;
         int digestWaits;
+        long surveyStarted = -1;
         long invokedAt = -1;
         long startedNanos = System.nanoTime();
         long invokedNanos;
@@ -265,6 +268,11 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         return runtime;
     }
 
+    /** False when the journal could not be read or written: nothing is admitted and recovery cannot run. */
+    public boolean usable() {
+        return journal.usable();
+    }
+
     /** The adapter asks this before it promotes a ship: a ship named by an unresolved transfer stays fenced. */
     public boolean holds(ShipKey ship) {
         return transfer != null && transfer.ship.equals(ship);
@@ -333,11 +341,11 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
             if (frame.isEmpty()) { later.add(joined); continue; }
             arrivals.remove(joined);
-            if (!levelKey(player.level()).equals(frame.orElseThrow().dimension())) {
-                place(player, frame.orElseThrow(), arrival.local());
-                note("placed returning crew " + player.getGameProfile().getName() + " aboard ship "
-                        + arrival.ship().value() + " in " + frame.orElseThrow().dimension());
-            }
+            // Always aboard: her saved position may be in the right dimension and still nowhere near the hull, which
+            // has crossed and come back without her.
+            place(player, frame.orElseThrow(), arrival.local());
+            note("placed returning crew " + player.getGameProfile().getName() + " aboard ship "
+                    + arrival.ship().value() + " in " + frame.orElseThrow().dimension());
             saveArrivals();
         }
         joins.addAll(later);
@@ -567,6 +575,11 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     /** P8 before submission: the hull census within its per-tick cap, then the roster, then the request. */
     private void survey(TickStamp tick) {
         Transfer t = transfer;
+        if (t.surveyStarted < 0) { t.surveyStarted = tick.tick(); }
+        if (tick.tick() - t.surveyStarted > SURVEY_TICKS) {
+            abandon("hull census did not finish within " + SURVEY_TICKS + " ticks; refused before admission");
+            return;
+        }
         ShipTransferPort.Inspection inspection = transfers.inspect(t.id, t.handle, WorkBudget.standard(), tick);
         countCells(inspection.usage().cells(), tick);
         if (inspection.progress() == Progress.PENDING) { return; }
@@ -664,8 +677,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
             return Optional.empty();
         }
         for (Arrival absent : arrivals.values()) {
-            if (absent.ship().equals(transfer.ship) && absent.dimension().equals(frame.dimension())
-                    && server.getPlayerList().getPlayer(absent.player()) == null) {
+            if (absent.ship().equals(transfer.ship) && server.getPlayerList().getPlayer(absent.player()) == null) {
                 passengers.add(new Passenger(absent.player(), PassengerKind.PLAYER, absent.local(), Optional.empty()));
             }
         }
@@ -777,7 +789,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         for (ChunkTicket ticket : wanted) {
             if (t.tickets.contains(ticket)) { continue; }
             if (budget.newChunks() == 0) { return 0; }
-            ticket.level().getChunkSource().addRegionTicket(TICKET, ticket.pos(), 1, ticket.pos());
+            ticket.level().getChunkSource().addRegionTicket(TICKET, ticket.pos(), 0, ticket.pos());
             t.tickets.add(ticket);
             return 1;
         }
@@ -787,7 +799,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private void releaseTickets(Transfer t) {
         if (t == null) { return; }
         for (ChunkTicket ticket : t.tickets) {
-            ticket.level().getChunkSource().removeRegionTicket(TICKET, ticket.pos(), 1, ticket.pos());
+            ticket.level().getChunkSource().removeRegionTicket(TICKET, ticket.pos(), 0, ticket.pos());
         }
         t.tickets.clear();
     }
@@ -981,11 +993,18 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 Ownership.UNKNOWN, Ownership.UNKNOWN, tick.tick(), Map.of(), false, false, false, usage);
     }
 
-    /** Every rostered player is either online exactly once, or offline with her placement still owed to her. */
+    /**
+     * Every rostered player is accounted for: online once in the source or destination world, or offline (one saved
+     * entity, owed a placement by placeCrew). It proves no player entity was lost or copied; placement comes after.
+     */
     private boolean rosterAccountedFor(Manifest manifest) {
+        DimensionKey from = manifest.request().source().frame().dimension();
+        DimensionKey to = manifest.request().destination().frame().dimension();
         for (Passenger passenger : manifest.passengers()) {
             ServerPlayer player = server.getPlayerList().getPlayer(passenger.id());
-            if (player != null && player.isRemoved()) { return false; }
+            if (player == null) { continue; } // Offline: one saved entity; placeCrew owes her a placement aboard.
+            DimensionKey at = levelKey(player.level());
+            if (player.isRemoved() || !at.equals(from) && !at.equals(to)) { return false; }
         }
         return true;
     }
@@ -1058,8 +1077,10 @@ public final class PlanetRuntime implements PlanetTransferPorts {
         if (!t.saved) {
             long started = System.nanoTime();
             server.getPlayerList().saveAll();
-            List<DimensionKey> levels = new ArrayList<>(List.of(manifest.request().source().frame().dimension(),
-                    manifest.request().destination().frame().dimension()));
+            // Destination first, source last: an interrupted save then leaves the hull on disk in both worlds, which
+            // recovery quarantines, never in neither. The Overworld (VS's ship data) is in the list either way.
+            List<DimensionKey> levels = new ArrayList<>(List.of(manifest.request().destination().frame().dimension(),
+                    manifest.request().source().frame().dimension()));
             if (!levels.contains(OVERWORLD)) { levels.add(OVERWORLD); }
             boolean first = true;
             for (DimensionKey dimension : levels) {

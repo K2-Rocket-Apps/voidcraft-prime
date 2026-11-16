@@ -169,6 +169,8 @@ final class VsShipTransfer implements ShipTransferPort {
             throw new IllegalStateException("cannot release an unresolved transfer fence");
         }
         if (record != null) { host.release(record); }
+        // Whatever became of the record, the one-use momentum hook never outlives its operation.
+        VsTransferReload.stop();
         request = null; ship = null; survey = null; fenced = null; recovery = false; attempted = false;
     }
 

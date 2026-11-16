@@ -88,6 +88,26 @@ class PlanetTransferCoordinatorTest {
         }
     }
 
+    @Test
+    void recoveryWaitsPastTheStageDeadlineForAHullTheEngineHasNotLoadedYet() {
+        // After a restart with nobody near, VS has not loaded the named hull: the fence answers PENDING. Waiting is
+        // safe (nothing was mutated by this run, and the hull stays fenced); quarantining a recoverable world is not.
+        JournalState disk = new JournalState(PlanetTransferFixtures.JOURNAL, 4, 1, 0, 0,
+                Optional.of(new Record(FIXTURE, Stage.RECONCILING, true, 0)), List.of());
+        Rig rig = new Rig(disk);
+        rig.ports.engine = Ownership.DESTINATION;
+        rig.ports.stored = Ownership.DESTINATION;
+        rig.ports.fencePendingCalls = 3_000;
+        rig.coordinator.recover(disk);
+        for (int i = 0; i < 3_000; i++) { rig.step(true); }
+        assertFalse(rig.coordinator.status(REQUEST.id()).contained());
+        assertFalse(rig.coordinator.status(REQUEST.id()).fatalWorld());
+        assertEquals(0, rig.ports.reactivations);
+        rig.finish();
+        assertEquals(Outcome.DESTINATION, rig.coordinator.status(REQUEST.id()).outcome().orElseThrow());
+        assertEquals(0, rig.ports.engineCalls);
+    }
+
     @ParameterizedTest
     @EnumSource(Stage.class)
     void splitOrUnknownStorageIsContainedAtEveryStageAndContainmentFailureIsFatal(Stage stage) {
@@ -572,9 +592,14 @@ class PlanetTransferCoordinatorTest {
             return new Preparation(preparePending ? Progress.PENDING : Progress.READY, Optional.of(FIXTURE), used,
                     Fault.NONE);
         }
+        int fencePendingCalls;
         @Override public Fence fence(Manifest manifest, boolean recovery, TickStamp tick) {
             call("fence", TickPhase.P0_RECONCILE_LIFECYCLE);
             fences++;
+            if (fencePendingCalls > 0) {
+                fencePendingCalls--;
+                return new Fence(manifest.request().id(), Progress.PENDING, manifest.fenced(), Fault.NONE);
+            }
             ShipHandle handle = noNewEpoch ? REQUEST.expected()
                     : new ShipHandle(manifest.fenced().ship(), new ShipEpoch(recovery ? 20 : 3));
             return new Fence(manifest.request().id(), Progress.READY, handle, Fault.NONE);

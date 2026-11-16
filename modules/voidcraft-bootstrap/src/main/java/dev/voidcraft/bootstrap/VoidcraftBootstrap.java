@@ -500,6 +500,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
     /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
     private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
+    /** The ship an unresolved planet transfer named at boot, read from the journal alone (fail-closed gate). */
+    private volatile dev.voidcraft.model.ship.ShipKey planetHeld;
     /** Issue #414: the ships content declares, built once each; null when space did not start. */
     private volatile dev.voidcraft.bootstrap.vessel.VesselRuntime vessels;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
@@ -2454,6 +2456,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.blocks(), ships.proximity(), registry,
                         (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
                                 .labelAt(server, dimension, cell)));
+        // Issue #39, ADR-0163: before any ship can activate, a transfer the last run left unresolved is fenced and its
+        // owner proved from the live world. The ship it names is read from the journal on its own, so the promotion
+        // gate fails closed: if the runtime cannot start, that ship stays fenced rather than resuming unproved.
+        java.nio.file.Path planetWorld = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+        planetHeld = dev.voidcraft.bootstrap.planet.PlanetRecoveryGuard.inspectSelectedWorld(planetWorld).state()
+                .flatMap(dev.voidcraft.model.planet.PlanetTransfer.JournalState::active)
+                .map(record -> record.manifest().fenced().ship()).orElse(null);
+        try {
+            planet = dev.voidcraft.bootstrap.planet.PlanetRuntime.start(server, ships, registry, power,
+                    (body, tick) -> {
+                        dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                        return running == null ? java.util.Optional.empty() : running.planetGeometry(body, tick);
+                    }, planetWorld);
+        } catch (RuntimeException failure) {
+            planet = null;
+            LOGGER.error("Issue #39 planet transfers could not start; none will be admitted"
+                    + (planetHeld == null ? "" : " and " + planetHeld + " stays fenced"), failure);
+        }
         // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
         // not load leaves space off for this run and the file untouched, as every store below does.
         try {
@@ -2486,17 +2506,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     running.onBlockTouched(x, y, z);
                 }
             });
-            // Issue #39, ADR-0163: before any ship can activate, a transfer the last run left unresolved is fenced and
-            // its owner proved from the live world. A failure here leaves the server without planet transfers.
-            dev.voidcraft.bootstrap.space.SpaceRuntime planetSpace = space;
-            try {
-                planet = dev.voidcraft.bootstrap.planet.PlanetRuntime.start(server, ships, registry, power,
-                        (body, tick) -> planetSpace.planetGeometry(body, tick),
-                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
-            } catch (RuntimeException failure) {
-                planet = null;
-                LOGGER.error("Issue #39 planet transfers could not start; none will be admitted", failure);
-            }
             // Issue #414, ADR-0111: a vessel content declares with a spawn is built once, from its template, and
             // found again by its label after a restart. Production, not a developer command: only the two commands
             // that look at it and despawn it sit behind the developer flag. Its own failure to start leaves space
@@ -2707,7 +2716,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // transfer's own resume (after its owner is proved) activates it, and then with rebuilt indexes.
         ships.setIndexPublicationGate(handle -> {
             dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
-            return discovery.readyForActivation(handle) && (planets == null || !planets.holds(handle.ship()));
+            dev.voidcraft.model.ship.ShipKey held = planetHeld;
+            boolean fenced = planets == null || !planets.usable() ? handle.ship().equals(held)
+                    : planets.holds(handle.ship());
+            return discovery.readyForActivation(handle) && !fenced;
         });
         ships.setTransferIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
