@@ -49,6 +49,7 @@ import org.slf4j.LoggerFactory;
  *   cmd text...             send a chat command exactly as typed (a server command or a client command)
  *   scmd text...            run a server command as the player with permission level 4, as a dedicated server's
  *                           console would (the dev commands need it; an integrated host only has level 2)
+ *   view first|third|front  the camera: the player's eyes, or the external view behind or in front of the player
  *   lan port                open this singleplayer world to LAN on that port (authentication off), as a host would
  *   reload tag              reload the resources, as F3+T does, and log RELOADED tag when it is done
  *   fps tag seconds         sample the frame rate every tick for that long, then log min, mean and max
@@ -220,6 +221,15 @@ public final class PlanetVisualsWitness {
                 String command = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
                 client.player.connection.sendCommand(command);
                 return "sent " + command;
+            }
+            case "view": {
+                // The external view: the same sky, drawn from a camera behind (or in front of) the player.
+                net.minecraft.client.CameraType type = "third".equals(tag)
+                        ? net.minecraft.client.CameraType.THIRD_PERSON_BACK
+                        : "front".equals(tag) ? net.minecraft.client.CameraType.THIRD_PERSON_FRONT
+                        : net.minecraft.client.CameraType.FIRST_PERSON;
+                client.options.setCameraType(type);
+                return "camera " + type;
             }
             case "lan": {
                 // Open the singleplayer world to LAN, as a player hosting for a friend does. A development client has no

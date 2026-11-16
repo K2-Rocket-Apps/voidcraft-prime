@@ -137,7 +137,8 @@ vec3 faceNormal(vec3 p) {
 float lightAt(vec3 normal, vec3 light) {
     float facing = dot(normal, light);
     float lit = smoothstep(DayNight.y, DayNight.z, facing);
-    return DayNight.x + 1.0 * lit;
+    // Full day is 1.075 whatever the night side keeps (the default keeps 0.075, so the default is what it always was).
+    return DayNight.x + (1.075 - DayNight.x) * lit;
 }
 
 // The atmosphere's colour where the sun stands at `sunDot` over the point: day, sunset, night.

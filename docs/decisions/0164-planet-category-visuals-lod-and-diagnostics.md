@@ -52,7 +52,9 @@ names:
 | A bright night side, a dark one | `day_night.night_light_permille` 200 and 0 (Aqua, Ember) |
 | A ringed, clouded body with air | Rime has a ring and air, Jove a ring and air, Aqua clouds and air |
 
-A tidal lock is deliberately *not* a keyword. It is a consequence of two numbers the data already carries, and
+A tidal lock is deliberately *not* a keyword. It is a consequence of two numbers the data already carries (for an orbit
+in the registry plane: a spin axis is always tilted in the Y-Z plane, so an orbit with both an inclination and an
+ascending node cannot be locked by any tilt), and
 `PlanetShowcasePackTest.tidalLock` pins it: the angle between Luna's +X face and the direction to Gaia is the same, to
 0.05 rad, every 137 ticks for four orbits, and is within 0.05 rad of zero.
 
@@ -67,6 +69,11 @@ A body's light and shade were a lit side from `sunward` and the spin, plus two c
 
 The day side's sweep is the body's own spin over the synced game time, as in ADR-0126 D2, so day and night move with
 the authoritative turn and never with a client clock.
+
+**This changes how some bodies look.** The night side keeps what it always did by default, but the terminator used to
+be one width for every body, `smoothstep(-0.10, 0.55)`. It is now `(-0.04, 0.20)` with no air and widens to about
+`(-0.12, 0.60)` with a full atmosphere, so an airless body (a moon, Mercury) has a harder line than before. Full day is
+1.075 whatever the night keeps, so a brighter night side never brightens the day.
 
 **Wire version 6.** The night side rides in the surface byte's high four bits (the category has used four). The sky is
 the same size, to the byte: a presentation is still 21 bytes, and the worst case stays at ADR-0126's 9,827 bytes a sky
@@ -88,7 +95,7 @@ each told body is drawn, from one number: how many pixels across its disc is thi
 
 | Tier | Pixels across | What is drawn | What it avoids |
 |---|---|---|---|
-| `DISC` | under 10 | the body's plain lit disc | no map is painted or kept for it |
+| `DISC` | under 10 | the body's plain lit disc | no map is painted for it (one it already holds goes with the rest at the cap of 48, on a reload or on disconnect) |
 | `SIMPLE` | 10 to 96 | the cube, surface, air, ring | the cloud deck's noise, the grain, the ring's bands |
 | `FULL` | from 96 | everything | nothing |
 
@@ -112,8 +119,16 @@ size it is drawn at is the server's radius at every distance (ADR-0126 D1).
   size the server reports, which a cube's silhouette is never smaller than. A star has no solid, so a star never hides
   anything; a nearer planet can hide a farther star's whole drawing, glare included.
 
-"Nearer" is the server's depth rank, an order and not a distance, so culling discloses nothing (ADR-0126 D2). A body
-the camera is inside is never culled, because its reach covers the camera.
+"Nearer" is the server's depth rank, an order and not a distance, so culling discloses nothing (ADR-0126 D2).
+
+What a drawing can reach is not one number, and the first version got it wrong twice; both are fixed and tested
+(`PlanetVisualsTest.insideIsNeverCulled`, `cullReachHoldsTheDrawing`):
+- **A body the camera is inside, or could be, is never culled.** A drawing wider than about a radian, or a cube whose
+  corner (and air) could hold the camera, is drawn on a box round the camera and fills pixels in every direction, so
+  its reach for culling is the whole sky. Looking away from the centre of a planet you are inside does not cull it.
+- **The square that draws a body holds the cube that turns in it.** The square's size was a fixed multiple of the radius,
+  which stops holding the corner of a turning cube once a body is wider than about 18 degrees; it now holds the sphere
+  that circumscribes the cube and its air, and culling uses the square's corner, not the cone's reach.
 
 ### D5. One decision, one record, one state for every view
 
@@ -133,7 +148,7 @@ place at once (`reconnect`).
 |---|---|
 | What did this client's last frame do with each body, and why? | `/voidcraftsky`, a client command: per body its surface, depth rank, pixels across, tier, outcome (cube, star, which kind of disc and why, culled and why), the angle it was turned to, the game time and the sky's revision, for the main view and for the viewscreen's pass, the textures held, and why the last sky the server sent was refused |
 | What does the server hold, and was each look admitted? | `/voidcraftdev space bodies`: every body's frame centre, drawn radius, spin and tilt and where it is turned at this tick, night side, and from the asking position its apparent size and level of detail, then every refused look with its reason |
-| Why was a content file or a look refused? | unchanged: `space content reload` and the boot log, now also repeated by `space bodies` |
+| Why was a content file or a look refused? | `space content reload` and the boot log, as before, for everything; `space bodies` repeats only the looks `VisualClearance` refused. An element dropped while the file is parsed (a night light of 376, say) is in the reload reply and the log, not there |
 
 ### D7. Maps are bit-identical on every platform
 
@@ -157,6 +172,11 @@ act as before: reduced motion stops the cloud deck's drift, reduced flashing cap
   transition.
 - No change to ADR-0163's frames or transfer.
 - A shader pack still turns the custom programs off; no shader-pack compatibility is claimed.
+- Culling assumes a perspective projection about the view axis. A distorted one (vanilla's nausea effect) or an off-axis
+  one (a huge-screenshot tile) is not unprojected corner by corner; a body at the very edge may be culled a few degrees
+  early under them.
+- The viewscreen's nested pass measures pixels with the render target's height; if its picture is a corner of a larger
+  target it overstates a body's size and so its tier. Not checked.
 
 ## Evidence
 

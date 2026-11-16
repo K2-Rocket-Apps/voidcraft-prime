@@ -76,7 +76,8 @@ class Client:
         with self.log.open("w") as out:
             self.process = subprocess.Popen(
                 [base.gradlew(), "runClient", "--no-daemon", "--console=plain", f"--args={arguments}"], cwd=ROOT,
-                stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, env=environment)
+                stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, env=environment,
+                start_new_session=os.name != "nt")
 
     def stop(self):
         base.kill_tree(self.process)
@@ -133,7 +134,7 @@ def agrees_with_the_formula(who, frame, gaia):
     # The report prints the angle to three decimals and the partial tick to two: the formula is checked to match that.
     want = gaia_expected(game_time, partial)
     error = abs(shown - want)
-    check(error < 0.01, f"{who}: Gaia is turned {shown:.3f} rad at game time {game_time} + {partial:.2f}; the "
+    check(error < 0.001, f"{who}: Gaia is turned {shown:.3f} rad at game time {game_time} + {partial:.2f}; the "
                         f"server's game time alone gives {want:.3f} rad (off by {error:.4f})")
     return shown
 

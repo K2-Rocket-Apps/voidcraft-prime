@@ -34,7 +34,9 @@ import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.BodyLook;
+import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
@@ -690,8 +692,17 @@ public final class SpaceSkyService {
         lines.add("celestial bodies at tick " + tick + ", seen from (" + Math.round(from.x()) + ", "
                 + Math.round(from.y()) + ", " + Math.round(from.z()) + "); looks are admitted or refused by "
                 + "VisualClearance, and a refused look is drawn at the true radius");
+        // What the server would really tell an observer there: the sectors it considers, the visibility floor and the
+        // per-sky caps all apply, so this asks the interest manager instead of re-deriving a part of its answer.
+        Map<CelestialKey, CelestialProjection> told = new HashMap<>();
+        SpaceResult<dev.voidcraft.domain.space.InterestSet> sky = interest.project(from, radiusSectors, tick);
+        if (sky.isAvailable()) {
+            for (CelestialProjection projection : sky.orElseThrow().bodies()) {
+                told.put(projection.key(), projection);
+            }
+        }
         for (CelestialBody body : registry.bodies()) {
-            lines.add(bodyLine(body, from, tick));
+            lines.add(bodyLine(body, from, tick, told.get(body.key())));
         }
         for (ContentCatalog.Refusal refusal : lookRefusals) {
             lines.add("look refused: " + refusal.key() + " " + refusal.code() + ": " + refusal.detail());
@@ -699,7 +710,7 @@ public final class SpaceSkyService {
         return lines;
     }
 
-    private String bodyLine(CelestialBody body, WorldPoint from, long tick) {
+    private String bodyLine(CelestialBody body, WorldPoint from, long tick, CelestialProjection sent) {
         BodyLook look = looks.of(body.key(), body.kind());
         String declared = looks.all().containsKey(body.key()) ? "look admitted" : lookRefusals.stream()
                 .anyMatch(refusal -> refusal.key().equals(body.key())) ? "look REFUSED, drawn at the true radius"
@@ -724,15 +735,24 @@ public final class SpaceSkyService {
         } else {
             line.append(", does not turn");
         }
-        line.append(String.format(java.util.Locale.ROOT, ", night %d permille", look.nightLightPermille()));
+        // The wire carries the night side in steps of 25 permille, and that is what a client draws.
+        line.append(String.format(java.util.Locale.ROOT, ", night %d permille (a client draws %d)",
+                look.nightLightPermille(), BodyPresentation.of(look, new WorldVector(0.0, 1.0, 0.0), 0.0, 0.0,
+                        Optional.empty(), 0).nightLight() * BodyLook.NIGHT_LIGHT_STEP_PERMILLE));
         if (!(distance > 0.0) || !(radius > 0.0)) {
             return line.append("; coincides with the observer").toString();
         }
         double angular = Math.atan2(radius, distance);
-        Optional<SpaceLod> level = lodPolicy.lodFor(angular);
         line.append(String.format(java.util.Locale.ROOT, "; %.2f degrees across from here, ",
                 2.0 * Math.toDegrees(angular)));
-        line.append(level.map(lod -> "told as " + lod).orElse("not told (below the visibility floor)"));
+        if (sent == null) {
+            line.append("NOT told to an observer there (outside the sectors the server considers, or below the "
+                    + "visibility floor)");
+        } else {
+            line.append("told as ").append(sent.lod()).append(sent.presentation()
+                    .map(presentation -> ", presented (depth rank " + presentation.depthRank() + ")")
+                    .orElse(", not presented (a sky presents its seven largest)"));
+        }
         return line.toString();
     }
 

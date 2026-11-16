@@ -46,7 +46,10 @@ public final class SkyInspectionCommand {
         frame("main view", CelestialPass.mainDiagnostics().last(), lines);
         frame("viewscreen pass", CelestialPass.secondaryDiagnostics().last(), lines);
         lines.addAll(SpaceTextures.report());
-        SkyProjectionClientState.refusal().ifPresent(reason -> lines.add("the last sky refused: " + reason));
+        if (CelestialPass.mainDiagnostics().last().isEmpty()) {
+            // The main view's report says it once when it has a frame; with none, this is the only place.
+            SkyProjectionClientState.refusal().ifPresent(reason -> lines.add("the last sky refused: " + reason));
+        }
         return lines;
     }
 

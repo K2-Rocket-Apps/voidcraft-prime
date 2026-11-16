@@ -158,7 +158,9 @@ public final class SpaceSkyRenderer {
                 SkyDraw draw = draws.get(i);
                 if (draw instanceof SkyDraw.Celestial celestial) {
                     if (!celestials.draw(celestial)) {
-                        glyphs.add(celestial.fallback());
+                        // In its place in the farthest-first order, at the pose the decision judged it by: a small
+                        // far body must not land on top of a nearer cube.
+                        disc(buffer, tesselator, pose, celestials.fallbackFor(celestial), basis, seconds);
                     }
                 } else {
                     glyphs.add(draw);
@@ -189,6 +191,19 @@ public final class SpaceSkyRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
             poses.popPose();
+        }
+    }
+
+    /** One plain disc as a batch of its own, so it can be drawn between two cubes. */
+    private static void disc(BufferBuilder buffer, Tesselator tesselator, Matrix4f pose, SkyDraw.Disc disc,
+            Basis basis, double seconds) {
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.defaultBlendFunc();
+        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
+        } finally {
+            tesselator.end();
         }
     }
 

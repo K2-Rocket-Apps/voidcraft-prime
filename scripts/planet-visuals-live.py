@@ -8,10 +8,11 @@ and what it decides, with PASS/FAIL per assertion, it decides from the client's 
   * the client's GL renderer is recorded (a software renderer is flagged, never hidden);
   * every body of the showcase is aimed at and its frame is not blank, and `/voidcraftsky` (the client's own record of
     its frame) names every surface category the pack holds;
-  * the level of detail by distance: Gaia and Luna are a disc, simple or full at the distances that make them about
-    10 px, 50 px and hundreds of px across;
-  * culling: looking straight up from the middle of the system culls bodies as off screen, and standing on the line
-    from Luna through Gaia culls Luna as occluded;
+  * the level of detail by distance: Gaia is simple at 1,200 km and full at 400 and 120 km, growing by perspective; Luna and
+    Jove are full cubes close up;
+  * culling: looking straight up from the middle of the system culls bodies as off screen, and standing 100 km from Gaia
+    on the line from Dune culls Dune as occluded and still draws Gaia;
+  * a real resource reload with a wrong-size map on the pack list, and the external (third-person) view;
   * the server's `space bodies` names the nine bodies and refuses no look;
   * the frame rate is sampled at the home view, and the log holds no space-sky error or shader failure.
 
@@ -118,7 +119,10 @@ def prepare_client(client_dir, bad_map):
     """Options for a run with nobody at the keyboard: vsync off, so the frame rate measures headroom and not the
     monitor, and (for the full scenario) a resource pack holding one map of the wrong size, which the sky must name once
     per reload and then ignore."""
-    options = ["enableVsync:false", "maxFps:260", "onboardAccessibility:false"]
+    # pauseOnLostFocus off: singleplayer pauses its integrated server when the window loses focus, which stops the game
+    # time every assertion here is measured against (a run lost its focus to another window and read a world standing
+    # still).
+    options = ["enableVsync:false", "maxFps:260", "onboardAccessibility:false", "pauseOnLostFocus:false"]
     if bad_map:
         pack = client_dir / "resourcepacks" / "badmap"
         target = pack / "assets/voidcraft/textures/space/body/voidcraft/prism"
@@ -135,7 +139,13 @@ def kill_tree(process):
     if os.name == "nt":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
     else:
-        process.terminate()
+        # The process was started as the leader of its own session, so its whole tree (Gradle, the client JVM and the
+        # single-use daemon Gradle forks) goes with it.
+        import signal
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
 
 def position_at(body, tick):
@@ -227,7 +237,8 @@ def main():
             client = subprocess.Popen(
                 [gradlew(), "runClient", "--no-daemon", "--console=plain",
                  f"--args=--gameDir {client_dir} --width 1600 --height 900 --username PlanetWitness"],
-                cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, env=environment)
+                cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, env=environment,
+                start_new_session=os.name != "nt")
             if not wait_for(r"PLANET-WITNESS JOINED", 1500):
                 check(False, "the client made its world and joined it")
                 return finish(report, args, client_dir)
@@ -316,6 +327,15 @@ def main():
             witness("pixels", "after-reload")
             inspect("after-reload")
 
+            # The external view: the same sky drawn from a camera behind the player. Same bodies, same tiers, one turn.
+            witness("view", "third")
+            time.sleep(2.5)
+            witness("look", "voidcraft:prism/gaia")
+            time.sleep(1.0)
+            witness("shot", "third-person")
+            inspect("third")
+            witness("view", "first")
+
             # Culling by the view: straight up from the middle of the system.
             witness("aim", 0, -90)
             time.sleep(2.5)
@@ -396,9 +416,13 @@ def finish(report, args, client_dir):
     check(bool(renderers), f"the client's GL renderer was recorded: {renderers}")
     check(not any("llvmpipe" in r.lower() or "software" in r.lower() for r in renderers),
           "the renderer is a real GPU, not a software rasteriser")
-    for name, lit, _ in pixels:
-        if name.startswith("cat-"):
-            check(float(lit) > 0.0005, f"{name}: the frame is not blank (lit fraction {float(lit):.4f})")
+    categories_seen = [p for p in pixels if p[0].startswith("cat-")]
+    check(len(categories_seen) == len(BODIES) + 1, f"a frame was measured for every body and the star: "
+          f"{len(categories_seen)} of {len(BODIES) + 1}")
+    for name, lit, _ in categories_seen:
+        check(float(lit) > 0.0005, f"{name}: the frame is not blank (lit fraction {float(lit):.4f})")
+    failed_steps = re.findall(r"PLANET-WITNESS \d+ (.*) -> FAILED (.*)", log)
+    check(not failed_steps, f"no witness step failed ({failed_steps[:2]})")
     check(not re.search(r"NO SUCH BODY", log), "every body the pack names was in the client's sky to aim at")
 
     inspected = re.findall(r"SKYINSPECT   (voidcraft:\S+) (\S+) rank (\d+): ([0-9.]+) px across, (\w+), (\w+), "
@@ -438,9 +462,10 @@ def finish(report, args, client_dir):
           f"close: Jove, the ringed gas giant the home sky is too crowded to present, is a full cube ({jove})")
     up = block_of("up")
     # The star's glare reaches nearly into view from the horizon, and the nearest planet's drawing is wide, so not every
-    # body is culled; the ones whose whole drawing is well below the horizon are.
-    check(up.count("CULLED_OFF_SCREEN") >= 3,
-          f"looking straight up culls bodies as off screen ({up.count('CULLED_OFF_SCREEN')} of them)")
+    # body is culled; the ones whose whole drawing is well below the horizon are. Counted over the client's own log
+    # lines only: Minecraft logs each reply a second time as chat, which would double every count.
+    culled_up = re.findall(r"SKYINSPECT   (voidcraft:\S+) \S+ rank \d+: .*CULLED_OFF_SCREEN", up)
+    check(len(set(culled_up)) >= 3, f"looking straight up culls bodies as off screen ({len(set(culled_up))} bodies)")
     behind, front = tier_of("occluded", "voidcraft:prism/dune"), tier_of("occluded", gaia)
     check(behind is not None and behind[2] == "CULLED_OCCLUDED",
           f"standing 100 km from Gaia on the line from Dune, Dune is culled as occluded ({behind})")
@@ -479,6 +504,20 @@ def finish(report, args, client_dir):
     after_gaia = tier_of("after-reload", gaia)
     check(after_gaia is not None and after_gaia[2] == "CUBE",
           f"after the reload Gaia is drawn again from its generated map, the bad one ignored ({after_gaia})")
+    # The external view is the same pass over the same state: the same bodies at the same tiers, one turn by game time.
+    first, third = tier_of("after-reload", gaia), tier_of("third", gaia)
+    check(first and third and first[1:] == third[1:] and abs(first[0] - third[0]) < 0.1 * first[0],
+          f"third person: Gaia is the same tier and outcome as first person and about as large ({first}, {third})")
+    third_block = block_of("third")
+    shown = re.search(r"SKYINSPECT sky frame \d+ \(main view\): game time (\d+) \+ ([0-9.]+).*", third_block)
+    turned = re.search(r"SKYINSPECT   voidcraft:prism/gaia \S+ rank \d+: [0-9.]+ px across, \w+, \w+, turned ([0-9.]+) rad",
+                       third_block)
+    if shown and turned:
+        want = 2.0 * math.pi * ((int(shown.group(1)) % 2400) + float(shown.group(2))) / 2400.0
+        check(abs(float(turned.group(1)) - want) < 0.01, f"and turned by the game time alone: {turned.group(1)} rad "
+              f"against {want:.3f} at game time {shown.group(1)} + {shown.group(2)}")
+    else:
+        check(False, "third person: /voidcraftsky reported a frame and Gaia's turn")
     after_pixels = re.findall(r"PIXELS after-reload .*litFraction=([0-9.]+)", log)
     check(bool(after_pixels) and float(after_pixels[-1]) > 0.0005, "and the frame after the reload is not blank")
 
@@ -533,8 +572,11 @@ def finish_variant(report, args, client_dir):
         check(all(row[3] == "DISC" for row in others) and not any(row[4] == "CUBE" for row in others),
               f"every planet and moon is the disc tier, whatever its size, and none is drawn as a cube: "
               f"{[(r[0], r[2], r[3], r[4]) for r in others if r[3] != 'DISC' or r[4] == 'CUBE']}")
-        check(any(row[4] == "DISC_SMALL" for row in others) and all(row[4] in ("DISC_SMALL",) + culled
-              for row in others), f"the ones in view are drawn as their plain disc: {sorted({r[4] for r in others})}")
+        capped = ("DISC_SMALL", "DISC_CAPPED")
+        check(any(row[4] in capped for row in others) and all(row[4] in capped + culled for row in others),
+              f"the ones in view are drawn as their plain disc: {sorted({r[4] for r in others})}")
+        check(any(row[4] == "DISC_CAPPED" for row in others),
+              "and a body big enough to be more says the setting capped it, not that it was small")
         check(stars and stars[0][3] == "FULL" and stars[0][4] == "STAR", f"the star is always whole ({stars[:1]})")
         check(maps and int(maps.group(1)) <= 1,
               f"no map was painted for a disc: {maps.group(1) if maps else 'none'} held (the star's alone)")

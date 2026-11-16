@@ -129,7 +129,8 @@ class PlanetShowcasePackTest {
         assertTrue(all.values().stream().anyMatch(look -> look.atmosphereDensityPermille() > 0),
                 "an atmosphere");
         assertTrue(all.values().stream().anyMatch(look -> look.cloudCoverPermille() > 0), "cloud cover");
-        assertTrue(all.values().stream().filter(BodyLook::hasRing).count() >= 2, "rings on more than one kind");
+        assertTrue(all.values().stream().filter(BodyLook::hasRing).map(BodyLook::category).distinct().count() >= 2,
+                "rings on more than one kind of body");
         assertTrue(pack.bodies().stream().anyMatch(body -> body.kind() == CelestialKind.MOON), "a moon");
         assertTrue(all.values().stream().anyMatch(look -> look.nightLightPermille() != BodyLook
                 .DEFAULT_NIGHT_LIGHT_PERMILLE), "a night side that is not the default");
@@ -148,7 +149,7 @@ class PlanetShowcasePackTest {
     }
 
     @Test
-    @DisplayName("a sky from inside the system fits ADR-0003's sky share however many bodies the system holds")
+    @DisplayName("a sky from inside the nine-body system, seven of them presented, fits ADR-0003's sky share")
     void wireBudget() {
         WorldPoint inside = new WorldPoint(5_000_000.0 + 60_000.0, 0.0, 0.0);
         List<CelestialProjection> bodies = interest.project(inside, 1, 4_000L).orElseThrow().bodies();

@@ -57,14 +57,19 @@ class BodyLookTest {
     }
 
     @Test
-    @DisplayName("every other value is range-checked and named: tilt, spin, air, cloud, ring")
+    @DisplayName("every other value is range-checked and refused out of range: tilt, spin, air, cloud, ring, colour")
     void everyValueIsChecked() {
         assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, 3, 0, 0, SurfaceCategory.BARREN, 0, 0, 0,
                 0, 0, 0, 0), "a turn faster than a quarter turn a tick is refused");
         assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, BodyLook.MAX_ROTATION_PERIOD_TICKS + 1, 0,
                 0, SurfaceCategory.BARREN, 0, 0, 0, 0, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, 0, 0, 3_143, SurfaceCategory.BARREN, 0, 0,
-                0, 0, 0, 0, 0), "a tilt past a half turn");
+        IllegalArgumentException tilted = assertThrows(IllegalArgumentException.class,
+                () -> new BodyLook(0, 0, 0, 3_143, SurfaceCategory.BARREN, 0, 0, 0, 0, 0, 0, 0),
+                "a tilt past a half turn");
+        assertTrue(tilted.getMessage().contains("tilt"), "the refusal names the value: " + tilted.getMessage());
+        IllegalArgumentException cloudy = assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, 0, 0, 0,
+                SurfaceCategory.BARREN, 0, 0, 0, 1_001, 0, 0, 0));
+        assertTrue(cloudy.getMessage().contains("cloud"), "and so does this one: " + cloudy.getMessage());
         assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, 0, 0, 0, SurfaceCategory.BARREN, 0, 1_001,
                 0, 0, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new BodyLook(0, 0, 0, 0, SurfaceCategory.BARREN, 0, 0, 501,
@@ -80,7 +85,7 @@ class BodyLookTest {
     }
 
     @Test
-    @DisplayName("traits compose: a ringed, clouded, atmosphered, tilted, locked body is one valid look")
+    @DisplayName("traits compose: a ringed, clouded, atmosphered, retrograde-tilted body is one valid look")
     void compose() {
         BodyLook everything = new BodyLook(3_800_000_000L, 1_100L, 100L, 3_132, SurfaceCategory.GAS_GIANT, 0xE6C79A,
                 500, 30, 400, 1_300, 2_100, 0xCDB48C, 200);

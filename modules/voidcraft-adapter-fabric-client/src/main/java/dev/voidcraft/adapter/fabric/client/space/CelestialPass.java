@@ -64,7 +64,7 @@ final class CelestialPass {
     private static final double SHELL = 100.0;
 
     /** A body whose drawn reach is wider than this many radians is drawn on a box around the camera. */
-    private static final double BOX_ABOVE = 1.0;
+    private static final double BOX_ABOVE = CelestialPlan.BOX_ABOVE;
 
     /** How far past the cube's inscribed radius a quad must reach to hold its corners. */
     private static final double CORNER = CelestialPlan.CORNER;
@@ -72,8 +72,12 @@ final class CelestialPass {
     private static final SkySmoother SMOOTHER = new SkySmoother();
     private static final Set<CelestialKey> INSIDE = new HashSet<>();
 
-    /** Each body's tier last frame, so a body on a boundary does not flicker between two. */
-    private static final Map<CelestialKey, BodyDetail> TIERS = new HashMap<>();
+    /**
+     * Each body's tier last frame, so a body on a boundary does not flicker between two. One map for each pass: the
+     * viewscreen's nested pass is capped lower and measures its own pixels, and must not move the main view's tiers.
+     */
+    private static final Map<CelestialKey, BodyDetail> MAIN_TIERS = new HashMap<>();
+    private static final Map<CelestialKey, BodyDetail> SECONDARY_TIERS = new HashMap<>();
 
     /** What the last frame did with each body: one for the main view and one for the viewscreen's nested pass. */
     private static final SkyDiagnostics MAIN_DIAGNOSTICS = new SkyDiagnostics();
@@ -88,12 +92,15 @@ final class CelestialPass {
     private final Map<SkyDraw.Celestial, CelestialPlan.Decision> decisions = new IdentityHashMap<>();
     private final SkyDiagnostics diagnostics;
     private final long startedNanos = System.nanoTime();
-    private boolean anyDrawn;
 
     CelestialPass(Matrix4f view, SkySettings settings, SkyScene.Frame frame, Optional<ViewCone> cone) {
         this.view = new Matrix4f(view);
         this.settings = settings;
-        this.star = frame.draws().stream()
+        // Stars and dust come first in a frame's draws and are thousands of points; the bodies follow them.
+        List<SkyDraw> draws = frame.draws();
+        List<SkyDraw> bodyDraws = draws.subList(Math.min(draws.size(), frame.starCount() + frame.dustCount()),
+                draws.size());
+        this.star = bodyDraws.stream()
                 .filter(SkyDraw.Celestial.class::isInstance)
                 .map(SkyDraw.Celestial.class::cast)
                 .filter(SkyDraw.Celestial::star)
@@ -106,7 +113,7 @@ final class CelestialPass {
         this.diagnostics.begin();
 
         List<SkyDraw.Celestial> celestials = new ArrayList<>();
-        for (SkyDraw draw : frame.draws()) {
+        for (SkyDraw draw : bodyDraws) {
             if (draw instanceof SkyDraw.Celestial celestial) {
                 celestials.add(celestial);
             }
@@ -117,7 +124,7 @@ final class CelestialPass {
                 SpaceVisualSettings.bodyDetailCap());
         for (CelestialPlan.Decision decision : CelestialPlan.plan(celestials,
                 body -> SMOOTHER.pose(body.key(), body.direction(), body.radiusRadians(), now), settings, cone, cap,
-                TIERS)) {
+                settings.secondaryPass() ? SECONDARY_TIERS : MAIN_TIERS)) {
             decisions.put(decision.body(), decision);
         }
     }
@@ -126,7 +133,8 @@ final class CelestialPass {
     static void reset() {
         SMOOTHER.clear();
         INSIDE.clear();
-        TIERS.clear();
+        MAIN_TIERS.clear();
+        SECONDARY_TIERS.clear();
         MAIN_DIAGNOSTICS.reset();
         SECONDARY_DIAGNOSTICS.reset();
     }
@@ -163,8 +171,9 @@ final class CelestialPass {
             return false;
         }
         if (decision.detail() == BodyDetail.DISC) {
-            // Too small to hold a surface: no map is painted or kept for it.
-            record(decision, spin, SkyDiagnostics.Outcome.DISC_SMALL);
+            // Too small to hold a surface, or capped to a disc by a setting: no map is painted for it either way.
+            boolean capped = BodyDetail.choose(decision.diameterPixels(), null, BodyDetail.FULL) != BodyDetail.DISC;
+            record(decision, spin, capped ? SkyDiagnostics.Outcome.DISC_CAPPED : SkyDiagnostics.Outcome.DISC_SMALL);
             return false;
         }
         Optional<ShaderInstance> program = body.star() ? SpaceShaders.star() : SpaceShaders.body();
@@ -225,9 +234,26 @@ final class CelestialPass {
             RenderSystem.enableDepthTest();
             RenderSystem.defaultBlendFunc();
         }
-        anyDrawn = true;
         record(decision, spin, body.star() ? SkyDiagnostics.Outcome.STAR : SkyDiagnostics.Outcome.CUBE);
         return true;
+    }
+
+    /**
+     * The plain disc for a body this pass did not draw as itself, at the place and size the decision judged it by (the
+     * glided pose), not the server's raw ones: culling and the picture must be about the same disc.
+     *
+     * @param body the body {@link #draw} sent to its plain disc
+     * @return the disc to draw
+     */
+    SkyDraw.Disc fallbackFor(SkyDraw.Celestial body) {
+        SkyDraw.Disc plain = body.fallback();
+        CelestialPlan.Decision decision = decisions.get(body);
+        if (decision == null) {
+            return plain;
+        }
+        double radius = Math.max(decision.pose().angularRadius(), 0.75 * settings.pixelAngleRadians());
+        return new SkyDraw.Disc(decision.pose().direction(), radius, plain.rgb(), plain.alpha(), plain.glow(),
+                plain.lightDirection(), plain.pulses());
     }
 
     private void record(CelestialPlan.Decision decision, double spin, SkyDiagnostics.Outcome outcome) {
@@ -243,9 +269,9 @@ final class CelestialPass {
      * @param sky the sky the frame was drawn from
      */
     void finish(SkyProjection sky) {
-        if (anyDrawn) {
-            SMOOTHER.prune(now);
-        }
+        // Every frame, drawn or not: bodies are posed (and so tracked) whatever becomes of them, and with cubes off or
+        // every body a disc nothing would ever be forgotten otherwise.
+        SMOOTHER.prune(now);
         diagnostics.commit(gameTime, partialTick, settings.secondaryPass(), sky.revision(), sky.available(),
                 System.nanoTime() - startedNanos, SkyProjectionClientState.refusal());
     }

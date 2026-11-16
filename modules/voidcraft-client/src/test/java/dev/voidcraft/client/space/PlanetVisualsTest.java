@@ -187,6 +187,51 @@ class PlanetVisualsTest {
         }
 
         @Test
+        @DisplayName("a body the camera is inside, or that fills the sky, is never culled however the camera looks")
+        void insideIsNeverCulled() {
+            // An airless planet 50 degrees in angular radius: its cube's half-extent is tan 50 = 1.19 > 1, so the
+            // camera is inside it for some turn, and it is drawn on a box round the camera. Looking away must not
+            // cull it.
+            SkyDraw.Celestial huge = body("huge", CelestialKind.PLANET, at(0.0), Math.toRadians(50.0),
+                    look(SurfaceCategory.BARREN, 5, 0, 0, 0));
+            ViewCone lookingAway = ViewCone.of(new WorldVector(0, 0, -1), Math.toRadians(70.0), 16.0 / 9.0);
+            CelestialPlan.Decision decision = CelestialPlan.plan(List.of(huge), PlanetVisualsTest::still, SETTINGS,
+                    Optional.of(lookingAway), BodyDetail.FULL, new HashMap<>()).get(0);
+            assertEquals(BodyCulling.Reason.VISIBLE, decision.culling(),
+                    "drawn on a box round the camera, it has pixels in every direction");
+            assertEquals(Math.PI, CelestialPlan.cullReachRadians(huge, Math.toRadians(50.0), decision.reachRadians()),
+                    0.0);
+            // A low approach: the cube's corner is just outside the camera, and the air is wide.
+            SkyDraw.Celestial low = body("low", CelestialKind.PLANET, at(0.0), Math.toRadians(42.0),
+                    look(SurfaceCategory.TERRAN, 5, 200, 40, 0));
+            assertEquals(Math.PI, CelestialPlan.cullReachRadians(low, Math.toRadians(42.0),
+                    CelestialPlan.reachRadians(low, Math.toRadians(42.0), PIXEL)), 0.0,
+                    "a cube whose corner and air could hold the camera is never culled");
+        }
+
+        @Test
+        @DisplayName("the culling reach always holds the cube's true extent and the square that draws it")
+        void cullReachHoldsTheDrawing() {
+            for (int hundredths = 1; hundredths <= 100; hundredths++) {
+                double radius = hundredths / 100.0;
+                SkyDraw.Celestial planet = body("sweep", CelestialKind.PLANET, at(0.0), radius,
+                        look(SurfaceCategory.TERRAN, 5, 180, 20, hundredths % 2 == 0 ? 90 : 0));
+                double reach = CelestialPlan.reachRadians(planet, radius, PIXEL);
+                double cull = CelestialPlan.cullReachRadians(planet, radius, reach);
+                assertTrue(cull >= reach, "never less than the drawing's own reach at " + radius);
+                double h = Math.tan(radius);
+                if (Math.sqrt(3.0) * h < 1.0) {
+                    assertTrue(cull >= Math.asin(Math.sqrt(3.0) * h) - 1.0e-12,
+                            "holds the turning cube's true extent at " + radius + ": " + cull);
+                }
+                if (reach <= CelestialPlan.BOX_ABOVE) {
+                    assertTrue(cull >= Math.atan(Math.sqrt(2.0) * Math.tan(reach)) - 1.0e-12,
+                            "and the corner of the square that draws it at " + radius);
+                }
+            }
+        }
+
+        @Test
         @DisplayName("a moon wholly behind its planet is culled, one beside it or half behind it is not")
         void moonOcclusion() {
             // The planet is nearer (higher rank) and fills 0.3 rad; the moon's drawing reaches 0.04 rad.
@@ -329,7 +374,7 @@ class PlanetVisualsTest {
         }
 
         @Test
-        @DisplayName("seven presented bodies are planned, tiered and culled well inside a frame's budget")
+        @DisplayName("seven presented bodies are planned, tiered and culled in well under a tenth of a millisecond")
         void cost() {
             List<SkyDraw.Celestial> bodies = new ArrayList<>();
             for (int i = 0; i < BodyPresentation.MAX_PER_SKY; i++) {
@@ -357,8 +402,9 @@ class PlanetVisualsTest {
             double microseconds = (System.nanoTime() - started) / 1_000.0 / frames;
             System.out.printf("planet plan: %.2f us a frame for %d bodies (%d drawn over %d frames)%n", microseconds,
                     bodies.size(), drawn / frames, frames);
-            // A 60 fps frame is 16,667 us; the plan may take a fraction of a percent of it, and this bound is two
-            // orders of magnitude over what it measures so a loaded runner does not fail it.
+            // A 60 fps frame is 16,667 us; the plan may take a fraction of a percent of it. The bound is about nine
+            // times what one machine measured (11.3 us), loose enough that a loaded runner does not fail it and tight
+            // enough that an accidental quadratic or an allocation per body would.
             assertTrue(microseconds < 100.0, "the plan took " + microseconds + " us");
         }
     }
@@ -373,18 +419,27 @@ class PlanetVisualsTest {
         }
 
         @Test
-        @DisplayName("the turn is a function of the game time alone, so no arrival time or frame rate changes it")
+        @DisplayName("the turn is a function of the game time alone: closed form, continuous across ticks, and a "
+                + "whole turn at the period")
         void spinIsGameTime() {
             BodyPresentation earth = turning();
-            // Client A saw the sky at its tick 100 and is drawing at tick 5,000; client B joined at tick 4,000, when
-            // the same sky was resent. Both are told the same game time by the server.
             double a = BodySpin.angleAt(earth, 5_000L, 0.25f);
-            double b = BodySpin.angleAt(earth, 5_000L, 0.25f);
-            assertEquals(a, b, 0.0);
-            // A client at a slower frame rate sees the same turn a tick later.
             double expected = 1.25 + 2.0 * Math.PI * ((5_000L % 2_400L) + 0.25) / 2_400.0;
             assertEquals(expected, a, 1.0e-12);
-            assertEquals(2.0 * Math.PI / 2_400.0, BodySpin.angleAt(earth, 5_001L, 0.25f) - a, 1.0e-9);
+            assertEquals(2.0 * Math.PI / 2_400.0, BodySpin.angleAt(earth, 5_001L, 0.25f) - a, 1.0e-9,
+                    "one tick turns it one tick's worth");
+            // The end of one tick is the start of the next, however a frame's time is split between them.
+            // (At the period the sum wraps by a whole turn, which is the same angle on the body.)
+            for (long tick : new long[] {0L, 17L, 2_399L, 5_000L}) {
+                double step = BodySpin.angleAt(earth, tick + 1, 0.0f) - BodySpin.angleAt(earth, tick, 1.0f);
+                assertEquals(0.0, Math.IEEEremainder(step, 2.0 * Math.PI), 1.0e-9, "at tick " + tick);
+            }
+            // At the period it has turned once, which is the same angle on the body.
+            double wrapped = BodySpin.angleAt(earth, 2_399L, 1.0f) - BodySpin.angleAt(earth, 2_400L, 0.0f);
+            assertEquals(2.0 * Math.PI, wrapped, 1.0e-9, "a whole turn exactly at the period");
+            // A partial tick outside 0 to 1 is clamped, not extrapolated.
+            assertEquals(BodySpin.angleAt(earth, 100L, 1.0f), BodySpin.angleAt(earth, 100L, 7.0f), 0.0);
+            assertEquals(BodySpin.angleAt(earth, 100L, 0.0f), BodySpin.angleAt(earth, 100L, -3.0f), 0.0);
         }
 
         @Test
@@ -404,8 +459,9 @@ class PlanetVisualsTest {
             SkySmoother.Pose settled = staying.pose(key, second, 0.1, 3.5);
             assertEquals(second.x(), settled.direction().x(), 1.0e-9,
                     "and the staying client arrives at the same place");
-            BodyPresentation earth = turning();
-            assertEquals(BodySpin.angleAt(earth, 9_999L, 0.5f), BodySpin.angleAt(earth, 9_999L, 0.5f), 0.0);
+            // A client that was gone for longer than the smoother remembers is a new client too: no stale glide.
+            SkySmoother.Pose afterAbsence = staying.pose(key, first, 0.1, 3.5 + SkySmoother.FORGET_SECONDS + 1.0);
+            assertEquals(first.x(), afterAbsence.direction().x(), 1.0e-12, "a long absence is a fresh start");
         }
 
         @Test
@@ -422,19 +478,34 @@ class PlanetVisualsTest {
         }
 
         @Test
-        @DisplayName("the main view and the viewscreen's nested pass plan the same body at the same place and turn")
+        @DisplayName("the main view and the viewscreen's nested pass, each with its own glide, judge one body at one "
+                + "place all through a glide, and differ only in detail")
         void samePlaceInEveryView() {
-            SkyDraw.Celestial earth = body("sol/earth", CelestialKind.PLANET, at(0.1), 0.15, turning());
             SkySettings nested = new SkySettings(false, true, PIXEL * 2.0, false, false, false);
-            CelestialPlan.Decision main = CelestialPlan.plan(List.of(earth), PlanetVisualsTest::still, SETTINGS,
-                    Optional.empty(), BodyDetail.FULL, new HashMap<>()).get(0);
-            CelestialPlan.Decision viewscreen = CelestialPlan.plan(List.of(earth), PlanetVisualsTest::still, nested,
-                    Optional.empty(), BodyDetail.SIMPLE, new HashMap<>()).get(0);
-            assertEquals(main.pose(), viewscreen.pose(), "one authoritative direction and size for every view");
-            assertEquals(BodySpin.angleAt(earth.presentation(), 777L, 0.5f),
-                    BodySpin.angleAt(earth.presentation(), 777L, 0.5f), 0.0);
-            assertEquals(BodyDetail.FULL, main.detail());
-            assertEquals(BodyDetail.SIMPLE, viewscreen.detail(), "only the detail differs, by the pass's own cap");
+            SkySmoother mainGlide = new SkySmoother();
+            SkySmoother nestedGlide = new SkySmoother();
+            WorldVector first = at(0.10);
+            WorldVector moved = at(0.14);
+            boolean glided = false;
+            for (double now : new double[] {0.0, 1.0, 1.5, 2.0, 4.0}) {
+                // The sky the server sent at second 0 puts the body at `first`; the one at second 1, at `moved`.
+                SkyDraw.Celestial earth = body("sol/earth", CelestialKind.PLANET, now >= 1.0 ? moved : first, 0.15,
+                        turning());
+                CelestialPlan.Decision main = CelestialPlan.plan(List.of(earth),
+                        sky -> mainGlide.pose(sky.key(), sky.direction(), sky.radiusRadians(), now), SETTINGS,
+                        Optional.empty(), BodyDetail.FULL, new HashMap<>()).get(0);
+                CelestialPlan.Decision viewscreen = CelestialPlan.plan(List.of(earth),
+                        sky -> nestedGlide.pose(sky.key(), sky.direction(), sky.radiusRadians(), now), nested,
+                        Optional.empty(), BodyDetail.SIMPLE, new HashMap<>()).get(0);
+                assertEquals(main.pose(), viewscreen.pose(), "one direction and size for every view, at " + now);
+                glided |= !main.pose().direction().equals(first) && !main.pose().direction().equals(moved);
+                assertEquals(BodyDetail.FULL, main.detail());
+                assertEquals(BodyDetail.SIMPLE, viewscreen.detail(), "only the detail differs, by the pass's own cap");
+            }
+            assertTrue(glided, "and the comparison included the middle of a glide, not only its ends");
+            // The turn is one function of the game time, whichever pass asks.
+            assertEquals(BodySpin.angleAt(turning(), 777L, 0.5f), 1.25 + 2.0 * Math.PI * (777.5 % 2_400.0) / 2_400.0,
+                    1.0e-12);
         }
     }
 
@@ -618,19 +689,31 @@ class PlanetVisualsTest {
         }
 
         @Test
-        @DisplayName("the colour-safe palette changes every body's colour and never its place or size")
+        @DisplayName("the colour-safe palette changes every appearance's colour and, through the scene, never a "
+                + "body's place or size")
         void colourSafe() {
-            for (dev.voidcraft.model.celestial.SkyAppearance appearance
-                    : dev.voidcraft.model.celestial.SkyAppearance.values()) {
+            for (SkyAppearance appearance : SkyAppearance.values()) {
                 int normal = SkyPalette.rgbOf(appearance, false);
                 int safe = SkyPalette.rgbOf(appearance, true);
                 assertTrue(normal >= 0 && normal <= 0xFFFFFF && safe >= 0 && safe <= 0xFFFFFF, appearance.toString());
+                assertNotEquals(normal, safe, appearance + " has a colour-safe colour of its own");
             }
-            SkyDraw.Celestial earth = body("sol/earth", CelestialKind.PLANET, at(0.1), 0.15,
-                    look(SurfaceCategory.TERRAN, 3, 180, 40, 0));
-            SkySmoother.Pose normal = still(earth);
-            assertEquals(earth.direction(), normal.direction(), "a palette never moves a body");
-            assertEquals(earth.radiusRadians(), normal.angularRadius(), 0.0, "or resizes it");
+            CelestialProjection planet = new CelestialProjection(new CelestialKey("voidcraft", "sol/earth"),
+                    CelestialKind.PLANET, at(0.1), 0.15, SpaceLod.NEAR_FIELD, SkyAppearance.OCEAN_BLUE,
+                    Optional.of(look(SurfaceCategory.TERRAN, 3, 180, 40, 0)));
+            SkyProjection sky = new SkyProjection(true, 1L, List.of(planet), 0);
+            SkyDraw.Celestial normal = celestial(SkyScene.build(sky, SETTINGS));
+            SkyDraw.Celestial safe = celestial(SkyScene.build(sky, new SkySettings(true, false, PIXEL, false, false,
+                    true)));
+            assertNotEquals(normal.rgb(), safe.rgb(), "the colour changes");
+            assertEquals(normal.direction(), safe.direction(), "a palette never moves a body");
+            assertEquals(normal.radiusRadians(), safe.radiusRadians(), 0.0, "or resizes it");
+            assertEquals(normal.presentation(), safe.presentation(), "or changes how it turns or is lit");
+        }
+
+        private SkyDraw.Celestial celestial(SkyScene.Frame frame) {
+            return frame.draws().stream().filter(SkyDraw.Celestial.class::isInstance)
+                    .map(SkyDraw.Celestial.class::cast).findFirst().orElseThrow();
         }
     }
 

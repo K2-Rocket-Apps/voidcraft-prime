@@ -237,6 +237,10 @@ public final class SkyProjectionCodec {
     }
 
     private static void writePresentation(DataOutputStream out, BodyPresentation presentation) throws IOException {
+        if (presentation.category().ordinal() > 0x0F) {
+            // The category has four bits; a seventeenth would spill into the night side's: a new wire version.
+            throw new IllegalArgumentException("surface category ordinal does not fit the wire's four bits");
+        }
         out.writeByte(presentation.category().ordinal() | presentation.nightLight() << 4);
         WorldVector axis = presentation.spinAxis();
         double tilt = Math.atan2(axis.z(), axis.y());

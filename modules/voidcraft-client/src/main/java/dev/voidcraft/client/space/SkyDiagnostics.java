@@ -29,6 +29,8 @@ public final class SkyDiagnostics {
         STAR,
         /** Drawn as its plain disc because it is too small to hold a surface (see {@link BodyDetail#DISC}). */
         DISC_SMALL,
+        /** Drawn as its plain disc because a setting caps it there, though it is big enough to be more. */
+        DISC_CAPPED,
         /** Drawn as its plain disc because cube bodies are off (a setting, or a shader pack in use). */
         DISC_SETTING,
         /** Drawn as its plain disc because its shader did not load. */
@@ -114,7 +116,8 @@ public final class SkyDiagnostics {
                             + "%d discs, %d culled; celestial pass %.3f ms",
                     number, secondaryPass ? "viewscreen pass" : "main view", gameTime, partialTick, skyRevision,
                     skyAvailable ? "" : " (no sky from the server)", entries.size(), count(Outcome.CUBE),
-                    count(Outcome.STAR), count(Outcome.DISC_SMALL) + count(Outcome.DISC_SETTING)
+                    count(Outcome.STAR), count(Outcome.DISC_SMALL) + count(Outcome.DISC_CAPPED)
+                            + count(Outcome.DISC_SETTING)
                             + count(Outcome.DISC_NO_SHADER) + count(Outcome.DISC_PAINTING)
                             + count(Outcome.DISC_MAP_FAILED),
                     count(Outcome.CULLED_OFF_SCREEN) + count(Outcome.CULLED_OCCLUDED), passNanos / 1.0e6));
@@ -125,7 +128,10 @@ public final class SkyDiagnostics {
                         entry.outcome(), entry.spinRadians(), entry.nightLight() * 100.0,
                         entry.star() || entry.hasSunward() ? "" : ", no star to light it"));
             }
-            refusal.ifPresent(reason -> lines.add("  the last sky the server sent was refused: " + reason));
+            // Said once, with the main view: it is the client's, not the pass's.
+            if (!secondaryPass) {
+                refusal.ifPresent(reason -> lines.add("  the last sky the server sent was refused: " + reason));
+            }
             return lines;
         }
     }

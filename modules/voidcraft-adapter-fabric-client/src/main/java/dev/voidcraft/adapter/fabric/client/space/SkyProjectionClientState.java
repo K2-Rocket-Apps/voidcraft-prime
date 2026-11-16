@@ -23,6 +23,8 @@ public final class SkyProjectionClientState {
     public static void accept(SkyProjection sky) {
         current = Objects.requireNonNull(sky, "sky");
         received++;
+        // A sky was read: whatever refused the one before it is over.
+        refusal = null;
     }
 
     /** Forget the sky, on join and disconnect. */
