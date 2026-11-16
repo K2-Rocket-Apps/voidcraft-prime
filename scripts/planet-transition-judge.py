@@ -175,6 +175,36 @@ def judge_round_trip(directory: Path) -> None:
     b_space = [l for l in clients["PlanetB"] if "PLANETCLIENT" in l and " dim=voidcraft:space" in l]
     check(bool(b_space), "PlanetB observed from space while left behind")
 
+    # ---- network: each client's raw bytes received across each crossing ---------------------------------------
+    def seconds(line: str) -> int | None:
+        m = re.match(r"\[(\d\d):(\d\d):(\d\d)\]", line)
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
+
+    windows = []
+    for line in server:
+        m = re.search(r"PLANET planet transfer (\d+) (DESCEND|ASCEND) ended", line)
+        if m:
+            end = seconds(line)
+            start = next((seconds(l) for l in reversed(server[:server.index(line)])
+                          if f"PLANET planet transfer {m.group(2)} admitted" in l), None)
+            if start is not None and end is not None:
+                windows.append((m.group(1), m.group(2), start, end + 10))
+    for name, lines in clients.items():
+        samples = [(seconds(l), int(re.search(r" rx=(\d+)", l).group(1))) for l in lines
+                   if "PLANETCLIENT t=" in l and " rx=" in l and seconds(l) is not None]
+        if len(samples) < 2:
+            print(f"INFO NET {name}: no byte samples")
+            continue
+        for number, direction, start, end in windows:
+            inside = [rx for t, rx in samples if start <= t <= end]
+            if len(inside) >= 2:
+                print(f"INFO NET {name} transfer={number} {direction} bytes={max(inside) - min(inside)} "
+                      f"over {end - start}s")
+        span = samples[-1][0] - samples[0][0]
+        if span > 0:
+            print(f"INFO NET {name} whole run {samples[-1][1] - samples[0][1]} bytes over {span}s "
+                  f"({(samples[-1][1] - samples[0][1]) // max(1, span)} B/s average)")
+
     # ---- measurements ------------------------------------------------------------------------------------------
     for line in server:
         if "PLANET-COST" in line or "PLANET-TICKS" in line:

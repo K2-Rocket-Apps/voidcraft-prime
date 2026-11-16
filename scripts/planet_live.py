@@ -126,10 +126,25 @@ class Server:
         return self.process.returncode
 
     def kill(self) -> None:
-        """SIGKILL the whole process group: Gradle and the server JVM it forked, no shutdown hooks."""
+        """SIGKILL the Minecraft server JVM itself first (no shutdown hook, so no save), then Gradle's group.
+
+        Gradle forks a single-use daemon outside this process group; killing only the group can leave the server
+        JVM alive with nowhere to log, or let it run its shutdown hooks and save the world, which would not be a
+        crash. The dev launch marks the server JVM with -Dfabric.dli.env=server, and only one runs at a time here.
+        """
+        subprocess.run(["pkill", "-KILL", "-f", "fabric.dli.env=server"], check=False)
         if self.process and self.process.poll() is None:
             os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
             self.process.wait(30)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            alive = subprocess.run(["pgrep", "-f", "fabric.dli.env=server"], capture_output=True).returncode == 0
+            if not alive:
+                with self.log.open("a", encoding="utf-8") as handle:
+                    handle.write(f"==== server JVM gone after SIGKILL {time.strftime('%H:%M:%S')}\n")
+                return
+            time.sleep(0.5)
+        raise SystemExit("FAIL: the server JVM survived SIGKILL")
 
     def alive(self) -> bool:
         return bool(self.process) and self.process.poll() is None
