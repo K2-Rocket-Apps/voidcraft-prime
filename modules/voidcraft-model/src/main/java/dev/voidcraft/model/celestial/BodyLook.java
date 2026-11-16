@@ -27,6 +27,9 @@ import java.util.Objects;
  * @param ringInnerPermille the ring's inner edge in thousandths of the radius; zero when there is no ring
  * @param ringOuterPermille the ring's outer edge in thousandths of the radius
  * @param ringRgb the ring's colour, {@code 0xRRGGBB}
+ * @param nightLightPermille the light the night side keeps, in thousandths of full daylight, 0 to
+ *     {@link #MAX_NIGHT_LIGHT_PERMILLE}: starlight and the glow of nearer bodies the sky does not trace (Issue #40
+ *     day and night). The wire carries it in steps of {@link #NIGHT_LIGHT_STEP_PERMILLE}
  */
 public record BodyLook(
         long visualRadiusMetres,
@@ -40,7 +43,17 @@ public record BodyLook(
         int cloudCoverPermille,
         int ringInnerPermille,
         int ringOuterPermille,
-        int ringRgb) {
+        int ringRgb,
+        int nightLightPermille) {
+
+    /** What the night side keeps when content names nothing: a dim shape against black, never a hole in it. */
+    public static final int DEFAULT_NIGHT_LIGHT_PERMILLE = 75;
+
+    /** The brightest night side a look may name. */
+    public static final int MAX_NIGHT_LIGHT_PERMILLE = 375;
+
+    /** The wire step of a night side's light: sixteen steps cover the range. */
+    public static final int NIGHT_LIGHT_STEP_PERMILLE = 25;
 
     /** The largest atmosphere, in thousandths of the radius. */
     public static final int MAX_ATMOSPHERE_THICKNESS_PERMILLE = 500;
@@ -53,6 +66,31 @@ public record BodyLook(
 
     /** The tilt limit: a half turn either way. */
     public static final int MAX_TILT_MILLIRADIANS = 3_142;
+
+    /**
+     * A look with the default night side.
+     *
+     * @param visualRadiusMetres the radius the sky draws; zero means the true radius
+     * @param rotationPeriodTicks one turn, in ticks; zero means no turn
+     * @param rotationPhaseTicks where in its turn the body is at tick zero
+     * @param axialTiltMilliradians the spin axis's tilt
+     * @param category what the surface is drawn as
+     * @param atmosphereRgb the atmosphere's colour
+     * @param atmosphereDensityPermille how opaque the atmosphere's glow is
+     * @param atmosphereThicknessPermille how far the atmosphere reaches
+     * @param cloudCoverPermille how much of the surface clouds hide
+     * @param ringInnerPermille the ring's inner edge, or zero
+     * @param ringOuterPermille the ring's outer edge
+     * @param ringRgb the ring's colour
+     */
+    public BodyLook(long visualRadiusMetres, long rotationPeriodTicks, long rotationPhaseTicks,
+            int axialTiltMilliradians, SurfaceCategory category, int atmosphereRgb, int atmosphereDensityPermille,
+            int atmosphereThicknessPermille, int cloudCoverPermille, int ringInnerPermille, int ringOuterPermille,
+            int ringRgb) {
+        this(visualRadiusMetres, rotationPeriodTicks, rotationPhaseTicks, axialTiltMilliradians, category,
+                atmosphereRgb, atmosphereDensityPermille, atmosphereThicknessPermille, cloudCoverPermille,
+                ringInnerPermille, ringOuterPermille, ringRgb, DEFAULT_NIGHT_LIGHT_PERMILLE);
+    }
 
     public BodyLook {
         Objects.requireNonNull(category, "category");
@@ -76,6 +114,7 @@ public record BodyLook(
         range("atmosphere density", atmosphereDensityPermille, 0, 1_000);
         range("atmosphere thickness", atmosphereThicknessPermille, 0, MAX_ATMOSPHERE_THICKNESS_PERMILLE);
         range("cloud cover", cloudCoverPermille, 0, 1_000);
+        range("night light", nightLightPermille, 0, MAX_NIGHT_LIGHT_PERMILLE);
         if (ringInnerPermille != 0 || ringOuterPermille != 0) {
             range("ring inner edge", ringInnerPermille, 1_000, MAX_RING_PERMILLE);
             range("ring outer edge", ringOuterPermille, 1_000, MAX_RING_PERMILLE);
@@ -92,7 +131,8 @@ public record BodyLook(
      * @return the plain look
      */
     public static BodyLook plain(CelestialKind kind) {
-        return new BodyLook(0L, 0L, 0L, 0, SurfaceCategory.defaultFor(kind), 0, 0, 0, 0, 0, 0, 0);
+        return new BodyLook(0L, 0L, 0L, 0, SurfaceCategory.defaultFor(kind), 0, 0, 0, 0, 0, 0, 0,
+                DEFAULT_NIGHT_LIGHT_PERMILLE);
     }
 
     /** @return whether the body has a ring */

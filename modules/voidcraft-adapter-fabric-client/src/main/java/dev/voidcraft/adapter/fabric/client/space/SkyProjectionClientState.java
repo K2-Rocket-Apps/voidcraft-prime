@@ -14,6 +14,7 @@ public final class SkyProjectionClientState {
 
     private static SkyProjection current = SkyProjection.omitted();
     private static long received;
+    private static String refusal;
 
     private SkyProjectionClientState() {
     }
@@ -28,6 +29,17 @@ public final class SkyProjectionClientState {
     public static void reset() {
         current = SkyProjection.omitted();
         received = 0L;
+        refusal = null;
+    }
+
+    /** @param reason why the last sky the server sent could not be read, for the sky diagnostics */
+    public static void refused(String reason) {
+        refusal = Objects.requireNonNull(reason, "reason");
+    }
+
+    /** @return why the last sky the server sent could not be read, if it could not */
+    public static java.util.Optional<String> refusal() {
+        return java.util.Optional.ofNullable(refusal);
     }
 
     /** @return the last sky the server sent, omitted when it has sent none */

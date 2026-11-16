@@ -24,6 +24,7 @@ uniform vec2 Clouds;          // cover 0..1, the cloud deck's own turn in radian
 uniform vec4 Ring;            // inner and outer edge in half-extents, 1 when there is a ring, unused
 uniform vec3 RingColor;
 uniform vec4 Texel;           // atlas width, height, 1 to sample whole texels, unused
+uniform vec4 DayNight;       // the night side's light, the terminator's start and end (cosines), 1 for full detail
 uniform float Opacity;
 
 out vec4 fragColor;
@@ -130,12 +131,13 @@ vec3 faceNormal(vec3 p) {
     return vec3(0.0, 0.0, sign(p.z));
 }
 
-// The light a lit point receives: a soft terminator, and enough ambient (starlight, and the light of nearer bodies,
-// which the sky does not trace) that a night side reads as a dark shape against black space, never a hole in it.
+// The light a lit point receives: a terminator as wide as the atmosphere makes it, and the night side's own light
+// (starlight, and the light of nearer bodies, which the sky does not trace) so a night side reads as a dark shape
+// against black space, never a hole in it. Both come from the body's data (Issue #40: DayNightLook).
 float lightAt(vec3 normal, vec3 light) {
     float facing = dot(normal, light);
-    float lit = smoothstep(-0.10, 0.55, facing);
-    return 0.075 + 1.0 * lit;
+    float lit = smoothstep(DayNight.y, DayNight.z, facing);
+    return DayNight.x + 1.0 * lit;
 }
 
 // The atmosphere's colour where the sun stands at `sunDot` over the point: day, sunset, night.
@@ -154,6 +156,7 @@ void main() {
     vec3 d = normalize((WorldToBody * vec4(rayW, 0.0)).xyz);
     vec3 light = SunDir.w > 0.5 ? normalize((WorldToBody * vec4(SunDir.xyz, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
     float hasLight = SunDir.w;
+    bool full = DayNight.w > 0.5;   // FULL detail: grain, the cloud deck and the ring's bands (BodyDetail)
 
     float reach = 1.0 + AtmosphereReach;
     vec2 surface = boxHits(o, d, h);
@@ -181,8 +184,8 @@ void main() {
             vec3 at = o + d * t;
             float r = length(at.xz) / h;
             if (r > Ring.x && r < Ring.y) {
-                float band = hash3(vec3(floor(r * 28.0), 3.0, 7.0));
-                float gap = step(0.12, band);
+                float band = full ? hash3(vec3(floor(r * 28.0), 3.0, 7.0)) : 0.5;
+                float gap = full ? step(0.12, band) : 1.0;
                 float edge = smoothstep(Ring.x, Ring.x + 0.05, r) * (1.0 - smoothstep(Ring.y - 0.08, Ring.y, r));
                 float alpha = (0.35 + 0.5 * band) * gap * edge;
                 // The planet's shadow across the ring, cast from the star.
@@ -244,10 +247,16 @@ void main() {
         vec3 n = normalize(mix(fn, normalize(p), 0.55));
         float lit = hasLight > 0.5 ? lightAt(n, light) : 1.0;
         // A faint per-pixel grain at four times the map's resolution, so a near face is not flat.
-        float grain = 0.94 + 0.12 * hash3(floor(p / h * Texel.x * 0.666) + 0.5);
+        float grain = full ? 0.94 + 0.12 * hash3(floor(p / h * Texel.x * 0.666) + 0.5) : 1.0;
         vec3 ground = texel.rgb * grain * lit * SunColor + texel.rgb * texel.a * 1.4;
 
-        if (Clouds.x > 0.0) {
+        if (Clouds.x > 0.0 && !full) {
+            // Too small on screen to show a bank's edge: the deck as an even veil over the surface.
+            vec3 veilColour = mix(vec3(0.94, 0.95, 0.97), mix(Atmosphere.rgb, vec3(1.0), 0.45),
+                    smoothstep(0.6, 0.95, Clouds.x));
+            float veil = hasLight > 0.5 ? lightAt(n, light) : 1.0;
+            ground = mix(ground, veilColour * veil * SunColor, Clouds.x * 0.62);
+        } else if (Clouds.x > 0.0) {
             float c = cos(Clouds.y);
             float s = sin(Clouds.y);
             // Snap to the face's own grid first (cells of two map texels), then turn into the deck's frame: the

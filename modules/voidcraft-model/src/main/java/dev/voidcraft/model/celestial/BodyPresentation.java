@@ -37,6 +37,8 @@ import java.util.Optional;
  * @param ringInner the ring's inner edge: {@code radius * value / 50}; zero when there is no ring
  * @param ringOuter the ring's outer edge, on the same scale
  * @param ringRgb the ring's colour, {@code 0xRRGGBB}
+ * @param nightLight the light the night side keeps, in {@link BodyLook#NIGHT_LIGHT_STEP_PERMILLE}ths of daylight,
+ *     0 to {@link #MAX_NIGHT_LIGHT}; the wire carries it in four bits beside the surface (Issue #40)
  */
 public record BodyPresentation(
         SurfaceCategory category,
@@ -51,7 +53,41 @@ public record BodyPresentation(
         int cloudCover,
         int ringInner,
         int ringOuter,
-        int ringRgb) {
+        int ringRgb,
+        int nightLight) {
+
+    /** The brightest night side the wire can carry, in steps. */
+    public static final int MAX_NIGHT_LIGHT = 15;
+
+    /** The night side a presentation has when none is stated: {@link BodyLook#DEFAULT_NIGHT_LIGHT_PERMILLE}. */
+    public static final int DEFAULT_NIGHT_LIGHT =
+            BodyLook.DEFAULT_NIGHT_LIGHT_PERMILLE / BodyLook.NIGHT_LIGHT_STEP_PERMILLE;
+
+    /**
+     * A presentation with the default night side.
+     *
+     * @param category what the surface is drawn as
+     * @param spinAxis the spin axis
+     * @param spinAngleRadians the angle at game tick zero
+     * @param spinRadiansPerTick the rate
+     * @param sunward the direction to the star, if any
+     * @param depthRank the order by distance
+     * @param atmosphereRgb the atmosphere's colour
+     * @param atmosphereDensity the atmosphere's opacity
+     * @param atmosphereThickness the atmosphere's reach
+     * @param cloudCover the cloud cover
+     * @param ringInner the ring's inner edge
+     * @param ringOuter the ring's outer edge
+     * @param ringRgb the ring's colour
+     */
+    public BodyPresentation(SurfaceCategory category, WorldVector spinAxis, double spinAngleRadians,
+            double spinRadiansPerTick, Optional<WorldVector> sunward, int depthRank, int atmosphereRgb,
+            int atmosphereDensity, int atmosphereThickness, int cloudCover, int ringInner, int ringOuter,
+            int ringRgb) {
+        this(category, spinAxis, spinAngleRadians, spinRadiansPerTick, sunward, depthRank, atmosphereRgb,
+                atmosphereDensity, atmosphereThickness, cloudCover, ringInner, ringOuter, ringRgb,
+                DEFAULT_NIGHT_LIGHT);
+    }
 
     /** How far a unit vector may drift from unit length before it is refused. */
     public static final double UNIT_TOLERANCE = 1.0e-5;
@@ -89,6 +125,10 @@ public record BodyPresentation(
         unsignedByte("cloud cover", cloudCover);
         unsignedByte("ring inner edge", ringInner);
         unsignedByte("ring outer edge", ringOuter);
+        if (nightLight < 0 || nightLight > MAX_NIGHT_LIGHT) {
+            throw new IllegalArgumentException(
+                    "night light must be in [0, " + MAX_NIGHT_LIGHT + "], got " + nightLight);
+        }
         if ((ringInner == 0) != (ringOuter == 0) || ringOuter != 0 && ringOuter <= ringInner) {
             throw new IllegalArgumentException("a ring needs an inner edge inside a larger outer edge");
         }
@@ -115,7 +155,8 @@ public record BodyPresentation(
                 (int) Math.round(look.cloudCoverPermille() * 255.0 / 1_000.0),
                 look.hasRing() ? ringInner(look) : 0,
                 look.hasRing() ? Math.max(ringInner(look) + 1, Math.min(255, look.ringOuterPermille() / 20)) : 0,
-                look.ringRgb());
+                look.ringRgb(), Math.min(MAX_NIGHT_LIGHT, (int) Math.round(
+                        look.nightLightPermille() / (double) BodyLook.NIGHT_LIGHT_STEP_PERMILLE)));
     }
 
     /** A ring's inner edge in the wire's steps (a fiftieth of the radius), leaving room for an outer edge beyond it. */
@@ -130,7 +171,12 @@ public record BodyPresentation(
     public BodyPresentation withDepthRank(int rank) {
         return new BodyPresentation(category, spinAxis, spinAngleRadians, spinRadiansPerTick, sunward,
                 Math.min(255, Math.max(0, rank)), atmosphereRgb, atmosphereDensity, atmosphereThickness, cloudCover,
-                ringInner, ringOuter, ringRgb);
+                ringInner, ringOuter, ringRgb, nightLight);
+    }
+
+    /** @return the light the night side keeps, as a fraction of daylight */
+    public double nightLightFraction() {
+        return nightLight * BodyLook.NIGHT_LIGHT_STEP_PERMILLE / 1_000.0;
     }
 
     /** @return the atmosphere's reach above the surface as a fraction of the radius */

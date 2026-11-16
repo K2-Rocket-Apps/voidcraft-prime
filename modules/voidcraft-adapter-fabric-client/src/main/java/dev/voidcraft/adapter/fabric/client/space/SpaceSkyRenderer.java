@@ -14,9 +14,11 @@ import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
 import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
+import dev.voidcraft.client.space.ViewCone;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -151,7 +153,7 @@ public final class SpaceSkyRenderer {
 
             // ADR-0126 D4: stars, planets and moons as themselves, farthest first.
             List<SkyDraw> glyphs = new ArrayList<>();
-            CelestialPass celestials = new CelestialPass(pose, settings, frame);
+            CelestialPass celestials = new CelestialPass(pose, settings, frame, viewCone(pose, context));
             for (int i = emitted; i < draws.size(); i++) {
                 SkyDraw draw = draws.get(i);
                 if (draw instanceof SkyDraw.Celestial celestial) {
@@ -162,7 +164,7 @@ public final class SpaceSkyRenderer {
                     glyphs.add(draw);
                 }
             }
-            celestials.finish();
+            celestials.finish(SkyProjectionClientState.current());
 
             if (!glyphs.isEmpty()) {
                 RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -188,6 +190,26 @@ public final class SpaceSkyRenderer {
             RenderSystem.disableBlend();
             poses.popPose();
         }
+    }
+
+    /**
+     * What the camera sees, as the cone round its look direction that holds its frustum: the forward direction is
+     * the third row of the sky's view rotation, negated, and the aspect is the projection's two scales.
+     */
+    private static Optional<ViewCone> viewCone(Matrix4f view, WorldRenderContext context) {
+        Matrix4f projection = context.projectionMatrix();
+        float scaleX = projection.m00();
+        float scaleY = projection.m11();
+        if (!(scaleX > 0.0f) || !(scaleY > 0.0f) || !Float.isFinite(scaleX) || !Float.isFinite(scaleY)) {
+            return Optional.empty();
+        }
+        double length = Math.sqrt((double) view.m02() * view.m02() + (double) view.m12() * view.m12()
+                + (double) view.m22() * view.m22());
+        if (!(length > 1.0e-6)) {
+            return Optional.empty();
+        }
+        WorldVector forward = new WorldVector(-view.m02() / length, -view.m12() / length, -view.m22() / length);
+        return Optional.of(ViewCone.of(forward, 2.0 * Math.atan(1.0 / scaleY), (double) scaleY / scaleX));
     }
 
     /** Latitude and longitude steps of the backdrop's sphere. */

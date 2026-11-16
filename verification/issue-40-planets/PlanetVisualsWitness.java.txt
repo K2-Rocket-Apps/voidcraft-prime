@@ -1,0 +1,337 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialProjection;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for Issue #40's live acceptance. It is never part of the mod: it lives in
+ * {@code verification/issue-40-planets/} as a {@code .java.txt}, and {@code scripts/planet-visuals-live.py} copies it
+ * in for a run and removes it afterwards.
+ *
+ * <p>It makes its own singleplayer world ({@value #WORLD}, cheats on) from the title screen, so a run needs a client
+ * and nothing else: the integrated server is in the same JVM and holds the space content. Control file lines are
+ * {@code <sequence> <verb> [args...]}, run once each, in order:
+ *
+ * <pre>
+ *   sky tag                 log every body the client holds: key, kind, level, apparent size, rank, spin
+ *   look key [dx dy]        turn the camera to face a body (and keep facing it), offset by dx/dy degrees
+ *   aim yaw pitch           turn the camera to an absolute yaw and pitch (and stop facing a body)
+ *   shot name               save screenshots/name.png, as F2 would
+ *   pixels tag              log the frame's lit pixels, mean colour and the GL renderer
+ *   hidegui on|off          hide or show the HUD
+ *   report tag              log where the player is and the game time
+ *   cmd text...             send a chat command exactly as typed (a server command or a client command)
+ *   scmd text...            run a server command as the player with permission level 4, as a dedicated server's
+ *                           console would (the dev commands need it; an integrated host only has level 2)
+ *   lan port                open this singleplayer world to LAN on that port (authentication off), as a host would
+ *   reload tag              reload the resources, as F3+T does, and log RELOADED tag when it is done
+ *   fps tag seconds         sample the frame rate every tick for that long, then log min, mean and max
+ * </pre>
+ */
+public final class PlanetVisualsWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/planet-visuals-witness");
+    private static final String TAG = "PLANET-WITNESS";
+    private static final String CONTROL_FILE = "planet-witness-control.txt";
+    private static final String WORLD = "PlanetsLive";
+    private static boolean worldRequested;
+
+    private static Path controlFile;
+    private static long controlFingerprint = Long.MIN_VALUE;
+    private static long highestExecuted;
+    private static final Deque<String> pending = new ArrayDeque<>();
+    private static boolean joined;
+    private static String looking;
+    private static double lookDx;
+    private static double lookDy;
+
+    private static String fpsTag;
+    private static long fpsUntilTick;
+    private static long fpsTicks;
+    private static int fpsMin;
+    private static int fpsMax;
+    private static long fpsSum;
+
+    private PlanetVisualsWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        // The integrated server lives in this JVM and reads its properties when it starts.
+        System.setProperty("voidcraft.devCommands", "true");
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(PlanetVisualsWitness::tick);
+    }
+
+    /** Makes the one singleplayer world this run uses, once, from the title screen, with cheats allowed. */
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen && client.getOverlay() == null) {
+            // A fresh game directory opens the narrator welcome first; a run has nobody to click Continue.
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (worldRequested || Boolean.getBoolean("voidcraft.planetWitness.noWorld")
+                || !(client.screen instanceof TitleScreen) || client.getOverlay() != null) {
+            return;
+        }
+        worldRequested = true;
+        LOGGER.info("{} CREATING WORLD {}", TAG, WORLD);
+        client.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
+                        WorldDataConfiguration.DEFAULT),
+                new WorldOptions(1L, false, false), WorldPresets::createNormalWorldDimensions);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            createWorld(client);
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            controlFile = client.gameDirectory.toPath().resolve(CONTROL_FILE);
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        if (looking != null) {
+            face(client, looking, lookDx, lookDy);
+        }
+        if (fpsTag != null) {
+            int fps = client.getFps();
+            fpsMin = Math.min(fpsMin, fps);
+            fpsMax = Math.max(fpsMax, fps);
+            fpsSum += fps;
+            fpsTicks++;
+            if (client.level.getGameTime() >= fpsUntilTick) {
+                LOGGER.info(String.format(Locale.ROOT, "%s FPS %s ticks=%d min=%d mean=%.1f max=%d", TAG, fpsTag,
+                        fpsTicks, fpsMin, fpsSum / (double) Math.max(1, fpsTicks), fpsMax));
+                fpsTag = null;
+            }
+        }
+        readControlFile();
+        while (!pending.isEmpty()) {
+            String[] parts = pending.peekFirst().split("\\s+");
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+            } catch (NumberFormatException malformed) {
+                pending.removeFirst();
+                continue;
+            }
+            if (sequence <= highestExecuted) {
+                pending.removeFirst();
+                continue;
+            }
+            String result;
+            try {
+                result = execute(client, parts);
+            } catch (RuntimeException failed) {
+                result = "FAILED " + failed;
+            }
+            LOGGER.info("{} {} {} -> {}", TAG, sequence, String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)),
+                    result);
+            highestExecuted = sequence;
+            pending.removeFirst();
+        }
+    }
+
+    private static void readControlFile() {
+        try {
+            if (!Files.isRegularFile(controlFile)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(controlFile).toMillis() * 31 + Files.size(controlFile);
+            if (fingerprint == controlFingerprint) {
+                return;
+            }
+            controlFingerprint = fingerprint;
+            pending.clear();
+            for (String line : Files.readAllLines(controlFile, StandardCharsets.UTF_8)) {
+                if (!line.isBlank() && !line.startsWith("#")) {
+                    pending.addLast(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        String tag = parts.length > 2 ? parts[2] : "";
+        switch (parts[1]) {
+            case "sky":
+                sky(tag);
+                return "sky";
+            case "look":
+                looking = tag;
+                lookDx = parts.length > 3 ? Double.parseDouble(parts[3]) : 0.0;
+                lookDy = parts.length > 4 ? Double.parseDouble(parts[4]) : 0.0;
+                return face(client, looking, lookDx, lookDy) ? "facing " + tag : "NO SUCH BODY " + tag;
+            case "aim":
+                looking = null;
+                client.player.setYRot(Float.parseFloat(parts[2]));
+                client.player.setXRot(Float.parseFloat(parts[3]));
+                return "aimed";
+            case "shot": {
+                String name = (tag.isEmpty() ? "shot" : tag) + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                return "shot " + name;
+            }
+            case "pixels":
+                pixels(client, tag);
+                return "pixels";
+            case "hidegui":
+                client.options.hideGui = "on".equals(tag);
+                return "hidegui " + tag;
+            case "report":
+                LOGGER.info(String.format(Locale.ROOT, "%s REPORT %s pos=(%.1f,%.1f,%.1f) dimension=%s gametime=%d",
+                        TAG, tag, client.player.getX(), client.player.getY(), client.player.getZ(),
+                        client.level.dimension().location(), client.level.getGameTime()));
+                return "reported";
+            case "cmd": {
+                String command = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                client.player.connection.sendCommand(command);
+                return "sent " + command;
+            }
+            case "lan": {
+                // Open the singleplayer world to LAN, as a player hosting for a friend does. A development client has no
+                // Mojang session, so the guest could not pass online-mode authentication: switch it off, as a dedicated
+                // run does with online-mode=false.
+                net.minecraft.client.server.IntegratedServer server = client.getSingleplayerServer();
+                if (server == null) {
+                    return "NO INTEGRATED SERVER";
+                }
+                int port = Integer.parseInt(tag);
+                server.setUsesAuthentication(false);
+                boolean ok = server.publishServer(GameType.CREATIVE, true, port);
+                LOGGER.info("{} LAN published port={} ok={}", TAG, port, ok);
+                return "lan " + port + " " + ok;
+            }
+            case "reload":
+                // A real resource reload, as F3+T does: shaders, the resource packs and the sky's maps all reload.
+                client.reloadResourcePacks().thenRun(() -> LOGGER.info("{} RELOADED {}", TAG, tag));
+                return "reloading " + tag;
+            case "scmd": {
+                // The integrated server's host has permission level 2, and the dev commands need 4: run the command
+                // on the server thread as the player, with the permission the dedicated server's console would have.
+                String command = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                net.minecraft.server.MinecraftServer server = client.getSingleplayerServer();
+                if (server == null) {
+                    return "NO INTEGRATED SERVER";
+                }
+                java.util.UUID id = client.player.getUUID();
+                server.execute(() -> {
+                    net.minecraft.server.level.ServerPlayer player = server.getPlayerList().getPlayer(id);
+                    if (player != null) {
+                        server.getCommands().performPrefixedCommand(
+                                player.createCommandSourceStack().withPermission(4), command);
+                    }
+                });
+                return "server ran " + command;
+            }
+            case "fps":
+                fpsTag = tag;
+                fpsUntilTick = client.level.getGameTime() + (long) (20.0 * Double.parseDouble(parts[3]));
+                fpsTicks = 0L;
+                fpsMin = Integer.MAX_VALUE;
+                fpsMax = 0;
+                fpsSum = 0L;
+                return "sampling " + tag;
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static boolean face(Minecraft client, String key, double dx, double dy) {
+        Optional<CelestialProjection> body = SkyProjectionClientState.current().bodies().stream()
+                .filter(candidate -> candidate.key().toString().equals(key)).findFirst();
+        if (body.isEmpty()) {
+            return false;
+        }
+        WorldVector d = body.get().direction();
+        double yaw = Math.toDegrees(Math.atan2(-d.x(), d.z())) + dx;
+        double pitch = Math.toDegrees(-Math.asin(Math.max(-1.0, Math.min(1.0, d.y())))) + dy;
+        client.player.setYRot((float) yaw);
+        client.player.setXRot((float) Math.max(-90.0, Math.min(90.0, pitch)));
+        client.player.yRotO = client.player.getYRot();
+        client.player.xRotO = client.player.getXRot();
+        return true;
+    }
+
+    private static void sky(String tag) {
+        SkyProjection sky = SkyProjectionClientState.current();
+        StringBuilder line = new StringBuilder();
+        for (CelestialProjection body : sky.bodies()) {
+            if (body.presentation().isEmpty()) {
+                continue;
+            }
+            line.append(String.format(Locale.ROOT, " %s:%s:%s:%.3fdeg:rank%d:night%d", body.key(), body.kind(),
+                    body.lod(), Math.toDegrees(2.0 * body.angularRadiusRadians()),
+                    body.presentation().get().depthRank(), body.presentation().get().nightLight()));
+        }
+        Minecraft client = Minecraft.getInstance();
+        long gameTime = client.level == null ? -1L : client.level.getGameTime();
+        LOGGER.info("{} SKY {} available={} bodies={} gametime={}{}", TAG, tag, sky.available(), sky.bodies().size(),
+                gameTime, line);
+    }
+
+    private static void pixels(Minecraft client, String tag) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            long lit = 0;
+            double r = 0;
+            double g = 0;
+            double b = 0;
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int rgba = image.getPixelRGBA(x, y);
+                    int red = rgba & 0xFF;
+                    int green = (rgba >> 8) & 0xFF;
+                    int blue = (rgba >> 16) & 0xFF;
+                    r += red;
+                    g += green;
+                    b += blue;
+                    if (0.2126 * red + 0.7152 * green + 0.0722 * blue > 40.0) {
+                        lit++;
+                    }
+                }
+            }
+            double n = (double) width * height;
+            LOGGER.info(String.format(Locale.ROOT, "%s PIXELS %s width=%d height=%d lit=%d litFraction=%.4f "
+                    + "meanRgb=%.1f,%.1f,%.1f renderer=%s", TAG, tag, width, height, lit, lit / n, r / n, g / n, b / n,
+                    com.mojang.blaze3d.platform.GlUtil.getRenderer()));
+        } finally {
+            image.close();
+        }
+    }
+}

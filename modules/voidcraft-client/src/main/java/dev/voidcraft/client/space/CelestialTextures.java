@@ -188,7 +188,9 @@ public final class CelestialTextures {
 
     private static int gasGiant(long seed, double x, double y, double z) {
         double turbulence = SkyNoise.fbm(seed + 51, x * 3.0, y * 3.0, z * 3.0, 4);
-        double band = Math.sin((y + 0.18 * (turbulence - 0.5)) * 11.0);
+        // StrictMath, here and in the craters: two players on different platforms must paint the same map from the
+        // same key, and Math's trigonometry may differ in its last bit between them.
+        double band = StrictMath.sin((y + 0.18 * (turbulence - 0.5)) * 11.0);
         // One great storm, an oval in the southern bands.
         double sx = x - 0.62;
         double sy = (y + 0.32) * 2.2;
@@ -228,9 +230,9 @@ public final class CelestialTextures {
                 double y = 2.0 * ContentRandom.unit(ContentRandom.mix(h + 1)) - 1.0;
                 double angle = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 2));
                 double ring = Math.sqrt(Math.max(0.0, 1.0 - y * y));
-                cx[i] = ring * Math.cos(angle);
+                cx[i] = ring * StrictMath.cos(angle);
                 cy[i] = y;
-                cz[i] = ring * Math.sin(angle);
+                cz[i] = ring * StrictMath.sin(angle);
                 double r = ContentRandom.unit(ContentRandom.mix(h + 3));
                 size[i] = 0.04 + 0.18 * r * r * r;
             }
@@ -241,7 +243,7 @@ public final class CelestialTextures {
             double best = 0.0;
             for (int i = 0; i < COUNT; i++) {
                 double dot = x * cx[i] + y * cy[i] + z * cz[i];
-                double angle = Math.acos(Math.max(-1.0, Math.min(1.0, dot)));
+                double angle = StrictMath.acos(Math.max(-1.0, Math.min(1.0, dot)));
                 if (angle < size[i]) {
                     best = Math.max(best, Math.max(0.01, angle / size[i]));
                 }

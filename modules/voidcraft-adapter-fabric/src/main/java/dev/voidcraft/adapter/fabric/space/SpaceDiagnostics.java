@@ -48,6 +48,17 @@ public interface SpaceDiagnostics {
     List<String> inspect(String key, double x, double y, double z);
 
     /**
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @return every celestial body as the sky draws it: its frame and turn at this tick, what it looks like and at
+     *     what level of detail from the position, and whether its look was admitted or refused (Issue #40)
+     */
+    default List<String> bodies(double x, double y, double z) {
+        return List.of();
+    }
+
+    /**
      * @return what activation is doing: the objects held and why, the caps against what is used, the placer, the
      *     count of each cause and the last events
      */

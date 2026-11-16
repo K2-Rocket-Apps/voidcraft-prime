@@ -108,6 +108,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
         // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.
         dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer.registerAll();
+        // Issue #40: /voidcraftsky, what the last frame did with each planet, moon and star, and why.
+        dev.voidcraft.adapter.fabric.client.space.SkyInspectionCommand.registerAll();
         // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
         dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();

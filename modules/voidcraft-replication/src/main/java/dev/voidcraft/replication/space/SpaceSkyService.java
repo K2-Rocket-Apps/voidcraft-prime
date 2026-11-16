@@ -115,6 +115,7 @@ public final class SpaceSkyService {
     private final ContentInterest contentInterest;
     private final AppearanceTable appearances = new AppearanceTable();
     private final LookTable looks = new LookTable();
+    private List<ContentCatalog.Refusal> lookRefusals = List.of();
     private List<VisualClearance.KeepClear> keepClear = List.of();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
@@ -446,6 +447,7 @@ public final class SpaceSkyService {
         VisualClearance.Admission clearance = VisualClearance.admit(contents.looks(), registry, layout,
                 newCatalog.regions(), newCatalog.curated(), keepClear);
         looks.replace(clearance.looks());
+        lookRefusals = clearance.refusals();
         refusals.addAll(clearance.refusals());
         this.catalog = Optional.of(newCatalog);
         this.planner = newPlanner;
@@ -670,6 +672,68 @@ public final class SpaceSkyService {
         Objects.requireNonNull(from, "from");
         return catalog.map(content -> ContentInspector.inspect(inspectionState(), content, key, from))
                 .orElse(List.of("space content is not running"));
+    }
+
+    /**
+     * Every celestial body as the sky draws it (Issue #40's diagnostics), for {@code space bodies}: where it is,
+     * how it is turned and at what game time, what it would look like from a position and at which level of detail,
+     * and whether its look was admitted or refused, with the reason. It reads the registry and the look table and
+     * changes nothing.
+     *
+     * @param from where the observer is
+     * @param tick the server tick
+     * @return display lines, one body per line
+     */
+    public List<String> bodyReport(WorldPoint from, long tick) {
+        Objects.requireNonNull(from, "from");
+        List<String> lines = new ArrayList<>();
+        lines.add("celestial bodies at tick " + tick + ", seen from (" + Math.round(from.x()) + ", "
+                + Math.round(from.y()) + ", " + Math.round(from.z()) + "); looks are admitted or refused by "
+                + "VisualClearance, and a refused look is drawn at the true radius");
+        for (CelestialBody body : registry.bodies()) {
+            lines.add(bodyLine(body, from, tick));
+        }
+        for (ContentCatalog.Refusal refusal : lookRefusals) {
+            lines.add("look refused: " + refusal.key() + " " + refusal.code() + ": " + refusal.detail());
+        }
+        return lines;
+    }
+
+    private String bodyLine(CelestialBody body, WorldPoint from, long tick) {
+        BodyLook look = looks.of(body.key(), body.kind());
+        String declared = looks.all().containsKey(body.key()) ? "look admitted" : lookRefusals.stream()
+                .anyMatch(refusal -> refusal.key().equals(body.key())) ? "look REFUSED, drawn at the true radius"
+                : "no look declared, plain";
+        StringBuilder line = new StringBuilder(body.key().toString()).append(" ").append(body.kind())
+                .append(" ").append(look.category().id()).append(" (").append(declared).append("): ");
+        SpaceResult<WorldPoint> at = registry.worldPositionOf(body.key(), tick, layout);
+        if (!at.isAvailable()) {
+            return line.append("not placeable in the space dimension at this tick").toString();
+        }
+        WorldPoint centre = at.orElseThrow();
+        long compression = registry.system(body.system()).map(SystemDescriptor::metresPerWorldMetre).orElse(1L);
+        double radius = (double) look.drawnRadiusMetres(body.radiusMetres()) / compression;
+        double distance = centre.minus(from).length();
+        line.append(String.format(java.util.Locale.ROOT, "frame centre (%.0f, %.0f, %.0f) m, drawn radius %.0f m",
+                centre.x(), centre.y(), centre.z(), radius));
+        if (look.rotationPeriodTicks() > 0) {
+            double turned = 2.0 * Math.PI * (Math.floorMod(tick + look.rotationPhaseTicks(),
+                    look.rotationPeriodTicks()) / (double) look.rotationPeriodTicks());
+            line.append(String.format(java.util.Locale.ROOT, ", spin %d ticks a turn, tilt %d mrad, turned %.3f rad",
+                    look.rotationPeriodTicks(), look.axialTiltMilliradians(), turned));
+        } else {
+            line.append(", does not turn");
+        }
+        line.append(String.format(java.util.Locale.ROOT, ", night %d permille", look.nightLightPermille()));
+        if (!(distance > 0.0) || !(radius > 0.0)) {
+            return line.append("; coincides with the observer").toString();
+        }
+        double angular = Math.atan2(radius, distance);
+        Optional<SpaceLod> level = lodPolicy.lodFor(angular);
+        line.append(String.format(java.util.Locale.ROOT, "; %.2f degrees across from here, ",
+                2.0 * Math.toDegrees(angular)));
+        line.append(level.map(lod -> "told as " + lod).orElse("not told (below the visibility floor)"));
+        return line.toString();
     }
 
     private ContentInspector.State inspectionState() {

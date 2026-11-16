@@ -147,6 +147,26 @@ final class SpaceTextures {
         return Optional.of(atlas);
     }
 
+    /** @return what the sky's textures hold, as display lines */
+    static java.util.List<String> report() {
+        long bytes = 0L;
+        for (Atlas atlas : BODIES.values()) {
+            bytes += (long) atlas.width() * atlas.height() * 4L;
+        }
+        return java.util.List.of(String.format(java.util.Locale.ROOT,
+                "textures: %d body maps held (%.2f MiB of at most %d), %d painting, %d failed, backdrop %s",
+                BODIES.size(), bytes / (1024.0 * 1024.0), MAX_BODIES, PAINTING.size(), FAILED.size(),
+                backdropFailed ? "failed" : backdrop != null ? "held" : "not yet"));
+    }
+
+    /**
+     * @param key a body
+     * @return whether its map could not be painted, so it stays a disc until the next reload
+     */
+    static boolean failed(CelestialKey key) {
+        return FAILED.contains(key);
+    }
+
     private static void releaseBodies() {
         TEXTURES.values().forEach(DynamicTexture::close);
         TEXTURES.clear();
