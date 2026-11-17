@@ -58,6 +58,12 @@ public final class CrewGravityClient {
 
     /** How many ticks in a row her transform may be missing before a held player is let go. */
     static final int TRANSFORM_GRACE_TICKS = 10;
+    /**
+     * How many ticks in a row the shipyard chunk under a held player's feet may be absent from this client before
+     * they are let go. Absent is not empty: until it arrives there is no deck to stand on, and simulating against
+     * nothing let a walker fall 64 blocks through her (Issue #513's live run, with the server overloaded).
+     */
+    static final int CHUNK_GRACE_TICKS = 40;
 
     /** How far a boarding player may be lifted to clear a deck they were standing half inside. */
     static final double BOARDING_LIFT_LIMIT = 1.5;
@@ -95,6 +101,8 @@ public final class CrewGravityClient {
     private static long placedOn;
     /** Ticks in a row her transform has been missing while a hold was wanted. */
     private static int transformMissing;
+    /** Ticks in a row the shipyard chunk under the held feet has been absent from this client. */
+    private static int chunkMissing;
     /** Diagnostics for evidence harnesses: reports of the feet sent, releases, and the last release's cause. */
     private static long posesSent;
     private static long releases;
@@ -289,6 +297,17 @@ public final class CrewGravityClient {
         if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
             return false;
         }
+        if (!level.getChunkSource().hasChunk(Mth.floor(feet.x()) >> 4, Mth.floor(feet.z()) >> 4)) {
+            if (chunkMissing++ < CHUNK_GRACE_TICKS) {
+                // Held where they stand, carried with her, until her deck's chunk is here again.
+                place(player, shipToWorld);
+                return true;
+            }
+            chunkMissing = 0;
+            release(player, "CHUNK_MISSING");
+            return false;
+        }
+        chunkMissing = 0;
         simulate(player, level, input);
         if (onGround) {
             groundedY = feet.y();
