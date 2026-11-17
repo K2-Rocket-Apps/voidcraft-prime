@@ -99,7 +99,7 @@ class VsNativeContactsContractTest {
 
     private static Set<String> shape(Class<?> type) {
         return Arrays.stream(type.getMethods())
-                .filter(m -> !m.isDefault() && !m.isSynthetic() && !m.getName().contains("$")
+                .filter(m -> !m.isSynthetic() && !m.getName().contains("$")
                         && m.getDeclaringClass() == type)
                 .map(m -> m.getName() + ":" + m.getReturnType().getSimpleName()).collect(Collectors.toSet());
     }

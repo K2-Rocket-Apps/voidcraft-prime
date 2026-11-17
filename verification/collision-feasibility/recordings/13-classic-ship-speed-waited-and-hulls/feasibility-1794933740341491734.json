@@ -1,0 +1,102 @@
+{
+  "environment": "environment-1794933740341491734.json",
+  "serverLog": "server-1794933740341491734.log",
+  "cases": [
+    {
+      "label": "ships-30-waited",
+      "request": "ram 1 2 30",
+      "dimension": "voidcraft:space",
+      "report": "range-1794933791352-1.jsonl"
+    },
+    {
+      "label": "ships-100-waited",
+      "request": "ram 3 4 100",
+      "dimension": "voidcraft:space",
+      "report": "range-1794933818642-2.jsonl"
+    },
+    {
+      "label": "ships-300-waited",
+      "request": "ram 5 6 300",
+      "dimension": "voidcraft:space",
+      "report": "range-1794933840742-3.jsonl"
+    },
+    {
+      "label": "ships-1000-waited",
+      "request": "ram 7 8 1000",
+      "dimension": "voidcraft:space",
+      "report": "range-1794933861343-4.jsonl"
+    },
+    {
+      "label": "endeavour-rest",
+      "request": "rest 9",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933880349-5.jsonl"
+    },
+    {
+      "label": "endeavour-dive-10",
+      "request": "ram 9 0.437 -61.629 363.483 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933890343-6.jsonl"
+    },
+    {
+      "label": "endeavour-dive-30",
+      "request": "ram 9 0.463 -61.629 374.572 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933910543-7.jsonl"
+    },
+    {
+      "label": "endeavour-skim-10",
+      "request": "ram 9 0.560 -62.629 2026.289 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933930742-8.jsonl"
+    },
+    {
+      "label": "endeavour-skim-30",
+      "request": "ram 9 0.560 -62.629 2035.863 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933950942-9.jsonl"
+    },
+    {
+      "label": "endeavour-powered",
+      "request": "rest 9",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794933971042-10.jsonl"
+    },
+    {
+      "label": "strake-rest",
+      "request": "rest 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934028260-11.jsonl"
+    },
+    {
+      "label": "strake-dive-10",
+      "request": "ram 10 0.468 -61.356 384.845 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934038151-12.jsonl"
+    },
+    {
+      "label": "strake-dive-30",
+      "request": "ram 10 0.499 -61.356 389.811 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934058347-13.jsonl"
+    },
+    {
+      "label": "strake-skim-10",
+      "request": "ram 10 0.739 -61.356 2024.312 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934078550-14.jsonl"
+    },
+    {
+      "label": "strake-skim-30",
+      "request": "ram 10 0.738 -61.356 2034.624 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934098751-15.jsonl"
+    },
+    {
+      "label": "strake-powered",
+      "request": "rest 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794934118847-16.jsonl"
+    }
+  ]
+}

@@ -140,7 +140,8 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
 * The body states either side of each physics step are observable and bracket the response, so an impulse can be
   derived from the change of momentum (minus the step's known impulses).
 * The measured envelope (D-03): detection is supported to 300 m/s closing speed against a 3-block wall or a hull,
-  30 m/s against a 1-block wall; above that the engine embeds, fuses or tunnels, and a witness refuses. This matches
+  30 m/s against a 1-block wall; at 1,000 m/s every backend embeds, fuses, tunnels, caps or loses momentum, and a
+  witness refuses. This matches
   `caps.max_impact_speed`'s 300 m/s ceiling above.
 * A2's witness (#645) is built from Voidcraft's own body states and swept geometry, with engine contacts as optional
   corroboration: ADR-0165 D2 is its schema and D3 its refusals. The owner answers D-02 before A2 starts.

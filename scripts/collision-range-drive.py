@@ -18,7 +18,7 @@ RUN = ROOT / "run"
 CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "speed300", "commands"]
 # Issue #644 (A1, ADR-0165): feasibility cases. Raw evidence only; collision-feasibility-analyze.py reads them.
 A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", "a1-ships", "a1-ship-speed",
-            "a1-blocks", "a1-unloaded", "a1-endeavour", "a1-strake", "a1-speed-limit"]
+            "a1-blocks", "a1-unloaded", "a1-endeavour", "a1-strake", "a1-speed-limit", "a1-ship-speed-waited"]
 
 
 class Server:
@@ -336,11 +336,16 @@ def feasibility(server, case, evidence):
         a1_record(server, evidence, "ships-nearmiss-1m", f"ram {ship} {target} 10 offset 8 0 0", 200)
         ship, target = pair()
         a1_record(server, evidence, "ships-rest-touch", f"ram {ship} {target} 2", 900)
-    elif case == "a1-ship-speed":
+    elif case in ("a1-ship-speed", "a1-ship-speed-waited"):
+        # Waited: both hulls past the engine's 5 s load freeze before the ram, so the struck one is free to move
+        # (in a1-ship-speed it can still be held, ADR-0165 F9).
+        wait = 6 if case.endswith("waited") else 0
         for speed in (30, 100, 300, 1000):
             server.collide("reset", expect=r"collision reset .*remaining=0")
             ship, target = server.hull(), server.hull(z=40)
-            a1_record(server, evidence, f"ships-{speed}", f"ram {ship} {target} {speed}", int(4400 / speed) + 240)
+            time.sleep(wait)
+            label = f"ships-{speed}" + ("-waited" if wait else "")
+            a1_record(server, evidence, label, f"ram {ship} {target} {speed}", int(4400 / speed) + 240)
     elif case == "a1-blocks":
         ship = server.hull()
         offset = server.collide("status")
@@ -376,15 +381,22 @@ def feasibility(server, case, evidence):
         kind = case[3:]
         near = "0 -40 260"
         server.command(f"execute in minecraft:overworld run tp CollisionPilot {near}")
-        ship, sx, sy, sz = a1_spawned(server, kind, 0, -60, 300)
+        ship, _, _, _ = a1_spawned(server, kind, 0, -60, 300)
         a1_record(server, evidence, f"{kind}-rest", f"rest {ship}", 200, ground, pilot=near)
         # Dives into the ground (about 30 degrees) first, while she is still near her site, then nearly level runs
         # along it (gravity brings her down onto it). The range bounds aim points to y >= -64; the ground is y = -61.
+        # Each run aims from where she is now (`collide where`), so every dive is the same angle whatever the
+        # previous run left her: about 30 degrees means 7 m down over 12 m ahead of her anchor.
+        def aim(dz, drop):
+            offset = server.collide(f"where {ship}", ground)
+            at = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
+            x, y, z = (float(v) for v in at.groups())
+            return f"{x:.3f} {max(-64.0, y - drop):.3f} {z + dz:.3f}"
         for speed in (10, 30):
-            a1_record(server, evidence, f"{kind}-dive-{speed}", f"ram {ship} {sx} -64 {sz + 12} {speed}", 400,
+            a1_record(server, evidence, f"{kind}-dive-{speed}", f"ram {ship} {aim(12, 7)} {speed}", 400,
                       ground, pilot=near)
         for speed in (10, 30):
-            a1_record(server, evidence, f"{kind}-skim-{speed}", f"ram {ship} {sx} -64 {sz + 1600} {speed}", 400,
+            a1_record(server, evidence, f"{kind}-skim-{speed}", f"ram {ship} {aim(1600, 7)} {speed}", 400,
                       ground, pilot=near)
         # Powered: Voidcraft's own Helm (FlightController, allocator, P10, weight support) flies her up, then down
         # into the ground, holds Down against it, stops, and drives her forward along it. The range only records.

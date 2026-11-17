@@ -3,6 +3,7 @@
 
 Usage: python3 scripts/collision-feasibility-analyze.py <feasibility-manifest.json> [...]
        python3 scripts/collision-feasibility-analyze.py --compare <manifest-a.json> <manifest-b.json>
+       python3 scripts/collision-feasibility-analyze.py --census <manifest.json> [...]
 
 Each manifest is written by `scripts/collision-range-drive.py a1-...` beside its recordings. Nothing here judges a
 recording as passing; it measures. Velocity responses are measured from the engine's own per-step body state, and
@@ -88,7 +89,10 @@ def describe_contacts(contacts, bodies=None):
     first = min(contacts, key=lambda c: c["globalStep"])
     point = first["points"][0] if first["points"] else None
     sep = [p["separation"] for c in contacts for p in c["points"]]
-    text = (f"engine contact events: {dict(sorted(phases.items()))} pairs={pairs} "
+    steps = {c["globalStep"] for c in contacts}
+    doubled = sum(1 for g in steps if len({c["phase"] for c in contacts if c["globalStep"] == g}) > 1)
+    text = (f"engine contact events: {dict(sorted(phases.items()))} pairs={pairs} stepsWithEvents={len(steps)} "
+            f"stepsWithTwoPhases={doubled} "
             f"maxPointsPerEvent={max(c['pointCount'] for c in contacts)} "
             f"firstStart(globalStep)={first['globalStep']} phase={first['phase']}")
     if point:
@@ -189,9 +193,14 @@ def ship_case(label, start, bodies, contacts):
     p0 = [ma * x + mb * y for x, y in zip(a0["velocity"], b0["velocity"])]
     p1 = [ma * x + mb * y for x, y in zip(a1["velocity"], b1["velocity"])]
     impulse = [ma * (x - y) for x, y in zip(a1["velocity"], a0["velocity"])]
-    e = -post / pre if pre else float("nan")
-    out.append(f"  relative pre={pre:.3f} post(+1)={rel[hit]:.3f} post(+30)={post:.3f} restitution={e:.3f} responseStep={pairs[hit][0]['globalStep']}"
-               f" closestBoxApproach={gap:.3f} m")
+    # Restitution is read one step after the response, as for walls; +30 shows whether the contact lasted.
+    e = -rel[hit] / pre if pre else float("nan")
+    e30 = -post / pre if pre else float("nan")
+    held = max(norm(r["velocity"]) for _, r in pairs[:late + 1])
+    out.append(f"  relative pre={pre:.3f} post(+1)={rel[hit]:.3f} post(+30)={post:.3f} restitution={e:.3f} "
+               f"(+30: {e30:.3f}) responseStep={pairs[hit][0]['globalStep']} closestBoxApproach={gap:.3f} m")
+    if held < 0.05:
+        out.append(f"  TARGET HELD: the struck body never moved (peak |vB| {held:.3f} m/s); not a free collision")
     out.append(f"  momentum before={[round(x) for x in p0]} after={[round(x) for x in p1]} kg*m/s "
                f"derived impulse on A={[round(x) for x in impulse]} N*s |J|={norm(impulse):.0f}")
     wa = max(norm(r["spin"]) for r, _ in pairs[hit:hit + 60])
@@ -264,6 +273,11 @@ def flight_case(label, start, bodies, contacts):
             if dv > 3 * 9.81 * dt and norm(p["velocity"]) > 0.01:
                 jumps.append((q["globalStep"], round(dv, 3), [round(x, 2) for x in q["velocity"]]))
         vy = max(r["velocity"][1] for r in samples)
+        moving = next((r for r in samples if norm(r["velocity"]) > 0.5), None)
+        if moving:
+            v = moving["velocity"]
+            angle = math.degrees(math.atan2(-v[1], math.hypot(v[0], v[2])))
+            out.append(f"{label}: first motion {angle:.1f} degrees below horizontal")
         out.append(f"{label}: ship={ship} mass={samples[0]['mass']:.0f} kg steps={len(samples)} "
                    f"peak |v|={max(norm(r['velocity']) for r in samples):.3f} peak vy={vy:.3f} "
                    f"peak |w|={max(norm(r['spin']) for r in samples):.3f} "
@@ -362,18 +376,62 @@ def analyse(manifest):
         yield kind, lines
 
 
+def census(names):
+    """Totals across manifests, per backend: recordings, engine events, points, separations, telemetry and cost."""
+    per = {}
+    for name in names:
+        manifest = pathlib.Path(name)
+        backend, _ = backend_of(manifest)
+        b = per.setdefault(backend, {"boots": 0, "recordings": 0, "phases": {}, "maxPoints": 0, "sep": [],
+                                     "dropped": 0, "unselected": 0, "means": [], "maxTick": (0, ""),
+                                     "rowsPerTick": (0.0, "")})
+        b["boots"] += 1
+        for case in manifest_data(manifest)["cases"]:
+            start, end, bodies, contacts = load(manifest.parent / case["report"])
+            b["recordings"] += 1
+            for c in contacts:
+                b["phases"][c["phase"]] = b["phases"].get(c["phase"], 0) + 1
+                b["maxPoints"] = max(b["maxPoints"], c["pointCount"])
+                b["sep"].extend(p["separation"] for p in c["points"])
+            b["dropped"] += end.get("contactsDropped", 0) + end.get("dropped", 0)
+            b["unselected"] += end.get("contactsUnselected", 0)
+            b["means"].append(end["costNanos"] / max(1, end["ticks"]))
+            if end["maxCostNanos"] > b["maxTick"][0]:
+                b["maxTick"] = (end["maxCostNanos"], case["label"])
+            rate = len(contacts) / max(1, end["ticks"])
+            if rate > b["rowsPerTick"][0]:
+                b["rowsPerTick"] = (rate, case["label"])
+    for backend, b in sorted(per.items()):
+        means = sorted(b["means"])
+        sep = f"{min(b['sep']):.4f} to {max(b['sep']):.4f}" if b["sep"] else "none"
+        print(f"{backend}: boots={b['boots']} recordings={b['recordings']} events={dict(sorted(b['phases'].items()))}"
+              f" maxPointsPerEvent={b['maxPoints']} separation={sep} telemetryDropped={b['dropped']}"
+              f" contactsUnselected={b['unselected']}")
+        print(f"  recorder game-thread cost: median per-recording mean {means[len(means) // 2] / 1e6:.3f} ms, "
+              f"worst tick {b['maxTick'][0] / 1e6:.1f} ms ({b['maxTick'][1]}); most contact rows per tick "
+              f"{b['rowsPerTick'][0]:.3f} ({b['rowsPerTick'][1]})")
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
     if sys.argv[1] == "--compare":
         return compare(sys.argv[2], sys.argv[3])
+    if sys.argv[1] == "--census":
+        return census(sys.argv[2:])
+    lost = 0
     for name in sys.argv[1:]:
         manifest = pathlib.Path(name)
         backend, commit = backend_of(manifest)
         print(f"== {manifest.name} backend={backend} commit={commit}")
         for _, lines in analyse(manifest):
+            lost += any("INCOMPLETE OR LOST TELEMETRY" in line for line in lines)
             print("\n".join(lines))
+    if lost:
+        print(f"{lost} recording(s) incomplete or lost telemetry: nothing measured from them may be quoted")
+        return 1
     return 0
 
 

@@ -57,6 +57,11 @@ public final class CollisionRange {
                 default -> throw new IllegalArgumentException("unknown collide verb");
             };
         }
+        if (command instanceof CollisionCommand.Where where) {
+            var at = port.body(where.ship()).frame().worldAnchor();
+            return List.of(String.format(java.util.Locale.ROOT, "collision where ship=%s at %.3f %.3f %.3f",
+                    where.ship(), at.x(), at.y(), at.z()));
+        }
         if (writer != null) { throw new IllegalStateException("a collision case is running; stop or wait first"); }
         if (command instanceof CollisionCommand.Record record) {
             duration = record.ticks();
@@ -216,7 +221,7 @@ public final class CollisionRange {
             row.put("type", "contact"); row.put("phase", contact.phase()); row.put("tick", ticks);
             row.put("globalStep", contact.globalStep());
             row.put("elapsedNanos", contact.capturedNanos() - startedNanos);
-            row.put("dimension", contact.dimension()); row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
+            row.put("dimension", contact.dimension().toString()); row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
             row.put("pointCount", contact.pointCount());
             List<Map<String, Object>> points = new ArrayList<>();
             for (var point : contact.points()) {

@@ -14,6 +14,7 @@ teleport command that the existing test-ship turn seam uses. No VS type leaves i
 /voidcraftdev collide fixture <stone|bedrock|step|ramp|wall|overhang|thin|water> <x> <y> <z>
 /voidcraftdev collide hull <hull_plate|belt_armor|capital_hull_plate|capital_armor|slag|canopy_glass|structural_rib> <x> <y> <z>
 /voidcraftdev collide status
+/voidcraftdev collide where <ship>
 /voidcraftdev collide record <1..10000 ticks>
 /voidcraftdev collide drop <ship> <height above range pad> [vy]
 /voidcraftdev collide ram <ship> <target-ship> <speed> [offset x y z] [spin wx wy wz]
@@ -126,7 +127,10 @@ completes, in `feasibility-<tag>.json` beside the server log. `COLLISION_BACKEND
 engine's backends (`KRUNCH_CLASSIC`, `KRUNCH_PHYSX`, `KRUNCH_JOLT`) by rewriting `run/config/valkyrienskies/
 vs-core-server.toml` for the run and restoring it; `COLLISION_WORLD_RESIDENCY=false` boots with Voidcraft's own
 world-chunk tickets (ADR-0030) off, so a hull can reach terrain nobody holds loaded. `collide status` also prints
-each range hull's shipyard box, which `a1-blocks` uses to remove blocks from a hull in flight with a vanilla `fill`.
+each range hull's shipyard box, which `a1-blocks` uses to remove blocks from a hull in flight with a vanilla `fill`;
+`collide where <ship>` prints any ship's world anchor (read only), which the hull dives aim from.
+`a1-ship-speed-waited` waits 6 s after both hulls are active before the ram: inside the engine's 5 s load freeze a
+struck hull is held (ADR-0165 F9).
 The committed evidence and what it shows are in
 [`verification/collision-feasibility/`](../verification/collision-feasibility/README.md).
 

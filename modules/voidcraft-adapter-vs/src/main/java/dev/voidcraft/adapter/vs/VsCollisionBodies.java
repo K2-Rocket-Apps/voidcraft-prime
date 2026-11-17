@@ -211,10 +211,14 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     @Override
     public void observe(List<ShipHandle> bodies) {
         requireThread();
+        // Resolve every engine id first, so a refusal leaves the previous selection untouched.
+        Set<Long> engineIds = new HashSet<>();
+        for (ShipHandle body : bodies) {
+            engineIds.add(ships.engineIdFor(body.ship())
+                    .orElseThrow(() -> new IllegalStateException("collision body has no engine ship: " + body)));
+        }
         ships.observeCollisionPhysics(bodies.isEmpty() ? null : observations);
         observations.select(bodies);
-        Set<Long> engineIds = new HashSet<>();
-        for (ShipHandle body : bodies) { engineIds.add(ships.engineIdFor(body.ship()).orElseThrow()); }
         contacts.select(engineIds);
         census.clear();
         regions.clear();
@@ -231,7 +235,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         requireThread();
         List<Contact> mapped = new ArrayList<>();
         for (VsNativeContacts.Raw raw : contacts.drain()) {
-            mapped.add(new Contact(raw.phase(), raw.dimension(), label(raw.engineA()), label(raw.engineB()),
+            mapped.add(new Contact(raw.phase(), dimension(raw.dimension()), label(raw.engineA()), label(raw.engineB()),
                     raw.globalStep(), raw.capturedNanos(), raw.pointCount(), raw.points()));
         }
         return mapped;
@@ -239,6 +243,17 @@ public final class VsCollisionBodies implements CollisionBodyPort {
 
     @Override public long contactsDropped() { return contacts.dropped(); }
     @Override public long contactsUnselected() { return contacts.unselected(); }
+
+    /** The engine's dimension string matched, not parsed, against each level's (as VsShipAdapter does). */
+    private DimensionKey dimension(String engineDimensionId) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (ValkyrienSkies.api().getDimensionId(level).equals(engineDimensionId)) {
+                ResourceLocation location = level.dimension().location();
+                return new DimensionKey(location.getNamespace(), location.getPath());
+            }
+        }
+        return new DimensionKey("valkyrienskies", "unmapped");
+    }
 
     private String label(long engineId) {
         return ships.handleForEngineId(engineId).map(h -> "ship#" + h.ship().value())

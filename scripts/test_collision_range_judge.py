@@ -58,6 +58,14 @@ class CollisionJudgeTest(unittest.TestCase):
                 broken = copy.deepcopy(rows)
                 mutate(broken)
                 self.assertIn(('no engine contact telemetry lost', False), judge.judge(broken)['checks'])
+        malformed = ('engine contact rows are well formed and name a recorded body', False)
+        for mutate in (lambda c: c.update(a='ship#99', b='engine#3'), lambda c: c.update(phase='later'),
+                       lambda c: c.update(pointCount=0, points=[{'position': [0, 0, 0], 'normal': [0, 1, 0],
+                                                                  'velocity': [0, 0, 0], 'separation': 0}])):
+            with self.subTest(mutation=mutate):
+                broken = copy.deepcopy(rows)
+                mutate(broken[-2])
+                self.assertIn(malformed, judge.judge(broken)['checks'])
 
     def test_schema_two_cannot_hide_missing_invalid_or_nonmonotonic_times(self):
         self.assertTrue(judge.judge(self.timed_records())['passed'])

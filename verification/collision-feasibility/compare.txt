@@ -10,8 +10,8 @@ IDENTICAL space-wall-30-short
 
 ## 02-classic-trial-ships vs 04-classic-first-boot
 DIFFERENT ships-headon-10+10
-  - relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 # closestBoxApproach=0.000 m
-  + relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 # closestBoxApproach=0.004 m
+  - relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 (+30: 0.031) # closestBoxApproach=0.000 m
+  + relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 (+30: 0.031) # closestBoxApproach=0.004 m
 IDENTICAL ships-spin-10
 IDENTICAL ships-graze-10-45
 IDENTICAL ships-nearmiss-1m
@@ -19,7 +19,7 @@ DIFFERENT ships-rest-touch
   - [KRUNCH_CLASSIC] ships-rest-touch #: commanded=1.0 m/s # massA=49000 massB=49000 #
   + [KRUNCH_CLASSIC] ships-rest-touch #: commanded=2.0 m/s # massA=49000 massB=49000 #
   - no response measured; closest hull-box approach=3.567 m (negative = boxes overlap)
-  + relative pre=2.000 post(+1)=0.292 post(+30)=-0.009 restitution=0.004 # closestBoxApproach=-0.000 m
+  + relative pre=2.000 post(+1)=0.292 post(+30)=-0.009 restitution=-0.146 (+30: 0.004) # closestBoxApproach=-0.000 m
   - engine contact events: none
   + momentum before=[0, 0, 98000] after=[0, 0, 98000] kg*m/s derived impulse on A=[0, 0, -49220] N*s |J|=49220
 3 of 5 common cases identical
@@ -64,6 +64,8 @@ DIFFERENT strake-dive-10
   - steps with |dv| > 3 g*dt after launch: 2; first five: [#5.385, [-0.14, 0.45, 6.8]), #0.556, [-0.13, 0.18, 6.1])]
   + steps with |dv| > 3 g*dt after launch: 2; first five: [#5.385, [-0.14, 0.45, 6.8]), #0.557, [-0.12, 0.18, 6.1])]
 DIFFERENT strake-dive-30
+  - [KRUNCH_CLASSIC] strake-dive-30 #: first motion 35.9 degrees below horizontal
+  + [KRUNCH_CLASSIC] strake-dive-30 #: first motion 35.8 degrees below horizontal
   - [KRUNCH_CLASSIC] strake-dive-30 #: # mass=10977500 kg # peak |v|=30.000 peak vy=2.141 peak |w|=0.105 final pos=[-0.36, -54.36, 414.47] final v=[0.0, 0.0, -0.0]
   + [KRUNCH_CLASSIC] strake-dive-30 #: # mass=10977500 kg # peak |v|=30.000 peak vy=2.139 peak |w|=0.104 final pos=[-0.33, -54.36, 415.36] final v=[0.0, 0.0, -0.0]
   - steps with |dv| > 3 g*dt after launch: 6; first five: [#21.388, [-0.25, 2.14, 16.03]), #0.646, [-0.23, 0.55, 15.66]), #2.585, [-0.23, 1.09, 13.18]), #0.499, [-0.22, -0.18, 12.32]), #0.666, [-0.21, 0.36, 11.93])]
@@ -93,28 +95,28 @@ DIFFERENT ground-drop-30m
 
 ## 03-jolt-trial vs 08-jolt-full
 DIFFERENT ships-headon-10+10
-  - relative pre=18.347 post(+1)=-5.603 post(+30)=-5.465 restitution=0.298 # closestBoxApproach=-0.053 m
-  + relative pre=8.346 post(+1)=-2.507 post(+30)=-2.445 restitution=0.293 # closestBoxApproach=-0.085 m
+  - relative pre=18.347 post(+1)=-5.603 post(+30)=-5.465 restitution=0.305 (+30: 0.298) # closestBoxApproach=-0.053 m
+  + relative pre=8.346 post(+1)=-2.507 post(+30)=-2.445 restitution=0.300 (+30: 0.293) # closestBoxApproach=-0.085 m
   - momentum before=[0, 0, 1124] after=[0, 0, 1095] kg*m/s derived impulse on A=[0, 0, -583411] N*s |J|=583411
   + momentum before=[0, 0, 408945] after=[0, 0, 398517] kg*m/s derived impulse on A=[0, 0, -269585] N*s |J|=269585
   - first second after response: peak |wA|=0.334 |wB|=0.334 rad/s
   + first second after response: peak |wA|=0.033 |wB|=0.033 rad/s
-  - engine contact events: {'start': 1} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 20.244] normal=[-0.0, -0.0, -1.0] sep=0.0532 relVel=[0.0, 0.0, 18.347] separation min/max=0.0532/0.0532 | #: event # (captured True in order) v [0.0, 0.0, 9.185] -> [0.0, 0.0, -2.79] | #: event # (captured True in order) v [0.0, 0.0, -9.162] -> [-0.0, -0.0, 2.813]
-  + engine contact events: {'start': 1} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 37.085] normal=[-0.0, -0.0, 1.0] sep=0.0846 relVel=[0.0, 0.0, -8.345] separation min/max=0.0846/0.0846 | #: event # (captured True in order) v [0.0, 0.0, 8.346] -> [0.0, 0.0, 2.916] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 5.423]
+  - engine contact events: {'start': 1} pairs=[('#', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 20.244] normal=[-0.0, -0.0, -1.0] sep=0.0532 relVel=[0.0, 0.0, 18.347] separation min/max=0.0532/0.0532 | #: event # (captured True in order) v [0.0, 0.0, 9.185] -> [0.0, 0.0, -2.79] | #: event # (captured True in order) v [0.0, 0.0, -9.162] -> [-0.0, -0.0, 2.813]
+  + engine contact events: {'start': 1} pairs=[('#', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 37.085] normal=[-0.0, -0.0, 1.0] sep=0.0846 relVel=[0.0, 0.0, -8.345] separation min/max=0.0846/0.0846 | #: event # (captured True in order) v [0.0, 0.0, 8.346] -> [0.0, 0.0, 2.916] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 5.423]
 DIFFERENT ships-spin-10
-  - relative pre=8.374 post(+1)=-0.068 post(+30)=-2.627 restitution=0.314 # closestBoxApproach=-0.548 m
-  + relative pre=8.374 post(+1)=-0.528 post(+30)=-2.744 restitution=0.328 # closestBoxApproach=-0.345 m
+  - relative pre=8.374 post(+1)=-0.068 post(+30)=-2.627 restitution=0.008 (+30: 0.314) # closestBoxApproach=-0.548 m
+  + relative pre=8.374 post(+1)=-0.528 post(+30)=-2.744 restitution=0.063 (+30: 0.328) # closestBoxApproach=-0.345 m
   - momentum before=[0, 0, 410311] after=[0, 0, 399847] kg*m/s derived impulse on A=[-50034, -203, -274746] N*s |J|=279265
   + momentum before=[0, 0, 410311] after=[0, 0, 399847] kg*m/s derived impulse on A=[-48609, 233, -277617] N*s |J|=281841
   - first second after response: peak |wA|=0.616 |wB|=1.177 rad/s
   + first second after response: peak |wA|=0.680 |wB|=1.058 rad/s
-  - engine contact events: {'persist': 1, 'start': 2} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[-1.466, 80.75, 37.054] normal=[-0.0, -0.0, 1.0] sep=0.0535 relVel=[-6.743, 0.0, -11.666] separation min/max=0.0038/0.0654 | #: event # (captured True in order) v [0.0, 0.0, 8.374] -> [-0.836, -0.005, 4.15] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [0.836, 0.005, 4.217]
-  + engine contact events: {'persist': 1, 'start': 2} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.148, 80.751, 37.16] normal=[0.689, -0.0, -0.725] sep=0.0180 relVel=[-1.213, 0.01, -5.142] separation min/max=0.0057/0.0402 | #: event # (captured True in order) v [0.0, 0.0, 8.374] -> [-0.98, -0.002, 3.92] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [0.98, 0.002, 4.447]
+  - engine contact events: {'persist': 1, 'start': 2} pairs=[('#', '#')] stepsWithEvents=3 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[-1.466, 80.75, 37.054] normal=[-0.0, -0.0, 1.0] sep=0.0535 relVel=[-6.743, 0.0, -11.666] separation min/max=0.0038/0.0654 | #: event # (captured True in order) v [0.0, 0.0, 8.374] -> [-0.836, -0.005, 4.15] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [0.836, 0.005, 4.217]
+  + engine contact events: {'persist': 1, 'start': 2} pairs=[('#', '#')] stepsWithEvents=3 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.148, 80.751, 37.16] normal=[0.689, -0.0, -0.725] sep=0.0180 relVel=[-1.213, 0.01, -5.142] separation min/max=0.0057/0.0402 | #: event # (captured True in order) v [0.0, 0.0, 8.374] -> [-0.98, -0.002, 3.92] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [0.98, 0.002, 4.447]
 DIFFERENT ships-graze-10-45
   - first second after response: peak |wA|=0.157 |wB|=0.160 rad/s
   + first second after response: peak |wA|=0.160 |wB|=0.157 rad/s
-  - engine contact events: {'start': 1} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.927, 80.75, 37.073] normal=[-0.707, -0.0, -0.707] sep=0.0753 relVel=[6.0, 0.0, 6.0] separation min/max=0.0753/0.0753 | #: event # (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
-  + engine contact events: {'start': 1} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.947, 80.75, 37.053] normal=[0.707, -0.0, 0.707] sep=0.0753 relVel=[-6.0, 0.0, -6.0] separation min/max=0.0753/0.0753 | #: event # (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
+  - engine contact events: {'start': 1} pairs=[('#', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.927, 80.75, 37.073] normal=[-0.707, -0.0, -0.707] sep=0.0753 relVel=[6.0, 0.0, 6.0] separation min/max=0.0753/0.0753 | #: event # (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
+  + engine contact events: {'start': 1} pairs=[('#', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[-2.947, 80.75, 37.053] normal=[0.707, -0.0, 0.707] sep=0.0753 relVel=[-6.0, 0.0, -6.0] separation min/max=0.0753/0.0753 | #: event # (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
 IDENTICAL ships-nearmiss-1m
 DIFFERENT ships-rest-touch
   - [KRUNCH_JOLT] ships-rest-touch #: commanded=1.0 m/s # massA=49000 massB=49000 #
@@ -122,12 +124,12 @@ DIFFERENT ships-rest-touch
   - no response measured; closest hull-box approach=17.522 m (negative = boxes overlap)
   + no response measured; closest hull-box approach=-0.014 m (negative = boxes overlap)
   - engine contact events: none
-  + engine contact events: {'persist': 508, 'start': 248} pairs=[('#', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 37.003] normal=[-0.0, -0.0, 1.0] sep=0.0029 relVel=[0.0, 0.0, -0.35] separation min/max=-0.0029/0.0029 | #: event # (captured True in order) v [0.0, 0.0, 0.35] -> [0.0, 0.0, 0.174] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 0.176]
+  + engine contact events: {'persist': 508, 'start': 248} pairs=[('#', '#')] stepsWithEvents=509 stepsWithTwoPhases=247 maxPointsPerEvent=1 # phase=start firstPoint pos=[2.75, 80.75, 37.003] normal=[-0.0, -0.0, 1.0] sep=0.0029 relVel=[0.0, 0.0, -0.35] separation min/max=-0.0029/0.0029 | #: event # (captured True in order) v [0.0, 0.0, 0.35] -> [0.0, 0.0, 0.174] | #: event # (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 0.176]
 DIFFERENT overworld-wall-10
   - pre=8.904 post=-2.569 post+5=-2.559 restitution=0.289 # hullGapBeforeResponse=-0.100 m deepestPastNearFace=0.100 m passedFarFace=no
   + LAUNCH ERASED: vz 9.981 -> 0.000 m/s #, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
   - first second after response: peak |v|=14.724 peak |w|=1.623 rad/s
-  + engine contact events: {'persist': 95, 'start': 5} pairs=[('engine#3', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[1.75, -60.029, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0286 relVel=[-0.0, -7.599, 0.0] separation min/max=-0.0024/0.0347 | #: event # (captured True in order) v [0.0, -25.338, 0.0] -> [0.0, 7.573, 0.0]
+  + engine contact events: {'persist': 95, 'start': 5} pairs=[('engine#3', '#')] stepsWithEvents=99 stepsWithTwoPhases=1 maxPointsPerEvent=1 # phase=start firstPoint pos=[1.75, -60.029, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0286 relVel=[-0.0, -7.599, 0.0] separation min/max=-0.0024/0.0347 | #: event # (captured True in order) v [0.0, -25.338, 0.0] -> [0.0, 7.573, 0.0]
 DIFFERENT space-wall-10-short
   - pre=9.574 post=-2.870 post+5=-2.858 restitution=0.300 # hullGapBeforeResponse=-0.147 m deepestPastNearFace=0.147 m passedFarFace=no
   + LAUNCH ERASED: vz 9.981 -> 0.000 m/s #, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
@@ -137,12 +139,12 @@ DIFFERENT overworld-wall-30
   - pre=26.510 post=-7.827 post+5=-7.735 restitution=0.295 # hullGapBeforeResponse=-0.442 m deepestPastNearFace=0.442 m passedFarFace=no
   + LAUNCH ERASED: vz 29.986 -> 0.000 m/s #, 0.00 m from the launch point, 20.000 m short of the wall; nothing was touched
   - first second after response: peak |v|=16.341 peak |w|=1.856 rad/s
-  + engine contact events: {'persist': 139, 'start': 5} pairs=[('engine#3', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[1.75, -60.028, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0282 relVel=[0.0, -7.599, 0.0] separation min/max=-0.0074/0.0350 | #: event # (captured True in order) v [0.0, -25.338, 0.0] -> [-0.0, 7.573, -0.0]
+  + engine contact events: {'persist': 139, 'start': 5} pairs=[('engine#3', '#')] stepsWithEvents=143 stepsWithTwoPhases=1 maxPointsPerEvent=1 # phase=start firstPoint pos=[1.75, -60.028, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0282 relVel=[0.0, -7.599, 0.0] separation min/max=-0.0074/0.0350 | #: event # (captured True in order) v [0.0, -25.338, 0.0] -> [-0.0, 7.573, -0.0]
 DIFFERENT space-wall-30-short
   - pre=28.979 post=-8.689 post+5=-8.653 restitution=0.300 # hullGapBeforeResponse=-0.144 m deepestPastNearFace=0.144 m passedFarFace=no
   + pre=28.979 post=-8.688 post+5=-8.652 restitution=0.300 # hullGapBeforeResponse=-0.144 m deepestPastNearFace=0.144 m passedFarFace=no
   - first second after response: peak |v|=8.699 peak |w|=0.121 rad/s
   + first second after response: peak |v|=8.698 peak |w|=0.121 rad/s
-  - engine contact events: {'start': 1} pairs=[('engine#3', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | #: event # (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.005, -0.416, -8.689]
-  + engine contact events: {'start': 1} pairs=[('engine#3', '#')] maxPointsPerEvent=1 # phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | #: event # (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.009, -0.416, -8.688]
+  - engine contact events: {'start': 1} pairs=[('engine#3', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | #: event # (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.005, -0.416, -8.689]
+  + engine contact events: {'start': 1} pairs=[('engine#3', '#')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 # phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | #: event # (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.009, -0.416, -8.688]
 1 of 9 common cases identical

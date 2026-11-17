@@ -5,9 +5,12 @@
 - Date: 2026-11-17.
 - Owning issue: [#644](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/644) (collision epic #643, code A1).
 - Implementing PR: targeting `develop`.
-- Evidence: [`verification/collision-feasibility/`](../../verification/collision-feasibility/README.md). Every number
-  below is in its `analysis.txt` or `compare.txt`, printed by `python3 scripts/collision-feasibility-analyze.py` from
-  the raw recordings committed beside them.
+- Evidence: [`verification/collision-feasibility/`](../../verification/collision-feasibility/README.md). Every measured
+  number below is in its `analysis.txt`, `compare.txt` or `census.txt`, printed by
+  `python3 scripts/collision-feasibility-analyze.py` from the raw recordings committed beside them.
+- Review: an independent same-family review (a separate agent context, AGENTS.md's bar) found eleven evidence defects
+  and six code defects in the first draft; they were fixed, the confounded cases re-run (recordings 13 to 15), and the
+  outputs regenerated. No cross-model review was asked for.
 - Precedents: ADR-0001 (the pinned stack and its backends), ADR-0005 (runtime lifecycle and backend policy),
   ADR-0006/ADR-0011 (physics-thread observations and force delivery), ADR-0030 (world residency), ADR-0059 (the
   developer timescale), ADR-0161 (the owner's collision decisions), ADR-0164 (the hull surface index, A8).
@@ -32,8 +35,8 @@ dedicated server and one protocol-only participant that keeps physics active and
 **Environment.** One container: 4-core Intel Xeon @ 2.10 GHz, OpenJDK 17.0.21, a 3.34 GiB heap. Physics at 60 Hz with
 the engine's defaults (`physicsTicksPerGameTick = 3`, `physicsSubSteps = 20`, `krunchIterations = 1`,
 `maxDePenetrationSpeed = 10.0`, `shipLoadFreezeSeconds = 5.0`; each run's own config is in its `environment-*.json`).
-Not the R710: no timing here is a reference-server budget. 182 recordings over 12 server boots: 82 on
-`KRUNCH_CLASSIC` (the default), 60 on `KRUNCH_JOLT`, 40 on `KRUNCH_PHYSX`.
+Not the R710: no timing here is a reference-server budget. 206 recordings over 15 server boots: 98 on
+`KRUNCH_CLASSIC` (the default; eight boots), 64 on `KRUNCH_JOLT` (four), 44 on `KRUNCH_PHYSX` (three).
 
 ## Findings
 
@@ -60,27 +63,29 @@ is emitted only when its point list is non-empty, and a point the engine tags `U
 
 ### F2. Krunch Classic, the default, reports no contacts at all
 
-On `KRUNCH_CLASSIC` the three events never fired, for any pair, in any of 82 recordings over seven boots
+On `KRUNCH_CLASSIC` the three events never fired, for any pair, in any of 98 recordings over eight boots
 (`contactsUnselected = 0`: not even for bodies outside the recording), through every ground, wall, ship-ship, rest,
 slide, graze, spin, high-speed, Endeavour and Strake case. The bodies demonstrably collided (F5 to F7). **On the
 backend every server runs today, the public contact API is silent** (question 1).
 
 ### F3. Jolt and PhysX report contacts, differently, and never their end
 
-| | `KRUNCH_JOLT` (60 recordings) | `KRUNCH_PHYSX` (40 recordings) |
+| | `KRUNCH_JOLT` (64 recordings) | `KRUNCH_PHYSX` (44 recordings) |
 |---|---|---|
-| Events seen | 1,454 START, 21,010 PERSIST, **0 END** | 60 START, 15,892 PERSIST, **0 END** |
-| Points per event | always exactly 1 (a flat 7×7 face on the pad included) | up to 24 |
-| Separation at first report | **positive** (speculative): 0.005 m at 5 m/s up to 0.83 m at 300 m/s into a wall, 1.235 m in one ground hit; range −0.302 to +1.235 m | negative (penetration): −0.995 m at 100 m/s; range −1.25 to +0.02 m |
+| Events seen | 1,458 START, 21,010 PERSIST, **0 END** | 70 START, 15,967 PERSIST, **0 END** |
+| Points per event | always exactly 1, a flat 7×7 face on the pad included (see below) | up to 25 |
+| Separation at first report | **positive** (speculative): 0.005 m at 5 m/s up to 0.83 m at 300 m/s into a wall, 1.235 m in one ground hit; range −0.302 to +1.235 m | small and positive at low speed (+0.0049 m into a wall at 10 and 30 m/s), negative (penetration) from 100 m/s (−0.995 m); range −1.25 to +0.02 m |
 | Relative velocity | **pre-solve**: 18.347 m/s reported head-on against 9.185 + 9.162 measured before | **post-solve**: −2.946 m/s reported into a wall against +9.999 before and −2.959 after |
 | Normal | unit, from B toward A | unit, from B toward A |
 | Ground | body `engine#3`, as A | body `engine#3`, as B |
 | Which ship is A | not stable: the same graze reported A and B swapped on two boots, normal and velocity flipped with them | — |
-| Resting | a PERSIST every physics step per pair (the resting Endeavour: 529 in 529 steps) | the same |
+| Resting | a PERSIST every step for a hull resting on the ground (the Endeavour 529 in 529 steps, the plate 3,578 in 3,578); two plates touching in space sent a START and a PERSIST for the same pair in the same step 247 times | most steps, not all (the Strake 377 of 460, the plate 3,518 of 3,594) |
 | Near miss (1.000 m apart, 10 m/s) | no event | no event |
 
 END never arrived on either backend. The dispatch drops an event with no points, which would explain it if the
-engine reports an ending contact without points; that is not verified. The field that matters most for a crash, the
+engine reports an ending contact without points; that is not verified. Likewise Jolt's single point may be the
+dispatch's own doing: if Jolt reports each manifold point as its own pair entry, the map keyed by the pair keeps only
+the last (F1). Either way, what a mod receives from Jolt is one point. The field that matters most for a crash, the
 closing speed, means a different thing on each backend, and there is no impulse on either.
 
 ### F4. Timing: which step a contact and a body state belong to
@@ -98,30 +103,36 @@ Pre- and post-step linear and angular velocity, mass and inertia are all observa
 free bodies in space the derived impulses balance: momentum was unchanged across the response in every Classic and
 PhysX ship-ship case below 1,000 m/s (14,700,000 kg·m/s before and after at 300 m/s on Classic, 1,470,000 at 30 m/s on
 PhysX), and the impulse on A is m·Δv (505,020 N·s head-on at 20 m/s closing; 8,606,170 N·s at 300 m/s, Classic). On
-Jolt momentum drifts with its damping (1,389,021 → 1,353,599 kg·m/s over 30 steps at 30 m/s). A derived impulse is the
-step's change of momentum **minus every other impulse in it**: gravity, Voidcraft's own wrench (known: it is ours),
-and the engine's drag, buoyancy and damping (not reported). Rotation needs Δ(Iω) about the centre of mass; the spinning
+Jolt momentum drifts with its damping (1,389,021 → 1,353,599 kg·m/s over 30 steps at 30 m/s) and, above its speed
+cap, is lost outright (F7). A derived impulse is the step's change of momentum **minus every other impulse in it**:
+gravity, Voidcraft's own wrench (known: it is ours), and the engine's drag, buoyancy and damping (not reported). Rotation needs Δ(Iω) about the centre of mass; the spinning
 ram shows 1.0 rad/s gained by the struck body.
 
 ### F6. Restitution (question 3)
 
-From the body's velocity normal to the surface just before and just after the first response:
+From the body's velocity normal to the surface on the step before and the step after the first response (the same
+method for walls and hulls; `analysis.txt` also prints the hull pairs half a second later, where a rotating contact
+has gone on longer). One run per cell; a cell repeated on another boot can differ in the second decimal (F12):
 
 | Case | Classic | Jolt | PhysX |
 |---|---|---|---|
-| plate → 3-block wall, space, 5 / 10 / 30 m/s | 0.025 / 0.017 / 0.025 | 0.300 / 0.300 / 0.300 | erased / 0.296 / 0.296 |
+| plate → 3-block wall, space, commanded 5 / 10 / 30 m/s | 0.025 / 0.017 / 0.025 | 0.300 / 0.300 / 0.300 (it arrived at 2.80 / 7.79 / 27.78 m/s: damping) | erased / 0.296 / 0.296 |
 | the same at 100 / 300 m/s | 0.075 / 0.063 | 0.300 / 0.300 | 0.300 / erased |
-| plate → plate, space, head-on 10 / 30 / 100 / 300 m/s | 0.031 (both moving) / 0.031 / 0.122 / 0.171 | 0.293 (target's own launch erased) / 0.301 / 0.293 / 0.292 | 0.297 (target's launch erased) / 0.297 / 0.297 / 0.030 |
-| plate dropped 10 m / 30 m on the stone pad | 0.128 / 0.111 | 0.290 / 0.296 | fell through (F10) |
+| plate → plate, space, head-on, 10 m/s each | 0.031 | 0.305 | target's launch erased |
+| plate → free plate, space, 30 / 100 / 300 m/s (`-waited`) | 0.031 / 0.122 / 0.200 | 0.305 / 0.308 / 0.300 | 0.297 / 0.297 / 0.206 (0.028 half a second on) |
+| plate dropped 10 m / 30 m on the stone pad | 0.128 / 0.111 (0.089 on another boot) | 0.290 / 0.296 | fell through (F10) |
 | short run-up into the wall, overworld vs space, 10 / 30 m/s | 0.131 vs 0.019 / 0.107 vs 0.021 | 0.289 vs 0.300 / 0.295 vs 0.300 (trial boot; erased on the full boot) | erased vs erased / erased vs 0.294 |
 
-"Erased" is F9's lost launch: nothing reached the wall. Classic is close to perfectly inelastic against terrain in
-space and slightly elastic under gravity (question 8): the falling plate arrives tilted and turning, so part of that
-difference is geometry, not gravity alone. Jolt and PhysX return 0.30 almost everywhere.
+"Erased" is F9's lost launch: nothing reached the wall. Every run's `valkyrienskies-server.toml` sets
+`defaultBlockElasticity = 0.3`: Jolt and PhysX apply it, and Classic does not. Classic is close to perfectly inelastic
+against terrain in space and slightly elastic under gravity (question 8); the falling plate arrives tilted and
+turning, so part of that difference is geometry, not gravity alone.
 
 ### F7. The measured speed envelope (question 4)
 
-A 49,000 kg plate, face-on; one run per cell per backend:
+A 49,000 kg plate, face-on; one run per cell per backend. The hull rows are the `-waited` runs (recordings 13 to 15),
+with both hulls past the load freeze: in the first runs the struck plate above 30 m/s was still held by it (F9) and
+never moved, so those cells are not quoted.
 
 | Target | Backend | ≤ 30 m/s | 100 m/s | 300 m/s | 1,000 m/s |
 |---|---|---|---|---|---|
@@ -131,9 +142,9 @@ A 49,000 kg plate, face-on; one run per cell per backend:
 | 1-block wall | Classic | stops, 5 mm in | **embedded** 1.0 m, stuck | **embedded** 1.0 m, stuck | **tunnels**: passes through, 1,000 → 814 m/s |
 | | Jolt | stops, 0.28 m in | stops 0.49 m in | stops 0.83 m in | launch erased |
 | | PhysX | launch erased | **embedded** 1.67 m, stuck | **embedded** 1.65 m, stuck | launch erased |
-| stationary plate | Classic | stops | 0.33 m overlap, rebounds | 1.29 m overlap, rebounds, spins 2 rad/s | **fuses**: 5.2 m overlap, both stop: momentum 49,000,000 → ~300 kg·m/s |
-| | Jolt | stops | rebounds | rebounds | capped at 498 m/s (F9), rebounds |
-| | PhysX | stops | 0.33 m overlap, rebounds | 2.34 m overlap, spins 6 rad/s | **both stop dead**: momentum 49,000,000 → 0 kg·m/s |
+| free plate | Classic | stops | 0.33 m overlap, rebounds | 1.29 m overlap, rebounds, spins 2 rad/s | **fuses**: 5.3 m overlap, both move on together (momentum kept) |
+| | Jolt | stops | rebounds | rebounds | capped at 499.6 m/s on launch (F9), rebounds; momentum 49.0 → 23.9 million kg·m/s |
+| | PhysX | stops | 0.33 m overlap, rebounds | 5.0 m overlap, spins 8 rad/s | **both stop dead**: momentum 49.0 million → 0 kg·m/s |
 
 The tested maximum is 1,000 m/s, the range's own bound; nothing faster was tried. A 1,000 m/s hull moves 16.7 m per
 step. At 1,000 m/s the result is wrong on every backend: embedded, fused, tunnelled, capped, or momentum destroyed;
@@ -143,16 +154,21 @@ between 300 and 1,000 m/s nothing was measured against a target.
 
 On Classic, a plate flying at 10 m/s in space lost 14 of its 49 blocks to a vanilla `fill` in its shipyard. On the
 next step its mass was 35,000 kg and its velocity unchanged (10.0000 m/s): the engine keeps velocity, not momentum,
-when mass leaves a body (490,000 → 350,000 kg·m/s). Spin stayed zero for this symmetric strip, and the strip left one
-connected body, so no split was exercised. (On Jolt the same launch was erased, F9, and the case measured nothing.)
+when mass leaves a body (490,000 → 350,000 kg·m/s). The strip was the plate's two edge columns, off its centre of mass;
+spin stayed zero, as it should for a body that was only translating. The rest stayed one connected body, so no split
+was exercised. (On Jolt the same launch was erased, F9, and the case measured nothing.)
 
 ### F9. Setting velocity, and what each backend does with it (question 6)
 
 - **The load freeze.** The engine holds a newly loaded ship still for `shipLoadFreezeSeconds` (5 s). A velocity set
   inside that window is **kept but not applied on Classic** (the pose stayed put for at least ten steps while 10 and
-  1,000 m/s were reported; the 10 m/s plate began to move within the second), and **erased on Jolt and PhysX** (zero on the next step, never moved).
-  Launched after a 6 s wait, all three kept 10 m/s. This, not speed, explains every "erased" cell above: the range
-  launches as soon as a hull is active, and the two newer backends lost 13 launches in their full runs (6 on Jolt, 7 on PhysX), besides
+  1,000 m/s were reported; the 10 m/s plate began to move within the second), and **erased on Jolt and PhysX** (zero
+  on the next step, never moved).
+  Launched after a 6 s wait, all three kept 10 m/s. A struck body inside the freeze is held too: in the first
+  high-speed hull runs the target barely moved (0.84 m on Classic at 1,000 m/s, not at all on Jolt and PhysX), which
+  is why F6 and F7 quote the `-waited` runs. This, not speed, explains every "erased" cell above: the range
+  launches as soon as a hull is active, and the two newer backends lost 13 launches in their full runs (6 on Jolt, 7
+  on PhysX), besides
   the deliberate probes and two target ships whose own launch was lost.
 - **Jolt caps and damps.** A launch at 600, 800 or 1,000 m/s read 499.584 m/s one step later; 10 m/s decayed to
   9.512 m/s in one second and 400 to 391.1. Classic and PhysX kept every speed exactly.
@@ -165,11 +181,15 @@ connected body, so no split was exercised. (On Jolt the same launch was erased, 
 
 ### F10. #599, #300 and #513 (question 7)
 
-- **#599 (Strake-and-larger launch on ground contact) was not reproduced.** On all three backends the Endeavour and
-  the Strake were driven into the superflat ground at 10 and 30 m/s (dives of about 30° and near-level runs) and flown
-  by the Helm up, down into the ground, held against it and along it. Peak speed never exceeded the commanded speed;
-  the largest upward speed after an impact was 8.8 m/s (the Strake's 30 m/s dive on Jolt: restitution 0.30 on a
-  30 m/s vertical component). Not reproducing it is not evidence it is gone: no crew were aboard, the hulls started
+- **#599 (Strake-and-larger launch on ground contact) was not reproduced.** The Strake (on all three backends) and
+  the Endeavour (Classic and Jolt) were driven into the superflat ground at 10 and 30 m/s, in dives and near-level
+  runs, and flown by the Helm up, down into the ground, held against it and along it. Peak speed never exceeded the
+  commanded speed. The first dives aimed from the spawn site rather than the hull, so their angles varied (Endeavour
+  47.7° and 66.5 to 72.4°; Strake 26.7° and 34.9 to 35.9°, but 85.7° for Jolt's 30 m/s dive); recording 13 repeats
+  both hulls on Classic at 30.3° with the fixed driver. The largest upward speed after an impact was 8.8 m/s, from
+  that near-vertical Jolt dive (0.29 of its 29.9 m/s vertical speed: Jolt's configured elasticity); at 30.3° on
+  Classic it was 3.3 m/s (Endeavour) and 2.0 m/s (Strake). Not reproducing it is not evidence it is gone: no crew were
+  aboard, the hulls started
   axis-aligned, and the range did not reach the owner's conditions. **#599 stays open with its cause unknown, and is a
   hard block on releasing damage-on-contact** (D5).
 - **A resting support was lost, with uncommanded spin, on two backends.** On Classic's first boot a plate dropped
@@ -179,7 +199,8 @@ connected body, so no split was exercised. (On Jolt the same launch was erased, 
   touch, rotated through the pad and fell, and the 30 m drop fell through too. Six Classic drops on two later boots
   (one with the drop first after boot, as on the first) and both Jolt drops rested exactly on the pad. The cause is
   not known. It is the same class of event as #599, an uncommanded velocity from ground contact, at plate scale, and
-  its traces are kept (`recordings/04-classic-first-boot`, `recordings/09-physx`). A witness never assumes a support holds (D3:
+  its traces are kept (`recordings/04-classic-first-boot`, `recordings/09-physx`). A witness never assumes a support
+  holds (D3:
   `SUPPORT_LOST`, `UNEXPLAINED_RESPONSE`).
 - **#300 (resting above the ground).** In every clean drop and slide the plate settled with its lowest blocks on the
   pad to within 0.0061 m (0.0000 on Classic), and the Endeavour and Strake rested without drift. No engine collision
@@ -198,8 +219,7 @@ ground is the same `engine#3` body in both. No capital hull was run: the Tempest
 
 - **Near miss**: 1.000 m apart at 10 m/s: no response and no event on any backend.
 - **Teleport**: no event at any launch step on any backend; a teleport is not reported as a contact.
-- **Resting**: 1,200 ticks on the pad: at most 0.00003 m/s on Classic, 0.00000 on Jolt; Jolt and PhysX report a
-  PERSIST every step.
+- **Resting**: 1,200 ticks on the pad: at most 0.00006 m/s on Classic, 0.00000 on Jolt; F3 gives the PERSIST rates.
 - **Unloaded terrain**: with Voidcraft's world residency off (`COLLISION_WORLD_RESIDENCY=false`), a plate flown at
   30 m/s into chunks nobody held was **frozen in mid-air** for the rest of the recording (20 s): its pose did not move
   while its reported velocity stayed 27 m/s. With residency on (as shipped), and with residency off plus a `forceload`
@@ -207,21 +227,26 @@ ground is the same `engine#3` body in both. No capital hull was run: the Tempest
   its velocity (D3 `BODY_FROZEN`).
 - **Load freeze**: F9; a body inside it reports a velocity it does not have (Classic) or loses it (Jolt, PhysX).
 - **Stale incarnation, duplicate steps**: the range refuses a recording whose ship incarnation changes and requires
-  consecutive per-body steps (A6); none failed, and the engine's dispatch cannot emit one pair twice in one step.
-- **Repeatability**: the same case on two boots (`compare.txt`) gave identical measured lines for the four wall
-  cases, the spin, graze and near-miss ship cases, the Endeavour and Strake rests and the Endeavour's 10 m/s dive. The
-  rest differed in the third decimal or by millimetres, where a case started from the state the previous one left
-  (the chained hull and ground cases) or where the target ship's own launch fell inside the load freeze.
+  consecutive per-body steps (A6); none failed. The dispatch emits at most one event per pair, phase and step, but one
+  pair
+  can have a START and a PERSIST in the same step (F3), so a consumer must not count events as contacts.
+- **Repeatability**: 12 of the 35 cases compared across two boots (`compare.txt`) gave identical measured lines: the
+  four Classic wall cases, the spin, graze and near-miss ship cases, the Endeavour and Strake rests and the
+  Endeavour's 10 m/s dive, and Jolt's near miss. The others differed, mostly in the third decimal or by millimetres,
+  but not always: the 30 m drop's restitution was 0.111 on one boot and 0.089 on another, and the Endeavour's 30 m/s
+  near-level run peaked at 0.682 and 0.949 m/s upward. They differ where a case starts from the state the previous one
+  left (the chained hull and ground cases) or where a ship's own launch falls inside the load freeze. The single values
+  in F6 and F7 carry that spread.
 - **Assembly**: the range records a hull only after discovery, so a contact during assembly was not observed.
 
 ### F13. Cost of the instrumentation
 
 The engine-contact recorder copies each event on the physics thread into plain values and offers it to a bounded
 queue; it exists only while a range case records. No event was refused in any recording (`contactsDropped = 0`).
-The range's game-thread work per tick (draining, writing, the block census) had a median per-recording mean of 0.31 to
-0.35 ms on the three backends; its worst single tick was 86.9 ms, the first tick of one recording (the initial block
-census). The most contact rows written per game tick, averaged over a recording, was 4.0 (Jolt, two plates resting
-in contact).
+The range's game-thread work per tick (draining, writing, the block census) had a median per-recording mean of 0.358
+to 0.364 ms on the three backends; its worst single tick was 86.9 ms (a Classic head-on case). Only the maximum is
+recorded, so what that tick spent it on is not known. The most contact rows written per game tick, averaged over a
+recording, was 4.0 (Jolt, the Endeavour's 30 m/s run along the ground). All from `census.txt`.
 
 ## Decision
 
@@ -292,16 +317,21 @@ damage that no crash caused. Every `CollisionGate` stays off (ADR-0161); this re
 ### D6. Backend policy
 
 The default stays `KRUNCH_CLASSIC` (ADR-0001/0005 are unchanged). Moving a server to Jolt for its contact events would
-trade them for a 500 m/s speed cap, damping in vacuum, a restitution of 0.30 everywhere, and lost launches inside the
-load freeze; PhysX has the lost launches and destroyed momentum at 1,000 m/s. Neither is recommended for the witness.
+trade them for a 500 m/s speed cap that discards momentum, damping in vacuum, and lost launches inside the load
+freeze; PhysX has the lost launches and destroys all momentum in a 1,000 m/s collision. (Both apply the configured
+`defaultBlockElasticity` of 0.3 that Classic ignores; that is a tuning difference, not a defect.) Neither is
+recommended as the witness's source.
 
 ### D7. The instrumentation contract
 
 The engine-contact recorder (`VsNativeContacts`) is developer-only. Its three listeners are registered for one
 collision-range case and removed when it ends, so a release server registers nothing and logs nothing. On the physics
 thread it copies each event into plain values at once, filters to the recorded bodies, and offers the copy to one
-bounded queue (8,192 events, 16 points each, the engine's real point count kept); refusals are counted and fail the
-judge. Engine ids are mapped to ship handles on the game thread, and no Valkyrien Skies type leaves the adapter.
+bounded queue (8,192 events, 16 points each, the engine's real point count kept). Refusals are counted, fail the
+judge on acceptance recordings, and make the analyzer exit non-zero on A1 recordings. Engine ids are mapped to ship
+handles and the engine's dimension string to a `DimensionKey` on the game thread, and no Valkyrien Skies type leaves
+the adapter. A body Voidcraft does not track (the ground) is written as `engine#<id>`: that label is developer
+evidence only, and nothing in gameplay or A2's witness reads it.
 `VsNativeContactsContractTest` pins F1's API shape, including that a contact point carries no impulse and that the
 events are `@VsBeta`, so an upgrade that changes either fails a test and reopens this record.
 
@@ -315,7 +345,8 @@ engine contacts" is not available on Classic and carries no impulse anywhere.
   removes that, and the near miss here produced neither. An unexplained velocity change or spin is reported as an
   anomaly, never paid as a crash (`UNEXPLAINED_RESPONSE`).
 - False negatives: above the envelope the engine itself loses or corrupts the contact (tunnel, fuse, embed), and the
-  witness refuses rather than guesses; a ship passing through a wall at 1,000 m/s takes no damage until F3 measures more.
+  witness refuses rather than guesses; a ship passing through a wall at 1,000 m/s takes no damage until F3 measures
+  more.
 - Cost: the sweep reads only cells the hull surface index already holds near the swept box (ADR-0164: 2.8 to 5.9 ms
   worst tick on the capital hulls), and only for pairs whose boxes approach; the body states are already read every
   step (ADR-0006). No whole-hull or all-ship work per step.
@@ -323,7 +354,8 @@ engine contacts" is not available on Classic and carries no impulse anywhere.
 ## Consequences
 
 - A2 #645 starts once the owner answers D-02 in the register; its witness takes D2's fields and D3's refusals.
-- A4 #647 must not assume an engine contact stream, an impulse, an END event or a stable body order.
+- A4 #647 must not assume an engine contact stream, an impulse, an END event, a stable body order, or one event per
+  pair per step.
 - C5 #672 must measure a contact-like force (F9) before D-04 is built on.
 - B8 #666 inherits F8: removing blocks keeps velocity and drops momentum.
 - #599 gains a plate-scale reproduction of an uncommanded response at ground contact (F10) to start from.

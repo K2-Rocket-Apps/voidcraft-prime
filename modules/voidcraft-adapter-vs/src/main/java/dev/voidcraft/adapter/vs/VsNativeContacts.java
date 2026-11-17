@@ -60,7 +60,8 @@ public final class VsNativeContacts {
 
     /** The bodies recorded from now on, with the queue and counters cleared; no listener is touched. */
     synchronized void choose(Set<Long> engineIds) {
-        selected = Set.of();
+        // A listener already inside accept() may still offer one event of the previous selection after the clear;
+        // finish() deselects long before the next case starts, so a recording never sees one.
         queue.clear();
         dropped.set(0);
         unselected.set(0);

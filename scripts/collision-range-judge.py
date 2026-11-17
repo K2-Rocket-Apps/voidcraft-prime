@@ -30,6 +30,15 @@ def judge(rows):
         check("supported recording schema", type(schema) is int and schema in (1, 2, 3))
         if schema >= 3:
             check("no engine contact telemetry lost", end.get("contactsDropped") == 0)
+            recorded = {f"ship#{ship}" for ship in start["bodies"]}
+            contact_rows = [r for r in rows if r["type"] == "contact"]
+            check("engine contact rows are well formed and name a recorded body", all(
+                r.get("phase") in ("start", "persist", "end") and (r.get("a") in recorded or r.get("b") in recorded)
+                and isinstance(r.get("pointCount"), int) and isinstance(r.get("points"), list)
+                and len(r["points"]) <= min(16, r["pointCount"])
+                and all(math.isfinite(x) for p in r["points"] for key in ("position", "normal", "velocity")
+                        for x in p[key])
+                for r in contact_rows))
         check("one or two distinct bodies", 1 <= len(expected) <= 2 and len(set(expected)) == len(expected))
         physics = {ship: [r for r in rows if r["type"] == "physics" and r["ship"] == ship] for ship in expected}
         blocks = {ship: [r for r in rows if r["type"] == "blocks" and r["ship"] == ship] for ship in expected}
